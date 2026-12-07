@@ -13,6 +13,8 @@ import { JUDGED_LABEL } from "../src/shared/protocol-route";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
 import { TAB_COLOURS } from "../src/shared/protocol-sessions";
+import { answered } from "./answered-acts";
+import { KEYS } from "./built-app-presses";
 import { commitFile, git } from "./repositories";
 import type { View } from "./screenshots";
 import { ASK_OPTION, REMEMBERED_SAYS } from "../src/renderer/view/create-choice";
@@ -146,7 +148,7 @@ const openShared = async (): Promise<void> => {
   await app.click(`#repositories section[data-repository="1"] .repository-menu`);
   await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
   await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
-  await app.until(`document.getElementById("adoptions-dialog").open && ${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}?.querySelector(".why")?.textContent === ${JSON.stringify(`A newer version at ${shared.newer}.`)} && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows with the copy's newer version", 20_000);
+  await app.until(`document.getElementById("adoptions-dialog").open && ${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}?.querySelector(".why")?.textContent === ${JSON.stringify(`A newer version at ${shared.newer}.`)} && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows with the copy's newer version");
 };
 /** The folder of the scene's source repository, once it is made. */
 let sharedAt: string | undefined;
@@ -166,7 +168,7 @@ const openSharedAsItStands = async (): Promise<void> => {
   await app.click(`#repositories section[data-repository="1"] .repository-menu`);
   await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
   await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
-  await app.until(`document.getElementById("adoptions-dialog").open && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows", 20_000);
+  await app.until(`document.getElementById("adoptions-dialog").open && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows");
 };
 /** Whether the scene's source at its GitHub address stands: the view of the count makes it at its first appearance, and every later one reads it. */
 let sharedOnGitHubMade = false;
@@ -182,30 +184,14 @@ const commitToScene = (files: Record<string, string>, subject: string): void => 
 
 /**
  * A press of the right button on the element a selector finds, as a person's press arrives: in its middle, or at the bottom left of
- * its box. A press there that the page would give to another element would open that element's menu or none, and the wait for the
- * menu would then fail naming neither. So the press waits until the point is the element's, and where it never is, it is refused
- * with the name of the element that stands there. On 2026-12-02 the point read for the blue tab's label stood past the end of the
- * tab strip, which scrolls, on "Side by side", and right after the strip scrolled, each point read in the lower half of the label
- * was the strip's own (#560).
+ * its box, 4 pixels from its left edge and 1 from its bottom edge. A press there that the page would give to another element would
+ * open that element's menu or none, and the wait for the menu would then fail naming neither. So the press waits until the point is
+ * the element's, and names what stands there where it never is (`BuiltApp#click`). On 2026-12-02 the point read for the blue tab's
+ * label stood past the end of the tab strip, which scrolls, on "Side by side", and right after the strip scrolled, each point read in
+ * the lower half of the label was the strip's own (#560).
  */
 const rightPress = async (selector: string, at: "middle" | "bottom left"): Promise<void> => {
-  const pointOf = `(() => {
-    const element = document.querySelector(${JSON.stringify(selector)});
-    const box = element.getBoundingClientRect();
-    const point = ${JSON.stringify(at)} === "middle" ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : { x: box.x + 4, y: box.y + box.height - 1 };
-    const top = document.elementFromPoint(point.x, point.y);
-    const under = element.contains(top) ? null : top === null ? "nothing" : top.tagName.toLowerCase() + (top.id ? "#" + top.id : "") + (typeof top.className === "string" && top.className.trim() !== "" ? "." + top.className.trim().split(/\\s+/).join(".") : "");
-    return { ...point, under };
-  })()`;
-  try {
-    await app.until(`${pointOf}.under === null`, `the ${at} of ${selector} as its own`);
-  } catch {
-    const { under } = await app.evaluate<{ under: string | null }>(pointOf);
-    throw new Error(`the press of the right button at the ${at} of ${selector} would land on ${under ?? "it only after the wait ended"}`);
-  }
-  const { x, y } = await app.evaluate<{ x: number; y: number }>(pointOf);
-  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "right", clickCount: 1 });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", clickCount: 1 });
+  await app.click(selector, { button: "right", ...(at === "bottom left" ? { at: { x: 4, y: -1 } } : {}) });
 };
 
 /** Presses the item of the open menu that says `label`. */
@@ -239,12 +225,10 @@ async function pickOneIssue(): Promise<void> {
   await app.click("#work-item-issue");
   await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
   for (const row of [0, 1]) {
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await app.key("#work-item-issue", KEYS.ArrowDown);
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
   }
-  await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-  await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await app.key("#work-item-issue", KEYS.Enter);
   await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1`, "the form with one issue picked");
 }
 
@@ -284,11 +268,10 @@ export const show: Record<View, () => Promise<void>> = {
   find: async () => {
     await show.view();
     // Command+F, as a person's key arrives: the bar opens over the pane in front, the Claude Code pane, whose lines name the login's files three times.
-    const key = { modifiers: 4, windowsVirtualKeyCode: 70, code: "KeyF", key: "f" };
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+    // The key is the window's, wherever the page holds the keyboard.
+    await app.key("body", { modifiers: 4, windowsVirtualKeyCode: 70, code: "KeyF", key: "f" });
     await app.until(`document.getElementById("find-bar").hidden === false && document.activeElement === document.getElementById("find-field")`, "the find bar with the keyboard in its field");
-    await app.cdp("Input.insertText", { text: "login" });
+    await app.type("#find-field", "login");
     await app.until(`document.getElementById("find-count").textContent === "1 of 3" && document.querySelectorAll("#stage .pane:not([hidden]) .xterm-find-result-decoration").length === 4`, 'the find bar over the pane, with the three matches of "login" marked and the newest in front');
   },
   parked: async () => {
@@ -327,10 +310,10 @@ export const show: Record<View, () => Promise<void>> = {
     // The finished work item's view with its Changes tab in front on the branch: the list holds the chain's records before the file of Korean lines, so the tab is scrolled until that file's head stands under the bar, as a person scrolls to it.
     await show.finished();
     await app.click("#place-tabs .tab.changes .label");
-    await app.until(`document.querySelector('#changes [data-path="${KOREAN_PATH}"]') && document.querySelector("#changes .changes-bar select")?.value === "branch"`, "the finished work item's Changes tab on its branch, with its file of Korean lines listed", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="${KOREAN_PATH}"]') && document.querySelector("#changes .changes-bar select")?.value === "branch"`, "the finished work item's Changes tab on its branch, with its file of Korean lines listed");
     const toKorean = `(() => { const changes = document.getElementById("changes"); const file = changes.querySelector('[data-path="${KOREAN_PATH}"]'); changes.scrollTop += file.getBoundingClientRect().top - changes.querySelector(".changes-bar").getBoundingClientRect().bottom; return Math.abs(file.getBoundingClientRect().top - changes.querySelector(".changes-bar").getBoundingClientRect().bottom) < 2 || changes.scrollTop + changes.clientHeight >= changes.scrollHeight - 1; })()`;
     await app.evaluate(toKorean);
-    await app.until(`[...document.querySelectorAll('#changes [data-path="${KOREAN_PATH}"] .cm-line.diff-added')].map((line) => line.textContent).join("\\n") === ${JSON.stringify(KOREAN_LINES)} && document.querySelector('#changes [data-path="export.ts"] .cm-line.diff-added')`, "the file of Korean lines drawn as written, and the file after it", 30_000);
+    await app.until(`[...document.querySelectorAll('#changes [data-path="${KOREAN_PATH}"] .cm-line.diff-added')].map((line) => line.textContent).join("\\n") === ${JSON.stringify(KOREAN_LINES)} && document.querySelector('#changes [data-path="export.ts"] .cm-line.diff-added')`, "the file of Korean lines drawn as written, and the file after it");
     // The files drawn above it after the scroll are taller than the room their counts kept, so the tab is scrolled again until the file's head stays under the bar, or as far as the tab scrolls: the two files after it fill less than the screen.
     await app.until(toKorean, "the file of Korean lines at the top of the tab, under its bar");
   },
@@ -342,12 +325,10 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer under the Korean file's line 3");
     // The editor moves a line's gutter under the composer at its next measure, after the composer is drawn, so the press waits until the control of line 4 stands below the composer.
     await app.until(`document.querySelector(${JSON.stringify(lineControl(4))}).getBoundingClientRect().top >= document.querySelector("#changes .line-comment-composer").getBoundingClientRect().bottom - 1`, "the control of the Korean file's line 4 under the composer");
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(lineControl(4))}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 8 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers: 8 });
+    await app.click(lineControl(4), { modifiers: 8 });
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === ${JSON.stringify(spanSays(2))} && document.querySelectorAll('#changes [data-path="${KOREAN_PATH}"] .cm-line.comment-span').length === 2`, "the composer over the Korean file's lines 3 and 4, each set apart");
     await app.evaluate(`document.querySelector("#changes .line-comment-composer textarea").focus()`);
-    await app.cdp("Input.insertText", { text: COMPOSED });
+    await app.type("#changes .line-comment-composer textarea", COMPOSED);
     await app.until(`document.querySelector("#changes .line-comment-composer textarea")?.value === ${JSON.stringify(COMPOSED)}`, "the person's words in the composer");
   },
   comments: async () => {
@@ -362,7 +343,7 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .finding .places .open")`, "the finished work item's sheet with its finding's place");
     await app.click("#back .finding .places .open");
-    await app.until(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent).join() === "A greeting" && document.querySelector("#changes .finding-diff .cm-line.diff-added")?.textContent === "A greeting." && document.querySelector("#place-tabs .tab.changes.active")`, "the finding's file at its line, over the fix's diff, in the Changes tab", 30_000);
+    await app.until(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent).join() === "A greeting" && document.querySelector("#changes .finding-diff .cm-line.diff-added")?.textContent === "A greeting." && document.querySelector("#place-tabs .tab.changes.active")`, "the finding's file at its line, over the fix's diff, in the Changes tab");
   },
   lapsed: async () => {
     await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
@@ -388,22 +369,21 @@ export const show: Record<View, () => Promise<void>> = {
     for (const [path, text] of Object.entries(BY_HAND)) writeFileSync(join(lapsedAt.worktree, path), text);
     await show.lapsed();
     await app.click("#place-tabs .tab.changes .label");
-    await app.until(`document.querySelector("#changes .changes-bar select")`, "the lapsed work item's Changes tab", 30_000);
+    await app.until(`document.querySelector("#changes .changes-bar select")`, "the lapsed work item's Changes tab");
     await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); document.querySelector("#changes .commit-bar textarea").value = ""; })()`);
-    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && document.querySelectorAll('#changes .diff-file .file-head button[data-index-act="stage"]').length === 2 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]') && document.querySelector("#changes .commit-bar [data-way-back]:not([hidden]) .way-back-says")?.textContent === ${JSON.stringify(`A commit after the cleared commit ${lapsedClearedAt.slice(0, 7)} lapsed the inspection.`)} && document.querySelector("#changes .commit-bar [data-way-back] .new-inspection:not([hidden]) button")?.textContent === "New inspection"`, "the changes not staged, each file with its staging controls, and the commit bar with the place of the way back and its control", 30_000);
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && document.querySelectorAll('#changes .diff-file .file-head button[data-index-act="stage"]').length === 2 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]') && document.querySelector("#changes .commit-bar [data-way-back]:not([hidden]) .way-back-says")?.textContent === ${JSON.stringify(`A commit after the cleared commit ${lapsedClearedAt.slice(0, 7)} lapsed the inspection.`)} && document.querySelector("#changes .commit-bar [data-way-back] .new-inspection:not([hidden]) button")?.textContent === "New inspection"`, "the changes not staged, each file with its staging controls, and the commit bar with the place of the way back and its control");
   },
   staged: async () => {
     // The same tab once the changed file's one hunk was staged by its control, on the staged changes, picked with the chooser holding the keyboard as a person picks them, with a message typed in the commit bar. The worktree and the index are then put back as the scene made them, and the field emptied.
     const lapsedAt = (await listed()).workItems.find((workItem) => workItem.id === LAPSED_ID);
     if (!lapsedAt) throw new Error(`the daemon lists no work item ${LAPSED}`);
     if (!(await app.evaluate<boolean>(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && !!document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"]')`))) await show.staging();
-    await app.click(`#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]`);
-    for (let deadline = Date.now() + 10_000; git(lapsedAt.worktree, "diff", "--cached", "--name-only").trim() !== AFTER_THE_INSPECTION; ) {
-      if (Date.now() >= deadline) throw new Error(`the hunk of ${AFTER_THE_INSPECTION} was never staged`);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+    // Git is read once the daemon has answered the stage.
+    await answered(app, "stage", () => app.click(`#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]`));
+    const staged = git(lapsedAt.worktree, "diff", "--cached", "--name-only").trim();
+    if (staged !== AFTER_THE_INSPECTION) throw new Error(`the index holds ${JSON.stringify(staged)} after the stage of the hunk of ${AFTER_THE_INSPECTION}`);
     await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.focus(); chooser.value = "staged"; chooser.dispatchEvent(new Event("change")); const field = document.querySelector("#changes .commit-bar textarea"); field.value = ${JSON.stringify(BY_HAND_MESSAGE)}; })()`);
-    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged", 30_000);
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged");
   },
   "cleared-again": async () => {
     // The scene's twenty-two work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
@@ -532,8 +512,7 @@ export const show: Record<View, () => Promise<void>> = {
     // The focus in "Issue" lists the repository's open issues, and ↓ highlights the first, which the shown work item carries.
     await app.click("#work-item-issue");
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2 && [...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent).join() === "Assigned to you,Newest open issues" && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project" && document.querySelector('#work-item-issues li[role="option"] .carried')?.textContent === ${JSON.stringify(`Work item ${SHOWN} carries it`)}`, "the form's list of the two open issues, the one assigned to the person first, naming the shown work item, which carries it");
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await app.key("#work-item-issue", KEYS.ArrowDown);
     await app.until(`document.querySelector('#work-item-issues li[role="option"]')?.getAttribute("aria-selected") === "true"`, "the first issue highlighted");
   },
   "issues-found": async () => {
@@ -542,7 +521,7 @@ export const show: Record<View, () => Promise<void>> = {
     // A word no listed issue holds, typed into "Issue", is searched on GitHub once the typing pauses, and the stand-in's search finds one issue past the list.
     await app.click("#work-item-issue");
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
-    await app.cdp("Input.insertText", { text: FOUND_WORD });
+    await app.type("#work-item-issue", FOUND_WORD);
     await app.until(`[...document.querySelectorAll('#work-item-issues li[role="option"] .number')].map((number) => number.textContent).join() === ${JSON.stringify(`#${String(FOUND_ISSUE)}`)} && [...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent).join() === "Found on GitHub" && document.getElementById("work-item-issues-foot").textContent === ""`, "the issue the search found, under Found on GitHub, with the search ended");
   },
   "issues-picked": async () => {
@@ -552,11 +531,9 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click("#work-item-issue");
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
     for (const row of [0, 1]) {
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+      await app.key("#work-item-issue", KEYS.ArrowDown);
       await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4, text: "\r" });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
+      await app.key("#work-item-issue", { ...KEYS.Enter, modifiers: 4 });
       await app.until(`document.querySelectorAll("#work-item-issue-picks li").length === ${String(row + 1)}`, `${String(row + 1)} issues picked`);
     }
     await app.click("#work-item-dialog h2.head");
@@ -658,7 +635,7 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Records and check…"); })()`);
     await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
-    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-holds").hidden && [...document.querySelectorAll("#records-holds li")].map((line) => line.textContent).slice(-3).join("|") === ${JSON.stringify(`${ACCEPTED_LINE}|${HOTFIX_LINE}|${HOTFIX_MERGED_LINE}`)}`, "the dialog of the records place of a repository that holds every part, with its list of accepted inspectors beside its broad gate command, and its hotfix prefix with how many pull requests opened under it", 20_000);
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-holds").hidden && [...document.querySelectorAll("#records-holds li")].map((line) => line.textContent).slice(-3).join("|") === ${JSON.stringify(`${ACCEPTED_LINE}|${HOTFIX_LINE}|${HOTFIX_MERGED_LINE}`)}`, "the dialog of the records place of a repository that holds every part, with its list of accepted inspectors beside its broad gate command, and its hotfix prefix with how many pull requests opened under it");
   },
   "check-move": async () => {
     await show.inbox();
@@ -667,21 +644,21 @@ export const show: Record<View, () => Promise<void>> = {
     git(made.repo, "add", WORKFLOW);
     writeAccepted();
     git(made.repo, "commit", "--quiet", "-m", "chore: the pull request check of an older Owlery");
-    await app.until(`document.querySelector('${CHECK_BUTTON}')?.textContent === "Check ${OLDER_CHECK}"`, `the button "Check ${OLDER_CHECK}" on the repository's row`, 20_000);
+    await app.until(`document.querySelector('${CHECK_BUTTON}')?.textContent === "Check ${OLDER_CHECK}"`, `the button "Check ${OLDER_CHECK}" on the repository's row`);
     await app.click(CHECK_BUTTON);
-    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && document.getElementById("records-move").textContent.includes("does not read \`Accepted inspectors\`, so every inspector module clears a pull request there until the move.") && document.getElementById("records-move").textContent.endsWith("does not read \`Hotfix prefix\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move, which says that the older check does not read the list of accepted inspectors", 20_000);
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && document.getElementById("records-move").textContent.includes("does not read \`Accepted inspectors\`, so every inspector module clears a pull request there until the move.") && document.getElementById("records-move").textContent.endsWith("does not read \`Hotfix prefix\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move, which says that the older check does not read the list of accepted inspectors");
   },
   adoptions: openShared,
   "adoptions-plan": async () => {
     await openShared();
     await app.evaluate(`${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}.querySelector("button.offer").click()`);
-    await app.until(`!document.getElementById("adoptions-plan").hidden && !document.getElementById("adoptions-submit").disabled && document.querySelectorAll("#adoptions-plan-files .removed").length > 0`, "the plan of the copy's update with the lines it removes and adds", 20_000);
+    await app.until(`!document.getElementById("adoptions-plan").hidden && !document.getElementById("adoptions-submit").disabled && document.querySelectorAll("#adoptions-plan-files .removed").length > 0`, "the plan of the copy's update with the lines it removes and adds");
   },
   "adoptions-listed": async () => {
     await openShared();
     await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(shared?.address ?? "")}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     await app.click("#adoptions-list");
-    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.querySelector("button.offer")?.textContent === "Adopt…"`, "the source's listing", 20_000);
+    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.querySelector("button.offer")?.textContent === "Adopt…"`, "the source's listing");
     // The listing stands under the copies, so the dialog scrolls until the line of what it read is at its top.
     await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
   },
@@ -691,9 +668,9 @@ export const show: Record<View, () => Promise<void>> = {
     await app.evaluate(`(() => { const field = document.getElementById("adoptions-words"); field.value = ${JSON.stringify(SHARED_WORDS)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     for (const _ of [0, 1]) {
       await app.click("#adoptions-search");
-      await app.until(`document.querySelectorAll("#adoptions-found li").length === 3 && document.getElementById("adoptions-search-says").textContent.startsWith("GitHub's search finds 3 repositories")`, "the repositories GitHub's search found", 20_000);
+      await app.until(`document.querySelectorAll("#adoptions-found li").length === 3 && document.getElementById("adoptions-search-says").textContent.startsWith("GitHub's search finds 3 repositories")`, "the repositories GitHub's search found");
     }
-    await app.until(`document.getElementById("adoptions-search-says").textContent.includes("GitHub gave this answer at")`, "the search answered from the answer the daemon kept", 20_000);
+    await app.until(`document.getElementById("adoptions-search-says").textContent.includes("GitHub gave this answer at")`, "the search answered from the answer the daemon kept");
     await app.evaluate(`document.getElementById("adoptions-words-label").scrollIntoView({ block: "start" })`);
   },
   "adoptions-counted": async () => {
@@ -711,9 +688,9 @@ export const show: Record<View, () => Promise<void>> = {
     await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(SHARED_ON_GITHUB)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     for (const _ of [0, 1]) {
       await app.click("#adoptions-list");
-      await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("In ana-dev/web, kim-lab/api.") && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("leaves out the inspector module ${SHARED_MODULE}")`, "the source's listing with each file's count and the note of the module the list leaves out", 20_000);
+      await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("In ana-dev/web, kim-lab/api.") && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("leaves out the inspector module ${SHARED_MODULE}")`, "the source's listing with each file's count and the note of the module the list leaves out");
     }
-    await app.until(`document.getElementById("adoptions-read").textContent.includes("GitHub counted these copies at")`, "the listing answered from the count the daemon kept", 20_000);
+    await app.until(`document.getElementById("adoptions-read").textContent.includes("GitHub counted these copies at")`, "the listing answered from the count the daemon kept");
     await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
   },
   "adoptions-mark": async () => {
@@ -721,7 +698,7 @@ export const show: Record<View, () => Promise<void>> = {
     git(made.repo, "remote", "add", "origin", OWN_ORIGIN);
     commitToScene(OWN_MODULE, "feat: an inspector module of our own");
     await openSharedAsItStands();
-    await app.until(`!document.getElementById("adoptions-mark-offer").hidden`, "the offer of the mark", 20_000);
+    await app.until(`!document.getElementById("adoptions-mark-offer").hidden`, "the offer of the mark");
     await app.click("#adoptions-mark-offer");
     await app.until(`!document.getElementById("adoptions-mark-confirm").hidden`, "what the setting of the mark does");
     await app.evaluate(`document.getElementById("adoptions-own-head").scrollIntoView({ block: "start" })`);
@@ -783,13 +760,11 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   },
   find: async () => {
     // Escape in the bar's field closes it, with its marks.
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
+    await app.key("#find-field", KEYS.Escape);
     await app.until(`document.getElementById("find-bar").hidden === true`, "the find bar closed");
   },
   menu: async () => {
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
+    await app.key(MENU, KEYS.Escape);
     await app.until(`!document.querySelector('${MENU}')`, "the menu closed");
   },
   // The worktree and the index of the lapsed work item are put back as the scene made them, the field emptied, the tab brought back to its branch and the sheet to the front, so the next appearance's views find them so.
@@ -911,7 +886,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await app.click("#records-cancel");
     await dialogClosed("records-dialog");
     git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
-    await app.until(`document.querySelector('#repositories section[data-repository="1"]') && !document.querySelector('${CHECK_BUTTON}')`, "the repository's row with no button of an older check", 20_000);
+    await app.until(`document.querySelector('#repositories section[data-repository="1"]') && !document.querySelector('${CHECK_BUTTON}')`, "the repository's row with no button of an older check");
   },
   adoptions: closeShared,
   "adoptions-plan": closeShared,

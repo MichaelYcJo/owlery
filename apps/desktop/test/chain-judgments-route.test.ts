@@ -31,8 +31,7 @@ afterEach(async () => {
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
 
-// Each chain is some tens of git commands and three or more sessions, beside the rest of the suite.
-describe("a work item's chain", { timeout: 60_000 }, () => {
+describe("a work item's chain", () => {
   describe("the orchestrator's judgment of a route left to it", () => {
     const BRANCH = "owlery/cleared-work";
     const ROUTING = `${DIRECTORY}/routing.md`;

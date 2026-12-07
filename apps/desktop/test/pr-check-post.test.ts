@@ -19,8 +19,7 @@ import { configWith } from "./accepted-inspectors-cases";
 
 runsTheCheck(__filename);
 
-// Each run of the check starts Python and its git, which takes seconds while the rest of the suite runs beside it.
-describe("the pull request check", { timeout: 30_000 }, () => {
+describe("the pull request check", () => {
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
@@ -84,7 +83,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(broken.exit).toBe(2);
     expect(last()).toMatchObject({ head_sha: head, conclusion: "failure", output: { title: "The inspection check could not run" } });
     expect(sent).toHaveLength(6);
-  }, 60_000);
+  });
 
   it("keeps its exit code where GitHub refuses the post and prints one notice with GitHub's status, and sends nothing without --post, without GITHUB_TOKEN, under --worktree or under --inspecting", async () => {
     const refusing = await server(403);
@@ -108,7 +107,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       expect((await run(made, { body: null, args: ["--post", flag], env: posting(quiet.url) })).output).toContain(`\`inspection\` was not posted: ${why}\n`);
     }
     expect(quiet.sent).toEqual([]);
-  }, 60_000);
+  });
 
   it("posts as a success titled with no workflow a branch a pane's session cleared through the chain command under a repository's own workflow, whose verdict block names it on the `workflow:` line (acceptance row 11 of #347)", async () => {
     const { url, sent } = await server();
@@ -122,7 +121,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const cleared = await run({ base: on.folder, repo: on.repo }, { body: null, args: ["--post"], env: posting(url) });
     expect(cleared.exit, cleared.output).toBe(0);
     expect(sent.map((request) => request.body)).toMatchObject([{ conclusion: "success", output: { title: `Cleared at ${clearedAt.slice(0, 7)}` } }]);
-  }, 60_000);
+  });
 
   it("posts a ready pull request whose inspection a later commit lapsed as a failure titled with the lapsed inspection and its cleared commit, naming the Owl Chain where each lapsed verdict block holds `workflow: owl-chain` and no workflow where one holds none, though it holds a `rules:` line, also where the commit after the inspection was taken back and the inspection arm refuses nothing, posts the same head as a draft as neutral, keeps the title of no inspection for a head with no inspection and for one whose newest verdict is withheld, which no later commit lapses, and titles as lapsed an inspection whose commit HEAD does not descend from or the repository cannot resolve", async () => {
     const { url, sent } = await server();
@@ -227,7 +226,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(last()).toMatchObject({ conclusion: "failure", output: { title: LAPSED("d".repeat(40)) } });
     expect(last()?.output.summary).toContain(`- agentory/threads/1-x/inspection.md:0  the inspection lapsed: this repository cannot resolve the cleared commit \`${"d".repeat(40)}\`; a new inspection is owed at HEAD`);
     expect(sent).toHaveLength(11);
-  }, 60_000);
+  });
 
   describe("a refusal by the repository's list of accepted inspectors (#352)", () => {
     const KEY = "Accepted inspectors";
@@ -337,7 +336,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       const listed = await run(made, { body: null, args: ["--post"], env: posting(url) });
       expect(listed.exit, listed.output).toBe(0);
       expect(sent.map((request) => request.body.output.title)).toEqual([unaccepted("m"), `Cleared at ${clearedAt.slice(0, 7)}`]);
-    }, 60_000);
+    });
 
     it("gives each of its titles a row of `README.md` and of `README.ko.md` *The inspection check on GitHub* (row 13)", () => {
       for (const [readme, heading] of [["README.md", "## The inspection check on GitHub"], ["README.ko.md", "## GitHub의 검수 검사"]] as const) {
@@ -416,5 +415,5 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(passed.output).toContain("not read: an inspection section in the pull request's body, since it holds no `<!-- owlery:inspection -->` line and no `<!-- /owlery:inspection -->` line");
     expect(passed.output).not.toContain("agentory/threads/1-x/");
     expect(sent.map((request) => request.body)).toMatchObject([{ conclusion: "success", output: { title: `Cleared at ${gate}` } }]);
-  }, 60_000);
+  });
 });

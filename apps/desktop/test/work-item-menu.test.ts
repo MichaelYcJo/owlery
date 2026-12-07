@@ -65,7 +65,16 @@ import {
 } from "./menus-app";
 import { commitFile, git } from "./repositories";
 
-describe("the menus in the built app", { timeout: 30_000 }, () => {
+/**
+ * A wait that measures time on purpose, on the page's own clock: it ends past
+ * `SUBMENU_LEAVE_MS` from now and a frame after, so the submenu's pause that
+ * the pointer's last move armed has run out first, and a read after it sees
+ * whether the pause closed the submenu. A sleep of the suite's own clock
+ * could end before the page's timers on a page that runs slow (issue #970).
+ */
+const PAST_THE_PAUSE = `new Promise((done) => setTimeout(() => requestAnimationFrame(() => done(true)), ${String(SUBMENU_LEAVE_MS + 200)}))`;
+
+describe("the menus in the built app", () => {
   startApp();
 
   /** The items a repository's menu holds. */
@@ -77,7 +86,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
   const submenuShown = (): Promise<void> => app.until(`document.querySelector('${SUBMENU}')`, "the Open in submenu");
   const submenuGone = (): Promise<void> => app.until(`!document.querySelector('${SUBMENU}')`, "the Open in submenu closed");
   /** The pointer brought to a place with no press. */
-  const pointerTo = (at: { x: number; y: number }): Promise<unknown> => app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+  const pointerTo = (at: { x: number; y: number }): Promise<unknown> => app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
   /** The middle of the item that says `label`, of any menu that is open. */
   const itemAt = (label: string): Promise<{ x: number; y: number }> => middleOf(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === ${JSON.stringify(label)})`);
   /**
@@ -132,13 +141,13 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await opener()).toEqual(["Open in", "menu", "false", true]);
     expect(await submenuStands()).toBe(false);
     expect(await itemInFocus()).toBe("Rename");
-    await press("ArrowDown", 40);
+    await press(MENU, "ArrowDown", 40);
     expect(await itemInFocus()).toBe("Route…");
-    await press("ArrowDown", 40);
+    await press(MENU, "ArrowDown", 40);
     expect(await itemInFocus()).toBe("Open in");
-    await press("ArrowUp", 38);
-    await press("ArrowUp", 38);
-    await press("ArrowUp", 38);
+    await press(MENU, "ArrowUp", 38);
+    await press(MENU, "ArrowUp", 38);
+    await press(MENU, "ArrowUp", 38);
     expect(await itemInFocus()).toBe("Rename");
     await escape();
     await menuGone();
@@ -149,11 +158,9 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
   it("keeps the keyboard in the menu after a press inside it on no item, its rule, so the arrows still move from there and Escape still closes it", async () => {
     await rightPress(line(SIDEBAR, 1));
     await menuShown();
-    const at = await middleOf(`document.querySelector('${MENU} [role="separator"]')`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+    await app.click(`${MENU} [role="separator"]`);
     expect(await value<boolean>(`document.activeElement?.closest('${MENU}') != null`)).toBe(true);
-    await press("ArrowDown", 40);
+    await press(MENU, "ArrowDown", 40);
     expect(await itemInFocus()).toBe("Rename");
     await escape();
     await menuGone();
@@ -176,33 +183,33 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     await app.evaluate(`document.activeElement?.blur()`);
     const selected = (): Promise<number> => value(`Number(document.querySelector('${INBOX} button.selected').dataset.workItem)`);
     // The inbox opened on the line of the view it was opened from, the second, and K selects the line before it.
-    await press("KeyK", 75);
+    await press("body", "KeyK", 75);
     expect(await selected()).toBe(1);
-    await press("KeyM", 77);
+    await press("body", "KeyM", 77);
     await menuShown();
     expect(await menuLabel()).toBe("Menu of First item");
     // J moves the selection while no menu is open, and not now.
-    await press("KeyJ", 74);
+    await press(MENU, "KeyJ", 74);
     expect(await selected()).toBe(1);
     // A second M opens no second menu.
-    await press("KeyM", 77);
+    await press(MENU, "KeyM", 77);
     expect(await value<number>(`document.querySelectorAll('${MENU}').length`)).toBe(1);
     await escape();
     await menuGone();
-    await press("KeyJ", 74);
+    await press("body", "KeyJ", 74);
     expect(await selected()).toBe(2);
   });
 
   it("opens the menu of the line the keyboard is on at F10 with Shift, whatever line is selected, returns the keyboard to that line at Escape, and reads the key in no field", async () => {
     await app.evaluate(`document.querySelector('${line(SIDEBAR, 1)}').focus()`);
-    await press("F10", 121, true);
+    await press(line(SIDEBAR, 1), "F10", 121, true);
     await menuShown();
     expect(await menuLabel()).toBe("Menu of First item");
     await escape();
     await menuGone();
     expect(await value<boolean>(`document.activeElement === document.querySelector('${line(SIDEBAR, 1)}')`)).toBe(true);
     // The sidebar draws its lines anew while the menu is open, as it does at each of the daemon's lists, and the keyboard returns to the line drawn in the old one's place.
-    await press("F10", 121, true);
+    await press(line(SIDEBAR, 1), "F10", 121, true);
     await menuShown();
     await app.evaluate(`(() => { const field = document.getElementById("search-field"); field.value = "item"; field.dispatchEvent(new Event("input")); })()`);
     await app.until(`document.querySelector('${line(SIDEBAR, 1)} mark')`, "the sidebar drawn anew, with the search's marks");
@@ -211,20 +218,20 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await value<boolean>(`document.activeElement === document.querySelector('${line(SIDEBAR, 1)}')`)).toBe(true);
     await app.evaluate(`(() => { const field = document.getElementById("search-field"); field.value = ""; field.dispatchEvent(new Event("input")); })()`);
     await app.click("#search-field");
-    await press("KeyM", 77);
-    await press("F10", 121, true);
+    await press("#search-field", "KeyM", 77);
+    await press("#search-field", "F10", 121, true);
     expect(await value<number>(`document.querySelectorAll('${MENU}').length`)).toBe(0);
     await app.evaluate(`document.activeElement?.blur()`);
   });
 
   it("opens the Open in submenu at ArrowRight, at Enter and at Space with the keyboard on its item, lists Finder and then each installed app there with the keyboard on Finder, stops the arrows at each end, and at ArrowLeft and at Escape closes the submenu alone and returns the keyboard to its item", async () => {
     await app.evaluate(`document.querySelector('${line(SIDEBAR, 1)}').focus()`);
-    await press("F10", 121, true);
+    await press(line(SIDEBAR, 1), "F10", 121, true);
     await menuShown();
-    await press("ArrowDown", 40);
-    await press("ArrowDown", 40);
+    await press(MENU, "ArrowDown", 40);
+    await press(MENU, "ArrowDown", 40);
     expect(await itemInFocus()).toBe("Open in");
-    await press("ArrowRight", 39);
+    await press(MENU, "ArrowRight", 39);
     await submenuShown();
     expect(await submenuItems()).toEqual(openInItems());
     expect(await itemInFocus()).toBe("Finder");
@@ -232,37 +239,37 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     // The submenu is a second menu of the page, drawn after the first, and every item of it says on hover what its press does.
     expect(await value<(string | null)[]>(`[...document.querySelectorAll('${MENU}')].map((menu) => menu.getAttribute("aria-label"))`)).toEqual(["Menu of First item", "Open in"]);
     expect(await value<boolean>(`[...document.querySelectorAll('${SUBMENU} [role="menuitem"]')].every((item) => item.title.trim() !== "" && item.title !== item.textContent)`)).toBe(true);
-    await press("ArrowUp", 38);
+    await press(SUBMENU, "ArrowUp", 38);
     expect(await itemInFocus()).toBe("Finder");
     const last = openInItems().at(-1);
-    for (let at = 0; at < openInItems().length; at++) await press("ArrowDown", 40);
+    for (let at = 0; at < openInItems().length; at++) await press(SUBMENU, "ArrowDown", 40);
     expect(await itemInFocus()).toBe(last);
-    await press("ArrowLeft", 37);
+    await press(SUBMENU, "ArrowLeft", 37);
     await submenuGone();
     expect(await menuLabel()).toBe("Menu of First item");
     expect(await itemInFocus()).toBe("Open in");
     expect(await opener()).toEqual(["Open in", "menu", "false", true]);
-    await press("Enter", 13);
+    await press(MENU, "Enter", 13);
     await submenuShown();
     expect(await itemInFocus()).toBe("Finder");
-    await escape();
+    await escape(SUBMENU);
     await submenuGone();
     expect(await menuLabel()).toBe("Menu of First item");
     expect(await itemInFocus()).toBe("Open in");
-    await press("Space", 32);
+    await press(MENU, "Space", 32);
     await submenuShown();
     expect(await itemInFocus()).toBe("Finder");
     // The Tab key leaves the keyboard where it is.
-    await press("Tab", 9);
+    await press(SUBMENU, "Tab", 9);
     expect(await itemInFocus()).toBe("Finder");
-    await press("ArrowLeft", 37);
+    await press(SUBMENU, "ArrowLeft", 37);
     await submenuGone();
     // The keyboard on another item of the menu closes a submenu that is open, at once.
-    await press("ArrowRight", 39);
+    await press(MENU, "ArrowRight", 39);
     await submenuShown();
     await app.evaluate(`document.querySelector('${OPENER}').focus()`);
     expect(await submenuStands()).toBe(true);
-    await press("ArrowDown", 40);
+    await press(MENU, "ArrowDown", 40);
     expect(await itemInFocus()).toBe("Copy path");
     expect(await submenuStands()).toBe(false);
     await escape();
@@ -282,11 +289,11 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     // The pointer opened it, and the keyboard stays where it was.
     expect(await itemInFocus()).toBe("Settings");
     await pointerTo(await itemAt("Finder"));
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await app.evaluate(PAST_THE_PAUSE);
     expect(await submenuStands()).toBe(true);
     // On its way to a lower item of the submenu the pointer crosses the menu's next item, and the submenu waits for it.
     expect(await crossToCopyPathAndBack()).toEqual({ onCopyPath: true, back: true });
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await app.evaluate(PAST_THE_PAUSE);
     expect(await submenuStands()).toBe(true);
     // Where the pointer rests on another item of the menu, the submenu closes once the pause has run out, as the page's own clock times it, which rounds to a part of a millisecond.
     await timeTheClose();
@@ -300,19 +307,18 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     // The keyboard on another item closes the submenu under a pointer that rests on Open in. The pointer then comes onto nothing, and a press of Open in opens the submenu and closes nothing.
     await pointerTo(await itemAt("Open in"));
     await submenuShown();
-    await press("ArrowDown", 40);
+    await press(MENU, "ArrowDown", 40);
     expect(await itemInFocus()).toBe("Change icon");
     expect(await submenuStands()).toBe(false);
     await pressItem("Open in");
     await submenuShown();
     expect(await menuLabel()).toBe("Menu of project");
     // A press inside the submenu on no item, its edge, leaves both open with the keyboard on the submenu, where the arrows are still read.
-    const edge = await value<{ x: number; y: number }>(`(() => { const box = document.querySelector('${SUBMENU}').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + 1 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...edge, button: "left", clickCount: 1 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...edge, button: "left", clickCount: 1 });
+    // A press at the submenu's edge, a point of it and not its middle.
+    await app.click(SUBMENU, { at: { y: 1 } });
     expect(await value<boolean>(`document.activeElement === document.querySelector('${SUBMENU}')`)).toBe(true);
     expect(await value<number>(`document.querySelectorAll('${MENU}').length`)).toBe(2);
-    await press("ArrowDown", 40);
+    await press(SUBMENU, "ArrowDown", 40);
     expect(await itemInFocus()).toBe("Finder");
     await app.click("#inbox-word");
     await menuGone();
@@ -346,12 +352,12 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
       await app.until(`window.innerWidth === ${width}`, "the narrower page");
       // The list keeps its width, so the line's right end stands where it stood.
       expect(await value<number>(`Math.round(document.querySelector('${line(INBOX, 2)}').getBoundingClientRect().right - 6)`)).toBe(at.x);
-      await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-      await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+      // A press near the line's right end, a point of it and not its middle, after the wait for the narrower page.
+      await app.click(line(INBOX, 2), { button: "right", at: { x: -6 } });
       await menuShown();
-      await press("ArrowDown", 40);
-      await press("ArrowDown", 40);
-      await press("ArrowRight", 39);
+      await press(MENU, "ArrowDown", 40);
+      await press(MENU, "ArrowDown", 40);
+      await press(MENU, "ArrowRight", 39);
       await submenuShown();
       const boxes = await value<{ menu: { left: number; right: number }; item: { top: number }; submenu: { left: number; right: number; top: number; bottom: number }; window: { width: number; height: number } }>(
         `(() => { const box = (selector) => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return { left, right, top, bottom }; }; return { menu: box('${MENU}'), item: box('${OPENER}'), submenu: box('${SUBMENU}'), window: { width: window.innerWidth, height: window.innerHeight } }; })()`,
@@ -361,7 +367,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
       expect(boxes.submenu.right).toBeCloseTo(boxes.menu.left, 0);
       expect(boxes.submenu.top).toBeCloseTo(boxes.item.top, 0);
       expect([boxes.submenu.left >= 0, boxes.submenu.right <= boxes.window.width, boxes.submenu.top >= 0, boxes.submenu.bottom <= boxes.window.height]).toEqual([true, true, true, true]);
-      await escape();
+      await escape(SUBMENU);
       await escape();
       await menuGone();
     } finally {
@@ -429,7 +435,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     await says("rename-plan", "The branch is already owlery/second-item.");
     expect(await value<boolean>(`document.getElementById("rename-branch").disabled`)).toBe(true);
     await app.evaluate(`document.getElementById("rename-title").select()`);
-    await app.cdp("Input.insertText", { text: "Third name" });
+    await app.type("#rename-title", "Third name");
     await says("rename-plan", "The branch becomes owlery/third-name.");
     await app.click("#rename-branch");
     expect(await value<boolean>(`document.getElementById("rename-branch").checked`)).toBe(true);
@@ -469,7 +475,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     await menuGone();
     expect(await value<boolean>(`document.activeElement === document.querySelector('${repository(1)} .repository-menu')`)).toBe(true);
     await app.evaluate(`document.querySelector('${repository(1)} .fold').focus()`);
-    await press("KeyM", 77);
+    await press(`${repository(1)} .fold`, "KeyM", 77);
     await menuShown();
     expect(await menuLabel()).toBe("Menu of project");
     await escape();
@@ -500,7 +506,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     }
   });
 
-  it("changes a work item's route from Route… of its menu: the dialog says a repository is not on the Owl Chain and shows a refused plan, each with no field and Change off; on the Owl Chain it opens with the form's fields, a refusal stands in it, and Change with grounds closes it; the view says the change was not committed while a hook of the repository refuses commits, and once a commit on the branch moves its head the daemon declares the work item's directory with the new route and the grounds, and the view's route is the change (scenario 6)", { timeout: 90_000 }, async () => {
+  it("changes a work item's route from Route… of its menu: the dialog says a repository is not on the Owl Chain and shows a refused plan, each with no field and Change off; on the Owl Chain it opens with the form's fields, a refusal stands in it, and Change with grounds closes it; the view says the change was not committed while a hook of the repository refuses commits, and once a commit on the branch moves its head the daemon declares the work item's directory with the new route and the grounds, and the view's route is the change (scenario 6)", async () => {
     // The base holds the records place, so the work item's directory can be declared in its worktree.
     mkdirSync(join(routed.repo, "agentory"));
     writeFileSync(join(routed.repo, "agentory", "README.md"), `${MARKER}\n`);
@@ -592,7 +598,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     }
     // The person commits on the branch, and the pass tries the change again on the head that moved.
     const moved = commitFile(worktree, "notes.txt");
-    await app.until(`!document.querySelector("#view-detail .route-owed")`, "the view with no change of the route left to commit", 45_000);
+    await app.until(`!document.querySelector("#view-detail .route-owed")`, "the view with no change of the route left to commit");
     expect(git(worktree, "log", "--format=%s", `${moved}~1..HEAD`).trim().split("\n")).toEqual(["chore: declare the work item's routing", "add notes.txt"]);
     const [routing = ""] = git(worktree, "show", "--name-only", "--format=", "HEAD").trim().split("\n");
     expect(routing).toMatch(/^agentory\/threads\/\d+-routed-item\/routing\.md$/);
@@ -608,8 +614,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     await rightPress(line(SIDEBAR, id));
     await menuShown();
     expect(await menuItems()).toEqual(["Rename", "Route…", "Open in", "Copy path", "Pin", "Mute notifications", "Archive", "Delete"]);
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
+    await escape();
     await menuGone();
     expect(git(fifth.repo, "for-each-ref", "--format=%(refname)", "refs/heads")).toBe("refs/heads/main\n");
   });

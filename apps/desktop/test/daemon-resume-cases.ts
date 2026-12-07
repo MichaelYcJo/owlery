@@ -14,11 +14,13 @@ import { paneCommands, writeHookSettings } from "../src/daemon/hooks";
 import { PANES_FILE } from "../src/daemon/pane-records";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
-import { untilGone } from "./built-app";
+import { alive } from "./built-app";
 import { cleanups, client, daemon } from "./daemon-run";
 import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+// The module's own `until` waits for a pane as the lists carry it, through the client's wait.
+import { until as stateUntil } from "./waits";
 
 /** Conversations' ids, as Claude Code names them. */
 export const CONVERSATION = "a99099b6-accd-47d0-853b-547820b31e6d";
@@ -42,9 +44,7 @@ export function stayingShell(): { shell: string; base: string; launches: (pane: 
       .filter((name) => /^pid-\d+\.txt$/u.test(name))
       // A shell ended between the open of its file and the write of its id leaves the file empty, and an empty line is no process.
       .flatMap((name) => readFileSync(join(base, name), "utf8").split("\n").filter((line) => /^\d+$/u.test(line)).map(Number));
-    // The 5 seconds is a give-up, not a wait: the poll returns once every shell is gone.
-    const left = await untilGone(pids, 5000);
-    if (left.length > 0) throw new Error(`the stand-in shells ${left.join(", ")} still run after the daemon closed`);
+    await stateUntil(() => (pids.some(alive) ? undefined : true), "the end of every stand-in shell", { fails: () => `the stand-in shells ${pids.filter(alive).join(", ")} still run after the daemon closed` });
     removeFolder(base);
   });
   const shell = join(base, "staying-shell");
@@ -57,15 +57,7 @@ export function stayingShell(): { shell: string; base: string; launches: (pane: 
       return [];
     }
   };
-  // The 5 seconds is a give-up, not a wait: the poll returns once the pane's file holds the lines asked for.
-  const launches = async (pane: number, count: number) => {
-    const end = Date.now() + 5000;
-    while (read(pane).length < count) {
-      if (Date.now() > end) throw new Error(`pane ${String(pane)} wrote ${String(read(pane).length)} of ${String(count)} lines: ${read(pane).join(" | ")}`);
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    return read(pane);
-  };
+  const launches = (pane: number, count: number): Promise<string[]> => stateUntil(() => (read(pane).length < count ? undefined : read(pane)), `${String(count)} lines of pane ${String(pane)}`, { fails: () => `pane ${String(pane)} wrote ${String(read(pane).length)} of ${String(count)} lines: ${read(pane).join(" | ")}` });
   const pidOf = (pane: number): number => Number(readFileSync(join(base, `pid-${String(pane)}.txt`), "utf8").trim().split("\n").at(-1));
   return { shell, base, launches, pidOf };
 }

@@ -18,7 +18,6 @@ import { cleanups, daemon, client } from "./daemon-run";
 /** The role bundle of the tree, whose workflow a daemon given it reads each stage's model from. */
 export const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 
-export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const told = (c: { messages: ServerMessage[] }): HeadlessInfo[] => c.messages.flatMap((m) => (m.type === "headless" ? [m.headless] : []));
 
 /** A daemon that holds one work item, and the clients connected to it. Where `branch` is given, the work item checks out a branch of that name the repository makes first. */

@@ -52,7 +52,7 @@ function clearedBranch(options: { inspection?: boolean; verdict?: string; before
 /** A lapsed inspection of the commit, with a sentence the module does not read. */
 const lapsed = (commit: string): Inspection => ({ state: "lapsed", commit, why: "A sentence of the inspection." });
 
-describe("the records of the inspection sheet", { timeout: 30_000 }, () => {
+describe("the records of the inspection sheet", () => {
   it("reads the round records the branch's head commit holds and none the worktree holds alone, each finding with its symptom, its places, its close and its references, and a record with a refused line with its other findings and the count of the lines refused", async () => {
     const { repo, directory, gate, read } = clearedBranch();
     // Round 1's target is the commit of the routing, three below the verdict's.
@@ -360,7 +360,7 @@ describe("the records of the inspection sheet", { timeout: 30_000 }, () => {
   });
 });
 
-describe("the earlier inspections of the inspection sheet (#66, H3)", { timeout: 30_000 }, () => {
+describe("the earlier inspections of the inspection sheet (#66, H3)", () => {
   /** Appends a run to the branch's `inspection.md` with the verdict given, naming the commit given, and commits it as a chain commits a verdict, with the work item's routing trailer. Gives the commit. */
   const appendRun = (repo: string, run: number, target: string, verdict = "cleared"): string => {
     write(repo, `${DIRECTORY}/inspection.md`, inspectionWith(git(repo, "show", `HEAD:${DIRECTORY}/inspection.md`), NAME, run, `${target} against main`, verdict));

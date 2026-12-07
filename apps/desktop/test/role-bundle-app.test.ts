@@ -22,6 +22,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { alive, buildInto, BuiltApp, untilGone } from "./built-app";
+import { until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
@@ -50,9 +51,9 @@ describe("the built app's role bundle", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model, and the stage agent of each pair of the protocol (acceptance rows 2 and 7 of #756)", { timeout: 30_000 }, () => {
+  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model, and the stage agent of each pair of the protocol (acceptance rows 2 and 7 of #756)", () => {
     // The build of a folder of the case's own, as `node build.mjs <folder>` names it: every app the run starts loads `dist/`, and a build rewrites the folder it writes.
-    // The case makes two whole builds, so it carries a bound of its own: on GitHub's macOS runner beside two other built-app files, run 46213275662, the two and the case's reads took 5.3 s, where the median build of `measure:launch` alone on a Mac was 180 ms (issue #376's phase 1).
+    // The case makes two whole builds, past Vitest's 5 s, under the layer's limit: on GitHub's macOS runner beside two other built-app files, run 46213275662, the two and the case's reads took 5.3 s, where the median build of `measure:launch` alone on a Mac was 180 ms (issue #376's phase 1).
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-build-")));
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
     buildInto(folder);
@@ -105,11 +106,11 @@ describe("the built app's role bundle", () => {
     const pid = daemon.pid!;
     cleanups.push(async () => {
       if (alive(pid)) process.kill(pid, "SIGTERM");
+      // A bound shorter than `STATE_MS` whose running out is a result: what is left after 5 s is killed.
       for (const left of await untilGone([pid], 5_000)) process.kill(left, "SIGKILL");
     });
     const discovery = join(runDir, "daemon.json");
-    const end = Date.now() + 10_000;
-    while (!existsSync(discovery) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+    await until(() => existsSync(discovery) || undefined, "the daemon's discovery file");
     const { port, token } = JSON.parse(readFileSync(discovery, "utf8")) as { port: number; token: string };
 
     const socket = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -120,15 +121,8 @@ describe("the built app's role bundle", () => {
       socket.once("open", () => resolve());
       socket.once("error", reject);
     });
-    const message = async <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true): Promise<Extract<ServerMessage, { type: K }>> => {
-      const until = Date.now() + 10_000;
-      for (;;) {
-        const found = messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>));
-        if (found) return found;
-        if (Date.now() > until) throw new Error(`no ${type}; got ${JSON.stringify(messages)}`);
-        await new Promise((r) => setTimeout(r, 20));
-      }
-    };
+    const message = <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true): Promise<Extract<ServerMessage, { type: K }>> =>
+      until(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), `a message \`${type}\``, { fails: () => `no ${type}; got ${JSON.stringify(messages)}` });
     socket.send(JSON.stringify({ type: "hello", token }));
     await message("ready");
     return { runDir, message, send: (sent: object) => socket.send(JSON.stringify(sent)) };
@@ -183,7 +177,7 @@ describe("the built app's role bundle", () => {
     // The rules of the launch are the built bundle's documents, which the case above holds equal to the tree's.
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role)));
     expect(readFileSync(rulesFile, "utf8")).toContain("## 19 A change rewrites the text it amends in place, and writes nothing that goes stale\n");
-  }, 30_000);
+  });
 
   it("is what the built daemon stops a work item's first step with, before any session starts, where the list of accepted inspectors on the base leaves out the module its workflow names (acceptance row 3 of #352, H5)", async () => {
     const made = temporaryRepository();
@@ -210,7 +204,7 @@ describe("the built app's role bundle", () => {
     const commit = git(made.repo, "rev-parse", "--short=7", base).trim();
     expect(workItems.find((item) => item.id === stored.id)?.chain?.says).toBe(refusalSays({ is: "listed", names: ["m"] }, "owl-chain", stored.baseBranch === null ? commit : `${base} at ${commit}`));
     expect(existsSync(join(made.base, "sessions"))).toBe(false);
-  }, 30_000);
+  });
 
   it("is what the built daemon launches a Claude Code pane on the Owl Chain with: the bundle beside its script, the head it writes into its run folder, and a launcher there that runs the built chain command in the pane's own environment", async () => {
     const made = temporaryRepository();
@@ -241,8 +235,7 @@ describe("the built app's role bundle", () => {
     const { runDir, message, send } = await builtDaemon(made, shell);
     send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Carried", branch: "carried", kind: "claude", cols: 80, rows: 24 });
     await message("workItemCreated");
-    const end = Date.now() + 10_000;
-    while (!existsSync(out) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+    await until(() => existsSync(out) || undefined, "the stand-in shell's note of the pane's command");
 
     const built = join(APP_DIR, "dist");
     const launcher = join(runDir, "owl-chain");
@@ -257,11 +250,11 @@ describe("the built app's role bundle", () => {
     ]);
     expect(readFileSync(join(runDir, "pane-head.md"), "utf8")).toBe(paneHead());
     expect(readFileSync(launcher, "utf8")).toContain(` '${join(built, "chain.js")}' "$@"`);
-  }, 30_000);
+  });
 });
 
 // The window's status line against the daemon the app starts, whose adapter finds a stand-in for the CLI through a stand-in for the login shell.
-describe("the built app's notice of an old CLI", { timeout: 120_000 }, () => {
+describe("the built app's notice of an old CLI", () => {
   it("says in the status line that the CLI the daemon found is older than the oldest version checked, says it again in a page loaded anew, and shows the daemon's state once the CLI is a checked version", async () => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-old-cli-")));
     const script = (name: string, body: string): string => {
@@ -313,7 +306,7 @@ describe("the built app's notice of an old CLI", { timeout: 120_000 }, () => {
 });
 
 // The window's status line against the daemon the app starts on a run folder whose `repositories.json` holds no JSON.
-describe("the built app's notice of a kept repositories file", { timeout: 120_000 }, () => {
+describe("the built app's notice of a kept repositories file", () => {
   it("says in the status line, drawn as a notice, where the daemon kept a `repositories.json` it could not read", async () => {
     // The login shell names no CLI, so the person's own Claude Code is not read.
     const app = await BuiltApp.start({ SHELL: "/usr/bin/true" }, { writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), "{ not json", { mode: 0o600 }) });

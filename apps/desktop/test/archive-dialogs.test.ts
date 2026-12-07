@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import { app, clone, dialogClosed, dialogOpen, INBOX, line, menuGone, menuShown, order, pressItem, repository, rightPress, says, SIDEBAR, startApp, value } from "./menus-app";
 import { git } from "./repositories";
 
-describe("the archive that removes a work item's folder, in the built app", { timeout: 60_000 }, () => {
+describe("the archive that removes a work item's folder, in the built app", () => {
   startApp();
 
   /** The lines of the screen that lists a repository's archived work items. */

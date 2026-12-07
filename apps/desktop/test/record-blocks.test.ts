@@ -281,8 +281,7 @@ function compared(got: BlocksRead): Compared {
 }
 
 describe("the reader of an iadd block", () => {
-  // The case starts Python, which takes seconds while the rest of the suite runs beside it.
-  it("returns the blocks, the refusals and the notices the pull request check's reader returns, for every fixture", { timeout: 30_000 }, () => {
+  it("returns the blocks, the refusals and the notices the pull request check's reader returns, for every fixture", () => {
     const python = pythonRead(
       FIXTURES.map((fixture) => fixture.text),
       "INSPECTION + fields.GATE",
@@ -298,7 +297,7 @@ describe("the reader of an iadd block", () => {
     }
   });
 
-  it("reads a verdict block's confirms lines in their place, each finding once, and refuses a line out of its place, a finding named twice and a value that names no finding, as the pull request check's reader does", { timeout: 30_000 }, () => {
+  it("reads a verdict block's confirms lines in their place, each finding once, and refuses a line out of its place, a finding named twice and a value that names no finding, as the pull request check's reader does", () => {
     const python = pythonRead(
       CONFIRMS_FIXTURES.map((fixture) => fixture.text),
       "INSPECTION + fields.GATE",
@@ -316,7 +315,7 @@ describe("the reader of an iadd block", () => {
     ]);
   });
 
-  it("returns, for the four kinds of a round record, the blocks, the refusals and the notices the pull request check's reader returns, for every fixture", { timeout: 30_000 }, () => {
+  it("returns, for the four kinds of a round record, the blocks, the refusals and the notices the pull request check's reader returns, for every fixture", () => {
     const python = pythonRead(
       ROUND_FIXTURES.map((fixture) => fixture.text),
       "ROUND_RECORD",
@@ -333,7 +332,7 @@ describe("the reader of an iadd block", () => {
     }
   });
 
-  it("reads the run block of a gate record whose second run passed below the sentence that names the earlier run, as the pull request check's reader does", { timeout: 30_000 }, () => {
+  it("reads the run block of a gate record whose second run passed below the sentence that names the earlier run, as the pull request check's reader does", () => {
     const earlier = earlierRunSays({ commit: "0123abc", ended: "exit code 3", load: 9.04, cores: 4, beside: 1 });
     expect(earlier).toBe("An earlier run on 0123abc ended with exit code 3 while the machine was over its load (load average 9.0 on 4 cores, 1 other heavy command). The run below ran alone.");
     expect(earlierRunSays({ commit: "0123abc", ended: "the signal SIGKILL", load: null, cores: null, beside: 2 })).toBe(

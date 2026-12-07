@@ -16,20 +16,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { SOURCE_READ_MS, SourceReads, SourceUnread } from "../src/daemon/source-reads";
 import { git, temporaryRepository } from "./repositories";
+import { until } from "./waits";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
-
-/** A wait for a state the case reads, up to `ms`. */
-async function until(holds: () => boolean, ms = 10_000): Promise<void> {
-  const end = Date.now() + ms;
-  while (!holds()) {
-    if (Date.now() > end) throw new Error("the state did not come");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-}
 
 /** A source repository that holds a workflow with a document, a binary file and a link in its folder, a file past the bound, a module, and a file outside the two folders, each committed. */
 function source() {
@@ -136,7 +128,7 @@ describe("a read of a source", () => {
     expect(refused).toBeInstanceOf(SourceUnread);
     expect((refused as SourceUnread).message).toBe(`\`${address}\` could not be read: git did not answer in 0.5 seconds and was ended.`);
     expect((refused as SourceUnread).ended).toBe(true);
-    await until(() => sockets.length > 0 && sockets.every((held) => held.closed));
+    await until(() => (sockets.length > 0 && sockets.every((held) => held.closed) ? true : undefined), "the ended git's socket closed", { read: () => sockets.map((held) => held.closed) });
     expect(SOURCE_READ_MS).toBe(30_000);
   });
 
@@ -146,7 +138,7 @@ describe("a read of a source", () => {
     let settled = false;
     const reading = reads.read((store) => store.head(address)).catch((error: unknown) => error);
     void reading.then(() => (settled = true));
-    await until(() => sockets.length > 0);
+    await until(() => (sockets.length > 0 ? true : undefined), "git's connection to the source");
     await reads.close();
     // The close resolved once the read had ended.
     await Promise.resolve();
@@ -155,7 +147,7 @@ describe("a read of a source", () => {
     expect(refused).toBeInstanceOf(SourceUnread);
     expect((refused as SourceUnread).message).toBe(`\`${address}\` could not be read: Owlery closed during the read.`);
     // Git's group was ended before the close resolved, so its socket closes without the case ending it.
-    await until(() => sockets.every((held) => held.closed), 3_000);
+    await until(() => (sockets.every((held) => held.closed) ? true : undefined), "the socket of git's ended group closed", { read: () => sockets.map((held) => held.closed) });
     const after = await reads.read((store) => store.head(address)).catch((error: unknown) => error);
     expect((after as SourceUnread).message).toBe("Owlery is closing, so no source is read.");
     expect(sockets).toHaveLength(1);

@@ -17,6 +17,7 @@ import { builds, deferBlock, framedForBuild, judges, phaseOf, planOf, clean, com
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write, VERSION } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
+import { pause } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -32,7 +33,7 @@ const smallWork = world(() => stageWorld("built", ["Cleared work"], { bound: nul
 const gatedWork = world(() => stageWorld("gated"));
 
 // A chain that starts from the gated world runs the inspection first, and one that starts from the built world runs a round and a gate's command before it, beside the rest of the suite.
-describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
+describe("the inspection of a work item's chain", () => {
   const INSPECTION = `${DIRECTORY}/inspection.md`;
   const DECISIONS = `${DIRECTORY}/decisions.md`;
   const INSPECTION_COMMIT = { subject: "chore: record the inspector's verdict", body: TRAILER, paths: [INSPECTION] };
@@ -65,7 +66,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
     expect(commitsAfterMain(a.worktree).at(-1)).toEqual(INSPECTION_COMMIT);
     expect(status(a.worktree)).toEqual([]);
     // A wait that measures time on purpose: nothing starts by itself after the verdict, and a stage that did would have started within it.
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await pause(150, "a stage started by itself after the verdict");
     expect(started.map(({ role }) => role?.role)).toEqual(["inspector"]);
 
     // The person's start is the word for another run: the head is the same, so no round and no gate run.

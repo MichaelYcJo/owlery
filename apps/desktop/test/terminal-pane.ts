@@ -10,6 +10,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { STATE_MS, until, within } from "./waits";
+import { KEYS, type Point, type PointOf } from "./built-app-presses";
 import { openReceiverPane, Received } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -33,6 +35,12 @@ export const NAMED = "https://example.com/owlery-named";
 export const TABS = `[...document.querySelectorAll("#tabs .tab .label")].map((label) => label.textContent)`;
 export const TAB_IN_FRONT = `document.querySelector("#tabs .tab.active .label")?.textContent`;
 export const PANE_HAS_KEYBOARD = `document.activeElement === document.querySelector("#stage .pane:not([hidden]) .xterm-helper-textarea")`;
+/** The stage, which holds each pane's terminal and the find bar: the element that holds the keyboard for a key a pane's terminal or the find bar reads. A terminal's own field for the keyboard has no box, so the press waits on the stage that holds it. */
+export const STAGE = "#stage";
+/** The pane in front, which holds its terminal, where the stage shows one pane. */
+export const PANE_IN_FRONT = "#stage .pane:not([hidden])";
+/** The menu of a pane's screen, which holds the keyboard while it is open. */
+export const PANE_MENU = "#pane-menu";
 export const DIALOG_OPEN = `document.getElementById("close-pane-dialog")?.open === true`;
 export const CARD_SHOWN = `document.getElementById("link-card")?.hidden === false`;
 /** The first tile of the stage that is not hidden: the pane in front, where the stage shows one pane. */
@@ -91,25 +99,21 @@ export function startApp(): void {
     repository?.remove();
   }, STOP_MS);
 
-  // A case that fails stops at its failing line, and leaves the panes it opened, the screen in front and "Side by side" as they were there. The cases after it start from the first work item's view in front, with one tab, the first pane's, and "Side by side" off. A case that passes leaves what the case after it reads: it closes its panes itself, or hands its pane on, as the case "makes a path a pane printed a link…" hands its pane to the case after it. So this acts after a case that failed alone. A failed case that left another work item's view or another screen in front would otherwise fail every case after it, each at its own bound, so this puts the first work item's view back in front before it waits for one tab. Its wait for the view and its wait for one tab take up to the 15 seconds of `BuiltApp.until` each, past Vitest's 10-second bound for a hook, so it is bounded at the sum and a little more.
+  // A case that fails stops at its failing line, and leaves the panes it opened, the screen in front and "Side by side" as they were there. The cases after it start from the first work item's view in front, with one tab, the first pane's, and "Side by side" off. A case that passes leaves what the case after it reads: it closes its panes itself, or hands its pane on, as the case "makes a path a pane printed a link…" hands its pane to the case after it. So this acts after a case that failed alone. A failed case that left another work item's view or another screen in front would otherwise fail every case after it, each at its own bound, so this puts the first work item's view back in front before it waits for one tab. Its press of the view's line, its wait for the view and its wait for one tab take up to `STATE_MS`, the bound of `BuiltApp`'s presses and waits, each, past Vitest's 10-second bound for a hook, so it is bounded at the sum and a little more.
   afterEach(async ({ task }) => {
     if (task.result?.state !== "fail") return;
     const left = await closeFromElsewhere(...openedPanes);
     if (!(await app.evaluate<boolean>(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "Korean input"`))) await viewOf("Korean input");
     if (left.length > 0) await app.until(`${TABS}.length === 1`, "one tab, once the panes the failed case left are closed");
     await app.evaluate(`void (document.getElementById("side-by-side").getAttribute("aria-pressed") === "true" && document.getElementById("side-by-side").click())`);
-  }, 45_000);
+  }, 3 * STATE_MS + 15_000);
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));
 }
 
 /** The process id of a shell pane's process, once the pane has started it. */
 export async function pidOf(pane: number): Promise<number> {
-  const deadline = Date.now() + 15_000;
-  while (!existsSync(pidFile(pane))) {
-    if (Date.now() >= deadline) throw new Error(`pane ${pane} did not start its process`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  await until(() => (existsSync(pidFile(pane)) ? true : undefined), `pane ${pane}'s process`, { poll: 100, fails: () => `pane ${pane} did not start its process` });
   return Number(readFileSync(pidFile(pane), "utf8"));
 }
 
@@ -124,11 +128,9 @@ export async function openPane(label: "Shell" | "Claude Code"): Promise<number> 
   return panes;
 }
 
-/** A press and a release of a letter's key with the Command key, and the Shift key as well where `shift`, sent to the page as a person's key arrives there. */
+/** A press and a release of a letter's key with the Command key, and the Shift key as well where `shift`, sent to the page as a person's key arrives there. The key is the window's, wherever the page holds the keyboard. */
 export async function command(letter: "W" | "N" | "F" | "G", shift = false): Promise<void> {
-  const key = { modifiers: COMMAND | (shift ? SHIFT : 0), windowsVirtualKeyCode: letter.charCodeAt(0), code: `Key${letter}`, key: shift ? letter : letter.toLowerCase() };
-  await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
-  await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+  await app.key("body", { modifiers: COMMAND | (shift ? SHIFT : 0), windowsVirtualKeyCode: letter.charCodeAt(0), code: `Key${letter}`, key: shift ? letter : letter.toLowerCase() });
 }
 
 /** Has a client of the daemon other than the window close the panes among `asked` that the daemon holds, as a second window of the app would, and answers with the panes it closed. */
@@ -147,9 +149,9 @@ export async function closeFromElsewhere(...asked: number[]): Promise<number[]> 
   return held;
 }
 
-/** Sends the daemon a request as a client other than the window, as a second window of the app would, and answers with the first message of the type `answer` that follows it. */
-export async function asSecondClient(message: Record<string, unknown>, answer: string): Promise<Record<string, unknown>> {
-  const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+/** Sends the daemon of `of`, the app `startApp` started where none is named, a request as a client other than the window, as a second window of the app would, and answers with the first message of the type `answer` or `error` that follows it. */
+export async function asSecondClient(message: Record<string, unknown>, answer: string, of: BuiltApp = app): Promise<Record<string, unknown>> {
+  const { port, token } = JSON.parse(readFileSync(join(of.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
   try {
     return await new Promise<Record<string, unknown>>((resolve, reject) => {
@@ -176,10 +178,23 @@ export function cell(column: number, row: number, tile = FIRST_TILE): Promise<{ 
   })()`);
 }
 
+/** The screen of the first tile not hidden, as `BuiltApp#click` finds it. */
+export const TERMINAL_SCREEN = `#stage .pane:not([hidden]) .xterm-screen`;
+
+/** The middle of a cell of the screen of the first tile not hidden, by its column and its row, each from 0, as a point of that screen for `BuiltApp#click`'s `at`: a place of a terminal's screen is no element's middle. */
+export function cellOfScreen(column: number, row: number): Promise<PointOf> {
+  return app.evaluate(`(() => {
+    const box = document.querySelector(${JSON.stringify(TERMINAL_SCREEN)}).getBoundingClientRect();
+    const [columns, rows] = document.getElementById("strip-size").textContent.split("×").map(Number);
+    return { x: (box.width / columns) * ${column + 0.5}, y: (box.height / rows) * ${row + 0.5} };
+  })()`);
+}
+
 /** Brings the pointer to a cell of a tile, the first tile not hidden where none is named, as a person's pointer arrives there. */
 export async function pointAt(column: number, row: number, modifiers = 0, tile = FIRST_TILE): Promise<{ x: number; y: number }> {
   const at = await cell(column, row, tile);
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at, modifiers });
+  // A hover at a place of a terminal's screen, as it stands.
+  await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...at, modifiers });
   return at;
 }
 
@@ -198,21 +213,17 @@ export async function pointAway(tile = FIRST_TILE): Promise<void> {
  * pointer came holds no link under it. The output of a pane that has just
  * started, and the replay of a pane whose view has just come in front,
  * can arrive after the case's pointer (#117). So the pointer comes again
- * each two seconds, from the row with no link, until `what` shows, fifteen
- * seconds at most.
+ * each two seconds, from the row with no link, until `what` shows, the
+ * harness's bound for a state at most.
  */
 export async function comeOnto(column: number, row: number, expression: string, what: string, modifiers = 0, tile = FIRST_TILE): Promise<{ x: number; y: number }> {
-  const deadline = Date.now() + 15_000;
-  for (;;) {
+  const approach = async (): Promise<{ x: number; y: number } | undefined> => {
     await pointAway(tile);
     const at = await pointAt(column, row, modifiers, tile);
-    const again = Date.now() + 2_000;
-    do {
-      if (await app.evaluate<boolean>(expression)) return at;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    } while (Date.now() < again);
-    if (Date.now() >= deadline) throw new Error(`the window never showed ${what}`);
-  }
+    // A bound shorter than `STATE_MS` whose running out is a result: the pointer comes again after two seconds.
+    return (await within(async () => ((await app.evaluate<boolean>(expression)) ? true : undefined), { ms: 2_000, poll: 50 })) ? at : undefined;
+  };
+  return until(approach, what, { poll: 0, fails: () => `the window never showed ${what}` });
 }
 
 /**
@@ -254,13 +265,8 @@ export async function linkAt(column: number, row: number, onLink?: number): Prom
   }
   await pointAway();
   await pointAt(column, row);
-  // A wait that measures time on purpose: on a row that holds no link, the terminal holds no reply that says so before the main process has answered for the row's paths, and it answers within this second.
-  const deadline = Date.now() + 1_000;
-  while (Date.now() < deadline) {
-    if (await app.evaluate<boolean>(OVER_LINK)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  return false;
+  // A bound shorter than `STATE_MS` whose running out is a result: on a row that holds no link, the terminal holds no reply that says so before the main process has answered for the row's paths, and it answers within this second.
+  return (await within(async () => ((await app.evaluate<boolean>(OVER_LINK)) ? true : undefined), { ms: 1_000, poll: 50 })) === true;
 }
 
 /** The text the app's clipboard holds, as the window reads it. The app started in the background, so the clipboard is its own. */
@@ -297,55 +303,48 @@ const AFTER = "=";
  */
 export async function handedBeforeKey(): Promise<string> {
   expect(await app.evaluate<boolean>(`document.activeElement?.classList.contains("xterm-helper-textarea") === true`), `the keyboard in a pane's terminal, for the key ${AFTER} after the act`).toBe(true);
-  await app.cdp("Input.insertText", { text: AFTER });
+  await app.type(STAGE, AFTER);
   const bytes = await received.through(AFTER);
   expect(bytes.subarray(-1).toString("utf8"), `the key ${AFTER} reached the pane's process`).toBe(AFTER);
   return bytes.subarray(0, -1).toString("hex");
 }
 
-/** A press and a release of Enter in the pane in front, with the modifier keys held. */
+/** A press and a release of Enter in the pane in front or in its find bar, with the modifier keys held. */
 export async function enter(modifiers: number): Promise<void> {
-  const key = { windowsVirtualKeyCode: 13, code: "Enter", key: "Enter", modifiers };
-  await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", ...key, text: "\r" });
-  await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+  await app.key(STAGE, { ...KEYS.Enter, modifiers });
 }
 
 export const MENU_OPEN = `document.getElementById("pane-menu") !== null`;
 
-/** A press and a release of the right button at a place in the window, as a person's arrives: the pointer comes there first. */
-export async function rightPress(at: { x: number; y: number }): Promise<void> {
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+/** A press and a release of the right button at the point `at` names of the element `selector` finds, its middle where it names none, as a person's arrives: the pointer comes there first. It answers where the press was. */
+export function rightPress(selector: string, at?: PointOf): Promise<Point> {
+  return app.click(selector, { button: "right", pointerFirst: true, ...(at === undefined ? {} : { at }) });
 }
 
 /** Opens the menu of the pane in front by a press of the right button on a cell of its screen, and answers where the press was. */
-export async function openMenu(column = 9, row = EMPTY_ROW): Promise<{ x: number; y: number }> {
-  const at = await cell(column, row);
-  await rightPress(at);
+export async function openMenu(column = 9, row = EMPTY_ROW): Promise<Point> {
+  const at = await rightPress(TERMINAL_SCREEN, await cellOfScreen(column, row));
   await app.until(MENU_OPEN, "the pane's menu");
   return at;
 }
 
-/** The middle of the menu's item with these words. */
-export function menuItem(text: string): Promise<{ x: number; y: number }> {
-  return app.evaluate(`(() => { const box = [...document.querySelectorAll("#pane-menu [role=menuitem]")].find((item) => item.firstChild.textContent === ${JSON.stringify(text)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+/** Marks the item of the open menu with these words, once the menu holds it, and answers the selector that finds it. */
+export async function menuItem(text: string): Promise<string> {
+  const mark = `(() => { const items = [...document.querySelectorAll("#pane-menu [role=menuitem]")]; for (const item of items) item.toggleAttribute("data-pressed-here", item.firstChild.textContent === ${JSON.stringify(text)}); return items.some((item) => item.hasAttribute("data-pressed-here")); })()`;
+  await app.until(mark, `the menu's item "${text}"`);
+  return "#pane-menu [role=menuitem][data-pressed-here]";
 }
 
-/** Opens the menu of the pane in front and presses its item with these words, as a person's press arrives. Afterwards the menu is gone. */
+/** Opens the menu of the pane in front and presses its item with these words, as a person's press arrives: the pointer comes there first. Afterwards the menu is gone. */
 export async function pressMenuItem(text: string): Promise<void> {
   await openMenu();
-  const at = await menuItem(text);
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+  await app.click(await menuItem(text), { pointerFirst: true });
   await app.until(`!(${MENU_OPEN})`, `the menu closed at "${text}"`);
 }
 
-/** A press and a release of a key that types nothing, sent to whatever has the keyboard. */
-export async function press(key: "Escape" | "ArrowDown" | "ArrowUp" | "Backspace", virtualKey: number): Promise<void> {
-  await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: virtualKey, code: key, key });
-  await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: virtualKey, code: key, key });
+/** A press and a release of a key that types nothing, once the element `holder` finds holds the keyboard. */
+export async function press(holder: string, key: "Escape" | "ArrowDown" | "ArrowUp" | "Backspace", virtualKey: number): Promise<void> {
+  await app.key(holder, { windowsVirtualKeyCode: virtualKey, code: key, key });
 }
 
 /** The numbered lines a pane is to print under its links, `line-0001` and on. */
@@ -369,14 +368,11 @@ export async function selected(): Promise<string | null> {
   await openMenu(PAST_THE_LINES, EMPTY_ROW);
   const copies = await app.evaluate<boolean>(`[...document.querySelectorAll("#pane-menu [role=menuitem]")].some((item) => item.firstChild.textContent === "Copy" && !item.disabled)`);
   if (!copies) {
-    await press("Escape", 27);
+    await press(PANE_MENU, "Escape", 27);
     await app.until(`!(${MENU_OPEN})`, "the menu closed");
     return null;
   }
-  const at = await menuItem("Copy");
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+  await app.click(await menuItem("Copy"), { pointerFirst: true });
   await app.until(`!(${MENU_OPEN})`, `the menu closed at "Copy"`);
   return clipboard();
 }

@@ -28,7 +28,7 @@ import { standIn } from "./stand-ins";
 const TITLE = "Greet back";
 const RECORDS = "1796491517-greet-back";
 
-describe("#66's control beside the refusal of the control that opens a pull request in the built app", { timeout: 150_000 }, () => {
+describe("#66's control beside the refusal of the control that opens a pull request in the built app", () => {
   const cleanups: Cleanups = [];
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
@@ -62,7 +62,8 @@ describe("#66's control beside the refusal of the control that opens a pull requ
     roles = roleStandIn(made.base, worktree);
     const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${roles.cli}' '${dirname(gh.gh[0])}:/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
     const place = { id: 1, title: TITLE, createdAt: Date.now() - 60 * 60_000, worktree, baseCommit: at.baseCommit, baseBranch: at.baseBranch, branch, ownsBranch: true };
-    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun: (runDir) => writeStore(runDir, made.repo, [place]) });
+    // The daemon's `gh` is the case's own stand-in, and not the suite's, which answers no call.
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { gh: gh.gh[0], writeRun: (runDir) => writeStore(runDir, made.repo, [place]) });
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
   }, 120_000);
@@ -82,11 +83,11 @@ describe("#66's control beside the refusal of the control that opens a pull requ
   const GONE = `(${WAY_BACK}.hidden && getComputedStyle(${WAY_BACK}).display === "none" && getComputedStyle(${WAY_BACK}.parentElement).display === "none")`;
 
   it("stands New inspection beside the sentence of a lapsed head's refusal, which then names no pane's chain; a press of Open pull request is refused with nothing pushed, a press of New inspection brings the inspection back to cleared, and Open pull request then opens the pull request at the cleared head (acceptance row 3, *Done when* 3)", async () => {
-    await app.until(`document.querySelector('#repositories button[data-work-item="1"]') !== null`, `the line of ${TITLE} in the sidebar`, 30_000);
+    await app.until(`document.querySelector('#repositories button[data-work-item="1"]') !== null`, `the line of ${TITLE} in the sidebar`);
     await app.click(`#repositories button[data-work-item="1"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)} && document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed")`, `the view of ${TITLE}, lapsed`, 30_000);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)} && document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed")`, `the view of ${TITLE}, lapsed`);
     const refusal = `The inspection cleared at \`${clearedAt.slice(0, 7)}\` lapsed at \`${lapsedBy.slice(0, 7)}\`, so the pull request does not open. \`greeting.txt\` changed after the cleared commit \`${clearedAt.slice(0, 7)}\`.`;
-    await app.until(`${OFFER} && ${SAYS} === ${JSON.stringify(refusal)} && ${SHOWN} && ${WAY_BACK}.querySelector("button").textContent === "New inspection" && !${WAY_BACK}.querySelector("button").disabled`, "the refusal's sentence with New inspection beside it in the pull request section", 30_000);
+    await app.until(`${OFFER} && ${SAYS} === ${JSON.stringify(refusal)} && ${SHOWN} && ${WAY_BACK}.querySelector("button").textContent === "New inspection" && !${WAY_BACK}.querySelector("button").disabled`, "the refusal's sentence with New inspection beside it in the pull request section");
     // The control stands after the sentence and before the button.
     expect(await app.evaluate(`Boolean(document.querySelector("[data-pull-request-says]").compareDocumentPosition(${WAY_BACK}) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(${WAY_BACK}.compareDocumentPosition(document.querySelector('[data-pull-request-act="open"]')) & Node.DOCUMENT_POSITION_FOLLOWING) && document.getElementById("pull-request-act").hidden`)).toBe(true);
 
@@ -98,14 +99,14 @@ describe("#66's control beside the refusal of the control that opens a pull requ
     // The press of New inspection in the section starts the chain: the gate, then the inspector, whose verdict clears the head the commit by hand left.
     await app.click("#pull-request-offer [data-way-back] .new-inspection button");
     // The daemon refuses a press while the work item's chain runs, and a read of the branch can show "Cleared at" before the chain rests. The foot's sentence of the chain reads the inspector's `clearedSays` only once the chain rested, and the daemon takes the chain off its running ones in the same turn (`daemon-chain-run.ts`, `rest` and its `finally`).
-    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("inspection-says").textContent.startsWith("The inspector cleared ") && ${OFFER} && ${SAYS}?.startsWith("The head commit \`") && ${GONE}`, "the inspection cleared again with the chain rested, the control offering the cleared head, and New inspection and its place drawn as nothing in the section", 120_000);
+    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("inspection-says").textContent.startsWith("The inspector cleared ") && ${OFFER} && ${SAYS}?.startsWith("The head commit \`") && ${GONE}`, "the inspection cleared again with the chain rested, the control offering the cleared head, and New inspection and its place drawn as nothing in the section");
     const head = git(worktree, "rev-parse", "HEAD").trim();
     expect(git(worktree, "show", `HEAD:agentory/threads/${RECORDS}/inspection.md`)).toContain(`target: ${lapsedBy} against`);
     expect(roles.prompts.length).toBe(1);
 
     // The press of Open pull request now pushes the cleared head and opens the pull request at the stand-in, with the inspection in its body.
     await app.click('[data-pull-request-act="open"]');
-    await app.until(`document.querySelector('[data-pull-request-act="open"]').hidden && !document.getElementById("pull-request-open").hidden && document.getElementById("pull-request-number").textContent === "Pull request #1"`, "the pull request in place of the control", 30_000);
+    await app.until(`document.querySelector('[data-pull-request-act="open"]').hidden && !document.getElementById("pull-request-open").hidden && document.getElementById("pull-request-number").textContent === "Pull request #1"`, "the pull request in place of the control");
     expect(branches()).toContain(`${branch} ${head}`);
     const created = gh.calls().findIndex((call) => call[1] === "create");
     expect(created).toBeGreaterThanOrEqual(0);

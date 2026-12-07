@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PUSH_OUTPUT_CHARS, pushWorkItem } from "../src/daemon/hand-push";
 import { branchedWorktree, git } from "./repositories";
+import { until } from "./waits";
 import { cleanups, clone, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -131,7 +132,7 @@ describe("the person's own push of a work item's branch", () => {
       () => "",
       (error: Error) => error.message,
     );
-    while (!existsSync(holding)) await new Promise((done) => setTimeout(done, 20));
+    await until(() => (existsSync(holding) ? true : undefined), "the hook's mark that it holds git push");
     ending.abort();
     expect(await pushing).toBe("Nothing was pushed: the signal SIGTERM ended git push.");
     await expect(pushWorkItem(place, { ...BOUNDS, ended: ending.signal })).rejects.toThrow("Nothing was pushed: git push did not start: it was ended before it started.");

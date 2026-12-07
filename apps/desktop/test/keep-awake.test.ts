@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { holdAwakeFor, wakeDisplayFor, wantsAwake } from "../src/daemon/keep-awake";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { BuiltApp } from "./built-app";
+import { pause, until } from "./waits";
 import { standIn } from "./stand-ins";
 
 const cleanups: (() => void)[] = [];
@@ -30,16 +31,6 @@ function runs(pid: number): boolean {
     return true;
   } catch {
     return false;
-  }
-}
-
-async function until<T>(find: () => T | undefined | Promise<T | undefined>, ms = 5000): Promise<T> {
-  const stop = Date.now() + ms;
-  for (;;) {
-    const found = await find();
-    if (found !== undefined) return found;
-    if (Date.now() > stop) throw new Error("timed out");
-    await new Promise((r) => setTimeout(r, 20));
   }
 }
 
@@ -82,16 +73,17 @@ describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep
     const [child, ...others] = await until(() => {
       const found = holdsOf(pid);
       return found.length > 0 ? found : undefined;
-    });
+    }, "the hold's `caffeinate` child");
     expect(others).toEqual([]);
     expect(execFileSync("ps", ["-o", "args=", "-p", String(child)], { encoding: "utf8" }).trim()).toBe(`/usr/bin/caffeinate -i -w ${String(pid)}`);
     hold.release();
-    await until(() => (runs(child!) ? undefined : true));
+    await until(() => (runs(child!) ? undefined : true), "the hold's `caffeinate` child ended");
     expect(holdsOf(pid)).toEqual([]);
     // The process it watched is untouched, and a second release ends nothing.
     expect(runs(pid)).toBe(true);
     hold.release();
-    await new Promise((r) => setTimeout(r, 200));
+    // A wait that measures time on purpose: a report of the hold lost that the release made would come within it.
+    await pause(200, "a report of the hold lost after the release");
     expect(lost).toBe(0);
   });
 
@@ -102,7 +94,7 @@ describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep
     const [child] = await until(() => {
       const found = holdsOf(pid);
       return found.length > 0 ? found : undefined;
-    });
+    }, "the hold's `caffeinate` child");
     expect(execFileSync("ps", ["-o", "args=", "-p", String(child)], { encoding: "utf8" }).trim()).toBe(`/usr/bin/caffeinate -d -i -w ${String(pid)}`);
     hold.release();
     // A stand-in for the program writes the words it was started with, so the case wakes no display.
@@ -113,7 +105,7 @@ describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep
     const wake = wakeDisplayFor(program);
     wake();
     wake();
-    expect(await until(() => (existsSync(join(folder, "woken")) && readFileSync(join(folder, "woken"), "utf8").split("\n").length === 3 ? readFileSync(join(folder, "woken"), "utf8") : undefined))).toBe("-u -t 5\n-u -t 5\n");
+    expect(await until(() => (existsSync(join(folder, "woken")) && readFileSync(join(folder, "woken"), "utf8").split("\n").length === 3 ? readFileSync(join(folder, "woken"), "utf8") : undefined), "the stand-in's two wakes")).toBe("-u -t 5\n-u -t 5\n");
     // A program that cannot start wakes nothing and throws nothing.
     expect(() => wakeDisplayFor(join(folder, "none"))()).not.toThrow();
   });
@@ -126,13 +118,14 @@ describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep
     const [child] = await until(() => {
       const found = holdsOf(pid);
       return found.length > 0 ? found : undefined;
-    });
+    }, "the hold's `caffeinate` child");
     expect(lost).toBe(0);
     end(pid);
-    await until(() => (lost > 0 ? true : undefined));
+    await until(() => (lost > 0 ? true : undefined), "the hold reported lost");
     expect(runs(child!)).toBe(false);
     hold.release();
-    await new Promise((r) => setTimeout(r, 200));
+    // A wait that measures time on purpose: a report of the hold lost that the release made would come within it.
+    await pause(200, "a report of the hold lost after the release");
     expect(lost).toBe(1);
   });
 
@@ -140,16 +133,17 @@ describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep
     const pid = watched();
     let lost = 0;
     const hold = holdAwakeFor(pid, "/usr/bin/no-such-caffeinate")(() => lost++, false);
-    await until(() => (lost > 0 ? true : undefined));
+    await until(() => (lost > 0 ? true : undefined), "the hold reported lost");
     hold.release();
-    await new Promise((r) => setTimeout(r, 200));
+    // A wait that measures time on purpose: a report of the hold lost that the release made would come within it.
+    await pause(200, "a report of the hold lost after the release");
     expect(lost).toBe(1);
     expect(holdsOf(pid)).toEqual([]);
   });
 });
 
 // The window's control and its status line against the daemon the app starts, which holds through the real program.
-describe.skipIf(process.platform !== "darwin")("keeping the Mac awake in the built app", { timeout: 120_000 }, () => {
+describe.skipIf(process.platform !== "darwin")("keeping the Mac awake in the built app", () => {
   it("offers the three choices in the sidebar's foot, shows the daemon's, and says in the status line that the daemon holds while its one `caffeinate` child runs", async () => {
     // No work item and no pane: the app starts once, in the background, with a user data folder of its own.
     // `SHELL` is a program that prints nothing, so the daemon's lookup at its start finds no `claude`, and the status line does not depend on the person's Claude Code.
@@ -182,13 +176,13 @@ describe.skipIf(process.platform !== "darwin")("keeping the Mac awake in the bui
       // A page loaded again holds nothing of the page before it, so what it shows is what the daemon's `ready` said.
       await app.evaluate(`window.__beforeReload = true`);
       await app.cdp("Page.reload");
-      await until(async () => ((await app.evaluate<boolean>(`window.__beforeReload === undefined && document.getElementById("status")?.textContent === "Daemon running, no agent, keeping the Mac awake"`).catch(() => false)) ? true : undefined), 15_000);
+      await until(async () => ((await app.evaluate<boolean>(`window.__beforeReload === undefined && document.getElementById("status")?.textContent === "Daemon running, no agent, keeping the Mac awake"`).catch(() => false)) ? true : undefined), "the reloaded page's sentence that the daemon keeps the Mac awake");
       expect(await shown()).toEqual({ hidden: false, value: "always", title: "Keep awake: Always" });
       expect(holdsOf(daemon, daemon)).toEqual([child]);
 
       await choose("never");
       await app.until(`document.getElementById("status").textContent === "Daemon running, no agent"`, "that the daemon holds no longer");
-      await until(() => (runs(child!) ? undefined : true));
+      await until(() => (runs(child!) ? undefined : true), "the hold's `caffeinate` child ended");
       expect(holdsOf(daemon, daemon)).toEqual([]);
       expect(await shown()).toEqual({ hidden: false, value: "never", title: "Keep awake: Never" });
     } finally {

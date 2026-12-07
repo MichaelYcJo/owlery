@@ -1,5 +1,5 @@
 // What the test files that hold the cases of the group "the inbox" share:
-// the type of an inbox, a pane's start, a pause, the temporary repository
+// the type of an inbox, a pane's start, the temporary repository
 // each case takes, the commit a case makes in a worktree, and the inboxes
 // and the state of a session a client was sent. The group's cases stand in
 // `daemon-inbox.test.ts`, `daemon-panes-agent-state.test.ts` and
@@ -12,7 +12,6 @@ import { cleanups } from "./daemon-run";
 
 export type Inbox = Extract<ServerMessage, { type: "inbox" }>;
 export const START = { type: "start", cols: 80, rows: 24 };
-export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function repository() {
   const made = temporaryRepository();

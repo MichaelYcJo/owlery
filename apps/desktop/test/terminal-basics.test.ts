@@ -23,7 +23,9 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { alive, untilGone } from "./built-app";
-import { installKeyboardTrail, keyboardReport, readKeyboard } from "./keyboard-trail";
+import { pause, STATE_MS, until } from "./waits";
+import { KEYS } from "./built-app-presses";
+import { installKeyboardTrail, keyboardReport, readKeyboard, untilCloseDelivered } from "./keyboard-trail";
 import { Received } from "./korean-pane";
 import {
   app,
@@ -38,6 +40,7 @@ import {
   OPTION,
   openPane,
   PANE_HAS_KEYBOARD,
+  PANE_IN_FRONT,
   pasted,
   pidOf,
   press,
@@ -69,7 +72,7 @@ function keyOf(accelerator: string): { key: string; modifiers: string[] } {
   return { key: (parts.at(-1) ?? "").toUpperCase(), modifiers: modifiers.sort() };
 }
 
-describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () => {
+describe("a terminal pane's basics in the built app", () => {
   startApp();
 
   /** Puts the one work item's view in front from another screen, by its line in the sidebar. */
@@ -114,7 +117,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const opened = await app.evaluate<boolean>(`window.open(${JSON.stringify(pathToFileURL(other).href)}) !== null`);
     expect(opened).toBe(false);
     // A wait that measures time on purpose: its fact is that no window opens, and a window that opened is listed a moment after the call.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the moment after which a window the call opened is listed");
     expect(await app.pages()).toHaveLength(1);
   });
 
@@ -124,7 +127,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     writeFileSync(other, "<title>not Owlery</title>");
     await app.evaluate(`void (location.href = ${JSON.stringify(pathToFileURL(other).href)})`);
     // A wait that measures time on purpose: its fact is that the page stays, and a navigation that is let through has replaced the page by then.
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await pause(1_000, "the span in which a navigation let through replaces the page");
     expect(await app.evaluate<string>("location.href")).toBe(own);
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell"]);
 
@@ -144,7 +147,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const pid = await pidOf(1);
     await command("W");
     // A wait that measures time on purpose: its fact is that the key closes nothing, and a close it started would have reached the daemon and the window by then.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which a close the key started reaches the daemon and the window");
     expect(await app.pages()).toHaveLength(1);
     expect(await app.evaluate<string | undefined>(SCREEN_IN_FRONT)).toBe("inbox-screen");
     expect(alive(pid)).toBe(true);
@@ -161,7 +164,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
     await app.until(`${TABS}.length === 1`, "one tab");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
-    expect(await untilGone([pid], 5_000)).toEqual([]);
+    expect(await untilGone([pid], STATE_MS)).toEqual([]);
   });
 
   it("closes the pane in front on Command+W, puts the other pane in front and keeps the window", async () => {
@@ -172,7 +175,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the new pane");
     await command("W");
     await app.until(`${TABS}.length === 1`, "one tab");
-    expect(await untilGone([pid], 5_000)).toEqual([]);
+    expect(await untilGone([pid], STATE_MS)).toEqual([]);
     expect(alive(first)).toBe(true);
     expect(await app.evaluate<string>(TAB_IN_FRONT)).toBe("Shell");
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
@@ -196,8 +199,10 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await installKeyboardTrail(app, "close-pane-dialog");
     await app.click("#close-pane-cancel");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
+    // The dialog gives the keyboard back to the control that opened it, and the listener of its close event, which the page delivers at a later frame, hands it to the pane (#653).
+    await untilCloseDelivered(app, "Cancel");
     // A wait that measures time on purpose: its fact is that Cancel closes nothing, and the daemon would have taken the pane off its lists by then.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which the daemon would take a closed pane off its lists");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
     await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane after Cancel");
 
@@ -207,14 +212,14 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // While the dialog is open the window reads none of its keys: N with the Command key would open the "New work item" form over it.
     await command("N");
     // A wait that measures time on purpose: its fact is that the form does not open, and the window opens it within this moment where it reads the key.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "the moment in which the window opens the form where it reads the key");
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(false);
     await installKeyboardTrail(app, "close-pane-dialog");
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
+    await app.key("#close-pane-dialog", KEYS.Escape);
     await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
+    await untilCloseDelivered(app, "Escape");
     // A wait that measures time on purpose: its fact is that Escape closes no pane, and the daemon would have taken the pane off its lists by then.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which the daemon would take a closed pane off its lists");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
     await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane after Escape");
 
@@ -262,8 +267,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(DIALOG_OPEN, "the dialog again, at Command+W");
     await installKeyboardTrail(app, "close-pane-dialog");
     expect(await keyboardReport(app)).toContain("; no press reached the page; ");
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
+    await app.key("#close-pane-dialog", KEYS.Escape);
     await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
     expect(await keyboardReport(app)).toContain("; a press reached the page; ");
     await app.evaluate(`void (window.__keyboardTrail.stop(), delete window.__keyboardTrail)`);
@@ -301,7 +305,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   /** The bytes the first pane's process was handed, in hex, in the moment after something that should hand it none, where what it would hand comes through the main process, as the path of a pasted image does. A path the main process answers with arrives in less. */
   async function handedMeanwhile(): Promise<string> {
     // A wait that measures time on purpose: its fact is that no byte arrives within it, and a byte that came through the main process has no order with a key the case sends.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which a byte through the main process would arrive");
     return (await received.next(0)).toString("hex");
   }
 
@@ -310,7 +314,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = (${element}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     // The mask's 1 is a copy, the one thing a drag of files from another app allows.
     const data = { items: [], files, dragOperationsMask: 1 };
-    for (const type of ["dragEnter", "dragOver", "drop"]) await app.cdp("Input.dispatchDragEvent", { type, ...at, data });
+    // A drag is sent as the page stands: the press's wait has no drag of its own.
+    for (const type of ["dragEnter", "dragOver", "drop"]) await app.rawInput("Input.dispatchDragEvent", { type, ...at, data });
   }
 
   it("sends a line feed for Shift+Enter, and what the terminal sends for Enter and for Option+Enter", async () => {
@@ -385,7 +390,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.evaluate("document.activeElement.blur()");
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector("#stage .pane:not([hidden])").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     const data = { items: [{ mimeType: "text/plain", data: "dragged text" }], dragOperationsMask: 1 };
-    for (const type of ["dragEnter", "dragOver", "drop"]) await app.cdp("Input.dispatchDragEvent", { type, ...at, data });
+    // A drag is sent as the page stands: the press's wait has no drag of its own.
+    for (const type of ["dragEnter", "dragOver", "drop"]) await app.rawInput("Input.dispatchDragEvent", { type, ...at, data });
     // A pane that took the drop would have taken the keyboard.
     expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(false);
     await app.click("#stage .pane:not([hidden])");
@@ -575,8 +581,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
       ["ArrowRight", 39, "05"],
       ["Backspace", 8, "15"],
     ] as const) {
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: virtualKey, code: key, key, modifiers: COMMAND });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: virtualKey, code: key, key, modifiers: COMMAND });
+      await app.key(PANE_IN_FRONT, { windowsVirtualKeyCode: virtualKey, code: key, key, modifiers: COMMAND });
       expect((await received.next(1)).toString("hex"), `${key} with the Command key`).toBe(byte);
     }
   });
@@ -624,7 +629,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await pasteInto(null, true, `document.getElementById("find-field")`);
     expect(await handedMeanwhile()).toBe("");
     expect(await app.evaluateMain<number>("globalThis.__pasted")).toBe(1);
-    await press("Escape", 27);
+    await press("#find-field", "Escape", 27);
     await app.until(`document.getElementById("find-bar").hidden && ${PANE_HAS_KEYBOARD}`, "the find bar closed, with the keyboard in the pane");
 
     // "Paste" of the menu: the clipboard holds no text, so the pane is handed the image's path.
@@ -634,8 +639,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluateMain<number>("globalThis.__pasted")).toBe(2);
 
     // Control+V reaches the program as its byte, and the window does nothing else with it.
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 86, code: "KeyV", key: "v", modifiers: 2 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 86, code: "KeyV", key: "v", modifiers: 2 });
+    await app.key(PANE_IN_FRONT, { windowsVirtualKeyCode: 86, code: "KeyV", key: "v", modifiers: 2 });
     expect((await received.next(1)).toString("hex")).toBe("16");
     expect(await handedMeanwhile()).toBe("");
     expect(await app.evaluateMain<number>("globalThis.__pasted")).toBe(2);
@@ -656,9 +660,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // The screen the second pane took is marked, so the step reads that the third pane takes that same screen.
     await app.evaluate(`document.activeElement.closest(".pane").dataset.pastedInto = ""`);
     await pasteInto(null, true, "document.activeElement");
-    for (const deadline = Date.now() + 5_000; (await app.evaluateMain<number>("globalThis.__pasted")) !== 3; await new Promise((resolve) => setTimeout(resolve, 50))) {
-      if (Date.now() >= deadline) throw new Error("the window never asked the main process for the image's path");
-    }
+    await until(async () => ((await app.evaluateMain<number>("globalThis.__pasted")) === 3 ? true : undefined), "the window's third ask of the main process for the image's path", { poll: 50, fails: () => "the window never asked the main process for the image's path" });
     await closeFromElsewhere(second);
     await app.until(`${TABS}.length === 1`, "one tab");
     // A pane that comes on takes the first free screen, which is the one the second pane gave back.
@@ -669,7 +671,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await thirdHanded.next(0);
     await app.evaluateMain("globalThis.__release()");
     // A wait that measures time on purpose: its fact is that the path the main process now answers with reaches neither pane within it, and the path comes through the main process, so no key the case sends is ordered after it.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which the path the main process answers with would reach a pane");
     expect((await thirdHanded.next(0)).toString("hex")).toBe("");
     expect((await received.next(0)).toString("hex")).toBe("");
     await app.evaluate(`delete document.querySelector(".pane[data-pasted-into]").dataset.pastedInto`);

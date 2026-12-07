@@ -168,7 +168,8 @@ import type { RoleStage } from "../src/shared/protocol-roles";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
-import { buildRunRepository, BUILT_BRANCH, chainIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, waitFor, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
+import { pause, until, within } from "./waits";
+import { buildRunRepository, BUILT_BRANCH, chainIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
 
 /** The run, started by `pnpm run role:run`. */
 const RUN = process.env.OWLERY_ROLE_RUN === "1";
@@ -207,7 +208,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     made?.remove();
   });
 
-  /** A client of the daemon on `port` that said hello with `TOKEN` and read `ready`: every message the daemon sent it, a wait for the first message of a type that holds `where`, asked every `pollMs`, and a send. */
+  /** A client of the daemon on `port` that said hello with `TOKEN` and read `ready`: every message the daemon sent it, a wait for the first message of a type that holds `where`, asked every `pollMs` and bounded by `STATE_MS` where the case names no longer bound, and a send. A real run's wait for its work item names 60 s, longer than `STATE_MS`, since the daemon makes the worktree on the person's machine as their run goes; only their login runs this file, so no agent's run has timed it. */
   async function clientOf(port: number, pollMs: number) {
     const client = new WebSocket(`ws://127.0.0.1:${port}`);
     socket = client;
@@ -217,18 +218,11 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       client.once("open", () => resolve());
       client.once("error", reject);
     });
-    const message = async <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean, ms: number): Promise<Extract<ServerMessage, { type: K }>> => {
-      const end = Date.now() + ms;
-      for (;;) {
-        const got = messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>));
-        if (got) return got;
-        if (Date.now() > end) throw new Error(`no ${type} within ${ms} ms`);
-        await new Promise((r) => setTimeout(r, pollMs));
-      }
-    };
+    const message = <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean, ms?: number): Promise<Extract<ServerMessage, { type: K }>> =>
+      until(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), `a message \`${type}\``, { ms, poll: pollMs, read: () => messages.map((m) => m.type) });
     const send = (value: unknown): void => client.send(JSON.stringify(value));
     send({ type: "hello", token: TOKEN });
-    await message("ready", () => true, 10_000);
+    await message("ready", () => true);
     return { messages, message, send };
   }
 
@@ -290,7 +284,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     const framer = role.role === "framer";
     if (framer) git(repository.repo, "branch", "--quiet", FRAMED_BRANCH);
     send({ type: "createWorkItem", requestId: 1, repo: repository.repo, title: "A real role session", kind: "shell", cols: 80, rows: 24, ...(framer ? { branch: FRAMED_BRANCH } : {}) });
-    const { workItem } = await message("workItemCreated", () => true, 10_000);
+    const { workItem } = await message("workItemCreated", () => true);
     if (framer) {
       mkdirSync(join(workItem.worktree, FRAMED_DIRECTORY), { recursive: true });
       writeFileSync(join(workItem.worktree, ROOT, "README.md"), `${MARKER}\n`);
@@ -298,6 +292,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     }
     placed?.(workItem.worktree, kept);
     await daemon.startRoleSession(workItem.id, prompt, role);
+    // Longer than `STATE_MS`: the session runs to its end, on the person's login or against the stand-in model; only their runs of this file time it.
     const headless: HeadlessInfo = (await message("headless", (m) => m.headless.state !== "working", 280_000)).headless;
 
     // What the run's record is written from: the session as the daemon holds it, and what its result line says it cost.
@@ -354,7 +349,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       const rested = await message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && (item.chain?.state === "rested" || item.chain?.state === "stopped")), FRAMER_RUN_MS);
       const chain = rested.workItems.find((item) => item.id === workItem.id)?.chain;
       send({ type: "readLedger", requestId: 2, workItemId: workItem.id });
-      const ledger = await message("ledger", (m) => m.requestId === 2, 10_000);
+      const ledger = await message("ledger", (m) => m.requestId === 2);
       const entry = ledger.entries.find((each) => each.chain?.kind === "frame");
       const frame = join(workItem.worktree, directory, "frame");
       // What the run keeps: the files of the frame/ folder, and the run's record beside them.
@@ -410,7 +405,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       const rested = await message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && (item.chain?.state === "rested" || item.chain?.state === "stopped")), CRAFTER_RUN_MS);
       const chain = rested.workItems.find((item) => item.id === workItem.id)?.chain;
       send({ type: "readLedger", requestId: 2, workItemId: workItem.id });
-      const { entries } = await message("ledger", (m) => m.requestId === 2, 10_000);
+      const { entries } = await message("ledger", (m) => m.requestId === 2);
       // Each session as the daemon last sent it: its prompt, its state and its answer.
       const sessions = new Map<number, HeadlessInfo>();
       for (const m of messages) if (m.type === "headless" && m.headless.workItemId === workItem.id) sessions.set(m.headless.id, m.headless);
@@ -492,7 +487,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
         const refused = said.find((line) => typeof line.refused === "string");
         if (refused) throw new Error(`the daemon refused the start: ${String(refused.refused)}`);
       };
-      const port = await waitFor(() => said.find((line) => typeof line.port === "number")?.port as number | undefined, 60_000, "port of the daemon's process");
+      // Longer than `STATE_MS`, as each wait of the person's real runs: only their login runs this file, so no agent's run has timed the wait.
+      const port = await until(() => said.find((line) => typeof line.port === "number")?.port as number | undefined, "the port of the daemon's process", { ms: 60_000, poll: 500 });
       const c = await clientOf(port, 500);
       c.send({ type: "createWorkItem", requestId: 1, repo: repository.repo, title: "Build a farewell and a greeting of many names", kind: "shell", cols: 80, rows: 24, base: "main", branch: BUILT_BRANCH });
       const { workItem } = await c.message("workItemCreated", () => true, 60_000);
@@ -500,19 +496,20 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       const started = Date.now();
       first.stdin?.write(`${String(workItem.id)}\n`);
       // The build stage once its session's process has started and the stage holds the process's id, which the store keeps for the next daemon.
-      const stage = await waitFor(
+      const stage = await until(
         () => {
           refusal();
           const last = chainIn(c.messages, workItem.id)?.stages.at(-1);
           return last?.kind === "build" && last.state === "working" && last.pid !== undefined ? last : undefined;
         },
-        CUT_WAIT_MS,
-        "build stage that holds its process's id",
+        "the build stage that holds its process's id",
+        { ms: CUT_WAIT_MS, poll: 500 },
       );
       const pid = stage.pid ?? 0;
       cutSession = pid;
       const seenAt = Date.now();
-      await new Promise((resolve) => setTimeout(resolve, CUT_AFTER_MS));
+      // A wait that measures time on purpose: the session works this long before the daemon is ended.
+      await pause(CUT_AFTER_MS, "the crafter session's work before the daemon's end");
       const working = chainIn(c.messages, workItem.id)?.stages.at(-1);
       expect([working?.kind, working?.round, working?.state, working?.pid], "the build stage still worked when the daemon was ended").toEqual(["build", 1, "working", pid]);
       const beforeKill = { cliRuns: runs(pid), state: stateOf(pid), groupProcesses: groupOf(pid).length };
@@ -524,7 +521,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       if (first.exitCode === null && first.signalCode === null) await new Promise((resolve) => first.once("exit", resolve));
       const afterKill: { afterMs: number; cliRuns: boolean; state: string | null; groupProcesses: number }[] = [];
       for (const at of CUT_SAMPLES_MS) {
-        await new Promise((resolve) => setTimeout(resolve, Math.max(0, killedAt + at - Date.now())));
+        // A wait that measures time on purpose: each sample is read at its time after the daemon's end.
+        await pause(Math.max(0, killedAt + at - Date.now()), "the time of the sample after the daemon's end");
         afterKill.push({ afterMs: at, cliRuns: runs(pid), state: stateOf(pid), groupProcesses: groupOf(pid).length });
       }
       // The store as the daemon's process left it: the chain `running`, its newest stage the build that holds the session's process's id.
@@ -546,11 +544,12 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       const restartAt = Date.now();
       daemon = new Daemon({ token: TOKEN, runDir: run, paneKinds: PANE_KINDS, roleAdapter: adapter, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: repository.root, bundleDir });
       // `daemon-chain-start.ts#ChainStartSubject.resumeCut` enters the cut stage in the ledger once `daemon-chain-start.ts#ChainStartSubject.endCut` has answered, and before the chain starts again.
-      const entry = await waitFor(() => ledgerIn(run).find((each) => each.workItemId === workItem.id && each.chain?.kind === "build" && each.startedAt === stage.startedAt), CUT_WAIT_MS, "ledger entry of the cut stage");
+      const entry = await until(() => ledgerIn(run).find((each) => each.workItemId === workItem.id && each.chain?.kind === "build" && each.startedAt === stage.startedAt), "the ledger entry of the cut stage", { ms: CUT_WAIT_MS, poll: 500 });
       const enteredMs = Date.now() - restartAt;
       const groupAfter = groupOf(pid).length;
       // The chain's start after the cut reaches the adapter, or is refused before it; either ends the run of the next daemon.
-      await waitFor(() => (startedAfter.length > 0 ? true : undefined), 60_000, "start after the cut").catch(() => undefined);
+      // Its running out is a result, and its bound is longer than `STATE_MS` as each wait of the person's real runs is.
+      await within(() => (startedAfter.length > 0 ? true : undefined), { ms: 60_000, poll: 500 });
       await daemon.close();
       daemon = undefined;
       const after = (JSON.parse(readFileSync(join(run, "repositories.json"), "utf8")) as typeof stored).repositories.flatMap((each) => each.workItems).find((item) => item.id === workItem.id)?.chain;
@@ -658,7 +657,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       const rested = await message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && (item.chain?.state === "rested" || item.chain?.state === "stopped")), PROOFER_RUN_MS);
       const chain = rested.workItems.find((item) => item.id === workItem.id)?.chain;
       send({ type: "readLedger", requestId: 2, workItemId: workItem.id });
-      const { entries } = await message("ledger", (m) => m.requestId === 2, 10_000);
+      const { entries } = await message("ledger", (m) => m.requestId === 2);
       const entry = entries.find((each) => each.chain?.kind === "round");
       const session = [...messages].reverse().find((m): m is Extract<ServerMessage, { type: "headless" }> => m.type === "headless" && m.headless.workItemId === workItem.id && m.headless.role?.role === "proofer")?.headless;
 
@@ -727,6 +726,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     // The first line of `templates/records/sdd-round.md`, which no appended document holds.
     expect(headless.answer).toContain("# Review round <N>");
     expect(after).toEqual(before);
+    // A real session on the person's own login, which `pnpm run role:run` starts; no agent's run times it.
   }, 300_000);
 
   it.skipIf(!REFUSAL)("runs the real CLI against a stand-in model, at no cost, and holds the tools of its grant alone: the daemon allows the stand-in's command by the role's grant, the command writes where the role's places let it, and the system refuses its write outside them (#127)", async () => {
@@ -866,5 +866,6 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       }
     }
     expect([headless.state, headless.error, headless.role]).toEqual(["finished", null, pair]);
+    // The person's own CLI against a stand-in model, which the `role:refusal` scripts start; no agent's run times it.
   }, 300_000);
 });

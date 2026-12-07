@@ -1,9 +1,11 @@
 # Reruns a job of the `check` or the `package` workflow that GitHub cancelled
-# because no hosted runner took it. GitHub gives up on a macOS job it could not
-# place in about 15 minutes, cancels it with no runner and no step, and marks
-# the run as failed, so the run's conclusion does not tell such a job from one
-# that ran and failed. The command decides on each job of the attempt and
-# reruns no job that ran (.github/scripts/rerun-unstarted.mjs).
+# because no hosted runner took it, and a job of a run of `check`'s first
+# attempt whose step `install` failed or ran out its time (#719). GitHub gives
+# up on a macOS job it could not place in about 15 minutes, cancels it with no
+# runner and no step, and marks the run as failed, so the run's conclusion
+# does not tell such a job from one that ran and failed. The command decides
+# on each job of the attempt, and reruns no other job that ran
+# (.github/scripts/rerun-unstarted.mjs).
 #
 # GitHub starts a `workflow_run` workflow from the copy of its file on the
 # default branch, and checks out that branch's commit, never a pull request's
@@ -44,9 +46,10 @@ jobs:
           node-version: 22
 
       # Each value of the run reaches the command as a variable and never as text of the script.
-      - name: rerun the jobs no runner took
+      - name: rerun the jobs no runner took and those whose install failed
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_WORKFLOW: ${{ github.event.workflow_run.name }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           RUN_EVENT: ${{ github.event.workflow_run.event }}

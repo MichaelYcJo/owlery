@@ -6,8 +6,9 @@
 // script CLI, so no real `claude` runs and no chain starts. A second client
 // of the daemon makes one work item and gives it its branch. In its worktree
 // the case changes the second and the eleventh line of `two.txt`, two hunks,
-// and writes the untracked `fresh.txt`, and it reads the index with git after
-// each press, by pointer and by keyboard. It then commits from the bar with
+// and writes the untracked `fresh.txt`, and it reads the index with git once
+// the daemon has answered each press, by pointer and by keyboard
+// (./answered-acts.ts). It then commits from the bar with
 // ⌘↩, pushes to a bare remote it gives the repository, and lapses the
 // inspection it commits on the branch, as the chain's records clear one, with
 // a commit by hand.
@@ -17,9 +18,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
+import { answered, listDrawnAt } from "./answered-acts";
 import { commitInspection } from "./chain-roles";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
+import { pause } from "./waits";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -37,7 +40,7 @@ const KEYS = {
   ArrowDown: { key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 },
 } as const;
 
-describe("the staging controls and the commit bar of the Changes tab in the built app", { timeout: 180_000 }, () => {
+describe("the staging controls and the commit bar of the Changes tab in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let item: WorkItem;
@@ -48,18 +51,15 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
   /** The changed lines the index holds against `HEAD`, as `git diff --cached` prints them with no context. */
   const stagedLines = (): string[] => git(item.worktree, "diff", "--cached", "--unified=0", "--no-color").split("\n").filter((line) => /^[+-][^+-]/u.test(line));
 
-  /** Waits for what git reads of the worktree to come, as long as the window's waits of this file wait for what it draws. */
-  const gitShows = async <T>(read: () => T, expected: T): Promise<void> => {
-    const deadline = Date.now() + 30_000;
-    while (JSON.stringify(read()) !== JSON.stringify(expected) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(read()).toEqual(expected);
-  };
-
-  /** Presses a key and lets it go. */
+  /** Presses a key and lets it go, once the Changes tab holds the keyboard. */
   const press = async (name: keyof typeof KEYS): Promise<void> => {
+    await app.key("#changes", { ...KEYS[name], down: "keyDown" });
+  };
+  /** Presses a key and lets it go as the page stands, with no wait: a press while the act before it waits for its answer, or a press of a disabled control. */
+  const pressNow = async (name: keyof typeof KEYS): Promise<void> => {
     const { text, ...key } = { text: undefined, ...KEYS[name] };
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", ...key, ...(text === undefined ? {} : { text }) });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+    await app.rawInput("Input.dispatchKeyEvent", { type: "keyDown", ...key, ...(text === undefined ? {} : { text }) });
+    await app.rawInput("Input.dispatchKeyEvent", { type: "keyUp", ...key });
   };
 
   /** Moves the focus with Tab from the bar's chooser, as a person does, until the element `selector` finds holds it, twenty presses at most, and gives how many it took. A file's gutter of line comment controls is one stop of Tab before its hunks' controls. */
@@ -82,7 +82,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
   };
 
   /** Waits until the element `selector` finds stands in the page: the tab draws a file's lines only once they arrive, and draws them again after it reads its list again. */
-  const drawn = (selector: string): Promise<void> => app.until(`document.querySelector(${JSON.stringify(selector)}) !== null`, `${selector} drawn`, 30_000);
+  const drawn = (selector: string): Promise<void> => app.until(`document.querySelector(${JSON.stringify(selector)}) !== null`, `${selector} drawn`);
 
   /** Presses the element `selector` finds with the pointer, once it is drawn. */
   const click = async (selector: string): Promise<void> => {
@@ -97,7 +97,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
   };
 
   /** Waits until the element `selector` finds holds the keyboard, as the tab drew it again after an answer, with nothing moving the keyboard in between. */
-  const keyboardOn = (selector: string, what: string): Promise<unknown> => app.until(`document.querySelector(${JSON.stringify(selector)}) !== null && document.activeElement === document.querySelector(${JSON.stringify(selector)})`, what, 30_000);
+  const keyboardOn = (selector: string, what: string): Promise<unknown> => app.until(`document.querySelector(${JSON.stringify(selector)}) !== null && document.activeElement === document.querySelector(${JSON.stringify(selector)})`, what);
 
   /** Writes a hook of the work item's repository, as a `/bin/sh` script, or takes it away where `body` is null. */
   const hook = (name: string, body: string | null): void => {
@@ -112,7 +112,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
   /** Shows a source in the tab, as a person picks it in the bar's chooser, and waits for its list. */
   const show = async (value: "unstaged" | "staged"): Promise<void> => {
     await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = ${JSON.stringify(value)}; chooser.dispatchEvent(new Event("change")); })()`);
-    await app.until(`document.querySelector("#changes .changes-bar select")?.value === ${JSON.stringify(value)} && document.querySelector("#changes .changes-sum")`, `the ${value} list`, 30_000);
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === ${JSON.stringify(value)} && document.querySelector("#changes .changes-sum")`, `the ${value} list`);
   };
 
   /** The four numbers of each hunk head the tab draws for a path. */
@@ -164,9 +164,9 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     await app.click(`#repositories button[data-work-item="${String(item.id)}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector("#place-tabs .tab.changes")`, "the view with its Changes tab");
     await app.click("#place-tabs .tab.changes .label");
-    await app.until(`document.querySelector("#changes .changes-bar select")`, "the Changes tab's bar", 30_000);
+    await app.until(`document.querySelector("#changes .changes-bar select")`, "the Changes tab's bar");
     await show("unstaged");
-    await app.until(`document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk button[data-index-act="stage"]').length === 2`, "the two hunks' staging controls", 30_000);
+    await app.until(`document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk button[data-index-act="stage"]').length === 2`, "the two hunks' staging controls");
     // Each file's control stands in its head, and each hunk's on its head row; the source offers staging alone.
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .diff-file")].map((file) => [file.dataset.path, file.querySelector(".file-head button")?.dataset.indexAct ?? null, file.querySelector(".file-head button")?.textContent ?? null])`)).toEqual([
       ["fresh.txt", "stage", "Stage file"],
@@ -183,91 +183,91 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     await press("ArrowDown");
     expect(await app.evaluate(`[document.activeElement.dataset.old, document.activeElement.dataset.new]`)).toEqual(["8", "8"]);
 
-    await click(`#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="1,5,1,5"] button`);
-    await gitShows(stagedLines, ["-line 2", "+line 2, changed"]);
-    await app.until(`JSON.stringify([...document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk')].map((row) => row.dataset.hunk)) === '["8,5,8,5"]'`, "the changes not staged read again with the second hunk alone", 30_000);
+    await answered(app, "stage", () => click(`#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="1,5,1,5"] button`));
+    expect(stagedLines()).toEqual(["-line 2", "+line 2, changed"]);
+    await app.until(`JSON.stringify([...document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk')].map((row) => row.dataset.hunk)) === '["8,5,8,5"]'`, "the changes not staged read again with the second hunk alone");
 
     // By keyboard: Tab from the chooser reaches the untracked file's control, after "Refresh", the count of the line comments ("Send comments" is disabled with none pending), and the commit bar's field and two buttons, and Space presses it.
     expect(await tabTo('#changes [data-path="fresh.txt"] .file-head button')).toBe(6);
-    await press("Space");
-    await gitShows(staged, ["A\tfresh.txt", "M\ttwo.txt"]);
+    await answered(app, "stage", () => press("Space"));
+    expect(staged()).toEqual(["A\tfresh.txt", "M\ttwo.txt"]);
     // The list read again holds no fresh.txt, and the keyboard stands on the next file's control.
     await keyboardOn('#changes [data-path="two.txt"] .file-head button', "the keyboard on two.txt's control, fresh.txt gone from the list");
     expect(await app.evaluate(`!document.querySelector('#changes [data-path="fresh.txt"]')`)).toBe(true);
     // The file's lines are read after the list is drawn, so its hunks' controls stand in the page only once they arrive, and the keyboard stays on the file's control meanwhile.
-    await app.until(`document.querySelector('#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button') !== null && document.activeElement === document.querySelector('#changes [data-path="two.txt"] .file-head button')`, "two.txt's lines drawn again, the keyboard still on its control", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button') !== null && document.activeElement === document.querySelector('#changes [data-path="two.txt"] .file-head button')`, "two.txt's lines drawn again, the keyboard still on its control");
     // Tab goes on from there, past the one stop of the file's line comment controls, to the hunk's control inside the file's drawing, and Enter presses it.
     await tabOn('#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button');
-    await press("Enter");
-    await gitShows(stagedLines, ["+a fresh file", "-line 2", "+line 2, changed", "-line 11", "+line 11, changed"]);
+    await answered(app, "stage", () => press("Enter"));
+    expect(stagedLines()).toEqual(["+a fresh file", "-line 2", "+line 2, changed", "-line 11", "+line 11, changed"]);
     // No file is left to stage, so the keyboard stands in the commit bar's field.
     await keyboardOn("#changes .commit-bar textarea", "the keyboard in the commit bar's field, the list empty");
   });
 
   it("unstages a hunk by pointer and a file by keyboard from the staged changes, an added file back to untracked (scenarios 2 and 3)", async () => {
     await show("staged");
-    await app.until(`document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk button[data-index-act="unstage"]').length === 2`, "the staged hunks' controls", 30_000);
+    await app.until(`document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk button[data-index-act="unstage"]').length === 2`, "the staged hunks' controls");
     // The page's socket holds each ask of a file's lines back a second and a half, so the keyboard can move before two.txt's lines are drawn again.
     await app.evaluate(`(() => { const send = WebSocket.prototype.send; window.sendBeforeTheHold = send; WebSocket.prototype.send = function (data) { if (String(data).includes('"type":"readDiffFile"')) setTimeout(() => send.call(this, data), 1500); else send.call(this, data); }; })()`);
-    await click(`#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button`);
-    await gitShows(stagedLines, ["+a fresh file", "-line 2", "+line 2, changed"]);
+    await answered(app, "unstage", () => click(`#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button`));
+    expect(stagedLines()).toEqual(["+a fresh file", "-line 2", "+line 2, changed"]);
     // The pressed control held the keyboard, which waits on its file's own control for the hunk now nearest its place; moved to the field first, it stays there once the lines are drawn.
     await keyboardOn('#changes [data-path="two.txt"] .file-head button', "the keyboard on two.txt's control while its lines are read");
     await app.evaluate(`document.querySelector("#changes .commit-bar textarea").focus()`);
-    await app.until(`JSON.stringify([...document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk')].map((row) => row.dataset.hunk)) === '["1,5,1,5"]'`, "the staged changes read again with the first hunk alone", 30_000);
+    await app.until(`JSON.stringify([...document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk')].map((row) => row.dataset.hunk)) === '["1,5,1,5"]'`, "the staged changes read again with the first hunk alone");
     expect(await app.evaluate<boolean>(`document.activeElement === document.querySelector("#changes .commit-bar textarea")`)).toBe(true);
     await app.evaluate(`WebSocket.prototype.send = window.sendBeforeTheHold`);
     expect(await app.evaluate(`document.querySelector('#changes [data-path="fresh.txt"] .file-head button').textContent`)).toBe("Unstage file");
     await tabTo('#changes [data-path="fresh.txt"] .file-head button');
-    await press("Enter");
-    await gitShows(staged, ["M\ttwo.txt"]);
+    await answered(app, "unstage", () => press("Enter"));
+    expect(staged()).toEqual(["M\ttwo.txt"]);
     expect(git(item.worktree, "status", "--porcelain", "--", "fresh.txt")).toBe("?? fresh.txt\n");
     await keyboardOn('#changes [data-path="two.txt"] .file-head button', "the keyboard on two.txt's control, fresh.txt gone from the staged changes");
   });
 
   it("says in the bar why a hunk the file no longer holds was not staged, and reads the changes not staged again, which draw the hunk as it now stands (scenario 5)", async () => {
     await show("unstaged");
-    await app.until(`document.querySelector('#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button')`, "the second hunk's control", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button')`, "the second hunk's control");
     expect(await hunksDrawn("two.txt")).toEqual(["8,5,8,5"]);
     // Another hand changes the file after the view read it: the hunk now holds one line more.
     writeFileSync(join(item.worktree, "two.txt"), changedLines("\nline 11 and a half"));
     const before = stagedLines();
-    await click(`#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button`);
-    await app.until(`document.querySelector("#changes .changes-bar .index-refused")`, "the refusal in the bar", 30_000);
+    await answered(app, "stage", () => click(`#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button`));
+    await app.until(`document.querySelector("#changes .changes-bar .index-refused")`, "the refusal in the bar");
     expect(await app.evaluate(`document.querySelector("#changes .changes-bar .index-refused").textContent`)).toBe("Nothing was staged: two.txt changed since the view read it, and no longer holds that hunk.");
-    await app.until(`JSON.stringify([...document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk')].map((row) => row.dataset.hunk)) === '["8,5,8,6"]'`, "the hunk as it now stands", 30_000);
+    await app.until(`JSON.stringify([...document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk')].map((row) => row.dataset.hunk)) === '["8,5,8,6"]'`, "the hunk as it now stands");
     expect(stagedLines()).toEqual(before);
     // The next act that is answered takes the sentence away.
     await click(`#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,6"] button`);
-    await app.until(`!document.querySelector("#changes .changes-bar .index-refused") && !document.querySelector('#changes [data-path="two.txt"]')`, "the sentence gone and two.txt staged whole", 30_000);
+    await app.until(`!document.querySelector("#changes .changes-bar .index-refused") && !document.querySelector('#changes [data-path="two.txt"]')`, "the sentence gone and two.txt staged whole");
   });
 
   it("gives the keyboard, after a hunk pressed by keyboard left the source, to the file's hunk now nearest its place, sends a second press while the act is on its way nowhere, and gives it to the file before once the file has left", async () => {
     // Two hunks not staged against the index, which holds two.txt as the case before staged it.
     writeFileSync(join(item.worktree, "two.txt"), `${LINES.map((line, at) => (at === 1 || at === 10 ? `${line}, by keyboard` : line)).join("\n")}\n`);
     await app.evaluate(`document.querySelector("#changes .changes-bar button").click()`);
-    await app.until(`document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk button[data-index-act="stage"]').length === 2`, "two.txt's two hunks", 30_000);
+    await app.until(`document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk button[data-index-act="stage"]').length === 2`, "two.txt's two hunks");
     const [first, second] = await hunksDrawn("two.txt");
     // The file's last hunk, pressed twice: the second press comes while the first act is on its way.
     await tabTo(`#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="${second ?? ""}"] button`);
     await press("Enter");
-    await press("Enter");
+    await pressNow("Enter");
     // The pressed control keeps the keyboard while its act is on its way, so the wait is for the drawing read again first.
-    await app.until(`JSON.stringify([...document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk')].map((row) => row.dataset.hunk)) === ${JSON.stringify(JSON.stringify([first]))}`, "two.txt read again with its first hunk alone", 30_000);
+    await app.until(`JSON.stringify([...document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk')].map((row) => row.dataset.hunk)) === ${JSON.stringify(JSON.stringify([first]))}`, "two.txt read again with its first hunk alone");
     await keyboardOn('#changes [data-path="two.txt"] .cm-line.diff-hunk button', "the keyboard on the hunk left nearest the pressed one's place");
-    // A second act would have been refused, as the hunk it names was staged already: a second remains to see that no refusal comes.
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    // A wait that measures time on purpose: a second act would have been refused, as the hunk it names was staged already, and its refusal would stand within a second.
+    await pause(1_000, "the second in which a second act's refusal would stand");
     expect(await app.evaluate(`document.querySelector("#changes .changes-bar .index-refused")?.textContent ?? null`)).toBe(null);
 
     // The keyboard put back on the file's own control stays there while the file's lines are let go off screen and drawn again.
     await focusOn('#changes [data-path="two.txt"] .file-head button');
     await app.evaluate(`(() => { document.querySelector("#changes .changes-files").style.paddingBottom = "6000px"; document.getElementById("changes").scrollTop = 100000; })()`);
-    await app.until(`!document.querySelector('#changes [data-path="two.txt"] .cm-line.diff-hunk')`, "two.txt's lines let go off screen", 30_000);
+    await app.until(`!document.querySelector('#changes [data-path="two.txt"] .cm-line.diff-hunk')`, "two.txt's lines let go off screen");
     await app.evaluate(`document.getElementById("changes").scrollTop = 0`);
-    await app.until(`document.querySelector('#changes [data-path="two.txt"] .cm-line.diff-hunk button')`, "two.txt's lines drawn again", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="two.txt"] .cm-line.diff-hunk button')`, "two.txt's lines drawn again");
     expect(await app.evaluate<boolean>(`document.activeElement === document.querySelector('#changes [data-path="two.txt"] .file-head button')`)).toBe(true);
     await tabOn('#changes [data-path="two.txt"] .cm-line.diff-hunk button');
-    await press("Enter");
+    await answered(app, "stage", () => press("Enter"));
     await keyboardOn('#changes [data-path="fresh.txt"] .file-head button', "the keyboard on the control of the file before two.txt, which left the list");
     expect(git(item.worktree, "diff", "--name-only")).toBe("");
   });
@@ -283,17 +283,17 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     git(item.worktree, "config", "filter.lint.required", "true");
     writeFileSync(join(item.worktree, "linted.txt"), "let x;\n");
     await app.evaluate(`document.querySelector("#changes .changes-bar button").click()`);
-    await app.until(`document.querySelector('#changes [data-path="linted.txt"] .file-head button')`, "linted.txt's control", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="linted.txt"] .file-head button')`, "linted.txt's control");
     await app.click('#changes [data-path="linted.txt"] .file-head button');
-    await app.until(`document.querySelector("#changes .changes-bar .index-refused")`, "the refusal in the bar", 30_000);
+    await app.until(`document.querySelector("#changes .changes-bar .index-refused")`, "the refusal in the bar");
     expect(await app.evaluate(`document.querySelector("#changes .changes-bar .index-refused").textContent`)).toContain("lint: unused variable `x`");
     // The refusal reads the changes not staged again, and the next press waits for linted.txt's control in the list drawn from that read.
-    await app.until(`!document.querySelector("#changes .changes-reading") && document.querySelector('#changes [data-path="linted.txt"] .file-head button')`, "linted.txt's control drawn again after the refusal", 30_000);
+    await app.until(`!document.querySelector("#changes .changes-reading") && document.querySelector('#changes [data-path="linted.txt"] .file-head button')`, "linted.txt's control drawn again after the refusal");
     // With the filter gone, the next press stages the file and takes the sentence away; the file then leaves the worktree, as the cases after this one find it.
     rmSync(attributes);
     git(item.worktree, "config", "--remove-section", "filter.lint");
     await app.click('#changes [data-path="linted.txt"] .file-head button');
-    await app.until(`!document.querySelector("#changes .changes-bar .index-refused") && !document.querySelector('#changes [data-path="linted.txt"]')`, "the sentence gone and linted.txt staged", 30_000);
+    await app.until(`!document.querySelector("#changes .changes-bar .index-refused") && !document.querySelector('#changes [data-path="linted.txt"]')`, "the sentence gone and linted.txt staged");
     git(item.worktree, "rm", "--quiet", "--cached", "linted.txt");
     rmSync(join(item.worktree, "linted.txt"));
   });
@@ -301,11 +301,11 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
   it("says the window's sentence where the daemon does not know the act, as a daemon of an earlier build answers it, and changes nothing (scenario 17)", async () => {
     writeFileSync(join(item.worktree, "later.txt"), "a later file\n");
     await app.evaluate(`document.querySelector("#changes .changes-bar button").click()`);
-    await app.until(`document.querySelector('#changes [data-path="later.txt"] .file-head button')`, "later.txt's control", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="later.txt"] .file-head button')`, "later.txt's control");
     // The page's socket sends the act under a type the daemon does not know, as a window of a later build would to a daemon of an earlier one.
     await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { send.call(this, String(data).replace('"type":"changeIndex"', '"type":"changeIndexOfALaterBuild"')); }; })()`);
     await app.click('#changes [data-path="later.txt"] .file-head button');
-    await app.until(`document.querySelector("#changes .changes-bar .index-refused")`, "the refusal in the bar", 30_000);
+    await app.until(`document.querySelector("#changes .changes-bar .index-refused")`, "the refusal in the bar");
     expect(await app.evaluate(`document.querySelector("#changes .changes-bar .index-refused").textContent`)).toBe(UNKNOWN_REQUEST_SAYS);
     expect(git(item.worktree, "status", "--porcelain", "--", "later.txt")).toBe("?? later.txt\n");
   });
@@ -316,74 +316,79 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
   /** Types a message into the commit bar's field, as a person does, after emptying it. */
   const typeMessage = async (text: string): Promise<void> => {
     await app.evaluate(`(() => { const field = document.querySelector("#changes .commit-bar textarea[data-commit-message]"); field.value = ""; field.focus(); })()`);
-    await app.cdp("Input.insertText", { text });
+    await app.type("#changes .commit-bar textarea[data-commit-message]", text);
   };
 
   it("commits what is staged with the message typed when ⌘↩ is pressed in the field, empties the field and says the commit, and pushes the branch to the remote with its button (Done when 2 and 3, rows 9 and 11)", async () => {
     // The index holds two.txt whole, as the cases before left it, and fresh.txt and later.txt stand untracked.
     const head = git(item.worktree, "rev-parse", "HEAD").trim();
     await typeMessage("Change the second and the eleventh line\n\nTyped in the commit bar.");
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
-    // The bar says the commit once the daemon's commit has landed, so git is read after it says so.
-    await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent.startsWith("Committed ")`, "the commit said", 30_000);
+    await app.key("#changes .commit-bar textarea", { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4, down: "keyDown" });
+    // Git is read once the daemon has answered the commit, which the bar then says.
+    await answered(app, "commit");
+    expect(await barSaid()).toMatch(/^Committed [0-9a-f]{7}\.$/u);
     expect(git(item.worktree, "rev-parse", "HEAD^").trim()).toBe(head);
     const commit = git(item.worktree, "rev-parse", "HEAD").trim();
     expect(git(item.worktree, "log", "-1", "--format=%B").trim()).toBe("Change the second and the eleventh line\n\nTyped in the commit bar.");
     expect(git(item.worktree, "show", "--name-only", "--format=").trim()).toBe("two.txt");
     expect(git(item.worktree, "status", "--porcelain")).toBe("?? fresh.txt\n?? later.txt\n");
-    await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent === ${JSON.stringify(`Committed ${commit.slice(0, 7)}.`)} && document.querySelector("#changes .commit-bar textarea").value === ""`, "the commit said and the field emptied", 30_000);
+    await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent === ${JSON.stringify(`Committed ${commit.slice(0, 7)}.`)} && document.querySelector("#changes .commit-bar textarea").value === ""`, "the commit said and the field emptied");
 
     const bare = join(made.base, "origin.git");
     git(made.base, "init", "--quiet", "--bare", bare);
     git(made.repo, "remote", "add", "origin", bare);
+    // A press of the bar waits for the tab drawn from the list read after the act before it, since that drawing moves the bar (./answered-acts.ts).
+    await app.until(listDrawnAt(commit), "the tab drawn from the list read at the commit");
     await app.click('#changes .commit-bar button[data-hand-act="push"]');
-    await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent === ${JSON.stringify(`Pushed ${commit.slice(0, 7)} to ${item.branch ?? ""} on origin.`)}`, "the push said", 30_000);
+    await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent === ${JSON.stringify(`Pushed ${commit.slice(0, 7)} to ${item.branch ?? ""} on origin.`)}`, "the push said");
     expect(git(bare, "rev-parse", `refs/heads/${item.branch ?? ""}`).trim()).toBe(commit);
   });
 
   it("lapses a cleared inspection with a commit by hand, which the sidebar's item and the bar's place of the way back say (Done when 5, row 13, H3)", async () => {
     const cleared = commitInspection(item.worktree, { workItem: "stage-by-hand", branch: item.branch ?? "", base: item.baseCommit ?? "" });
     const ITEM = `#repositories button[data-work-item="${String(item.id)}"]`;
-    await app.until(`document.querySelector('${ITEM} .mark[data-inspection="cleared"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === true`, "the work item cleared, and the place of the way back empty", 60_000);
+    await app.until(`document.querySelector('${ITEM} .mark[data-inspection="cleared"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === true`, "the work item cleared, and the place of the way back empty");
+    // The pointer's presses below are measured at "Commit" as the bar stands once the list read at the inspection's commit is drawn.
+    await app.until(listDrawnAt(git(item.worktree, "rev-parse", "HEAD").trim()), "the tab drawn from the list read at the inspection's commit");
     writeFileSync(join(item.worktree, "two.txt"), `${LINES.join("\n")}\n`);
     git(item.worktree, "add", "two.txt");
     // A hook that holds the commit two seconds, so the pointer and the presses after the first arrive while it is on its way.
     hook("pre-commit", "sleep 2");
     await typeMessage("Put the lines back by hand");
-    // ⌘↩ in the field commits, and ⌘↩ again and Enter on "Commit", which Tab reaches from the field, come while that commit waits.
-    const commandEnter = async (): Promise<void> => {
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
-    };
-    await commandEnter();
+    // ⌘↩ in the field commits, and ⌘↩ again and Enter on "Commit", which Tab reaches from the field, come while that commit waits, so they are sent as the page stands.
+    const COMMAND_ENTER = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 };
+    await app.key("#changes .commit-bar textarea", { ...COMMAND_ENTER, down: "keyDown" });
     // While the commit waits, "Commit" takes no ground of its own under the pointer or pressed: it keeps the ground of "Push" at rest, once the ground's motion would have ended.
     const COMMIT = `document.querySelector('#changes .commit-bar button[data-hand-act="commit"]')`;
     const ground = (button: string): Promise<string> => app.evaluate<string>(`getComputedStyle(${button}).backgroundColor`);
-    const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300));
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
+    // A wait that measures time on purpose: the ground's motion ends within it.
+    const settled = (): Promise<void> => pause(300, "the span in which the ground's motion ends");
+    // The pointer's moves and its press of "Commit", which holds aria-disabled="true" while the commit waits, are sent as the page stands.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
     const atRest = await ground(`document.querySelector('#changes .commit-bar button[data-hand-act="push"]')`);
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = ${COMMIT}.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
     await settled();
     const under = await ground(COMMIT);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
     await settled();
     const pressedDown = await ground(COMMIT);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
     expect(await app.evaluate(`${COMMIT}.getAttribute("aria-disabled")`)).toBe("true");
     expect({ under, pressedDown }).toEqual({ under: atRest, pressedDown: atRest });
     // The pointer's press gave "Commit" the keyboard; the field takes it back for the keyboard's presses.
     await app.evaluate(`document.querySelector("#changes .commit-bar textarea").focus()`);
-    await commandEnter();
-    await press("Tab");
+    await app.rawInput("Input.dispatchKeyEvent", { type: "keyDown", ...COMMAND_ENTER });
+    await app.rawInput("Input.dispatchKeyEvent", { type: "keyUp", ...COMMAND_ENTER });
+    await pressNow("Tab");
     expect(await app.evaluate<boolean>(`document.activeElement === document.querySelector('#changes .commit-bar button[data-hand-act="commit"]')`)).toBe(true);
-    await press("Enter");
-    await app.until(`document.querySelector('${ITEM} .mark[data-inspection="lapsed"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === false`, "the work item lapsed, and the place of the way back holding its sentence", 60_000);
+    await pressNow("Enter");
+    await app.until(`document.querySelector('${ITEM} .mark[data-inspection="lapsed"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === false`, "the work item lapsed, and the place of the way back holding its sentence");
     hook("pre-commit", null);
+    await answered(app, "commit");
     // The presses while the commit waited sent nothing, and the keyboard stays on "Commit" through the tab's drawings.
-    await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent === ${JSON.stringify(`Committed ${git(item.worktree, "rev-parse", "HEAD").trim().slice(0, 7)}.`)}`, "the commit said", 30_000);
+    await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent === ${JSON.stringify(`Committed ${git(item.worktree, "rev-parse", "HEAD").trim().slice(0, 7)}.`)}`, "the commit said");
     await keyboardOn('#changes .commit-bar button[data-hand-act="commit"]', 'the keyboard on "Commit" after its answer drew the tab again');
     expect(await app.evaluate(`document.querySelector("#changes .commit-bar [data-way-back] .way-back-says").textContent`)).toBe(`A commit after the cleared commit ${cleared.slice(0, 7)} lapsed the inspection.`);
     // The place stands after the push button, where #66 puts its control.
@@ -394,7 +399,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     await typeMessage("Half a message");
     await app.evaluate(`(() => { document.querySelector("#changes .commit-bar textarea").setSelectionRange(4, 4); document.querySelector("#changes .changes-bar").dataset.drawnBefore = ""; })()`);
     git(item.worktree, "commit", "--quiet", "--allow-empty", "-m", "from a shell");
-    await app.until(`document.querySelector("#changes .changes-bar") && !document.querySelector("#changes .changes-bar[data-drawn-before]")`, "the tab's bar drawn again after the head moved", 30_000);
+    await app.until(`document.querySelector("#changes .changes-bar") && !document.querySelector("#changes .changes-bar[data-drawn-before]")`, "the tab's bar drawn again after the head moved");
     await app.until(`(() => { const field = document.querySelector("#changes .commit-bar textarea"); return document.activeElement === field && field.value === "Half a message" && field.selectionStart === 4 && field.selectionEnd === 4; })()`, "the field holding the keyboard, what was typed and the caret where it stood");
   });
 
@@ -403,8 +408,9 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     writeFileSync(join(item.worktree, "hooked.txt"), "let x;\n");
     git(item.worktree, "add", "hooked.txt");
     await typeMessage("Refused by a hook");
+    await app.until(listDrawnAt(git(item.worktree, "rev-parse", "HEAD").trim()), "the tab drawn from the list read at the head the shell's commit moved");
     await app.click('#changes .commit-bar button[data-hand-act="commit"]');
-    await app.until(`document.querySelector("#changes .commit-bar .hand-refused")`, "the refusal in the bar", 30_000);
+    await app.until(`document.querySelector("#changes .commit-bar .hand-refused")`, "the refusal in the bar");
     expect(await barSaid()).toContain("lint: unused variable `x`");
     hook("pre-commit", null);
     git(item.worktree, "rm", "--quiet", "--cached", "hooked.txt");
@@ -417,9 +423,43 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     git(item.worktree, "add", "later.txt");
     await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { send.call(this, String(data).replace('"type":"commitStaged"', '"type":"commitStagedOfALaterBuild"')); }; })()`);
     await typeMessage("Never committed");
+    await app.until(listDrawnAt(head), "the tab drawn from the list read after the refused commit");
     await app.click('#changes .commit-bar button[data-hand-act="commit"]');
     // The bar may still say the hook's refusal of the case before, so the wait is for the window's sentence itself.
-    await app.until(`document.querySelector("#changes .commit-bar .hand-refused")?.textContent === ${JSON.stringify(UNKNOWN_REQUEST_SAYS)}`, "the window's sentence in the bar", 30_000);
+    await app.until(`document.querySelector("#changes .commit-bar .hand-refused")?.textContent === ${JSON.stringify(UNKNOWN_REQUEST_SAYS)}`, "the window's sentence in the bar");
     expect(git(item.worktree, "rev-parse", "HEAD").trim()).toBe(head);
+  });
+
+  it("reads the index once the daemon has answered a stage, where the tab drew its list anew while the act waited for the worktree's turn and the control's mark went with no answer", async () => {
+    // The page loads again, which puts back the socket's send that the cases before replaced, and the work item's view comes back with its Changes tab on the changes not staged.
+    await app.reload(`document.querySelector('#repositories button[data-work-item="${String(item.id)}"]') !== null`, "the page loaded again, with the work item in the sidebar");
+    await app.click(`#repositories button[data-work-item="${String(item.id)}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector("#place-tabs .tab.changes")`, "the view with its Changes tab");
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.querySelector("#changes .changes-bar select")`, "the Changes tab's bar");
+    writeFileSync(join(item.worktree, "waits.txt"), "staged once the commit before it ended\n");
+    await show("unstaged");
+    await drawn('#changes [data-path="waits.txt"] .file-head button');
+    // A commit whose hook runs until the case says so holds the worktree's turn, and a stage pressed after it waits for the turn.
+    const ends = join(made.base, "the-hook-ends");
+    hook("pre-commit", `while [ ! -e '${ends}' ] && [ -e "$0" ]; do sleep 0.05; done`);
+    try {
+      await typeMessage("Hold the worktree's turn");
+      await app.click('#changes .commit-bar button[data-hand-act="commit"]');
+      // The stage, and "Refresh" in the same turn of the page: the tab draws its list anew, whose control of waits.txt holds no mark, while the daemon has not answered the stage.
+      let index: string[] = [];
+      const staging = answered(app, "stage", () => app.evaluate(`(() => { document.querySelector('#changes [data-path="waits.txt"] .file-head button').click(); document.querySelector("#changes .changes-bar button").click(); })()`)).then(() => {
+        index = staged();
+      });
+      await app.until(`!document.querySelector("#changes .changes-reading") && document.querySelector('#changes [data-path="waits.txt"] .file-head button')?.getAttribute("aria-disabled") === null`, "the list drawn anew, its control of waits.txt with no mark");
+      // A wait that measures time on purpose: a wait for the answer that ended where the mark went has ended by now, and the hook still holds the turn.
+      await pause(1_000, "the span in which a wait that ended where the mark went has ended");
+      writeFileSync(ends, "");
+      await staging;
+      expect(index).toContain("A\twaits.txt");
+    } finally {
+      writeFileSync(ends, "");
+      hook("pre-commit", null);
+    }
   });
 });

@@ -15,7 +15,7 @@ import type { ModelChoice, StageName } from "../src/shared/stage-models";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git } from "./repositories";
 import { dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "../src/daemon/chain/routing";
-import { client, withWorkItems, settled, withDirectory, recordIn, bytesIn, itemOf, parkedByHand, handedOver } from "./daemon-run";
+import { client, withWorkItems, settled, withDirectory, recordIn, bytesIn, itemOf, parkedByHand, handedOver, listedAfter } from "./daemon-run";
 import { ownPath } from "./own-repository";
 import { writeAlone } from "./chain-command-run";
 
@@ -42,9 +42,7 @@ describe("the questions an earlier build parked a work item with", () => {
     c.messages.length = 0;
     clock = 2000;
     c.send({ type: "answerQuestions", requestId: 1, workItemId: a.id, answers: [{ questionId: 2, answer: `  ${TYPED}\n` }, { questionId: 1, answer: "main" }] });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
-    expect(c.messages[0]).toEqual({ type: "done", requestId: 1 });
+    const inbox = await listedAfter(c, 1);
     const answered = [{ ...open(1000)[0]!, answer: "main", since: 2000 }, { ...open(1000)[1]!, answer: TYPED, since: 2000 }];
     expect([itemOf(inbox, a.id)?.questions, itemOf(inbox, b.id)?.questions]).toEqual([answered, []]);
     expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "main" }, { is: "answered", answer: TYPED }]);
@@ -72,6 +70,9 @@ describe("the questions an earlier build parked a work item with", () => {
     await parkedByHand(c, answered.id, directories[2]!, { by: "proofer", questions: [FREE] });
     c.send({ type: "answerQuestions", requestId: 1, workItemId: answered.id, answers: [{ questionId: 1, answer: "Yes." }] });
     await c.message("inbox", (m) => itemOf(m, answered.id)?.questions[0]?.answer === "Yes.");
+    // The answer's commit reaches the lists at the daemon's next read of the branches, so the case waits for those lists before it clears its messages:
+    // a run slowed past that read met them among the refusals (#627).
+    await c.message("inbox", (m) => itemOf(m, answered.id)?.commits?.some(({ subject }) => subject === "chore: record the person's answers") === true);
     const bytes = directories.map(bytesIn);
     c.messages.length = 0;
     clock = 2000;
@@ -100,7 +101,8 @@ describe("the questions an earlier build parked a work item with", () => {
       expect(await c.message("error", (m) => m.requestId === requestId)).toEqual({ type: "error", requestId, message });
     }
     await settled(c);
-    expect(c.messages.map((m) => m.type)).toEqual(refusals.map(() => "error").concat("error"));
+    // Each message but a refusal is named whole, so a failure says what came.
+    expect(c.messages.map((m) => (m.type === "error" ? m.type : m))).toEqual(refusals.map(() => "error").concat("error"));
     expect(directories.map(bytesIn)).toEqual(bytes);
     const ready = await (await client(url)).message("ready");
     expect([itemOf(ready, a.id)?.questions, itemOf(ready, b.id)?.questions]).toEqual([open(1000, 2), []]);
@@ -173,9 +175,7 @@ describe("the batch of a request", () => {
         { workItemId: b.id, questionId: 1, answer: "No." },
       ],
     });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
-    expect(c.messages[0]).toEqual({ type: "done", requestId: 1 });
+    const inbox = await listedAfter(c, 1);
     expect(recordIn(directories[0])?.questions.map(({ id, asked, state }) => [id, asked, state])).toEqual([
       [1, "batch", { is: "answered", answer: ALONE.label }],
       [2, "batch", { is: "answered", answer: TYPED }],

@@ -24,6 +24,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { commitClearedAfterAFix } from "./chain-roles";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -34,7 +35,7 @@ const KOREAN = ["첫 줄은 인사입니다.", "둘째 줄은 이름입니다."]
 /** The words of the comments, in the order the case leaves them. */
 const WORDS = { line: "Say the second line as it was.", span: "Keep the old words of these lines.", korean: "이 두 줄을 한 줄로 합쳐 주세요.", gone: "Remove this one.", elsewhere: "Keep the old words of these three lines." };
 
-describe("the line comments of the Changes tab in the built app", { timeout: 240_000 }, () => {
+describe("the line comments of the Changes tab in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let shown: WorkItem;
@@ -46,9 +47,9 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
 
   /** Opens the work item's view and its Changes tab, and waits for a file's lines. The daemon reads the branch some time after a commit, and the tab reads its list again where the head it holds moves, which draws every file again, so the tab opens once the view's facts name the branch's head and its changed files. */
   const openChanges = async (path: string): Promise<void> => {
-    await app.until(`document.querySelector('#repositories button[data-work-item="${String(shown.id)}"]')`, "the work item's line", 30_000);
+    await app.until(`document.querySelector('#repositories button[data-work-item="${String(shown.id)}"]')`, "the work item's line");
     await app.click(`#repositories button[data-work-item="${String(shown.id)}"]`);
-    await app.until(`${atHead()} && document.querySelector("#view-detail section.files .path") !== null`, "the view's facts at the branch's head", 30_000);
+    await app.until(`${atHead()} && document.querySelector("#view-detail section.files .path") !== null`, "the view's facts at the branch's head");
     await app.until(`document.querySelector("#place-tabs .tab.changes")`, "the Changes tab");
     await app.click("#place-tabs .tab.changes .label");
     await scrollTo(path);
@@ -62,13 +63,13 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
 
   /** Scrolls a file of the list into view and waits for its lines. */
   const scrollTo = async (path: string): Promise<void> => {
-    await app.until(`document.querySelector(${JSON.stringify(file(path))})`, `${path} in the list`, 30_000);
+    await app.until(`document.querySelector(${JSON.stringify(file(path))})`, `${path} in the list`);
     await app.evaluate(`document.querySelector(${JSON.stringify(file(path))}).scrollIntoView({ block: "start" })`);
-    await app.until(`document.querySelector(${JSON.stringify(`${file(path)} .line-comment-add[data-new]`)})`, `the lines of ${path} with their controls`, 30_000);
+    await app.until(`document.querySelector(${JSON.stringify(`${file(path)} .line-comment-add[data-new]`)})`, `the lines of ${path} with their controls`);
   };
 
   /** Waits until the element `selector` finds stands in the page: the tab draws a file's lines only once they arrive, and draws them again after it reads its list again. */
-  const drawn = (selector: string): Promise<void> => app.until(`document.querySelector(${JSON.stringify(selector)}) !== null`, `${selector} drawn`, 30_000);
+  const drawn = (selector: string): Promise<void> => app.until(`document.querySelector(${JSON.stringify(selector)}) !== null`, `${selector} drawn`);
 
   /** Gives the keyboard to the element `selector` finds, once it is drawn. */
   const focusOn = async (selector: string): Promise<void> => {
@@ -87,7 +88,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
   /** Waits, where `selector` finds a line's control, until each control of its file stands beside its drawn line. The editor moves a file's gutter only at its next measure after a card or the composer was drawn or taken away, after the tab drew the file again at a commit's head, or after a scroll, so a press whose place is read before that measure lands on another line's control or beside a card. */
   const besideItsLine = (selector: string): Promise<void> => {
     const element = `document.querySelector(${JSON.stringify(selector)})`;
-    return app.until(`${element} !== null && (!${element}.matches(".line-comment-add") || ${offLineIn(`${element}.closest("#changes [data-path]")`)}.length === 0)`, `each control of the file beside its line before the press of ${selector}`, 30_000);
+    return app.until(`${element} !== null && (!${element}.matches(".line-comment-add") || ${offLineIn(`${element}.closest("#changes [data-path]")`)}.length === 0)`, `each control of the file beside its line before the press of ${selector}`);
   };
 
   /** A press with the Shift key held of a line's control below the open composer. The editor moves a line's gutter under the composer at its next measure, after the composer is drawn, so the press waits until the control stands below it, and then presses it as `press` does. */
@@ -101,15 +102,12 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await drawn(selector);
     await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
     await besideItsLine(selector);
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 8 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers: 8 });
+    await app.click(selector, { modifiers: 8 });
   };
 
-  /** Presses a key with the modifiers CDP numbers: 1 for Alt, 2 for Control, 4 for Command and 8 for Shift. */
-  const pressKey = async (key: { code: string; key: string; windowsVirtualKeyCode: number }, modifiers: number): Promise<void> => {
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", modifiers, ...key });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", modifiers, ...key });
+  /** Presses a key with the modifiers CDP numbers: 1 for Alt, 2 for Control, 4 for Command and 8 for Shift, once the Changes tab holds the keyboard, or the element `holder` finds where it is named. */
+  const pressKey = async (key: { code: string; key: string; windowsVirtualKeyCode: number }, modifiers: number, holder = "#changes"): Promise<void> => {
+    await app.key(holder, { ...key, modifiers });
   };
 
   /** The controls of a file's lines that stand off the top of their drawn line, each by the numbers it comments on. The gutter draws one element beside each of the file's lines, in their order, after a hidden one that holds its width, and none beside a hunk's head. A press of a control comments on the line beside it only where the two stand together. A file the tab is drawing again is not drawn. */
@@ -118,8 +116,8 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
   const offLineIn = (fileOf: string): string =>
     `(() => { const file = ${fileOf}; if (file === null) return ["the file is not drawn"]; const lines = [...file.querySelectorAll(".cm-line:not(.diff-hunk)")]; return [...file.querySelectorAll(".diff-comment .cm-gutterElement")].filter((element) => element.style.visibility !== "hidden").flatMap((element, at) => { const control = element.querySelector(".line-comment-add"); const line = lines[at]; return line !== undefined && Math.abs(line.getBoundingClientRect().top - element.getBoundingClientRect().top) <= 1 ? [] : [String(control?.dataset.old) + "/" + String(control?.dataset.new)]; }); })()`;
 
-  /** Types words where the keyboard is, as an input method commits them. */
-  const type = (text: string): Promise<unknown> => app.cdp("Input.insertText", { text });
+  /** Types words where the keyboard is in the Changes tab, as an input method commits them. */
+  const type = (text: string): Promise<unknown> => app.type("#changes", text);
 
   /** Edits a comment's words from a second client of the daemon, as another window does, and waits for its answer. */
   const editElsewhere = async (commentId: number, text: string): Promise<void> => {
@@ -232,8 +230,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await arrow("ArrowUp");
     expect([await focused(), await stops()]).toEqual(["2/undefined", ["2/undefined"]]);
     expect(await app.evaluate(`document.querySelector("#changes .line-comment-composer")`)).toBeNull();
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", code: "Enter", key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 });
+    await app.key("#changes", KEYS.Enter);
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 1 line"`, "the composer under the removed line, opened by Enter");
     // Enter put the keyboard in the composer's field; Shift and Tab bring it back to the gutter's stop, as a person does, and each Shift with ArrowDown stretches the span by a line and leaves the keyboard on the gutter.
     expect(await app.evaluate(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`)).toBe(true);
@@ -301,14 +298,16 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     // The Korean lines selected and the comment key: the composer over both, saved by Return with the Command key.
     await scrollTo("notes.txt");
     await app.evaluate(`(() => { const lines = document.querySelectorAll(${JSON.stringify(`${file("notes.txt")} .cm-line.diff-added`)}); const range = document.createRange(); range.setStart(lines[0].firstChild, 0); range.setEnd(lines[1].firstChild, 2); getSelection().removeAllRanges(); getSelection().addRange(range); })()`);
-    await pressKey({ code: "KeyC", key: "c", windowsVirtualKeyCode: 67 }, 4 | 1);
+    // The comment key is the window's, wherever the page holds the keyboard.
+    await pressKey({ code: "KeyC", key: "c", windowsVirtualKeyCode: 67 }, 4 | 1, "body");
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 2 lines" && document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer over the selected Korean lines");
     await type(WORDS.korean);
     await pressKey({ code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 }, 4);
     await app.until(`document.querySelector(${JSON.stringify(`${file("notes.txt")} .line-comment[data-comment="3"] .line-comment-text`)})?.textContent === ${JSON.stringify(WORDS.korean)}`, "the card of the Korean span");
     // One line selected and the comment key.
     await app.evaluate(`(() => { const line = document.querySelector(${JSON.stringify(`${file("notes.txt")} .cm-line.diff-added`)}); const range = document.createRange(); range.setStart(line.firstChild, 0); range.setEnd(line.firstChild, 3); getSelection().removeAllRanges(); getSelection().addRange(range); })()`);
-    await pressKey({ code: "KeyC", key: "c", windowsVirtualKeyCode: 67 }, 4 | 1);
+    // The comment key is the window's, wherever the page holds the keyboard.
+    await pressKey({ code: "KeyC", key: "c", windowsVirtualKeyCode: 67 }, 4 | 1, "body");
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 1 line"`, "the composer over the selected line");
     await type(WORDS.gone);
     await pressKey({ code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 }, 4);
@@ -341,7 +340,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
       await app.evaluate(`(() => { const send = WebSocket.prototype.send; window.sendBeforeTheHold = send; window.heldReads = []; WebSocket.prototype.send = function (data) { if (String(data).includes('"type":"readDiffFile"')) window.heldReads.push(() => send.call(this, data)); else send.call(this, data); }; })()`);
       await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
       git(shown.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head from a shell");
-      await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading")`, "the bar drawn again after the head moved", 30_000);
+      await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading")`, "the bar drawn again after the head moved");
       await app.evaluate(FRAMES_PAST);
       const holding = await app.evaluate<string>(`document.activeElement === document.querySelector(${JSON.stringify(listEdit)}) ? "the edit" : document.activeElement === document.body ? "the page" : document.activeElement.outerHTML.slice(0, 80)`);
       await app.evaluate(`(() => { WebSocket.prototype.send = window.sendBeforeTheHold; for (const read of window.heldReads.splice(0)) read(); })()`);
@@ -407,7 +406,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await counted("0 comments");
     expect(git(shown.worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record the person's line comments, batch 1");
     // The tab reads its list again at the head the send moved, which draws the batch's record above the story, so the next case scrolls to the story where it then stands.
-    await app.until(`document.querySelector('#changes [data-path$="/trail/comments/batch-1.md"]') && !document.querySelector("#changes .changes-reading")`, "the batch's record in the list read at the new head", 30_000);
+    await app.until(`document.querySelector('#changes [data-path$="/trail/comments/batch-1.md"]') && !document.querySelector("#changes .changes-reading")`, "the batch's record in the list read at the new head");
   });
 
   it("draws no card, and sets no span of the open composer apart, over lines a commit changed since, finds the composer's lines again where they moved and still read the same, keeps the composer's words, and places them again at a press of a line (acceptance row 1)", async () => {
@@ -419,7 +418,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
       await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
       writeFileSync(join(shown.worktree, "story.txt"), text);
       git(shown.worktree, "commit", "--quiet", "--all", "-m", "docs: change the story above the commented lines");
-      await app.until(`${atHead()} && !document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading")`, "the tab drawn again at the commit's head", 30_000);
+      await app.until(`${atHead()} && !document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading")`, "the tab drawn again at the commit's head");
       // The tab draws a file whose lines changed once it comes into view again.
       await scrollTo("story.txt");
       await app.until(`document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-composer`)})`, "the composer in the file drawn again");
@@ -462,7 +461,9 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await counted("2 comments");
   });
 
-  it("keeps the gutter's one stop of Tab on the control that last held the keyboard after the editor drew its line again, as it does for a line scrolled away and back, and keeps the keyboard on the gutter through a walk of a hundred lines (acceptance row 1)", async () => {
+  // The walk of a hundred presses, each with two frames, is the case's time: 10 s alone and 72 s alone and slowed on 2026-12-07,
+  // and the limit is about twice that (issue #977).
+  it("keeps the gutter's one stop of Tab on the control that last held the keyboard after the editor drew its line again, as it does for a line scrolled away and back, and keeps the keyboard on the gutter through a walk of a hundred lines (acceptance row 1)", { timeout: 150_000 }, async () => {
     // A file of four hundred lines, whose first lines the editor stops drawing once the tab is scrolled to its end.
     await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
     writeFileSync(join(shown.worktree, "long.txt"), Array.from({ length: 400 }, (_, at) => `line ${String(at + 1)}`).join("\n") + "\n");
@@ -498,7 +499,11 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     }
     expect(walked).toEqual(Array.from({ length: 100 }, (_, at) => String(at + 5)));
     // A press of the person's pointer on the page leaves the keyboard there, and the editor's next drawing of its gutters does not take it back.
-    await press("#changes .changes-says");
+    // The press lands on no control: the words of the first comment of the list of comments, which the cases before left open over the tab's sentence and its count of files. The words hold none, and the press waits until they stand, hold still and nothing covers their middle.
+    const words = "#changes .line-comments-list .line-comment-text";
+    await drawn(words);
+    await app.evaluate(`document.querySelector(${JSON.stringify(words)}).scrollIntoView({ block: "center" })`);
+    await app.click(words);
     expect(await focusedLine()).toBe("BODY");
     const at = await app.evaluate<number>(`document.querySelector("#changes").scrollTop`);
     await app.evaluate(`document.querySelector("#changes").scrollTop = document.querySelector("#changes").scrollHeight`);

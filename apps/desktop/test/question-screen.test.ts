@@ -21,6 +21,7 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type DecisionRecord, readDecisionRecord, withBatchQuestion, withNoBatch } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { pause } from "./waits";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -44,7 +45,7 @@ const ZONE = framer("Which time zone do the times of the screen take?", "The mac
 const TYPED = "둘 다 아니고, 하루만 보관";
 const COMPOSED = "날짜는 한국 시간으로";
 
-describe("the question screen in the built app", { timeout: 60_000 }, () => {
+describe("the question screen in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
 
@@ -62,11 +63,9 @@ describe("the question screen in the built app", { timeout: 60_000 }, () => {
   /** The value of the option chosen in each question of the request's work item, in the screen's order, or null where none is chosen. */
   const chosen = (workItem: number): Promise<(string | null)[]> => app.evaluate(`[...document.querySelectorAll('#questions-screen .work-item[data-work-item="${String(workItem)}"] fieldset.question')].map((field) => field.querySelector('input[type="radio"]:checked')?.value ?? null)`);
 
-  /** A key pressed and let go, with the modifiers given (4 is the Command key). It types nothing. */
+  /** A key pressed and let go, with the modifiers given (4 is the Command key), once the question screen holds the keyboard. It types nothing. */
   async function press(code: string, virtualKey: number, modifiers = 0): Promise<void> {
-    const key = { code, key: code, windowsVirtualKeyCode: virtualKey, modifiers };
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+    await app.key("#questions-screen", { code, key: code, windowsVirtualKeyCode: virtualKey, modifiers });
   }
   const enter = (modifiers = 0): Promise<void> => press("Enter", 13, modifiers);
 
@@ -154,7 +153,7 @@ describe("the question screen in the built app", { timeout: 60_000 }, () => {
     expect(await chosen(1)).toEqual(["0", "other"]);
     await press("Tab", 9);
     expect(await keyboardOn()).toMatchObject({ workItem: "1", question: "2", on: "other-answer" });
-    await app.cdp("Input.insertText", { text: TYPED });
+    await app.type(`#questions-screen .work-item[data-work-item="1"] fieldset[data-question="2"] input.other-answer`, TYPED);
     // Lists that arrive meanwhile draw the screen again and keep what was chosen and typed: the request's head is said anew, and its section is the one that holds them.
     await app.evaluate(`(() => { window.__section = document.querySelector('section.request[data-request="1"]'); window.__section.querySelector("h2").textContent = "drawn before"; })()`);
     await app.click("#refresh-lists");
@@ -221,10 +220,12 @@ describe("the question screen in the built app", { timeout: 60_000 }, () => {
     expect(await keyboardOn()).toMatchObject({ workItem: "4", on: "other-answer" });
     // What the page reads of each Return: whether the event says a composition is under way, and its key code.
     await app.evaluate(`(() => { window.__returns = []; document.getElementById("questions-screen").addEventListener("keydown", (event) => { if (event.key === "Enter" || event.keyCode === 229) window.__returns.push({ composing: event.isComposing, code: event.keyCode, meta: event.metaKey }); }, true); })()`);
-    await app.cdp("Input.imeSetComposition", { text: COMPOSED, selectionStart: COMPOSED.length, selectionEnd: COMPOSED.length });
+    // A composition is sent as the page stands, as the person's input method sends it.
+    await app.rawInput("Input.imeSetComposition", { text: COMPOSED, selectionStart: COMPOSED.length, selectionEnd: COMPOSED.length });
     await enter();
     await enter(4);
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    // A wait that measures time on purpose: its fact is that neither press moves the keyboard or sends the request, and a move or a request would have come within a second.
+    await pause(1_000, "the second in which a move of the keyboard or the request would have come");
     // Neither press moved the keyboard or sent the request, and the field holds what is composed.
     expect(await keyboardOn()).toMatchObject({ workItem: "4", on: "other-answer", value: COMPOSED });
     expect(recordOf("delta").questions.map(({ state }) => state.is)).toEqual(["open"]);
@@ -235,7 +236,7 @@ describe("the question screen in the built app", { timeout: 60_000 }, () => {
       { composing: true, code: 13, meta: true },
     ]);
     // The composition ends with the words as composed, and ⌘Return then sends them.
-    await app.cdp("Input.insertText", { text: COMPOSED });
+    await app.rawInput("Input.insertText", { text: COMPOSED });
     expect(await keyboardOn()).toMatchObject({ value: COMPOSED });
     await enter(4);
     await app.until(`document.querySelectorAll("#questions-screen section.request").length === 0`, "the screen without the answered request");

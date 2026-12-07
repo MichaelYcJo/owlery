@@ -18,6 +18,7 @@ import type { DiffHunk } from "../src/shared/protocol-diff";
 import { bareRemote, stageWorld, standing } from "./chain-run";
 import { type Client, client, daemonWithoutBranch, heldGit, noBranchWorld, PROOFER, withWorkItems } from "./daemon-run";
 import { git } from "./repositories";
+import { pause } from "./waits";
 import { world } from "./worlds";
 
 /** Twelve lines, so a change of the second and of the eleventh are two hunks of three lines of context. */
@@ -197,7 +198,7 @@ describe("the index acts over the daemon's socket", () => {
     await c.until(() => (gitHeld.waiting() ? true : undefined));
     const two = changed(phone, a.id, "stage", "two.txt", first);
     // A wait that measures time on purpose: a second act that did not wait for the first's turn would read the file and reach its own held `git apply` within it, and then fail with git's words rather than as stale.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "a second act that did not wait for the first's turn");
     gitHeld.release();
     expect(await one).toMatchObject({ type: "indexChanged" });
     expect(await two).toBe("Nothing was staged: `two.txt` changed since the view read it, and no longer holds that hunk.");

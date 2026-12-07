@@ -23,7 +23,8 @@
 // commits to HEAD. Where the change is not empty and every
 // path of it is a document the suite does not read, it says so in one line
 // and exits 0. Otherwise it says why and runs the suite, `pnpm -r run check`,
-// and exits 0 where it passed, and otherwise as its reruns below decide. A
+// and exits as its slowed runs below decide where it passed, and otherwise as
+// its reruns below decide. A
 // document is `CLAUDE.md`, either README or a
 // path under `docs/` or `agentory/`, and `scripts/suite-reads.mjs` names the
 // documents the suite reads. A stale remote-tracking branch gives an older
@@ -41,8 +42,13 @@
 // The suite runs with `OWLERY_TEST_FAILURES` naming a file of a folder made
 // for that run, which the suite's reporter writes the run's failures to, and
 // the folder is removed after the run. Where the suite fails, the gate runs
-// each failing file alone and exits 0 where it passes over each of them, and
-// otherwise exits with the suite's code (`scripts/gate-reruns.mjs`).
+// each failing file alone and goes on where it passes over each of them, and
+// otherwise exits with the suite's code (`scripts/gate-reruns.mjs`). Once the
+// suite has passed, at once or past those reruns, the gate runs once more,
+// slowed, the files of the layers `process`, `pty` and `app` that the change
+// it read for its decision reaches under `apps/desktop/test/`, and exits as
+// those runs decide (`scripts/gate-slowed.mjs`). Where no base stood, the gate read no
+// change, so it lists no file to run slowed and fails after the suite passed.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -51,6 +57,7 @@ import { pathToFileURL } from "node:url";
 import { runDocumentsCheck } from "./documents-check.mjs";
 import { grewNotice, NoticeFailure } from "./file-sizes-notice.mjs";
 import { children, Ended, FAILURES_VARIABLE, load, reruns } from "./gate-reruns.mjs";
+import { slowed } from "./gate-slowed.mjs";
 import { SUITE_READS } from "./suite-reads.mjs";
 
 /** The suite, as the line that runs it says it. */
@@ -243,13 +250,17 @@ function notice() {
 }
 
 /**
- * Runs the suite with the gate's own output and error output, and gives its
- * exit code where it passed, and otherwise the gate's after its reruns
- * (`scripts/gate-reruns.mjs#reruns`). The record of its failures stands in a
- * folder made for the run, which is removed after it, as it is where a
- * signal ends the gate (`Ended`).
+ * Runs the suite with the gate's own output and error output, and where it
+ * failed, its reruns (`scripts/gate-reruns.mjs#reruns`). Where it passed, at
+ * once or past its reruns, it gives the exit code of the slowed runs of the
+ * files of the layers `process`, `pty` and `app` the change since `base`
+ * reaches (`scripts/gate-slowed.mjs#slowed`), and otherwise the reruns' code. `base`
+ * is the base the gate's decision read the change from, `{ ref, sha, named }`,
+ * or null where no base stood. The record of its failures stands in a folder
+ * made for the run, which is removed after it, as it is where a signal ends
+ * the gate (`Ended`).
  */
-async function suite() {
+async function suite(/** @type {{ ref: string, sha: string, named: string } | null} */ base) {
   const runs = children();
   const folder = mkdtempSync(join(tmpdir(), "owlery-gate-failures-"));
   try {
@@ -258,18 +269,21 @@ async function suite() {
     // Read once the run has ended, when its failures are known: a reading before it holds the machine's load before the gate ran.
     const whole = load();
     if (ran.error !== null) throw new Refusal(`${SUITE} could not start: ${ran.error.message}`);
-    if (ran.status === 0) return 0;
-    return await reruns({
-      status: ran.status,
-      record,
-      whole,
-      base: nearestBase,
-      changed: changedPaths,
-      head: () => git(["rev-parse", "HEAD"]).trim(),
-      where: workItemOfBranch,
-      run: runs.run,
-      say,
-    });
+    if (ran.status !== 0) {
+      const after = await reruns({
+        status: ran.status,
+        record,
+        whole,
+        base: nearestBase,
+        changed: changedPaths,
+        head: () => git(["rev-parse", "HEAD"]).trim(),
+        where: workItemOfBranch,
+        run: runs.run,
+        say,
+      });
+      if (after !== 0) return after;
+    }
+    return await slowed({ base, changed: changedPaths, run: runs.run, say });
   } finally {
     rmSync(folder, { recursive: true, force: true });
     runs.stop();
@@ -283,18 +297,19 @@ async function main(/** @type {string[]} */ args) {
     notice();
     const run = newestRun();
     if (run !== null) {
-      const { word, why } = decide(run.sha, run.sha, `the newest run of ${run.record}`);
+      const named = `the newest run of ${run.record}`;
+      const { word, why } = decide(run.sha, run.sha, named);
       if (word === "documents") {
         say(`${why}, so the suite did not run.`);
         return 0;
       }
       say(`${why}, so the suite runs: ${SUITE}.`);
-      return suite();
+      return suite({ ref: run.sha, sha: run.sha, named });
     }
     const base = nearestBase();
     if (base === null) {
       say(`No remote-tracking branch origin/main or origin/release/* stands, so the suite runs: ${SUITE}.`);
-      return suite();
+      return suite(null);
     }
     const { word, why } = decide(base.ref, base.sha);
     if (word === "documents") {
@@ -302,7 +317,7 @@ async function main(/** @type {string[]} */ args) {
       return 0;
     }
     say(`${why}, so the suite runs: ${SUITE}.`);
-    return suite();
+    return suite({ ref: base.ref, sha: base.sha, named: base.ref });
   }
   if (args.length === 3 && args[0] === "--decide" && args[1] === "--base") {
     const ref = /** @type {string} */ (args[2]);

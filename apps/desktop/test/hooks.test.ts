@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { claudePaneCommand, HOOK_EVENTS, HOOK_WAIT_MS, HookServer, hookSettings, paneCommands, setupPaneCommand, shellQuote, withoutPaneVariables, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
 import { issueRecordSays } from "../src/daemon/issue-record";
+import { pause } from "./waits";
 
 const dirs: string[] = [];
 function scratch(): string {
@@ -186,7 +187,7 @@ describe("HookServer", () => {
     expect(stop.status).toBe(0);
     expect(stop.ms).toBeLessThan(1000);
     // A wait that measures time on purpose: the fact is that the prompt's command does not end while its listener's promise is unsettled.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "the prompt's command held by its listener");
     expect(ended).toBe(false);
     settle();
     expect((await prompt).status).toBe(0);

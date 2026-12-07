@@ -11,11 +11,22 @@
 /** Runs a function in a later task of the page. */
 export type Schedule = (run: () => void) => void;
 
+/** Runs a function once `ms` have passed, and answers a function that lets the wait go. */
+export type Delay = (ms: number, run: () => void) => () => void;
+
+/**
+ * How long a press holds the draws after the window lost the focus. A press
+ * that a notification or another window interrupts is released within it, and
+ * its click lands; a release outside the window reaches no listener of the
+ * window, so without this end the draws would wait until the pointer came back.
+ */
+export const BLUR_HOLD_MS = 1_000;
+
 /** The hold: what a press, its end and a request to draw do. */
 export interface DrawHold {
   /** The main button went down. */
   press(): void;
-  /** The press ended, by a release, a cancel or the window's loss of the focus. Each draw kept during it runs once, in a later task. */
+  /** The press ended, by a release, a cancel, or a second after the window lost the focus. Each draw kept during it runs once, in a later task. */
   release(): void;
   /** Runs `draw` at once where no press is held. During a press it keeps `draw` for the release, once however often it is asked for. */
   draw(draw: () => void): void;
@@ -61,20 +72,53 @@ export function drawHold(schedule: Schedule): DrawHold {
 
 /**
  * A hold wired to the window: a `pointerdown` of the main button begins it,
- * and the main button's release ends it, as do a `pointercancel` and the
- * window's `blur`. Chromium sends that release as the one `pointerup`, once no
- * button is down, which can name another button, or as a `pointermove` whose
- * `buttons` no longer holds the main one, where another button is still down.
- * The pointer's events are read in the capture phase, before any element of
- * the page can stop them. A release where no press is held changes nothing,
- * so a `pointermove` with no press costs one test of a flag.
+ * and the main button's release ends it, as does a `pointercancel`, and
+ * `BLUR_HOLD_MS` after the window's `blur` where neither came first. Chromium
+ * sends that release as the one `pointerup`, once no button is down, which
+ * can name another button, or as a `pointermove` whose `buttons` no longer
+ * holds the main one, where another button is still down. The pointer's
+ * events are read in the capture phase, before any element of the page can
+ * stop them. A release where no press is held changes nothing, so a
+ * `pointermove` with no press costs one test of a flag. A press, a release
+ * and a cancel let the wait a blur started go, so the second after a blur
+ * never ends a press that began after it.
  */
-export function holdDraws(target: Pick<EventTarget, "addEventListener">, schedule: Schedule = (run) => setTimeout(run)): DrawHold {
+export function holdDraws(target: Pick<EventTarget, "addEventListener">, schedule: Schedule = (run) => setTimeout(run), delay: Delay = defaultDelay): DrawHold {
   const hold = drawHold(schedule);
-  target.addEventListener("pointerdown", (event) => (event as PointerEvent).button === 0 && hold.press(), true);
-  target.addEventListener("pointerup", () => hold.release(), true);
-  target.addEventListener("pointermove", (event) => ((event as PointerEvent).buttons & 1) === 0 && hold.release(), true);
-  target.addEventListener("pointercancel", () => hold.release(), true);
-  target.addEventListener("blur", () => hold.release());
+  /** Lets go the wait the last blur started, where one still waits. */
+  let afterBlur: (() => void) | null = null;
+  const settle = (): void => {
+    afterBlur?.();
+    afterBlur = null;
+  };
+  const release = (): void => {
+    settle();
+    hold.release();
+  };
+  target.addEventListener(
+    "pointerdown",
+    (event) => {
+      if ((event as PointerEvent).button !== 0) return;
+      settle();
+      hold.press();
+    },
+    true,
+  );
+  target.addEventListener("pointerup", release, true);
+  target.addEventListener("pointermove", (event) => ((event as PointerEvent).buttons & 1) === 0 && release(), true);
+  target.addEventListener("pointercancel", release, true);
+  target.addEventListener("blur", () => {
+    settle();
+    afterBlur = delay(BLUR_HOLD_MS, () => {
+      afterBlur = null;
+      hold.release();
+    });
+  });
   return hold;
+}
+
+/** The page's own timer. */
+function defaultDelay(ms: number, run: () => void): () => void {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
 }

@@ -224,14 +224,17 @@ import { pngSize, runFolder, type Shot, shots, themesAsked } from "./screenshots
 import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN } from "./screenshots-scene";
 import { app, startApp } from "./screenshots-app";
 import { leave, show } from "./screenshots-views";
+import { pause } from "./waits";
 
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
   startApp();
 
   /** The page at rest: the pointer on nothing, and the one motion of the layout over. */
   const rest = async (): Promise<void> => {
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // A hover, sent as the page stands.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    // A wait that measures time on purpose: the layout's one motion ends within it.
+    await pause(300, "the span in which the layout's one motion ends");
   };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */
@@ -245,6 +248,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     return Buffer.from(data, "base64");
   };
 
+  // The case draws every view in each theme and appearance: alone it took 92 s, and alone and slowed 230 s, on 2026-12-07, under
+  // the limit of 300 s below, which stays since it is less than twice that time (issue #977).
   it("writes a PNG file of the window's size for each view, in each appearance of each theme it was asked for", async () => {
     const folder = runFolder(process.env.OWLERY_SCREENSHOT_DIR, APP_DIR, new Date());
     const wanted: Shot[] = shots(themesAsked(process.env.OWLERY_SCREENSHOT_THEMES));

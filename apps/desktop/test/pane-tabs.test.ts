@@ -15,29 +15,30 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { deleteSays } from "../src/renderer/view/removal";
 import { alive, FRAMES_PAST, untilGone } from "./built-app";
-import { app, asSecondClient, closeFromElsewhere, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, repository, rightPress, startApp, TAB_IN_FRONT, TABS } from "./terminal-pane";
+import { pause, STATE_MS } from "./waits";
+import { app, asSecondClient, closeFromElsewhere, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, repository, startApp, TAB_IN_FRONT, TABS } from "./terminal-pane";
 
-describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () => {
+describe("a terminal pane's basics in the built app", () => {
   startApp();
 
   /** The menu a press of the right button on a pane's tab opens (src/renderer/menu.ts), while it is open. */
   const TAB_MENU = `document.querySelector('.menu[role="menu"]')`;
+  /** The selector of the open tab's menu, which holds the keyboard while it is open. */
+  const TAB_MENU_SELECTOR = '.menu[role="menu"]';
   /** The words of each item of the open tab's menu, from its top. */
   const TAB_MENU_ITEMS = `[...${TAB_MENU}.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)`;
 
   /** Opens the menu of the tab at a place of the strip, from 1, by a press of the right button in the middle of its label, and waits for it. The strip scrolls where its tabs overflow it, as three panes' tabs beside the Changes tab do in the app's window, so the tab is first scrolled into the strip's view, as a person scrolls to it. */
   async function openTabMenu(place: number): Promise<void> {
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const label = document.querySelector("#tabs .tab:nth-child(${place}) .label"); label.scrollIntoView({ block: "nearest", inline: "nearest" }); const box = label.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await rightPress(at);
+    await app.evaluate(`document.querySelector("#tabs .tab:nth-child(${place}) .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
+    await app.click(`#tabs .tab:nth-child(${place}) .label`, { button: "right", pointerFirst: true });
     await app.until(`${TAB_MENU} !== null`, `the menu of the tab at place ${place}`);
   }
 
   /** Presses the item of the open tab's menu with these words, as a person's press arrives, and waits until the menu is gone. */
   async function pressTabMenuItem(text: string): Promise<void> {
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = [...${TAB_MENU}.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === ${JSON.stringify(text)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+    await app.evaluate(`(() => { for (const item of ${TAB_MENU}.querySelectorAll('[role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === ${JSON.stringify(text)}); })()`);
+    await app.click(`${TAB_MENU_SELECTOR} [role="menuitem"][data-pressed-here]`, { pointerFirst: true });
     await app.until(`${TAB_MENU} === null`, `the tab's menu closed at "${text}"`);
   }
 
@@ -55,13 +56,13 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await pressTabMenuItem("Close Panes to the Right");
     await app.until(`${TABS}.length === 2`, "two tabs");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
-    expect(await untilGone([third], 5_000)).toEqual([]);
+    expect(await untilGone([third], STATE_MS)).toEqual([]);
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Shell 2"]);
 
     // No tab stands after the last one.
     await openTabMenu(2);
     expect(await app.evaluate<string[]>(TAB_MENU_ITEMS)).toEqual(["Rename…", "Close Pane", "Close Other Panes"]);
-    await press("Escape", 27);
+    await press(TAB_MENU_SELECTOR, "Escape", 27);
     await app.until(`${TAB_MENU} === null`, "the tab's menu closed at Escape");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Shell 2"]);
 
@@ -72,14 +73,14 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await pressTabMenuItem("Close Other Panes");
     await app.until(`${TABS}.length === 1`, "one tab");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
-    expect(await untilGone([second], 5_000)).toEqual([]);
+    expect(await untilGone([second], STATE_MS)).toEqual([]);
     expect(alive(first)).toBe(true);
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
 
     // The one tab of a work item has no other pane to close.
     await openTabMenu(1);
     expect(await app.evaluate<string[]>(TAB_MENU_ITEMS)).toEqual(["Rename…", "Close Pane"]);
-    await press("Escape", 27);
+    await press(TAB_MENU_SELECTOR, "Escape", 27);
     await app.until(`${TAB_MENU} === null`, "the tab's menu closed at Escape");
   });
 
@@ -99,7 +100,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.click("#close-pane-cancel");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
     // A wait that measures time on purpose: its fact is that Cancel closes nothing, and the daemon would have taken the panes off its lists by then.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which the daemon would take closed panes off its lists");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Claude Code", "Shell 2"]);
     expect(alive(shell)).toBe(true);
 
@@ -109,7 +110,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.click("#close-pane-confirm");
     await app.until(`${TABS}.length === 1`, "one tab");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell"]);
-    expect(await untilGone([shell], 5_000)).toEqual([]);
+    expect(await untilGone([shell], STATE_MS)).toEqual([]);
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
   });
@@ -127,20 +128,19 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(`${TABS}.length === 2`, "two tabs");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
     // A wait that measures time on purpose: its fact is that the dialog's close closes no other pane, and a close it sent would have reached the daemon by then.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which a close the dialog sent would reach the daemon");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Shell 2"]);
     expect(alive(shell)).toBe(true);
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");
-    expect(await untilGone([shell], 5_000)).toEqual([]);
+    expect(await untilGone([shell], STATE_MS)).toEqual([]);
   });
 
   /** Whether the dialog that renames a pane's tab is open. */
   const NAME_DIALOG_OPEN = `document.getElementById("pane-name-dialog")?.open === true`;
   /** What the delete dialog of the one work item names under "Running sessions that end", once it is open with as many lines as `count`. */
   async function deleteDialogSessions(count: number): Promise<string[]> {
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector("#repositories [data-work-item]").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await rightPress(at);
+    await app.click("#repositories [data-work-item]", { button: "right", pointerFirst: true });
     await app.until(`document.querySelector('[role="menu"]')`, "the work item's menu");
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('[role="menu"] [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Delete"); })()`);
     await app.click(`[role="menu"] [role="menuitem"][data-pressed-here]`);
@@ -163,7 +163,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(NAME_DIALOG_OPEN, "the rename dialog");
     expect(await app.evaluate<unknown[]>(`[document.getElementById("pane-name-head").textContent, ${field}.value, document.activeElement === ${field}, ${field}.selectionStart, ${field}.selectionEnd, ${field}.maxLength]`)).toEqual(["Rename Shell 2", "Shell 2", true, 0, 7, 60]);
     // What is typed takes the place of the label, which is selected whole.
-    await app.cdp("Input.insertText", { text: "  build " });
+    await app.type("#pane-name-field", "  build ");
     await app.click("#pane-name-submit");
     await app.until(`!(${NAME_DIALOG_OPEN})`, "the rename dialog closed once the daemon kept the name");
     await app.until(`JSON.stringify(${TABS}) === ${JSON.stringify(JSON.stringify(["Shell 1", "build", "Shell 3"]))}`, "the renamed tab between the two that keep their numbers");
@@ -175,7 +175,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await pressTabMenuItem("Rename…");
     await app.until(NAME_DIALOG_OPEN, "the rename dialog again");
     expect(await app.evaluate<unknown[]>(`[document.getElementById("pane-name-head").textContent, ${field}.value]`)).toEqual(["Rename build", "build"]);
-    await press("Backspace", 8);
+    await press("#pane-name-field", "Backspace", 8);
     expect(await app.evaluate<string>(`${field}.value`)).toBe("");
     await app.click("#pane-name-submit");
     await app.until(`!(${NAME_DIALOG_OPEN})`, "the rename dialog closed at the empty name");
@@ -209,7 +209,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await openTabMenu(2);
     await pressTabMenuItem("Rename…");
     await app.until(NAME_DIALOG_OPEN, "the rename dialog");
-    await app.cdp("Input.insertText", { text: "first" });
+    await app.type("#pane-name-field", "first");
     await app.click("#pane-name-submit");
     await app.until(`!(${NAME_DIALOG_OPEN})`, "the rename dialog closed once the daemon kept the first name");
     // The page delivers the event of that close at a frame after the dialog shows closed, and only then does the hold keep it.
@@ -218,7 +218,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await openTabMenu(2);
     await pressTabMenuItem("Rename…");
     await app.until(NAME_DIALOG_OPEN, "the rename dialog again");
-    await app.cdp("Input.insertText", { text: "second" });
+    await app.type("#pane-name-field", "second");
     await app.click("#pane-name-submit");
     await app.until(`!(${NAME_DIALOG_OPEN})`, "the rename dialog closed at the name sent before the late close event");
     expect(await late.delivered()).toBe("open");
@@ -234,17 +234,14 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const tab = `document.querySelector("#tabs .tab:nth-child(2)")`;
     /** Presses the swatch of the open tab's menu with these words, as a person's press arrives, and waits until the menu is gone. */
     const pressSwatch = async (words: string): Promise<void> => {
-      const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = ${TAB_MENU}.querySelector('[role="menuitemradio"][aria-label=${JSON.stringify(words)}]').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-      await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
-      await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
-      await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+      await app.click(`${TAB_MENU_SELECTOR} [role="menuitemradio"][aria-label=${JSON.stringify(words)}]`, { pointerFirst: true });
       await app.until(`${TAB_MENU} === null`, `the tab's menu closed at the swatch ${words}`);
     };
 
     await openTabMenu(2);
     expect(await app.evaluate<string[][]>(SWATCHES)).toEqual([["Green", "false"], ["Blue", "false"], ["Pink", "false"], ["No colour", "true"]]);
     expect(await app.evaluate<string | null>(`document.activeElement?.textContent`)).toBe("Rename…");
-    await press("ArrowDown", 40);
+    await press(TAB_MENU_SELECTOR, "ArrowDown", 40);
     expect(await app.evaluate<string | null>(`document.activeElement?.getAttribute("aria-label")`)).toBe("Green");
     await pressSwatch("Blue");
     await app.until(`${tab}.dataset.colour === "blue"`, "the second tab marked blue");

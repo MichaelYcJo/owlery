@@ -11,13 +11,14 @@ import { GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, earlierRunSays, stoppedSays
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-chain";
-import { untilGone } from "./built-app";
+import { alive } from "./built-app";
 import { clean, fixes, gateRecord, noted, roles } from "./chain-roles";
 import { client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { BUNDLE, MODULE_M } from "./chain-command-run";
+import { pause, until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -31,7 +32,7 @@ const builtWork = world(() => stageWorld("built"));
 const settledWork = world(() => stageWorld("settled"));
 
 // Each gate is a stand-in command the case names, never a repository's own check.
-describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
+describe("the broad gate of a work item's chain", () => {
   const ended = (round: number, headlessId: number | null | undefined): ChainStage => ({ kind: "round", round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: headlessId ?? null, refusals: 0, gate: null });
   /** The stage of a broad gate after round 1: one whose command, `true`, passed, with what a case names of another. Its run names its check, the broad gate where the case names none (H6 of #768). */
   const gateStage = (more: Partial<ChainStage> = {}): ChainStage => {
@@ -60,14 +61,12 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
   const SLEEPS = 'sleep 30 & echo $! > "$OUT/child"; echo $$ > "$OUT/shell"; wait';
   /** The ids of the shell and the child a waiting command wrote, once both stand. */
   async function pidsIn(out: string): Promise<number[]> {
-    const end = Date.now() + 10_000;
     const read = (name: string): string => (existsSync(join(out, name)) ? readFileSync(join(out, name), "utf8") : "");
-    while (!(read("child").includes("\n") && read("shell").includes("\n"))) {
-      if (Date.now() > end) throw new Error("the command wrote no process id");
-      await new Promise((r) => setTimeout(r, 20));
-    }
+    await until(() => (read("child").includes("\n") && read("shell").includes("\n") ? true : undefined), "the process ids the command writes", { read: () => [read("child"), read("shell")] });
     return [Number(read("child")), Number(read("shell"))];
   }
+  /** Waits until none of the processes runs. */
+  const gone = (pids: readonly number[]): Promise<true> => until(() => (pids.some(alive) ? undefined : true), "the command's processes ended", { read: () => pids.filter(alive) });
   /** The work item's entries of the ledger whose stage is the gate. */
   async function gateEntries(c: Client, id: number, requestId: number): Promise<unknown> {
     const answer = await c.asked({ type: "readLedger", requestId, workItemId: id });
@@ -189,7 +188,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     const chain = await c.chain(a.id, "stopped");
     expect(chain.says).toBe("The broad gate failed: the command was stopped at a request before it ended.");
     expect(chain.stages.at(-1)).toEqual(gateStage({ state: "failed", failure: "the command was stopped at a request before it ended", gate: { command: SLEEPS, exitCode: null, output: false } }));
-    expect(await untilGone(pids, 5_000)).toEqual([]);
+    await gone(pids);
     expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
     expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
     expect(await gateEntries(c, a.id, 4)).toMatchObject([{ state: "failed", stopped: "request", usage: null }]);
@@ -209,7 +208,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     const pids = await pidsIn(out);
     expect((await c.asked({ type: "stopGate", requestId: 3, workItemId: a.id })).type).toBe("done");
     await c.chain(a.id, "stopped");
-    expect(await untilGone(pids, 5_000)).toEqual([]);
+    await gone(pids);
   });
 
   describe("the machine's turn", () => {
@@ -281,7 +280,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
       const held = await other.turn;
       // A wait that measures time on purpose: the second run holds no turn while the other command does, whatever the load, and a run that took one would have within it.
       load.now = 3;
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await pause(200, "a run that took a turn while another command holds it");
       expect(kinds(c.workItem(item.id)?.chain as Chain).at(-1)).toEqual(["gate", "working"]);
       expect(existsSync(join(item.worktree, GATE_PATH))).toBe(false);
       held?.end();
@@ -291,9 +290,10 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
       expect(record).toContain(`\n\n${earlierRunSays({ commit: /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "", ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\nThe second run passed over a file.\n\n\`\`\`iadd\nrun: `);
       expect(record).not.toContain("The first run failed.");
       expect(await gateEntries(c, item.id, 11)).toMatchObject([{ state: "failed" }, { state: "finished" }]);
-      // Each run has its line in the runs' file: the first over the load it started at, with the memory read while it waited for `go`, and the second alone, which ends too soon for a reading to be sure.
+      // Each run has its line in the runs' file: the first over the load it started at, and the second alone, which ends too soon for a reading to be sure.
+      // The first run's memory is a number, or null where it ended before the sampler's first read came back: a loaded run met that (#510).
       expect(readHeavyRuns(stood.runDir).filter((run) => run.name === BROAD_GATE_NAME)).toMatchObject([
-        { workItemId: item.id, exitCode: 3, load: 9, beside: false, alone: false, peakMemory: expect.any(Number) },
+        { workItemId: item.id, exitCode: 3, load: 9, beside: false, alone: false, peakMemory: expect.toSatisfy((peak: unknown) => peak === null || typeof peak === "number", "a number, or null") },
         { workItemId: item.id, exitCode: 0, load: 3, beside: false, alone: true },
       ]);
     });
@@ -372,7 +372,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     const chain = await c.chain(a.id, "stopped");
     expect(chain.says).toBe("The broad gate failed: the command reached its time limit and was stopped.");
     expect(chain.stages.at(-1)).toEqual(gateStage({ state: "failed", failure: "the command reached its time limit and was stopped", gate: { command: gate, exitCode: 0, output: false } }));
-    expect(await untilGone([shell], 5_000)).toEqual([]);
+    await gone([shell]);
     expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
     expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
     expect(await gateEntries(c, a.id, 2)).toMatchObject([{ state: "failed", stopped: "limit" }]);
@@ -387,13 +387,13 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     expect(await c.startChain(a.id)).toBe("done");
     const pids = await pidsIn(out);
     // A wait that measures time on purpose: within it the 300 ms limit has passed, and the daemon kills the command's group two seconds after the limit.
-    await new Promise((r) => setTimeout(r, 700));
+    await pause(700, "past the limit, before the kill");
     expect((await c.asked({ type: "stopGate", requestId: 2, workItemId: a.id })).type).toBe("done");
     const chain = await c.chain(a.id, "stopped");
     expect(chain.says).toBe("The broad gate failed: the command reached its time limit and was stopped.");
     expect(chain.stages.at(-1)).toMatchObject({ kind: "gate", state: "failed", gate: { exitCode: null } });
     expect(await gateEntries(c, a.id, 3)).toMatchObject([{ state: "failed", stopped: "limit" }]);
-    expect(await untilGone(pids, 5_000)).toEqual([]);
+    await gone(pids);
   });
 
   it("writes no record where the tree moved under a command that exited with 0: one that edited a tracked file, one that left an untracked file, and one during which a commit landed on the branch, each with a sentence that names the path or the two commits", async () => {
@@ -582,7 +582,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     const before = Date.now();
     await stood.d.close();
     expect(Date.now() - before).toBeLessThan(5_000);
-    expect(await untilGone(pids, 5_000)).toEqual([]);
+    await gone(pids);
     expect((JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain).toMatchObject({ state: "running", says: "The broad gate is running.", stages: [{ kind: "round" }, { kind: "gate", state: "working", pid: pids[1] }] });
     const ledger = (): { stage: unknown; state: string; stopped: string | null }[] => readFileSync(join(stood.runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { stage: unknown; state: string; stopped: string | null });
     const entries = ledger();
@@ -613,7 +613,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     const pids = await pidsIn(out);
     expect((await c.asked({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] }, chain: true })).type).toBe("done");
     expect((await c.chain(a.id, "stopped")).says).toBe("The broad gate failed: the command was ended when the work item was archived.");
-    expect(await untilGone(pids, 5_000)).toEqual([]);
+    await gone(pids);
 
     const failing = await standing(cleanups, ["Cleared work"], { gate: "echo kept; exit 1", roleAdapter: roles({ proofer: clean }) });
     const b = failing.workItems[0]!;
