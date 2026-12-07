@@ -41,3 +41,33 @@ target: 9dce8f4639a0888fd2a29c133a2848e30ea5c0a1 against 36c6762ed9f7914daa87c13
 confirms: round-4#1
 Verdict: withheld reason: the orchestrator's pr.md says Closes #67, and the prefix row of frame/plan.md Judgments of the run (2026-12-08) says closing #67, while gaps.md Not verified row 1 holds Done when 3 and 4, and Done when 2's hotfix merge, unverified on the real path and waiting on frame/questions.md Q1's run, filed as #1021, which reads Part of #67; docs/roadmap.md Releases and the tracker gives Part of #N where an item waits on a run nobody has made, as #64's pull request took Part of #64; and frame/plan.md Judgments of the run row 2026-12-06 item (1) says the frame's places that called the press's daemon cases process cases say pty, while frame/plan.md Phases rows 1 and 2 (plan.md:63 and :64) still say process, against frame/design.md acceptance rows 2 to 4 and 8 to 10 and daemon-merge-pull-request.test.ts, which say pty
 ```
+
+## Claims re-run at 38d67372
+
+The commits since the block above's `target:` are `38d67372` alone, which changes `frame/plan.md`, `pr.md` and `inspection.md` under the work item's directory and no other path. So this run re-runs the claims those records carry and reads the parties again. The code claims of the first run stand on a tree that is the same outside the records (`git diff --stat 9dce8f46 38d67372 -- . ':(exclude)agentory/threads/'` printed nothing).
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The newest broad run stands at a commit that only the work item's records follow. | `trail/gate.md`, `run: f3415957 against 36c6762ed` | `git -C <root> log --ignore-submodules=none --no-merges --name-only f3415957..HEAD ^36c6762e` | Holds, executed. `9dce8f46` and `38d67372` follow it, and each changes paths under the work item's directory alone. |
+| The body file is what `agentic pr-body` composes at HEAD. | the coordinator's message; `/private/tmp/claude-501/s/821753415852/scratchpad/67-body.md` | `agentic pr-body <item> --body <file> --base 36c6762e... --check` | Holds, executed. Exit 0, and it printed that the file matches `pr.md` above the line and the records below it. The body opens `Part of #67`. |
+| `pr.md` opens `Part of #67`, and the prefix row's two cells say why. | `pr.md:1`; `frame/plan.md` *Judgments of the run*, row 2026-12-08 | `git diff 9dce8f46 38d67372 -- pr.md frame/plan.md`; read of the issue, `gaps.md` row 1 and #1021 | Holds, read. The Judgment cell reads "`feat:`, closing none, `Part of #67`". The Grounds cell names *Done when* 3 and 4 and *Done when* 2's hotfix merge as waiting on Q1's run, filed as #1021, and cites `docs/roadmap.md` *Releases and the tracker* and #64's `Part of #64`. This agrees with `gaps.md` *Not verified* row 1 and with #1021's "Part of #67". `pr.md` quotes both cells in their new words. |
+| `frame/plan.md` *Phases* rows 1 and 2 call the press's daemon cases `pty` cases, as the 2026-12-06 fold row says. | `frame/plan.md:63`, `:64`, `:92` | `git grep -n -F` of `` `process` `` over the work item's directory | Holds, executed. The search prints no `process` in `frame/design.md` or `frame/plan.md` *Phases*. It prints the fold row itself, which names the old word, `trail/phases/phase-1.md:11` and `trail/rounds/round-1.md:201`, each a record of what stood at its own commit, and the earlier block of this file. |
+| `round-4#1` close, read again because the block above confirmed it. | `trail/rounds/round-4.md` finding 1 | Read of `21e9a253` and the tree outside the records at HEAD | Holds, read. No commit since `9dce8f46` changed a path outside the records, so the runs of the first block (`merge-pull-request-view.test.ts` and `waits.test.ts` passed, exit 0) and the two judged clauses read there stand at HEAD. |
+
+## The parties at 38d67372
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | As the block above reads it. *Phases* rows 1 and 2 now call the press's daemon cases `pty` cases. | `frame/design.md` acceptance rows 2 to 4 and 8 to 10; `daemon-merge-pull-request.test.ts:1`; the fold row 2026-12-06 item (1) | none |
+| the build | As the block above reads it. No code changed since. | the design; the cases re-run in the first block | none |
+| the last round | Round 4's three findings, closed by `21e9a253` and `93430dc2`. | the tree at HEAD | none |
+| the changelog | Unchanged since the block above. | the code at HEAD | none |
+| the orchestrator's part of the pull request body | `pr.md` opens `Part of #67`, quotes the prefix row's Judgment and Grounds as they now stand, Q1's and Q2's Question and Default cells, and the attribution line. | the issue, which stays open while *Done when* 3, 4 and 2's hotfix merge wait on #1021; `gaps.md` row 1; `docs/roadmap.md` *Releases and the tracker*; the list of `skills/code-review/orchestration.md` *Orchestrator: the pull request opens once the work item is cleared*; each quote's words, which `agentic pr-body --check` read | none |
+| the orchestrator's rows of `gaps.md` `## Not verified` | Unchanged: row 1 open for the person of Q1, rows 2 to 4 closed. | `trail/gate.md`; the shots; Q1 | none |
+| `routing.md` | Unchanged. | the diff | none |
+
+```iadd
+target: 38d67372f80ee0923b56a47890fde314d60b4147 against 36c6762ed9f7914daa87c137ad17305098c6810e
+confirms: round-4#1
+Verdict: cleared
+```
