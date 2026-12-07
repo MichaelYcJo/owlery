@@ -81,9 +81,9 @@ describe("the control that opens a work item's pull request in the built app", (
 
   afterEach(atRestAfterFailure(() => app));
 
-  const OFFER = `!document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && document.getElementById("pull-request-open").hidden && document.querySelector('[data-pull-request-act="open"]')?.textContent === "Open pull request" && !document.querySelector('[data-pull-request-act="open"]').disabled`;
+  const OFFER = `!document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && !document.querySelector('[data-pull-request-act="open"]').hidden && document.getElementById("pull-request-open").hidden && document.querySelector('[data-pull-request-act="open"]')?.textContent === "Open pull request" && !document.querySelector('[data-pull-request-act="open"]').disabled`;
   const SAYS = `document.querySelector("[data-pull-request-says]")?.textContent`;
-  const OPENED = `document.getElementById("pull-request-offer").hidden && !document.getElementById("pull-request-open").hidden && document.getElementById("pull-request-number").textContent === "Pull request #1"`;
+  const OPENED = `document.querySelector('[data-pull-request-act="open"]').hidden && !document.getElementById("pull-request-open").hidden && document.getElementById("pull-request-number").textContent === "Pull request #1"`;
 
   it("offers Open pull request at a cleared head, and a press pushes the head, opens the pull request through gh and shows it with its checks in place of the control (acceptance rows 1 and 14)", async () => {
     await openView(1, "Cleared work");
