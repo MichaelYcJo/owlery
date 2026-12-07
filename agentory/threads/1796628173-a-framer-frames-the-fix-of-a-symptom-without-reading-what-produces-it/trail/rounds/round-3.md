@@ -43,6 +43,12 @@ change of what produces the symptom and you judge that the person may want the
 Where the frame frames the change of what produces the symptom and the framer judges
 ```
 
+```iadd
+verdict: fixed 6f9a3cef
+answer: Taken as the finding's paste-ready fix: the narrowing sentence of `apps/desktop/role-bundle/agents/framer.md` and of `CLAUDE.md` now opens "Where the frame frames the change of what produces the symptom", so its condition is the result of the sentence before and no longer restates half of that sentence's condition. A cause a run of the repository's own adds to, as #1011's load, can now have its narrowing offered to the person.
+location: `apps/desktop/role-bundle/agents/framer.md`, `CLAUDE.md`
+```
+
 ## Confirmations
 
 ```iadd
