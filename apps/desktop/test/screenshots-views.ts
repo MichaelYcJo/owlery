@@ -169,33 +169,14 @@ const commitToScene = (files: Record<string, string>, subject: string): void => 
 
 /**
  * A press of the right button on the element a selector finds, as a person's press arrives: in its middle, or at the bottom left of
- * its box. A press there that the page would give to another element would open that element's menu or none, and the wait for the
- * menu would then fail naming neither. So the press waits until the point is the element's, and where it never is, it is refused
- * with the name of the element that stands there. On 2026-12-02 the point read for the blue tab's label stood past the end of the
- * tab strip, which scrolls, on "Side by side", and right after the strip scrolled, each point read in the lower half of the label
- * was the strip's own (#560).
+ * its box, 4 pixels from its left edge and 1 from its bottom edge. A press there that the page would give to another element would
+ * open that element's menu or none, and the wait for the menu would then fail naming neither. So the press waits until the point is
+ * the element's, and names what stands there where it never is (`BuiltApp#click`). On 2026-12-02 the point read for the blue tab's
+ * label stood past the end of the tab strip, which scrolls, on "Side by side", and right after the strip scrolled, each point read in
+ * the lower half of the label was the strip's own (#560).
  */
 const rightPress = async (selector: string, at: "middle" | "bottom left"): Promise<void> => {
-  // The middle is the waited press's own point, and its wait names what stands there where it never is the element's.
-  if (at === "middle") return app.click(selector, { button: "right" });
-  const pointOf = `(() => {
-    const element = document.querySelector(${JSON.stringify(selector)});
-    const box = element.getBoundingClientRect();
-    const point = ${JSON.stringify(at)} === "middle" ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : { x: box.x + 4, y: box.y + box.height - 1 };
-    const top = document.elementFromPoint(point.x, point.y);
-    const under = element.contains(top) ? null : top === null ? "nothing" : top.tagName.toLowerCase() + (top.id ? "#" + top.id : "") + (typeof top.className === "string" && top.className.trim() !== "" ? "." + top.className.trim().split(/\\s+/).join(".") : "");
-    return { ...point, under };
-  })()`;
-  try {
-    await app.until(`${pointOf}.under === null`, `the ${at} of ${selector} as its own`);
-  } catch {
-    const { under } = await app.evaluate<{ under: string | null }>(pointOf);
-    throw new Error(`the press of the right button at the ${at} of ${selector} would land on ${under ?? "it only after the wait ended"}`);
-  }
-  const { x, y } = await app.evaluate<{ x: number; y: number }>(pointOf);
-  // A press at the bottom left of the box is a place of it the waited press does not take, so it goes raw, after the wait above.
-  await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "right", clickCount: 1 });
-  await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", clickCount: 1 });
+  await app.click(selector, { button: "right", ...(at === "bottom left" ? { at: { x: 4, y: -1 } } : {}) });
 };
 
 /** Presses the item of the open menu that says `label`. */

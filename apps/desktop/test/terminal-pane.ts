@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { STATE_MS, until, within } from "./waits";
-import { KEYS } from "./built-app-presses";
+import { KEYS, type Point, type PointOf } from "./built-app-presses";
 import { openReceiverPane, Received } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -178,6 +178,18 @@ export function cell(column: number, row: number, tile = FIRST_TILE): Promise<{ 
   })()`);
 }
 
+/** The screen of the first tile not hidden, as `BuiltApp#click` finds it. */
+export const TERMINAL_SCREEN = `#stage .pane:not([hidden]) .xterm-screen`;
+
+/** The middle of a cell of the screen of the first tile not hidden, by its column and its row, each from 0, as a point of that screen for `BuiltApp#click`'s `at`: a place of a terminal's screen is no element's middle. */
+export function cellOfScreen(column: number, row: number): Promise<PointOf> {
+  return app.evaluate(`(() => {
+    const box = document.querySelector(${JSON.stringify(TERMINAL_SCREEN)}).getBoundingClientRect();
+    const [columns, rows] = document.getElementById("strip-size").textContent.split("×").map(Number);
+    return { x: (box.width / columns) * ${column + 0.5}, y: (box.height / rows) * ${row + 0.5} };
+  })()`);
+}
+
 /** Brings the pointer to a cell of a tile, the first tile not hidden where none is named, as a person's pointer arrives there. */
 export async function pointAt(column: number, row: number, modifiers = 0, tile = FIRST_TILE): Promise<{ x: number; y: number }> {
   const at = await cell(column, row, tile);
@@ -304,17 +316,14 @@ export async function enter(modifiers: number): Promise<void> {
 
 export const MENU_OPEN = `document.getElementById("pane-menu") !== null`;
 
-/** A press and a release of the right button at a place in the window, as a person's arrives: the pointer comes there first. A place of a terminal's screen is no element's middle, so the press is sent as the page stands; an element's own press is `app.click` with the right button. */
-export async function rightPress(at: { x: number; y: number }): Promise<void> {
-  await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
-  await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-  await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+/** A press and a release of the right button at the point `at` names of the element `selector` finds, its middle where it names none, as a person's arrives: the pointer comes there first. It answers where the press was. */
+export function rightPress(selector: string, at?: PointOf): Promise<Point> {
+  return app.click(selector, { button: "right", pointerFirst: true, ...(at === undefined ? {} : { at }) });
 }
 
 /** Opens the menu of the pane in front by a press of the right button on a cell of its screen, and answers where the press was. */
-export async function openMenu(column = 9, row = EMPTY_ROW): Promise<{ x: number; y: number }> {
-  const at = await cell(column, row);
-  await rightPress(at);
+export async function openMenu(column = 9, row = EMPTY_ROW): Promise<Point> {
+  const at = await rightPress(TERMINAL_SCREEN, await cellOfScreen(column, row));
   await app.until(MENU_OPEN, "the pane's menu");
   return at;
 }

@@ -21,6 +21,7 @@ import {
   app,
   CARD_SHOWN,
   cell,
+  cellOfScreen,
   clipboard,
   closeFromElsewhere,
   comeOnto,
@@ -44,6 +45,7 @@ import {
   SHIFT,
   startApp,
   TABS,
+  TERMINAL_SCREEN,
   viewOf,
 } from "./terminal-pane";
 
@@ -104,10 +106,9 @@ describe("a terminal pane's basics in the built app", () => {
 
   /** A click on the link of a row of the pane in front, with the modifier keys held, as a person's click arrives: the pointer comes over the link first. Afterwards the pointer is over no link. */
   async function clickLink(row: number, modifiers: number, column = 9): Promise<void> {
-    const at = await comeOnto(column, row, OVER_LINK, `a link under the pointer on row ${row + 1}`, modifiers);
-    // A link is a place of the terminal's screen, so the click is sent as the page stands, once the pointer is over the link.
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers });
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers });
+    await comeOnto(column, row, OVER_LINK, `a link under the pointer on row ${row + 1}`, modifiers);
+    // A link is a place of the terminal's screen, a point of it and not its middle, so the click takes that point once the pointer is over the link.
+    await app.click(TERMINAL_SCREEN, { at: await cellOfScreen(column, row), modifiers });
     await pointAway();
   }
 
@@ -312,7 +313,7 @@ describe("a terminal pane's basics in the built app", () => {
 
     // So does a press of the mouse outside the card, on the link itself too.
     const on = await restOn(9, 0);
-    // The press and its release are sent as the page stands, apart, at a place of the terminal's screen: the case reads the card between them.
+    // The press and its release are sent as the page stands, apart: the case reads the card between them.
     await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...on, button: "left", clickCount: 1 });
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
     await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...on, button: "left", clickCount: 1 });

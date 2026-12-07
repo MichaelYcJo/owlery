@@ -314,10 +314,8 @@ describe("the menus in the built app", () => {
     await submenuShown();
     expect(await menuLabel()).toBe("Menu of project");
     // A press inside the submenu on no item, its edge, leaves both open with the keyboard on the submenu, where the arrows are still read.
-    const edge = await value<{ x: number; y: number }>(`(() => { const box = document.querySelector('${SUBMENU}').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + 1 }; })()`);
-    // A press at the submenu's edge is a place of it, not its middle, so it is sent as the page stands.
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...edge, button: "left", clickCount: 1 });
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...edge, button: "left", clickCount: 1 });
+    // A press at the submenu's edge, a point of it and not its middle.
+    await app.click(SUBMENU, { at: { y: 1 } });
     expect(await value<boolean>(`document.activeElement === document.querySelector('${SUBMENU}')`)).toBe(true);
     expect(await value<number>(`document.querySelectorAll('${MENU}').length`)).toBe(2);
     await press(SUBMENU, "ArrowDown", 40);
@@ -354,9 +352,8 @@ describe("the menus in the built app", () => {
       await app.until(`window.innerWidth === ${width}`, "the narrower page");
       // The list keeps its width, so the line's right end stands where it stood.
       expect(await value<number>(`Math.round(document.querySelector('${line(INBOX, 2)}').getBoundingClientRect().right - 6)`)).toBe(at.x);
-      // A press near the line's right end is a place of it, not its middle, so it is sent as the page stands, after the wait for the narrower page.
-      await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-      await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+      // A press near the line's right end, a point of it and not its middle, after the wait for the narrower page.
+      await app.click(line(INBOX, 2), { button: "right", at: { x: -6 } });
       await menuShown();
       await press(MENU, "ArrowDown", 40);
       await press(MENU, "ArrowDown", 40);

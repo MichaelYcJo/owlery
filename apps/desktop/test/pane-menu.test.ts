@@ -73,8 +73,9 @@ describe("a terminal pane's basics in the built app", () => {
     const notInFront = `[...document.querySelectorAll("#stage .pane:not([hidden])")].find((tile) => !tile.contains(document.activeElement))`;
     await untilReplayDrawn(notInFront);
     await app.evaluate(`void document.addEventListener("contextmenu", (event) => { window.__menuDefault = !event.defaultPrevented; })`);
-    const other = await app.evaluate<{ x: number; y: number }>(`(() => { const box = (${notInFront}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await rightPress(other);
+    await app.evaluate(`void (${notInFront}).setAttribute("data-not-in-front", "")`);
+    const other = await rightPress(`#stage .pane[data-not-in-front]`);
+    await app.evaluate(`void document.querySelector("#stage .pane[data-not-in-front]").removeAttribute("data-not-in-front")`);
     await app.until(MENU_OPEN, "the menu of the pane that was not in front");
     expect(await app.evaluate<string>(TAB_IN_FRONT)).toBe("Shell 1");
     // The system's own menu is kept from opening.

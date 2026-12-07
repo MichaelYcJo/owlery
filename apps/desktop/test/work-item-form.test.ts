@@ -427,10 +427,8 @@ describe("the new work item form in the built app", () => {
     expect(await app.evaluate<[string, boolean]>(`[${selected}, document.getElementById("inbox-screen").hidden]`)).toEqual([before, false]);
 
     // The line's menu holds the same opening.
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector('#inbox-lines button.line[data-work-item="${id}"] .title').getBoundingClientRect(); return { x: box.x + 4, y: box.y + box.height / 2 }; })()`);
-    // A press near the title's start is a place of it, not its middle, so it is sent as the page stands.
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+    // A press near the title's start, a point of it and not its middle.
+    await app.click(`#inbox-lines button.line[data-work-item="${id}"] .title`, { button: "right", at: { x: 4 } });
     await app.until(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].some((item) => item.textContent === "Open issue #41 on GitHub")`, "the menu's item that opens the issue");
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('[role="menu"] [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Open issue #41 on GitHub"); })()`);
     await app.click(`[role="menu"] [role="menuitem"][data-pressed-here]`);
@@ -494,10 +492,8 @@ describe("the new work item form in the built app", () => {
     expect(await app.evaluate<string>(`document.getElementById("work-item-kind").value`)).toBe(ASK_OPTION.value);
     // A press with ⌘ held adds the issue as ⌘Return does.
     await app.until(`!document.getElementById("work-item-issue-list").hidden && ${ROWS}.length === 1`, "the list open again on the words typed");
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = ${ROWS}[0].getBoundingClientRect(); return { x: box.x + 8, y: box.y + box.height / 2 }; })()`);
-    // A press near the row's start is a place of it, not its middle, so it is sent as the page stands.
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 4 });
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers: 4 });
+    // A press near the row's start, a point of it and not its middle.
+    await app.click('#work-item-issues li[role="option"]', { at: { x: 8 }, modifiers: 4 });
     await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`, `#9 ${CLOSED.title}`]))} && document.getElementById("work-item-create").textContent === "Create 2 work items"`, "the second issue added by a press with ⌘ held");
     // With two issues picked Create hands both over, so the route's sentence of the models stands too, as the route is "Whole Owl Chain".
     expect(await app.evaluate<string>(`document.getElementById("work-item-route-models").textContent`)).toBe(ROUTE_MODELS_SAY);

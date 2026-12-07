@@ -10,7 +10,7 @@ import { join } from "node:path";
 import type { TestContext } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
-import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
+import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, type Point, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
 import { marks } from "./case-mark";
 import { ownPath } from "./own-repository";
 import { slowingOf, slowPage } from "./slowed-page";
@@ -393,8 +393,9 @@ export class BuiltApp {
    * One call of the debugging port's `Input` domain, sent as the page stands,
    * with no wait: for a press whose fact is the page as it stands, such as a
    * press of a disabled control, a second press while the first waits for its
-   * answer, a press at a place of a terminal's screen, a hover, a drag, a
-   * wheel or a composition. It throws, sending nothing, for any other method.
+   * answer, a press and its release sent apart, a hover, a drag, a wheel or a
+   * composition. A press at a point of an element is `click`'s, with the
+   * point. It throws, sending nothing, for any other method.
    */
   rawInput<T = unknown>(method: string, params: Record<string, unknown>): Promise<T> {
     if (!isInput(method)) throw new Error(NOT_INPUT_SAYS(method));
@@ -507,15 +508,17 @@ export class BuiltApp {
   }
 
   /**
-   * A click of the mouse in the middle of the element a selector finds, as a
-   * person's click arrives, once the element stands in the page, is enabled
-   * and holds still, `ms` at most (`built-app-presses.ts#pressElement`). `press`
-   * names another button, the modifier keys held, and whether the pointer
-   * comes there first. The page notes what the press and the release arrived
-   * on, and whether a click reached the element, for `until` to name where it
-   * missed.
+   * A click of the mouse in the middle of the element a selector finds, or at
+   * the point of it `press.at` names, as a person's click arrives, once the
+   * element stands in the page there, is enabled and holds still, `ms` at
+   * most (`built-app-presses.ts#pressElement`). `press` names another button,
+   * the modifier keys held, and whether the pointer comes there first. A
+   * press that lands on another element is kept from the page and sent again.
+   * It answers the point it pressed. The page notes what the press and the
+   * release arrived on, and whether a click reached the element, for `until`
+   * to name where it missed.
    */
-  click(selector: string, press: MousePress = {}, ms = STATE_MS): Promise<void> {
+  click(selector: string, press: MousePress = {}, ms = STATE_MS): Promise<Point> {
     return pressElement(this.send, this.read, selector, press, ms);
   }
 
