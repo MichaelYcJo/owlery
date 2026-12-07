@@ -93,3 +93,4 @@ No migration, no new dependency and no new variable a person sets. A broad gate 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-12-07 | The rule that a phase runs the files it adds or changes slowed once stays; the broad gate alone drops its slowed runs | The slowed runs that caught a case were each a phase's (`frame/design.md` G22: #970's `diff-view.test.ts` and `pane-links.test.ts`, #977's cases), and a phase's run takes the few files it changed. The owner took it on 2026-12-07, asked by the orchestrator whether the phase's slowed run stays, with keeping it recommended: "권장대로가자" | `frame/design.md` G22; `docs/testing.md` *The runs of a work item* |
