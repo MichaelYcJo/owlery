@@ -104,8 +104,10 @@ commits it, once for the whole pass, before the verifying round starts,
 which can read only what a commit holds. It refuses the pass, and commits
 nothing of the record, where the record in the worktree differs from the
 committed one, where two blocks of the answer close one finding, and where
-a block closes a finding the record does not hold open. Owlery writes no
-close of its own: a finding that no fix pass answers stays open. A second
+a block closes a finding the record does not hold open. A finding stays
+open until a fix pass's answer closes it, or the orchestrator's settlement
+rejects or defers it, whose close block Owlery writes for the settlement at
+the end of the finding's section too. A second
 hand on a close block gives a reader nothing: made before Owlery's commit
 it leaves no trace in the history, and made after it the round pays one
 more record commit.
