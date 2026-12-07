@@ -38,6 +38,11 @@ The fix gives the case `--all` before `held`. With `--all`, `launcherWords` load
     const run = spawnSync(process.execPath, [launcher, "--all", "held"], { encoding: "utf8", env: { ...rest, ELECTRON_RUN_AS_NODE: "1", OWLERY_TEST_TURN_PORT: "no port" } });
 ```
 
+```iadd
+verdict: fixed 5053a752
+answer: Applied the paste-ready fix as written, after reading it against the code. It changes the words and the comment of one case, adds no unit and replaces no mechanism, so no list of replaced handling is owed. `launcherWords` loads vitest's reader only for words that hold no `--all` (`test-in-electron.mjs:141`), and `slotsAsked` still selects the `pty` file `held` names, so the case reaches the slots. Shown red with only the order moved: the launcher's check and its exit taken from the head of `main()` and put after `suiteTurn` in the worktree, the one case run in `apps/desktop` by `node scripts/test-in-electron.mjs test/installed-electron.test.ts`. 4 failed and 7 passed, and the case "writes the sentence before it takes the machine's turn, in a run that would take one" received `held starts without the machine's slots: port no port could not be bound (ERR_SOCKET_BAD_PORT).` ahead of the sentence, the line the finding gives. The other three launcher cases failed on the missing `vitest` package, as the round's probe found, and they pin the launcher's other guards, which that mutation does not meet. The launcher was then restored by writing its old text back, and `git diff` of it printed nothing. With the launcher as it stands, the file passed 11 cases plain and 11 with `OWLERY_TEST_SLOW=1`. `citations.test.ts` and `file-sizes.test.ts`, which `node apps/desktop/scripts/tests-reading.mjs apps/desktop/test/installed-electron.test.ts` names, passed 24 cases, and `pnpm run typecheck` in `apps/desktop` exited 0. The fix owes the records no change: the phase record's claim of phase 3 is a record that no later step acts on, as the finding says. I ran no search for other statements of the case's old words.
+```
+
 ## Confirmations
 
 ```iadd
