@@ -378,7 +378,7 @@ expensive way to get a worse answer.
    moment the party decides not to run something (`## Not verified`).
 2. What was within reach and deliberately not taken, with its grounds, in
    prose, because those are decisions rather than pending claims
-   (`## Not done`). A fix pass that appends no close block also writes
+   (`## Not done`). A fix pass that hands back no close block also writes
    here what a close block would have carried, as `agents/crafter.md`
    *Before you hand back, your range and the work item's records are read
    whole against HEAD* states.
@@ -436,4 +436,4 @@ A fix pass, the crafter's or a session's, opens
 `skills/implement/fix-pass.md` before it judges the first finding, and
 follows it: where the pass starts, how it reads a finding and a paste-ready
 fix, what it runs once the fixes are committed, and the close blocks it
-appends to `trail/rounds/round-N.md`.
+hands back in its answer for Owlery to place in `trail/rounds/round-N.md`.

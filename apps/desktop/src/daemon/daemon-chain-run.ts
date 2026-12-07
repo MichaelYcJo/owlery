@@ -22,7 +22,7 @@ import { ChainStop, PARKED_SAYS, ROUTE_NOT_OWED_SAYS, StageStopped, chainStopped
 import { followUpSettled, followUpStep, followUpsOf, settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementWhy, withSettlementCloses, workItemCost } from "./chain/settlement";
 import { unconvergedGrounds } from "./chain/finding-chains";
 import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
-import { ROUNDS_CEILING, type Settled, type Standing, type Step, UNDECIDED_CEILING, type Fold, gateBefore, inspectionBefore, passedBefore } from "./chain/step";
+import { ROUNDS_CEILING, type Settled, type Standing, type Step, UNDECIDED_CEILING, type Fold, failedPass, gateBefore, inspectionBefore, passedBefore } from "./chain/step";
 import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
 import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
@@ -214,8 +214,8 @@ export class ChainRunSubject {
    * `unplanned` it rests `rested` with `chain/says.ts#unplannedSays`. Where
    * they owe the step `comments`, it runs a crafter's session on the batch of
    * the person's line comments as a stage of the kind `fix-pass` of the
-   * newest round, or of round 0, and commits the record it left
-   * (`comment-stages.ts#commentsStage`, `#recordComments`), whose refusal
+   * newest round, or of round 0, and commits the record its answer's closes
+   * make (`comment-stages.ts#commentsStage`, `#recordComments`), whose refusal
    * fails the stage. Before a
    * build, the pass of a batch of line comments, a round, a fix pass, the gate, the inspection or the pull
    * request stage it writes and commits the batch of a work item of a
@@ -376,7 +376,7 @@ export class ChainRunSubject {
           // The pass of a batch of the person's line comments runs as a fix pass of the newest round, or of round 0 (`comment-stages.ts`).
           const place = this.placeOf(held.item, directory);
           const round = commentsRound(standing);
-          const { prompt, committed } = await commentsStage(place, standing, step, base, this.listing());
+          const { prompt, committed } = await commentsStage(place, standing, step, base, this.listing(), failedPass(held.item.chain?.stages ?? [], round));
           const { asks } = await this.runStage(held.item.id, "fix-pass", round, { role: "crafter", stage: "fix-pass" }, worktree, prompt, (answer, refused, named, left) => recordComments({ ...place, left }, standing, step, { committed, answer, builtBy: named?.id ?? null, refused }, this.turnOf(held.item)));
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", round, "crafter", asks);
         } else {
@@ -530,13 +530,17 @@ export class ChainRunSubject {
 
   /**
    * Runs a fix pass: a crafter session whose prompt names the round record,
-   * its open findings, the decisions the person reversed and the heavy runs
-   * the pass owes, read as a build's are (`chain/prompts.ts#fixPassPrompt`,
-   * `build-stages.ts#fixPassStage`). The crafter commits its fixes and appends
-   * the close blocks, and the daemon then reads the record in the worktree
-   * and commits it, where the worktree's head descends from the head the
-   * chain read before the pass, the record differs from the one committed
-   * before the pass by close blocks alone, the reader refuses no line, each `fixed <commit>`
+   * its open findings, the decisions the person reversed, the heavy runs
+   * the pass owes, read as a build's are, and the sentence the newest pass
+   * on the record failed with, read from the chain's stored stages
+   * (`chain/step.ts#failedPass`) (`chain/prompts.ts#fixPassPrompt`,
+   * `build-stages.ts#fixPassStage`). The crafter commits its fixes and hands
+   * back a `closes:` block for each finding it answers, and the daemon then
+   * places each in the record as it was committed before the pass and
+   * commits it (`build-stages.ts#recordFixPass`), where the worktree's head
+   * descends from the head the chain read before the pass, the record in the
+   * worktree is the committed one, the answer closes each finding once and
+   * only one the record holds open, the reader refuses no line, each `fixed <commit>`
    * names a commit the branch's head holds and the round's target does not,
    * which changed a path its finding's `location:` or its close block's names,
    * and the worktree holds no change outside the work item's directory.
@@ -553,7 +557,7 @@ export class ChainRunSubject {
   private async runFixPass(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, second: boolean, base: ChainBase): Promise<Ask[]> {
     const { item } = held;
     const place = this.placeOf(item, directory);
-    const { prompt, committed } = await fixPassStage(place, standing, step, base, this.listing());
+    const { prompt, committed } = await fixPassStage(place, standing, step, base, this.listing(), failedPass(item.chain?.stages ?? [], step.round));
     return this.runStage(item.id, "fix-pass", step.round, { role: "crafter", stage: "fix-pass" }, item.worktree, prompt, async (answer, refused, named, left) => {
       // The reversals the pass took in are read into the daemon's own copy of the record once they are written.
       const applied = (): void => {

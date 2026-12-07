@@ -177,10 +177,10 @@ describe("a work item's chain under a repository's own workflow", () => {
 
   it("follows a commit between two stages that changes the workflow's file and its document, from the next stage launched, while the stage launched before it keeps what it was launched with (acceptance row 9 of #347)", async () => {
     // The fix pass commits a change of the workflow before its fix.
-    const crafter = (cwd: string, prompt: string): void => {
+    const crafter = (cwd: string, prompt: string): string => {
       writeMine(cwd, "haiku", "# The guide, changed\n");
       commitAll(cwd, "chore: change the workflow mine");
-      fixes(cwd, prompt);
+      return fixes(cwd, prompt);
     };
     const adapter = roles({ crafter }) as FakeAdapter;
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
@@ -199,10 +199,10 @@ describe("a work item's chain under a repository's own workflow", () => {
 
   it("launches a stage whose agent is a definition of the workflow's own folder with the definition's body and its path from the repository's top, the inspection's launch read unchanged, names the path in the stage's ledger entry, and follows a commit that changes the definition from the next stage launched, the round's prompt naming its file (acceptance rows 3, 7 and 9 of #756)", async () => {
     // The fix pass commits a change of the definition before its fix.
-    const crafter = (cwd: string, prompt: string): void => {
+    const crafter = (cwd: string, prompt: string): string => {
       write(cwd, REVIEWER, definitionOf("The reviewer, changed.\n"));
       commitAll(cwd, "chore: change the definition of the round");
-      fixes(cwd, prompt);
+      return fixes(cwd, prompt);
     };
     const adapter = roles({ crafter }) as FakeAdapter;
     const { c, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
@@ -329,7 +329,7 @@ describe("a work item's chain under a repository's own workflow", () => {
       noted(
         fakeAdapter({
           pieces: (prompt, role) => (role?.role === "framer" ? ["The frame is written."] : role?.role === "crafter" ? ["The phase is built."] : role?.role === "inspector" ? [runSection(givenInspection(prompt))] : [`no ${String(role?.role)} runs under inspection-alone`]),
-          work: (cwd, prompt, role) => (role?.role === "framer" ? frames(cwd) : role?.role === "crafter" ? builds(cwd, prompt) : undefined),
+          work: (cwd, prompt, role) => (role?.role === "framer" ? frames(cwd) : role?.role === "crafter" ? void builds(cwd, prompt) : undefined),
         }),
       );
 
@@ -417,10 +417,10 @@ describe("a work item's chain under a repository's own workflow", () => {
 
     it("follows a commit between two stages that changes the workflow's skeleton from the next step read, while the stage that made it ends as it started (acceptance row 10)", async () => {
       // The fix pass of the Owl Chain's round commits the workflow alone, whose skeleton runs no round, before its fix.
-      const crafter = (cwd: string, prompt: string): void => {
+      const crafter = (cwd: string, prompt: string): string => {
         writeAlone(cwd);
         commitAll(cwd, "chore: run the work item under the workflow alone");
-        fixes(cwd, prompt);
+        return fixes(cwd, prompt);
       };
       const adapter = roles({ crafter }) as FakeAdapter;
       const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });

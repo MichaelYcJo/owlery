@@ -204,13 +204,21 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * `TAKES_NO_UNMERGED_WORK` after that sentence, then that the pass runs the
  * typecheck contract rule 2 of the bundle owes it, over the files each
  * commit changes where the checker takes files, and over each project a
- * file it changed belongs to before it appends a close block where the
- * checker reads a project, naming no command, then each path no commit
+ * file it changed belongs to before it hands back its answer where the
+ * checker reads a project, naming no command, then that the pass hands back
+ * one `closes:` block for each finding it answers in its final message, in
+ * the form `closesForm` shows, and edits no line of the round record, which
+ * Owlery writes and commits, then each path no commit
  * holds that an earlier stage left (`drafts`), such as a fix pass the
  * daemon's end cut, as a draft no party has read, where one stands, and
- * then the heavy runs the pass owes (`heavyRunsLines`).
+ * then the heavy runs the pass owes (`heavyRunsLines`). Where the daemon's
+ * chain gives the sentence its last pass on the record stopped with
+ * (`stopped`), a line of the list names it (`stoppedLine`), and where the
+ * pass's stage wrote the committed round record back over the worktree's
+ * (`rewritten`, `build-stages.ts#fixPassStage`), a line after it says so and
+ * that any close block the worktree's text held was never committed.
  */
-export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; recurring?: readonly Recurrence[]; returning?: readonly FindingChain[]; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
+export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; recurring?: readonly Recurrence[]; returning?: readonly FindingChain[]; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; runs: HeavyRuns }): StagePrompt {
   const recurring = given.recurring ?? [];
   const returning = given.returning ?? [];
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -226,13 +234,42 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...(toFix.length === 0 ? [] : [`- The orchestrator's settlement, decision ${String(given.settled?.id ?? 0)}, left these to fix, each with its grounds:`, ...toFix.map(({ finding, grounds }) => `  - finding ${String(finding)}: ${grounds}`)]),
     ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed, each to take in:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
+    ...stoppedLine(given.stopped ?? null),
+    ...(given.rewritten === true ? ["- The worktree did not hold the round record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each finding you answer."] : []),
     "",
-    `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you append a close block, over each project a file you changed belongs to. Fix what it finds in this pass. Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
+    `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one \`closes:\` block for each finding you answer, in this form, whose \`answer:\` and \`location:\` lines a block may leave out, and none for a finding the record closes already:`,
+    "",
+    ...closesForm("finding", "`fixed <commit>`, `rejected` or `deferred <home>`"),
+    "",
+    `Edit no line of the round record and commit none of it: Owlery places the lines of each block below its \`closes:\` line as one close block at the end of its finding's section, and commits the record after the pass. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.`,
     "",
     ...(given.drafts.length === 0 ? [] : ["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
     ...heavyRunsLines(given.runs),
   ].join("\n");
   return { shown, diff: "" };
+}
+
+/**
+ * The form of a `closes:` block, as the prompt of a fix pass and of the pass
+ * of a batch of line comments show it in a fence of `iadd`: the number of the
+ * finding or the comment (`item`), then the lines of its close block as
+ * `record-blocks.ts#CLOSING_BLOCK` reads them: the verdicts the pass may give,
+ * named by `verdicts`, and the `answer:` and `location:` lines.
+ */
+export function closesForm(item: "finding" | "comment", verdicts: string): string[] {
+  return [
+    "```iadd",
+    `closes: <the ${item}'s number>`,
+    `verdict: <${verdicts}>`,
+    "answer: <what the pass did, or why it made no change, on one line>",
+    `location: <each place a fix changed beyond the ${item}'s own, as a \`location:\` line of the record names places>`,
+    "```",
+  ];
+}
+
+/** The line of a pass's list that names the sentence the chain's last pass stopped with, and none where the caller gives none. */
+export function stoppedLine(stopped: string | null): string[] {
+  return stopped === null ? [] : [`- The chain's last pass stopped: ${stopped}. Read why before you hand back your answer.`];
 }
 
 /** The role and the stage the inspector is launched as. */
