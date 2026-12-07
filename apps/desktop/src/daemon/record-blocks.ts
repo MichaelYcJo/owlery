@@ -424,6 +424,9 @@ export const SETTLEMENT_BLOCK = kind("settlement", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
+/** A pass's close of one finding of a round record, or of one comment of a batch, which the pass hands back in its answer and Owlery places in the record (`record-closes.ts#withCloses`): `closes:` with the finding's number, then the lines of the record's close block, with the keys, shapes and counts of `CLOSE_BLOCK`. That the number names a finding the record holds open is the reader's of the answer (`chain/answers.ts#closesOf`). */
+export const CLOSING_BLOCK = kind("closing", [["closes:", spec("(?<finding>[1-9][0-9]*)", "one", "it is the number of the finding, or of the comment, it closes, a whole number from 1 with no leading zero")], ...CLOSE_BLOCK.keys]);
+
 /** The orchestrator's fold before a fix pass on a framed work item: whether the round's open findings change the design, `yes` with the findings it folds into the frame by their numbers, or `no` with none. */
 export const FOLD_BLOCK = kind(
   "fold",

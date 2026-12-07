@@ -1,5 +1,6 @@
 // The reading of a stage's answer: the blocks it holds, what it asks
-// (`asksOf`) and the steps it leaves (`leftStepsOf`), the record of the calls
+// (`asksOf`), the steps it leaves (`leftStepsOf`) and the closes a pass hands
+// back (`closesOf`), the record of the calls
 // a role's rule refused (`trail/refusals.md`), the round record a proofer's
 // answer holds (`roundRecordOf`), and what a fix pass left of a round record
 // or of a batch of line comments (`fixPassRecord`), with the commits its close blocks name and what it is
@@ -8,7 +9,8 @@ import { type ChainStageKind, CHAIN_STAGE_KINDS } from "../../shared/protocol-ch
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { PermissionAction } from "../adapters/adapter";
 import { gfmLines, stripped } from "../markdown-walk";
-import { ASK_BLOCK, LEAVES_BLOCK, type Block, type Kind, field, read } from "../record-blocks";
+import { ASK_BLOCK, CLOSING_BLOCK, LEAVES_BLOCK, type Block, type Kind, field, read } from "../record-blocks";
+import type { RecordClose } from "../record-closes";
 import { REFUSAL_RULES, type RefusalRule } from "../role-grants";
 import { type Close, type Reference, type RoundRecord, readRoundRecord } from "../round-record";
 import { INSPECTION_FILE } from "../inspection-records";
@@ -77,6 +79,50 @@ export function asksOf(answer: string): Ask[] {
  */
 export function leftStepsOf(answer: string): LeavesStep[] {
   return blocksOf(answer, LEAVES_BLOCK, "its answer's step").map((block) => ({ does: field(block, "leaves:")?.value ?? "", how: field(block, "how:")?.value ?? "", grounds: field(block, "grounds:")?.value ?? "" }));
+}
+
+/** What a sentence on a pass's closes calls the record and one of its findings: the round record and a finding, or a batch's record and a comment. */
+export interface ClosedRecordNames {
+  record: string;
+  item: string;
+}
+
+const ROUND_RECORD_NAMES: ClosedRecordNames = { record: "the round record", item: "finding" };
+
+/** What a pass writes, as each refusal of its closes ends: one `closes:` block for each open finding it answers, none for a closed one, and no edit of the record. */
+export function closesRule(of: ClosedRecordNames = ROUND_RECORD_NAMES): string {
+  return `a pass hands back one \`closes:\` block for each open ${of.item} it answers and none for a closed one, and it edits no line of ${of.record}`;
+}
+
+/**
+ * A pass's closes, each a `closes:` block of its answer, read against the
+ * findings of the record as it was committed before the pass: one close for
+ * each block, with the finding's number and the lines of its close block,
+ * the lowest finding first, for the writer to place
+ * (`record-closes.ts#withCloses`). An answer that holds no such block gives
+ * none. It throws a `ChainStop` where the reader refuses such a block, where
+ * two blocks close one finding, where a block closes a finding the record
+ * closes already, and where it closes a number the record holds no finding
+ * of, each naming the finding and ending with `closesRule`. `of` is what a
+ * sentence calls the record and a finding: the round record's where none is
+ * given.
+ */
+export function closesOf(answer: string, findings: readonly Pick<RoundRecord["findings"][number], "number" | "close">[], of: ClosedRecordNames = ROUND_RECORD_NAMES): RecordClose[] {
+  const closes = new Map<number, RecordClose>();
+  for (const block of blocksOf(answer, CLOSING_BLOCK, "its answer's close")) {
+    const digits = field(block, "closes:")?.value ?? "";
+    const finding = Number(digits);
+    const held = findings.find(({ number }) => number === finding);
+    if (closes.has(finding)) throw new ChainStop(`its answer closes ${of.item} ${digits} twice: ${closesRule(of)}`);
+    if (held !== undefined && held.close !== null) throw new ChainStop(`its answer closes ${of.item} ${digits}, which ${of.record} closes already: ${closesRule(of)}`);
+    if (held === undefined) {
+      const open = findings.filter(({ close }) => close === null).map(({ number }) => number);
+      const opens = open.length === 0 ? `it holds no open ${of.item}` : `its open ${of.item}${open.length === 1 ? " is" : "s are"} ${listed(open)}`;
+      throw new ChainStop(`its answer closes ${of.item} ${digits}, and ${of.record} holds no ${of.item} ${digits}; ${opens}: ${closesRule(of)}`);
+    }
+    closes.set(finding, { finding, verdict: field(block, "verdict:")?.value ?? "", answer: field(block, "answer:")?.value ?? null, location: field(block, "location:")?.value ?? null });
+  }
+  return [...closes.values()].sort((a, b) => a.finding - b.finding);
 }
 
 /** One call of a stage's session that its role's rule refused: the tool's name, what the call does and the rule's name, and nothing of the call's text. */

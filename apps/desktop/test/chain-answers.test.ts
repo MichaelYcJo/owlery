@@ -5,7 +5,7 @@
 // rule refused. Each case calls the reader with the text it is given.
 import { describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
-import { asksOf, leftStepsOf, fixPassRecord, readRefusals, refusalsText, roundRecordOf } from "../src/daemon/chain/answers";
+import { asksOf, closesOf, leftStepsOf, fixPassRecord, readRefusals, refusalsText, roundRecordOf } from "../src/daemon/chain/answers";
 import { askBlock, closeBlock, closedRecord, leavesBlock, round, roundRecord } from "./chain-roles";
 import { A, B, HEADING, NAME } from "./chain-work-item";
 
@@ -178,6 +178,49 @@ describe("the record a fix pass left", () => {
 
   it("is refused where the reader refuses a line of it", () => {
     expect(refused(committed, committed.replace("finding 1 leaves a sentence with no end.\n", "finding 1 leaves a sentence with no end.\n\n```iadd\nverdict: done\n```\n"))).toMatch(/^the reader refuses line 20 of the round record it left: .*a verdict is `fixed <commit>`, `rejected` or `deferred <home>`$/u);
+  });
+});
+
+describe("a pass's closes in its answer (#869 H1, H4)", () => {
+  const findings = round(1, closedRecord(1, `${A} against main`, { 1: null, 2: "rejected", 3: null, 4: null })).findings;
+  const closing = (finding: number | string, ...lines: string[]): string => ["```iadd", `closes: ${String(finding)}`, ...lines, "```", ""].join("\n");
+  const RULE = "a pass hands back one `closes:` block for each open finding it answers and none for a closed one, and it edits no line of the round record";
+  const refused = (answer: string, of?: Parameters<typeof closesOf>[2]): string => {
+    try {
+      closesOf(answer, findings, of);
+    } catch (error) {
+      expect(error).toBeInstanceOf(ChainStop);
+      return (error as Error).message;
+    }
+    return "taken";
+  };
+
+  it("gives one close for each block, by its finding's number, the lowest first, with its verdict and the answer and location it holds, whatever prose stands around the blocks (S5)", () => {
+    const answer = `I fixed two findings.\n\n${closing(4, "verdict: deferred #7")}\nAnd the first:\n\n${closing(1, `verdict: fixed ${B}`, "answer: The greeting ends with a full stop.", "location: `docs/greeting.md`")}\n${leavesBlock("Publish.", "`make`", "It leaves.")}`;
+    expect(closesOf(answer, findings)).toEqual([
+      { finding: 1, verdict: `fixed ${B}`, answer: "The greeting ends with a full stop.", location: "`docs/greeting.md`" },
+      { finding: 4, verdict: "deferred #7", answer: null, location: null },
+    ]);
+    // An answer that closes nothing gives no close, and the open findings stay open (S6).
+    expect(closesOf("I could fix none of them.", findings)).toEqual([]);
+  });
+
+  it("is refused where two blocks close one finding, naming it and saying what the pass hands back (S2)", () => {
+    expect(refused(`${closing(1, `verdict: fixed ${B}`)}\n${closing(3, "verdict: rejected")}\n${closing(1, "verdict: rejected")}`)).toBe(`its answer closes finding 1 twice: ${RULE}`);
+  });
+
+  it("is refused where a block closes a finding the record closes already, or a number the record holds no finding of, naming it and why (S3)", () => {
+    expect(refused(`${closing(1, "verdict: rejected")}\n${closing(2, `verdict: fixed ${B}`)}`)).toBe(`its answer closes finding 2, which the round record closes already: ${RULE}`);
+    expect(refused(closing(9, "verdict: rejected"))).toBe(`its answer closes finding 9, and the round record holds no finding 9; its open findings are 1, 3 and 4: ${RULE}`);
+    // What a sentence calls the record and its findings is the caller's.
+    expect(refused(closing(9, "verdict: rejected"), { record: "the batch's record", item: "comment" })).toBe(
+      "its answer closes comment 9, and the batch's record holds no comment 9; its open comments are 1, 3 and 4: a pass hands back one `closes:` block for each open comment it answers and none for a closed one, and it edits no line of the batch's record",
+    );
+  });
+
+  it("is refused where the reader refuses a block that opens as a close, with the line and the reader's reason", () => {
+    expect(refused(`One block.\n\n${closing(1, "verdict: done")}`)).toMatch(/^the reader refuses line 5 of its answer's close: `verdict: done` does not read whole as `verdict: <value>`: /u);
+    expect(refused(closing("one", "verdict: rejected"))).toMatch(/^the reader refuses line 2 of its answer's close: `closes: one` does not read whole/u);
   });
 });
 
