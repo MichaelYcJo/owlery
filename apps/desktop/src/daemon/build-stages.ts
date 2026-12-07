@@ -414,7 +414,8 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
  * the record's path out of the index again, so the index holds it as the
  * head does and a crafter's commit carries none of it. The order reads the
  * standing at the worktree's head before a pass, so that head holds the
- * record as `committed` does. The prompt then says so: the
+ * record as `committed` does. Where it wrote the record back, the prompt
+ * says so: the
  * worktree's round record is Owlery's alone to write, so a text of it no
  * commit holds is a pass's close blocks under an earlier build, or Owlery's
  * text of a pass whose record commit did not land, which the pass's recorder
