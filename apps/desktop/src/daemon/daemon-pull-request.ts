@@ -487,7 +487,6 @@ export class PullRequestSubject {
     const earlier = this.mergeAsks.get(item.id);
     if (earlier?.asked === asked) return earlier.held === null ? read : { ...read, held: earlier.held };
     // The reads above take turns of the daemon's thread, in which a person's change of the route can be stored, or a commit can land and start the chain again: either owes an inspection at a newer head, so nothing is asked of GitHub, and the next read asks again. A commit that landed moved the head this read took, and a chain whose start is queued has not yet set `chains`, so the head is read again.
-    if (this.mergeWaits(item.id)) return read;
     const now = await branchHead(repository.folder, item.branch).catch(() => null);
     if (now !== head || this.mergeWaits(item.id)) return read;
     try {

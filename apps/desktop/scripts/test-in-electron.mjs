@@ -14,7 +14,6 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { parseCLI } from "vitest/node";
 import { suiteTurn, TURN_HELD } from "./suite-turn.mjs";
 
 /** The global configuration the suite's git reads, in the folder `writeGitHome` makes. */
@@ -125,11 +124,14 @@ const EMPTY_LIST = `The launcher was given no test file and no ${ALL}, so its li
  * own reader of its command line (`parseCLI`) gives for the words, so the
  * value of an option written as the word after it, as in `-t <name>` or
  * `--reporter <name>`, names no file. Words that reader refuses are handed
- * on, so vitest says what it refused.
+ * on, so vitest says what it refused. The reader is loaded only for words
+ * without `--all`, so a run of every file, such as one from a copy of the
+ * launcher in a tree that holds no vitest of its own, loads none of it.
  */
-export function launcherWords(/** @type {readonly string[]} */ words) {
+export async function launcherWords(/** @type {readonly string[]} */ words) {
   const given = words.filter((word) => word !== ALL);
   if (given.length < words.length) return given;
+  const { parseCLI } = await import("vitest/node");
   let filter;
   try {
     ({ filter } = parseCLI(["vitest", "run", ...given]));
@@ -160,7 +162,7 @@ function runVitest(/** @type {string} */ command, /** @type {string[]} */ args, 
 
 async function main() {
   // A run of no test file is refused before anything is made or asked, so it takes no turn and starts no vitest.
-  const words = launcherWords(process.argv.slice(2));
+  const words = await launcherWords(process.argv.slice(2));
   if (words === null) {
     process.stderr.write(`${EMPTY_LIST}\n`);
     process.exit(1);
