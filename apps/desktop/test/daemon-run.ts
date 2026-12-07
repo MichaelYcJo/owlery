@@ -378,9 +378,15 @@ export async function handedOver(given: Awaited<ReturnType<typeof withWorkItems>
   const { daemon: d, url } = await daemon({ runDir: given.runDir, worktreesRoot: given.made.root, commandFor: silent, ...options });
   const c = await client(url);
   await c.message("ready");
+  // The hello's read of git can outlast the wait before `ready` (`readyWaitMs`), and its result then follows `ready` in an inbox. A `readLists` waits for that read first and answers `done` after it, so the lists it changed have arrived before the case clears its messages (a run past that wait met them among a case's refusals).
+  c.send({ type: "readLists", requestId: HANDED_READ });
+  await c.message("done", (m) => m.requestId === HANDED_READ);
   c.messages.length = 0;
   return { d, c, url };
 }
+
+/** The `requestId` of the `readLists` that `handedOver` waits for. */
+const HANDED_READ = 880;
 
 /** Sends a start the daemon refuses, and waits for the refusal: every message the daemon sent for what was asked before has then arrived. */
 let refused = 900;

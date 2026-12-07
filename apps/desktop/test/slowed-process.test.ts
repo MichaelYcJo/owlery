@@ -30,7 +30,13 @@ const WINDOW_MS = 600;
 /** A gap between two timers of 1 ms at least this long holds a block; a process that runs as it should gives none near it. */
 const BLOCK_GAP_MS = 15;
 
-/** How long the fixture's case under fake timers awaits a real timer, in milliseconds, and how far it then advances the fake clock. */
+/** How long a fixture case reads a slowed process at least, in milliseconds, and the most it reads it for while it waits for the blocks below. */
+const READ_CAP_MS = 2_500;
+
+/** How many blocks a slowed fixture case waits for, in each of its two cases, before it stops reading. A slowing on real time gives them within a second on any machine; a slowing scheduled on the fake clock gives about one and never gives more while the clock stands. */
+const BLOCKS_WANTED = { real: 5, faked: 3 } as const;
+
+/** How far the fixture's case under fake timers advances the fake clock, in milliseconds, and how long it waits for real timers at least. */
 const FAKED = { windowMs: 400, advanceMs: 1_000 } as const;
 
 /** What a fixture case of a layer read of its own process. */
@@ -69,7 +75,9 @@ function fixture(layer: string): string {
     "  const start = performance.now();",
     "  const gaps: number[] = [];",
     "  let last = start;",
-    `  while (last - start < ${WINDOW_MS}) {`,
+    "  // A slowed process is read until its blocks have come, so a machine that starts the next run late is waited for, and not counted short.",
+    `  const wanted = markOf() === null ? 0 : ${BLOCKS_WANTED.real};`,
+    `  while (last - start < ${WINDOW_MS} || (gaps.filter((gap) => gap >= ${BLOCK_GAP_MS}).length < wanted && last - start < ${READ_CAP_MS})) {`,
     "    await new Promise((resolve) => setTimeout(resolve, 1));",
     "    const now = performance.now();",
     "    gaps.push(now - last);",
@@ -84,7 +92,10 @@ function fixture(layer: string): string {
     "  try {",
     "    const blocksOf = () => (markOf() as { blocks: number } | null)?.blocks ?? 0;",
     "    const before = blocksOf();",
+    "    const wanted = markOf() === null ? 0 : " + BLOCKS_WANTED.faked + ";",
+    `    const began = realNow();`,
     `    await new Promise((resolve) => realTimeout(resolve, ${FAKED.windowMs}));`,
+    `    while (blocksOf() - before < wanted && realNow() - began < ${READ_CAP_MS}) await new Promise((resolve) => realTimeout(resolve, 10));`,
     "    const blocks = blocksOf() - before;",
     "    const timers = vi.getTimerCount();",
     "    const start = realNow();",
@@ -183,8 +194,8 @@ describe("a run of each layer's file (A1)", () => {
       expect([seen.layer, seen.markedAtStart, seen.again, seen.mark?.blockMs, seen.mark?.runMs], layer).toEqual([layer, true, true, SLOWED_PROCESS.blockMs, SLOWED_PROCESS.runMs]);
       expect(seen.mark?.blocks, layer).toBeGreaterThan(0);
       const { blocks, runs } = blocksOf(seen.gaps);
-      // About 15 blocks fall in the window; a busy machine starts the next run late and gives fewer.
-      expect(blocks.length, `${layer}: ${JSON.stringify(seen.gaps)}`).toBeGreaterThanOrEqual(5);
+      // The fixture reads until the blocks have come, up to `READ_CAP_MS`, so the count is no read of how fast the machine is: a slowing that blocks on real time gives them all within the cap.
+      expect(blocks.length, `${layer}: ${JSON.stringify(seen.gaps)}`).toBeGreaterThanOrEqual(BLOCKS_WANTED.real);
       expect(median(blocks), `${layer}: ${JSON.stringify(blocks)}`).toBeGreaterThanOrEqual(SLOWED_PROCESS.blockMs - 1);
       expect(median(runs), `${layer}: ${JSON.stringify(runs)}`).toBeLessThanOrEqual(SLOWED_PROCESS.runMs + 6);
       // Three quarters of the window are blocked; a wait that spun would use the CPU for them.
@@ -197,8 +208,8 @@ describe("a run of each layer's file (A1)", () => {
       const faked = ran.slowed.faked[layer];
       expect(faked, `the slowed run printed:\n${ran.slowed.printed}`).toBeDefined();
       if (faked === undefined) continue;
-      // About 10 blocks fall in the span of real time, and a busy machine starts the next run late and gives fewer. A slowing scheduled on the fake clock gives about one, stands as a fake timer, and blocks `blockMs` for each `runMs` the case advances, 3 s for this advance.
-      expect([faked.blocks >= 4, faked.timers, faked.advanceMs < SLOWED_PROCESS.blockMs * 5], `${layer}: ${JSON.stringify(faked)}`).toEqual([true, 0, true]);
+      // The fixture waits in real time until `BLOCKS_WANTED.faked` blocks have come, or `READ_CAP_MS` has passed. A slowing on real time reaches them on any machine; one scheduled on the fake clock gives about one while the clock stands, stands as a fake timer, and blocks `blockMs` for each `runMs` the case advances, 3 s for this advance.
+      expect([faked.blocks >= BLOCKS_WANTED.faked, faked.timers, faked.advanceMs < SLOWED_PROCESS.blockMs * 5], `${layer}: ${JSON.stringify(faked)}`).toEqual([true, 0, true]);
     }
   });
 
