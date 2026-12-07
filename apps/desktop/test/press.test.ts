@@ -1,5 +1,5 @@
 // layer: logic
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BLUR_HOLD_MS, drawHold, holdDraws, type Delay } from "../src/renderer/press";
 
 /** Timers that keep each wait until the case runs it, and say the spans of those still waiting. */
@@ -241,5 +241,26 @@ describe("holdDraws", () => {
     page.fire("pointerup", 0);
     later.run();
     expect(drawn).toEqual(["kept"]);
+  });
+
+  it("lets the page's own timer of a blur go at the release, so a press begun within that second keeps its hold past it", () => {
+    vi.useFakeTimers();
+    try {
+      const page = windowLike();
+      const hold = holdDraws(page.target);
+      const drawn: string[] = [];
+      page.fire("pointerdown", 0);
+      page.fire("blur");
+      page.fire("pointerup", 0);
+      page.fire("pointerdown", 0);
+      hold.draw(() => drawn.push("kept"));
+      vi.advanceTimersByTime(BLUR_HOLD_MS);
+      expect(drawn).toEqual([]);
+      page.fire("pointerup", 0);
+      vi.runAllTimers();
+      expect(drawn).toEqual(["kept"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
