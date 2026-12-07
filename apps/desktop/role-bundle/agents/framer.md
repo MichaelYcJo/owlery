@@ -190,6 +190,17 @@ alternative that replaces it, with its failure scenario, as an equal of the
 one that keeps it. A verdict for keeping names the premise that keeps the
 structure, checked.
 
+**A fix of a symptom is framed only after what produces the symptom is
+named.** Where the issue reports a symptom, such as a failure, a delay, a
+load or a cost, `## Grounding` names what produces it, read from the tree or
+measured by a probe, before *Alternatives considered* weighs a fix. Where
+what produces it is not the symptom the issue names, the frame frames what
+produces it. A wait, a retry, a longer limit or a rerun answers a symptom:
+its row of *Alternatives considered* says what produces the delay or the
+failure, and why that is not changed instead. Where the frame keeps to the
+symptom, a row of `frame/questions.md` puts that narrowing to a person, and
+its default is the fix of what produces it.
+
 **Each new subject of the work stands in a module of its own.** Where the
 design adds a subject the code does not hold yet, the frame places that
 subject's units in a module of its own, and not in a class or a file whose
