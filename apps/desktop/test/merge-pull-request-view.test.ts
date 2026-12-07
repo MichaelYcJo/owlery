@@ -21,8 +21,9 @@ import { type Cleanups, head } from "./chain-work-item";
 import { writeStore } from "./repositories";
 import { removeFolder } from "./remove-folder";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 
-describe("the merge button of a work item's view, in the built app", { timeout: 60_000 }, () => {
+describe("the merge button of a work item's view, in the built app", () => {
   const cleanups: Cleanups = [];
   let built: StandingWorld;
   let gh: GhStandIn;
@@ -33,13 +34,9 @@ describe("the merge button of a work item's view, in the built app", { timeout: 
   const OTHER_LINE = '#repositories button[data-work-item="2"]';
   const merges = (): string[][] => gh.calls().filter(([group, call]) => group === "pr" && call === "merge");
 
-  /** Waits until the daemon called `gh pr merge` more times than `before`, 30 seconds at most. */
+  /** Waits until the daemon called `gh pr merge` more times than `before`, within the suite's bound for a state (`waits.ts#until`). */
   async function calledToMerge(before: number): Promise<void> {
-    const deadline = Date.now() + 30_000;
-    while (merges().length <= before) {
-      if (Date.now() >= deadline) throw new Error(`gh pr merge was never called: ${JSON.stringify(gh.calls())}`);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+    await until(() => (merges().length > before ? true : undefined), "the daemon's call of gh pr merge", { read: () => gh.calls() });
   }
 
   beforeAll(async () => {

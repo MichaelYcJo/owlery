@@ -716,7 +716,7 @@ export const show: Record<View, () => Promise<void>> = {
     finishedCleared = await finishedHead();
     const lapsing = commitFile(finishedCleared.worktree, "merge-lapsed.ts");
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN}.startsWith(${JSON.stringify(`merge|Merge|true|The inspection lapsed at the commit \`${lapsing.slice(0, 7)}\`, so the pull request does not merge.`)})`, "the merge button disabled, with the sentence of the lapse", 30_000);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN}.startsWith(${JSON.stringify(`merge|Merge|true|The inspection lapsed at the commit \`${lapsing.slice(0, 7)}\`, so the pull request does not merge.`)})`, "the merge button disabled, with the sentence of the lapse");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
   "merge-hotfix": async () => {
@@ -732,13 +732,13 @@ export const show: Record<View, () => Promise<void>> = {
     git(made.repo, "commit", "--quiet", "-m", "chore: name the hotfix prefix");
     const says = `Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix \`${prefix}\`. 1 pull request has merged that way in this repository.`;
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|false|${says}`)}`, "the merge button pressable on the hotfix branch, with the hotfix sentence and its count", 30_000);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|false|${says}`)}`, "the merge button pressable on the hotfix branch, with the hotfix sentence and its count");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
   merged: async () => {
     // The view of the work item whose pull request merged before the app started: the button reads "Archive", and its sentence says the pull request merged.
     await app.click(`#repositories button[data-work-item="${MERGED_ID}"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(MERGED)} && ${MERGE_DRAWN} === ${JSON.stringify(`archive|Archive|false|Pull request #${String(MERGED_PULL_REQUEST_NUMBER)} merged.`)} && [...document.querySelectorAll("#back .stage")].length > 0`, "the view of the merged work item with its inspection sheet drawn, offering Archive", 30_000);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(MERGED)} && ${MERGE_DRAWN} === ${JSON.stringify(`archive|Archive|false|Pull request #${String(MERGED_PULL_REQUEST_NUMBER)} merged.`)} && [...document.querySelectorAll("#back .stage")].length > 0`, "the view of the merged work item with its inspection sheet drawn, offering Archive");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
 };
@@ -918,7 +918,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     if (finishedCleared === null) return;
     git(finishedCleared.worktree, "reset", "--quiet", "--hard", finishedCleared.head);
     finishedCleared = null;
-    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again", 30_000);
+    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again");
   },
   "merge-hotfix": async () => {
     // The prefix and the commit after the cleared one are taken back, and the view offers the merge at the cleared head again, as every other view draws it.
@@ -926,6 +926,6 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     if (finishedCleared === null) return;
     git(finishedCleared.worktree, "reset", "--quiet", "--hard", finishedCleared.head);
     finishedCleared = null;
-    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again", 30_000);
+    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again");
   },
 };

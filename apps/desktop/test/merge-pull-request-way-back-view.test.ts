@@ -31,7 +31,7 @@ import { standIn } from "./stand-ins";
 const TITLE = "Greet back";
 const RECORDS = "1796492566-greet-back";
 
-describe("#66's control beside the merge button of a work item's view in the built app", { timeout: 150_000 }, () => {
+describe("#66's control beside the merge button of a work item's view in the built app", () => {
   const cleanups: Cleanups = [];
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
@@ -93,24 +93,24 @@ describe("#66's control beside the merge button of a work item's view in the bui
   const GONE = `(${WAY_BACK}.hidden && getComputedStyle(${WAY_BACK}).display === "none" && getComputedStyle(${WAY_BACK}.parentElement).display === "none")`;
 
   it("stands New inspection beside the sentence of the disabled Merge of a lapsed head, after the pull request's rows and with no Open pull request; a press of New inspection brings the inspection back to cleared, Merge then stands pressable at the cleared head, and its press merges (acceptance row 3, design *Scope* item 8, *Done when* 2)", async () => {
-    await app.until(`document.querySelector('#repositories button[data-work-item="1"]') !== null`, `the line of ${TITLE} in the sidebar`, 30_000);
+    await app.until(`document.querySelector('#repositories button[data-work-item="1"]') !== null`, `the line of ${TITLE} in the sidebar`);
     await app.click(`#repositories button[data-work-item="1"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)} && document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed")`, `the view of ${TITLE}, lapsed`, 30_000);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)} && document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed")`, `the view of ${TITLE}, lapsed`);
     const lapse = `The inspection lapsed at the commit \`${lapsedBy.slice(0, 7)}\`, so the pull request does not merge.`;
-    await app.until(`${MERGE} === "merge|Merge|true" && ${SAYS}?.startsWith(${JSON.stringify(lapse)}) && ${SHOWN} && ${WAY_BACK}.querySelector("button").textContent === "New inspection" && !${WAY_BACK}.querySelector("button").disabled`, "the disabled Merge with the lapse's sentence and New inspection beside it", 30_000);
+    await app.until(`${MERGE} === "merge|Merge|true" && ${SAYS}?.startsWith(${JSON.stringify(lapse)}) && ${SHOWN} && ${WAY_BACK}.querySelector("button").textContent === "New inspection" && !${WAY_BACK}.querySelector("button").disabled`, "the disabled Merge with the lapse's sentence and New inspection beside it");
     // The sentence, then the control, then the button, after the pull request's rows; the control that opens a pull request stands nowhere.
     expect(await app.evaluate(`Boolean(document.getElementById("pull-request-open").compareDocumentPosition(document.querySelector("#pull-request-offer [data-pull-request-says]")) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(document.querySelector("#pull-request-offer [data-pull-request-says]").compareDocumentPosition(${WAY_BACK}) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(${WAY_BACK}.compareDocumentPosition(document.getElementById("pull-request-act")) & Node.DOCUMENT_POSITION_FOLLOWING) && document.querySelector('[data-pull-request-act="open"]').hidden`)).toBe(true);
 
     // The press of New inspection in the section starts the chain: the gate, then the inspector, whose verdict clears the head the commit by hand left.
     await app.click("#pull-request-offer [data-way-back] .new-inspection button");
     // The foot's sentence of the chain reads the inspector's words only once the chain rested, which is when a press of Merge can run in the work item.
-    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("inspection-says").textContent.startsWith("The inspector cleared ") && ${MERGE} === "merge|Merge|false" && ${SAYS} === "Merges pull request #1 into main through your gh, at the head where the inspection is cleared." && ${GONE}`, "the inspection cleared again with the chain rested, Merge pressable and the control gone", 30_000);
+    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("inspection-says").textContent.startsWith("The inspector cleared ") && ${MERGE} === "merge|Merge|false" && ${SAYS} === "Merges pull request #1 into main through your gh, at the head where the inspection is cleared." && ${GONE}`, "the inspection cleared again with the chain rested, Merge pressable and the control gone");
     expect(git(worktree, "show", `HEAD:agentory/threads/${RECORDS}/inspection.md`)).toContain(`target: ${lapsedBy} against`);
 
     // The press of Merge merges at the cleared head through the stand-in, and the section then offers Archive.
     const head = git(worktree, "rev-parse", "HEAD").trim();
     await app.click("#pull-request-act");
-    await app.until(`${MERGE} === "archive|Archive|false"`, "Archive in the merge button's place", 30_000);
+    await app.until(`${MERGE} === "archive|Archive|false"`, "Archive in the merge button's place");
     expect(gh.calls().filter(([group, call]) => group === "pr" && call === "merge")).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", head]]);
   });
 });
