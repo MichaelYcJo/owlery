@@ -61,10 +61,11 @@ export const PATH_READERS = {
   // The script bundles its entry, which it reads by a path of its own, so the entry is a place of its own and its imports are followed.
   "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
-  "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts"],
-  // A case copies the launcher with the two modules it imports, and another writes the reporter's path into the configuration of a run it starts.
-  "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts"],
-  "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts"],
+  "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/installed-electron.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  // A case copies the launcher with the modules it imports, and another writes the reporter's path into the configuration of a run it starts.
+  "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/test-failures.mjs": ["apps/desktop/test/test-failures.test.ts"],
   // A build reads the tree's sources and the role bundle by paths of its own, which the entry of `test:app` in `Check inputs` selects. The listing reads from its text the entries it bundles.
   "apps/desktop/build.mjs": ["apps/desktop/test/built-app.ts", "apps/desktop/test/tests-reading.test.ts"],

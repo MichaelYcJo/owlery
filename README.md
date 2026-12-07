@@ -44,7 +44,7 @@ pnpm install
 pnpm --filter @owlery/desktop start
 ```
 
-The first start downloads Electron's binary, and then the window opens.
+The install downloads Electron's binary, and the first start opens the window.
 
 ## A work item's worktree: its setup and its ports
 

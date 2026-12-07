@@ -44,7 +44,7 @@ pnpm install
 pnpm --filter @owlery/desktop start
 ```
 
-처음 실행할 때 Electron의 바이너리를 내려받고, 그 뒤에 창이 열립니다.
+설치가 Electron의 바이너리를 내려받고, 처음 실행하면 창이 열립니다.
 
 ## 작업의 worktree: 설정과 포트
 
