@@ -1,7 +1,7 @@
 // layer: app
 // The `gh` a built-app case's daemon calls (issue #855). The daemon calls the
 // first `gh` on the PATH the person's login shell answers, and on its own PATH
-// where the shell answers none (`src/daemon/daemon-pull-request.ts#githubCli`,
+// where the shell answers none (`src/daemon/daemon-pull-request.ts#PullRequestSubject.githubCli`,
 // `src/daemon/gate.ts#loginPath`). `BuiltApp.start` puts a stand-in's folder
 // first on both: the folder of the case's own stand-in where the case names
 // one, and otherwise the suite's, whose `gh` answers no call, says that it is
