@@ -2,20 +2,22 @@
 // The inspection's stage functions of `src/daemon/stage-records.ts`, called
 // with no daemon on a repository whose records owe the inspection: the
 // verdict Owlery writes or refuses (`recordVerdict`) and the inspector's
-// prompt (`inspectionStage`). Each case gates a copy of the file's world
+// prompt (`inspectionStage`), and the part of the branch that prompt hands the
+// inspector after an inspection a later commit lapsed. Each case gates a copy of the file's world
 // with the records a chain commits, and starts no daemon. The inspection the
 // daemon runs from `Daemon#startChain` stands in `chain-inspection.test.ts`,
 // and the text of an inspection in `inspection-records.test.ts`.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { promptText } from "../src/daemon/chain/prompts";
 import { routingText } from "../src/daemon/chain/routing";
 import { ChainStop } from "../src/daemon/chain/says";
 import { type ChainBase, standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
 import { gateText } from "../src/daemon/inspection-records";
 import { inspectionStage, recordVerdict } from "../src/daemon/stage-records";
-import { closeFinding, commitFix, commitInspection, roundRecord, runSection, withOwleryLines } from "./chain-roles";
+import { closeFinding, commitFix, commitGateRun, commitInspection, roundRecord, runSection, withOwleryLines } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, VERSION, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { git } from "./repositories";
@@ -42,11 +44,11 @@ const INSPECTION_COMMIT = { subject: "chore: record the inspector's verdict", bo
  * is the inspection, the base the daemon reads the branch against, and the
  * target of the inspector's prompt.
  */
-async function gated(before: (repo: string, main: string) => void = () => undefined, after: (repo: string) => void = () => undefined, records: (repo: string, main: string) => string = (repo, main) => commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main, inspection: false }), from = builtWork) {
+async function gated(before: (repo: string, main: string) => void = () => undefined, after: (repo: string) => void = () => undefined, records: (repo: string, main: string) => string | Promise<string> = (repo, main) => commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main, inspection: false }), from = builtWork) {
   const made = await from.copy(cleanups);
   const { repo } = made;
   before(repo, made.main);
-  const gate = records(repo, made.main);
+  const gate = await records(repo, made.main);
   after(repo);
   const place = { worktree: repo, branch: BRANCH, directory: join(repo, DIRECTORY) };
   const standing = await standingOf(repo, place.directory, head(repo), "main", "worktree");
@@ -148,6 +150,17 @@ describe("the verdict Owlery writes (#54, #55)", () => {
   });
 });
 
+describe("the verdict offered after the ceiling of rulings (#538)", () => {
+  it("writes no `undecided` verdict where the inspection offered `cleared` and `withheld` alone, since the ceiling of rulings is past, and writes nothing of that run (scenario 15)", async () => {
+    const on = await gated();
+    const before = head(on.repo);
+    await expect(recordVerdict(on.place, on.standing, on.step, on.base, { answer: on.section("undecided question: Does run 1 read the frame as the build does?"), target: on.target, inspectedBy: "s-2", model: "fake", version: VERSION, offersUndecided: false })).rejects.toThrow(new ChainStop("its verdict is `undecided`, and this inspection offered `cleared` and `withheld` alone, since the ceiling of rulings is past"));
+    expect([head(on.repo), inspectionAt(on.repo), status(on.repo)]).toEqual([before, null, []]);
+    await recordVerdict(on.place, on.standing, on.step, on.base, { answer: on.section("withheld reason: the changelog is missing"), target: on.target, inspectedBy: "s-2", model: "fake", version: VERSION, offersUndecided: false });
+    expect(inspectionAt(on.repo)).toContain("\nVerdict: withheld reason: the changelog is missing\n");
+  });
+});
+
 describe("the builders a verdict names (#54)", () => {
   it("names no session a verdict block cannot name, and gives the inspector the frame, the phase records, the changelog and the record of the issue the work item was picked from where the directory holds them: a trailer written by hand with a value of two words is passed over, and one with an id is taken", async () => {
     const on = await gated((repo) => {
@@ -196,5 +209,70 @@ describe("the builders a verdict names (#54)", () => {
     });
     await on.verdict();
     expect(inspectionAt(on.repo)).toContain("\nVerdict: cleared\nbuilt-by: the session\ninspected-by: ");
+  });
+});
+
+/** The standing at the head of a repository, as a stage reads it. */
+const readAt = (repo: string) => standingOf(repo, join(repo, DIRECTORY), head(repo), "main", "worktree");
+/** Commits a clean round record for each verifying round the records owe, and a run of the broad gate where the gate is owed, until the inspection is owed, and gives the commit the last run of the gate names. */
+async function toInspection(repo: string, main: string): Promise<string> {
+  let gate = "";
+  for (;;) {
+    const step = stepOwed(await readAt(repo));
+    if (step.is === "inspection") return gate;
+    if (step.is === "round") {
+      write(repo, `${DIRECTORY}/trail/rounds/round-${String(step.round)}.md`, roundRecord(HEADING(step.round), step.target));
+      commitAll(repo, `chore: record review round ${String(step.round)}`);
+    } else if (step.is === "gate") gate = commitGateRun(repo, { workItem: NAME, base: main });
+    else throw new Error(`the records owe ${step.is}, where the case reads a round, a gate or the inspection`);
+  }
+}
+
+describe("the part of the branch the inspector is handed (#516)", () => {
+  it("hands the inspector that follows a lapsed inspection the part that changed since the cleared commit: a commit after the inspection owes a verifying round on the commits after round 1's target and the gate, and the prompt names run 1 and its cleared commit and holds the paths that differ since that commit and no other path of the source", async () => {
+    let cleared = "";
+    const on = await gated(undefined, undefined, async (repo, main) => {
+      cleared = commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
+      const routed = git(repo, "rev-parse", `${cleared}~1`).trim();
+      // A commit of a source file the branch did not change before the inspection lapses it.
+      write(repo, "later.txt", "Said later\n");
+      const lapsedBy = commitAll(repo, "feat: say more");
+      // Round 1 read the commit of the routing, the one before the cleared commit, and round 2 reads the commits after it.
+      expect(stepOwed(await readAt(repo))).toMatchObject({ is: "round", round: 2, target: `${lapsedBy}, fixes ${routed}..${lapsedBy}` });
+      return toInspection(repo, main);
+    });
+    expect(on.step).toMatchObject({ run: 2, owed: [] });
+    expect(on.target).toBe(`${on.gate} against main`);
+    const prompt = promptText(on.prompt);
+    expect(prompt).toContain(`\n- The inspection this run follows: run 1 of \`${DIRECTORY}/inspection.md\` cleared \`${cleared}\`, and a commit after it lapsed that inspection\n`);
+    // Git lists the paths in their order, and `agentory/` comes before `later.txt`.
+    expect(prompt).toContain(`\nThe branch changed these paths since the commit run 1 cleared:\n- \`${DIRECTORY}/inspection.md\`\n- \`${DIRECTORY}/trail/gate.md\`\n- \`${DIRECTORY}/trail/rounds/round-2.md\`\n- \`later.txt\`\n\nTheir diff:\n\ndiff --git a/${DIRECTORY}/inspection.md b/${DIRECTORY}/inspection.md\n`);
+    expect(prompt).toContain("\ndiff --git a/later.txt b/later.txt\n");
+    // The branch changed `feature.txt` before the inspection, and nothing of it since.
+    expect(prompt).not.toContain("- `feature.txt`");
+    expect(prompt).not.toContain("diff --git a/feature.txt");
+    await on.verdict();
+    expect(inspectionAt(on.repo)).toContain(`\n## Run 2\n`);
+    expect(inspectionAt(on.repo)).toContain(`\ntarget: ${on.gate} against main\nVerdict: cleared\n`);
+  });
+
+  it("hands the inspector the whole branch since its base where the commit the newest inspection names is no ancestor of the gate's commit: a rebase onto a base that gained a commit leaves the cleared commit off the branch", async () => {
+    let cleared = "";
+    const on = await gated(undefined, undefined, async (repo, main) => {
+      cleared = commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
+      git(repo, "checkout", "--quiet", "main");
+      write(repo, "on-main.txt", "on main\n");
+      commitAll(repo, "feat: on main");
+      git(repo, "checkout", "--quiet", BRANCH);
+      git(repo, "rebase", "--quiet", "main");
+      expect(git(repo, "cat-file", "-t", cleared).trim()).toBe("commit");
+      return toInspection(repo, main);
+    });
+    expect(on.step.run).toBe(2);
+    const prompt = promptText(on.prompt);
+    expect(prompt).not.toContain("The inspection this run follows");
+    expect(prompt).toMatch(/\nThe branch changed these paths since it left its base:\n(?:- `[^`\n]+`\n)*- `feature\.txt`\n/u);
+    expect(prompt).toMatch(/\nTheir diff:\n\n(?:[^\n]*\n)*?diff --git a\/feature\.txt b\/feature\.txt\n/u);
+    expect(prompt).not.toContain("on-main.txt");
   });
 });

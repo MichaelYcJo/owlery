@@ -9,7 +9,7 @@ import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import type { RoundStanding } from "../src/daemon/chain/step";
 import { readRoundRecord } from "../src/daemon/round-record";
 import { RECORD_FILE } from "../src/daemon/decision-record";
-import { readDecisionRecord, withNoBatch, withQuestion } from "../src/daemon/decision-record-text";
+import { type NewDecision, readDecisionRecord, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record-text";
 import { gateText, inspectionText } from "../src/daemon/inspection-records";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
@@ -264,6 +264,61 @@ export function commitFix(folder: string): string {
   git(folder, "add", "feature.txt");
   git(folder, "commit", "--quiet", "-m", "fix: end the greeting");
   return git(folder, "rev-parse", "HEAD").trim();
+}
+
+/**
+ * Commits in a folder on the work item's branch the records of a chain
+ * whose one round found finding 1 at `feature.txt:1` and whose fix pass
+ * fixed it, each in a commit of its own as a chain commits them: the
+ * routing, round 1 on the routing's commit, the fix of `feature.txt` and
+ * the fix pass's close of the finding with it. Gives round 1's target
+ * commit, the fix and the fix pass's commit.
+ */
+export function commitFixPass(folder: string, given: { workItem: string; branch: string }): { routed: string; fix: string; passed: string } {
+  const directory = `agentory/threads/${given.workItem}`;
+  const record = `${directory}/trail/rounds/round-1.md`;
+  write(folder, `${directory}/routing.md`, routingText(given.workItem, given.branch, TODAY));
+  const routed = commitAll(folder, "chore: declare the work item's routing");
+  write(folder, record, roundRecord(`# Review round 1: ${given.workItem}`, `${routed} against main`, [1]));
+  commitAll(folder, "chore: record review round 1");
+  const fix = commitFix(folder);
+  closeFinding(folder, record, 1, `fixed ${fix}`);
+  const passed = commitAll(folder, "chore: record the fix pass of round 1");
+  return { routed, fix, passed };
+}
+
+/** Commits in a folder on the work item's branch a run of the broad gate on the head against `base`, below the runs `trail/gate.md` holds, and gives the head the run names. */
+export function commitGateRun(folder: string, given: { workItem: string; base: string }): string {
+  const file = `agentory/threads/${given.workItem}/trail/gate.md`;
+  const at = git(folder, "rev-parse", "HEAD").trim();
+  const before = git(folder, "ls-files", "--", file).trim() === "" ? null : readFileSync(join(folder, file), "utf8");
+  write(folder, file, gateText(before, given.workItem, { head: at, base: given.base }));
+  commitAll(folder, "chore: record the broad gate's run");
+  return at;
+}
+
+/**
+ * Commits in a folder on the work item's branch the inspector's next run of
+ * the inspection on the commit `at` against `main`, the head where none is given, as the daemon writes it, under
+ * the verdict's subject: its verdict `cleared` where none is given, and a
+ * `confirms:` line for each finding given. Gives the commit the run names.
+ */
+export function commitVerdict(folder: string, given: { workItem: string; verdict?: string; confirms?: readonly string[]; at?: string }): string {
+  const file = `agentory/threads/${given.workItem}/inspection.md`;
+  const at = given.at ?? git(folder, "rev-parse", "HEAD").trim();
+  const before = git(folder, "ls-files", "--", file).trim() === "" ? null : readFileSync(join(folder, file), "utf8");
+  const run = (before?.match(/^## Run \d+$/gmu)?.length ?? 0) + 1;
+  write(folder, file, inspectionWith(before, given.workItem, run, `${at} against main`, given.verdict, given.confirms));
+  commitAll(folder, "chore: record the inspector's verdict");
+  return at;
+}
+
+/** Commits in a folder on the work item's branch the orchestrator's ruling on the inspector's newest question, as a decision of the record of decisions under the ruling's subject, and gives the commit. */
+export function commitRuling(folder: string, given: { workItem: string; decision: NewDecision }): string {
+  const file = `agentory/threads/${given.workItem}/${RECORD_FILE}`;
+  const before = git(folder, "ls-files", "--", file).trim() === "" ? "" : readFileSync(join(folder, file), "utf8");
+  write(folder, file, withDecision(before, { by: "orchestrator", ...given.decision }));
+  return commitAll(folder, "chore: record the orchestrator's ruling on the inspector's question");
 }
 
 /** The fix pass of a crafter that does its part: it commits a fix and closes each open finding `fixed` with that commit. */

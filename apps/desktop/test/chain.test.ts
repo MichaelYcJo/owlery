@@ -630,6 +630,15 @@ describe("what a chain does at the step `inspection`", () => {
     expect(inspectionBefore(unruled("undecided", "withheld"), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
   });
 
+  it("counts the undecided verdicts alone toward a ceiling of rulings of 1: after a verdict that withheld, the first undecided verdict is ruled on with no `defer`, the second with `defer` offered, and the inspection after its ruling offers `cleared` and `withheld` alone (#538, scenarios 12 to 15)", () => {
+    const unruled = (...is: Verdict["is"][]) => ({ ...asks(...is), unruled: true });
+    const carried = [{ id: 2, question: "Does run 3 read the frame as the build does?" }];
+    expect(inspectionBefore(unruled("withheld", "undecided"), 1, DAEMON)).toMatchObject({ is: "ruling", run: 2, defers: false });
+    expect(inspectionBefore(unruled("withheld", "undecided", "undecided"), 1, DAEMON)).toMatchObject({ is: "ruling", run: 3, defers: true });
+    expect(inspectionBefore({ ...asks("withheld", "undecided", "undecided"), carried }, 1, DAEMON)).toEqual({ is: "inspect", carried });
+    expect(inspectionBefore({ ...asks("withheld", "undecided"), carried: [] }, 1, DAEMON)).toEqual({ is: "inspect", carried: null });
+  });
+
   it("offers the inspector `cleared` and `withheld` alone, with each question carried to the person named, once the inspection holds more undecided verdicts than the ceiling and the newest is ruled on (#538 scenario 14)", () => {
     const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
     expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), carried }, CEILING, DAEMON)).toEqual({ is: "inspect", carried });
