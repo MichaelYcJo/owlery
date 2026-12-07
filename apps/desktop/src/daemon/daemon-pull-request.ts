@@ -459,7 +459,8 @@ export class PullRequestSubject {
    * `held` why the merge was not owed, or why the call did not go through,
    * and holds none where nothing was asked of Owlery or the merge waits. A read of git that
    * fails is logged, and the pull request is not merged, as where
-   * `pushTarget` names no remote.
+   * `pushTarget` names no remote; the read of the head again that fails
+   * merges nothing either, and the next read of the watch asks again.
    */
   private async mergeRead({ repository, item }: Held, read: PullRequest, viewed: Viewed, cli: GitHubCli): Promise<PullRequest> {
     if (item.branch === null || viewed.state !== "open") return read;
