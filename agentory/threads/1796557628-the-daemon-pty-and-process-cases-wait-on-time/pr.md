@@ -1,0 +1,6 @@
+Closes #977, closes #510, closes #580, closes #586, closes #626, closes #627, closes #642, closes #653, closes #661, closes #663, closes #667, closes #671, closes #698, closes #705, closes #719, closes #832, closes #854, closes #855, closes #905, closes #925, closes #932, closes #951, closes #957
+
+- "Which prefix the pull request's title takes, and which issues it closes: `test:`, closing #977, #510, #580, #586, #626, #627, #642, #653, #661, #663, #667, #671, #698, #705, #719, #832, #854, #855, #905, #925, #932, #951 and #957" (`frame/plan.md` *Judgments of the run*, Judgment)
+- "The work changes the suite and its harness: every wait of `apps/desktop/test/` goes through `waits.ts` under one bound, with a case limit for every layer; the gate runs the changed `process`, `pty` and built-app files slowed; the launcher refuses a list with no file; the merge watch sends no merge from a head read before a route change; and the built-app presses, the `gh` stand-in and the draw hold wait for what they read. The issues are those *The ground* of `frame/design.md` closes, each case seen red as its issue saw it and passing after the change (`trail/phases/`), and #653 on #970's change; #879 and #636 take part and stay open" (`frame/plan.md` *Judgments of the run*, Grounds)
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
