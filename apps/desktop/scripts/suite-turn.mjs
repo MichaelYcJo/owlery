@@ -75,10 +75,11 @@ function atOnce(/** @type {(typeof SLOT_LAYERS)[number]} */ layer, /** @type {nu
  * configuration runs at once for the layers of those files, the larger where
  * they are of both counts, and at most `cores`. A run whose words name no
  * file selects every file of the layers it runs, so it asks that count, and
- * a run of `logic` files alone asks none. A word `--project=<name>`, or `--project` and the
- * word after it, names a project, any other word that opens with `-` and
- * holds `=` is skipped, and any other word that opens with `-` makes the run
- * one whose words name no file, since the word after it may be its value.
+ * a run of `logic` files alone asks none. A word `--project=<name>`, or
+ * `--project` and the word after it, names a project, any other word that
+ * opens with `-` and holds `=` is skipped, and any other word that opens
+ * with `-` makes the run one whose words name no file, since the word after
+ * it may be its value.
  * Every other word is a filter. A named project that is no layer asks the
  * count of every layer. The sort may read more files than vitest runs, and
  * never fewer.
