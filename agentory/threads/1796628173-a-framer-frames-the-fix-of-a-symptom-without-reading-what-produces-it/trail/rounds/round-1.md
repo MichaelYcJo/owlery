@@ -54,6 +54,12 @@ a reframe that the person's answer calls for.
 Where what produces it is not what the issue asks to change, the frame frames the change of what produces it. Where the framer judges that the owner may want the work kept to the symptom, a row of `frame/questions.md` whose `Who can answer` cell reads `a person` offers that narrowing, with the frame as written as its default, and the frame keeps to the symptom only after a reframe the owner's answer calls for. A wait, a retry, a longer limit or a rerun answers a symptom: a frame that proposes one says, in its row of *Alternatives considered*, what produces the delay or the failure, and why that is not changed instead.
 ```
 
+```iadd
+verdict: fixed 3d31cb01
+answer: The paste-ready texts were taken as written: `apps/desktop/role-bundle/agents/framer.md` replaces the rule paragraph with the round's, and `CLAUDE.md` replaces the rule's second, third and fourth sentences with the round's. Each now has one reading: the frame frames the change of what produces the symptom; a narrowing to the symptom is offered as a row whose `Who can answer` cell reads `a person` and whose default is the frame as written; the frame keeps to the symptom only after a reframe the person's answer calls for. The search `git grep -n -F "symptom" -- docs apps/desktop/role-bundle CLAUDE.md` was run again at the fix and prints the two rule texts and the round template's `<symptom>` heading, the same set as the round's. The test files that read the two texts are run again by the orchestrator before the gate.
+location: `apps/desktop/role-bundle/agents/framer.md`, `CLAUDE.md`
+```
+
 ## Confirmations
 
 What matched: the diff adds the rule to `CLAUDE.md` *Framing and research* (`CLAUDE.md:29`), with the owner's words and date, "The owner set this on 2026-12-07 (#1012)". The quote matches the issue's first quote of the owner word for word, so the issue's first *Done when* item is met. Read.
