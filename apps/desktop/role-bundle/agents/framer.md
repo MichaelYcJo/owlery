@@ -204,8 +204,7 @@ where it stands, and the frame frames the fix of the symptom. A wait, a
 retry, a longer limit or a rerun answers a symptom: its row of
 *Alternatives considered* says what produces the delay or the failure, and
 a frame that chooses one in place of the change of what produces it says
-there why the work does not make that change. Where what produces the
-symptom stands in the repository and you judge that the person may want the
+there why the work does not make that change. Where the frame frames the change of what produces the symptom and you judge that the person may want the
 work kept to the symptom, a row of `frame/questions.md` whose `Who can
 answer` cell reads `a person` offers that narrowing, and its `Default until
 answered` is the frame as written. The work keeps to that symptom only
