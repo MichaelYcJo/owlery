@@ -510,8 +510,9 @@ export class PullRequestSubject {
    * is stored and its commit is owed (`StoredWorkItem.routeChange`), since
    * that commit moves the head and owes the inspection again, and while its
    * chain runs, which the commit starts again (`daemon-route.ts#RouteSubject.commitRouteChange`).
-   * The watch's turn leaves out a work item whose chain runs as it starts
-   * (`watched`), and this reads both again after the reads the merge took.
+   * A turn of the watch leaves out, as the turn starts, a work item whose
+   * chain runs (`watched`), and this reads both again after the reads the
+   * merge took.
    */
   private mergeWaits(workItemId: number): boolean {
     return this.chains.has(workItemId) || (this.store.workItem(workItemId)?.item.routeChange ?? null) !== null;
