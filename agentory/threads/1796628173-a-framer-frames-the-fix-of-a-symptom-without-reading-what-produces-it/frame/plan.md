@@ -1,0 +1,10 @@
+# Plan: 1796628173-a-framer-frames-the-fix-of-a-symptom-without-reading-what-produces-it
+
+The work item has no frame of a framer (`routing.md`, Planning: none). This file holds the orchestrator's judgments of the run alone.
+
+## Judgments of the run
+
+| Date | Judgment | Grounds | Judged against |
+|---|---|---|---|
+| 2026-12-07 | Which prefix the pull request's title takes, and which issues it closes: `docs:`, closing #1012 | The diff changes text alone, one rule paragraph in `CLAUDE.md` *Framing and research* and one in `apps/desktop/role-bundle/agents/framer.md` *Rules*, and `docs:` is the prefix the repository's history gives a change of text alone. Each item of #1012's *Done when* is met: `CLAUDE.md` holds the rule with the owner's words and date; the bundle's framer holds it, and the bundle's case files passed in the broad gate's whole run at `03dfa216`; AgenticSeal#1875 is filed and named in a comment on #1012 | `~/.claude/skills/commit-pr-convention/SKILL.md` *커밋 메시지*; `docs/roadmap.md` *Releases and the tracker*, a pull request closes an issue only where it meets every item of its *Done when* |
+| 2026-12-07 | Where what produces a symptom stands outside the repository and no run of the repository's own adds to it, the frame frames the fix of the symptom and offers the person no row, which narrows #1012's *What to do* item 1 to the causes the work can change | Review round 2's finding 1 showed that a frame cannot frame the change of a cause the repository does not run, such as the hosted runner's speed that #970 met, so for that cause item 1's two courses leave one that can be built. A row to the person there offers a choice with one buildable option and costs a question at each such frame, while `## Grounding` still names where the cause stands, so a person reading the frame sees it. The row to the person stays for every cause the work can change, which is the case #977 and #1011 met | the plugin's `skills/core/SKILL.md` *Asking a person is the most expensive step*; `trail/rounds/round-2.md` finding 1 |

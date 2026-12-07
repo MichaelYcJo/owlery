@@ -1,7 +1,6 @@
 Closes #1012
 
-A framer now names what produces a symptom before it frames a fix of it, in the repository's `CLAUDE.md` *Framing and research*, which every framer's spawn prompt follows, and in Owlery's own framer definition, `apps/desktop/role-bundle/agents/framer.md` *Rules*. Where the cause stands in the repository, or a run of the repository's own adds to it, the frame frames the change of the cause and records the fix of the symptom alone as a rejected alternative. Where the cause stands outside the repository, the frame says where it stands and fixes the symptom. A frame that proposes a wait, a retry, a longer limit or a rerun says what produces the delay or the failure, and why that is not changed instead. A narrowing to the symptom is offered to the person as a question whose default is the frame as written.
-
-The AgenticSeal plugin's framer takes the same rule through MichaelYcJo/AgenticSeal#1875.
+- "Which prefix the pull request's title takes, and which issues it closes: `docs:`, closing #1012" (`frame/plan.md` *Judgments of the run*, Judgment)
+- "The diff changes text alone, one rule paragraph in `CLAUDE.md` *Framing and research* and one in `apps/desktop/role-bundle/agents/framer.md` *Rules*, and `docs:` is the prefix the repository's history gives a change of text alone. Each item of #1012's *Done when* is met: `CLAUDE.md` holds the rule with the owner's words and date; the bundle's framer holds it, and the bundle's case files passed in the broad gate's whole run at `03dfa216`; AgenticSeal#1875 is filed and named in a comment on #1012" (`frame/plan.md` *Judgments of the run*, Grounds)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
