@@ -34,7 +34,8 @@ import { MARKER } from "../src/shared/protocol-repository";
 import type { RouteChoice } from "../src/shared/protocol-route";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STATE_MS, STOP_MS } from "./built-app";
+import { BuiltApp, STOP_MS } from "./built-app";
+import { until } from "./waits";
 import { KEYS } from "./built-app-presses";
 import { commitInspection, roundRecord } from "./chain-roles";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
@@ -65,7 +66,7 @@ const STORED_SAYS = "Review round 1 failed: the session was stopped at a request
 /** The view's right column and the inbox's preview, each with the element its section stands in, which scrolls. */
 const WHERE = { view: { detail: "#view-detail", column: "#view-scroll" }, preview: { detail: "#inbox-preview-detail", column: "#inbox-screen .preview-body" } } as const;
 
-describe("the approval line in the built app", { timeout: 120_000 }, () => {
+describe("the approval line in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   /** The work item whose line the records fill. */
@@ -75,11 +76,10 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
   /** Gives a work item a creation made its branch by a rename to its own name, through the second client, as a person gives a work item with no branch yet its branch, and gives the work item once the lists carry the branch. */
   const branched = async (item: WorkItem, requestId: number): Promise<WorkItem> => {
     second.send({ type: "renameWorkItem", requestId, id: item.id, title: item.title, branch: true });
-    for (const deadline = Date.now() + STATE_MS; Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 50))) {
+    return until(() => {
       const now = second.item(item.title);
-      if (now?.branch) return now;
-    }
-    throw new Error(`the work item ${item.title} was given no branch`);
+      return now?.branch ? now : undefined;
+    }, `the work item ${item.title} given a branch`, { read: () => second.item(item.title) });
   };
 
   function script(name: string, body: string): string {
@@ -237,8 +237,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
   /** A work item the second client creates, on the route given or on none, once the lists carry it with its branch. */
   const createBranched = async (title: string, requestId: number, route?: RouteChoice): Promise<WorkItem> => {
     second.send({ type: "createWorkItem", requestId, repo: made.repo, title, kind: "shell", cols: 80, rows: 24, ...(route === undefined ? {} : { route }) });
-    for (const deadline = Date.now() + STATE_MS; !second.item(title) && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 50));
-    return branched(second.item(title)!, requestId + 20);
+    return branched(await until(() => second.item(title), `the work item ${title} in the second client's lists`), requestId + 20);
   };
 
   it('draws, for a work item whose committed routing takes no inspection, the crafter\'s and the proofer\'s places, the words "Review only" after the heading, no inspection\'s place and no rule after the last place, in the view and in the preview, and keeps the places within the column, sharing the line\'s width alike, in every theme and appearance; its view\'s foot draws nothing in the inspection\'s place and says at its head that the route takes no inspection, before its round and once its round holds (#442)', async () => {
@@ -250,7 +249,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     git(beta.worktree, "add", "--all");
     git(beta.worktree, "commit", "--quiet", "-m", "chore: declare the routing of the work item");
     const routed = git(beta.worktree, "rev-parse", "HEAD").trim();
-    for (const deadline = Date.now() + STATE_MS; second.item("Beta")?.route?.route !== "review" && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
+    await until(() => second.item("Beta")?.route?.route === "review" || undefined, "Beta's committed routing read on the review alone", { read: () => second.item("Beta")?.route });
     expect(second.item("Beta")?.route).toEqual({ route: "review", destination: "stop" });
     // Before its round the foot says the route's words at its head, with no sentence of the inspection under it, and the place draws nothing.
     const foot = `[document.querySelector("#view-inspection .mark").dataset.inspection, document.getElementById("view-inspection-head").textContent, document.getElementById("view-inspection-why").textContent]`;
@@ -295,7 +294,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
   it("draws no approval section in the view or in the preview of a work item created on the direct route, which the daemon sends with what its records say, and draws nothing in its inspection's place: the line keeps the place's room and says that the route takes no inspection, and the preview and the view's foot say it with no drawing and no sentence of the inspection under the foot's head (#442)", async () => {
     const direct = await createBranched("Epsilon", 5, { route: "direct", destination: null });
     commitFile(direct.worktree, "direct.ts");
-    for (const deadline = Date.now() + STATE_MS; second.item("Epsilon")?.newCommits !== 1 && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
+    await until(() => second.item("Epsilon")?.newCommits === 1 || undefined, "Epsilon read with its one commit", { read: () => second.item("Epsilon") });
     expect(second.item("Epsilon")).toMatchObject({ route: { route: "direct", destination: null }, newCommits: 1, recorded: { framed: false, rounds: 0, gate: null, verdict: null } });
     // The commits stand in the same column, so the column is drawn for the work item when the section is looked for.
     await openView(direct);
@@ -350,10 +349,9 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
 
   it("lights the inspection where the inspection holds at the branch's head, on the work item's line, in the preview and at the view's foot, each with the words Cleared at and the cleared commit, with no sentence of a chain and nothing to press at the foot, and marks the inspector's place finished", async () => {
     second.send({ type: "createWorkItem", requestId: 2, repo: made.repo, title: "Gamma", kind: "shell", cols: 80, rows: 24 });
-    for (const deadline = Date.now() + STATE_MS; !second.item("Gamma") && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 50));
-    gamma = await branched(second.item("Gamma")!, 12);
+    gamma = await branched(await until(() => second.item("Gamma"), "the work item Gamma in the second client's lists"), 12);
     clearedAt = commitInspection(gamma.worktree, { workItem: "1795396353-gamma", branch: branchOf(gamma), base: gamma.baseCommit! });
-    for (const deadline = Date.now() + STATE_MS; second.item("Gamma")?.inspection?.state !== "cleared" && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
+    await until(() => second.item("Gamma")?.inspection?.state === "cleared" || undefined, "Gamma's inspection read cleared", { read: () => second.item("Gamma")?.inspection });
     expect(second.item("Gamma")?.inspection).toEqual({ state: "cleared", commit: clearedAt, why: null });
     const words = `Cleared at ${clearedAt.slice(0, 7)}`;
     await preview(gamma);
@@ -576,8 +574,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
 
   it("marks the proofer's place working with the note Round 1 and the stage's age while a Claude Code pane's session holds round 1 open through the built chain command, and leaves the place to the records once the pane is closed", async () => {
     second.send({ type: "createWorkItem", requestId: 3, repo: made.repo, title: "Delta", kind: "shell", cols: 80, rows: 24 });
-    for (const deadline = Date.now() + STATE_MS; !second.item("Delta") && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 50));
-    const delta = await branched(second.item("Delta")!, 13);
+    const delta = await branched(await until(() => second.item("Delta"), "the work item Delta in the second client's lists"), 13);
     // The branch puts the repository on the owl chain, with Owlery's workflow, so a Claude Code pane opened in its worktree carries the chain.
     mkdirSync(join(delta.worktree, ".github", "workflows"), { recursive: true });
     writeFileSync(join(delta.worktree, ".github", "workflows", "owlery-inspection.yml"), workflowText("0.0.0"));
@@ -589,8 +586,9 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     const stood = (name: string): string => (existsSync(join(made.base, name)) ? readFileSync(join(made.base, name), "utf8") : "nothing");
     // `owed` tells the daemon its stage and prints its line after, into the file the shell made empty before `owed` ran, so the stage can come before the line: the case waits for both, and reads the line once its line end stands.
     const owedLine = (): string | undefined => /^[^\n]*\n/.exec(stood("stand-in-owed"))?.[0];
-    for (const deadline = Date.now() + STATE_MS; (second.item("Delta")?.paneStage?.kind !== "round" || owedLine() === undefined) && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
-    const says = `the stand-in's start printed ${stood("stand-in-start")} and its owed ${stood("stand-in-owed")}`;
+    const printed = (): string => `the stand-in's start printed ${stood("stand-in-start")} and its owed ${stood("stand-in-owed")}`;
+    await until(() => (second.item("Delta")?.paneStage?.kind === "round" && owedLine() !== undefined) || undefined, "Delta's pane stage at a round and the line `owed` printed", { fails: () => `Delta's pane stage read ${JSON.stringify(second.item("Delta")?.paneStage)}; ${printed()}` });
+    const says = printed();
     expect(second.item("Delta")?.paneStage, says).toMatchObject({ kind: "round", round: 1 });
     expect(owedLine(), says).toBeDefined();
     expect(JSON.parse(owedLine()!)).toMatchObject({ step: "round", round: 1 });

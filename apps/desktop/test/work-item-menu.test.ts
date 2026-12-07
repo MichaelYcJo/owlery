@@ -74,7 +74,7 @@ import { commitFile, git } from "./repositories";
  */
 const PAST_THE_PAUSE = `new Promise((done) => setTimeout(() => requestAnimationFrame(() => done(true)), ${String(SUBMENU_LEAVE_MS + 200)}))`;
 
-describe("the menus in the built app", { timeout: 60_000 }, () => {
+describe("the menus in the built app", () => {
   startApp();
 
   /** The items a repository's menu holds. */
@@ -314,10 +314,8 @@ describe("the menus in the built app", { timeout: 60_000 }, () => {
     await submenuShown();
     expect(await menuLabel()).toBe("Menu of project");
     // A press inside the submenu on no item, its edge, leaves both open with the keyboard on the submenu, where the arrows are still read.
-    const edge = await value<{ x: number; y: number }>(`(() => { const box = document.querySelector('${SUBMENU}').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + 1 }; })()`);
-    // A press at the submenu's edge is a place of it, not its middle, so it is sent as the page stands.
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...edge, button: "left", clickCount: 1 });
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...edge, button: "left", clickCount: 1 });
+    // A press at the submenu's edge, a point of it and not its middle.
+    await app.click(SUBMENU, { at: { y: 1 } });
     expect(await value<boolean>(`document.activeElement === document.querySelector('${SUBMENU}')`)).toBe(true);
     expect(await value<number>(`document.querySelectorAll('${MENU}').length`)).toBe(2);
     await press(SUBMENU, "ArrowDown", 40);
@@ -354,9 +352,8 @@ describe("the menus in the built app", { timeout: 60_000 }, () => {
       await app.until(`window.innerWidth === ${width}`, "the narrower page");
       // The list keeps its width, so the line's right end stands where it stood.
       expect(await value<number>(`Math.round(document.querySelector('${line(INBOX, 2)}').getBoundingClientRect().right - 6)`)).toBe(at.x);
-      // A press near the line's right end is a place of it, not its middle, so it is sent as the page stands, after the wait for the narrower page.
-      await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-      await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+      // A press near the line's right end, a point of it and not its middle, after the wait for the narrower page.
+      await app.click(line(INBOX, 2), { button: "right", at: { x: -6 } });
       await menuShown();
       await press(MENU, "ArrowDown", 40);
       await press(MENU, "ArrowDown", 40);
@@ -509,7 +506,7 @@ describe("the menus in the built app", { timeout: 60_000 }, () => {
     }
   });
 
-  it("changes a work item's route from Route… of its menu: the dialog says a repository is not on the Owl Chain and shows a refused plan, each with no field and Change off; on the Owl Chain it opens with the form's fields, a refusal stands in it, and Change with grounds closes it; the view says the change was not committed while a hook of the repository refuses commits, and once a commit on the branch moves its head the daemon declares the work item's directory with the new route and the grounds, and the view's route is the change (scenario 6)", { timeout: 90_000 }, async () => {
+  it("changes a work item's route from Route… of its menu: the dialog says a repository is not on the Owl Chain and shows a refused plan, each with no field and Change off; on the Owl Chain it opens with the form's fields, a refusal stands in it, and Change with grounds closes it; the view says the change was not committed while a hook of the repository refuses commits, and once a commit on the branch moves its head the daemon declares the work item's directory with the new route and the grounds, and the view's route is the change (scenario 6)", async () => {
     // The base holds the records place, so the work item's directory can be declared in its worktree.
     mkdirSync(join(routed.repo, "agentory"));
     writeFileSync(join(routed.repo, "agentory", "README.md"), `${MARKER}\n`);
@@ -601,7 +598,7 @@ describe("the menus in the built app", { timeout: 60_000 }, () => {
     }
     // The person commits on the branch, and the pass tries the change again on the head that moved.
     const moved = commitFile(worktree, "notes.txt");
-    await app.until(`!document.querySelector("#view-detail .route-owed")`, "the view with no change of the route left to commit", 45_000);
+    await app.until(`!document.querySelector("#view-detail .route-owed")`, "the view with no change of the route left to commit");
     expect(git(worktree, "log", "--format=%s", `${moved}~1..HEAD`).trim().split("\n")).toEqual(["chore: declare the work item's routing", "add notes.txt"]);
     const [routing = ""] = git(worktree, "show", "--name-only", "--format=", "HEAD").trim().split("\n");
     expect(routing).toMatch(/^agentory\/threads\/\d+-routed-item\/routing\.md$/);

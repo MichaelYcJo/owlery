@@ -74,7 +74,7 @@ const closesIn = (text: string): unknown[] => readBatchRecord(text).comments.map
 
 const ended = (kind: ChainStage["kind"], round: number, headlessId: number): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId, refusals: 0, gate: null });
 
-describe("the pass of a batch of line comments in the daemon's chain", { timeout: 60_000 }, () => {
+describe("the pass of a batch of line comments in the daemon's chain", () => {
   it("hands one crafter every open comment of the batch in one prompt, commits the record its answer's closes make with the pass's subject and its session's trailer after the crafter's fix, enters the pass in the stages and the ledger as the fix pass of round 0, and goes on to round 1 (acceptance rows 6 and 14, design H5, H6, H7 and H9)", async () => {
     const closes = (commit: string): Record<number, string[]> => ({ 1: close(`fixed ${commit}`), 2: close(`fixed ${commit}`), 3: close("rejected", "The sentence stands as the person allowed.") });
     const { adapter, started } = noted(roles({ proofer: clean, crafter: crafter(closes) }));

@@ -26,6 +26,7 @@ import { client, heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { BUNDLE } from "./daemon-role-sessions-cases";
 import { branchOf, git } from "./repositories";
+import { pause } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -89,7 +90,7 @@ function closed(text: string, closes: Record<number, string>): string {
   return out;
 }
 
-describe("the pending line comments over the daemon's socket", { timeout: 60_000 }, () => {
+describe("the pending line comments over the daemon's socket", () => {
   it("adds a comment on a line and on a span with the lines git draws for it now, keeps a commit named by a short hash whole, edits and removes one, refuses what H2 refuses, counts them in the lists, and a second daemon on the same run folder reads the same comments in the same order (acceptance rows 3, 4, 5 and 16)", async () => {
     const { c, d, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
     const a = workItems[0]!;
@@ -376,7 +377,8 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     const sending = sent(c, a.id);
     await c.until(() => (reading.waiting() ? true : undefined));
     reading.release();
-    await new Promise((done) => setTimeout(done, 500));
+    // A wait that measures time on purpose: within it the send, let go, queues in the worktree's turn behind the word's commit.
+    await pause(500, "the send queuing behind the word's commit");
     const starting = c.startChain(a.id);
     // A start that did not wait for the worktree's turn has its chain stored running by now; one that waits has not, and the wait ends without it.
     await c.until(() => (c.workItem(a.id)?.chain?.state === "running" ? true : undefined), 1_500).catch(() => undefined);

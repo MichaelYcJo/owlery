@@ -8,7 +8,8 @@
 // that did not hold, a raw press through `cdp` is refused and goes through
 // `rawInput`, and a wait for a state that names no bound waits `STATE_MS`.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { BuiltApp, STATE_MS, STOP_MS } from "./built-app";
+import { BuiltApp, STOP_MS } from "./built-app";
+import { pause, STATE_MS } from "./waits";
 import { KEYS, NOT_INPUT_SAYS, REFUSED_SAYS } from "./built-app-presses";
 
 /** How long a change the stage makes to an element waits, in milliseconds, after the press was asked for. A press that does not wait arrives within it. */
@@ -20,7 +21,7 @@ const FAILS_MS = 1_000;
 /** How long, in real time, a case of the bound lets a wait run once it moved the wait's clock to a millisecond short of the bound. */
 const SEEN_MS = 1_500;
 
-describe("the presses of the built app's harness", { timeout: 120_000 }, () => {
+describe("the presses of the built app's harness", () => {
   let app: BuiltApp | undefined;
   beforeAll(async () => {
     app = await BuiltApp.start({});
@@ -107,6 +108,87 @@ describe("the presses of the built app's harness", { timeout: 120_000 }, () => {
     const started = await stage(`<button id="under" style="${AT(40, 40)}">Under</button><div id="cover" style="${AT(20, 20)} width: 200px; height: 100px;"></div>`, `setTimeout(() => { document.getElementById("cover").remove(); }, ${String(LATER_MS)});`);
     await started.click("#under");
     expect(await reached(started)).toEqual({ "under click": 1 });
+  });
+
+  it("presses the point of its element the case names, and waits while another element stands at that point, naming what stands there (A19)", async () => {
+    const started = await stage(
+      `<button id="wide" style="${AT(40, 40)}">Wide</button><div id="corner" style="${AT(40, 40)} width: 20px;"></div>`,
+      `const wide = document.getElementById("wide");
+       wide.addEventListener("click", (event) => { const box = wide.getBoundingClientRect(); window.__clickedAt = [event.clientX - box.left, event.clientY - box.top]; });`,
+    );
+    // A bound short on purpose: the case's fact is the message the press fails with while the corner covers the point, and the button's middle stands clear.
+    await expect(started.click("#wide", { at: { x: 4 } }, FAILS_MS)).rejects.toThrow("the click of #wide was not sent in 1 s: at its point 4, 20 stands div#corner");
+    expect(await reached(started)).toEqual({});
+    // A negative number counts from the box's right or bottom edge, and the press answers where it pressed.
+    expect(await started.click("#wide", { at: { x: -4, y: 4 } })).toEqual({ x: 156, y: 44 });
+    expect(await started.evaluate("window.__clickedAt")).toEqual([116, 4]);
+    await started.evaluate(`void setTimeout(() => document.getElementById("corner").remove(), ${String(LATER_MS)})`);
+    await started.click("#wide", { at: { x: 4 } });
+    expect(await started.evaluate("window.__clickedAt")).toEqual([4, 20]);
+    expect(await reached(started)).toEqual({ "wide click": 2 });
+  });
+
+  /**
+   * Lays a button on the stage whose page draws a cover over it as the
+   * pointer comes onto it, after the harness's check and before its press,
+   * and takes the cover away `away` milliseconds later; `every` draws it at
+   * each coming, and otherwise at the first alone. Each pointer event, mouse
+   * event, click and context menu the page's document hears in its capture
+   * phase is noted in `window.__heard`, by its type and the id of its target.
+   */
+  function coveredAtThePress(every: boolean, away: number): Promise<BuiltApp> {
+    return stage(
+      `<button id="aimed" style="${AT(40, 40)}">Aimed</button>`,
+      `window.__heard = [];
+       // The document's listeners outlive the stage, so they are added once.
+       if (window.__hearing !== true) for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "auxclick", "contextmenu"]) document.addEventListener(type, (event) => window.__heard?.push(type + " " + event.target.id), true);
+       window.__hearing = true;
+       let covers = 0;
+       document.getElementById("aimed").addEventListener("pointermove", () => {
+         if (!${String(every)} && covers > 0) return;
+         covers += 1;
+         const cover = document.createElement("div");
+         cover.id = "cover";
+         cover.style.cssText = ${JSON.stringify(`${AT(20, 20)} width: 200px; height: 100px;`)};
+         document.getElementById("presses-stage").append(cover);
+         setTimeout(() => cover.remove(), ${String(away)});
+       });`,
+    );
+  }
+
+  it("keeps a press that lands on another element from every listener of the page under the window's capture phase, raises no click and no context menu, and sends it again once its element stands (A20)", async () => {
+    for (const [button, raised] of [
+      ["left", "click"],
+      ["right", "contextmenu"],
+    ] as const) {
+      const started = await coveredAtThePress(false, LATER_MS);
+      await started.click("#aimed", { button, pointerFirst: true });
+      const heard = await started.evaluate<string[]>("window.__heard");
+      expect(heard.filter((event) => !event.endsWith(" aimed")), `what the cover took of the ${button} button's press`).toEqual([]);
+      expect(heard.filter((event) => event === `${raised} aimed`)).toEqual([`${raised} aimed`]);
+      expect(await reached(started)).toEqual({ [`aimed ${raised}`]: 1 });
+    }
+  });
+
+  it("fails a press that lands on another element at each try, naming what each press landed on (A20)", async () => {
+    const started = await coveredAtThePress(true, 100);
+    // A bound short on purpose: the case's fact is the message at the bound.
+    await expect(started.click("#aimed", { pointerFirst: true }, FAILS_MS)).rejects.toThrow(/^the click of #aimed did not reach it in 1 s: each press sent landed elsewhere, on div#cover \(\d+ presses\)/u);
+    expect(await started.evaluate<string[]>("window.__heard")).toEqual([]);
+    expect(await reached(started)).toEqual({});
+    // The page hears the next press once the failed one has ended: a press sent as the page stands, once the cover is gone.
+    await started.until(`document.getElementById("cover") === null`, "the cover gone");
+    const at = await started.evaluate<{ x: number; y: number }>(`(() => { const box = document.getElementById("aimed").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+    await started.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
+    await started.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+    expect(await reached(started)).toEqual({ "aimed click": 1 });
+  });
+
+  it("sends a press whose pointerdown lands on an element that holds its element, as the check reads its point, and keeps nothing of it from the page (A20)", async () => {
+    // The inner element takes no pointer, so the page finds the element that holds it at its middle, and the press lands there.
+    const started = await stage(`<div id="holder" style="${AT(40, 40)}"><span id="inert" style="pointer-events: none;">Inert</span></div>`);
+    await started.click("#inert");
+    expect(await reached(started)).toEqual({ "holder click": 1 });
   });
 
   it("presses the right button and holds the modifier keys where the case asks, with the pointer brought there first (A1)", async () => {
@@ -212,7 +294,7 @@ describe("the presses of the built app's harness", { timeout: 120_000 }, () => {
    * The clock stands still from the call, so the wait takes its deadline at
    * the time the case moves from.
    */
-  async function boundOf(wait: () => Promise<void>): Promise<{ before: boolean; at: string }> {
+  async function boundOf(wait: () => Promise<unknown>): Promise<{ before: boolean; at: string }> {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const called = Date.now();
@@ -222,8 +304,8 @@ describe("the presses of the built app's harness", { timeout: 120_000 }, () => {
         (error: Error) => (ended = error),
       );
       vi.setSystemTime(called + STATE_MS - 1);
-      // Real time, in which the wait reads the page and its clock a few times over, slowed or not.
-      await new Promise((resolve) => setTimeout(resolve, SEEN_MS));
+      // A wait that measures time on purpose: real time, in which the wait reads the page and its clock a few times over, slowed or not.
+      await pause(SEEN_MS, "the real time in which the wait reads the page and its clock a few times over");
       const before = ended === undefined;
       vi.setSystemTime(called + STATE_MS);
       await waiting;

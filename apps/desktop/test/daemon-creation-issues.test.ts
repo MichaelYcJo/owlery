@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import { dayOf, routingText } from "../src/daemon/chain/routing";
 import { RECORD_FILE } from "../src/daemon/decision-record";
@@ -21,6 +21,7 @@ import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { judges, roles } from "./chain-roles";
 import { FIRST_BLOCK, SECOND_BLOCK, cleanups, daemon, client } from "./daemon-run";
+import { until } from "./waits";
 
 describe("a work item made from an issue", () => {
   const NOW = Date.UTC(2026, 10, 29, 10, 0, 0);
@@ -134,7 +135,7 @@ describe("a work item made from an issue", () => {
     // The read of the issue stands until a signal ends it, as a gh that waits on the network does.
     gh.answer("view", { out: JSON.stringify(VIEWED), hold: true });
     c.send(create(repo, 1));
-    await vi.waitFor(() => expect(gh.held()).toHaveLength(1), { timeout: 10_000, interval: 20 });
+    await until(() => (gh.held().length === 1 ? true : undefined), "the held read of the issue", { read: () => gh.held() });
     const before = Date.now();
     await d.close();
     // The close ends the read once its wait for the words and the commits is over, well inside the 5 s the app gives a daemon to stop, and not at gh's own limit.
@@ -492,7 +493,7 @@ describe("a work item made from an issue", () => {
     expect(git(repo, "branch", "--list", "not/read").trim()).toBe("");
     // The chain started with no person's word, and its first stage is the frame, which the fake adapter's framer leaves nothing of.
     const [id] = ready.workItems.map((item) => item.id);
-    const started = await c.until(() => c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems : [])).find((item) => item.id === id && (item.chain?.stages.length ?? 0) > 0)?.chain ?? undefined, 20_000);
+    const started = await c.until(() => c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems : [])).find((item) => item.id === id && (item.chain?.stages.length ?? 0) > 0)?.chain ?? undefined);
     expect(started.stages[0]?.kind).toBe("frame");
   });
 

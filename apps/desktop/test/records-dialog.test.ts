@@ -20,7 +20,7 @@ import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 
-describe("the dialog of the records place in the built app", { timeout: 60_000 }, () => {
+describe("the dialog of the records place in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let pinned: ReturnType<typeof temporaryRepository> | undefined;

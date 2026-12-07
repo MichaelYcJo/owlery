@@ -13,10 +13,10 @@ import { ghStandIn, PULL_REQUEST_URL } from "./chain-run";
 import { VIEW_FIELDS } from "../src/daemon/github";
 import { cleanups, daemon, client } from "./daemon-run";
 import { leastSpan } from "./timer-bounds";
+import { pause } from "./waits";
 
 // Each case's daemon reads a stored pull request through a stand-in for gh, so no case reaches GitHub.
 describe("the watch of an open pull request", () => {
-  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const VIEW = ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS];
   const SECOND_URL = "https://github.com/owner/project/pull/2";
   const run = (name: string, status: string, conclusion: string | null = null) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "inspection" });
@@ -75,7 +75,7 @@ describe("the watch of an open pull request", () => {
     // The checks passed at the pushed commit, so the next read waits a minute.
     const calls = w.gh.calls().length;
     // A wait that measures time on purpose: a read that did not wait a minute would have called gh within it.
-    await pause(500);
+    await pause(500, "no read before the minute");
     expect(w.gh.calls()).toHaveLength(calls);
     // A second client's hello reads it again at once.
     const second = await client(w.url);
@@ -109,7 +109,7 @@ describe("the watch of an open pull request", () => {
       const c = await client(w.url);
       await c.until(() => (pullRequestIn(c)?.state === as ? true : undefined));
       // A wait that measures time on purpose: a second read of a pull request in that state would have called gh within it.
-      await pause(500);
+      await pause(500, "no second read");
       expect(w.gh.calls(), state).toHaveLength(1);
     }
   });
@@ -121,7 +121,7 @@ describe("the watch of an open pull request", () => {
     const failed = await c.until(() => (pullRequestIn(c)?.failure ? pullRequestIn(c) : undefined));
     expect(failed).toEqual({ ...w.stored, failure: "gh pr view exited with code 1: HTTP 502: Bad Gateway (https://api.github.com/graphql)" });
     // A wait that measures time on purpose: gh is not called again within it, not after 100 milliseconds as while checks run.
-    await pause(300);
+    await pause(300, "no read before the longer wait");
     expect(w.gh.calls()).toHaveLength(1);
     w.answer([run("inspection", "IN_PROGRESS")]);
     const read = await c.until(() => (pullRequestIn(c)?.failure === null ? pullRequestIn(c) : undefined));
@@ -148,16 +148,16 @@ describe("the watch of an open pull request", () => {
     const w = await watched();
     w.answer([run("inspection", "IN_PROGRESS")]);
     // A wait that measures time on purpose: a read with no client connected would have called gh within it.
-    await pause(400);
+    await pause(400, "no read with no client");
     expect(w.gh.calls()).toHaveLength(0);
     const c = await client(w.url);
     await c.until(() => (w.gh.calls().length >= 2 ? true : undefined));
     c.socket.close();
     // A wait that measures time on purpose: a read under way when the client left ends within it.
-    await pause(300);
+    await pause(300, "the end of the read under way");
     const calls = w.gh.calls().length;
     // A wait that measures time on purpose: a read once the client left would have called gh within it.
-    await pause(400);
+    await pause(400, "no read once the client left");
     expect(w.gh.calls()).toHaveLength(calls);
     // Of two work items, the archived one's pull request is not read, and the other's is, in the same turn.
     const archived = await watched({}, { archivedAt: 5 }, {});
@@ -212,7 +212,7 @@ describe("the watch of an open pull request", () => {
     await c.until(() => (w.gh.calls().length === 1 ? true : undefined));
     c.send({ type: "readLists", requestId: 1 });
     // A wait that measures time on purpose: the `readLists` arrives within it, while gh is still asked.
-    await pause(50);
+    await pause(50, "the readLists's arrival while gh is asked");
     w.gh.answer("view", { held: true });
     w.gh.release("view");
     await c.until(() => (w.gh.calls().length === 2 ? true : undefined));
@@ -237,7 +237,7 @@ describe("the watch of an open pull request", () => {
     // A call that outlived the close would take its release, removing the file the release writes, and answer.
     w.gh.release("view");
     // A wait that measures time on purpose: such a call polls for its release every 20 ms, and would take it within it.
-    await pause(300);
+    await pause(300, "no call takes the release");
     expect(existsSync(join(dirname(w.gh.gh[0]), "released-view"))).toBe(true);
     expect(w.gh.calls()).toHaveLength(1);
   });

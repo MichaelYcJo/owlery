@@ -56,8 +56,7 @@ const DECISIONS = [
   "",
 ].join("\n");
 
-// Each run of the check starts Python and its git, which takes seconds while the rest of the suite runs beside it.
-describe("the pull request check", { timeout: 30_000 }, () => {
+describe("the pull request check", () => {
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });

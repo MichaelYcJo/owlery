@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { ServerMessage } from "../src/shared/protocol";
@@ -17,7 +17,8 @@ import type { Usage } from "../src/shared/protocol-ledger";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { cleanups, client, PROOFER, proofersAnswer, withScratch } from "./daemon-run";
-import { BUNDLE, pause, told, withWorkItem, withFramedWorkItem, watched } from "./daemon-role-sessions-cases";
+import { BUNDLE, told, withWorkItem, withFramedWorkItem, watched } from "./daemon-role-sessions-cases";
+import { pause, until } from "./waits";
 
 describe("headless sessions", () => {
   type Headless = Extract<ServerMessage, { type: "headless" }>;
@@ -31,7 +32,7 @@ describe("headless sessions", () => {
     c.send({ type: "stopHeadless", requestId: 3, id: 99 });
     await c.message("error", (m) => m.requestId === 3);
     // A wait that measures time on purpose: a message for the two requests before, or a headless session, would have arrived within it.
-    await pause(100);
+    await pause(100, "no message for the two requests");
     expect(c.messages.filter((m) => "requestId" in m && (m.requestId === 1 || m.requestId === 2))).toEqual([1, 2].map((requestId) => ({ type: "error", requestId, unknown: true, message: `This daemon does not know the request "ask".` })));
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
     expect(seen.started).toEqual([]);
@@ -204,12 +205,8 @@ describe("headless sessions", () => {
     expect(adapter.starts).toHaveLength(1);
   });
 
-  /** Waits until `folder` is gone, five seconds at most, and says whether it is. */
-  async function gone(folder: string): Promise<boolean> {
-    const end = Date.now() + 5000;
-    while (existsSync(folder) && Date.now() < end) await pause(20);
-    return !existsSync(folder);
-  }
+  /** Waits until `folder` is gone. */
+  const gone = (folder: string, whose: string): Promise<true> => until(() => (existsSync(folder) ? undefined : true), `the scratch folder of ${whose} gone`);
 
   it("starts the session in the work item's worktree, with the prompt and the role it was given", async () => {
     const { adapter, seen } = watched();
@@ -308,7 +305,7 @@ describe("headless sessions", () => {
       await c.message("headless", (m) => m.headless.state !== "working");
       const scratch = adapter.starts[0]?.scratch ?? "";
       expect(scratch.startsWith(join(temporary, "owlery-scratch-")), String(fail)).toBe(true);
-      expect(await gone(scratch), String(fail)).toBe(true);
+      await gone(scratch, `the session ${fail === undefined ? "that finished" : `whose ${fail} failed`}`);
       // The finished session's work saw its folder.
       if (fail === undefined) expect(held).toEqual([true]);
     }
@@ -320,7 +317,7 @@ describe("headless sessions", () => {
     expect(existsSync(scratch)).toBe(true);
     c.send({ type: "stopHeadless", requestId: 2, id: headless.id });
     await c.message("headless", (m) => m.headless.state === "failed");
-    expect(await gone(scratch)).toBe(true);
+    await gone(scratch, "the stopped session");
   });
 
   it("starts no role's session where git names no repository's folder for its worktree, and says so: a crafter's commands then have no place to write, and another role's cannot be refused that folder (#127)", async () => {
@@ -379,7 +376,7 @@ describe("headless sessions", () => {
     const stopped = (await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed")).headless;
     expect([stopped.stopped, stopped.role]).toEqual(["request", role]);
     // The stop can arrive while git still names the repository's folder the inspector's commands are refused, before the run has started; the run is stopped once it starts.
-    await vi.waitFor(() => expect(seen.stopped).toBe(2), { timeout: 5000, interval: 50 });
+    await until(() => (seen.stopped === 2 ? true : undefined), "both runs stopped", { read: () => seen.stopped });
   });
 
   it("carries the usage the adapter reports, takes the result's text as the whole answer, and nothing after it", async () => {
@@ -404,7 +401,7 @@ describe("headless sessions", () => {
     const { headless } = await c.message("headless", (m) => m.headless.state === "finished");
     expect(headless).toMatchObject({ answer: "An owl.", usage, error: null });
     // A wait that measures time on purpose: the result closes the answer, and the text that arrives after it, within this wait, changes nothing.
-    await pause(100);
+    await pause(100, "the text after the result");
     expect(told(c).map((h) => h.answer)).toEqual(["", "Let me look. ", "Let me look. An owl.", "An owl."]);
   });
 
@@ -440,7 +437,7 @@ describe("headless sessions", () => {
     const { headless } = await c.message("headless", (m) => m.headless.state !== "working");
     expect(headless).toMatchObject({ state: "failed", answer: "", error: "the fake adapter was told to fail" });
     // A wait that measures time on purpose: the exit that follows the result changes nothing, and a message that told it would have arrived within it.
-    await pause(100);
+    await pause(100, "no message for the exit after the result");
     expect(told(c).map((h) => h.state)).toEqual(["working", "failed"]);
   });
 
@@ -456,7 +453,7 @@ describe("headless sessions", () => {
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     await c.message("headless", (m) => m.headless.state === "finished");
     // A wait that measures time on purpose: a state told after `finished` would have arrived within it.
-    await pause(100);
+    await pause(100, "no state after finished");
     expect(told(c).map((h) => h.state)).toEqual(["working", "working", "finished"]);
   });
 

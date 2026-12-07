@@ -79,7 +79,7 @@ describe("the slowing a run's environment asks for", () => {
   });
 });
 
-describe("the built app started with OWLERY_TEST_SLOW=1", { timeout: 120_000 }, () => {
+describe("the built app started with OWLERY_TEST_SLOW=1", () => {
   variableForGroup("1");
   let app: BuiltApp | undefined;
   beforeAll(async () => {
@@ -108,7 +108,7 @@ describe("the built app started with OWLERY_TEST_SLOW=1", { timeout: 120_000 }, 
   });
 });
 
-describe("the built app started with OWLERY_TEST_SLOW absent", { timeout: 120_000 }, () => {
+describe("the built app started with OWLERY_TEST_SLOW absent", () => {
   variableForGroup(undefined);
   let app: BuiltApp | undefined;
   beforeAll(async () => {

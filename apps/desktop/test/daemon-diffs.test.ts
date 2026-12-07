@@ -9,11 +9,12 @@
 // under way. What git gives each read is `diff-reads.test.ts`'s.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { DiffSource } from "../src/shared/protocol-diff";
 import { type Client, cleanups, client, daemon, heldGit } from "./daemon-run";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
+import { pause, until } from "./waits";
 import { world } from "./worlds";
 
 /** Writes each file under the folder, and commits whatever the folder holds where `subject` is given. */
@@ -130,13 +131,13 @@ describe("the reads of the Changes tab", () => {
     // The diff of the read is held, and nothing else: the reads of the branches run `git diff` with no option before it.
     const held = heldGit(base, '[ "$1" = --literal-pathspecs ] && [ "$2" = diff ]');
     c.send({ type: "readDiffFiles", requestId: nextRequest++, workItemId: 1, source: { kind: "staged" } });
-    await vi.waitFor(() => expect(held.waiting()).toBe(true), { timeout: 5000, interval: 20 });
+    await until(() => (held.waiting() ? true : undefined), "the held diff of the read");
     let closed = false;
     const closing = d.close().then(() => {
       closed = true;
     });
     // A wait that measures time on purpose: a close that waited for no read would end within it.
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await pause(400, "a close that waited for no read");
     expect(closed).toBe(false);
     held.release();
     await closing;

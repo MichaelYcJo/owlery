@@ -6,6 +6,7 @@
 // 12 of #793).
 import { describe, expect, it } from "vitest";
 import { GitHubAnswers, KEPT_MS } from "../src/daemon/github-answers";
+import { until } from "./waits";
 
 /** A keeper on a clock the case moves, and the count of each key's asks. */
 function keeper() {
@@ -85,7 +86,7 @@ describe("GitHub's answers kept for a minute", () => {
     };
     const first = answers.answer("workflow", slow);
     const second = answers.answer("workflow", slow);
-    while (asked.length === 0) await Promise.resolve();
+    await until(() => (asked.length > 0 ? true : undefined), "the call of the key the two requests share");
     release("the one answer");
     expect(await first).toEqual(await second);
     expect((await second).answer).toBe("the one answer");

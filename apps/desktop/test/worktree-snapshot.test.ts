@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SNAPSHOT_END_GRACE_MS, snapshotWorktree } from "../src/daemon/worktree-snapshot";
 import { heldGit } from "./daemon-run";
 import { git } from "./repositories";
+import { until } from "./waits";
 import { cleanups, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -75,10 +76,10 @@ function hangingFilter(mode: "plain" | "trapped" | "escaped" | "long-running" | 
   return { repo, folder, ids, alive };
 }
 
-/** Waits up to 5 s, in steps of 20 ms, until `done` holds. */
-async function until(done: () => boolean): Promise<void> {
-  for (let at = Date.now(); !done() && Date.now() - at < 5000; ) await new Promise((resolve) => setTimeout(resolve, 20));
-}
+/** Waits until the filter and the process it started have each written their id. */
+const bothStarted = (ids: () => number[]): Promise<true> => until(() => (ids().length === 2 ? true : undefined), "the ids of the filter and of the process it started", { read: ids });
+/** Waits until no process of `ids` runs. */
+const bothEnded = (ids: () => number[], alive: (id: number) => boolean): Promise<true> => until(() => (ids().some(alive) ? undefined : true), "the end of the filter and of the process it started", { read: () => ids().map(alive) });
 
 describe("snapshotWorktree", () => {
   it("writes the tree of every file of a linked worktree that git does not ignore, staged, changed, untracked or deleted, and each file its index tracks, and leaves the worktree's status, its index, the refs and the index folder as they were", async () => {
@@ -141,11 +142,10 @@ describe("snapshotWorktree", () => {
     const held = heldGit(base, '[ "$1" = write-tree ]');
     const ended = new AbortController();
     const writing = snapshotWorktree(repo, folder, ended.signal);
-    for (let at = Date.now(); !held.waiting() && Date.now() - at < 5000; ) await new Promise((resolve) => setTimeout(resolve, 20));
+    await until(() => (held.waiting() ? true : undefined), "the held write-tree");
     ended.abort();
     await expect(writing).rejects.toThrow(/aborted/u);
-    for (let at = Date.now(); held.running() && Date.now() - at < 5000; ) await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(held.running()).toBe(false);
+    await until(() => (held.running() ? undefined : true), "the end of the held write-tree");
     expect(readdirSync(folder)).toEqual([]);
   });
 
@@ -153,15 +153,14 @@ describe("snapshotWorktree", () => {
     const { repo, folder, ids, alive } = hangingFilter("plain");
     const ended = new AbortController();
     const writing = snapshotWorktree(repo, folder, ended.signal);
-    await until(() => ids().length === 2);
+    await bothStarted(ids);
     expect(ids().map(alive)).toEqual([true, true]);
     const abortedAt = Date.now();
     ended.abort();
     await expect(writing).rejects.toThrow("The operation was aborted");
     // SIGTERM ended the group, before the SIGKILL that comes after the grace.
     expect(Date.now() - abortedAt).toBeLessThan(SNAPSHOT_END_GRACE_MS);
-    await until(() => !ids().some(alive));
-    expect(ids().map(alive)).toEqual([false, false]);
+    await bothEnded(ids, alive);
     expect(readdirSync(folder)).toEqual([]);
   });
 
@@ -169,38 +168,36 @@ describe("snapshotWorktree", () => {
     const { repo, folder, ids, alive } = hangingFilter(mode);
     const ended = new AbortController();
     const writing = snapshotWorktree(repo, folder, ended.signal);
-    await until(() => ids().length === 2);
+    await bothStarted(ids);
     expect(ids().map(alive)).toEqual([true, true]);
     ended.abort();
     await expect(writing).rejects.toThrow("The operation was aborted");
-    await until(() => !ids().some(alive));
-    expect(ids().map(alive)).toEqual([false, false]);
+    await bothEnded(ids, alive);
   });
 
   it("ends at SIGKILL, after the grace, the processes git started that ignore SIGTERM", async () => {
     const { repo, folder, ids, alive } = hangingFilter("trapped");
     const ended = new AbortController();
     const writing = snapshotWorktree(repo, folder, ended.signal);
-    await until(() => ids().length === 2);
+    await bothStarted(ids);
     const abortedAt = Date.now();
     ended.abort();
     await expect(writing).rejects.toThrow("The operation was aborted");
     expect(Date.now() - abortedAt).toBeGreaterThanOrEqual(SNAPSHOT_END_GRACE_MS - 100);
-    await until(() => !ids().some(alive));
-    expect(ids().map(alive)).toEqual([false, false]);
+    await bothEnded(ids, alive);
   });
 
   it("refuses once git exited where a process git started out of git's group holds a pipe, at the SIGKILL after the grace, and leaves that process to its own", async () => {
     const { repo, folder, ids, alive } = hangingFilter("escaped");
     const ended = new AbortController();
     const writing = snapshotWorktree(repo, folder, ended.signal);
-    await until(() => ids().length === 2);
+    await bothStarted(ids);
     const abortedAt = Date.now();
     ended.abort();
     await expect(writing).rejects.toThrow("The operation was aborted");
     const took = Date.now() - abortedAt;
     expect([took >= SNAPSHOT_END_GRACE_MS - 100, took < SNAPSHOT_END_GRACE_MS + 2000]).toEqual([true, true]);
-    await until(() => !alive(ids()[1] ?? 0));
+    await until(() => (alive(ids()[1] ?? 0) ? undefined : true), "the end of the filter in git's group", { read: () => ids().map(alive) });
     // The filter in git's group ended; the process that left the group is out of the signal's reach, and the cleanups end it.
     expect(ids().map(alive)).toEqual([true, false]);
   });

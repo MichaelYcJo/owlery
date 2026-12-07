@@ -7,6 +7,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Daemon } from "../src/daemon/daemon";
+import { pause } from "./waits";
 
 /** Each hook event of the recording and each line its session log gained, with its time. */
 const RECORDED = JSON.parse(readFileSync(join(__dirname, "fixtures", "claude-interrupted-turn.json"), "utf8")) as { events: { at: number; name: string; payload: Record<string, unknown> }[]; log: { at: number; line: string }[] };
@@ -15,8 +16,6 @@ export const REPLY_ESC = RECORDED.log.find(({ line }) => line.includes('"text":"
 export const TOOL_ESC = RECORDED.log.find(({ line }) => line.includes('"text":"[Request interrupted by user for tool use]"'))?.at ?? NaN;
 /** When the prompt that asks for the Bash call arrived. */
 export const SECOND_PROMPT = RECORDED.events.filter(({ name }) => name === "UserPromptSubmit")[1]?.at ?? NaN;
-
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The lines the log gained from `from` until before `to`, each with its line end. */
 export const lines = (from: number, to: number): string =>
@@ -40,7 +39,8 @@ export async function replay(d: Daemon, paneId: number, log: string, from: numbe
     const batch = lines(at, at + 1);
     if (batch === "") continue;
     appendFileSync(log, batch);
-    await pause(60);
+    // A wait that measures time on purpose: the recording's batches reach the log apart, as a session writes them, and the daemon's watch reads each within it before the next.
+    await pause(60, "the gap between two batches of the recording");
   }
 }
 

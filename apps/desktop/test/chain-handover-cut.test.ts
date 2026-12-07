@@ -24,6 +24,7 @@ import { client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
+import { pause } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -260,7 +261,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
       return stage?.kind === "build" && stage.pid !== undefined ? stage : undefined;
     });
 
-  it("ends the cut build stage's process that ignores the hangup, enters the stage stopped with the daemon with no usage, starts the build again from the records, and the chain goes on to its end", { timeout: 40_000 }, async () => {
+  it("ends the cut build stage's process that ignores the hangup, enters the stage stopped with the daemon with no usage, starts the build again from the records, and the chain goes on to its end", async () => {
     const cut = cutBuild(handed(), "HUP");
     const stood = await handing(cut.adapter, { now: Date.now });
     const id = await stood.hand("inspection");
@@ -287,7 +288,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect(entries[0]?.endedAt).toBeGreaterThan(working.startedAt);
   });
 
-  it("sends KILL to the cut stage's process group where it outlives TERM past the wait", { timeout: 40_000 }, async () => {
+  it("sends KILL to the cut stage's process group where it outlives TERM past the wait", async () => {
     const cut = cutBuild(handed(), "HUP TERM");
     const stood = await handing(cut.adapter, { now: Date.now });
     const id = await stood.hand("inspection");
@@ -298,7 +299,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([false, ["frame", "build", "build", "gate", "inspection"]]);
   });
 
-  it("signals nothing where ps names a start of the stored process before the stage's start, enters the stage as ending at its start, and starts the chain again", { timeout: 40_000 }, async () => {
+  it("signals nothing where ps names a start of the stored process before the stage's start, enters the stage as ending at its start, and starts the chain again", async () => {
     const cut = cutBuild(handed(), "HUP");
     const stood = await handing(cut.adapter, { now: Date.now });
     const id = await stood.hand("inspection");
@@ -315,7 +316,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect(entriesOf(stood.runDir, id, "build")[0]).toMatchObject({ startedAt: later, endedAt: later, state: "failed", stopped: "daemon", usage: null });
   });
 
-  it("signals no process and writes no entry for a newest stage that ended before the daemon did, though it names a process id", { timeout: 40_000 }, async () => {
+  it("signals no process and writes no entry for a newest stage that ended before the daemon did, though it names a process id", async () => {
     const cut = cutBuild(handed(), "HUP");
     const stood = await handing(cut.adapter, { now: Date.now });
     const id = await stood.hand("inspection");
@@ -330,7 +331,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect([groupRuns(working.pid ?? 0), entriesOf(stood.runDir, id, "build").filter(({ startedAt }) => startedAt === working.startedAt)]).toEqual([true, []]);
   });
 
-  it("leaves the cut chain of an archived work item as the load read it, and starts nothing in it", { timeout: 40_000 }, async () => {
+  it("leaves the cut chain of an archived work item as the load read it, and starts nothing in it", async () => {
     const cut = cutBuild(handed(), "HUP");
     const stood = await handing(cut.adapter, { now: Date.now });
     const id = await stood.hand("inspection");
@@ -342,11 +343,11 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const { adapter, started } = noted(handed());
     const c = await restart(stood, adapter);
     // A wait that measures time on purpose: a stage the daemon started on its own would have started within it.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "a stage the daemon started on its own");
     expect([started.length, c.workItem(id)?.chain?.says]).toEqual([0, "The daemon ended while the build of phase 1 ran."]);
   });
 
-  it("starts no chain stored stopped by a stage that failed", { timeout: 40_000 }, async () => {
+  it("starts no chain stored stopped by a stage that failed", async () => {
     const { adapter, started } = noted(handed({ crafter: (cwd, prompt) => (directoryOf(prompt).endsWith("second-work") ? undefined : builds(cwd, prompt)) }));
     const stood = await handing(adapter, { now: Date.now });
     const [failing = 0] = await stood.handMany("inspection", "stop", [SECOND.number]);
@@ -355,11 +356,11 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const count = started.length;
     const c = await restart(stood, adapter);
     // A wait that measures time on purpose: a stage the daemon started on its own would have started within it.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "a stage the daemon started on its own");
     expect([started.length, c.workItem(failing)?.chain?.says]).toEqual([count, stopped.says]);
   });
 
-  it("keeps the request of a hand-over cut while it framed, so its request's other work item waits for its frame, and frames it again", { timeout: 40_000 }, async () => {
+  it("keeps the request of a hand-over cut while it framed, so its request's other work item waits for its frame, and frames it again", async () => {
     let hold: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (hold = resolve));
     const stood = await handing(handed({ frame: () => ({ held }) }), { now: Date.now });
@@ -379,7 +380,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     }
   });
 
-  it("stops a cut chain whose start the next daemon refuses, with the reason after the daemon's end", { timeout: 40_000 }, async () => {
+  it("stops a cut chain whose start the next daemon refuses, with the reason after the daemon's end", async () => {
     let hold: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (hold = resolve));
     const stood = await handing(handed({ frame: () => ({ held }) }), { now: Date.now });
@@ -398,7 +399,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect([chain.state, kinds(chain)]).toEqual(["stopped", ["frame"]]);
   });
 
-  it("starts a chain cut during a fix pass again though the pass left an edit no commit holds, gives the next fix pass that edit as its draft, and goes on to the end of the route", { timeout: 40_000 }, async () => {
+  it("starts a chain cut during a fix pass again though the pass left an edit no commit holds, gives the next fix pass that edit as its draft, and goes on to the end of the route", async () => {
     let hold: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (hold = resolve));
     cleanups.push(() => hold());
@@ -430,7 +431,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect(git(worktree, "status", "--porcelain").trim()).toBe("");
   });
 
-  it("asks no second judgment of convergence of a chain cut during the fold after it, since the record holds that judgment's yes, and asks the fold again", { timeout: 40_000 }, async () => {
+  it("asks no second judgment of convergence of a chain cut during the fold after it, since the record holds that judgment's yes, and asks the fold again", async () => {
     let hold: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (hold = resolve));
     cleanups.push(() => hold());

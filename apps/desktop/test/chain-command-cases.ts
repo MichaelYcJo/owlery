@@ -11,8 +11,8 @@ import type { DestinationChoice, RouteName } from "../src/shared/protocol-route"
 import { MachineTurns } from "../src/daemon/machine-turns";
 import { type RouteLine, type RouteReply, type StageLine, type StoredAnswer, TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
 import { closesBlock, commitFix, givenRound, roundRecord } from "./chain-roles";
-import { until } from "./chain-run";
 import { type Cleanups, TODAY } from "./chain-work-item";
+import { until } from "./waits";
 import type { commandOn } from "./chain-command-run";
 
 export const cleanups: Cleanups = [];
@@ -48,7 +48,7 @@ export async function stagesTold(on: Awaited<ReturnType<typeof commandOn>>): Pro
   const told: StageLine[] = [];
   const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(new MachineTurns({ limit: 1 }), { cores: null, load: () => null }), (line) => told.push(line));
   cleanups.push(() => server.close());
-  return { told, count: (lines) => until(() => (told.length >= lines ? told : undefined)) };
+  return { told, count: (lines) => until(() => (told.length >= lines ? told : undefined), `${lines} stage lines the command told the turn socket`, { read: () => told }) };
 }
 
 /**

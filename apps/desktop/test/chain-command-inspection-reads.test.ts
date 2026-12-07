@@ -23,7 +23,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-describe("the inspection's prompt, from the chain command's records", { timeout: 60_000 }, () => {
+describe("the inspection's prompt, from the chain command's records", () => {
   it("names the paragraph that reads the note above the run block, the finding fixed in the records alone with the last round's target, and the commits after that target outside the work item's directory, the code fix a close names among them, and none of the base's merge or the commit of the records (S2 to S4)", async () => {
     const on = await commandOn(cleanups, { world: noting });
     await on.said(["start"]);

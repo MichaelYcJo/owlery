@@ -5,7 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon } from "../src/daemon/daemon";
 import { RECORD_FILE } from "../src/daemon/decision-record";
@@ -20,6 +20,7 @@ import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, sil
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
 import { leastSpan } from "./timer-bounds";
+import { pause, until } from "./waits";
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
@@ -80,7 +81,7 @@ describe("the commit of a person's word", () => {
   /** A hook's body that waits for a file that never comes. */
   const never = (made: { base: string }): string => `while [ ! -e '${join(made.base, "never")}' ] && [ -e "$0" ]; do sleep 0.2; done`;
   /** Waits until no process of the ids runs. */
-  const gone = (started: () => number[]) => vi.waitFor(() => expect(started().filter(runs)).toEqual([]), { timeout: 5000, interval: 50 });
+  const gone = (started: () => number[]) => until(() => (started().some(runs) ? undefined : true), "the end of each hook the commits started", { read: () => started().filter(runs) });
   /** Whether git's lock of the worktree's index stands. */
   const locked = (worktree: string): boolean => existsSync(join(git(worktree, "rev-parse", "--absolute-git-dir").trim(), "index.lock"));
 
@@ -100,7 +101,7 @@ describe("the commit of a person's word", () => {
 
     c.send({ type: "reverseDecision", requestId: 1, workItemId: a.id, decisionId: 1, message: "기본값 말고 main에서 시작해 주세요" });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1795330500-reversed", by: WHO, paths: [record] });
     expect(git(a.worktree, "show", `HEAD:${record}`)).toBe(readFileSync(join(directory, RECORD_FILE), "utf8"));
     expect(recordIn(directory)?.decisions[0]?.state).toEqual({ is: "reversed", message: "기본값 말고 main에서 시작해 주세요" });
@@ -131,7 +132,7 @@ describe("the commit of a person's word", () => {
 
     c.send({ type: "markStepTaken", requestId: 1, workItemId: a.id, stepId: 2 });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
-    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record that the person took step 2", body: "IADD-Routing: 1795946049-looked-at", by: WHO, paths: [record] });
     expect(readDecisionRecord(git(a.worktree, "show", `HEAD:${record}`)).steps).toEqual([{ id: 2, ...look, state: "taken" }]);
     expect(await c.until(() => (c.messages.some((m) => inboxItem(m, a.id)?.steps?.[0]?.state === "taken") ? true : undefined))).toBe(true);
@@ -161,14 +162,14 @@ describe("the commit of a person's word", () => {
 
     c.send({ type: "renameWorkItem", requestId: 2, id: a.id, title: "Second name", branch: true });
     await c.message("done", (m) => m.requestId === 2);
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(stood).toContain(`| Branch | ${a.branch} |\n`);
     expect(readFileSync(join(directory, "routing.md"), "utf8")).toBe(stood.replace(`| Branch | ${a.branch} |`, "| Branch | owlery/second-name |"));
     expect(newest(a.worktree)).toEqual({ subject: "chore: name the renamed branch in the work item's routing", body: "IADD-Routing: 1795388700-renamed", by: WHO, paths: [routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
     expect(status(a.worktree)).toEqual(["?? agentory/README.md", "?? agentory/threads/1795388700-renamed/decisions.md"]);
     // A wait that measures time on purpose: the record is read again at each interval within it, by the branch's new name.
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await pause(200, "the record's reads by the new name");
     const later = (await (await client(url)).message("ready")).workItems[0];
     expect([later?.branch, later?.decisions.map((decision) => decision.says)]).toEqual(["owlery/second-name", ["Start from main."]]);
   });
@@ -188,7 +189,7 @@ describe("the commit of a person's word", () => {
       closed = true;
     });
     // A wait that measures time on purpose: a close that did not wait for the rename would resolve within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a close that waits for no rename");
     expect(closed).toBe(false);
     held.release();
     await closing;
@@ -216,7 +217,7 @@ describe("the commit of a person's word", () => {
     await c.message("done", (m) => m.requestId === 3);
     expect((await c.message("inbox", (m) => m.workItems[0]?.title === "Second name")).workItems[0]).toMatchObject({ title: "Second name", branch: a.branch });
 
-    await c.until(() => (chainOf()?.state === "stopped" ? true : undefined), 10_000);
+    await c.until(() => (chainOf()?.state === "stopped" ? true : undefined));
     c.send({ type: "renameWorkItem", requestId: 4, id: a.id, title: "Second name", branch: true });
     await c.message("done", (m) => m.requestId === 4);
     expect(git(a.worktree, "symbolic-ref", "--short", "HEAD").trim()).toBe("owlery/second-name");
@@ -301,7 +302,7 @@ describe("the commit of a person's word", () => {
     const said = logged();
     const reverse = (decisionId: number): void => c.send({ type: "reverseDecision", requestId: decisionId, workItemId: a.id, decisionId, message: `Not ${String(decisionId)}.` });
     reverse(1);
-    await c.until(() => (existsSync(started) ? true : undefined), 3000);
+    await c.until(() => (existsSync(started) ? true : undefined));
     // The second word is written while the worktree is on its branch, and its commit waits behind the first.
     reverse(2);
     expect(await c.message("done", (m) => m.requestId === 2)).toEqual({ type: "done", requestId: 2 });
@@ -327,7 +328,7 @@ describe("the commit of a person's word", () => {
     await settled(c);
     const before = c.messages.length;
     for (const id of ids) c.send({ type: "reverseDecision", requestId: id, workItemId: a.id, decisionId: id, message: `Not ${String(id)}.` });
-    await c.until(() => (c.messages.filter((m) => m.type === "done").length === ids.length ? true : undefined), 10000);
+    await c.until(() => (c.messages.filter((m) => m.type === "done").length === ids.length ? true : undefined));
     expect(c.messages.slice(before).flatMap((m) => (m.type === "done" ? [m.requestId] : []))).toEqual(ids);
     await d.close();
     expect(recordIn(directory)?.decisions.map(({ state }) => state)).toEqual(ids.map((id) => ({ is: "reversed", message: `Not ${String(id)}.` })));
@@ -362,11 +363,11 @@ describe("the commit of a person's word", () => {
     await reversal(c, 2, a.id, 1);
     await carried(c, a.id, WORKING, from);
     await reversal(c, 3, b.id, 1);
-    await c.until(() => (commitsIn(b.worktree) === 2 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(b.worktree) === 2 ? true : undefined));
     expect(newest(b.worktree).subject).toBe("chore: record the person's reversal of decision 1");
     expect(commitsIn(a.worktree)).toBe(1);
     await c.message("headless", (m) => m.headless.state === "finished");
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
 
@@ -376,10 +377,10 @@ describe("the commit of a person's word", () => {
     await reversal(c, 5, a.id, 2);
     await carried(c, a.id, WORKING, later);
     await reversal(c, 6, b.id, 2);
-    await c.until(() => (commitsIn(b.worktree) === 3 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(b.worktree) === 3 ? true : undefined));
     expect(commitsIn(a.worktree)).toBe(2);
     d.agentEvent(pane, "Stop", {});
-    await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 2", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     expect(git(a.worktree, "show", `HEAD:${RECORD}`)).toBe(readFileSync(join(directory, RECORD_FILE), "utf8"));
     await rests(c, a.id, null);
@@ -401,8 +402,8 @@ describe("the commit of a person's word", () => {
     await reversal(c, 1, a.id, 1);
     await carried(c, a.id, { waits: "session", why: "the work item's chain is running" }, from);
     expect(commitsIn(a.worktree)).toBe(2);
-    await c.until(() => (chainOf()?.state === "stopped" ? true : undefined), 10_000);
-    await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined), 3000);
+    await c.until(() => (chainOf()?.state === "stopped" ? true : undefined));
+    await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
   });
@@ -426,7 +427,7 @@ describe("the commit of a person's word", () => {
     d.agentEvent(pane, "Stop", {});
     await rests(c, a.id, null);
     // A wait that measures time on purpose: each turn of the pass within it would try a word still owed.
-    await new Promise((resolve) => setTimeout(resolve, 20 * QUICK.wordPassMs));
+    await pause(20 * QUICK.wordPassMs, "twenty turns of the pass");
     expect(addsOfPaths()).toBe(adds);
     expect(git(a.worktree, "log", "--format=%s").trim().split("\n")).toEqual(["the session's commit", "first"]);
   });
@@ -443,7 +444,7 @@ describe("the commit of a person's word", () => {
     await c.message("done", (m) => m.requestId === 3);
     expect(commitsIn(a.worktree)).toBe(1);
     d.agentEvent(pane, "Stop", {});
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's word", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     const committed = readDecisionRecord(git(a.worktree, "show", `HEAD:${RECORD}`));
     expect([committed.decisions[0]?.state.is, committed.questions[0]?.state.is]).toEqual(["reversed", "answered"]);
@@ -462,13 +463,13 @@ describe("the commit of a person's word", () => {
     const pane = await workingPane(d, c, 1, a.id);
     await reversal(c, 2, a.id, 1);
     await reversal(c, 3, b.id, 1);
-    await c.until(() => (commitsIn(b.worktree) === 2 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(b.worktree) === 2 ? true : undefined));
     expect(commitsIn(a.worktree)).toBe(1);
 
     // The person presses Esc during the pane's Bash call, and the pane's process stays.
     await interruptToolCall(d, pane, sessionLog(cleanups));
     await c.message("inbox", (m) => m.sessions.some((each) => each.id === pane && each.alive && each.state === "waiting"));
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(newest(a.worktree).subject).toBe("chore: record the person's reversal of decision 1");
     expect(recordIn(directory)).toEqual(readDecisionRecord(git(a.worktree, "show", `HEAD:${RECORD}`)));
   });
@@ -484,7 +485,7 @@ describe("the commit of a person's word", () => {
     const said = logged();
     const reverse = (decisionId: number): void => c.send({ type: "reverseDecision", requestId: decisionId, workItemId: a.id, decisionId, message: `Not ${String(decisionId)}.` });
     reverse(1);
-    await c.until(() => (existsSync(started) ? true : undefined), 3000);
+    await c.until(() => (existsSync(started) ? true : undefined));
     reverse(2);
     reverse(3);
     await c.message("done", (m) => m.requestId === 3);
@@ -506,7 +507,7 @@ describe("the commit of a person's word", () => {
     const said = logged();
     c.send({ type: "reverseDecision", requestId: 1, workItemId: a.id, decisionId: 1, message: "No." });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
-    await c.until(() => (said.length > 0 ? true : undefined), 3000);
+    await c.until(() => (said.length > 0 ? true : undefined));
     expect(said).toHaveLength(1);
     expect(said[0]).toMatch(/^the person's word was not committed: .*ignored/s);
     expect(commitsIn(a.worktree)).toBe(1);
@@ -526,7 +527,11 @@ describe("the commit of a person's word", () => {
     await reversal(c, 1, a.id, 1);
     await rests(c, a.id, { waits: "retry", why: "the hook says no" });
     // A wait that measures time on purpose: it holds two waits of the retry, and each try in them fails as the first did.
-    await new Promise((resolve) => setTimeout(resolve, 3 * QUICK.wordRetryMs));
+    await pause(3 * QUICK.wordRetryMs, "two waits of the retry");
+    // The next try is held before it stages the record, so the case reads the index between two tries: a try under way holds the record staged
+    // between its `git add` and its reset, and a loaded run read it there (#586).
+    const next = heldGit(cleanups, repository.base, '[ "$1" = add ]');
+    await c.until(() => (next.waiting() ? true : undefined));
     expect(said).toHaveLength(1);
     expect(said[0]).toMatch(/^the person's word was not committed: /);
     expect(said[0]).toContain("the hook says no");
@@ -535,7 +540,8 @@ describe("the commit of a person's word", () => {
     expect(status(a.worktree)).toEqual(stood);
 
     rmSync(refusing);
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined), 5000);
+    next.release();
+    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
     expect(said).toHaveLength(1);
@@ -568,13 +574,13 @@ describe("the commit of a person's word", () => {
     expect(said.some((line) => line.includes("the hook says no"))).toBe(true);
 
     rmSync(refusing);
-    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined), 5000);
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers and the work item's routing", body: "IADD-Routing: 1-routed", by: WHO, paths: [record, routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
     expect(readFileSync(join(directory, "routing.md"), "utf8")).toContain("| Review | straight to the PR |");
     expect(status(a.worktree)).toEqual([]);
     // The second work item's answer rewrote a routing no commit holds, so its commit holds the record alone and leaves the routing as it stood, not committed.
-    await c.until(() => (git(b.worktree, "log", "-1", "--format=%s").trim() === "chore: record the person's answers" ? true : undefined), 5000);
+    await c.until(() => (git(b.worktree, "log", "-1", "--format=%s").trim() === "chore: record the person's answers" ? true : undefined));
     expect(newest(b.worktree).paths).toEqual(["agentory/threads/2-unrouted/decisions.md"]);
     expect(status(b.worktree)).toEqual(["?? agentory/README.md", "?? agentory/threads/2-unrouted/routing.md"]);
   });
@@ -591,13 +597,13 @@ describe("the commit of a person's word", () => {
     await rests(c, a.id, { waits: "retry", why: "the hook says no" });
     rmSync(refusing);
     // A wait that measures time on purpose: the pass's turns within it, while the record stands as it failed, try nothing.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "turns of the pass with the record unchanged");
     expect(commitsIn(a.worktree)).toBe(1);
     const file = join(directory, RECORD_FILE);
     const text = readFileSync(file, "utf8");
     expect(text.split(DEFAULT.grounds)).toHaveLength(2);
     writeFileSync(file, text.replace(DEFAULT.grounds, `${DEFAULT.grounds} Edited.`));
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
   });
@@ -613,10 +619,10 @@ describe("the commit of a person's word", () => {
     await rests(c, a.id, { waits: "retry", why: "the hook says no" });
     rmSync(refusing);
     // A wait that measures time on purpose: the pass's turns within it, while the head stands as it failed, try nothing.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "turns of the pass with the head unchanged");
     expect(commitsIn(a.worktree)).toBe(1);
     commitFile(a.worktree, "moved.ts");
-    await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
   });
@@ -635,10 +641,10 @@ describe("the commit of a person's word", () => {
     const pane = await workingPane(d, c, 2, a.id);
     await rests(c, a.id, WORKING);
     // A wait that measures time on purpose: each turn of the pass within it finds the word held, and tries nothing.
-    await new Promise((resolve) => setTimeout(resolve, 10 * QUICK.wordPassMs));
+    await pause(10 * QUICK.wordPassMs, "ten turns of the pass with the word held");
     expect(commitsIn(a.worktree)).toBe(1);
     d.agentEvent(pane, "Stop", {});
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
   });
@@ -650,14 +656,14 @@ describe("the commit of a person's word", () => {
     writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
     const held = heldGit(cleanups, made.base, '[ "$1" = commit ]');
     await reversal(c, 1, a.id, 1);
-    await c.until(() => (held.waiting() ? true : undefined), 3000);
+    await c.until(() => (held.waiting() ? true : undefined));
     const from = c.messages.length;
     c.send({ type: "setWorkItem", requestId: 2, id: a.id, pinned: true });
     await c.message("done", (m) => m.requestId === 2);
     const sent = await c.until(() => c.messages.slice(from).find((m) => inboxItem(m, a.id) !== undefined));
     expect(inboxItem(sent, a.id)?.wordOwed).toBeNull();
     held.release();
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     await rests(c, a.id, null);
   });
 
@@ -675,7 +681,7 @@ describe("the commit of a person's word", () => {
     expect(commitsIn(a.worktree)).toBe(1);
     // The exit leaves the pane's state as its agent last said it, working.
     await c.message("exit", (m) => m.id === pane);
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined), 3000);
+    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
   });
@@ -691,7 +697,7 @@ describe("the commit of a person's word", () => {
     writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
     await reversal(c, 1, a.id, 1);
     const ran = (): number[] => (existsSync(times) ? readFileSync(times, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
-    await c.until(() => (ran().length >= 4 ? true : undefined), 15_000);
+    await c.until(() => (ran().length >= 4 ? true : undefined));
     const [first, second, third, fourth] = ran() as [number, number, number, number];
     expect([second - first >= RETRY_MS, third - second >= 2 * RETRY_MS, fourth - third >= 4 * RETRY_MS]).toEqual([true, true, true]);
     expect(said).toHaveLength(1);
@@ -706,6 +712,7 @@ describe("the commit of a person's word", () => {
     const said = logged();
     await reversal(c, 1, a.id, 1);
     await reversal(c, 2, a.id, 2);
+    // A bound that measures time on purpose: the first try is ended at the daemon's limit, so the second starts within the limit of each try and the grace of an end.
     await c.until(() => (started().length === 2 ? true : undefined), 3 * LIMIT_MS + COMMIT_END_GRACE_MS);
     expect(said).toEqual(["the person's word was not committed: git commit did not end in 2 seconds and was ended"]);
     await d.close();
@@ -724,7 +731,7 @@ describe("the commit of a person's word", () => {
     const stood = status(a.worktree);
     const said = logged();
     await reversal(c, 1, a.id, 1);
-    await c.until(() => (started().length === 1 ? true : undefined), 5000);
+    await c.until(() => (started().length === 1 ? true : undefined));
     const from = Date.now();
     await d.close();
     const took = Date.now() - from;
@@ -748,14 +755,14 @@ describe("the commit of a person's word", () => {
     standIn(refusing, "exit 1");
     const said = logged();
     await reversal(c, 1, a.id, 1);
-    await c.until(() => (said.length === 1 ? true : undefined), 3000);
+    await c.until(() => (said.length === 1 ? true : undefined));
     await d.close();
     rmSync(refusing);
     expect(commitsIn(a.worktree)).toBe(1);
     // The new daemon's pass over the owed words comes as often as the other cases' (`QUICK`), so the case waits on the commit and not on the pass's interval.
     const { url } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent, wordPassMs: QUICK.wordPassMs });
     await (await client(url)).message("ready");
-    await vi.waitFor(() => expect(commitsIn(a.worktree)).toBe(2), { timeout: 5000, interval: 50 });
+    await until(() => (commitsIn(a.worktree) === 2 ? true : undefined), "the commit of the word that failed before", { read: () => commitsIn(a.worktree) });
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
   });
 
@@ -767,7 +774,7 @@ describe("the commit of a person's word", () => {
     d.decided(a.id, DEFAULT);
     await parkedByHand(c, a.id, directory, { by: "inspector", questions: [{ asks: "May the session push?", grounds: "A push needs the person's approval." }] });
     // A wait that measures time on purpose: each interval within it reads the records, and each turn of the pass would try a word owed.
-    await new Promise((resolve) => setTimeout(resolve, 20 * QUICK.wordPassMs));
+    await pause(20 * QUICK.wordPassMs, "twenty turns of the pass over the stage's blocks");
     expect(watched.noted().filter((line) => line.includes(RECORD))).toEqual([]);
     expect(watched.calls("add")).toBe(0);
     expect(commitsIn(a.worktree)).toBe(1);

@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { TerminalSession, terminalEnv } from "../src/daemon/pty";
+import { STATE_MS, until } from "./waits";
 
 /**
  * The descriptors of this process that name a pseudo-terminal, as `lsof` lists them, each as "<descriptor> <name>".
@@ -19,17 +20,20 @@ function terminalDescriptors(): string[] {
   return found;
 }
 
-function collect(session: TerminalSession, until: (out: string) => boolean, timeoutMs = 5000): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let out = "";
-    const timer = setTimeout(() => reject(new Error(`timed out; got: ${JSON.stringify(out)}`)), timeoutMs);
-    session.onData((chunk) => {
-      out += chunk;
-      if (until(out)) {
-        clearTimeout(timer);
-        resolve(out);
-      }
-    });
+/**
+ * Waits under the one bound for a state until what the session printed meets
+ * `done`, and gives it. Where it never does, the failure names what the
+ * session printed and whether its process had exited, and with which code: in
+ * a gate under load the wait gave up after 5 s with nothing read, and the
+ * failure could not tell a late output from none (#642).
+ */
+function collect(session: TerminalSession, done: (out: string) => boolean): Promise<string> {
+  let out = "";
+  let exited: number | undefined;
+  session.onData((chunk) => (out += chunk));
+  session.onExit((code) => (exited = code));
+  return until(() => (done(out) ? out : undefined), "the session's output", {
+    fails: () => `timed out after ${String(STATE_MS)} ms waiting for the session's output; it printed ${JSON.stringify(out)}, and its process ${exited === undefined ? "had not exited" : `had exited with code ${String(exited)}`}`,
   });
 }
 
@@ -78,13 +82,9 @@ describe("TerminalSession", () => {
     for (const session of killed) session.kill();
     await Promise.all(ended);
     // A terminal's own descriptor closes once its output is read to the end, which may follow the exit.
-    const giveUp = Date.now() + 3000;
-    let left = terminalDescriptors().filter((open) => !before.includes(open));
-    while (left.length > 0 && Date.now() < giveUp) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      left = terminalDescriptors().filter((open) => !before.includes(open));
-    }
-    expect(left).toEqual([]);
+    const left = (): string[] => terminalDescriptors().filter((open) => !before.includes(open));
+    // Each read runs `lsof`, another process, so the reads stand 100 ms apart.
+    await until(() => (left().length > 0 ? undefined : true), "no pseudo-terminal left open", { poll: 100, read: left });
   });
 
   it("leaves no pseudo-terminal open in this process after a start whose spawn fails", () => {
