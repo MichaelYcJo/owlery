@@ -1,8 +1,9 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with sixteen work items, one in each state a work item has, one
-// parked with questions, a finished one whose inspection holds, one whose inspection
+// repository with twenty-two work items, one in each state a work item has, one
+// parked with questions, a finished one whose inspection holds, one whose
+// pull request merged, so its view offers "Archive", one whose inspection
 // a later commit lapsed, one whose line carries the count of its
 // decisions, its failed setup and its badge beside its agent's words,
 // one made through the form on "Review only" whose rounds hold, so its line
@@ -40,8 +41,10 @@
 // list another view draws, the sidebar where a
 // filter and a search leave no repository, the dialog of the records place
 // of a repository that holds every part and declares a list of accepted
-// inspectors, and the dialog of the records place moving the check under
-// such a list) in each
+// inspectors, the dialog of the records place moving the check under
+// such a list, and the finished work item's view once GitHub reads its pull
+// request as conflicting and once a commit after the cleared one lapsed its
+// inspection, each taken back after its shot) in each
 // appearance of the theme a first run opens in. The daemon keeps one account
 // beside System default, handed over by an empty folder of the run's own, and the parked
 // work item is set to it, so its line names it and the settings show the
@@ -171,7 +174,7 @@
 // that lapsed it, which the view "commits" scrolls to. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the sixteen
+// daemon resumes waits for the machine. Once the twenty-two
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held

@@ -90,6 +90,16 @@ describe("the dialog of the records place", () => {
     expect([holding().length, holding(null).length]).toEqual([4, 4]);
   });
 
+  it("shows, after the hotfix prefix's line, how many pull requests merged from Owlery on a hotfix branch without a cleared inspection, 0 where the daemon sends no count, apart from those opened; and no such line where the daemon sends no prefix (H5, acceptance rows 11 and 14)", () => {
+    const plan = kept(PLAN, "agentory/README.md", "agentory/config.json", ".github/workflows/owlery-inspection.yml");
+    const holding = (hotfix: Repository["records"]["hotfix"] | undefined, counts: Partial<Pick<Repository, "hotfixPullRequests" | "hotfixMerges">>) => recordsDialog({ ...PROJECT, ...counts, records: { root: "agentory", check: ".github/workflows/owlery-inspection.yml", broadGate: "make check", inspectors: { is: "unset" }, ...(hotfix === undefined ? {} : { hotfix }) } }, plan, "", "").holds;
+    const unset = { is: "unset" as const, prefix: "hotfix/" };
+    expect(holding(unset, {}).slice(4)).toEqual(["Hotfix prefix: `hotfix/`, since `agentory/config.json` holds no `Hotfix prefix` key. No pull request has opened from Owlery on a hotfix branch without a cleared inspection.", "No pull request has merged from Owlery on a hotfix branch without a cleared inspection."]);
+    expect(holding(unset, { hotfixPullRequests: 2, hotfixMerges: 1 }).slice(4)).toEqual(["Hotfix prefix: `hotfix/`, since `agentory/config.json` holds no `Hotfix prefix` key. 2 pull requests have opened from Owlery on a hotfix branch without a cleared inspection.", "1 pull request has merged from Owlery on a hotfix branch without a cleared inspection."]);
+    expect(holding({ is: "none" }, { hotfixMerges: 3 })[5]).toBe("3 pull requests have merged from Owlery on a hotfix branch without a cleared inspection.");
+    expect([holding(undefined, { hotfixMerges: 3 }).length, holding(null, { hotfixMerges: 3 }).length]).toEqual([4, 4]);
+  });
+
   it("shows why a plan is blocked, or the daemon's refusal of the plan, names no commit and turns the button off", () => {
     const blocked = recordsDialog(PROJECT, { ...PLAN, branch: null, blocked: "No branch is checked out in this repository." }, "pnpm test", "pnpm test");
     expect([blocked.blocked, blocked.commit, blocked.submit]).toEqual(["No branch is checked out in this repository.", "", { shown: true, enabled: false, label: "Set up and commit" }]);

@@ -77,8 +77,8 @@ work around it.
 | `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. *The models of the stages* says when it takes `--models`. |
 | `route` | The person left the work item's route to the orchestrator, and its judgment is owed on the branch as it stands. Start the orchestrator's subagent as *A role is a subagent of the bundle* says, write its answer, unchanged, to a file outside the worktree, and run `route <file>`. The command writes the route judged into `routing.md` and commits it. Where the route judged is `direct` and the branch holds a build, the command also writes the step left for the person's look into the work item's `decisions.md`, in the same commit. `built` says whether the branch holds a build yet. Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone. |
 | `round` | Start the role as *A role is a subagent of the bundle* says. Write its answer, unchanged, to a file outside the worktree, and run `round <file>`. The answer's `asks` holds each question the proofer asked: decide each as *What you judge* says. |
-| `fix-pass` | The round left open the findings `open` lists. `chains` lists each open finding that stands at a chain's third finding, as the chain's findings oldest first, the open finding last, and is empty where none does. Judge first what *What you judge* asks before a fix pass. Then make the pass yourself, or start the role, as *The fix pass* says, and run `fix-pass --by <id>`. |
-| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, and run `comments --by <id>`. |
+| `fix-pass` | The round left open the findings `open` lists. `chains` lists each open finding that stands at a chain's third finding, as the chain's findings oldest first, the open finding last, and is empty where none does. Judge first what *What you judge* asks before a fix pass. Then make the pass yourself, or start the role, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `fix-pass <file> --by <id>`. |
+| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments <file> --by <id>`. |
 | `ceiling` | Round `round` left open the findings `open` lists, and the chain stops for the person from round `ceiling` on, with no judgment. Tell the person the round, its open findings and what the rounds kept finding, and run nothing more of the chain. Once the person has said in this run, after that stop, to go on, run `owed --persons-word <round>` with the round the step named, and pass the same option to `fix-pass` for that pass. Pass the option on no other ground. |
 | `gate` | Run `gate`. The command runs the repository's broad gate itself and reads its exit code, so a run of yours is no gate. Where the gate fails, the command prints what the gate printed: fix that, commit, and run `owed`. |
 | `inspection` | Start the role. Write its answer, unchanged, to a file outside the worktree, and run `inspect`, as `inspect <file> --inspected-by <id> --model <name>`: the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`. A session that built the work judges none of it, so the command refuses `the session` and the id of a fix pass's subagent. |
@@ -194,19 +194,27 @@ reply to the person.
 
 ## The fix pass
 
-**Whoever makes a fix pass commits its fixes and appends its close blocks
-to the round record, and does not commit that record.** `fix-pass` commits
-it, with the pass's session in the commit's trailer, and refuses a record
-whose close blocks a commit already holds. `--by` takes the id your
-subagent tool gave for the crafter, or `the session` where you made the
-pass yourself. `skills/implement/fix-pass.md` is the pass's procedure, and
-it is yours where you make the pass.
+**Whoever makes a fix pass commits its fixes, hands back one close block
+for each finding it answers in its answer, and edits no line of the round
+record.** Each block is an `iadd` block whose first line is `closes: <n>`,
+as `skills/implement/fix-pass.md` *The close blocks, last* shows it.
+`fix-pass <file>` reads the blocks from the answer in the file, places
+each at the end of its finding's section of the record as it was committed
+before the pass, and commits the record, with the pass's session in the
+commit's trailer. It refuses, and commits nothing of the record, where the
+record in the worktree differs from the committed one, where two blocks
+close one finding, and where a block closes a finding the record does not
+hold open; its refusal says which, and you mend the answer or undo the
+record's edit and run it again. `--by` takes the id your subagent tool gave
+for the crafter, or `the session` where you made the pass yourself, and
+then the file holds the blocks you wrote. `skills/implement/fix-pass.md`
+is the pass's procedure, and it is yours where you make the pass.
 
 The pass of a batch of the person's line comments is a fix pass on the
 batch's record, `trail/comments/batch-<n>.md`, whose comments are its
-findings: its fixes are committed and its close blocks appended under every
-comment as a fix pass's are, and `comments --by <id>` commits the record
-once every comment holds one.
+findings: its fixes are committed and its answer hands back a close block
+for every comment as a fix pass's does, and `comments <file> --by <id>`
+places them and commits the record once every comment holds one.
 
 ## What you judge
 

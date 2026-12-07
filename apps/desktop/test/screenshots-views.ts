@@ -15,7 +15,7 @@ import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
 import { TAB_COLOURS } from "../src/shared/protocol-sessions";
 import { answered } from "./answered-acts";
 import { KEYS } from "./built-app-presses";
-import { git } from "./repositories";
+import { commitFile, git } from "./repositories";
 import type { View } from "./screenshots";
 import { ASK_OPTION, REMEMBERED_SAYS } from "../src/renderer/view/create-choice";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
@@ -24,13 +24,26 @@ import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-word
 import { paneOffer } from "../src/renderer/view/pane";
 import { spanSays } from "../src/renderer/view/line-comments";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { OFFERED, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE, BY_HAND, BY_HAND_MESSAGE } from "./screenshots-scene";
+import { againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
+import { OFFERED, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
 import { hotfixCountSays } from "../src/renderer/view/open-pull-request";
 
 /** The finished work item's agent stages and the cell of the sheet's model column each holds, which the broad gate's line leaves empty: the bundle's workflow gives a round and the inspection their models, and the pane that ran the fix pass was handed `PANE_MODEL`. */
 const MODEL_CELLS = [["Round 1", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Fix pass on round 1", modelText(PANE_MODEL)], ["Round 2", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Broad gate", ""], ["Inspector", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "inspector", stage: "inspection" }).model))]];
 const FINISHED_ID = WORK_ITEMS.findIndex(({ title }) => title === FINISHED) + 1;
+/** The merge button of the view's pull request, as its act, its label, whether it is disabled and its sentence, with bars between them, and what the finished work item's view draws there while its inspection is cleared and GitHub reads its pull request clean (`src/renderer/view/merge-pull-request.ts`). */
+const MERGE_DRAWN = `(() => { const act = document.getElementById("pull-request-act"); return act.hidden || document.getElementById("pull-request-offer").hidden ? "" : [act.dataset.pullRequestAct, act.textContent, act.disabled, document.querySelector("#pull-request-offer [data-pull-request-says]").textContent].join("|"); })()`;
+const MERGE_SAYS = `merge|Merge|false|Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh, at the head where the inspection is cleared.`;
+/** The file whose presence has the stand-in for gh read the finished work item's pull request as conflicting (`fixtures/sample-gh/gh`). */
+const CONFLICT_FILE = (): string => join(app.userData, "run", "sample-gh.conflict");
+/** The finished work item's worktree and its cleared head, as the daemon lists them, which the view `merge-lapsed` moves and puts back. */
+async function finishedHead(): Promise<{ worktree: string; head: string }> {
+  const finished = (await listed()).workItems.find((item) => item.title === FINISHED);
+  if (!finished) throw new Error(`the daemon lists no work item ${FINISHED}`);
+  return { worktree: finished.worktree, head: git(finished.worktree, "rev-parse", "HEAD").trim() };
+}
+/** The finished work item's cleared head, while the view `merge-lapsed` holds a commit after it. */
+let finishedCleared: { worktree: string; head: string } | null = null;
 /** The finished work item's file of Korean lines, and its lines as the tab draws them, one under another. */
 const [KOREAN_PATH, KOREAN_TEXT] = Object.entries(FINISHED_FILES).find(([path]) => path.endsWith(".md")) ?? ["", ""];
 const KOREAN_LINES = KOREAN_TEXT.trimEnd();
@@ -41,6 +54,8 @@ const OFFERED_ID = WORK_ITEMS.findIndex(({ title }) => title === OFFERED) + 1;
 const HOTFIXED_ID = WORK_ITEMS.findIndex(({ title }) => title === HOTFIXED) + 1;
 /** The dialog's line of the scene's hotfix prefix: the default, as the scene's `config.json` names none, and no pull request opened under it, as no view presses the button. */
 const HOTFIX_LINE = "Hotfix prefix: `hotfix/`, since `agentory/config.json` holds no `Hotfix prefix` key. No pull request has opened from Owlery on a hotfix branch without a cleared inspection.";
+/** The dialog's line after it, which counts the merge the run stores under the hotfix exception (`HOTFIX_MERGE`). */
+const HOTFIX_MERGED_LINE = "1 pull request has merged from Owlery on a hotfix branch without a cleared inspection.";
 /** The sentence of the hotfix work item's control: the prefix, and that no pull request has opened that way in the scene's repository. */
 const HOTFIX_SAYS = `The branch's name starts with the hotfix prefix \`hotfix/\`, so the pull request opens without a cleared inspection, and its check \`inspection\` concludes neutral until one is cleared. ${hotfixCountSays(0)}`;
 const INSPECTED_ID = WORK_ITEMS.findIndex(({ title }) => title === INSPECTED) + 1;
@@ -275,7 +290,7 @@ export const show: Record<View, () => Promise<void>> = {
   },
   finished: async () => {
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && !document.getElementById("view-pull-request").hidden && document.getElementById("pull-request-number").textContent === ${JSON.stringify(PULL_REQUEST)} && document.getElementById("pull-request-checks").textContent === "Checks passed" && [...document.querySelectorAll("#pull-request-list .name")].map((name) => name.textContent).join() === ${JSON.stringify(CHECKS.join())} && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Cleared" && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && document.querySelectorAll("#back .round").length === 2 && document.querySelector("#back .finding .close")?.textContent.startsWith("Fixed in ") && [...document.querySelectorAll("#back .stage .cost")].filter((cost) => cost.textContent.endsWith("converted")).length === 3 && [...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".cost").textContent === "No cost reported" && [...document.querySelectorAll("#back .stages .columns")].every((columns) => [...columns.children].slice(0, 3).map((caption) => caption.textContent).join() === "Stage,Model,Ended") && ${JSON.stringify(MODEL_CELLS)}.every(([name, model]) => [...document.querySelectorAll("#back .stage")].some((line) => line.querySelector(".name").textContent === name && line.querySelector(".model").textContent === model)) && ![...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".second .facts")?.textContent.includes("Session")`, "the finished work item's view with the inspection sheet in front, a column of models after the stage's name that holds the agents' models and leaves the gate's cell empty, the fix pass that ran in a pane with its model, no cost reported and no session's sentence, its finding fixed and its three headless turns' converted costs, its pull request with its number, its state and each check under the lit inspection's place, its crafter's place counting its commit of code and the commit that fixed the finding, and its inspector's place cleared");
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && !document.getElementById("view-pull-request").hidden && ${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)} && document.getElementById("pull-request-number").textContent === ${JSON.stringify(PULL_REQUEST)} && document.getElementById("pull-request-checks").textContent === "Checks passed" && [...document.querySelectorAll("#pull-request-list .name")].map((name) => name.textContent).join() === ${JSON.stringify(CHECKS.join())} && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Cleared" && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && document.querySelectorAll("#back .round").length === 2 && document.querySelector("#back .finding .close")?.textContent.startsWith("Fixed in ") && [...document.querySelectorAll("#back .stage .cost")].filter((cost) => cost.textContent.endsWith("converted")).length === 3 && [...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".cost").textContent === "No cost reported" && [...document.querySelectorAll("#back .stages .columns")].every((columns) => [...columns.children].slice(0, 3).map((caption) => caption.textContent).join() === "Stage,Model,Ended") && ${JSON.stringify(MODEL_CELLS)}.every(([name, model]) => [...document.querySelectorAll("#back .stage")].some((line) => line.querySelector(".name").textContent === name && line.querySelector(".model").textContent === model)) && ![...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".second .facts")?.textContent.includes("Session")`, "the finished work item's view with the inspection sheet in front, a column of models after the stage's name that holds the agents' models and leaves the gate's cell empty, the fix pass that ran in a pane with its model, no cost reported and no session's sentence, its finding fixed and its three headless turns' converted costs, its pull request with its number, its state and each check under the lit inspection's place, its crafter's place counting its commit of code and the commit that fixed the finding, and its inspector's place cleared");
     // The approval line stands under what the agent says, so the column is scrolled until the line is the last thing in it, as in the view's shot.
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
   },
@@ -371,6 +386,8 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged");
   },
   "cleared-again": async () => {
+    // The scene's twenty-two work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
+    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]').scrollIntoView({ block: "nearest" })`);
     await app.click(`#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]`);
     const earlier = `document.querySelector("#back .earlier-run")`;
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(CLEARED_AGAIN)} && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && ${earlier}?.querySelector(".run").textContent === ${JSON.stringify(`Run 1 cleared ${againClearedAt.slice(0, 7)}`)} && ${earlier}.querySelector(".lapse").textContent === ${JSON.stringify(`Lapsed by ${againLapsedBy.slice(0, 7)} add ${RESIZED} Made outside the chain`)} && ${earlier}.querySelector(".cost").textContent === ${JSON.stringify(`The stages from ${againLapsedBy.slice(0, 7)} on cost $0.56 converted.`)} && document.querySelector("#back .back-record")`, `the view of ${CLEARED_AGAIN} with its sheet in front, the earlier inspection above the record, its commit by hand made outside the chain and what its way back cost`);
@@ -618,7 +635,7 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Records and check…"); })()`);
     await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
-    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-holds").hidden && [...document.querySelectorAll("#records-holds li")].map((line) => line.textContent).slice(-2).join("|") === ${JSON.stringify(`${ACCEPTED_LINE}|${HOTFIX_LINE}`)}`, "the dialog of the records place of a repository that holds every part, with its list of accepted inspectors beside its broad gate command, and its hotfix prefix with how many pull requests opened under it");
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-holds").hidden && [...document.querySelectorAll("#records-holds li")].map((line) => line.textContent).slice(-3).join("|") === ${JSON.stringify(`${ACCEPTED_LINE}|${HOTFIX_LINE}|${HOTFIX_MERGED_LINE}`)}`, "the dialog of the records place of a repository that holds every part, with its list of accepted inspectors beside its broad gate command, and its hotfix prefix with how many pull requests opened under it");
   },
   "check-move": async () => {
     await show.inbox();
@@ -686,10 +703,52 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`!document.getElementById("adoptions-mark-confirm").hidden`, "what the setting of the mark does");
     await app.evaluate(`document.getElementById("adoptions-own-head").scrollIntoView({ block: "start" })`);
   },
+  "merge-conflict": async () => {
+    // The finished work item's view once GitHub reads its pull request as conflicting: the stand-in for gh answers so while its file stands, and the refresh of the sidebar's head has the daemon read the pull request again. The button stays pressable, with GitHub's sentence after its own.
+    writeFileSync(CONFLICT_FILE(), "");
+    await show.finished();
+    await app.click("#refresh-lists");
+    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(`${MERGE_SAYS} GitHub reports a conflict with main.`)}`, "the merge button with GitHub's sentence of a conflict");
+    await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
+  },
+  "merge-lapsed": async () => {
+    // The finished work item's view once a commit after the cleared one lapsed its inspection: the button stands disabled, and its sentence names the commit that lapsed it.
+    finishedCleared = await finishedHead();
+    const lapsing = commitFile(finishedCleared.worktree, "merge-lapsed.ts");
+    await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN}.startsWith(${JSON.stringify(`merge|Merge|true|The inspection lapsed at the commit \`${lapsing.slice(0, 7)}\`, so the pull request does not merge.`)})`, "the merge button disabled, with the sentence of the lapse");
+    await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
+  },
+  "merge-hotfix": async () => {
+    // The finished work item's view once a commit after the cleared one lapsed its inspection and the base's `config.json` names the hotfix prefix its branch starts with: "Merge" stands pressable, and its sentence names the prefix and counts the merge the run stores under that exception.
+    finishedCleared = await finishedHead();
+    commitFile(finishedCleared.worktree, "merge-hotfix.ts");
+    const branch = git(finishedCleared.worktree, "branch", "--show-current").trim();
+    const prefix = branch.slice(0, branch.indexOf("/") + 1);
+    if (prefix === "") throw new Error(`the finished work item's branch ${branch} has no prefix that ends with a slash`);
+    const file = join(made.repo, CONFIG);
+    writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), "Hotfix prefix": prefix }, null, 2)}\n`);
+    git(made.repo, "add", CONFIG);
+    git(made.repo, "commit", "--quiet", "-m", "chore: name the hotfix prefix");
+    const says = `Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix \`${prefix}\`. 1 pull request has merged that way in this repository.`;
+    await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|false|${says}`)}`, "the merge button pressable on the hotfix branch, with the hotfix sentence and its count");
+    await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
+  },
+  merged: async () => {
+    // The view of the work item whose pull request merged before the app started: the button reads "Archive", and its sentence says the pull request merged.
+    await app.click(`#repositories button[data-work-item="${MERGED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(MERGED)} && ${MERGE_DRAWN} === ${JSON.stringify(`archive|Archive|false|Pull request #${String(MERGED_PULL_REQUEST_NUMBER)} merged.`)} && [...document.querySelectorAll("#back .stage")].length > 0`, "the view of the merged work item with its inspection sheet drawn, offering Archive");
+    await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
+  },
 };
 
 /** Closes what a view opened over the window, so the next view starts from the window alone. */
 export const leave: Partial<Record<View, () => Promise<void>>> = {
+  "cleared-again": async () => {
+    // The sidebar's list is scrolled back to its top, as every other view draws it.
+    await app.evaluate(`(() => { let list = document.querySelector('#repositories button[data-work-item]'); while (list !== null && list.scrollHeight <= list.clientHeight) list = list.parentElement; if (list !== null) list.scrollTop = 0; })()`);
+  },
   // Cancel closes the composer and keeps nothing, and a press of the count closes the list.
   comment: async () => {
     await app.click("#changes .line-comment-composer .line-comment-cancel");
@@ -847,5 +906,26 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await closeShared();
     git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
     git(made.repo, "remote", "remove", "origin");
+  },
+  "merge-conflict": async () => {
+    // GitHub reads the pull request clean again, and the view says nothing of GitHub, as every other view draws it.
+    rmSync(CONFLICT_FILE());
+    await app.click("#refresh-lists");
+    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button without GitHub's sentence");
+  },
+  "merge-lapsed": async () => {
+    // The commit that lapsed the inspection is taken back, and the view offers the merge at the cleared head again, as every other view draws it.
+    if (finishedCleared === null) return;
+    git(finishedCleared.worktree, "reset", "--quiet", "--hard", finishedCleared.head);
+    finishedCleared = null;
+    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again");
+  },
+  "merge-hotfix": async () => {
+    // The prefix and the commit after the cleared one are taken back, and the view offers the merge at the cleared head again, as every other view draws it.
+    git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
+    if (finishedCleared === null) return;
+    git(finishedCleared.worktree, "reset", "--quiet", "--hard", finishedCleared.head);
+    finishedCleared = null;
+    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again");
   },
 };

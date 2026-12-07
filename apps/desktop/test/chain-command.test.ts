@@ -16,7 +16,7 @@ import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BASE_RECORDED, takenWorkSays } from "../src/daemon/chain/standing";
 import { BASE_OPTION, USAGE } from "../src/daemon/chain-command-here";
-import { clean, closeFinding, commitFix, givenFix, givenRound, proofs } from "./chain-roles";
+import { clean, closesBlock, commitFix, givenFix, givenRound, proofs } from "./chain-roles";
 import { commitAll, head, write } from "./chain-work-item";
 import { BRANCH, type Owed, commandOn, commandWorld } from "./chain-command-run";
 import { DIRECTORY, cleanups, closesFixed, findingTo, finds, read } from "./chain-command-cases";
@@ -120,10 +120,8 @@ describe("the chain command", () => {
     // From here nothing names `release/x` but the record: the environment names `main`, which is removed.
     git(on.repo, "branch", "--quiet", "-D", "main");
     const pass = await on.said(["owed"]);
-    const { record, open } = givenFix(read(pass.prompt));
     const fix = commitFix(on.repo);
-    for (const finding of open) closeFinding(on.repo, record, finding, `fixed ${fix}`);
-    await on.said(["fix-pass", "--by", "the session"]);
+    await on.said(["fix-pass", on.answer("fix-pass-1.md", givenFix(read(pass.prompt)).open.map((finding) => closesBlock(finding, `fixed ${fix}`)).join("\n")), "--by", "the session"]);
     const second = await on.said(["owed"]);
     expect(second).toMatchObject({ step: "round", round: 2 });
     await on.said(["round", on.answer("round-2.md", proofs(givenRound(read(second.prompt))))]);
@@ -154,8 +152,7 @@ describe("the chain command", () => {
   it("asks git each question about the base once for a command, where `--base` and round 1's record both name it, and reads where the worktree stands with no `symbolic-ref`", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await findingTo(on, 1);
-    closesFixed(on.repo, 1);
-    await on.said(["fix-pass", "--by", "the session"]);
+    await on.said(["fix-pass", closesFixed(on, 1), "--by", "the session"]);
     const second = await on.said(["owed"]);
     expect(second).toMatchObject({ step: "round", round: 2 });
     const at = head(on.repo);
@@ -176,7 +173,7 @@ describe("the chain command", () => {
     const before = head(on.repo);
     const says = `This work item's records stand in ${earlier}/, in the form the AgenticSeal plugin wrote, and the branch's records root is agentory/. The chain command's \`migrate\` moves them to IADD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.\n`;
     const answer = on.answer("answer.md", "# An answer\n");
-    for (const args of [["owed"], ["start"], ["round", answer], ["fix-pass", "--by", "the session"], ["gate"], ["inspect", answer, "--inspected-by", "x", "--model", "y"], ["body"]]) expect(await on.run(args), args[0]).toEqual({ code: 1, out: "", err: says });
+    for (const args of [["owed"], ["start"], ["round", answer], ["fix-pass", answer, "--by", "the session"], ["gate"], ["inspect", answer, "--inspected-by", "x", "--model", "y"], ["body"]]) expect(await on.run(args), args[0]).toEqual({ code: 1, out: "", err: says });
     expect(head(on.repo)).toBe(before);
     const moved = await on.said<{ migrated: string; moved: number; removed: string[]; written: string[]; commit: string }>(["migrate"]);
     expect(moved).toEqual({ migrated: "seal", moved: 1, removed: [], written: [".github/workflows/owlery-inspection.yml"], commit: head(on.repo) });
@@ -208,10 +205,10 @@ describe("the chain command", () => {
     const noRound = { code: 1, out: "", err: `\`--persons-word\` takes the number of the round whose stop the person passed, in digits.\n${USAGE}` };
     for (const word of ["soon", "0", "2nd", ""]) {
       expect(await on.run(["owed", "--persons-word", word]), word).toEqual(noRound);
-      expect(await on.run(["fix-pass", "--by", "the session", "--persons-word", word]), word).toEqual(noRound);
+      expect(await on.run(["fix-pass", on.answer("fix-pass.md", "I fixed none.\n"), "--by", "the session", "--persons-word", word]), word).toEqual(noRound);
     }
     expect(await on.run(["round", "answer.md", "--persons-word", "2"])).toEqual({ code: 1, out: "", err: `The subcommand takes no option --persons-word.\n${USAGE}` });
     expect(USAGE).toContain("\n  owed [--base <base>] [--persons-word <round>]  ");
-    expect(USAGE).toContain("\n  fix-pass --by <session> [--persons-word <round>]  ");
+    expect(USAGE).toContain("\n  fix-pass <answer-file> --by <session> [--persons-word <round>]  ");
   });
 });

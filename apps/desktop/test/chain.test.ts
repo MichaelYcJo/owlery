@@ -17,7 +17,7 @@
 import { describe, expect, it } from "vitest";
 import { roundBase } from "../src/daemon/chain/standing";
 import { clearedSays, reviewedSays } from "../src/daemon/chain/says";
-import { ROUNDS_CEILING, UNDECIDED_CEILING, type Standing, type Fold, type Settlement, gateBefore, inspectionBefore, passedBefore, stepOwed } from "../src/daemon/chain/step";
+import { ROUNDS_CEILING, UNDECIDED_CEILING, type Standing, type Fold, type Settlement, gateBefore, inspectionBefore, failedPass, passedBefore, stepOwed } from "../src/daemon/chain/step";
 import { carriedDecided, carriedHeavy, carriedOf } from "../src/daemon/chain/carried";
 import { settlementDecided, settlementStands, settlementsOf } from "../src/daemon/chain/settlement";
 import { changedInView, routingText, judgedRoutingText, JUDGED_ROWS } from "../src/daemon/chain/routing";
@@ -605,6 +605,20 @@ describe("what a chain does before a fix pass", () => {
     expect(passedBefore([stage("fix-pass", 2), stage("round", 2)], 2)).toBe(false);
     expect(passedBefore([stage("fix-pass", 2), stage("judgment", 3)], 2)).toBe(false);
     expect(passedBefore([], 2)).toBe(false);
+  });
+
+  it("gives the next pass the sentence its round's last fix pass failed with, past a judgment that stands between the two, and none where that pass finished, belongs to an earlier record or the round holds no pass (#869 S10)", () => {
+    const failed = (round: number, failure: string): ChainStage => ({ ...stage("fix-pass", round, "failed"), failure });
+    expect(failedPass([stage("round", 2), failed(2, "its answer closes finding 1 twice")], 2)).toBe("its answer closes finding 1 twice");
+    // The restart judges convergence before it passes again, and the judgment does not hide the failure.
+    expect(failedPass([stage("round", 2), failed(2, "the first"), stage("judgment", 2)], 2)).toBe("the first");
+    // The newest pass of the round is the one read.
+    expect(failedPass([stage("round", 2), failed(2, "the first"), failed(2, "the second")], 2)).toBe("the second");
+    expect(failedPass([stage("round", 2), failed(2, "the first"), stage("fix-pass", 2)], 2)).toBeNull();
+    expect(failedPass([stage("round", 1), failed(1, "of round 1"), stage("round", 2)], 2)).toBeNull();
+    expect(failedPass([failed(2, "of the earlier record"), stage("round", 2)], 2)).toBeNull();
+    expect(failedPass([stage("round", 2)], 2)).toBeNull();
+    expect(failedPass([], 0)).toBeNull();
   });
 });
 

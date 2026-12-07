@@ -81,6 +81,12 @@ function hotfixOpened(count: number): string {
   return `${count === 1 ? "1 pull request has" : `${String(count)} pull requests have`} opened from Owlery on a hotfix branch without a cleared inspection.`;
 }
 
+/** How many pull requests merged from Owlery on a hotfix branch without a cleared inspection (H5 of #67), as a line of its own after the prefix's. */
+function hotfixMerged(count: number): string {
+  if (count === 0) return "No pull request has merged from Owlery on a hotfix branch without a cleared inspection.";
+  return `${count === 1 ? "1 pull request has" : `${String(count)} pull requests have`} merged from Owlery on a hotfix branch without a cleared inspection.`;
+}
+
 /** What the dialog says of a repository's hotfix prefix, as `config.json` at `path` holds it, with how many pull requests opened from Owlery under it (H3 and H6 of #64): the default where no key stands, the prefix it writes, none for null, or the sentence of a value that does not read. */
 function hotfixLine(hotfix: HotfixShown, path: string, count: number): string {
   const opened = hotfixOpened(count);
@@ -164,7 +170,7 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
       ...unplanned,
       blocked: "",
       required,
-      holds: [`Records: \`${readme?.path.replace(/README\.md$/, "") ?? ""}\``, `Check: \`${workflow?.path ?? ""}\``, gate, ...(held?.inspectors == null || config === undefined ? [] : [acceptedLine(held.inspectors, config.path)]), ...(held?.hotfix == null || config === undefined ? [] : [hotfixLine(held.hotfix, config.path, repository.hotfixPullRequests ?? 0)])],
+      holds: [`Records: \`${readme?.path.replace(/README\.md$/, "") ?? ""}\``, `Check: \`${workflow?.path ?? ""}\``, gate, ...(held?.inspectors == null || config === undefined ? [] : [acceptedLine(held.inspectors, config.path)]), ...(held?.hotfix == null || config === undefined ? [] : [hotfixLine(held.hotfix, config.path, repository.hotfixPullRequests ?? 0), hotfixMerged(repository.hotfixMerges ?? 0)])],
       submit: { ...off, shown: false },
       cancel: "Close",
     };
