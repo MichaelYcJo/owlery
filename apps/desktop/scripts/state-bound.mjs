@@ -6,7 +6,7 @@
 // configuration imports in this package, which is not one of ES modules. The
 // module stands under `scripts/` beside `layers.mjs`, the configuration's
 // other import, so the broad gate reads a change of it as one of the suite's
-// harness (`scripts/gate-reruns.mjs#HARNESS`).
+// harness (`scripts/gate-course.mjs#HARNESS`).
 
 /**
  * The bound of a wait for a state, in milliseconds, where the case names no
