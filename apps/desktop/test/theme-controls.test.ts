@@ -9,8 +9,8 @@
 // made from its fixture (`stand-ins.ts#standInFrom`), so a press of "Add an
 // account" opens no browser and reads no login of the person's. The last case
 // presses an account's Rename button
-// and holds it while a second client of the daemon adds an account, and then
-// releases on the same point.
+// and holds it while a second client of the daemon adds an account and the
+// window loses the focus, and then releases on the same point.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -435,7 +435,7 @@ describe("the theme and the appearance in the built app", () => {
     await app.until(`!document.getElementById("accounts-dialog").open`, "the Accounts dialog closed");
   });
 
-  it("opens the rename field of an account whose Rename button is pressed while another client adds an account, and draws the added account after the release", async () => {
+  it("opens the rename field of an account whose Rename button is pressed while another client adds an account and the window loses the focus, and draws the added account after the release (A23)", async () => {
     await app.click("#accounts-button");
     await app.until(`document.getElementById("accounts-dialog").open && document.querySelector('#accounts-list li[data-account="1"]') !== null`, "the Accounts dialog with the account the login named");
     // The window's own socket is found from outside, as in inspection-sheet-view.test.ts, and notes the `accounts` message that lists the account Home.
@@ -471,7 +471,9 @@ describe("the theme and the appearance in the built app", () => {
       // A folder handed over that holds no login is named by its last name.
       other.send(JSON.stringify({ type: "addAccount", requestId: 1, folder: home }));
       await app.until("window.tookHome", "the window's socket taking the accounts message that lists Home");
-      // The window took the accounts, and holds the dialog's drawing while the button is down.
+      // The window loses the focus with the button down, as to a notification or another window under a loaded gate (#626), and the release comes within the second the hold keeps after a blur (`src/renderer/press.ts#BLUR_HOLD_MS`).
+      await app.evaluate(`window.dispatchEvent(new Event("blur"))`);
+      // The window took the accounts, and holds the dialog's drawing while the button is down, across the blur.
       const drawnWhilePressed = await app.evaluate<boolean>(homeDrawn);
       await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
       await app.until(`document.querySelector('#accounts-list li[data-account="1"] input') !== null`, "the rename field of the account the login named");

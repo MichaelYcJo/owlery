@@ -1,6 +1,24 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { drawHold, holdDraws } from "../src/renderer/press";
+import { BLUR_HOLD_MS, drawHold, holdDraws, type Delay } from "../src/renderer/press";
+
+/** Timers that keep each wait until the case runs it, and say the spans of those still waiting. */
+function delays(): { delay: Delay; run: () => void; waiting: () => number[] } {
+  const waiting = new Map<object, { ms: number; run: () => void }>();
+  return {
+    delay: (ms, run) => {
+      const key = {};
+      waiting.set(key, { ms, run });
+      return () => waiting.delete(key);
+    },
+    run: () => {
+      const due = [...waiting.values()];
+      waiting.clear();
+      for (const each of due) each.run();
+    },
+    waiting: () => [...waiting.values()].map((each) => each.ms),
+  };
+}
 
 /** A scheduler that keeps each task until the case runs it, as a later task of the page would run. */
 function tasks(): { schedule: (run: () => void) => void; run: () => void; count: () => number } {
@@ -155,17 +173,73 @@ describe("holdDraws", () => {
     expect(drawn).toEqual(["kept", "at once"]);
   });
 
-  it.each(["pointercancel", "blur"])("ends the hold at a %s, as at a release, and draws at once after it", (ending) => {
+  it("ends the hold at a pointercancel, as at a release, and draws at once after it", () => {
     const page = windowLike();
     const later = tasks();
     const hold = holdDraws(page.target, later.schedule);
     const drawn: string[] = [];
     page.fire("pointerdown", 0);
     hold.draw(() => drawn.push("kept"));
-    page.fire(ending);
+    page.fire("pointercancel");
     later.run();
     expect(drawn).toEqual(["kept"]);
     hold.draw(() => drawn.push("at once"));
     expect(drawn).toEqual(["kept", "at once"]);
+  });
+
+  it("keeps the hold across a blur until the release that comes within a second, so the click lands on the element pressed (A23)", () => {
+    const page = windowLike();
+    const later = tasks();
+    const timers = delays();
+    const hold = holdDraws(page.target, later.schedule, timers.delay);
+    const drawn: string[] = [];
+    page.fire("pointerdown", 0);
+    hold.draw(() => drawn.push("kept"));
+    page.fire("blur");
+    later.run();
+    expect(drawn).toEqual([]);
+    expect(timers.waiting()).toEqual([BLUR_HOLD_MS]);
+    page.fire("pointerup", 0);
+    later.run();
+    expect(drawn).toEqual(["kept"]);
+    // The release ended the hold, so the second after the blur ends nothing.
+    expect(timers.waiting()).toEqual([]);
+  });
+
+  it("ends the hold a second after a blur where no release comes, as where the button was released outside the window, and draws at once after it (A23)", () => {
+    const page = windowLike();
+    const later = tasks();
+    const timers = delays();
+    const hold = holdDraws(page.target, later.schedule, timers.delay);
+    const drawn: string[] = [];
+    page.fire("pointerdown", 0);
+    hold.draw(() => drawn.push("kept"));
+    page.fire("blur");
+    later.run();
+    expect(drawn).toEqual([]);
+    timers.run();
+    later.run();
+    expect(drawn).toEqual(["kept"]);
+    hold.draw(() => drawn.push("at once"));
+    expect(drawn).toEqual(["kept", "at once"]);
+  });
+
+  it("keeps the hold of a press that begins after a blur past the second the blur started, until its own release", () => {
+    const page = windowLike();
+    const later = tasks();
+    const timers = delays();
+    const hold = holdDraws(page.target, later.schedule, timers.delay);
+    const drawn: string[] = [];
+    page.fire("pointerdown", 0);
+    page.fire("blur");
+    // The focus came back with a new press: the first press's button went up outside the window.
+    page.fire("pointerdown", 0);
+    hold.draw(() => drawn.push("kept"));
+    timers.run();
+    later.run();
+    expect(drawn).toEqual([]);
+    page.fire("pointerup", 0);
+    later.run();
+    expect(drawn).toEqual(["kept"]);
   });
 });
