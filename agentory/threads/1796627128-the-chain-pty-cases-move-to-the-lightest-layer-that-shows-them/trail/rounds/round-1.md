@@ -64,6 +64,11 @@ describe("the fix pass's record (#54)", () => {
 | names no session a verdict block cannot name, and | function now | process | `apps/desktop/src/daemon/stage-records.ts#recordVerdict`, `build-stages.ts#recordFixPass` | Rewritten as calls in `stage-records.test.ts`, and the arm of a fix pass whose session named an id of two words, committed with the routing's trailer alone, as a call of `recordFixPass` in `build-stages.test.ts`; the hand-written trailers and the prompt's list are `stage-records.test.ts`'s. |
 ```
 
+```iadd
+verdict: fixed 63735981
+answer: Added the case "commits the record of a fix pass whose session named an id a verdict block cannot name with the routing's trailer alone, and one with an id with `IADD-Built-By:`" to `apps/desktop/test/build-stages.test.ts`, a call of `recordFixPass` on a copy of `commandWorld`, as the paste-ready case wrote it with its names; it ran green at the first run (executed: `node scripts/test-in-electron.mjs test/build-stages.test.ts`, 7 cases passed). Seen red with only the guard of `build-stages.ts:502` taken out (`given.builtBy !== null && isSessionId(given.builtBy)` read `given.builtBy !== null`): it failed on the line `two words: expected { ...(3) } to match object { ...(2) }`, the received body being `IADD-Routing: ...` followed by `IADD-Built-By: two words`, and the six other cases stayed green; the file was restored with `git checkout -- apps/desktop/src/daemon/build-stages.ts` (executed). The H1 row of `trail/phases/phase-1.md` for this case is corrected in `9dcaac38`, since its sentence was false of its own commit (the arm is `recordFixPass`'s and needs no daemon). The `evidence:` line names no listing command, so none is run again.
+```
+
 ### 2. A new case in `chain.test.ts` holds nothing its group did not hold already
 
 ```iadd
@@ -89,6 +94,11 @@ The fix takes the case out, and the H1 row names the cases that hold the count:
 ```
 
 The departure of phase 1b that sends the count to `chain.test.ts` (`trail/phases/phase-1b.md`, *Departures from the frame*, first item) is a record of the phase's account, and the fix pass corrects it only where it chooses to.
+
+```iadd
+verdict: fixed bd752c1c
+answer: Removed the case "counts the undecided verdicts alone toward a ceiling of rulings of 1: ..." from `apps/desktop/test/chain.test.ts`. The group still catches the mutant the proofer's table names as the count, run again with the case gone: `verdict.is !== "cleared"` at `chain/step.ts` line 611 failed "owes the newest undecided verdict's ruling before another inspection ..." (1 failed, 56 passed), and `step.ts` was restored with `git checkout` (executed). `node scripts/file-sizes-notice.mjs --grew origin/release/v0.5.0` now prints that no file grew past the guide (executed). Sentences of the phase records that this fix makes false of HEAD stay as they read, since each was true of its own commit: `trail/phases/phase-1b.md` H1's row "counts the undecided verdicts alone toward the ceiling of rulings" (it names a count in `chain.test.ts` with a ceiling of 1; HEAD holds the count in the cases "runs the inspector, offering all three verdicts", "owes the newest undecided verdict's ruling ..." and "offers the inspector `cleared` and `withheld` alone ..."), its *Departures from the frame* first item, the row "`chain.test.ts`, the new case alone" of its mutation table, the `chain.test.ts` row of its H2 table and its `file-sizes-notice` sentence about the 9 lines the phase grew. `frame/design.md` G9's row at line 112 ("it moves to `chain.test.ts`") still reads true, as `chain.test.ts` holds the count.
+```
 
 ### 3. A case of `chain-standing.test.ts` builds a world of its own where the file's world serves it
 
@@ -116,6 +126,11 @@ Why it matters: `frame/design.md` *Scope* item 4 says a light file "builds its w
 
 The import of `rmSync` at `apps/desktop/test/chain-standing.test.ts:12` is then unused, since its one use is the cleanup at `:128`, and goes with it.
 
+```iadd
+verdict: fixed 439a249c
+answer: The case "refuses a line of the inspection the head holds, ..." of `apps/desktop/test/chain-standing.test.ts` now takes `builtWork.copy(cleanups)` and reads with the file's `read`, as the paste-ready case wrote it, and the unused `rmSync` import is gone; `builtWork` and `read` are module-level `const`s below the describe, and the case body runs after the module is read, so both stand (executed: `node scripts/test-in-electron.mjs test/chain-standing.test.ts`, 12 cases passed; `pnpm run typecheck` in `apps/desktop` exited 0). `commandWorld` stays imported, since `builtWork` and `smallWork` call it.
+```
+
 ### 4. The phases' H2 tables are not in the form H2 fixes
 
 ```iadd
@@ -141,6 +156,11 @@ Before ran at `be952aae` and after at `7f5f44b0`. The 1-minute load before and a
 ```
 
 Phase 1's table takes the same form: the header `Expected ratio`, each time as a number, the loads in a list below it, and the row of `chain-store.test.ts` with `-` before and its reason below the table.
+
+```iadd
+verdict: fixed 9dcaac38
+answer: Both H2 tables take H2's columns: the last column is headed `Expected ratio`, each cell holds one number or `-`, and the loads stand in a list below the table. Phase 1's `chain-store.test.ts` row reads `-` before with its reason below the table. Phase 1b's `chain-inspection.test.ts` row reads 0.49 and 0.30, with the comparison to phase 1's before (47.28 s, 0.34) in the sentence below the table. Phase 1b's table keeps `Before ran at` and `After at` in the paragraph above it, where the commits stood already, and the paste-ready fix's sentence for them was not repeated below the table. The `evidence:` line names no listing command, so none is run again.
+```
 
 ## Confirmations
 
