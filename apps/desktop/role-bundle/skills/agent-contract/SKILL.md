@@ -176,8 +176,8 @@ quietly taking it back.
 
 ## 15 A new case is not planted until it has been seen red
 
-Show the case failing, against the old code or with the sentence it pins
-deleted, before it is committed as a case, and say in the hand-back how it
+Show the case failing, against the old code (reached as rule 22 states) or
+with the sentence it pins deleted, before it is committed as a case, and say in the hand-back how it
 was shown. A case that asserts something is not named, counted, read or
 let through passes against old code that does none of it, so it is shown
 red with only the guard it names removed, and its failing line is read for
@@ -278,3 +278,28 @@ literal path, or writes each variable in its path as `"${VAR:?}"`, which
 stops the line where the variable is unset or empty. These forms are
 examples of the rule, not a list of it: a form not named here is held to
 the same aim, and so is a named form Claude Code stops reading.
+
+## 22 Run older code without writing what the repository's other worktrees read
+
+A run against code at another commit, such as a new case's red run against the
+code before the change or a run of a file at the base, writes nothing the
+repository's other worktrees read. The repository's stash list, its list of
+worktrees, its branches and its tags belong to the repository and not to the
+worktree you are in, and every worktree and Owlery's daemon read them.
+Two ways reach the older code. In your own worktree, after a commit: an
+`Edit` puts the changed lines back to their old text, which
+`git show <commit>:<path>` prints, then the run, then an `Edit` that undoes
+it, and `git -C <worktree> diff --quiet -- <file>` exits 0 once the file is the
+committed one again, as `skills/verify/SKILL.md` *A unit: a break by hand*
+does for a break. Or in your scratch folder: a `git clone --no-local` of the
+worktree checked out at that commit, or `git show <commit>:<path>` written
+into a file there.
+
+Every `git stash` command is barred. A pop after a push that saved nothing
+takes the entry another worktree made, writes its files into this worktree
+and drops the entry. A `git worktree add` is barred too: it writes the list
+of worktrees, and its entry stays in every worktree's list as prunable once
+the scratch folder that held it is removed at a session's end. So is a branch
+or a tag made for the run. These are members of what the rule bars, not the
+whole of it: any command that writes what another worktree reads is barred
+the same way.
