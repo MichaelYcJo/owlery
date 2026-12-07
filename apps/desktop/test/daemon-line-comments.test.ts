@@ -201,7 +201,7 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     expect(changed()).toBe(5);
   });
 
-  it("sends three comments on two files as one batch: one commit of the record alone with the send's subject and trailer, the pending list empty, the daemon's chain started, one crafter given the three in one prompt, and the record the pass closed committed (acceptance rows 6 and 14)", async () => {
+  it("sends three comments on two files as one batch: one commit of the record alone with the send's subject and trailer, the pending list empty, the daemon's chain started, one crafter given the three in one prompt, and the record of the pass's closes committed (acceptance rows 6 and 14)", async () => {
     const closing = (number: number, ...lines: string[]): string => ["```iadd", `closes: ${String(number)}`, ...lines, "```", ""].join("\n");
     const { adapter, started } = noted(
       roles({

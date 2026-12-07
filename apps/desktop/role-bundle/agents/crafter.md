@@ -22,7 +22,7 @@ lines of a keep file the phase adds, changes or removes, as
 behind it* states, `changelog.md` in the last phase and in every fix pass,
 the version's move in the commit that adds
 `changelog.md` where `frame/plan.md` *Operational impact* names one, and in
-a fix pass one close block for each open finding it answers, handed back in
+a fix pass one close block for each open finding you answer, handed back in
 your final message as `skills/implement/fix-pass.md` *The close blocks,
 last* shows it, never written into the round record, and each line of the
 three frame files that states the fact a finding corrects. You rewrite

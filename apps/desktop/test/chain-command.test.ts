@@ -16,7 +16,7 @@ import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BASE_RECORDED, takenWorkSays } from "../src/daemon/chain/standing";
 import { BASE_OPTION, USAGE } from "../src/daemon/chain-command-here";
-import { clean, closeFinding, closesBlock, commitFix, givenFix, givenRound, proofs } from "./chain-roles";
+import { clean, closesBlock, commitFix, givenFix, givenRound, proofs } from "./chain-roles";
 import { commitAll, head, write } from "./chain-work-item";
 import { BRANCH, type Owed, commandOn, commandWorld } from "./chain-command-run";
 import { DIRECTORY, cleanups, closesFixed, findingTo, finds, read } from "./chain-command-cases";

@@ -9,7 +9,7 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOTES_ABOVE_LINE, NOTE_RULE_LEAD, RECORDS_ONLY_LINE, UNREAD_LINE } from "../src/daemon/chain/prompts";
-import { clean, closeFinding, closesBlock, commitFix, givenFix, givenRound, roundRecord } from "./chain-roles";
+import { clean, closesBlock, commitFix, givenFix, givenRound, roundRecord } from "./chain-roles";
 import { commitAll, head, write } from "./chain-work-item";
 import { MODULE_M, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
 import { DIRECTORY, cleanups, read, recordOf } from "./chain-command-cases";
