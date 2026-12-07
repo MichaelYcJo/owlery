@@ -41,6 +41,8 @@
 
 ## Not done
 
+Phase 12 read the daemon cases that call `handedOver` and `daemon-word-questions.test.ts` for the hello's lists after `ready`. The other daemon cases that start a client and clear its messages after `ready` were not each read for the same order (a sample, not a list): each such case that read a type of every message after the clear would meet it. Whoever fixes it reads `git grep -n 'messages.length = 0' -- apps/desktop/test` with the cases that follow each hit.
+
 `package.yml`'s step `install` has no timeout of its own: its job `package` runs `pnpm install --frozen-lockfile` under the job's `timeout-minutes: 45` alone, and a stalled download there holds a release's package for the job's whole time. Phase 2 left it, because H8, A17 and *Scope* item 3 name `check.yml` alone, and the rerun of a failed install H8 states is a run of `check`'s.
 
 *Scope* item 6 for the built-app files beyond phase 6's first subset was taken by phase 6's second pass (`trail/phases/phase-6.md` *The second pass*). Phase 9 moved the presses' own loop of `built-app-presses.ts` to `waits.ts#until` (`trail/phases/phase-9.md`), and phase 7 judged the fixed waits that wait for a sign the daemon does not give: each stays a wait that measures time on purpose (`trail/phases/phase-7.md`).

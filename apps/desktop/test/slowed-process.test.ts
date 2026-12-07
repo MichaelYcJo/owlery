@@ -6,10 +6,10 @@
 // with `OWLERY_TEST_SLOW=1`, once without it and once with another value.
 // The `app` project runs with no global setup, since its setup builds the
 // app and no fixture case starts it. Each fixture file's first case reads its
-// own process for 600 ms: the mark the slowing leaves, each gap between
+// own process for 600 ms at least, and in a slowed process until its blocks have come: the mark the slowing leaves, each gap between
 // timers of 1 ms it awaits, and the CPU its process used. Its second case
 // reads the same process under Vitest's fake timers: the blocks that came in
-// a span of real time, the fake timers that stand, and the real time an
+// a span of real time that lasts until they have come, the fake timers that stand, and the real time an
 // advance of the fake clock took. Each writes what it read to a file of the
 // run.
 import { spawnSync } from "node:child_process";
