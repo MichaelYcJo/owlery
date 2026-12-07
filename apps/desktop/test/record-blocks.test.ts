@@ -541,7 +541,7 @@ describe("the reader of an iadd block", () => {
       expect(refusal(block("leaves: Publish.", "how: `make`", "grounds: It leaves.", "state: left"), [LEAVES_BLOCK])).toBe("5: `state: left` is no field of a leaves block, which takes `leaves:`, `how:` and `grounds:`, each written `<key>: <value>`");
     });
 
-    it("reads a pass's close as the finding's number and the lines of a close block, with the close kind's keys, shapes and counts, and refuses another number, a second verdict, a missing verdict and another key (#869 H1)", () => {
+    it("reads a pass's close as the finding's number and the lines of a close block, with the close kind's keys, shapes and counts, and refuses another number, a second number, a second verdict, a missing verdict and another key (#869 H1)", () => {
       const got = read(`${block("closes: 2", `verdict: fixed ${"a".repeat(40)}`, "answer: The greeting ends with a full stop.", "location: `docs/greeting.md`, `src/greet.ts:4`")}\n${block("closes: 10", "verdict: deferred #7")}`, [CLOSING_BLOCK]);
       expect(got.refusals).toEqual([]);
       expect(got.blocks.map((each) => [each.kind.name, field(each, "closes:")?.groups.finding, field(each, "verdict:")?.value, field(each, "answer:")?.value, field(each, "location:")?.value])).toEqual([

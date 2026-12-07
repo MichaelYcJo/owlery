@@ -1,8 +1,8 @@
 // layer: logic
 // What a work item's chain reads of a stage's answer: a round's answer and
-// the references it makes, the record a fix pass left, the questions an
-// answer asks and the steps it leaves, and the record of the calls a role's
-// rule refused. Each case calls the reader with the text it is given.
+// the references it makes, the record a fix pass left, the closes a pass
+// hands back in its answer, the questions an answer asks and the steps it
+// leaves, and the record of the calls a role's rule refused. Each case calls the reader with the text it is given.
 import { describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
 import { asksOf, closesOf, leftStepsOf, fixPassRecord, readRefusals, refusalsText, roundRecordOf } from "../src/daemon/chain/answers";
