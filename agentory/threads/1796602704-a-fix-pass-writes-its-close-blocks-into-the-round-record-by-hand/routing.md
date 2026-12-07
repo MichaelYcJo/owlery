@@ -20,7 +20,7 @@ The owner's words that delegate the work. In the one batch of release 0.5.0's re
 - **Planning: a framer**: the issue leaves open how the daemon takes a fix pass's closes and writes them into each finding's section, and which bundle texts and forms change with it.
 - **Implementation: a crafter**; **Review: the review chain**: it changes the daemon's chain and the round record's form every round and fix pass reads.
 - **Destination: a pull request into the release branch**; **Automation: yes**; **Merge: the orchestrator**, from the owner's answers above.
-- **Order:** it touches no file #977 or #67 changes on its branch, as the frame's *Overlap with the release* reads; it merges when it is cleared.
+- **Order:** it changes five test files #977 changes too, and another paragraph of `apps/desktop/role-bundle/agents/crafter.md` than #523, as the frame's *Overlap with the release* reads; it merges after #977 and #523 and takes each by merging the base.
 - **Branch:** cut from `origin/release/v0.5.0` at `788d64d4` on 2026-12-07.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.51.4.
