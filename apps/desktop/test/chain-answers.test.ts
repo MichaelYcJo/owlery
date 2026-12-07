@@ -212,6 +212,9 @@ describe("a pass's closes in its answer (#869 H1, H4)", () => {
   it("is refused where a block closes a finding the record closes already, or a number the record holds no finding of, naming it and why (S3)", () => {
     expect(refused(`${closing(1, "verdict: rejected")}\n${closing(2, `verdict: fixed ${B}`)}`)).toBe(`its answer closes finding 2, which the round record closes already: ${RULE}`);
     expect(refused(closing(9, "verdict: rejected"))).toBe(`its answer closes finding 9, and the round record holds no finding 9; its open findings are 1, 3 and 4: ${RULE}`);
+    const one = round(1, closedRecord(1, `${A} against main`, { 1: null, 2: "rejected" })).findings;
+    expect(() => closesOf(closing(9, "verdict: rejected"), one)).toThrow(`its answer closes finding 9, and the round record holds no finding 9; its open finding is 1: ${RULE}`);
+    expect(() => closesOf(closing(1, "verdict: rejected"), one.slice(1))).toThrow(`its answer closes finding 1, and the round record holds no finding 1; it holds no open finding: ${RULE}`);
     // What a sentence calls the record and its findings is the caller's.
     expect(refused(closing(9, "verdict: rejected"), { record: "the batch's record", item: "comment" })).toBe(
       "its answer closes comment 9, and the batch's record holds no comment 9; its open comments are 1, 3 and 4: a pass hands back one `closes:` block for each open comment it answers and none for a closed one, and it edits no line of the batch's record",
