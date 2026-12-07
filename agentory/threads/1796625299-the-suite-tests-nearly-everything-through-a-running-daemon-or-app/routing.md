@@ -17,10 +17,10 @@ Answered 2026-12-07 by the orchestrator, before the first edit, under the routin
 
 The owner's words that delegate the work, in this session on 2026-12-07: "흩어진 셋은 하나의 이슈로 합치고 해당 본문넣고 fable로 framer 지금 진행하자", after "이걸 977에서 하길기대한건데 977도 근본적인 리펙토링과 개선이라해놓고 왜 이과정이 빠진거야?". The owner's earlier words on the subject are quoted in #1011's body.
 
-- **The issue:** #1011, which takes in #1007 and #986, in `milestone 10: tests, measurements and cost`. The frame runs now; which release builds it, and whether it is cut into several work items, is put to the owner once the frame states its size.
+- **The issue:** #1011, which takes in #1007 and #986, in `milestone 10: tests, measurements and cost`. The frame cut it into six work items; this is work item (1). On 2026-12-07 the owner answered `frame/questions.md` Q1 and Q2 with "권장대로하자": work items (1) and (2) build in release 0.5.0 and merge into `release/v0.5.0`, and (3) to (6) in the next release. This work item's pull request carries `Part of #1011`.
 - **Planning: a framer on Fable**, at the owner's word: the issue asks for a reading of every case of three layers and a judgment of each against what it checks, where a wrong call drops a case that pins a rule.
 - **Implementation: a crafter**; **Review: the review chain**: it changes the suite, the daemon's code where decisions are split from effects, and `docs/testing.md`.
-- **Destination: a pull request**; **Automation: yes**; **Merge: the orchestrator**, as release 0.5.0's answers give, until the owner names the release.
+- **Destination: a pull request**; **Automation: yes**; **Merge: the orchestrator**, as release 0.5.0's answers give.
 - **Order:** the frame reads only; it starts beside #869, #619 and #67, whose builds it does not touch.
 - **Branch:** cut from `origin/release/v0.5.0` at `4d092f20` on 2026-12-07.
 
