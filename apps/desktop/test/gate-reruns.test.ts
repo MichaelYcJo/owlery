@@ -224,9 +224,10 @@ describe("a file the work item's change holds (R5, R6)", () => {
     expect(ran.said).toContain(`${secondLine(copy, 1, `passed, and the gate failed in \`${A}\`, which the work item's change holds`)}\n`);
   });
 
-  it("names a file the work item's change holds that failed in the first run and passed in the second after the files the second run failed in, and fails with the second run's code", async () => {
+  it("names a file the work item's change holds that failed in the first run and passed in the second after the files the second run failed in, and no file that failed in both, and fails with the second run's code", async () => {
     const copy = await changed();
     write(copy.repo, A, 'import { helper } from "./helper";\nexport const a = helper + 1;\n');
+    write(copy.repo, B, "export const b = 2;\n");
     const ran = gate(copy, [failedOn({ [A]: ["waits"], [B]: ["waits"] }), failedOn({ [B]: ["waits"] })], { PNPM_EXIT_2: "4" });
     expect([ran.status, ran.pnpm]).toEqual([4, [TYPECHECK, run(), run("test/a.test.ts", "test/b.test.ts")]]);
     expect(ran.said).toContain(`${secondLine(copy, 2, `failed in \`${B}\`, and the gate failed in \`${A}\`, which the work item's change holds`)}\n`);
