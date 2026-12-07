@@ -338,6 +338,13 @@ describe("the chain command", { timeout: 60_000 }, () => {
     rmSync(join(on.repo, recordOf(1)));
     expect(read((await on.said(["owed"])).prompt)).toContain("so Owlery wrote it back before the pass");
     expect(read(join(on.repo, recordOf(1)))).toBe(roundText);
+    // So is a record the index alone holds otherwise, as a write-back over the file alone leaves the cut's text staged.
+    closeFinding(on.repo, recordOf(1), 1, "rejected");
+    git(on.repo, "add", "--", recordOf(1));
+    writeFileSync(join(on.repo, recordOf(1)), roundText);
+    expect(status(on.repo)).toEqual([`MM ${recordOf(1)}`]);
+    expect(read((await on.said(["owed"])).prompt)).toContain("so Owlery wrote it back before the pass");
+    expect([read(join(on.repo, recordOf(1))), status(on.repo)]).toEqual([roundText, []]);
     expect(read(pass.prompt)).toContain("\n- The worktree did not hold the round record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each finding you answer.\n");
     const { record, open } = givenFix(read(pass.prompt));
     const fix = commitFix(on.repo);
