@@ -286,14 +286,33 @@ code before the change or a run of a file at the base, writes nothing the
 repository's other worktrees read. The repository's stash list, its list of
 worktrees, its branches and its tags belong to the repository and not to the
 worktree you are in, and every worktree and Owlery's daemon read them.
-Two ways reach the older code. In your own worktree, after a commit: an
-`Edit` puts the changed lines back to their old text, which
+Three ways reach the older code. First, in your own worktree, after a
+commit: an `Edit` puts the changed lines back to their old text, which
 `git show <commit>:<path>` prints, then the run, then an `Edit` that undoes
 it, and `git -C <worktree> diff --quiet -- <file>` exits 0 once the file is the
 committed one again, as `skills/verify/SKILL.md` *A unit: a break by hand*
-does for a break. Or in your scratch folder: a `git clone --no-local` of the
-worktree checked out at that commit, or `git show <commit>:<path>` written
-into a file there.
+does for a break.
+
+Second, in your own worktree, for a run that needs a file the change added or
+removed, or the whole tree of that commit, such as a run of a file at the base.
+Once `git -C <worktree> status --porcelain=v1 --untracked-files=all` prints
+nothing, an index file in your scratch folder takes the head's tree:
+`GIT_INDEX_FILE=<scratch>/<file> git -C <worktree> read-tree HEAD`. With that
+variable set, `git -C <worktree> restore --source=<commit> --staged --worktree -- <paths>`
+sets the paths the run needs, or `:/` for the whole tree, to that commit. The
+run follows. The same restore with `--source=HEAD` sets them back, and the
+status prints nothing again. The restores write no file of the repository's git
+folder, and the worktree's own index keeps the head's tree throughout. The
+files git ignores, the installed dependencies among them, stay where the run
+reads them.
+
+Third, in your scratch folder: `git show <commit>:<path>` written into a file,
+or a `git clone --no-local` of the worktree checked out at that commit. A clone
+holds no file git ignores, so it serves a reading, or a run that needs none of
+those files. Where the two commits differ in a file that decides what the
+repository installs, such as its lockfile, a run in your worktree reads the
+head's dependencies and not that commit's, so you take no result from it and
+label the run `unverified`, as rule 4 does.
 
 Every `git stash` command is barred. A pop after a push that saved nothing
 takes the entry another worktree made, writes its files into this worktree
