@@ -6,15 +6,15 @@ The tree as read at `a248be1a`, whose `apps/`, `scripts/`, `docs/` and `.github/
 
 | Policy clause | What it fixes for this work |
 |---|---|
-| `docs/testing.md` *The layers* | A file names the lightest layer its cases need, and each layer's guard refuses what a heavier layer may start. The `pty` layer is today the lightest that may start a `Daemon`, so a daemon case that reads no terminal stands beside the cases that do. Scope items 6 and 7 and H3 stand on it. |
+| `docs/testing.md` *The layers* | A file names the lightest layer its cases need, and each layer's guard refuses what a heavier layer may start. The `pty` layer is the lightest that may start a `Daemon`, so a case of this work that starts one keeps `// layer: pty` (Scope *Out*). Scope item 7 stands on it. |
 | `docs/testing.md` *A case that only reads an input is a call* | A case whose fact is how the daemon reads an input is a call, and one case end to end stays for each arm. Scope items 2 and 3 and the `removed` rows of G9 stand on it. |
 | `docs/testing.md` *One world per file* | A file builds its world once and each case takes a copy. Scope item 5 stands on it. |
 | `docs/testing.md` *Waits* | A case waits for a fact and not for time. Scope item 4 stands on it: a case that waits out an interval of the daemon's which it does not assert waits for time. |
 | `docs/testing.md` *The budget* | A file's time alone is the narrower reading a phase uses to compare one file before and after a change, and it meets no budget. H2 and each phase's *Verified by* cell stand on it. |
-| `docs/testing.md` *The runs of a work item* | A phase runs the files its change touches, a role session leaves the files its sandbox refuses to the broad gate, and a whole run is taken in the broad gate and in `check` alone. Each phase's *Verified by* cell and the rule change on the sandbox's sentence stand on it. |
+| `docs/testing.md` *The runs of a work item* | A phase runs the files its change touches, a role session leaves the files its sandbox refuses to the broad gate, and a whole run is taken in the broad gate and in `check` alone. Each phase's *Verified by* cell stands on it. |
 | `docs/architecture.md` *Overall layout*, with `scripts/file-sizes.mjs` | A test file past the guide of 800 lines is named to review, and one past 1,000 fails. Scope item 7 stands on it: a file whose cases part by layer parts into files that each hold one subject. |
 | `CLAUDE.md` *Framing and research* | The part headed *What the daemon could do beyond the issue*. |
-| `agentory/threads/1796625299-the-suite-tests-nearly-everything-through-a-running-daemon-or-app/frame/design.md` *Scope*, *Data & interfaces* H3 and *Rule changes*, and `frame/plan.md` *Alternatives considered*, read at `f132e369` on `origin/test/1011-the-suite-tests-nearly-everything-through-a-running-daemon-or-app` | Work item (1) defines the three sorts and the form of a file's sorting record, gives this work item every `pty` file that is not the chain's, each of #1008's clears where its file is rewritten, and the decision on a layer for a case that starts a `Daemon` and no pane. H1, Scope items 1 and 8 and `plan.md` *Alternatives considered* stand on it. |
+| `agentory/threads/1796625299-the-suite-tests-nearly-everything-through-a-running-daemon-or-app/frame/design.md` *Scope*, *Data & interfaces* H3 and *Rule changes*, and `frame/plan.md` *Alternatives considered*, read at `f132e369` on `origin/test/1011-the-suite-tests-nearly-everything-through-a-running-daemon-or-app`, and the same `frame/design.md` in the release branch after work item (1)'s merge (G14) | Work item (1) defines the three sorts and the form of a file's sorting record, gives this work item every `pty` file that is not the chain's, each of #1008's clears where its file is rewritten, and the decision on a layer for a case that starts a `Daemon` and no pane. H1 and Scope items 1 and 9 stand on it. The layer is #1020's to build (Scope *Out*). |
 
 **G1. The files and their times (executed).** `grep -l '^// layer: pty' apps/desktop/test/*.test.ts` less the names that open `chain-` gave the sixty files of G7. Their times and case counts are those of work item (1)'s whole run of 2026-12-07 at `be1a7b69`, its G1, read from that framer's per-file list. In that run the sixty files took 793.5 s of file time. The cases that took 2 s or more held 410.3 s of it, the cases of 0.3 s to 2 s held 317.7 s, and a case under 0.3 s is counted at 0 in every figure below, as that run's list holds no time for it.
 
@@ -31,9 +31,7 @@ The tree as read at `a248be1a`, whose `apps/`, `scripts/`, `docs/` and `.github/
 
 In `daemon-word.test.ts` each of the seven rows of the case that refuses a word in a worktree that takes no commit took 3.2 s as it stands and 0.33 s after.
 
-**G5. A project whose node-pty resolves to the guard runs a daemon and refuses a pane (executed). This is the structural assumption of H3.** In the same clone the first line of two files was changed to `// layer: process`, whose project aliases node-pty to `apps/desktop/test/pty-guard.ts`. `daemon-reads-build-commits.test.ts` passed each case in 1.7 s. In `daemon-machine.test.ts` the cases G9 sorts into `daemon` passed and the three it sorts into `pty` failed, each with the guard's sentence beside a wait for `started` that ran out at 30 s. So a daemon starts, serves clients and reads git under that guard, the guard refuses a pane, and a refused pane shows as a wait that runs out and not as a failure at once.
-
-**G6. What lists the layers (executed).** `git grep -n -E 'layer: pty|--project pty|"pty"|process, pty|pty: '` outside the test files and the records gave these places: `apps/desktop/scripts/layers.mjs` (`LAYERS`, `BUDGET_MS`, the map of files), `apps/desktop/vitest.config.mts` (the projects), `apps/desktop/scripts/suite-turn.mjs` (`HEAVY_LAYERS`), `apps/desktop/package.json` (`test:unit`), `apps/desktop/test/pty-guard.ts` (the guard's sentence), `scripts/gate-slowed.mjs` and `scripts/gate.mjs` (the layers the gate runs slowed), and `.github/workflows/check.yml` (the shards' name and comments, which count three layers). Work item (1) changes `layers.mjs`, `suite-turn.mjs`, `vitest.config.mts` and the gate's scripts (`git diff --name-only` of its branch against the merge base, 2026-12-07), so phase 3 reads these places as they stand after its merge.
+**G5, G6, G11 and G12 moved to #1020.** They grounded the layer `daemon`: that a project whose node-pty resolves to the guard runs a daemon and refuses a pane, what lists the layers, which of the chain's `pty` files start no pane, and the rule changes against work item (1)'s documents. They stand in this file at `f55e7318`, the frame before this fold.
 
 **G7. The time each file is expected to take (executed and read).** *Out by a call* is the G1 time of the cases G9 sorts `function now` that leave the daemon, with the share of an `.each` case's time that its rows but one took. *Out by a wait* is G4's measured ratio applied to the file's G1 time for the two files measured, and 3.0 s for each call of `parkedByHand` in the two other files that call it, which is an estimate from the read of G3 and not a measurement. The other files' kept cases are read for their waits in phase 2 (Scope item 4), and no figure is stated for them here.
 
@@ -101,9 +99,9 @@ In `daemon-word.test.ts` each of the seven rows of the case that refuses a word 
 | `apps/desktop/test/pane-memory.test.ts` | 3 | 0.0 | 0.0 | 0.0 | 0.0 | - | pty |
 | The sixty files | 844 | 793.5 | 35.6 | 52.8 | 705.2 | 0.89 | |
 
-The sixty files are expected at 705 s of file time, 0.89 of 794 s. What stays is where the seconds are the case's own effects or wait for the split: the five `pr-check` files hold 189.2 s of git histories and runs of the Python check, the `after a split` cases of G8 hold 104.1 s, and `daemon-open-pull-request.test.ts` and `daemon-new-inspection.test.ts` hold 78.4 s of chain stages run to their rest.
+The sixty files are expected at 705 s of file time, 0.89 of 794 s. What stays is where the seconds are the case's own effects or wait for the split: the five `pr-check` files hold 189.2 s of git histories and runs of the Python check, the `after a split` cases of G8 hold 104.1 s, and `daemon-open-pull-request.test.ts` and `daemon-new-inspection.test.ts` hold 78.4 s of chain stages run to their rest. The rows of the three files Scope's *Out* gives to #1020 are that issue's expectation, and phases 1 and 2 change the other files.
 
-**G8. The units the `after a split` cases wait on (read).** Each row is a subject whose method holds a decision between its reads and its effects. The cases stay where they stand until work item (4) splits the unit, and those that read no pane stand in `daemon` meanwhile.
+**G8. The units the `after a split` cases wait on (read).** Each row is a subject whose method holds a decision between its reads and its effects. The cases stay where they stand until work item (4) splits the unit, in their `pty` files, and H1 sorts those that read no pane into `daemon` for #1020.
 
 | Unit | Cases | Their G1 time, s | Files |
 |---|---|---|---|
@@ -129,7 +127,7 @@ The sixty files are expected at 705 s of file time, 0.89 of 794 s. What stays is
 | `apps/desktop/src/daemon/daemon-machine.ts#MachineSubject` | 1 | 0.0 | `daemon-machine-awake.test.ts` |
 | `apps/desktop/src/daemon/daemon-shared-github.ts#SharedGitHubSubject` | 1 | 0.0 | `daemon-shared-github.test.ts` |
 
-**G9. The sort, case by case (read).** Each file's cases are sorted in the form of H1. The sort was made from each case's title, the messages it sends, the helpers and the daemon's methods it calls, the source units its file imports and its G1 time, for every case, and from the case's body for the cases of G2's second kind, the slowest cases of G3 and the cases whose signature left the sort open. It is a frame's sort: the phase that reads a file sorts its cases again by their bodies, and its record stands over these rows (Scope item 1). A case whose signature left the layer open is sorted into `pty`. `(each)` marks a case that runs once for each row of a table. In `Stands in`, `daemon` is the layer of H3.
+**G9. The sort, case by case (read).** Each file's cases are sorted in the form of H1. The sort was made from each case's title, the messages it sends, the helpers and the daemon's methods it calls, the source units its file imports and its G1 time, for every case, and from the case's body for the cases of G2's second kind, the slowest cases of G3 and the cases whose signature left the sort open. It is a frame's sort: the phase that reads a file sorts its cases again by their bodies, and its record stands over these rows (Scope item 1). A case whose signature left the layer open is sorted into `pty`. `(each)` marks a case that runs once for each row of a table. In `Stands in`, `daemon` is the value H1 defines: a case that starts a `Daemon` and no pane.
 
 `apps/desktop/test/accounts.test.ts`
 
@@ -1277,33 +1275,32 @@ The sixty files are expected at 705 s of file time, 0.89 of 794 s. What stays is
 
 **G10. #1008's clears in this work's files (executed).** `git grep -c 'messages.length = 0' -- apps/desktop/test` names these files of this work: `daemon-archive.test.ts`, `daemon-inbox.test.ts`, `daemon-reads-branches.test.ts`, `daemon-record-reads.test.ts`, `daemon-repositories.test.ts`, `daemon-word-questions.test.ts`, `daemon-work-items-archive.test.ts`, `daemon-work-items.test.ts`, `gate.test.ts` and `shot-links-stage.test.ts`, with the helpers `daemon-run.ts` and `daemon-work-items-cases.ts`.
 
-**G11. The chain's `pty` files part by whether they start a pane (executed).** Of the files `apps/desktop/test/chain-*.test.ts` that open with `// layer: pty`, `grep -c` for a pane's start found none in `chain-build.test.ts`, `chain-gate.test.ts`, `chain-frame.test.ts`, `chain-inspection.test.ts`, `chain-judgments-route.test.ts`, `chain-judgments.test.ts` and `chain-workflow.test.ts`, and at least one in the others. The search reads spellings and not what a helper starts, so the guard's run of phase 3 decides.
+**G13. Where this worktree could not run (executed).** The worktree holds no `node_modules`, so no file runs in it. G4, and G5 at `f55e7318`, ran in the scratch clone. No check of the repository's was run, by the frame or by its fold of 2026-12-08.
 
-**G12. The rule changes are written against the documents after work item (1)'s (read).** In `## Rule changes`, each `from` on a sentence that work item (1)'s operations rewrite quotes that operation's `to`, read at `f132e369`, since this work is built after that work merges. `docs/` holds no index `README.md`, so each `file:` is the document's path, and each operation on `docs/testing.md` carries one on `docs/testing.ko.md`.
-
-**G13. Where this worktree could not run (executed).** The worktree holds no `node_modules`, so no file runs in it. G4 and G5 ran in the scratch clone. No check of the repository's was run.
+**G14. What the release's merges changed under phases 1 and 2 (executed, 2026-12-08).** This branch took work item (1) (#1018), #869 (#1019), #619 (#1022) and #67 (#1023) by the merge `42036351`. `git diff --stat a248be1a 42036351` over the files of G7, `apps/desktop/test/daemon-run.ts` and `apps/desktop/test/daemon-work-items-cases.ts` names the three files Scope's *Out* gives to #1020, and `heavy-run.test.ts`, where work item (1) changed one argument of one call and no case's title or helper. `git diff --stat c185aadf c4d0adea -- apps/desktop/scripts apps/desktop/test/layers.test.ts docs/testing.md`, from work item (1)'s branch as this frame read it to the release branch after the merges, names `apps/desktop/scripts/installed-electron.mjs` and `apps/desktop/scripts/test-in-electron.mjs` alone. They are #619's check of the installed Electron before a run, so the launcher H2 runs through and the four layers stand as work item (1)'s branch left them. `git diff --stat f132e369 c4d0adea` over work item (1)'s `frame/` names its `frame/plan.md` alone, so its `frame/design.md` is the one the last row of the policy table read. `git grep -l parkedByHand -- apps/desktop/test` names `daemon-creation.test.ts`, `daemon-record-reads.test.ts`, `daemon-word-questions.test.ts`, `daemon-word.test.ts` and the helper's own `daemon-run.ts`, and the same at work item (2)'s tip `b9cc5ff0`. No file of the chain imports `daemon-run.ts` at either commit.
 
 ## Scope
 
 In:
 
-1. **Each case of the sixty files is sorted by its body, and each file's sorting record is written (H1).** The phase that reads a file sorts each case by its body through the units it calls. Its record stands over G9 where the two differ, and says so in the row's `Grounds`.
+1. **Each case of the files of G7 but the three Scope's *Out* gives to #1020 is sorted by its body, and each file's sorting record is written (H1).** The phase that reads a file sorts each case by its body through the units it calls. Its record stands over G9 where the two differ, and says so in the row's `Grounds`.
 2. **A `function now` case calls the unit that decides its fact, in a file of `logic` or `process`.** It starts no daemon, pane, pty or client. Where a light file already holds each value the case asserts, the case goes and `## Removes` names it; where the light file holds some, the missing values are added there first. A removal `## Removes` names holds only where the phase finds this, and a case the phase keeps is named in its record. A case the phase finds to assert what no call shows stays, sorted `running system`.
 3. **A case that feeds a table of values through the daemon keeps one row.** The row that stays is the arm end to end, and the light file holds each other value.
 4. **A kept case waits for no interval of the daemon's that it does not assert.** `parkedByHand` asks the daemon for its read. Each phase reads, for each kept case of its files that takes a second or more in its run before the change, what the seconds wait on, and where that is a default interval the case does not assert, the case asks the read or starts its daemon with a short interval. The phase's record names each such case with what it waited on. A case whose fact is the interval keeps it.
 5. **A kept case that reads no pane starts none, and a file builds its world once.** Its work items stand in the store before the daemon starts, or are created with no pane, and each case takes a copy of the file's world.
-6. **A layer `daemon` stands between `process` and `pty` (H3).** Results R2 to R6.
-7. **Each file names the lightest layer its cases need.** A file of this work whose cases start no daemon and no pty opens with `// layer: logic` or `// layer: process`. A file whose cases start a `Daemon` and no pane opens with `// layer: daemon`. Where a file's cases part by layer, the cases of each layer stand in a file of their own, so no case that reads no terminal runs where a pane may start.
-8. **The chain's `pty` files that start no pane open with `// layer: daemon`.** Phase 3 runs each under the guard, and a file that passes takes the line whole. A chain file with a case that starts a pane keeps `// layer: pty` whole, because its cases are work item (2)'s to move.
+6. **Moved to #1020:** a layer `daemon` between `process` and `pty`, where a pane's start fails (Scope *Out*).
+7. **Each file whose cases start no `Daemon` and no pty names the lightest layer they need.** A file of this work whose cases start no daemon and no pty opens with `// layer: logic` or `// layer: process`. Where a file's cases part between those layers and cases that start a `Daemon`, the cases of `logic` and of `process` each stand in a file of their own, so no case that starts no daemon runs in `pty`. A file whose cases start a `Daemon` keeps `// layer: pty`.
+8. **Moved to #1020:** the chain's `pty` files that start no pane take the line of the layer `daemon` (Scope *Out*).
 9. **Each of #1008's clears in the files of G10 is read where its file is rewritten.** The phase's record names each clear as safe, with why, or as fixed.
 10. **Each phase measures its files alone, before and after (H2).**
 
 Out:
 
-- **The `after a split` cases move to no call here.** Each waits for its unit of G8 to be split, which is work item (4)'s. This work changes their layer and their waits alone.
+- **The layer `daemon`, and the three files #869 and #67 also changed, are #1020's**, by the owner's answer of 2026-12-07 (`frame/plan.md` *Judgments of the run*). The files are `comment-stages.test.ts`, `daemon-line-comments.test.ts` and `daemon-open-pull-request.test.ts`. So each file of this work whose cases start a `Daemon` keeps `// layer: pty`, and a kept case that reads no pane starts none by Scope item 5, with no guard yet that refuses a pane. #1020 reads what moved in this frame at `f55e7318`: Scope items 6 and 8, the scenarios R2 to R6 and the first and last givens of R10, the handover H3, the `## Rule changes`, the `## Removes` row on the layer, G5, G6, G11 and G12, and `frame/plan.md` *Phases* rows 3 and 4 with the rows of *Alternatives considered* on the layer.
+- **The `after a split` cases move to no call here.** Each waits for its unit of G8 to be split, which is work item (4)'s. This work changes their waits and the panes they start alone (Scope items 4 and 5).
 - **No file under `apps/desktop/src` changes.** A case that could move only after a change of source is sorted `after a split`.
 - **The chain's cases, the `process` files and the built-app files** are work items (2) and (5).
-- **The seconds of the `pr-check` files.** Their cases run the Python check over git histories and start no daemon, so they leave `pty` for `process` with their time as it is. What would shorten them is a change of how the check's cases build their histories, which the last part below names as an issue to file.
+- **The seconds of the `pr-check` files.** Their cases run the Python check over git histories and start no daemon, so they leave `pty` for `process` with their time as it is, but for the three cases that run a chain first (`frame/plan.md` *Alternatives considered*). What would shorten them is a change of how the check's cases build their histories, which the last part below names as an issue to file.
 - **The measured whole runs and the suite's size** are work item (6)'s.
 
 ## What the daemon could do beyond the issue
@@ -1320,148 +1317,26 @@ None of these is inside the issue's scope, so this work builds none of them.
 | Scenario | Given / When / Then | Verifiable how |
 |---|---|---|
 | R1. A moved case starts nothing | Given a case G9 or its phase sorts `function now`, when its file runs, then the file is of `logic` or `process` and passes under that layer's guards, which throw at a process's start in `logic` and at a pty's start in both. | The file's run in the launcher, in the phase that moves the case. |
-| R2. A `daemon` file runs a daemon | Given a file that opens with `// layer: daemon`, when the suite runs, then the file runs in the project `daemon`, and a case of it that starts a `Daemon`, connects clients and runs git passes. | `apps/desktop/test/layers.test.ts`, and each file of this work that takes the line. |
-| R3. A `daemon` file starts no pane | Given a file of `daemon`, `process` or `logic`, when a case of it starts a pane or a pty, then the case fails and the error names the running file's layer and the line `// layer: pty`. | A case of the guard's, beside the cases that hold the guard today. |
-| R4. A file that names no layer still stops the suite | Given a test file whose first line is none of the five layer lines, when any run starts, then the suite stops before a file runs and names the file, as it does today for four. | `apps/desktop/test/layers.test.ts`. |
-| R5. The report and the budget hold the layer | Given a run that holds a `daemon` file, when it ends, then the report prints the layer's line with its file count, its sum and its longest file, and names a `daemon` file past 60 s. | `apps/desktop/test/test-times.test.ts`. |
-| R6. Every run that held a daemon file still holds it | Given the files that leave `pty` for `daemon`, when `test:unit` runs with or without `--shard`, when the broad gate lists the files that read a change, and when a run of the launcher takes its place on the machine, then each `daemon` file runs once, in one shard, is listed as a `pty` file is, and takes the place a `pty` file takes. | `check`'s shards at the pull request; the cases of the launcher's place and of the gate's listing, each with a `daemon` file among its files. |
 | R7. No fact is lost | Given a case `## Removes` names, then the case it names as holding the fact asserts each value the removed case asserted. Given a case moved to a call, when the line of the unit that decides its fact is changed, then the moved case fails. | The phase's record, which names for each removed case the case that holds its fact, and the builder's mutation run of each moved case's unit. |
 | R8. The files are lighter in fact | Given H2's table of a phase, then no file's time alone after the phase is above its time before by more than the spread of two runs of one tree, and each file G7 gives a ratio under 1.00 reads at or under it, or the record says what kept it above. | H2, read by the orchestrator and the inspector. |
 | R9. The product does not change | Given this work's diff against its base, then no path under `apps/desktop/src` is in it. | `git diff --stat <base>...HEAD -- apps/desktop/src` prints nothing. |
-| R10. Runs beside each other, an interrupted run and an older branch | Given two runs of the suite at once, then each `daemon` file takes its place on the machine as a `pty` file does and neither run reads the other's world. Given a run ended by a signal, then no daemon of a case outlives its file's process, as today. Given a branch cut before this work, whose daemon files open with `// layer: pty`, when it merges the base, then its files run as they did, since `pty` still allows a `Daemon`. | The launcher's cases for the first; the `pty` layer's unchanged allowance in H3 for the last. The second is today's behaviour and gains no case. |
+| R10. Runs beside each other, an interrupted run and an older branch | Given two runs of the suite at once, then a file this work moves from `pty` to `logic` or `process` takes its place on the machine as a file of that layer does, and neither run reads the other's world. Given a run ended by a signal, then no daemon of a case outlives its file's process, as today. Given a branch cut before this work whose case calls `parkedByHand`, when it merges the base, then the case passes as it did, since the helper still returns only after the inbox that lists its record. | The first two are today's behaviour for the layers `logic`, `process` and `pty`, and gain no case. The last is phase 2's run of each file that calls the helper (G14). |
+
+R2 to R6 held the layer `daemon`, and moved to #1020 with it (Scope *Out*).
 
 ## Data & interfaces
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | **The sorting record of each file this work reads**, in the phase record of the phase that read it, `trail/phases/phase-N.md` under `## What this phase found`, in the form H3 of work item (1)'s design gives (the last row of *Grounding*'s table names that design), with one more value of `Stands in`: `daemon`. | Work item (4)'s frame and build, which take the `after a split` rows by their unit; the inspector; the orchestrator. |
+| H1 | **The sorting record of each file this work reads**, in the phase record of the phase that read it, `trail/phases/phase-N.md` under `## What this phase found`, in the form H3 of work item (1)'s design gives (the last row of *Grounding*'s table names that design), with one more value of `Stands in`: `daemon`, for a case that starts a `Daemon` and no pane. The file of such a case keeps `// layer: pty` in this work, and the value names the layer #1020 builds for the case. | Work item (4)'s frame and build, which take the `after a split` rows by their unit; #1020's phase that builds the layer `daemon`, which takes the rows whose `Stands in` reads `daemon`; the inspector; the orchestrator. |
 | H2 | **The time table of a phase**, in the same phase record: one table with the columns `File`, `Before, s`, `After, s`, `Ratio`, `Expected ratio`, one row for each file the phase changed and a last row of their sums. Each time is the file's run alone through `node scripts/test-in-electron.mjs test/<file>`. Above the table stand the two commits the runs were made at and the 1-minute load of `sysctl -n vm.loadavg` before each run. `Expected ratio` is G7's for the file, or `-` where G7 states none. A file that parted into several gives one row, with the sum of its parts as `After`. | The orchestrator, which reads whether the work is lighter in fact; the inspector; work item (6), which measures whole runs. |
-| H3 | **The layer `daemon`.** Its line is `// layer: daemon`, the file's first line. It is the third of five layers, in the order `logic`, `process`, `daemon`, `pty`, `app`, in `apps/desktop/scripts/layers.mjs`. A case of it may do what a `process` case may, and start a `Daemon` and connect clients to it. It may start no pane and no pty: in its project node-pty resolves to `apps/desktop/test/pty-guard.ts`, as in `logic` and `process`, and the built-app check holds as in every layer but `app`. The guard's error names the running file's layer and `// layer: pty`. The `pty` layer still allows a `Daemon`. The budget of a `daemon` file is 60 s. Wherever the suite, the launcher, the gate and `check` treat a `pty` file by its layer, they treat a `daemon` file the same: the files run at once in the same count, the place a run takes on the machine, the slowing under `OWLERY_TEST_SLOW=1`, the gate's listing, `test:unit` and its shards. | Each later author of a test file, and review; work items (2), (4) and (5), whose cases that start a daemon and no pane take the line; `apps/desktop/scripts/test-times.mjs` and `check`'s step summary; a role session's phase, which leaves a `daemon` file to the broad gate as the rule changes below state. |
+
+H3, the layer `daemon`, moved to #1020 with phase 3 (Scope *Out*).
 
 ## Rule changes
 
-- change
-  file: docs/testing.md
-  section: The layers
-  from: The line is one of `// layer: logic`, `// layer: process`, `// layer: pty` and `// layer: app`.
-  to: The line is one of `// layer: logic`, `// layer: process`, `// layer: daemon`, `// layer: pty` and `// layer: app`.
-- change
-  file: docs/testing.ko.md
-  section: 레이어
-  from: 첫 줄은 `// layer: logic`, `// layer: process`, `// layer: pty`, `// layer: app` 가운데 하나입니다.
-  to: 첫 줄은 `// layer: logic`, `// layer: process`, `// layer: daemon`, `// layer: pty`, `// layer: app` 가운데 하나입니다.
-- change
-  file: docs/testing.md
-  section: The layers
-  from: | `logic` | call code in its own process, and read and write files under a temporary folder | beside the other files of the first three layers | each starter of `node:child_process` throws (`test/process-guard.ts`) |
-    | `process` | also start git or another process, and build a world | beside the other files of the first three layers | node-pty resolves to `test/pty-guard.ts`, whose `spawn` throws |
-    | `pty` | also start a `Daemon`, a pane or a pty | beside the other files of the first three layers | `buildApp` and `BuiltApp.start` of `test/built-app.ts` throw |
-    | `app` | also start the built app | three files at a time, after the other three layers | none |
-  to: | `logic` | call code in its own process, and read and write files under a temporary folder | beside the other files of the layers before `app` | each starter of `node:child_process` throws (`test/process-guard.ts`) |
-    | `process` | also start git or another process, and build a world | beside the other files of the layers before `app` | node-pty resolves to `test/pty-guard.ts`, whose `spawn` throws |
-    | `daemon` | also start a `Daemon` and connect clients to it | beside the other files of the layers before `app` | node-pty resolves to `test/pty-guard.ts`, whose `spawn` throws |
-    | `pty` | also start a pane or a pty | beside the other files of the layers before `app` | `buildApp` and `BuiltApp.start` of `test/built-app.ts` throw |
-    | `app` | also start the built app | three files at a time, after the other layers | none |
-- change
-  file: docs/testing.ko.md
-  section: 레이어
-  from: | `logic` | 자기 프로세스 안에서 코드를 부르고, 임시 폴더 아래 파일을 읽고 씁니다 | 앞의 세 레이어의 다른 파일들과 나란히 돕니다 | `node:child_process`의 프로세스 시작 함수가 모두 예외를 던집니다(`test/process-guard.ts`) |
-    | `process` | 여기에 더해 git이나 다른 프로세스를 띄우고, 월드를 만듭니다 | 앞의 세 레이어의 다른 파일들과 나란히 돕니다 | node-pty가 `test/pty-guard.ts`로 바뀌고, 그 `spawn`이 예외를 던집니다 |
-    | `pty` | 여기에 더해 `Daemon`, 칸, pty를 띄웁니다 | 앞의 세 레이어의 다른 파일들과 나란히 돕니다 | `test/built-app.ts`의 `buildApp`과 `BuiltApp.start`가 예외를 던집니다 |
-    | `app` | 여기에 더해 빌드한 앱을 띄웁니다 | 다른 세 레이어가 끝난 뒤 한 번에 세 파일씩 돕니다 | 없습니다 |
-  to: | `logic` | 자기 프로세스 안에서 코드를 부르고, 임시 폴더 아래 파일을 읽고 씁니다 | `app` 앞 레이어의 다른 파일들과 나란히 돕니다 | `node:child_process`의 프로세스 시작 함수가 모두 예외를 던집니다(`test/process-guard.ts`) |
-    | `process` | 여기에 더해 git이나 다른 프로세스를 띄우고, 월드를 만듭니다 | `app` 앞 레이어의 다른 파일들과 나란히 돕니다 | node-pty가 `test/pty-guard.ts`로 바뀌고, 그 `spawn`이 예외를 던집니다 |
-    | `daemon` | 여기에 더해 `Daemon`을 띄우고 클라이언트를 붙입니다 | `app` 앞 레이어의 다른 파일들과 나란히 돕니다 | node-pty가 `test/pty-guard.ts`로 바뀌고, 그 `spawn`이 예외를 던집니다 |
-    | `pty` | 여기에 더해 칸이나 pty를 띄웁니다 | `app` 앞 레이어의 다른 파일들과 나란히 돕니다 | `test/built-app.ts`의 `buildApp`과 `BuiltApp.start`가 예외를 던집니다 |
-    | `app` | 여기에 더해 빌드한 앱을 띄웁니다 | 다른 레이어가 끝난 뒤 한 번에 세 파일씩 돕니다 | 없습니다 |
-- add
-  file: docs/testing.md
-  section: The layers
-  to: **A case that starts a `Daemon` and reads no terminal stands in `daemon`, where a pane's start fails.** Until issue #1011 the `pty` layer was the lightest that allowed a `Daemon`, so a daemon case that read no pane stood beside the cases that did, and nothing failed where its helper opened a shell pane for each work item it made. On 2026-12-07 a file run under the pty guard passed each case that started a daemon alone and failed each of its three that started a pane. A pane the guard refuses shows as the guard's error beside a wait for the pane that runs out, so a case that starts one by mistake fails slowly and names its cause.
-- add
-  file: docs/testing.ko.md
-  section: 레이어
-  to: **`Daemon`을 띄우고 터미널은 읽지 않는 테스트는 `daemon` 레이어에 두고, 거기서는 칸을 띄우면 실패합니다.** 이슈 #1011 전에는 `Daemon`을 띄울 수 있는 가장 가벼운 레이어가 `pty`였습니다. 그래서 칸을 읽지 않는 데몬 테스트가 칸을 읽는 테스트와 나란히 있었고, 헬퍼가 만드는 작업마다 셸 칸을 열어도 아무것도 실패하지 않았습니다. 2026-12-07에 pty 가드 아래에서 돌린 파일 하나는 데몬만 띄우는 테스트를 모두 통과했고, 칸을 띄우는 테스트 셋은 모두 실패했습니다. 가드가 거절한 칸은 가드의 오류와 함께, 그 칸을 기다리다 시간이 다 된 실패로 나타납니다. 그래서 실수로 칸을 띄운 테스트는 느리게 실패하되 원인을 알려 줍니다.
-- change
-  file: docs/testing.md
-  section: The budget
-  from: The wall time of the three layers before the built app follows the sum of their files' times
-  to: The wall time of the layers before the built app follows the sum of their files' times
-- change
-  file: docs/testing.ko.md
-  section: 예산
-  from: 빌드한 앱 앞의 세 레이어가 끝나는 시간은 그 파일들의 시간 합을 따릅니다.
-  to: 빌드한 앱 앞의 레이어들이 끝나는 시간은 그 파일들의 시간 합을 따릅니다.
-- change
-  file: docs/testing.md
-  section: The budget
-  from: | The three layers before the built app, on the owner's Mac | 90 s |
-  to: | The layers before the built app, on the owner's Mac | 90 s |
-- change
-  file: docs/testing.ko.md
-  section: 예산
-  from: | 소유자의 Mac에서 빌드한 앱 앞의 세 레이어 | 90초 |
-  to: | 소유자의 Mac에서 빌드한 앱 앞의 레이어들 | 90초 |
-- change
-  file: docs/testing.md
-  section: The runs of a work item
-  from: and writes each file of the layers `pty` and `app` it owes as a row of
-  to: and writes each file of the layers `daemon`, `pty` and `app` it owes as a row of
-- change
-  file: docs/testing.ko.md
-  section: 작업 하나가 거치는 실행
-  from: 돌려야 하는 `pty`와 `app` 레이어의 파일은 하나씩
-  to: 돌려야 하는 `daemon`, `pty`, `app` 레이어의 파일은 하나씩
-- change
-  file: docs/testing.md
-  section: The runs of a work item
-  from: A run takes one slot for each file of the layers `process`, `pty` and `app` its words select
-  to: A run takes one slot for each file of the layers `process`, `daemon`, `pty` and `app` its words select
-- change
-  file: docs/testing.ko.md
-  section: 작업 하나가 거치는 실행
-  from: 실행은 고른 파일 가운데 `process`, `pty`, `app` 레이어의 파일 하나에 자리 하나를 잡되
-  to: 실행은 고른 파일 가운데 `process`, `daemon`, `pty`, `app` 레이어의 파일 하나에 자리 하나를 잡되
-- change
-  file: docs/testing.md
-  section: The runs of a work item
-  from: A phase that adds or changes a case of the layers `process`, `pty` and `app` runs its file slowed once before it hands back
-  to: A phase that adds or changes a case of the layers `process`, `daemon`, `pty` and `app` runs its file slowed once before it hands back
-- change
-  file: docs/testing.ko.md
-  section: 작업 하나가 거치는 실행
-  from: `process`, `pty`, `app` 레이어의 테스트를 더하거나 바꾼 단계는 넘기기 전에
-  to: `process`, `daemon`, `pty`, `app` 레이어의 테스트를 더하거나 바꾼 단계는 넘기기 전에
-- change
-  file: docs/testing.md
-  section: The runs of a work item
-  from: the process that runs a file of the layer `process` or `pty` slows itself
-  to: the process that runs a file of the layer `process`, `daemon` or `pty` slows itself
-- change
-  file: docs/testing.ko.md
-  section: 작업 하나가 거치는 실행
-  from: `process`나 `pty` 레이어의 파일을 돌리는 프로세스는
-  to: `process`, `daemon`, `pty` 레이어의 파일을 돌리는 프로세스는
-- change
-  file: docs/testing.md
-  section: The runs of a work item
-  from: The files of the layers `logic`, `process` and `pty` run at once in the count
-  to: The files of the layers `logic`, `process`, `daemon` and `pty` run at once in the count
-- change
-  file: docs/testing.ko.md
-  section: 작업 하나가 거치는 실행
-  from: `logic`, `process`, `pty` 레이어의 파일을 한꺼번에 몇 개 돌릴지는
-  to: `logic`, `process`, `daemon`, `pty` 레이어의 파일을 한꺼번에 몇 개 돌릴지는
-- change
-  file: docs/testing.md
-  section: `check` on GitHub
-  from: vitest sorts the three layers' files by the SHA-1 of each file's path
-  to: vitest sorts the files of the layers before the built app by the SHA-1 of each file's path
-- change
-  file: docs/testing.ko.md
-  section: GitHub의 `check`
-  from: vitest는 세 레이어의 파일을 경로의 SHA-1 순서로 늘어놓고
-  to: vitest는 빌드한 앱 앞 레이어의 파일을 경로의 SHA-1 순서로 늘어놓고
+- nothing
+  why: Phases 1 and 2 move cases among the four layers `docs/testing.md` *The layers* names, under the rules it and work item (1)'s rule changes already state, and make a helper of the suite ask the daemon's read. The rules that add the layer `daemon` moved to #1020 with phase 3 (Scope *Out*).
 
 ## Removes
 
@@ -1472,7 +1347,6 @@ None of these is inside the issue's scope, so this work builds none of them.
 | A daemon case of a head that takes no inspection | `apps/desktop/test/daemon-reads-records.test.ts#"sends the head as reviewed, with the route the routing at the head names"` | `apps/desktop/test/inspection-state.test.ts` holds the reading with `inspection-state.ts#workItemInspection`. |
 | The rows but one of a table fed through the daemon | `apps/desktop/test/daemon-word.test.ts#"refuses a reversal and an answer where the worktree is $name"` and `apps/desktop/test/daemon-machine.test.ts#"refuses %s with a sentence, and changes, writes and tells nothing"` | `apps/desktop/test/worktree-stands.test.ts` holds each state of a worktree that takes no commit, and `apps/desktop/test/machine.test.ts` each refusal of a cap. One row of each case stays. |
 | The `pty` form of each other case G9 or its phase sorts `function now` | The files G9 names with such a row, each under `apps/desktop/test/` | The case's call, in the file its phase's sorting record names (H1). |
-| Nothing in return for the layer `daemon` and its guard | `apps/desktop/scripts/layers.mjs` | No mechanism can go: the `pty` layer and its guard stay, because a pane's cases still need them. What goes is the allowance that let a case that reads no terminal open one. |
-| The line `// layer: pty` of each file whose cases start no pane | The files of G7 whose last column holds no `pty`, and the chain's files of Scope item 8 | The line of the lightest layer the file's cases need (Scope items 7 and 8). |
+| The line `// layer: pty` of each file whose cases start no `Daemon` and no pty | The files of G7 whose last column holds neither `daemon` nor `pty`, and each other file the phase's sorting record finds so, each under `apps/desktop/test/` | The line `// layer: logic` or `// layer: process` (Scope item 7). |
 
 Framed 2026-12-07 by framer, before the build.
