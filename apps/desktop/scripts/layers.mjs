@@ -22,7 +22,7 @@ export const BUDGET_MS = { logic: 5_000, process: 60_000, pty: 60_000, app: 100_
 /**
  * How many files of the layers `logic`, `process` and `pty` run at once on a
  * machine of `cores` cores, the machine's own where none is given: two thirds
- * of them, rounded to the nearest whole number and never under 1, which is 8
+ * of them, rounded to the nearest whole number, which is 1 on one core and 8
  * on 12 cores. The three layers take one count, since Vitest refuses projects
  * that run together with different counts. A file of `process` or `pty`
  * starts git, scripts and a daemon beside its own process, so one file asks
@@ -34,7 +34,7 @@ export const BUDGET_MS = { logic: 5_000, process: 60_000, pty: 60_000, app: 100_
  * machine take one count.
  */
 export function filesAtOnce(/** @type {number} */ cores = availableParallelism()) {
-  return Math.max(1, Math.round((cores * 2) / 3));
+  return Math.round((cores * 2) / 3);
 }
 
 /**
