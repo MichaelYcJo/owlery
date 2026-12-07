@@ -22,7 +22,7 @@
 // document the suite reads (`scripts/suite-reads.mjs`), and where no change
 // is read; a typecheck that fails ends the gate with its code. Every test file
 // runs where no change is read, at a work item's first gate, which has no last
-// run, where its change holds a path that is no document, where the change
+// run, where its change holds what the typecheck runs for, where the change
 // holds a path of the suite's harness, and where the listing fails or the
 // `Check inputs` of `agentory/config.json` does not read. The harness is
 // `HARNESS` and each path the `install` entry of `Check inputs` selects: each

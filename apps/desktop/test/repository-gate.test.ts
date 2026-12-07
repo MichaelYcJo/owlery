@@ -418,7 +418,7 @@ describe("the load in the gate's line (R8 of #1011)", () => {
   const ran = (repo: string, release: string, load: string): string =>
     `The change since ${RELEASE} at ${release.slice(0, 12)} holds apps/desktop/src/x.ts, which is no document${FIRST}${line(repo, "the typecheck and every test file", `for the change since ${RELEASE} at ${release.slice(0, 12)}`, "passed", load)}${PRINTED}`;
 
-  it("starts the run at once where the load is over the cores, sets OWLERY_TEST_SLOW for no run, and its line says the load when the run started and when it ended", async () => {
+  it("starts the run at once where the load is over the cores, and its line says the load when the run started and when it ended", async () => {
     const copy = await repository.copy(cleanups);
     write(copy.repo, "apps/desktop/src/x.ts", "export const x = 3;\n");
     // A load that stays over the cores held a gate that waited for a calm machine for 10 minutes, past this run's limit of 30 s.
