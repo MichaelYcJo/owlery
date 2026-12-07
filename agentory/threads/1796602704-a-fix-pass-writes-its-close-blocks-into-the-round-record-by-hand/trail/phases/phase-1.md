@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase was built on `ce68b49d`, the committed frame. Its code and cases are `02345c79`, and `a82c1207` adds two assertions to the reader of a pass's closes. `<p1>` below is the folder `1796602704-a-fix-pass-writes-its-close-blocks-into-the-round-record-by-hand/phase-1` of the session's scratchpad, where each command's output stands.
+The phase was built on `ce68b49d`, the committed frame. Its code and cases are `02345c79`, and `a82c1207` adds two assertions to the reader of a pass's closes. `012d60e0` corrects two lines the read of the range found, the opening comment of `chain-answers.test.ts`, which did not name the closes a pass hands back, and the name of the closing kind's case in `record-blocks.test.ts`, which did not name the second `closes:` line it refuses. `<p1>` below is the folder `1796602704-a-fix-pass-writes-its-close-blocks-into-the-round-record-by-hand/phase-1` of the session's scratchpad, where each command's output stands.
 
 ### The frame, judged before the build
 
@@ -58,12 +58,12 @@ Each run used `agentic mutate` after the commits it reads, one call for each fil
 
 ### The set the phase ran
 
-Each run below ran at `a82c1207`, one command at a time.
+The listing and the runs of the set below ran at `a82c1207`, one command at a time. `012d60e0` changes a comment and a case's name alone, and after it `chain-answers.test.ts` and `record-blocks.test.ts` ran again, 51 cases passing, with `pnpm run typecheck` exiting 0 (executed, `<p1>/after-read.log`).
 
 - **The listing.** `node apps/desktop/scripts/tests-reading.mjs` over the paths the phase changed, `apps/desktop/src/daemon/record-blocks.ts`, `record-closes.ts`, `chain/answers.ts`, `chain/settlement.ts` and `round-record.ts`, and the three test files it changed, printed 177 test files (executed, `<p1>/reading.txt`): 30 of the layer `logic`, 53 of `process`, 73 of `pty` and 21 of `app`. Among them stand `file-sizes.test.ts` and `citations.test.ts`.
 - **The files that are not built-app files.** `node scripts/test-in-electron.mjs` over the 156 of them, in `apps/desktop` (executed, `<p1>/set-other.log`): 154 files passed and 2 were skipped, 2558 cases passed and 5 were skipped, exit 0.
 - **The built-app files.** The *Verified by* cell names `pnpm --filter @owlery/desktop run test` over the listing alone. `docs/testing.md` *The runs of a work item* has a phase that changed what the built app is built from run every built-app file in one batch with `OWLERY_BACKGROUND=1 pnpm run test:app`, since a built-app file reads the built app and no import names it, and `apps/desktop/src/` is such a path. That command is the one the cell does not name. It ran in `apps/desktop` (executed, `<p1>/set-app.log`): 37 files passed, 3 were skipped and 1 failed, exit 1. The failed file, `menu-dialogs.test.ts`, is none of the 177 the listing prints, and its case "names in the removal's dialog each work item of the repository and each running session" failed at `menu-dialogs.test.ts:692`, which reads the removal dialog's checkboxes after a second click on `#remove-delete` and found the first click's state, `[true, false, false, false]`. The phase changed nothing the renderer draws. The file then ran alone, `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/menu-dialogs.test.ts`, and passed with 16 cases (executed, `<p1>/menu-alone.log`). So it failed in one run of two, and this phase does not chase it.
-- **The typecheck.** `pnpm run typecheck` in `apps/desktop` exited 0 at `02345c79` and again at `a82c1207` (executed).
-- **The citations.** `node apps/desktop/scripts/citations.mjs` at the top printed "Each citation of a unit names a file that declares it." and exited 0 before `02345c79` was committed (executed). `citations.test.ts` passed in the run of the 156 files.
+- **The typecheck.** `pnpm run typecheck` in `apps/desktop` exited 0 at `02345c79`, at `a82c1207` and at `012d60e0` (executed).
+- **The citations.** `node apps/desktop/scripts/citations.mjs` at the top printed "Each citation of a unit names a file that declares it." and exited 0 on the code `02345c79` then committed, before the commit (executed). `citations.test.ts` passed in the run of the 156 files.
 
 The phase delivers no promise of the issue, so no run on the real path is owed in it, as its *Verified by* cell states.
