@@ -8,7 +8,9 @@
 //
 // How many files of each layer run at once stands here too, since two
 // readers take it: `vitest.config.mts`, for its projects, and the launcher's
-// slots (`suite-turn.mjs`), for the slots a run takes of the machine.
+// slots (`suite-turn.mjs`), for the slots a run takes of the machine. A run
+// that measures may name its own counts, which both readers then take
+// (`countsAtOnce`).
 import { readdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
@@ -46,6 +48,42 @@ export function filesAtOnce(/** @type {number} */ cores = availableParallelism()
  * (issue #376).
  */
 export const APP_AT_ONCE = 3;
+
+/** The variable in which a run that measures names the counts it runs at, as `<n>,<m>`. */
+const AT_ONCE_VARIABLE = "OWLERY_TEST_AT_ONCE";
+
+/**
+ * The line a run says where `env` names in `OWLERY_TEST_AT_ONCE` counts at
+ * once that are not two whole numbers from 1 to `cores`, joined by a comma,
+ * or null where it names two such counts or none. The launcher says it and
+ * ends with 1 before it takes a slot (`test-in-electron.mjs`).
+ */
+export function atOnceProblem(/** @type {NodeJS.ProcessEnv} */ env, /** @type {number} */ cores = availableParallelism()) {
+  const named = env[AT_ONCE_VARIABLE];
+  if (named === undefined) return null;
+  const counts = /^([0-9]+),([0-9]+)$/u.exec(named);
+  if (counts !== null && counts.slice(1).every((count) => Number(count) >= 1 && Number(count) <= cores)) return null;
+  return `${AT_ONCE_VARIABLE} holds ${JSON.stringify(named)}, and a run takes it only as <n>,<m>: two whole numbers from 1 to the machine's ${cores} cores, the files at once of the layers before the built app and the built-app files at once (scripts/layers.mjs).`;
+}
+
+/**
+ * The counts of files at once a run on a machine of `cores` cores takes,
+ * the machine's own where none is given: `before`, of the layers `logic`,
+ * `process`, `daemon` and `pty`, and `app`, of the built-app files. A run
+ * that measures names them in `OWLERY_TEST_AT_ONCE` of `env` as
+ * `<before>,<app>`, so its projects and its slots take the same counts
+ * (`vitest.config.mts`, `suite-turn.mjs`), and every other run takes
+ * `filesAtOnce` and `APP_AT_ONCE`. It throws the line of `atOnceProblem`
+ * where the variable holds any other value.
+ */
+export function countsAtOnce(/** @type {NodeJS.ProcessEnv} */ env = process.env, /** @type {number} */ cores = availableParallelism()) {
+  const problem = atOnceProblem(env, cores);
+  if (problem !== null) throw new Error(problem);
+  const named = env[AT_ONCE_VARIABLE];
+  if (named === undefined) return { before: filesAtOnce(cores), app: APP_AT_ONCE };
+  const [before = 0, app = 0] = named.split(",").map(Number);
+  return { before, app };
+}
 
 /** The layer a test file's first line names, or null where the line is no layer line. */
 export function layerOf(/** @type {string} */ firstLine) {

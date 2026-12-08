@@ -2,7 +2,7 @@ import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type TestProjectInlineConfiguration } from "vitest/config";
-import { APP_AT_ONCE, filesAtOnce, filesByLayer } from "./scripts/layers.mjs";
+import { countsAtOnce, filesByLayer } from "./scripts/layers.mjs";
 import { CASE_MS } from "./scripts/state-bound.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -32,15 +32,17 @@ const appBuild = join(here, "test", "app-build.ts");
  * The projects of the suite, one for each layer that holds a test file under
  * `root`'s folder `test`, each holding the files whose first line names it.
  * The layers `logic`, `process`, `daemon` and `pty` run at once the count
- * `scripts/layers.mjs#filesAtOnce` gives for a machine of `cores` cores, the
- * machine's own where none is given, and the launcher takes the machine's
- * slots by the same count (`scripts/suite-turn.mjs`). It throws, naming each
- * test file whose first line is no layer line, so the run stops before any
- * file runs.
+ * `scripts/layers.mjs#countsAtOnce` gives them for a machine of `cores`
+ * cores, the machine's own where none is given, and `env`, the run's own
+ * where none is given, and the built-app files the count it gives them; the
+ * launcher takes the machine's slots by the same counts
+ * (`scripts/suite-turn.mjs`). It throws, naming each test file whose first
+ * line is no layer line, or the counts `env` names that are no counts, so
+ * the run stops before any file runs.
  */
-export function projectsOf(root: string, cores = availableParallelism()): TestProjectInlineConfiguration[] {
+export function projectsOf(root: string, cores = availableParallelism(), env: NodeJS.ProcessEnv = process.env): TestProjectInlineConfiguration[] {
   const files = filesByLayer(root);
-  const atOnce = filesAtOnce(cores);
+  const { before: atOnce, app: appAtOnce } = countsAtOnce(env, cores);
   const projects: TestProjectInlineConfiguration[] = [
     // A case of every layer takes one limit, twice the bound of a wait for a state, `scripts/state-bound.mjs#CASE_MS`, since
     // its waits take that bound in every layer: a wait that runs out names what it read before Vitest ends the case, where
@@ -53,11 +55,12 @@ export function projectsOf(root: string, cores = availableParallelism()): TestPr
     // A case that starts a daemon and no pane, which the layer `pty` held before issue #1020.
     { extends: true, test: { name: "daemon", include: files.daemon, env: { OWLERY_TEST_LAYER: "daemon" }, setupFiles: [ptyGuardSetup, reachGuard, slowedProcess, runningCase], alias: [ptyGuard], maxWorkers: atOnce, testTimeout: CASE_MS } },
     { extends: true, test: { name: "pty", include: files.pty, env: { OWLERY_TEST_LAYER: "pty" }, setupFiles: [reachGuard, slowedProcess, runningCase], maxWorkers: atOnce, testTimeout: CASE_MS } },
-    // The built-app files run three at a time (`scripts/layers.mjs#APP_AT_ONCE`), after the other layers: Vitest runs the
-    // projects of a higher `groupOrder` once those of a lower one have ended, and the other projects keep 0. The run builds
-    // `dist/` once, before the first of them (`test/app-build.ts`), since a build beside a running file rewrites the files its
-    // app loads. Each built-app file kept a copy of the limit before it stood here (issue #977).
-    { extends: true, test: { name: "app", include: files.app, env: { OWLERY_TEST_LAYER: "app" }, setupFiles: [reachGuard, runningCase], globalSetup: [appBuild], maxWorkers: APP_AT_ONCE, sequence: { groupOrder: 1 }, testTimeout: CASE_MS } },
+    // The built-app files run three at a time (`scripts/layers.mjs#APP_AT_ONCE`), or the count a run that measures names
+    // (`scripts/layers.mjs#countsAtOnce`), after the other layers: Vitest runs the projects of a higher `groupOrder` once
+    // those of a lower one have ended, and the other projects keep 0. The run builds `dist/` once, before the first of them
+    // (`test/app-build.ts`), since a build beside a running file rewrites the files its app loads. Each built-app file kept a
+    // copy of the limit before it stood here (issue #977).
+    { extends: true, test: { name: "app", include: files.app, env: { OWLERY_TEST_LAYER: "app" }, setupFiles: [reachGuard, runningCase], globalSetup: [appBuild], maxWorkers: appAtOnce, sequence: { groupOrder: 1 }, testTimeout: CASE_MS } },
   ];
   return projects.filter(({ test }) => (test?.include?.length ?? 0) > 0);
 }

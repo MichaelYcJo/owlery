@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { filesAtOnce, filesByLayer, LAYERS, layerOf } from "../scripts/layers.mjs";
+import { atOnceProblem, countsAtOnce, filesAtOnce, filesByLayer, LAYERS, layerOf } from "../scripts/layers.mjs";
 import { projectsOf } from "../vitest.config.mjs";
 import { ownPath } from "./own-repository";
 
@@ -85,11 +85,26 @@ describe("the count of files at once", () => {
       [12, 8],
       [16, 11],
     ];
-    const ofProjects = (cores?: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => Object.fromEntries(projectsOf(APP_DIR, cores).map(({ test }) => [test?.name, { maxWorkers: test?.maxWorkers, groupOrder: test?.sequence?.groupOrder }]));
+    // An environment that names no counts, so a run that measures at counts of its own runs this case as any other run.
+    const ofProjects = (cores?: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => Object.fromEntries(projectsOf(APP_DIR, cores, {}).map(({ test }) => [test?.name, { maxWorkers: test?.maxWorkers, groupOrder: test?.sequence?.groupOrder }]));
     const given = (count: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => ({ logic: { maxWorkers: count, groupOrder: undefined }, process: { maxWorkers: count, groupOrder: undefined }, daemon: { maxWorkers: count, groupOrder: undefined }, pty: { maxWorkers: count, groupOrder: undefined }, app: { maxWorkers: 3, groupOrder: 1 } });
     expect(counts.map(([cores]) => [cores, ofProjects(cores)])).toEqual(counts.map(([cores, count]) => [cores, given(count)]));
     // The configuration a run loads takes the machine's own cores, and two loads of it take one count.
     expect([ofProjects(), ofProjects()]).toEqual([given(filesAtOnce(availableParallelism())), given(filesAtOnce(availableParallelism()))]);
+    expect(countsAtOnce({}, 12)).toEqual({ before: 8, app: 3 });
+  });
+
+  it("takes the counts a run that measures names in `OWLERY_TEST_AT_ONCE`, two whole numbers from 1 to the machine's cores, and names the variable and its form for any other value (A5)", () => {
+    const ofProjects = (env: NodeJS.ProcessEnv, cores = 12): Record<string, unknown> => Object.fromEntries(projectsOf(APP_DIR, cores, env).map(({ test }) => [test?.name, test?.maxWorkers]));
+    expect(ofProjects({ OWLERY_TEST_AT_ONCE: "5,2" })).toEqual({ logic: 5, process: 5, daemon: 5, pty: 5, app: 2 });
+    expect(ofProjects({ OWLERY_TEST_AT_ONCE: "12,1" })).toEqual({ logic: 12, process: 12, daemon: 12, pty: 12, app: 1 });
+    expect(ofProjects({ OWLERY_TEST_AT_ONCE: "1,1" }, 1)).toEqual({ logic: 1, process: 1, daemon: 1, pty: 1, app: 1 });
+    expect([countsAtOnce({ OWLERY_TEST_AT_ONCE: "6,4" }, 12), atOnceProblem({}, 12), atOnceProblem({ OWLERY_TEST_AT_ONCE: "12,12" }, 12)]).toEqual([{ before: 6, app: 4 }, null, null]);
+    for (const value of ["", "5", "5,", ",2", "0,2", "5,0", "13,2", "5,13", "5;2", "5,2,1", " 5,2", "5, 2", "a,b", "2.5,2", "-1,2"]) {
+      const problem = `OWLERY_TEST_AT_ONCE holds ${JSON.stringify(value)}, and a run takes it only as <n>,<m>: two whole numbers from 1 to the machine's 12 cores, the files at once of the layers before the built app and the built-app files at once (scripts/layers.mjs).`;
+      expect(atOnceProblem({ OWLERY_TEST_AT_ONCE: value }, 12), value).toBe(problem);
+      expect(() => projectsOf(APP_DIR, 12, { OWLERY_TEST_AT_ONCE: value }), value).toThrow(problem);
+    }
   });
 });
 

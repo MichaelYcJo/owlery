@@ -15,7 +15,7 @@ import { createConnection, createServer, type Server, type Socket } from "node:n
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { filesAtOnce, filesByLayer } from "../scripts/layers.mjs";
+import { atOnceProblem, filesAtOnce, filesByLayer } from "../scripts/layers.mjs";
 import { TURN_PORT, slotsAsked, takeSlots, turnPort } from "../scripts/suite-turn.mjs";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
@@ -131,7 +131,8 @@ function lineOn(port: number): Promise<unknown> {
  * looks under ELECTRON_OVERRIDE_DIST_PATH: the package's path.txt where that
  * stands, and `electron` where it does not. The stand-in is one run of
  * vitest named by `$MARK`. It writes in `$OUT` its process id, the mark of
- * a held turn it was given, a file `<mark>.after` where `$AFTER` names a file
+ * a held turn it was given, the slot wait it was given in `<mark>.wait`, a
+ * file `<mark>.after` where `$AFTER` names a file
  * that stands at its start, and then `<mark>.started`. It waits until
  * `<mark>.go` stands or `$OUT` is gone, writes `<mark>.ended` and exits with
  * `$STATUS`. At `SIGTERM` or `SIGHUP` it writes `<mark>.signalled`, waits
@@ -148,6 +149,7 @@ function electronStandIn(): string {
       'mark="$OUT/$MARK"',
       'echo $$ > "$mark.pid"',
       `printf '%s' "\${OWLERY_TEST_TURN-}" > "$mark.turn"`,
+      `printf '%s' "\${OWLERY_TEST_SLOT_WAIT_MS-}" > "$mark.wait"`,
       'if [ -n "${AFTER-}" ] && [ -e "$OUT/$AFTER" ]; then : > "$mark.after"; fi',
       `trap '[ -d "$OUT" ] && : > "$mark.signalled"; while [ -d "$OUT" ] && [ ! -e "$mark.letgo" ]; do sleep 0.05; done; [ -d "$OUT" ] && : > "$mark.ended"; exit 7' TERM HUP`,
       ': > "$mark.started"',
@@ -279,6 +281,14 @@ describe("the slots a run asks", () => {
     // No path of the tree holds a capital, so a tree of the case's own reads that the path is lowercased too.
     const capital = { logic: ["test/Logic.test.ts"], process: [], daemon: [], pty: ["test/Terminal.test.ts"], app: [] };
     expect([slotsAsked(["terminal"], capital, APP_DIR, APP_DIR, 12), slotsAsked(["logic"], capital, APP_DIR, APP_DIR, 12)]).toEqual([1, 0]);
+  });
+
+  it("asks by the counts a run that measures names, the larger where its files are of both groups (A5)", () => {
+    const files = filesByLayer(APP_DIR);
+    const [pty = "", other = ""] = files.pty;
+    const [app = ""] = files.app;
+    const ask = (words: string[], before: number, appAtOnce: number): number => slotsAsked(words, files, APP_DIR, APP_DIR, 12, { before, app: appAtOnce });
+    expect([ask([], 5, 2), ask([], 2, 6), ask(["--project", "pty"], 5, 2), ask(["--project=app"], 5, 2), ask([pty, other, app], 1, 1), ask([pty, other, app], 1, 2), ask([], 12, 12)]).toEqual([5, 6, 5, 2, 1, 2, 12]);
   });
 });
 
@@ -456,6 +466,51 @@ describe("the launcher's slots", () => {
     expect(readFileSync(join(out, "a.turn"), "utf8")).toBe("held");
     writeFileSync(join(out, "a.go"), "");
     expect(await run.exit).toEqual({ code: 0, signal: null });
+  });
+
+  it("gives vitest the time it waited for its slots, in milliseconds, for the reporter's record (A1)", async () => {
+    const { out, dist, port, marked } = await runs();
+    // A run of `logic` files alone takes no slot, and still gives the time it spent finding so.
+    const [logic = ""] = filesByLayer(APP_DIR).logic;
+    for (const [mark, words] of [["a", ["--all"]], ["b", [logic]]] as const) {
+      const run = launch([...words], { port, dist, out, mark });
+      await until(() => (marked(`${mark}.started`) ? true : undefined));
+      expect([mark, readFileSync(join(out, `${mark}.wait`), "utf8")]).toEqual([mark, expect.stringMatching(/^[0-9]+$/u)]);
+      writeFileSync(join(out, `${mark}.go`), "");
+      expect(await run.exit).toEqual({ code: 0, signal: null });
+    }
+  });
+
+  it("holds every slot of the machine for a run that measures, of `logic` files alone too, and a run started meanwhile waits for it and says so (A4)", async () => {
+    const { out, dist, port, marked } = await runs();
+    const files = filesByLayer(APP_DIR);
+    const [logic = ""] = files.logic;
+    const [pty = ""] = files.pty;
+    const alone = launch([logic], { port, dist, out, mark: "a", env: { OWLERY_TEST_ALONE: "1" } });
+    await until(() => (marked("a.started") ? true : undefined));
+    const slots = Array.from({ length: CORES }, (_, at) => port + 1 + at);
+    expect(await Promise.all(slots.map((slot) => lineOn(slot)))).toEqual(slots.map(() => ({ is: "suite-turn", pid: alone.child.pid, folder: APP_DIR, words: [logic], since: expect.any(Number) })));
+    const later = launch([pty], { port, dist, out, mark: "b" });
+    await until(() => (later.said().length > 0 ? true : undefined));
+    expect([marked("b.started"), later.said()]).toEqual([false, [expect.stringMatching(waitsForSlots(pty, 1, logic, CORES))]]);
+    writeFileSync(join(out, "a.go"), "");
+    expect(await alone.exit).toEqual({ code: 0, signal: null });
+    await until(() => (marked("b.started") ? true : undefined));
+    writeFileSync(join(out, "b.go"), "");
+    expect([await later.exit, later.said()]).toEqual([{ code: 0, signal: null }, [expect.stringMatching(waitsForSlots(pty, 1, logic, CORES)), expect.stringMatching(starts(pty))]]);
+  });
+
+  it("holds the counts a run names, and ends with 1 before it takes a slot or starts vitest where they are no counts, naming the variable and its form (A5)", async () => {
+    const { out, dist, port, marked } = await runs();
+    const run = launch(["--all"], { port, dist, out, mark: "a", env: { OWLERY_TEST_AT_ONCE: "1,1" } });
+    await until(() => (marked("a.started") ? true : undefined));
+    expect(await lineOn(port + 1)).toMatchObject({ is: "suite-turn", pid: run.child.pid });
+    await free(port, port + 2);
+    writeFileSync(join(out, "a.go"), "");
+    expect(await run.exit).toEqual({ code: 0, signal: null });
+    const held = await occupy(port);
+    const refused = launch(["--all"], { port, dist, out, mark: "b", env: { OWLERY_TEST_AT_ONCE: "0,3" } });
+    expect([await refused.exit, refused.said(), held.connections(), marked("b.started")]).toEqual([{ code: 1, signal: null }, [atOnceProblem({ OWLERY_TEST_AT_ONCE: "0,3" }, CORES)], 0, false]);
   });
 
   it("asks no daemon: a pane's variables change nothing", async () => {
