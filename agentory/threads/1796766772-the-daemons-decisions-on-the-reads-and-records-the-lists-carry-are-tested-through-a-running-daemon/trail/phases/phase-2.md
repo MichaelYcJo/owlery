@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase started from `329ee8e4`. Its build commit is `16d0e167`. Every run below ran at `16d0e167` unless the line names another commit.
+The phase started from `329ee8e4`. Its build commit is `16d0e167`. Every run below ran at `16d0e167` unless the line names another commit. The closing read of the range found that the header comment of `daemon-reads-records.test.ts` still named the earlier inspections, whose case moved. `9b289b20` corrects that comment alone, and the file passed at it, 12 tests (executed).
 
 **The frame holds, with the departures below (read).** For what the phase built, these hold:
 - *Scope* items 3, 4 and 6, item 5 for the phase's rows, and item 7;
