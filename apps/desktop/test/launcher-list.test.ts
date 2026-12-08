@@ -2,9 +2,11 @@
 // The launcher's list of test files (`scripts/test-in-electron.mjs`): a run
 // whose words name no test file runs nothing and exits 1, unless its words
 // hold `--all`, which the scripts that run whole layers pass (issue #932).
-// Some cases start the launcher itself, with a stand-in for Electron in place
-// of vitest that writes what it was given, and one starts it with Electron
-// and vitest over a tree of the case's own.
+// Two cases start the launcher itself, with a stand-in for Electron in place
+// of vitest that writes what it was given, once for words it refuses and once
+// for words it takes, and one starts it with Electron and vitest over a tree
+// of the case's own. The other words, and the words of each script of the
+// app, are calls of `launcherWords` in `launcher-words.test.ts`.
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -18,9 +20,6 @@ import { standIn } from "./stand-ins";
 
 const APP_DIR = realpathSync(join(__dirname, ".."));
 const LAUNCHER = realpathSync(ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename));
-
-/** How a script of the app's `package.json` starts the launcher, before the launcher's words. */
-const LAUNCHED = "node scripts/test-in-electron.mjs";
 
 /** The line the launcher prints where its list of files is empty. */
 const EMPTY = "The launcher was given no test file and no --all, so its list of files was empty and it ran nothing: name the test files to run, or add --all to run every file of the projects its words select.";
@@ -86,34 +85,22 @@ describe("the launcher's list of files", () => {
   it("runs nothing, takes no turn and exits 1 with one line that says its list was empty and names `--all`, where its words name no test file and hold no `--all` (A14)", async () => {
     const dist = electronStandIn();
     // An option whose value is the word after it names no file by that value, as a run narrowed to a case by its name types it.
-    for (const words of [[], ["--project", "app"], ["--project=pty", "--shard=1/3", "--reporter=default"], ["-t", "a case"], ["--reporter", "verbose"], ["--project", "app", "-t", "a case"], ["--bail", "1"]]) {
-      const out = folder();
-      const turn = await turnPort();
-      // No mark of a held turn, so a launcher that went on would ask for the machine's turn on the case's port.
-      const ran = await launch(words, { ...plainEnvironment(), ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OWLERY_TEST_TURN_PORT: String(turn.port), OUT: out });
-      expect([words, ran.code, ran.said, turn.connections(), existsSync(join(out, "given"))]).toEqual([words, 1, [EMPTY], 0, false]);
-    }
+    const words = ["--project", "app", "-t", "a case"];
+    const out = folder();
+    const turn = await turnPort();
+    // No mark of a held turn, so a launcher that went on would ask for the machine's turn on the case's port.
+    const ran = await launch(words, { ...plainEnvironment(), ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OWLERY_TEST_TURN_PORT: String(turn.port), OUT: out });
+    expect([ran.code, ran.said, turn.connections(), existsSync(join(out, "given"))]).toEqual([1, [EMPTY], 0, false]);
   });
 
   it("gives vitest its words with `--all` taken out, where they hold `--all` or name a test file (A14)", async () => {
     const dist = electronStandIn();
-    const rows: [string[], string[]][] = [
-      [["test/layers.test.ts"], ["test/layers.test.ts"]],
-      [["--all"], []],
-      [["--project", "logic", "--all", "--shard=1/3"], ["--project", "logic", "--shard=1/3"]],
-      [["--all", "test/layers.test.ts", "--reporter=default"], ["test/layers.test.ts", "--reporter=default"]],
-      [["-t", "a case", "test/layers.test.ts"], ["-t", "a case", "test/layers.test.ts"]],
-      // Words vitest's reader refuses are vitest's to say, so the launcher hands them on.
-      [["--silent", "test/layers.test.ts"], ["--silent", "test/layers.test.ts"]],
-    ];
-    for (const [words, given] of rows) {
-      const out = folder();
-      // The mark of a held turn, so no launcher here asks for the machine's turn.
-      const ran = await launch(words, { ...plainEnvironment(), ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OWLERY_TEST_TURN: "held", OUT: out });
-      const vitest = readFileSync(join(out, "given"), "utf8").split("\n").slice(0, -1);
-      expect([words, ran.code, vitest.slice(1)]).toEqual([words, 0, ["run", ...given]]);
-      expect(vitest[0]).toBe(join(APP_DIR, "node_modules", "vitest", "vitest.mjs"));
-    }
+    const out = folder();
+    // The mark of a held turn, so the launcher asks for no turn of the machine's.
+    const ran = await launch(["--project", "logic", "--all", "--shard=1/3"], { ...plainEnvironment(), ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OWLERY_TEST_TURN: "held", OUT: out });
+    const vitest = readFileSync(join(out, "given"), "utf8").split("\n").slice(0, -1);
+    expect([ran.code, vitest.slice(1)]).toEqual([0, ["run", "--project", "logic", "--shard=1/3"]]);
+    expect(vitest[0]).toBe(join(APP_DIR, "node_modules", "vitest", "vitest.mjs"));
   });
 
   it("runs the file it is given, every file where it is given `--all`, and none where it is given neither, in Electron with vitest over a tree of the case's own (A14)", async () => {
@@ -131,23 +118,4 @@ describe("the launcher's list of files", () => {
     expect(["one-one", "two-one", "one-all", "two-all", "one-none", "two-none"].filter((mark) => existsSync(join(marks, mark)))).toEqual(["one-one", "one-all", "two-all"]);
     // Two runs took about 2 s each on the owner's Mac on 2026-12-06; the bound leaves the rest to a busy runner.
   }, 120_000);
-
-  it("runs every file of its layers for the scripts `test`, `test:unit` and `test:app`, which pass `--all`, and runs for every other script of the app that starts it (A14)", async () => {
-    const { scripts } = JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { scripts: Record<string, string> };
-    const started = Object.entries(scripts).flatMap(([name, command]) => {
-      const at = command.indexOf(LAUNCHED);
-      return at === -1 ? [] : [{ name, words: command.slice(at + LAUNCHED.length).split(" ").filter((word) => word !== "") }];
-    });
-    const whole: Record<string, string[]> = { test: [], "test:unit": ["--project", "logic", "--project", "process", "--project", "pty"], "test:app": ["--project", "app"] };
-    expect(started.map(({ name }) => name)).toEqual(expect.arrayContaining(Object.keys(whole)));
-    const dist = electronStandIn();
-    for (const { name, words } of started) {
-      const out = folder();
-      const ran = await launch(words, { ...plainEnvironment(), ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OWLERY_TEST_TURN: "held", OUT: out });
-      const given = existsSync(join(out, "given")) ? readFileSync(join(out, "given"), "utf8").split("\n").slice(1, -1) : null;
-      const expected = whole[name];
-      if (expected === undefined) expect([name, ran.code, given], name).toEqual([name, 0, ["run", ...words.filter((word) => word !== "--all")]]);
-      else expect([name, words.includes("--all"), ran.code, given], name).toEqual([name, true, 0, ["run", ...expected]]);
-    }
-  });
 });

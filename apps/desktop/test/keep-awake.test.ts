@@ -1,146 +1,24 @@
 // layer: app
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+// The choice of keeping the Mac awake in the built app, against the daemon the
+// app starts. `keep-awake-wants.test.ts` holds when the daemon wants the Mac
+// awake, and `keep-awake-hold.test.ts` the hold itself.
+import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
-import { holdAwakeFor, wakeDisplayFor, wantsAwake } from "../src/daemon/keep-awake";
-import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { BuiltApp } from "./built-app";
-import { pause, until } from "./waits";
-import { standIn } from "./stand-ins";
+import { childrenHolding, end, runs } from "./keep-awake-holds";
+import { until } from "./waits";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-/** Ends the process of that id, if it still runs. */
-function end(pid: number): void {
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {
-    // It ended already.
-  }
-}
-
-/** Whether a process of that id runs. */
-function runs(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** A process the case starts for a hold to watch, ended after the case by its id. */
-function watched(): number {
-  const child = spawn("/bin/sleep", ["30"], { stdio: "ignore" });
-  const pid = child.pid!;
-  cleanups.push(() => end(pid));
-  return pid;
-}
-
 /** The ids of the children of `parent`, this process where none is named, that run `caffeinate` for the watched process, each ended after the case by its id. */
 function holdsOf(watchedPid: number, parent = process.pid): number[] {
-  const pids = execFileSync("ps", ["-axo", "pid=,ppid=,args="], { encoding: "utf8" })
-    .split("\n")
-    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
-    .flatMap((found) => (found && Number(found[2]) === parent && found[3]!.includes("caffeinate") && found[3]!.trim().endsWith(` ${String(watchedPid)}`) ? [Number(found[1])] : []));
+  const pids = childrenHolding(watchedPid, parent);
   for (const pid of pids) cleanups.push(() => end(pid));
   return pids;
 }
-
-describe("when the daemon wants the Mac awake", () => {
-  const headless = (state: HeadlessInfo["state"]): HeadlessInfo => ({ id: 1, workItemId: 1, prompt: "Which file?", state, answer: "", error: null, usage: null, startedAt: 1, errorOutput: "", stopped: null, role: null, queuedAt: 1 });
-
-  it("holds nothing under `working` for a headless session that waits for the machine alone, which runs no process, and holds for one that works (scenario 9)", () => {
-    expect(wantsAwake("working", [], [headless("queued")])).toBe(false);
-    expect(wantsAwake("working", [], [headless("queued"), headless("working")])).toBe(true);
-    // A chain whose stage waits is a chain that runs, and is held across its wait as across the time between two stages.
-    expect(wantsAwake("working", [], [headless("queued")], true)).toBe(true);
-  });
-});
-
-// The program ships with macOS, and the daemon is given this holder on macOS alone (src/daemon/main.ts).
-describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep", () => {
-  it("runs one `/usr/bin/caffeinate -i -w` for the process it is given, and ends it at the release without reporting the hold lost", async () => {
-    const pid = watched();
-    let lost = 0;
-    const hold = holdAwakeFor(pid)(() => lost++, false);
-    cleanups.push(() => hold.release());
-    const [child, ...others] = await until(() => {
-      const found = holdsOf(pid);
-      return found.length > 0 ? found : undefined;
-    }, "the hold's `caffeinate` child");
-    expect(others).toEqual([]);
-    expect(execFileSync("ps", ["-o", "args=", "-p", String(child)], { encoding: "utf8" }).trim()).toBe(`/usr/bin/caffeinate -i -w ${String(pid)}`);
-    hold.release();
-    await until(() => (runs(child!) ? undefined : true), "the hold's `caffeinate` child ended");
-    expect(holdsOf(pid)).toEqual([]);
-    // The process it watched is untouched, and a second release ends nothing.
-    expect(runs(pid)).toBe(true);
-    hold.release();
-    // A wait that measures time on purpose: a report of the hold lost that the release made would come within it.
-    await pause(200, "a report of the hold lost after the release");
-    expect(lost).toBe(0);
-  });
-
-  it("holds the display too, with `-d`, where it is asked to, and wakes the display through `caffeinate -u -t 5` once for each wake, with no shell and nothing to wait on", async () => {
-    const pid = watched();
-    const hold = holdAwakeFor(pid)(() => undefined, true);
-    cleanups.push(() => hold.release());
-    const [child] = await until(() => {
-      const found = holdsOf(pid);
-      return found.length > 0 ? found : undefined;
-    }, "the hold's `caffeinate` child");
-    expect(execFileSync("ps", ["-o", "args=", "-p", String(child)], { encoding: "utf8" }).trim()).toBe(`/usr/bin/caffeinate -d -i -w ${String(pid)}`);
-    hold.release();
-    // A stand-in for the program writes the words it was started with, so the case wakes no display.
-    const folder = mkdtempSync(join(tmpdir(), "owlery-wake-"));
-    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
-    const program = join(folder, "caffeinate");
-    standIn(program, `echo "$@" >> "${folder}/woken"`);
-    const wake = wakeDisplayFor(program);
-    wake();
-    wake();
-    expect(await until(() => (existsSync(join(folder, "woken")) && readFileSync(join(folder, "woken"), "utf8").split("\n").length === 3 ? readFileSync(join(folder, "woken"), "utf8") : undefined), "the stand-in's two wakes")).toBe("-u -t 5\n-u -t 5\n");
-    // A program that cannot start wakes nothing and throws nothing.
-    expect(() => wakeDisplayFor(join(folder, "none"))()).not.toThrow();
-  });
-
-  it("reports the hold lost, once, when the process it watches ends, and its child ends by itself", async () => {
-    const pid = watched();
-    let lost = 0;
-    const hold = holdAwakeFor(pid)(() => lost++, false);
-    cleanups.push(() => hold.release());
-    const [child] = await until(() => {
-      const found = holdsOf(pid);
-      return found.length > 0 ? found : undefined;
-    }, "the hold's `caffeinate` child");
-    expect(lost).toBe(0);
-    end(pid);
-    await until(() => (lost > 0 ? true : undefined), "the hold reported lost");
-    expect(runs(child!)).toBe(false);
-    hold.release();
-    // A wait that measures time on purpose: a report of the hold lost that the release made would come within it.
-    await pause(200, "a report of the hold lost after the release");
-    expect(lost).toBe(1);
-  });
-
-  it("reports the hold lost, once, where the program cannot start, and throws nothing", async () => {
-    const pid = watched();
-    let lost = 0;
-    const hold = holdAwakeFor(pid, "/usr/bin/no-such-caffeinate")(() => lost++, false);
-    await until(() => (lost > 0 ? true : undefined), "the hold reported lost");
-    hold.release();
-    // A wait that measures time on purpose: a report of the hold lost that the release made would come within it.
-    await pause(200, "a report of the hold lost after the release");
-    expect(lost).toBe(1);
-    expect(holdsOf(pid)).toEqual([]);
-  });
-});
 
 // The window's control and its status line against the daemon the app starts, which holds through the real program.
 describe.skipIf(process.platform !== "darwin")("keeping the Mac awake in the built app", () => {
