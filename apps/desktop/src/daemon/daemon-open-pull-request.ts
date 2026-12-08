@@ -2,7 +2,9 @@
 // daemon (H4 of #64): outside the chain, at a cleared head, or on a hotfix
 // branch without a cleared inspection (`hotfix-prefix.ts`). It reads again at
 // the press what the window drew the control from
-// (`../shared/pull-request-offer.ts`), sends the head through the module the
+// (`../shared/pull-request-offer.ts`), and has the press's decisions taken
+// from what it read (`pull-request-press.ts`), while it keeps each read, the
+// send and the store in their order. It sends the head through the module the
 // chain's pull request stage sends through (`pull-request-send.ts`), stores
 // the pull request with the work item, so the watch reads its checks as it
 // reads the chain's (`daemon-pull-request.ts`), and keeps each pull request
@@ -13,9 +15,8 @@
 // (`OpenPullRequestUses`).
 import type { WebSocket } from "ws";
 import type { PullRequest } from "../shared/protocol-github";
-import type { OpenPullRequest, OpenedUnder, PullRequestOpened } from "../shared/protocol-open-pull-request";
+import type { OpenPullRequest, PullRequestOpened } from "../shared/protocol-open-pull-request";
 import type { ServerMessage } from "../shared/protocol";
-import { pullRequestOffer } from "../shared/pull-request-offer";
 import { branchHead } from "./branch-since-base";
 import { commitNamed } from "./commit-reads";
 import type { PullRequestSubject } from "./daemon-pull-request";
@@ -23,8 +24,9 @@ import type { ReadsSubject } from "./daemon-reads";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import { workItemDirectory } from "./decision-record";
 import { PR_POLL_MS } from "./github";
-import { basePrefix, hotfixBranch } from "./hotfix-prefix";
+import { basePrefix } from "./hotfix-prefix";
 import type { Ledger } from "./ledger";
+import { pressPlan, pressSays, pressTurn, sendFailedSays } from "./pull-request-press";
 import { type SendBody, clearedBody, sendHead } from "./pull-request-send";
 import type { RepositoryStore } from "./repositories";
 
@@ -127,46 +129,39 @@ export class OpenPullRequestSubject {
   }
 
   /**
-   * One press. It refuses, calling neither git's push nor `gh`, a work item
-   * the daemon does not keep, one that is archived, being deleted or lost
-   * its folder (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), one with
-   * no branch, one whose daemon's chain runs, and one for which a pane's
-   * stage stands, since either may open the pull request itself. It then
-   * reads the branch's head, the inspection there and the base's hotfix
-   * prefix again, and refuses where `pullRequestOffer` gives nothing, with
-   * why, or a refusal, with its sentence. At a cleared head it sends the
-   * body the chain's pull request stage sends (`pull-request-send.ts#clearedBody`),
-   * and on a hotfix branch the hotfix body. It stores the pull request with
-   * the work item, has the watch read it again after the shorter wait, and
-   * under `hotfix` keeps it with the repository where the repository holds
-   * none of its number. A daemon that closed meanwhile stores nothing. It
-   * throws the refusal's sentence, and where git or `gh` refused a sentence
-   * that holds their first line.
+   * One press. It refuses, calling neither git's push nor `gh`, where
+   * `pull-request-press.ts#pressTurn` refuses from what the daemon holds:
+   * a work item the daemon does not keep, one where nothing can run, one with
+   * no branch, one whose daemon's chain runs and one for which a pane's stage
+   * stands. It then reads the branch's head, the inspection there and the
+   * base's hotfix prefix again, and refuses where
+   * `pull-request-press.ts#pressPlan` refuses from them. At a cleared head
+   * it sends the body the chain's pull request stage sends
+   * (`pull-request-send.ts#clearedBody`), and on a hotfix branch the hotfix
+   * body. It stores the pull request with the work item, has the watch read
+   * it again after the shorter wait, and under `hotfix` keeps it with the
+   * repository where the repository holds none of its number. A daemon that
+   * closed meanwhile stores nothing. It throws the refusal's sentence, and
+   * where git or `gh` refused a sentence that holds their first line
+   * (`pull-request-press.ts#sendFailedSays`).
    */
   private async press(workItemId: number): Promise<Pressed> {
-    const refused = (why: string): Error => new Error(`The pull request does not open: ${why}.`);
-    const held = this.store.workItem(workItemId);
-    if (!held) throw refused(`no work item ${String(workItemId)}`);
-    const gone = this.workItems.whyNoRun(workItemId);
-    if (gone !== null) throw refused(gone);
+    const turn = pressTurn(workItemId, { workItem: (id) => this.store.workItem(id), whyNoRun: (id) => this.workItems.whyNoRun(id), chainRuns: (id) => this.chains.has(id), paneStage: (item) => this.workItems.paneStageOf(item) });
+    if ("refused" in turn) throw new Error(turn.refused);
+    const { held, branch } = turn;
     const { item, repository } = held;
-    const branch = item.branch;
-    if (branch === null) throw refused(`work item ${String(item.id)} has no branch yet`);
-    if (this.chains.has(item.id)) throw refused(`the chain of work item ${String(item.id)} runs, and its pull request stage opens the pull request`);
-    if (this.workItems.paneStageOf(item) !== null) throw refused(`a stage of a pane's chain stands in work item ${String(item.id)}, and that chain opens the pull request`);
-    const head = await branchHead(repository.folder, branch);
-    if (head === null) throw refused(`the branch ${branch} is gone`);
-    const [inspection, prefix] = await Promise.all([this.inspectionOf(item, head), basePrefix(item.worktree, item.baseBranch)]);
-    const reading = this.branches.get(item.id);
-    const offer = pullRequestOffer({ ...this.workItems.workItemOf(held), inspection, hotfix: hotfixBranch(prefix, branch), commitMarks: reading?.head === head ? reading.marks : [] });
-    // The offer gives nothing here only for a stored pull request that is open or merged: the press read the inspection, and the work item stands, not archived, with its branch.
-    if (offer === null) throw refused(item.pullRequest === null ? `work item ${String(item.id)} offers no pull request` : `pull request #${String(item.pullRequest.number)} of work item ${String(item.id)} is ${item.pullRequest.state}`);
-    if (offer.offers === "refused") throw new Error(offer.says);
-    const under: OpenedUnder = offer.offers;
-    const directory = workItemDirectory(item.worktree, branch);
-    if (under === "cleared" && directory === null) throw refused(`work item ${String(item.id)}'s worktree holds no directory of its records for the branch ${branch}`);
-    const from = item.baseBranch !== null && (await commitNamed(item.worktree, item.baseBranch)) !== null ? item.baseBranch : (item.baseCommit ?? head);
-    const body = (): Promise<SendBody> => (offer.offers === "hotfix" ? Promise.resolve({ under: "hotfix", prefix: offer.prefix }) : clearedBody(item.worktree, directory ?? "", head, this.ledger.read(item.id, item.createdAt)));
+    const sends = await pressPlan(item, branch, {
+      head: () => branchHead(repository.folder, branch),
+      inspection: (at) => this.inspectionOf(item, at),
+      prefix: () => basePrefix(item.worktree, item.baseBranch),
+      reading: () => this.branches.get(item.id),
+      listed: () => this.workItems.workItemOf(held),
+      directory: () => workItemDirectory(item.worktree, branch),
+      commitNamed: (name) => commitNamed(item.worktree, name),
+    });
+    if ("refused" in sends) throw new Error(sends.refused);
+    const { head, from, under } = sends;
+    const body = (): Promise<SendBody> => (sends.under === "hotfix" ? Promise.resolve({ under: "hotfix", prefix: sends.prefix }) : clearedBody(item.worktree, sends.directory, head, this.ledger.read(item.id, item.createdAt)));
     const file = this.pullRequest.pullRequestBodyFile(item.id);
     let sent: Awaited<ReturnType<typeof sendHead>>;
     try {
@@ -174,12 +169,12 @@ export class OpenPullRequestSubject {
       const cli = { ...this.pullRequest.githubCli(await this.pullRequest.commandEnvironment(), item.worktree, "open the pull request"), ended: this.ending.signal };
       sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, bodyFile: file.file, body });
     } catch (error) {
-      if (this.isClosed()) throw refused("the daemon closed");
-      throw refused((error instanceof Error ? error.message : String(error)).replace(/\.+$/u, ""));
+      if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
+      throw new Error(sendFailedSays(error));
     } finally {
       file.remove();
     }
-    if (this.isClosed()) throw refused("the daemon closed");
+    if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
     const now = this.options.now ?? Date.now;
     const pullRequest: PullRequest = { ...sent.viewed, pushed: head, readAt: now(), failure: null };
     this.store.setWorkItem(item.id, { pullRequest });
