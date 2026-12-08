@@ -6,8 +6,8 @@
 // the cases here keep what needs one: the store, git and the order of the
 // daemon's answers and lists. Each work item is created with no kind of
 // pane, so no case starts one. Every daemon runs on the fake adapter, on a
-// temporary repository, and no case starts an agent. The archive, the restore and
-// the delete of a work item stand in `daemon-work-items-archive.test.ts`,
+// temporary repository, and no case starts an agent. The archive, the
+// restore and the delete of a work item stand in `daemon-work-items-archive.test.ts`,
 // the stage a pane's session runs in it in
 // `daemon-work-items-pane-stage.test.ts`, and its creation in
 // `daemon-creation.test.ts` and `daemon-creation-issues.test.ts`.

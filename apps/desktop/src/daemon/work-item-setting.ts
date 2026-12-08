@@ -102,9 +102,9 @@ export const CHAIN_RUNS_SAYS = "The work item's chain is running, and it finds t
  * too, or null for a rename of the name alone. It refuses with the first of
  * these that holds: a title that is no string or a branch choice that is no
  * boolean; a name that is empty once its ends are trimmed; a work item the
- * daemon does not keep; and, for a rename of the branch alone, a running
- * chain, which finds the work item's records by the branch's name. A rename
- * of the name alone reads no chain.
+ * daemon does not keep; and, only where the branch is renamed or made too,
+ * a running chain, which finds the work item's records by the branch's
+ * name. A rename of the name alone reads no chain.
  */
 export function renameTaken<H extends SetHeld>(message: { id: number; title: unknown; branch: unknown }, reads: RenameReads<H>): { refused: string } | { held: H; title: string; asked: PlanAsked | null } {
   if (typeof message.title !== "string" || typeof message.branch !== "boolean") return { refused: "a rename needs the work item's new name, and whether its branch is renamed too" };
