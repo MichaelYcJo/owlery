@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase started from `cab89b7b`, which follows phase 2's last build commit `ae5116d9` with phase 2's record, its Status cell and its row of `gaps.md` alone (`git diff --stat ae5116d9 cab89b7b` printed `trail/phases/phase-2.md`, `frame/plan.md` and `gaps.md`). Its build commit is `753e9561`.
+The phase started from `cab89b7b`, which follows phase 2's last build commit `ae5116d9` with phase 2's record, its Status cell and its row of `gaps.md` alone (`git diff --stat ae5116d9 cab89b7b` printed `trail/phases/phase-2.md`, `frame/plan.md` and `gaps.md`). Its build commits are `753e9561`, and `7ef6d5f2`, which corrects two comments the read of the range found (*Runs of the phase*).
 
 **The frame holds, with the one departure below (read).** *Scope* items 3 and 4 to 7, A1 to A6, H1 and H2 hold for what the phase built. No rule's `check:` line names `work-item-start.test.ts` (G9), so the phase adds no operation to `## Rule changes`. The chosen rows of `frame/plan.md` *Alternatives considered* that phase 3 meets are built as stated:
 
@@ -95,4 +95,5 @@ Each ran in the launcher's turn, in `apps/desktop`.
 - **The slowed runs.** `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs test/<file>` passed for both changed files of the layers `daemon` and `pty`. `daemon-creation.test.ts` ran 19 tests in 15.2 s, and `daemon-creation-panes.test.ts` 7 tests in 11.5 s, at `753e9561`.
 - **The typecheck.** `pnpm run typecheck` in `apps/desktop` exited 0 at the tree `753e9561` committed. No lint or format command is configured.
 - **The citations.** `node apps/desktop/scripts/citations.mjs`, from the repository's top, exited 0 at the tree `753e9561` committed: "Each citation of a unit names a file that declares it."
+- **After `7ef6d5f2`.** That commit changes two comments: `StartReads.accountSetting`'s docstring in `work-item-start.ts`, which had called a null account System default where `startAsked` takes it for none, and the comment in `PanesSubject.start`, which had dropped "where it names one". At its tree, `pnpm run typecheck` exited 0, `node scripts/test-in-electron.mjs test/work-item-start.test.ts test/daemon-creation.test.ts` passed 2 files and 30 tests, and `node apps/desktop/scripts/citations.mjs` exited 0.
 - **The broad gate** was not run. It is the orchestrator's.
