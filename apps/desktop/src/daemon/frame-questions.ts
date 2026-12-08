@@ -5,7 +5,8 @@
 // (`role-bundle/templates/records/sdd-questions.md`): a `Summary` cell, each
 // option of the options cell opened by its name in bold, and a default cell
 // that opens with the bold name of the option the work goes on with. A table
-// with no `Summary` column, and a row whose names cannot stand as options, are
+// with no `Summary` column, and a row whose names cannot stand as options (a
+// default cell that does not open with such a name among them), are
 // asked in the older form, and a row whose `Question` cell is empty is asked
 // by its `Summary` cell; the batch is refused only for a table it cannot read
 // and for a row that holds a question in neither cell.
@@ -94,7 +95,7 @@ function openRows(questions: string): OpenRow[] {
  * off (`decision-record-text.ts#oneLine`), is not empty and holds no
  * backtick, which a label of the record cannot hold
  * (`record-blocks.ts#LABEL`), no two of them are the same, which the record
- * refuses, and the first span in bold of the default cell names one of them.
+ * refuses, and the default cell opens with a span in bold that names one of them.
  * A cell is one line of its table, so no span holds a line's end. Each option
  * is labelled by its span's text, in the cell's order, and implies the text
  * after its span up to the next span, its ends' white space taken off and a
@@ -109,7 +110,8 @@ function namedOptions(options: string, fallback: string): (Pick<NewBatchQuestion
   if (labels.some((label) => label === "" || label.includes("`"))) return null;
   if (new Set(labels).size !== labels.length) return null;
   const first = fallback.matchAll(BOLD).next().value;
-  const named = first?.[1];
+  // The default cell opens with the bold name of its option, as the template's form has it; a cell with words before that name is asked in the older form, which puts the whole cell before the person.
+  const named = first?.index === 0 ? first[1] : undefined;
   // A cell with no span names no label, so an options cell with none, or a default cell with none, names no options.
   const taken = oneLine(named ?? "");
   if (!labels.includes(taken)) return null;

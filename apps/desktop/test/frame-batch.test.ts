@@ -93,7 +93,8 @@ describe("the framer's questions the batch asks", () => {
     ["a name that holds a backtick", "**`Fast`**: one pass. **Slow**: two passes.", "**Slow**"],
     ["two names that are the same", "**Fast**: one pass. **Fast**: two passes.", "**Fast**"],
     ["a default cell that holds no name", OPTIONS, "Fast, as the work goes on."],
-    ["a default cell whose first name is none of the options", OPTIONS, "**Quick**, or else **Fast**"],
+    ["a default cell that opens with a name that is none of the options", OPTIONS, "**Quick**, or else **Fast**"],
+    ["a default cell that holds words before its name", OPTIONS, "We go with **Slow** for now"],
   ])("asks a row whose names cannot be options, for %s, as a row in the older form, and refuses nothing (S10)", (_, options, fallback) => {
     const row = `| Q1 | Which pass? | How many passes does the check take? | a person | ${options} | ${fallback} | open |`;
     expect(asked(file(table(HEAD, row)))).toEqual([older("How many passes does the check take?", options, fallback)]);
