@@ -15,7 +15,7 @@ import { described, until as untilState } from "./waits";
 
 const APP_DIR = realpathSync(join(__dirname, ".."));
 
-/** The machine's slots, one for each core, which a launcher the case starts counts. */
+/** The machine's slots, one for each core, which a sentence of `waitsForSlots` names where a case gives no count. */
 const CORES = availableParallelism();
 
 const cleanups: (() => void | Promise<void>)[] = [];
