@@ -10,7 +10,12 @@
 // stand-in transcripts, and every pane starts through a stand-in for the
 // person's shell, so no case starts an agent. Each case reads a pane: its
 // start, its launch or the conversation it runs. The cases that start no pane
-// stand in `daemon-conversations-no-pane.test.ts`.
+// stand in `daemon-conversations-no-pane.test.ts`. Each refusal of a bring-in
+// before its place is read, the account it takes, and each arm of the checks
+// the live listing stands between, is a call of
+// `src/daemon/conversation-start.ts` in `conversation-start.test.ts`; the
+// cases here read how the daemon hands those checks what it read and when,
+// and what it does with their answer.
 import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -163,7 +168,7 @@ describe("bringing a conversation into a work item", () => {
     expect((await staying.launches(id, 3))[2]).toContain(`--resume '${MAIN}'`);
   });
 
-  it("refuses, with a sentence and nothing started, a text that is no conversation's id, a conversation no kept account's folder keeps, one a live pane runs, one the live listing names, a listing that cannot be read, an archived work item and a work item whose branch is gone, and of two bring-ins of one conversation sent at once starts one (S12, S7, S8)", async () => {
+  it("refuses, with a sentence and nothing started, a conversation no kept account's folder keeps and one a live pane runs before it asks the live listing, one the live listing names, an archived work item and a work item whose branch is gone, and what changed while the listing ran, and of two bring-ins of one conversation sent at once starts one (S12, S7, S8)", async () => {
     const at = place([]);
     const staying = stayingShell();
     let listingOf: (folder: string) => readonly RunningConversation[] | Promise<readonly RunningConversation[]> = () => [];
@@ -185,16 +190,16 @@ describe("bringing a conversation into a work item", () => {
       c.send({ type: "bringIn", requestId, workItemId: into, conversation, cols: 80, rows: 24 });
       expect(await brought(c, requestId)).toEqual({ type: "error", requestId, message: says });
     };
-    await refused(3, `../${MAIN}`, "A conversation is named by its id.");
-    await refused(4, OUTSIDE, "No kept account's folder keeps the conversation, so it is not brought in.");
+    // The sentences of these two refusals are calls (`conversation-start.test.ts`); the daemon refuses each before it asks the live listing.
+    c.send({ type: "bringIn", requestId: 4, workItemId, conversation: OUTSIDE, cols: 80, rows: 24 });
+    expect((await brought(c, 4)).type).toBe("error");
     await staying.launches(pane.id, 1);
     d.agentEvent(pane.id, "UserPromptSubmit", { session_id: MAIN });
-    await refused(5, MAIN, `Pane ${String(pane.id)} runs the conversation already, so it is not brought in a second.`);
+    c.send({ type: "bringIn", requestId: 5, workItemId, conversation: MAIN, cols: 80, rows: 24 });
+    expect((await brought(c, 5)).type).toBe("error");
     expect(asked).toBe(0);
     listingOf = (folder) => (folder === at.config ? [{ conversation: WORK, pid: 4242 }] : []);
     await refused(6, WORK, `Another process (4242) runs the conversation under ${at.config}, so it is not brought in a second. End that session first.`);
-    listingOf = () => Promise.reject(new Error("claude agents --json printed no JSON, so it cannot say which conversations run."));
-    await refused(7, WORK, "Owlery cannot tell whether another process runs the conversation, so it does not start a second on it: claude agents --json printed no JSON, so it cannot say which conversations run.");
     // Two bring-ins at once: the second is refused while the first waits on the live listing, and one process starts.
     let release: () => void = () => {};
     listingOf = () => new Promise((resolve) => (release = () => resolve([])));

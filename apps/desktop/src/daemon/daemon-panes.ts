@@ -18,6 +18,7 @@ import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item"
 import type { AccountStore } from "./accounts";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
 import { agentStateAfter } from "./agent-state";
+import { changeAfterExit, changeAsked, checkSameConversations } from "./conversation-start";
 import { OutputBuffer } from "./buffer";
 import { dayOf } from "./chain/routing";
 import { roundBase } from "./chain/standing";
@@ -409,30 +410,23 @@ export class PanesSubject {
    * the old process has not exited within the wait an archive takes, which
    * then ends the pane when it exits, and where the pane was closed, its
    * work item archived or removed, the daemon closed or the new account
-   * removed while the old process ended.
+   * removed while the old process ended. Each check is decided in
+   * `conversation-start.ts` (`changeAsked`, `checkSameConversations`,
+   * `changeAfterExit`), called where the change checks.
    */
   async changeAccount(socket: WebSocket, message: Extract<ClientMessage, { type: "changeAccount" }>): Promise<void> {
     try {
-      const { id, accountId, headless } = message as { id: unknown; accountId: unknown; headless?: unknown };
-      if (typeof id !== "number" || typeof accountId !== "number") throw new Error("A change of account names the pane and the account.");
-      if (headless === true) throw new Error("A headless session keeps the account it started under.");
-      const session = this.sessions.get(id);
-      if (!session) throw new Error(`No pane ${String(id)} is open.`);
-      const { info } = session;
-      if ((info.signsIn ?? null) !== null) throw new Error("A sign-in pane runs under the account it signs in.");
-      if (this.options.paneKinds.find((offered) => offered.kind === info.kind)?.resumes !== true) throw new Error("A shell keeps the environment it started with, so its account is not changed. Open a new pane under the other account.");
-      const from = info.accountId ?? null;
-      const held = info.workItemId === null ? undefined : this.store.workItem(info.workItemId);
-      if (from === null || held === undefined) throw new Error("The pane runs under no account.");
-      if (!info.alive) throw new Error("The pane's process has ended, so it has nothing to move to another account.");
-      // One change at a time: a second change while the first waits would start a second process on the conversation.
-      if (session.replacing) throw new Error("The pane's account is being changed already.");
-      const to = this.accountsSubject.accountSetting(accountId) as number;
-      if (to === from) throw new Error(`The pane runs under "${this.accountsSubject.accountNamed(to)}" already.`);
+      const { pane: session, from, to } = changeAsked(message, {
+        pane: (id) => this.sessions.get(id),
+        kinds: this.options.paneKinds,
+        holdsWorkItem: (workItemId) => this.store.workItem(workItemId) !== undefined,
+        accountSetting: (value) => this.accountsSubject.accountSetting(value),
+        accountNamed: (id) => this.accountsSubject.accountNamed(id),
+      });
+      const { id } = session.info;
       // The new folder is given the person's names first, its link to the conversations among them.
       this.accountsSubject.furnish(to);
-      const kept = this.accountsSubject.conversationsOf(from);
-      if (kept === null || kept !== this.accountsSubject.conversationsOf(to)) throw new Error(`"${this.accountsSubject.accountNamed(from)}" and "${this.accountsSubject.accountNamed(to)}" do not keep the same conversations, so the pane's conversation would not be found under "${this.accountsSubject.accountNamed(to)}".`);
+      checkSameConversations(from, to, (accountId) => this.accountsSubject.conversationsOf(accountId), (accountId) => this.accountsSubject.accountNamed(accountId));
       session.replacing = true;
       session.terminal?.kill();
       // The wait is bounded as an archive's is, so a process that ignores its hangup leaves no request unanswered.
@@ -440,14 +434,11 @@ export class PanesSubject {
       const exitedInTime = await Promise.race([session.exited.then(() => true), new Promise<boolean>((resolve) => (waitTimer = setTimeout(() => resolve(false), this.options.endWaitMs ?? END_WAIT_MS)))]);
       clearTimeout(waitTimer);
       session.replacing = false;
-      // The process ends the pane when it exits, as any end of it does.
-      if (!exitedInTime) throw new Error("The pane's process did not end in time, so its account was not changed. The pane ends once its process exits.");
-      // What ended the pane while its process ended: its close, an archive or a removal of its work item, whose end its exit reported, or the daemon's close.
-      if (this.closed || session.ended || this.sessions.get(id) !== session) throw new Error("The pane was closed before its account changed.");
-      if (!this.accounts.holds(to)) {
-        // The account was removed while the process ended: the pane stays ended under its own account and says why.
-        this.standsEnded(session, `\r\n[the pane could not start: no account ${String(to)} is kept]\r\n`);
-        throw new Error(`No account ${String(to)} is kept.`);
+      // The process ends the pane when it exits, as any end of it does; the pane's close, an archive or a removal of its work item, whose end its exit reported, or the daemon's close ended it while its process ended; or the account was removed meanwhile, and the pane stays ended under its own account and says why.
+      const refused = changeAfterExit(to, { inTime: exitedInTime, ended: () => this.closed || session.ended || this.sessions.get(id) !== session, holds: (accountId) => this.accounts.holds(accountId) });
+      if (refused !== null) {
+        if (refused.says !== null) this.standsEnded(session, refused.says);
+        throw new Error(refused.refusal);
       }
       this.relaunch(session, to, null);
       this.resume.note(session);
