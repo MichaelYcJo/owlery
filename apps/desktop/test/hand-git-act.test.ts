@@ -71,6 +71,7 @@ describe("a request to stage or unstage", () => {
       "@@ -1 +1 @@",
       { ...HUNK, header: 7 },
       ...(["oldStart", "oldLines", "newStart", "newLines"] as const).flatMap((count) => [{ ...HUNK, [count]: -1 }, { ...HUNK, [count]: 1.5 }, { ...HUNK, [count]: "1" }]),
+      { ...HUNK, lines: "" },
       { ...HUNK, lines: "none" },
       { ...HUNK, lines: [null] },
       { ...HUNK, lines: [7] },
