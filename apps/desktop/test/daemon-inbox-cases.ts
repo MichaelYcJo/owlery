@@ -3,8 +3,8 @@
 // each case takes, the commit a case makes in a worktree, the inboxes
 // and the state of a session a client was sent, and the look a client sends
 // and is given. The group's cases stand in `daemon-inbox.test.ts`,
-// `daemon-inbox-reads.test.ts`, `daemon-panes-agent-state.test.ts` and
-// `daemon-reads-branches.test.ts`.
+// `daemon-inbox-reads.test.ts`, `daemon-panes-agent-state.test.ts`,
+// `daemon-reads-branches.test.ts` and `daemon-reads-branches-pane.test.ts`.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type ServerMessage } from "../src/shared/protocol";
