@@ -36,14 +36,14 @@ function folder(name: string): string {
   return dir;
 }
 
-/** A build of a world of one file that names its folder, which notes the folder of each world it built; each world is removed at the case's end. */
+/** A build of a world of one file that names its folder, whose value holds a field JSON does not write, and which notes the folder of each world it built; each world is removed at the case's end. */
 function noted(label: string) {
   const bases: string[] = [];
   const build = async () => {
     const base = folder("work-items");
     writeFileSync(join(base, "names"), base);
     bases.push(base);
-    return { base, label };
+    return { base, label, unwritten: undefined };
   };
   return { build, bases };
 }
@@ -64,6 +64,8 @@ describe("the run's world store", () => {
     const third = await storedWorld(store, key, build, readWorld);
     expect([bases.length, first.value.base]).toEqual([1, bases[0]]);
     expect([second, third]).toEqual([first, first]);
+    // The file that built it takes the read as JSON gives it to every other file.
+    expect([first, second, third].map(({ value }) => Object.keys(value))).toEqual([["base", "label"], ["base", "label"], ["base", "label"]]);
     const copy = copyWorld(third, cleanups);
     expect([copy.base === first.value.base, readFileSync(join(copy.base, "names"), "utf8")]).toEqual([false, copy.base]);
   });
@@ -202,9 +204,12 @@ describe("the launcher's world store", () => {
   it("names to vitest a store inside its own folder, and once vitest has ended by itself, removes each world the store holds and then its folder (A12)", async () => {
     const run = launched(`while [ ! -e "$OUT/go" ]; do sleep 0.05; done`);
     const { store, base } = await storedIn(run.out);
+    // A build that failed with a sentence that is a folder's path names no world, and the launcher leaves that folder.
+    const kept = folder("kept");
+    await expect(storedWorld(store, worldKey("chain-run.ts", "stageWorld", ["gated"]), () => Promise.reject(new Error(kept)), readWorld)).rejects.toThrow(kept);
     expect(existsSync(base)).toBe(true);
     writeFileSync(join(run.out, "go"), "");
-    expect([await run.exit, existsSync(base), existsSync(dirname(store))]).toEqual([0, false, false]);
+    expect([await run.exit, existsSync(base), existsSync(dirname(store)), existsSync(kept)]).toEqual([0, false, false, true]);
   });
 
   it.each(["SIGTERM", "SIGHUP"] as const)("removes each world the store holds and then its folder once vitest has ended after %s (A12)", async (signal) => {
