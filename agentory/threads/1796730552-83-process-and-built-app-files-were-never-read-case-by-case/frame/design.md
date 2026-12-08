@@ -30,7 +30,7 @@ A new `logic` file also adds one more file's start to a run. No run measured tha
 
 **G4. A pass under the guard of `logic`, and a pass whose code caught the guard's throw (executed). This is the structural assumption of *Scope* items 1 and 3.** In a `git clone --no-local` of this worktree at `509bf8e2` under the framer's scratch folder, with the `node_modules` folders of the main checkout linked in (its `pnpm-lock.yaml` equals the base's, and `apps/desktop/package.json` differs only in its version and the script `test:unit`), the first line of each of the 28 files below was set to `// layer: logic`, and the clone's `process-guard.ts` recorded each start it refused, case by case. `node scripts/test-in-electron.mjs --reporter=json <the 28 files>` in `apps/desktop` reported 532 tests: 214 passed, 39 did not run, and the rest failed. The 1-minute load was 2.27 before the run and 2.78 after it. Each file's count of passes equals phase 7's at `4c7e57a1`. The 28 files are `chain-run`, `claude-accounts`, `claude-adapter`, `claude-role-launch`, `daemon-client`, `decision-record`, `gate-checks`, `github-search`, `hooks`, `installed-electron`, `issues`, `pane-chain`, `pr-check-records`, `pull-request`, `reach-guard`, `record-blocks`, `records-migration`, `records-place-workflow`, `role-bundle`, `shot-links`, `suite-environment`, `suite-turn`, `test-failures`, `waits`, `workflow-choice`, `worktree-repository`, `worktree-setup` and `worktrees`, each `apps/desktop/test/<name>.test.ts`.
 
-The recording guard charged each refusal to the next case to end, so a start refused in a group's setup counted against a case that did not make it. The run charged refusals to these passing cases: in `claude-adapter.test.ts`, "fails to start where the folder is gone" (`execFile`) and "has no notice, and rejects nothing, where no CLI is found…" (`execFile`, five times); and in `worktrees.test.ts`, "refuses a folder outside any git repository, and creates nothing" (`execFile`, twice). As read, each turns the refusal into the result it asserts, so under `logic` it would pass without the process its fact is. That reading is unverified until the guard run of phase 2 for `worktrees.test.ts` and of phase 3 for `claude-adapter.test.ts`, which charge a refusal only to the case during which it ran (H3). The run also charged an `execFileSync` to "holds every script chain_check.py loads…" of `pr-check-records.test.ts`, whose body starts no process. The start was made in the `beforeAll` of that file's other group, *the pull request check*, which builds its worlds with git, and its uncaught throw left that group's cases unrun. Phase 1's guard run charged that start to no case, and the case moved to `logic` (`trail/phases/phase-1.md` *What this phase found*). A run of every `logic` file of the clone under the same recording guard, `node scripts/test-in-electron.mjs --project logic --all --reporter=json`, found no case of a `logic` file at the base that passed with a refused start, so a guard that fails such a case refuses no case that stands.
+The recording guard charged each refusal to the next case to end, so a start refused in a group's setup counted against a case that did not make it. The run charged refusals to these passing cases: in `claude-adapter.test.ts`, "fails to start where the folder is gone" (`execFile`) and "has no notice, and rejects nothing, where no CLI is found…" (`execFile`, five times); and in `worktrees.test.ts`, "refuses a folder outside any git repository, and creates nothing" (`execFile`, twice). As read, each turns the refusal into the result it asserts, so under `logic` it would pass without the process its fact is. The guard runs of phase 2 for `worktrees.test.ts` and of phase 3 for `claude-adapter.test.ts`, which charge a refusal only to the case during which it ran (H3), hold that reading: each of the three cases failed at its end under that guard, and passed under the guard with no end of a case, and A5 keeps them in their `process` files (`trail/phases/phase-2.md` and `trail/phases/phase-3.md` *What this phase found*, executed). The run also charged an `execFileSync` to "holds every script chain_check.py loads…" of `pr-check-records.test.ts`, whose body starts no process. The start was made in the `beforeAll` of that file's other group, *the pull request check*, which builds its worlds with git, and its uncaught throw left that group's cases unrun. Phase 1's guard run charged that start to no case, and the case moved to `logic` (`trail/phases/phase-1.md` *What this phase found*). A run of every `logic` file of the clone under the same recording guard, `node scripts/test-in-electron.mjs --project logic --all --reporter=json`, found no case of a `logic` file at the base that passed with a refused start, so a guard that fails such a case refuses no case that stands.
 
 **G5. A case of `logic` may read the repository's own files (executed and read).** `citations`, `file-sizes`, `role-bundle-frame`, `role-bundle-review`, `role-bundle-shared-skills`, `role-bundle-taken`, `appearance`, `check-workflow`, `launcher-words` and `stage-models`, each `apps/desktop/test/<name>.test.ts`, open with `// layer: logic` and reach the tree through `apps/desktop/test/own-repository.ts#ownPath` (`grep -l`). `apps/desktop/test/process-guard.ts` refuses only the starters of `node:child_process` (read). So a case that reads the bundle's files in the tree, as 25 cases of `role-bundle.test.ts` do, can stand in `logic`.
 
@@ -60,7 +60,7 @@ In:
    - The `process` part keeps the file's path and every case that stays.
    - A moved case joins the `logic` file of the subject its body calls where one stands under `apps/desktop/test`, and a new `logic` file of that subject otherwise. Each file holds one subject and stays under the limit of G7.
    - A moved case keeps its body and its expected values. The one part of a body that may change is a comment that names where a case, a unit or a file stands, which changes to name where it stands after the move: a comment that said "the cases above" names the file those cases stand in. A case that reaches a path of the repository takes its declaration in `scripts/suite-reads.mjs`, and a comment that cites a moved unit or file changes with it.
-4. **Each `check:` line under `docs/` that names a file a case left is read against each case that left it (H2; A6).** The phase lists the lines with `git grep -n -E '^check:' -- docs`, kept to those that name the file, and reads each line's rule, from the line above its check line to the check line. A line takes the `logic` file where a sentence of its rule states what a moved case asserts, and drops the `process` file where no case of its rule stays there. The phase writes each line that changes as H2 gives, and the framer's fold writes them into `## Rule changes`.
+4. **Each `check:` line under `docs/` that names a file a case left is read against each case that left it (H2; A6).** The phase lists the lines with `git grep -n -E '^check:' -- docs`, kept to those that name the file, and reads each line's rule, from the line above its check line to the check line. A line takes the `logic` file where a sentence of its rule states what a moved case asserts, and drops the `process` file where no case of its rule stays there. The phase writes each line that changes as H2 gives, and the framer's fold writes them into `## Rule changes`: one operation for each line and edition, which joins the items of every phase that changes the line, with a `from` that quotes the line as the operations of the merged work items still under `agentory/threads/` leave it. The rule of `docs/design.md` *A pull request that changes the window carries its screenshots* on the links' form and their section, whose cases left `shot-links.test.ts` in part and which ends with no `check:` line, takes one on each edition (`frame/plan.md` *Alternatives considered*).
 5. **A case whose fact needs its decision split from its effects is sorted `after a split`, and stays where it stands (H1).** Its row names the unit.
 
 Out:
@@ -111,6 +111,550 @@ Out:
   section: 레이어
   from: | `logic` | 자기 프로세스 안에서 코드를 부르고, 임시 폴더 아래 파일을 읽고 씁니다 | 앞의 네 레이어의 다른 파일들과 나란히 돕니다 | `node:child_process`의 프로세스 시작 함수가 모두 예외를 던집니다(`test/process-guard.ts`) |
   to: | `logic` | 자기 프로세스 안에서 코드를 부르고, 임시 폴더 아래 파일을 읽고 씁니다 | 앞의 네 레이어의 다른 파일들과 나란히 돕니다 | `node:child_process`의 프로세스 시작 함수가 모두 예외를 던지고, 그 예외를 코드가 잡은 테스트는 끝날 때 실패합니다(`test/process-guard.ts`) |
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: check: apps/desktop/test/daemon-client.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/view-removal.test.ts
+  to: check: apps/desktop/test/daemon-client.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/view-removal.test.ts apps/desktop/test/daemon-client-reads.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 전체 구성
+  from: check: apps/desktop/test/daemon-client.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/view-removal.test.ts
+  to: check: apps/desktop/test/daemon-client.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/view-removal.test.ts apps/desktop/test/daemon-client-reads.test.ts
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: check: apps/desktop/test/agent-state.test.ts apps/desktop/test/agent-events.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/daemon-panes-sessions.test.ts apps/desktop/test/daemon-panes-agent-state.test.ts
+  to: check: apps/desktop/test/agent-state.test.ts apps/desktop/test/agent-events.test.ts apps/desktop/test/daemon-panes-sessions.test.ts apps/desktop/test/daemon-panes-agent-state.test.ts apps/desktop/test/hooks-files.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 전체 구성
+  from: check: apps/desktop/test/agent-state.test.ts apps/desktop/test/agent-events.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/daemon-panes-sessions.test.ts apps/desktop/test/daemon-panes-agent-state.test.ts
+  to: check: apps/desktop/test/agent-state.test.ts apps/desktop/test/agent-events.test.ts apps/desktop/test/daemon-panes-sessions.test.ts apps/desktop/test/daemon-panes-agent-state.test.ts apps/desktop/test/hooks-files.test.ts
+- change
+  file: docs/architecture.md
+  section: What a session survives
+  from: check: apps/desktop/test/daemon-client.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/discovery.test.ts apps/desktop/test/stop-record.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/view-removal.test.ts apps/desktop/test/daemon-panes-alive.test.ts
+  to: check: apps/desktop/test/daemon-client.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/discovery.test.ts apps/desktop/test/stop-record.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/view-removal.test.ts apps/desktop/test/daemon-panes-alive.test.ts apps/desktop/test/daemon-client-reads.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 세션이 견디는 것
+  from: check: apps/desktop/test/daemon-client.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/discovery.test.ts apps/desktop/test/stop-record.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/view-removal.test.ts apps/desktop/test/daemon-panes-alive.test.ts
+  to: check: apps/desktop/test/daemon-client.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/discovery.test.ts apps/desktop/test/stop-record.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/view-removal.test.ts apps/desktop/test/daemon-panes-alive.test.ts apps/desktop/test/daemon-client-reads.test.ts
+- change
+  file: docs/architecture.md
+  section: Agent adapters
+  from: check: apps/desktop/test/daemon-role-sessions-grants.test.ts apps/desktop/test/role-grants.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/claude-streams.test.ts apps/desktop/test/fake-adapter.test.ts
+  to: check: apps/desktop/test/daemon-role-sessions-grants.test.ts apps/desktop/test/role-grants.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/claude-streams.test.ts apps/desktop/test/fake-adapter.test.ts apps/desktop/test/claude-adapter-reads.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 에이전트 어댑터
+  from: check: apps/desktop/test/daemon-role-sessions-grants.test.ts apps/desktop/test/role-grants.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/claude-streams.test.ts apps/desktop/test/fake-adapter.test.ts
+  to: check: apps/desktop/test/daemon-role-sessions-grants.test.ts apps/desktop/test/role-grants.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/claude-streams.test.ts apps/desktop/test/fake-adapter.test.ts apps/desktop/test/claude-adapter-reads.test.ts
+- change
+  file: docs/architecture.md
+  section: Authentication of the Claude adapter
+  from: check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/daemon-panes-claude.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/fake-adapter.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/daemon-accounts-panes.test.ts
+  to: check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/daemon-panes-claude.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/fake-adapter.test.ts apps/desktop/test/daemon-accounts-panes.test.ts apps/desktop/test/claude-accounts-calls.test.ts apps/desktop/test/hooks-commands.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: Claude 어댑터의 인증
+  from: check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/daemon-panes-claude.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/fake-adapter.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/daemon-accounts-panes.test.ts
+  to: check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/daemon-panes-claude.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/fake-adapter.test.ts apps/desktop/test/daemon-accounts-panes.test.ts apps/desktop/test/claude-accounts-calls.test.ts apps/desktop/test/hooks-commands.test.ts
+- change
+  file: docs/architecture.md
+  section: Authentication of the Claude adapter
+  from: check: apps/desktop/test/accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-accounts-panes.test.ts
+  to: check: apps/desktop/test/accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-accounts-panes.test.ts apps/desktop/test/claude-accounts-calls.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: Claude 어댑터의 인증
+  from: check: apps/desktop/test/accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-accounts-panes.test.ts
+  to: check: apps/desktop/test/accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-accounts-panes.test.ts apps/desktop/test/claude-accounts-calls.test.ts
+- change
+  file: docs/architecture.md
+  section: Authentication of the Claude adapter
+  from: check: apps/desktop/test/hooks.test.ts apps/desktop/test/claude-memory.test.ts
+  to: check: apps/desktop/test/claude-memory.test.ts apps/desktop/test/hooks-commands.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: Claude 어댑터의 인증
+  from: check: apps/desktop/test/hooks.test.ts apps/desktop/test/claude-memory.test.ts
+  to: check: apps/desktop/test/claude-memory.test.ts apps/desktop/test/hooks-commands.test.ts
+- change
+  file: docs/architecture.md
+  section: Authentication of the Claude adapter
+  from: check: apps/desktop/test/claude-first-start.test.ts apps/desktop/test/claude-accounts.test.ts
+  to: check: apps/desktop/test/claude-first-start.test.ts apps/desktop/test/claude-accounts-calls.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: Claude 어댑터의 인증
+  from: check: apps/desktop/test/claude-first-start.test.ts apps/desktop/test/claude-accounts.test.ts
+  to: check: apps/desktop/test/claude-first-start.test.ts apps/desktop/test/claude-accounts-calls.test.ts
+- change
+  file: docs/architecture.md
+  section: What each session loads
+  from: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/role-bundle.test.ts apps/desktop/test/role-bundle-app.test.ts
+  to: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/role-bundle.test.ts apps/desktop/test/role-bundle-app.test.ts apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/claude-role-decisions.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 세션마다 싣는 것
+  from: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/role-bundle.test.ts apps/desktop/test/role-bundle-app.test.ts
+  to: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/role-bundle.test.ts apps/desktop/test/role-bundle-app.test.ts apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/claude-role-decisions.test.ts
+- change
+  file: docs/architecture.md
+  section: What each session loads
+  from: A role session without its definition would judge with no rules.
+    check: apps/desktop/test/claude-role-launch.test.ts
+  to: A role session without its definition would judge with no rules.
+    check: apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/claude-role-decisions.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 세션마다 싣는 것
+  from: 정의 없이 뜬 역할 세션은 규칙 없이 판정하게 됩니다.
+    check: apps/desktop/test/claude-role-launch.test.ts
+  to: 정의 없이 뜬 역할 세션은 규칙 없이 판정하게 됩니다.
+    check: apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/claude-role-decisions.test.ts
+- change
+  file: docs/architecture.md
+  section: What each session loads
+  from: check: apps/desktop/test/hooks.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/records-place-workflow.test.ts apps/desktop/test/daemon-panes-claude.test.ts apps/desktop/test/role-bundle.test.ts apps/desktop/test/role-bundle-app.test.ts
+  to: check: apps/desktop/test/pane-chain.test.ts apps/desktop/test/records-place-workflow.test.ts apps/desktop/test/daemon-panes-claude.test.ts apps/desktop/test/role-bundle-app.test.ts apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/hooks-commands.test.ts apps/desktop/test/pane-chain-texts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 세션마다 싣는 것
+  from: check: apps/desktop/test/hooks.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/records-place-workflow.test.ts apps/desktop/test/daemon-panes-claude.test.ts apps/desktop/test/role-bundle.test.ts apps/desktop/test/role-bundle-app.test.ts
+  to: check: apps/desktop/test/pane-chain.test.ts apps/desktop/test/records-place-workflow.test.ts apps/desktop/test/daemon-panes-claude.test.ts apps/desktop/test/role-bundle-app.test.ts apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/hooks-commands.test.ts apps/desktop/test/pane-chain-texts.test.ts
+- change
+  file: docs/architecture.md
+  section: What each session loads
+  from: check: apps/desktop/test/hooks.test.ts apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-creation-issues.test.ts apps/desktop/test/daemon-creation-panes.test.ts
+  to: check: apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-creation-issues.test.ts apps/desktop/test/daemon-creation-panes.test.ts apps/desktop/test/hooks-commands.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 세션마다 싣는 것
+  from: check: apps/desktop/test/hooks.test.ts apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-creation-issues.test.ts apps/desktop/test/daemon-creation-panes.test.ts
+  to: check: apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-creation-issues.test.ts apps/desktop/test/daemon-creation-panes.test.ts apps/desktop/test/hooks-commands.test.ts
+- change
+  file: docs/architecture.md
+  section: What each session loads
+  from: It would hold only from the plugin's release that builds it, while Owlery asks for no release of the plugin a person installs, and the direct route's pane, whose environment holds none of Owlery's three variables, would still meet the plugin's order.
+    check: apps/desktop/test/pane-chain.test.ts
+  to: It would hold only from the plugin's release that builds it, while Owlery asks for no release of the plugin a person installs, and the direct route's pane, whose environment holds none of Owlery's three variables, would still meet the plugin's order.
+    check: apps/desktop/test/pane-chain-texts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 세션마다 싣는 것
+  from: 또 직접 경로의 칸은 환경에 Owlery의 세 변수가 하나도 없으므로 그 길로도 플러그인의 순서를 만납니다.
+    check: apps/desktop/test/pane-chain.test.ts
+  to: 또 직접 경로의 칸은 환경에 Owlery의 세 변수가 하나도 없으므로 그 길로도 플러그인의 순서를 만납니다.
+    check: apps/desktop/test/pane-chain-texts.test.ts
+- change
+  file: docs/architecture.md
+  section: What each session loads
+  from: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 세션마다 싣는 것
+  from: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.md
+  section: Where Owlery started
+  from: The pull requests before it keep the check they carried.
+    check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/records-place-workflow.test.ts
+  to: The pull requests before it keep the check they carried.
+    check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/records-place-workflow-text.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: Owlery가 출발한 곳
+  from: 그 앞의 PR은 받았던 검사를 그대로 지닙니다.
+    check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/records-place-workflow.test.ts
+  to: 그 앞의 PR은 받았던 검사를 그대로 지닙니다.
+    check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/records-place-workflow-text.test.ts
+- change
+  file: docs/architecture.md
+  section: Where Owlery started
+  from: check: apps/desktop/test/role-bundle.test.ts apps/desktop/test/pr-check-records.test.ts
+  to: check: apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/pr-check-folder.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: Owlery가 출발한 곳
+  from: check: apps/desktop/test/role-bundle.test.ts apps/desktop/test/pr-check-records.test.ts
+  to: check: apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/pr-check-folder.test.ts
+- change
+  file: docs/architecture.md
+  section: State lives in three places
+  from: check: apps/desktop/test/worktree-setup.test.ts apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/daemon-panes-setup-no-pane.test.ts
+  to: check: apps/desktop/test/worktree-setup.test.ts apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/daemon-panes-setup-no-pane.test.ts apps/desktop/test/hooks-commands.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 상태는 세 곳에 둡니다
+  from: check: apps/desktop/test/worktree-setup.test.ts apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/daemon-panes-setup-no-pane.test.ts
+  to: check: apps/desktop/test/worktree-setup.test.ts apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/daemon-panes-setup-no-pane.test.ts apps/desktop/test/hooks-commands.test.ts
+- change
+  file: docs/architecture.md
+  section: State lives in three places
+  from: check: apps/desktop/test/worktree-ports.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/gate-environment.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts
+  to: check: apps/desktop/test/worktree-ports.test.ts apps/desktop/test/gate-environment.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/hooks-commands.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 상태는 세 곳에 둡니다
+  from: check: apps/desktop/test/worktree-ports.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/gate-environment.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts
+  to: check: apps/desktop/test/worktree-ports.test.ts apps/desktop/test/gate-environment.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/hooks-commands.test.ts
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: check: apps/desktop/test/records-migration.test.ts apps/desktop/test/records-dialog.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/daemon-repositories-records-place.test.ts
+  to: check: apps/desktop/test/records-migration.test.ts apps/desktop/test/records-dialog.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/daemon-repositories-records-place.test.ts apps/desktop/test/records-migration-texts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: check: apps/desktop/test/records-migration.test.ts apps/desktop/test/records-dialog.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/daemon-repositories-records-place.test.ts
+  to: check: apps/desktop/test/records-migration.test.ts apps/desktop/test/records-dialog.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/daemon-repositories-records-place.test.ts apps/desktop/test/records-migration-texts.test.ts
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/records-place-workflow.test.ts
+  to: check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-folder.test.ts apps/desktop/test/records-place-workflow-text.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/records-place-workflow.test.ts
+  to: check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-folder.test.ts apps/desktop/test/records-place-workflow-text.test.ts
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: check: apps/desktop/test/record-blocks.test.ts apps/desktop/test/decision-record-text.test.ts
+  to: check: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: check: apps/desktop/test/record-blocks.test.ts apps/desktop/test/decision-record-text.test.ts
+  to: check: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/inspection-records.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/inspection-records.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/record-blocks-text.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/inspection-records.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/inspection-records.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/record-blocks-text.test.ts
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: check: apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-body.test.ts apps/desktop/test/pr-check-body-section.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/records-place-workflow.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/inspection-sheet.test.ts apps/desktop/test/daemon-open-pull-request.test.ts
+  to: check: apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-body.test.ts apps/desktop/test/pr-check-body-section.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/inspection-sheet.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pull-request-sections.test.ts apps/desktop/test/records-place-workflow-text.test.ts apps/desktop/test/shot-links-texts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: check: apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-body.test.ts apps/desktop/test/pr-check-body-section.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/records-place-workflow.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/inspection-sheet.test.ts apps/desktop/test/daemon-open-pull-request.test.ts
+  to: check: apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-body.test.ts apps/desktop/test/pr-check-body-section.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/inspection-sheet.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pull-request-sections.test.ts apps/desktop/test/records-place-workflow-text.test.ts apps/desktop/test/shot-links-texts.test.ts
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: check: apps/desktop/test/records-place-workflow.test.ts apps/desktop/test/daemon-repositories-records-place.test.ts apps/desktop/test/view-records.test.ts apps/desktop/test/view-lists.test.ts apps/desktop/test/view-menus.test.ts apps/desktop/test/records-dialog.test.ts
+  to: check: apps/desktop/test/records-place-workflow.test.ts apps/desktop/test/daemon-repositories-records-place.test.ts apps/desktop/test/view-records.test.ts apps/desktop/test/view-lists.test.ts apps/desktop/test/view-menus.test.ts apps/desktop/test/records-dialog.test.ts apps/desktop/test/records-place-workflow-text.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: check: apps/desktop/test/records-place-workflow.test.ts apps/desktop/test/daemon-repositories-records-place.test.ts apps/desktop/test/view-records.test.ts apps/desktop/test/view-lists.test.ts apps/desktop/test/view-menus.test.ts apps/desktop/test/records-dialog.test.ts
+  to: check: apps/desktop/test/records-place-workflow.test.ts apps/desktop/test/daemon-repositories-records-place.test.ts apps/desktop/test/view-records.test.ts apps/desktop/test/view-lists.test.ts apps/desktop/test/view-menus.test.ts apps/desktop/test/records-dialog.test.ts apps/desktop/test/records-place-workflow-text.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/role-bundle.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-handover.test.ts
+  to: check: apps/desktop/test/role-bundle.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-handover.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/role-bundle.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-handover.test.ts
+  to: check: apps/desktop/test/role-bundle.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-handover.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/chain-command-own-ends.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/chain-command-own-ends.test.ts apps/desktop/test/role-bundle.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/chain-command-own-ends.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/chain-command-own-ends.test.ts apps/desktop/test/role-bundle.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/chain-handover.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/daemon-record-reads-pane.test.ts
+  to: check: apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/chain-handover.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/daemon-record-reads-pane.test.ts apps/desktop/test/pull-request-owed.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/chain-handover.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/daemon-record-reads-pane.test.ts
+  to: check: apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/chain-handover.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/daemon-record-reads-pane.test.ts apps/desktop/test/pull-request-owed.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts
+  to: check: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts apps/desktop/test/pull-request-owed.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts
+  to: check: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts apps/desktop/test/pull-request-owed.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/commit-reads.test.ts apps/desktop/test/daemon-reads-records.test.ts apps/desktop/test/chain-start-stopped.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/commit-reads.test.ts apps/desktop/test/daemon-reads-records.test.ts apps/desktop/test/chain-start-stopped.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/commit-reads.test.ts apps/desktop/test/daemon-reads-records.test.ts apps/desktop/test/chain-start-stopped.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/commit-reads.test.ts apps/desktop/test/daemon-reads-records.test.ts apps/desktop/test/chain-start-stopped.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.md
+  section: Options for launching Claude Code
+  from: check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/view-connection.test.ts
+  to: check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/claude-adapter-reads.test.ts apps/desktop/test/claude-role-decisions.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: Claude Code를 띄우는 옵션
+  from: check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/view-connection.test.ts
+  to: check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/claude-adapter-reads.test.ts apps/desktop/test/claude-role-decisions.test.ts
+- change
+  file: docs/design.md
+  section: A pull request that changes the window carries its screenshots
+  from: The link names a commit and not the branch, so the image the body shows is the one made at that commit, whatever lands on the branch after it.
+  to: The link names a commit and not the branch, so the image the body shows is the one made at that commit, whatever lands on the branch after it.
+    check: apps/desktop/test/shot-links-texts.test.ts apps/desktop/test/shot-links.test.ts
+- change
+  file: docs/design.ko.md
+  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
+  from: 그래야 그 뒤에 브랜치에 무엇이 올라와도 본문이 그 커밋에서 만든 이미지를 보여 줍니다.
+  to: 그래야 그 뒤에 브랜치에 무엇이 올라와도 본문이 그 커밋에서 만든 이미지를 보여 줍니다.
+    check: apps/desktop/test/shot-links-texts.test.ts apps/desktop/test/shot-links.test.ts
+- change
+  file: docs/design.md
+  section: A pull request that changes the window carries its screenshots
+  from: check: apps/desktop/test/shot-links.test.ts apps/desktop/test/shot-links-stage.test.ts apps/desktop/test/pr-check-shots.test.ts
+  to: check: apps/desktop/test/shot-links.test.ts apps/desktop/test/shot-links-stage.test.ts apps/desktop/test/pr-check-shots.test.ts apps/desktop/test/shot-links-texts.test.ts
+- change
+  file: docs/design.ko.md
+  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
+  from: check: apps/desktop/test/shot-links.test.ts apps/desktop/test/shot-links-stage.test.ts apps/desktop/test/pr-check-shots.test.ts
+  to: check: apps/desktop/test/shot-links.test.ts apps/desktop/test/shot-links-stage.test.ts apps/desktop/test/pr-check-shots.test.ts apps/desktop/test/shot-links-texts.test.ts
+- change
+  file: docs/iadd.md
+  section: What Owlery takes from each principle
+  from: check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/role-bundle.test.ts apps/desktop/test/settle.test.ts apps/desktop/test/gate.test.ts
+  to: check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/settle.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/iadd.ko.md
+  section: Owlery가 원칙마다 가져오는 것
+  from: check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/role-bundle.test.ts apps/desktop/test/settle.test.ts apps/desktop/test/gate.test.ts
+  to: check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/settle.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/iadd.md
+  section: A work item's route
+  from: check: apps/desktop/test/protocol.test.ts apps/desktop/test/view-settings.test.ts apps/desktop/test/view-route.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/pull-request.test.ts
+  to: check: apps/desktop/test/protocol.test.ts apps/desktop/test/view-settings.test.ts apps/desktop/test/view-route.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/pull-request-owed.test.ts
+- change
+  file: docs/iadd.ko.md
+  section: 작업의 경로
+  from: check: apps/desktop/test/protocol.test.ts apps/desktop/test/view-settings.test.ts apps/desktop/test/view-route.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/pull-request.test.ts
+  to: check: apps/desktop/test/protocol.test.ts apps/desktop/test/view-settings.test.ts apps/desktop/test/view-route.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/pull-request-owed.test.ts
+- change
+  file: docs/iadd.md
+  section: A work item's route
+  from: check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/decision-record.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/decision-record.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/iadd.ko.md
+  section: 작업의 경로
+  from: check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/decision-record.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/role-bundle.test.ts
+  to: check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/decision-record.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/iadd.md
+  section: The record blocks
+  from: check: apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/pr-check-records.test.ts
+  to: check: apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/record-blocks-text.test.ts
+- change
+  file: docs/iadd.ko.md
+  section: 기록의 블록
+  from: check: apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/pr-check-records.test.ts
+  to: check: apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/record-blocks-text.test.ts
+- change
+  file: docs/iadd.md
+  section: A workflow as data
+  from: check: apps/desktop/test/workflow.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/chain-command-stages.test.ts
+  to: check: apps/desktop/test/workflow.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/claude-role-decisions.test.ts
+- change
+  file: docs/iadd.ko.md
+  section: 데이터로서의 워크플로
+  from: check: apps/desktop/test/workflow.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/chain-command-stages.test.ts
+  to: check: apps/desktop/test/workflow.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/claude-role-decisions.test.ts
+- change
+  file: docs/iadd.md
+  section: A workflow as data
+  from: check: apps/desktop/test/gate-checks.test.ts apps/desktop/test/workflow.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-command-workflows.test.ts
+  to: check: apps/desktop/test/gate-checks.test.ts apps/desktop/test/workflow.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-command-workflows.test.ts apps/desktop/test/gate-checks-values.test.ts
+- change
+  file: docs/iadd.ko.md
+  section: 데이터로서의 워크플로
+  from: check: apps/desktop/test/gate-checks.test.ts apps/desktop/test/workflow.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-command-workflows.test.ts
+  to: check: apps/desktop/test/gate-checks.test.ts apps/desktop/test/workflow.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-command-workflows.test.ts apps/desktop/test/gate-checks-values.test.ts
+- change
+  file: docs/iadd.md
+  section: Where a workflow is stored, and how one is shared
+  from: check: apps/desktop/test/workflow-choice.test.ts apps/desktop/test/routing-declaration.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/chain-prompts.test.ts
+  to: check: apps/desktop/test/workflow-choice.test.ts apps/desktop/test/routing-declaration.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/workflow-choice-names.test.ts
+- change
+  file: docs/iadd.ko.md
+  section: 워크플로를 두는 곳과 나누는 법
+  from: check: apps/desktop/test/workflow-choice.test.ts apps/desktop/test/routing-declaration.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/chain-prompts.test.ts
+  to: check: apps/desktop/test/workflow-choice.test.ts apps/desktop/test/routing-declaration.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/workflow-choice-names.test.ts
+- change
+  file: docs/iadd.md
+  section: Where a workflow is stored, and how one is shared
+  from: check: apps/desktop/test/github-search.test.ts apps/desktop/test/github-answers.test.ts apps/desktop/test/shared-search.test.ts apps/desktop/test/shared-users.test.ts apps/desktop/test/publish-mark.test.ts apps/desktop/test/daemon-shared-github.test.ts
+  to: check: apps/desktop/test/github-search.test.ts apps/desktop/test/github-answers.test.ts apps/desktop/test/shared-search.test.ts apps/desktop/test/shared-users.test.ts apps/desktop/test/publish-mark.test.ts apps/desktop/test/daemon-shared-github.test.ts apps/desktop/test/github-search-limit.test.ts
+- change
+  file: docs/iadd.ko.md
+  section: 워크플로를 두는 곳과 나누는 법
+  from: check: apps/desktop/test/github-search.test.ts apps/desktop/test/github-answers.test.ts apps/desktop/test/shared-search.test.ts apps/desktop/test/shared-users.test.ts apps/desktop/test/publish-mark.test.ts apps/desktop/test/daemon-shared-github.test.ts
+  to: check: apps/desktop/test/github-search.test.ts apps/desktop/test/github-answers.test.ts apps/desktop/test/shared-search.test.ts apps/desktop/test/shared-users.test.ts apps/desktop/test/publish-mark.test.ts apps/desktop/test/daemon-shared-github.test.ts apps/desktop/test/github-search-limit.test.ts
+- change
+  file: docs/iadd.md
+  section: What holds for every workflow
+  from: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pr-check-hotfix.test.ts apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/merge-offer.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pr-check-hotfix.test.ts apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/merge-offer.test.ts apps/desktop/test/pull-request-owed.test.ts
+- change
+  file: docs/iadd.ko.md
+  section: 모든 워크플로에 성립하는 것
+  from: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pr-check-hotfix.test.ts apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/merge-offer.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pr-check-hotfix.test.ts apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/merge-offer.test.ts apps/desktop/test/pull-request-owed.test.ts
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: check: apps/desktop/test/view-route.test.ts apps/desktop/test/protocol.test.ts apps/desktop/test/view-menus.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/daemon-route-work-item-panes.test.ts apps/desktop/test/route-change.test.ts
+  to: check: apps/desktop/test/view-route.test.ts apps/desktop/test/protocol.test.ts apps/desktop/test/view-menus.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/daemon-route-work-item-panes.test.ts apps/desktop/test/route-change.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/hooks-commands.test.ts apps/desktop/test/pane-chain-texts.test.ts
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: check: apps/desktop/test/view-route.test.ts apps/desktop/test/protocol.test.ts apps/desktop/test/view-menus.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/daemon-route-work-item-panes.test.ts apps/desktop/test/route-change.test.ts
+  to: check: apps/desktop/test/view-route.test.ts apps/desktop/test/protocol.test.ts apps/desktop/test/view-menus.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/daemon-route-work-item-panes.test.ts apps/desktop/test/route-change.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/hooks-commands.test.ts apps/desktop/test/pane-chain-texts.test.ts
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: check: apps/desktop/test/issues.test.ts apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-creation-issues.test.ts apps/desktop/test/view-issue-field.test.ts apps/desktop/test/view-form.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/work-item-form.test.ts
+  to: check: apps/desktop/test/issues.test.ts apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-creation-issues.test.ts apps/desktop/test/view-issue-field.test.ts apps/desktop/test/view-form.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/issues-text.test.ts
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: check: apps/desktop/test/issues.test.ts apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-creation-issues.test.ts apps/desktop/test/view-issue-field.test.ts apps/desktop/test/view-form.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/work-item-form.test.ts
+  to: check: apps/desktop/test/issues.test.ts apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-creation-issues.test.ts apps/desktop/test/view-issue-field.test.ts apps/desktop/test/view-form.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/issues-text.test.ts
+- change
+  file: docs/product.md
+  section: The inspection
+  from: check: apps/desktop/test/inspection-sheet.test.ts apps/desktop/test/inspection-sheet-records.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/pull-request.test.ts
+  to: check: apps/desktop/test/inspection-sheet.test.ts apps/desktop/test/inspection-sheet-records.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/pull-request-sections.test.ts
+- change
+  file: docs/product.ko.md
+  section: 검수
+  from: check: apps/desktop/test/inspection-sheet.test.ts apps/desktop/test/inspection-sheet-records.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/pull-request.test.ts
+  to: check: apps/desktop/test/inspection-sheet.test.ts apps/desktop/test/inspection-sheet-records.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/pull-request-sections.test.ts
+- change
+  file: docs/testing.md
+  section: The layers
+  from: check: apps/desktop/test/installed-electron.test.ts
+  to: check: apps/desktop/test/installed-electron.test.ts apps/desktop/test/installed-electron-check.test.ts
+- change
+  file: docs/testing.ko.md
+  section: 레이어
+  from: check: apps/desktop/test/installed-electron.test.ts
+  to: check: apps/desktop/test/installed-electron.test.ts apps/desktop/test/installed-electron-check.test.ts
+- change
+  file: docs/testing.md
+  section: Git in the tests
+  from: check: apps/desktop/test/suite-environment.test.ts
+  to: check: apps/desktop/test/suite-environment.test.ts apps/desktop/test/suite-environment-reads.test.ts
+- change
+  file: docs/testing.ko.md
+  section: 테스트 안의 git
+  from: check: apps/desktop/test/suite-environment.test.ts
+  to: check: apps/desktop/test/suite-environment.test.ts apps/desktop/test/suite-environment-reads.test.ts
+- change
+  file: docs/testing.md
+  section: Waits
+  from: check: apps/desktop/test/waits.test.ts apps/desktop/test/built-app-presses.test.ts apps/desktop/test/hand-git-view.test.ts
+  to: check: apps/desktop/test/waits.test.ts apps/desktop/test/built-app-presses.test.ts apps/desktop/test/hand-git-view.test.ts apps/desktop/test/waits-calls.test.ts
+- change
+  file: docs/testing.ko.md
+  section: 기다림
+  from: check: apps/desktop/test/waits.test.ts apps/desktop/test/built-app-presses.test.ts apps/desktop/test/hand-git-view.test.ts
+  to: check: apps/desktop/test/waits.test.ts apps/desktop/test/built-app-presses.test.ts apps/desktop/test/hand-git-view.test.ts apps/desktop/test/waits-calls.test.ts
+- change
+  file: docs/testing.md
+  section: The runs of a work item
+  from: check: apps/desktop/test/suite-turn.test.ts
+  to: check: apps/desktop/test/suite-turn.test.ts apps/desktop/test/suite-turn-slots.test.ts
+- change
+  file: docs/testing.ko.md
+  section: 작업 하나가 거치는 실행
+  from: check: apps/desktop/test/suite-turn.test.ts
+  to: check: apps/desktop/test/suite-turn.test.ts apps/desktop/test/suite-turn-slots.test.ts
+- change
+  file: docs/testing.md
+  section: The runs of a work item
+  from: check: apps/desktop/test/gate-reruns.test.ts apps/desktop/test/test-failures.test.ts apps/desktop/test/gate-course.test.ts
+  to: check: apps/desktop/test/gate-reruns.test.ts apps/desktop/test/test-failures.test.ts apps/desktop/test/gate-course.test.ts apps/desktop/test/test-failures-record.test.ts
+- change
+  file: docs/testing.ko.md
+  section: 작업 하나가 거치는 실행
+  from: check: apps/desktop/test/gate-reruns.test.ts apps/desktop/test/test-failures.test.ts apps/desktop/test/gate-course.test.ts
+  to: check: apps/desktop/test/gate-reruns.test.ts apps/desktop/test/test-failures.test.ts apps/desktop/test/gate-course.test.ts apps/desktop/test/test-failures-record.test.ts
+- change
+  file: docs/testing.md
+  section: The runs of a work item
+  from: check: apps/desktop/test/reach-guard.test.ts
+  to: check: apps/desktop/test/reach-guard.test.ts apps/desktop/test/reach-guard-judgment.test.ts
+- change
+  file: docs/testing.ko.md
+  section: 작업 하나가 거치는 실행
+  from: check: apps/desktop/test/reach-guard.test.ts
+  to: check: apps/desktop/test/reach-guard.test.ts apps/desktop/test/reach-guard-judgment.test.ts
 
 ## Removes
 
