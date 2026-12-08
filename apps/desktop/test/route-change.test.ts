@@ -124,6 +124,8 @@ describe("whether the person's change of the route in the work item's view is ta
     const toMerge = message({ route: "whole", destination: "merge" });
     expect(changeTaken(toMerge, changeReads([], { text: merging, item: { route: { ...WHOLE, destination: "merge" } } }))).toEqual({ refused: 'The work item\'s route is already "Whole Owl Chain" and "Merge into the work item\'s base".' });
     expect(changeTaken(toMerge, changeReads([], { text: merging }))).toMatchObject({ route: { destination: "merge" } });
+    // Where the run opens the pull request, a `Merge` row the routing holds otherwise is a change, whatever the stored route grants.
+    expect(changeTaken(toMerge, changeReads([], { item: { route: { ...WHOLE, destination: "merge" } } }))).toMatchObject({ route: { destination: "merge" } });
   });
 
   it("refuses where no directory stands a choice the stored route holds already, the direct route named by its label alone", () => {
