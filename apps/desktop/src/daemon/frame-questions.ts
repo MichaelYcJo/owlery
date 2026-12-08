@@ -72,7 +72,8 @@ function openRows(questions: string): OpenRow[] {
       if (cells.length !== head.length) throw new Error(`line ${String(row + 1)} holds ${String(cells.length)} cells, and the table's head ${String(head.length)}`);
       const answerer = cells[who] ?? "";
       if (!(ANSWERERS as readonly string[]).includes(answerer)) throw new Error(`line ${String(row + 1)} answers \`Who can answer\` with ${answerer === "" ? "nothing" : `\`${answerer}\``}, and the cell takes \`a person\`, \`a measurement\` or \`the work\``);
-      if (answerer === "a person" && cells[status] === "open") rows.push({ summary: summary < 0 ? "" : (cells[summary] ?? ""), question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" });
+      // A head with no `Summary` column gives the index -1, at which a row holds no cell.
+      if (answerer === "a person" && cells[status] === "open") rows.push({ summary: cells[summary] ?? "", question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" });
     }
     at = row - 1;
   }
@@ -96,9 +97,10 @@ function openRows(questions: string): OpenRow[] {
 function namedOptions(options: string, fallback: string): Pick<NewBatchQuestion, "options" | "default"> | null {
   const spans = [...options.matchAll(BOLD)];
   const labels = spans.map(([, text]) => oneLine(text ?? ""));
-  if (labels.length === 0 || labels.some((label) => label === "" || label.includes("`"))) return null;
+  if (labels.some((label) => label === "" || label.includes("`"))) return null;
   if (new Set(labels).size !== labels.length) return null;
   const [, named] = [...fallback.matchAll(BOLD)][0] ?? [];
+  // A cell with no span names no label, so an options cell with none, or a default cell with none, names no options.
   const taken = oneLine(named ?? "");
   if (!labels.includes(taken)) return null;
   const implied = (at: number): string => {
