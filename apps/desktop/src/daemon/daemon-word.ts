@@ -7,13 +7,13 @@
 // reads that other subjects share and the acts of other subjects it calls
 // (`WordUses`). What it alone reads and writes stands here. What the person's
 // answers decide at the message and at the write, from what the subject reads,
-// stands in `word-taken.ts`.
+// stands in `word-taken.ts`, and what the commit of the words decides at its
+// turn, in `word-commit.ts`.
 import type { WebSocket } from "ws";
-import { basename, join, relative } from "node:path";
+import { join, relative } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
 import type { BatchItem } from "../shared/batch";
-import { ROUTING_TRAILER } from "./chain/record-names";
 import { dayOf } from "./chain/routing";
 import type { RecordSubject } from "./daemon-record";
 import type { RouteSubject } from "./daemon-route";
@@ -27,6 +27,7 @@ import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
 import { fileAt } from "./commit-reads";
 import { type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld } from "./word-tries";
 import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, noCommitSays, parkAnswered, parkGiven } from "./word-taken";
+import { wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
 
 /** How long the daemon's close waits for the commits under way in the worktrees before it ends each one that still runs, where the options name no time. */
 export const COMMIT_CLOSE_WAIT_MS = 3000;
@@ -41,16 +42,6 @@ export const NO_BRANCH_TO_WRITE = "Nothing was written: the work item has no bra
 function writtenOrThrown(taken: Refused | { text: string }): string {
   if ("refused" in taken) throw new Error(taken.refused);
   return taken.text;
-}
-
-/** The subject of the commit of the person's words a record owes: one reversal alone names its decision, answers alone are the answers, with the work item's routing where the commit holds it too, one step taken alone names its step, and anything else is the person's word. The routing is named, and not a route the person chose, since the commit carries it wherever it differs from HEAD (`daemon-word.ts#WordSubject.routingOwed`): after a route answer, after a person's own edit of its rows, and after a rename whose commit of the `Branch` row failed. */
-function wordSubject({ reversed, answered, taken }: OwedWords, routed = false): string {
-  const [only] = reversed;
-  const [step] = taken;
-  if (answered.length === 0 && taken.length === 0 && reversed.length === 1 && only !== undefined && !routed) return `chore: record the person's reversal of decision ${String(only)}`;
-  if (reversed.length === 0 && taken.length === 0) return routed ? "chore: record the person's answers and the work item's routing" : "chore: record the person's answers";
-  if (reversed.length === 0 && answered.length === 0 && taken.length === 1 && step !== undefined && !routed) return `chore: record that the person took step ${String(step)}`;
-  return "chore: record the person's word";
 }
 
 /** How many words of the person's a reading of a record owes. */
@@ -488,12 +479,14 @@ export class WordSubject {
    * worktree's turn: it reads what is owed (`readOwed`), and does nothing
    * where nothing is. Where the work item's chain is running, or a live pane
    * or a headless session of it is working, it commits nothing, and the
-   * words wait for a session. Otherwise it commits the record
+   * words wait for a session (`word-commit.ts#wordTurnOpens`,
+   * `word-commit.ts#wordTurn`). Otherwise it commits the record
    * (`worktree-stands.ts#commitPaths`) under the daemon's bounds, with the
    * directory's `routing.md` beside it where HEAD holds one and the
    * worktree's differs from it, as after a route the person chose in the
    * batch (`answerBatch`, `routingOwed`), with the trailer `IADD-Routing:` that names the work
-   * item's directory and a subject made from what is owed (`wordSubject`). Where the commit fails, or its limit
+   * item's directory and a subject made from what is owed
+   * (`word-commit.ts#wordCommit`, `word-commit.ts#wordSubject`). Where the commit fails, or its limit
    * ends it, the file stands written, the next try is due `wordRetryMs`
    * after the failure, twice that after the next one, and so on to
    * `word-tries.ts#WORD_RETRY_MAX_MS` (`word-tries.ts#triedAgain`), and the log says why where the reason is another
@@ -509,8 +502,8 @@ export class WordSubject {
    * commits the record with its own commit.
    */
   private async commitOwed(workItemId: number): Promise<void> {
-    const held = this.store.workItem(workItemId);
-    if (!held || held.item.archivedAt !== null || this.whyNoRun(workItemId) !== null) return;
+    const held = wordTurnOpens(this.store.workItem(workItemId), () => this.whyNoRun(workItemId));
+    if (held === null) return;
     const before = JSON.stringify(this.wordOwedOf(held.item));
     const told = (): void => {
       const now = this.store.workItem(workItemId);
@@ -518,28 +511,27 @@ export class WordSubject {
     };
     const read = await this.readOwed(held, true);
     const { worktree, branch } = held.item;
-    const directory = workItemDirectory(worktree, branch);
-    // A work item with no branch yet has no directory of its own (`workItemDirectory`), so it owes no word and nothing is committed for it.
-    if (read === null || directory === null || branch === null) return told();
-    // A running chain is at work in the worktree between two stages too, and its next stage's commit carries the record.
-    if (tryHeld("words", this.whatRuns(held.item))) {
+    // A work item with no branch yet has no directory of its own (`workItemDirectory`), so it owes no word and nothing is committed for it. A running chain is at work in the worktree between two stages too, and its next stage's commit carries the record.
+    const turn = wordTurn(read, branch, workItemDirectory(worktree, branch), () => this.whatRuns(held.item));
+    if (turn.is === "none") return told();
+    if (turn.is === "held") {
       this.wordHeld.add(workItemId);
       return told();
     }
+    const { read: owed, directory } = turn;
     try {
-      const routing = relative(worktree, join(directory, ROUTING_FILE));
-      const routed = (await this.routingOwed(worktree, directory)) ? [routing] : [];
-      await commitPaths(worktree, branch, [relative(worktree, join(directory, RECORD_FILE)), ...routed], wordSubject(read.words, routed.length > 0), [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds());
+      const commit = wordCommit(worktree, directory, owed.words, await this.routingOwed(worktree, directory));
+      await commitPaths(worktree, turn.branch, commit.paths, commit.subject, [commit.trailer], this.commitBounds());
       this.wordTries.delete(workItemId);
       // A step taken is a commit of records alone, which owes the inspection again (`chain/step.ts#stepOwed`): where the person chose the merge, a chain that rests at the end of its route runs that inspection and the pull request stage, whose push the merge then reads (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).
-      if (read.words.taken.length > 0 && held.item.route?.destination === "merge") void this.queueChange(() => this.resumeChain(workItemId, "rested"));
+      if (owed.words.taken.length > 0 && held.item.route?.destination === "merge") void this.queueChange(() => this.resumeChain(workItemId, "rested"));
     } catch (error) {
       // The close ended it, and the next daemon finds the word in the tree.
       if (this.ending.signal.aborted) return;
       const said = error instanceof Error ? error.message : String(error);
       const tried = this.wordTries.get(workItemId);
       if (said !== tried?.said) console.error(`the person's word was not committed: ${said}`);
-      this.wordTries.set(workItemId, triedAgain(tried, { said, now: Date.now(), retryMs: this.options.wordRetryMs, text: read.text, head: this.branches.get(workItemId)?.head ?? null }));
+      this.wordTries.set(workItemId, triedAgain(tried, { said, now: Date.now(), retryMs: this.options.wordRetryMs, text: owed.text, head: this.branches.get(workItemId)?.head ?? null }));
     }
     await this.readOwed(held, true);
     told();
