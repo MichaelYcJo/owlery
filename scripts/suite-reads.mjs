@@ -89,7 +89,7 @@ export const PATH_READERS = {
   ],
   // A case reads every file of the daemon's sources as text, for the numbers of the contract's rules they cite.
   "apps/desktop/src": ["apps/desktop/test/role-bundle-shared-skills.test.ts"],
-  "apps/desktop/role-bundle/docs/forms/the-rule-changes.md": ["apps/desktop/test/pr-check.test.ts"],
+  "apps/desktop/role-bundle/docs/forms/the-rule-changes.md": ["apps/desktop/test/pr-check-records.test.ts"],
   // A configuration of the guards' cases, one of the slowed process's and one of the fixtures of the waits and the case that runs imports it by its absolute path.
   "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts", "apps/desktop/test/slowed-process.test.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/fixture-projects.ts"],
   "apps/desktop/role-bundle/templates/records/sdd-round.md": ["apps/desktop/test/round-record.test.ts"],
@@ -113,9 +113,11 @@ export const PATH_READERS = {
     "apps/desktop/test/hotfix-prefix.test.ts",
     "apps/desktop/test/pr-check.test.ts",
     "apps/desktop/test/pr-check-body.test.ts",
+    "apps/desktop/test/pr-check-body-section.test.ts",
     "apps/desktop/test/pr-check-gate.test.ts",
     "apps/desktop/test/pr-check-hotfix.test.ts",
     "apps/desktop/test/pr-check-post.test.ts",
+    "apps/desktop/test/pr-check-records.test.ts",
     "apps/desktop/test/pr-check-shots.test.ts",
     "apps/desktop/test/pr-check-small-change.test.ts",
     "apps/desktop/test/record-blocks.test.ts",

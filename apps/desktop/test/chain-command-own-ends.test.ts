@@ -3,7 +3,8 @@
 // runs (`src/daemon/chain-command-own-ends.ts`). Each case calls it in a
 // temporary repository, in the case's own process, with the hook's event on
 // its input. No case starts an agent or reaches a remote. The cases of
-// `run`, the other subcommand of that module, stand in `heavy-run.test.ts`.
+// `run`, the other subcommand of that module, stand in `heavy-run.test.ts`
+// against a daemon and in `heavy-run-command.test.ts` where none answers.
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";

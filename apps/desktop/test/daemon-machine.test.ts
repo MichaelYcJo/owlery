@@ -64,14 +64,8 @@ describe("the caps on the machine", () => {
     expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"worktrees":40}');
   });
 
-  it.each([
-    ["no whole number", { agents: 2.5 }, "The cap on agents at once is a whole number from 1."],
-    ["a number under 1", { worktrees: 0 }, "The cap on worktrees is a whole number from 1."],
-    ["a number given as text", { agents: "3" }, "The cap on agents at once is a whole number from 1."],
-    ["a cap on panes over 16, beside a value it would take", { agents: 3, panes: 17 }, "The cap on panes side by side is a whole number from 1 to 16."],
-    ["a scrollback under 1,000 lines", { scrollback: 999 }, "The scrollback is a whole number from 1,000 to 50,000."],
-    ["a scrollback over 50,000 lines", { scrollback: 50_001 }, "The scrollback is a whole number from 1,000 to 50,000."],
-  ])("refuses %s with a sentence, and changes, writes and tells nothing", async (_, caps, sentence) => {
+  // One refusal alone: `machine.test.ts` holds each refusal of a cap, with `shared/machine.ts#capRefusal`.
+  it.each([["a cap on panes over 16, beside a value it would take", { agents: 3, panes: 17 }, "The cap on panes side by side is a whole number from 1 to 16."]])("refuses %s with a sentence, and changes, writes and tells nothing", async (_, caps, sentence) => {
     const { runDir, c, both } = await machined();
     c.send({ type: "setCaps", requestId: 7, ...caps });
     expect((await c.message("error", (m) => m.requestId === 7)).message).toBe(sentence);

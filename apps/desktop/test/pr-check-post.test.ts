@@ -1,4 +1,4 @@
-// layer: pty
+// layer: process
 // The pull request check's post (`pr-check/`): the check `inspection` that a
 // run with `--post` posts on the payload's head commit, to a server on the
 // loopback address in GitHub's place, with its conclusion and its title for

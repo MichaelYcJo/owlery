@@ -1,4 +1,4 @@
-// layer: pty
+// layer: logic
 // The accounts a person keeps (`src/daemon/accounts.ts#AccountStore`), and
 // the account a new session takes (`src/shared/protocol-accounts.ts#accountFor`).
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";

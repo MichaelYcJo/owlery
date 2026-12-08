@@ -4,9 +4,9 @@
 // and a person's press share (acceptance row 2 of #64). Each case starts a
 // daemon on a copy of one world of real git, with a bare remote the world
 // made and a stand-in for `gh`; no case starts an agent, and nothing reaches
-// GitHub.
+// GitHub. The body of a hotfix's pull request, by a call, stands in
+// `hotfix-body.test.ts`.
 import { afterEach, describe, expect, it } from "vitest";
-import { hotfixBody } from "../src/daemon/pull-request-send";
 import { clean, roles } from "./chain-roles";
 import { standing, stageWorld } from "./chain-run";
 import type { Cleanups } from "./chain-work-item";
@@ -35,13 +35,5 @@ describe("the sending of a work item's head and its pull request", () => {
     expect(pressed.gh.bodies()[1]).toBe(staged.gh.bodies()[1]);
     expect(pressed.gh.bodies()[1]).toMatch(/^<!-- owlery:inspection -->\n/u);
     expect(pressed.gh.environments()).toEqual(staged.gh.environments());
-  });
-
-  it("writes a hotfix body that says the pull request opened under the exception, names the head commit, the prefix and the key that holds it, and holds no section of Owlery's", () => {
-    const head = "a".repeat(40);
-    const body = hotfixBody("urgent/", head);
-    expect(body.startsWith("## Opened under the hotfix exception\n")).toBe(true);
-    for (const part of [head, "`urgent/`", "`Hotfix prefix`", "`agentory/config.json`", "`inspection`"]) expect(body).toContain(part);
-    expect(body).not.toMatch(/<!-- owlery:/u);
   });
 });

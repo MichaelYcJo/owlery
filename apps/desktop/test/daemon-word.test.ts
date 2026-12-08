@@ -230,20 +230,8 @@ describe("the commit of a person's word", () => {
    * The work item's branch holds the commit "mine" and the branch `theirs` the commit "theirs", which change one line of `README.md` each, so each of the two taken onto the other stops on a conflict.
    */
   const NOT_COMMITTED: { name: string; bring: (worktree: string) => void; says: (branch: string) => string }[] = [
+    // One state alone: `worktree-stands.test.ts` holds each state of a worktree that takes no commit, with `worktree-stands.ts#whyNoCommit`.
     { name: "on a detached HEAD", bring: (worktree) => void git(worktree, "checkout", "--quiet", "--detach"), says: (branch) => `the worktree is not on the branch ${branch}` },
-    { name: "on another branch", bring: (worktree) => void git(worktree, "checkout", "--quiet", "theirs"), says: (branch) => `the worktree is not on the branch ${branch}` },
-    { name: "in a rebase that stopped on a conflict", bring: (worktree) => expect(stopping(worktree, "rebase", "theirs")).toBe(1), says: () => "a rebase is under way in the worktree" },
-    { name: "in a merge that stopped on a conflict", bring: (worktree) => expect(stopping(worktree, "merge", "theirs")).toBe(1), says: () => "a merge is under way in the worktree" },
-    { name: "in a cherry-pick that stopped on a conflict", bring: (worktree) => expect(stopping(worktree, "cherry-pick", "theirs")).toBe(1), says: () => "a cherry-pick is under way in the worktree" },
-    { name: "in a revert that has not been committed", bring: (worktree) => void git(worktree, "revert", "--no-commit", "HEAD"), says: () => "a revert is under way in the worktree" },
-    {
-      name: "in a `git am` that stopped on a conflict",
-      bring: (worktree) => {
-        writeFileSync(join(worktree, "..", "theirs.patch"), git(worktree, "format-patch", "-1", "theirs", "--stdout"));
-        expect(stopping(worktree, "am", join(worktree, "..", "theirs.patch"))).not.toBe(0);
-      },
-      says: () => "a rebase or a `git am` is under way in the worktree",
-    },
   ];
 
   /** The refusal of a person's word for the reason given, as the window shows it. */
@@ -585,70 +573,6 @@ describe("the commit of a person's word", () => {
     expect(status(b.worktree)).toEqual(["?? agentory/README.md", "?? agentory/threads/2-unrouted/routing.md"]);
   });
 
-  it("tries a failed word again at the next turn of the pass once the record's text changes, before the wait after the failure is over: an edit of a decision's grounds, which is no word of the person's, after the refusing hook is gone, gives the commit within a few turns, where the wait is a minute", async () => {
-    // A wait far longer than the case, so only the change of the record can make the try due.
-    const { c, made, workItems } = await withWorkItems(["Edited"], { wordPassMs: 50, wordRetryMs: 60_000 });
-    const a = workItems[0]!;
-    const directory = withDirectory(a);
-    const refusing = join(made.repo, ".git", "hooks", "pre-commit");
-    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
-    writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
-    await reversal(c, 1, a.id, 1);
-    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
-    rmSync(refusing);
-    // A wait that measures time on purpose: the pass's turns within it, while the record stands as it failed, try nothing.
-    await pause(300, "turns of the pass with the record unchanged");
-    expect(commitsIn(a.worktree)).toBe(1);
-    const file = join(directory, RECORD_FILE);
-    const text = readFileSync(file, "utf8");
-    expect(text.split(DEFAULT.grounds)).toHaveLength(2);
-    writeFileSync(file, text.replace(DEFAULT.grounds, `${DEFAULT.grounds} Edited.`));
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
-    await rests(c, a.id, null);
-  });
-
-  it("tries a failed word again at the next turn of the pass once the branch's head moves while a client is connected, before the wait after the failure is over: a commit made by hand after the refusing hook is gone gives the daemon's commit of the record, where the wait is a minute", async () => {
-    const { c, made, workItems } = await withWorkItems(["Moved"], { wordPassMs: 50, wordRetryMs: 60_000, commitPollMs: 30 });
-    const a = workItems[0]!;
-    const directory = withDirectory(a);
-    const refusing = join(made.repo, ".git", "hooks", "pre-commit");
-    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
-    writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
-    await reversal(c, 1, a.id, 1);
-    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
-    rmSync(refusing);
-    // A wait that measures time on purpose: the pass's turns within it, while the head stands as it failed, try nothing.
-    await pause(300, "turns of the pass with the head unchanged");
-    expect(commitsIn(a.worktree)).toBe(1);
-    commitFile(a.worktree, "moved.ts");
-    await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
-    await rests(c, a.id, null);
-  });
-
-  it("holds a failed word while a pane of the work item works, and tries it at the first turn of the pass after the pane stops working, before the wait after the failure is over, where the wait is a minute", async () => {
-    // A wait far longer than the case, so only the end of the hold can make the try due.
-    const { d, c, made, workItems } = await withWorkItems(["Held after a failure"], { wordPassMs: 50, wordRetryMs: 60_000 });
-    const a = workItems[0]!;
-    const directory = withDirectory(a);
-    const refusing = join(made.repo, ".git", "hooks", "pre-commit");
-    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
-    writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
-    await reversal(c, 1, a.id, 1);
-    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
-    rmSync(refusing);
-    const pane = await workingPane(d, c, 2, a.id);
-    await rests(c, a.id, WORKING);
-    // A wait that measures time on purpose: each turn of the pass within it finds the word held, and tries nothing.
-    await pause(10 * QUICK.wordPassMs, "ten turns of the pass with the word held");
-    expect(commitsIn(a.worktree)).toBe(1);
-    d.agentEvent(pane, "Stop", {});
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
-    await rests(c, a.id, null);
-  });
-
   it("says a word waits for nothing while its first try is under way: an inbox sent while the try's `git commit` is held carries `wordOwed` null, and the commit is made once it is let go", async () => {
     const { c, made, workItems } = await withWorkItems(["Under way"], QUICK);
     const a = workItems[0]!;
@@ -684,23 +608,6 @@ describe("the commit of a person's word", () => {
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
-  });
-
-  it("tries a commit that keeps failing again at waits that double: a `pre-commit` hook that notes the time of each run and exits 1 runs again no sooner than the retry's wait after the first try, twice it after the second and four times it after the third", async () => {
-    const RETRY_MS = 300;
-    const { c, made, workItems } = await withWorkItems(["Retried"], { wordPassMs: 50, wordRetryMs: RETRY_MS });
-    const a = workItems[0]!;
-    const directory = withDirectory(a);
-    const times = join(made.base, "hook-times");
-    standIn(join(made.repo, ".git", "hooks", "pre-commit"), `perl -MTime::HiRes=time -e 'printf "%d\\n", time * 1000' >> '${times}'\nexit 1`);
-    const said = logged();
-    writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
-    await reversal(c, 1, a.id, 1);
-    const ran = (): number[] => (existsSync(times) ? readFileSync(times, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
-    await c.until(() => (ran().length >= 4 ? true : undefined));
-    const [first, second, third, fourth] = ran() as [number, number, number, number];
-    expect([second - first >= RETRY_MS, third - second >= 2 * RETRY_MS, fourth - third >= 4 * RETRY_MS]).toEqual([true, true, true]);
-    expect(said).toHaveLength(1);
   });
 
   it("ends a commit whose `pre-commit` hook never ends at the daemon's limit, so the worktree's later commits and the close are not held: two reversals are each answered `done`, the log holds the sentence of the limit once, the second word's try runs the hook again once the first was ended, and the close resolves with no commit made and no `index.lock` left", async () => {

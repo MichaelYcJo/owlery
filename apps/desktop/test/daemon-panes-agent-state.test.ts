@@ -5,7 +5,8 @@
 // session log tells. Every daemon runs on the fake adapter, on a temporary
 // repository, and no case starts an agent. The other cases of the group
 // "the inbox" stand in `daemon-inbox.test.ts` and
-// `daemon-reads-branches.test.ts`.
+// `daemon-reads-branches.test.ts`, and the cut of a state's text, by a call,
+// in `daemon-text.test.ts`.
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -168,27 +169,6 @@ describe("the inbox", () => {
     await pause(300, "no interruption told");
     expect(interruptions(c)).toEqual([]);
     expect((await (await client(url)).message("ready")).sessions[0]).toMatchObject({ state: "waiting", stateText: "API Error: Rate limit reached" });
-  });
-
-  it("keeps 2000 characters of a state's text, and cuts inside no character", async () => {
-    const { daemon: d, url } = await daemonWithWorkItem(paneWork);
-    const c = await client(url);
-    await c.message("ready");
-    c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
-    const { session } = await c.message("started");
-    const text = async () => (await (await client(url)).message("ready")).sessions[0]?.stateText;
-    d.agentEvent(session.id, "Stop", { last_assistant_message: "x".repeat(2000) });
-    expect(await text()).toBe("x".repeat(2000));
-    d.agentEvent(session.id, "UserPromptSubmit", {});
-    d.agentEvent(session.id, "Stop", { last_assistant_message: `${"x".repeat(2000)}y` });
-    expect(await text()).toBe("x".repeat(2000));
-    d.agentEvent(session.id, "UserPromptSubmit", {});
-    // An owl is two characters of a text, and the cut would fall between them.
-    d.agentEvent(session.id, "Stop", { last_assistant_message: `${"x".repeat(1999)}\u{1F989} and more` });
-    expect(await text()).toBe("x".repeat(1999));
-    d.agentEvent(session.id, "UserPromptSubmit", {});
-    d.agentEvent(session.id, "Stop", { last_assistant_message: `${"x".repeat(1998)}\u{1F989} and more` });
-    expect(await text()).toBe(`${"x".repeat(1998)}\u{1F989}`);
   });
 
   it("keeps what the event that began a state said: a later event that leaves the state as it was changes neither its time, its text nor its tool", async () => {

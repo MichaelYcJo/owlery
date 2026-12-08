@@ -4,7 +4,8 @@
 // it, and the branch the read makes for a work item that has none yet.
 // Every daemon runs on the fake adapter, on a temporary repository, and no
 // case starts an agent. The other cases of the group "the inbox" stand in
-// `daemon-inbox.test.ts` and `daemon-panes-agent-state.test.ts`.
+// `daemon-inbox.test.ts` and `daemon-panes-agent-state.test.ts`, and the 20
+// newest commits a branch lists, by a call, in `branch-since-base.test.ts`.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -174,16 +175,6 @@ describe("the inbox", () => {
     git(repo, "branch", "--quiet", "-D", "feature");
     const inbox = await c.message("inbox", (m) => m.workItems[1]?.aheadOfBase === null && m.workItems[0]?.newCommits === 1);
     expect(inbox.workItems.map((w) => [w.baseBranch, w.aheadOfBase, w.behindBase, w.newCommits])).toEqual([[null, null, null, 1], ["feature", null, null, 0]]);
-  });
-
-  it("lists the 20 newest of a work item's commits, beside the count of all of them", async () => {
-    const made = repository();
-    const { runDir, workItem } = await runFolderWithWorkItem(made, "Long");
-    for (let n = 2; n <= 25; n++) git(workItem.worktree, "commit", "--quiet", "--allow-empty", "-m", `commit ${n}`);
-    const { url } = await daemon({ runDir, worktreesRoot: made.root, readyWaitMs: 5000 });
-    const listed = (await (await client(url)).message("ready")).workItems[0];
-    expect(listed?.newCommits).toBe(25);
-    expect(listed?.commits?.map((each) => each.subject)).toEqual(Array.from({ length: 20 }, (_, i) => `commit ${25 - i}`));
   });
 
   it("gives a work item whose branch is gone no count, no commits and no changes", async () => {

@@ -2,7 +2,9 @@
 // Keeping the Mac awake (`src/daemon/daemon-machine.ts`): the choice and the
 // file that keeps it, the hold while a pane's agent works or a heavy command
 // holds a turn, and the hold's end and loss. Every daemon runs on the fake
-// adapter, on a temporary repository, and no case starts an agent.
+// adapter, on a temporary repository, and no case starts an agent. The read of
+// a file that holds no choice, by a call, stands in
+// `keep-awake-store.test.ts`.
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -189,18 +191,6 @@ describe("keeping the Mac awake", () => {
     const { url } = await daemon({ runDir, holdAwake });
     expect(seen).toMatchObject({ held: 1, released: 0 });
     expect((await (await client(url)).message("ready")).keepAwake).toEqual({ choice: "always", held: true });
-  });
-
-  it.each([
-    ["a choice that is none of the three", '{"choice":"sometimes"}'],
-    ["text that is no JSON", "always"],
-    ["JSON that is no record", "null"],
-  ])("reads a file that holds %s as the choice `working`", async (_, text) => {
-    const runDir = runFolder();
-    writeFileSync(join(runDir, "keep-awake.json"), text);
-    const { ready, seen } = await held({ runDir });
-    expect(ready.keepAwake).toEqual({ choice: "working", held: false });
-    expect(seen.held).toBe(0);
   });
 
   it("tells no client and writes no file for a choice that is none of the three, and for the choice that already stands", async () => {

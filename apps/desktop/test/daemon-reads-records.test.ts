@@ -5,7 +5,8 @@
 // branch, and the records of the back of an inspection, its earlier
 // inspections among them. Every daemon runs
 // on the fake adapter, on a temporary repository, and no case starts an
-// agent.
+// agent. The head a route that takes no inspection gives as reviewed stands,
+// by a call, in `inspection-state.test.ts`.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,22 +36,6 @@ describe("the inspection a work item's head holds", () => {
     return { made, c, a, gate };
   }
   const lapsed = (c: Awaited<ReturnType<typeof cleared>>["c"], id: number) => c.until(() => (c.workItem(id)?.inspection?.state === "lapsed" ? c.workItem(id)?.inspection : undefined));
-
-  it("sends the head as reviewed, with the route the routing at the head names, where the route takes no inspection and the rounds hold, and stops once a commit after the round owes another (scenario 8)", async () => {
-    const { c, workItems } = await standing(cleanups, ["Reviewed work"], { commitPollMs: 50 });
-    const a = workItems[0]!;
-    const directory = `agentory/threads/${NAME}`;
-    write(a.worktree, `${directory}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY }));
-    const routed = commitAll(a.worktree, "chore: declare the work item's routing");
-    write(a.worktree, `${directory}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${NAME}`, `${routed} against main`));
-    const settledAt = commitAll(a.worktree, "chore: record review round 1");
-    const reviewed = await c.until(() => (c.workItem(a.id)?.reviewed === settledAt ? c.workItem(a.id) : undefined));
-    expect([reviewed.route, reviewed.inspection]).toEqual([{ route: "review", destination: "stop" }, null]);
-    write(a.worktree, "feature.txt", "A greeting, changed after the round\n");
-    const moved = commitAll(a.worktree, "fix: change the greeting");
-    const owed = await c.until(() => (moved.startsWith(c.workItem(a.id)?.commits?.[0]?.hash ?? "-") ? c.workItem(a.id) : undefined));
-    expect(["reviewed" in owed, owed.route]).toEqual([false, { route: "review", destination: "stop" }]);
-  });
 
   it("sends the route left to the orchestrator with no judgment while the routing's block holds none, and with the judgment once a commit of the judged routing stands at the head, a judged direct as direct", async () => {
     const { c, workItems } = await standing(cleanups, ["Left work"], { commitPollMs: 50 });
