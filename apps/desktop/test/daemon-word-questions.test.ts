@@ -221,7 +221,7 @@ describe("the batch of a request", () => {
     expect(await c.message("done", (m) => m.requestId === 21)).toEqual({ type: "done", requestId: 21 });
   });
 
-  it("compares the answer to a question of a model with the stage's model in the work item's workflow, read at the worktree's head, so an answer of that model writes no row where the Owl Chain's model would be written (acceptance rows 10 and 12 of #347)", async () => {
+  it("compares the answer to a question of a model with the stage's model in the work item's workflow, read at the worktree's head, so an answer of that model writes no row where the Owl Chain's model would be written, and an answer of another model than the stage's writes its row (acceptance rows 10 and 12 of #347)", async () => {
     const given = await withStoredWorkItems(stored(["Recommended"]), { now: () => CLOCK });
     const [a] = given.workItems as [WorkItem];
     const bundle = ownPath("apps/desktop/role-bundle", __filename);
@@ -233,17 +233,20 @@ describe("the batch of a request", () => {
     git(a.worktree, "commit", "--quiet", "-m", "chore: run the work items under the workflow mine");
     const directory = withDirectory(a, "1-recommended");
     const left = routingText("1-recommended", branchOf(a), dayOf(CLOCK), null, { route: "left", destination: "pull-request", answered: dayOf(CLOCK) }).replace("| Branch |", "| Workflow | mine |\n| Branch |");
-    const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, dayOf(CLOCK), [{ stage: "round", model: "sonnet", grounds: "The change is small." }]);
+    const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, dayOf(CLOCK), [
+      { stage: "round", model: "sonnet", grounds: "The change is small." },
+      { stage: "inspection", model: "sonnet", grounds: "It is copy." },
+    ]);
     writeFileSync(join(directory, "routing.md"), judged);
     const asked = routeQuestion(judged);
     if (asked === null) throw new Error("the judged routing asks no route question");
     writeFileSync(join(directory, RECORD_FILE), [asked, ...modelQuestions(judged)].reduce((text, question) => withBatchQuestion(text, question), ""));
     const { c } = await handedOver(given, [[a.id]], { now: () => CLOCK, bundleDir: bundle });
-    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: asked.default ?? "" }, { workItemId: a.id, questionId: 2, answer: "Sonnet" }] });
+    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: asked.default ?? "" }, { workItemId: a.id, questionId: 2, answer: "Sonnet" }, { workItemId: a.id, questionId: 3, answer: "Sonnet" }] });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
-    const routing = readFileSync(join(directory, "routing.md"), "utf8");
-    expect(routing).not.toContain("| Models |");
-    expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Whole Owl Chain" }, { is: "answered", answer: "Sonnet" }]);
+    // The rounds of `mine` run on Sonnet, so the answer keeps them; its inspection runs on the Owl Chain's model, so the answer moves it into the row.
+    expect(routeRows(readFileSync(join(directory, "routing.md"), "utf8"))?.models).toEqual({ reads: true, choice: new Map([["inspection", "sonnet"]]) });
+    expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Whole Owl Chain" }, { is: "answered", answer: "Sonnet" }, { is: "answered", answer: "Sonnet" }]);
   });
 
 
