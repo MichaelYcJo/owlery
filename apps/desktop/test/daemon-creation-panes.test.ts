@@ -6,8 +6,10 @@
 // for, the panes a restart does not keep, and the issue's record each pane
 // of a work item made from an issue is started with. Each case reads a
 // pane's output, its start or its listing, so it needs this layer; the
-// creation with no pane and the refusals of a start stand in
-// `daemon-creation.test.ts` and `daemon-creation-issues.test.ts`. Every
+// creation with no pane and the refusals of a start end to end stand in
+// `daemon-creation.test.ts` and `daemon-creation-issues.test.ts`, and each
+// refusal of a start is a call of `src/daemon/work-item-start.ts` in
+// `work-item-start.test.ts`. Every
 // daemon runs on the fake adapter, on a temporary repository, and no case
 // starts an agent.
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
