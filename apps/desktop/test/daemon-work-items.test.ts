@@ -259,7 +259,7 @@ describe("what a person sets on a work item", () => {
     expect((await c.message("inbox", (m) => m.archived.length > 0)).archived).toMatchObject([{ id: 1, branch: null }]);
   });
 
-  it("answers a `planRename` of a work item on a branch Owlery did not make with the reason, and renames nothing", async () => {
+  it("answers a `planRename` of a work item on a branch Owlery did not make with the reason, renames nothing, and keeps the branch as the person's at a rename of its name alone", async () => {
     const made = repository();
     const runDir = join(made.base, "run");
     mkdirSync(runDir);
@@ -272,6 +272,9 @@ describe("what a person sets on a work item", () => {
     const kept = "The branch picked is not one Owlery made, so it keeps its name.";
     c.send({ type: "planRename", requestId: 1, id: 1, title: "Second name" });
     expect(await c.message("renamePlan", (m) => m.requestId === 1)).toEqual({ type: "renamePlan", requestId: 1, branch: "owlery/second-name", blocked: kept });
+    c.send({ type: "renameWorkItem", requestId: 3, id: 1, title: "Second name", branch: false });
+    await c.message("done", (m) => m.requestId === 3);
+    expect((await c.message("inbox", (m) => m.workItems[0]?.title === "Second name")).workItems[0]).toMatchObject({ branch: "picked", ownsBranch: false });
     expect(git(made.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").trim().split("\n")).toEqual(["main", "picked"]);
   });
 
