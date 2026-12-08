@@ -105,7 +105,7 @@ Read on 2026-12-08 with `git fetch origin`, `git log` and `git diff --stat` of e
 - Two variables a run that measures sets, `OWLERY_TEST_ALONE` and `OWLERY_TEST_AT_ONCE` (H3, H4). A run that sets neither runs as before, but for the counts H6 chose.
 - The `changes` job of `check.yml` reads the artifacts of an earlier run, so the workflow's token needs `actions: read` there.
 - No dependency and no migration.
-- The pull request carries `Closes #1030` and `Part of #1011`. #1045 closes #1011, and #630 and #650 where its record of H9 shows their *Done when* items met.
+- The pull request carries `Closes #1030` and `Part of #1011`. #1045 closes `#1011`, and #630 and #650 where its record of H9 shows their *Done when* items met.
 
 ## Judgments of the run
 
