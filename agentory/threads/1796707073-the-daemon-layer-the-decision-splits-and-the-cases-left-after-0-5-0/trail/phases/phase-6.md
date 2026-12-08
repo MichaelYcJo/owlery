@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase started from `deeaf61c`. Its build commit is `9e4670ca`, and `a4a26e34` shortens two waits of `daemon-open-pull-request.test.ts` (*Scope* item 4, below). `git diff --stat deeaf61c a4a26e34 -- apps/desktop/src` prints nothing.
+The phase started from `deeaf61c`. Its build commit is `9e4670ca`, and `a4a26e34` shortens two waits of `daemon-open-pull-request.test.ts` (*Scope* item 4, below). The closing read of the range found that `daemon-inbox-cases.ts`'s header did not name `daemon-reads-branches-pane.test.ts`, which imports it; `2b15dbf1` names it, and the eight files `node apps/desktop/scripts/tests-reading.mjs apps/desktop/test/daemon-inbox-cases.ts` lists passed at it, 104 tests. `git diff --stat deeaf61c 2b15dbf1 -- apps/desktop/src` prints nothing.
 
 **The frame holds (read).** `frame/design.md` H1 to H4 and *Scope* items 3, 4, 6 and 7 hold for the files of the phase. The build met no case whose body H3's sorts do not cover. One sort of work item (3)'s G9 at `7f6069f2` was overturned by the body: the cut of a question's text in `daemon-panes-agent-state.test.ts` is applied inside `daemon-panes.ts#PanesSubject`, so its row reads `after a split` (H3 below).
 
