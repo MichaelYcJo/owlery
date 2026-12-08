@@ -7,7 +7,11 @@
 // none (`daemon-creation-no-pane.test.ts`), and one the daemon refuses
 // opens none whatever kind it names. The panes a creation and a start open
 // stand in `daemon-creation-panes.test.ts`, and a work item made from an
-// issue in `daemon-creation-issues.test.ts`.
+// issue in `daemon-creation-issues.test.ts`. Each refusal of a creation's
+// message, of a plan's naming and of a folder that is no whole path is a call
+// of `src/daemon/creation-checks.ts` in `creation-checks.test.ts`; the cases
+// here keep a refusal that reads git, and one refusal of each request with
+// nothing made after it.
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -98,7 +102,7 @@ describe("work items", () => {
     const { url } = await daemon({ worktreesRoot: root });
     const c = await client(url);
     await c.message("ready");
-    const refused = async (requestId: number, base: unknown) => {
+    const refused = async (requestId: number, base: string) => {
       c.send({ type: "createWorkItem", requestId, repo, title: "Refused", base, kind: "shell", cols: 80, rows: 24 });
       return (await c.message("error", (m) => m.requestId === requestId)).message;
     };
@@ -111,8 +115,6 @@ describe("work items", () => {
     expect(await refused(3, "feat")).toBe(`${repo} has no branch feat to start a work item from`);
     expect(await refused(4, "ma*")).toBe(`${repo} has no branch ma* to start a work item from`);
     expect(await refused(5, "")).toBe(`${repo} has no branch  to start a work item from`);
-    expect(await refused(6, 7)).toBe("a work item starts from a branch's name, and 7 is none");
-    expect(await refused(7, null)).toBe("a work item starts from a branch's name, and null is none");
     expect(git(repo, "for-each-ref", "refs/heads/owlery")).toBe("");
     expect(existsSync(root)).toBe(false);
     const ready = await (await client(url)).message("ready");
@@ -158,14 +160,13 @@ describe("work items", () => {
     expect((await c.message("workItemPlan", (m) => m.requestId === 2)).held).toEqual([{ branch: "main", folder: repo }, { branch: "feat/login", folder: first.worktree }]);
     const held = () => [git(repo, "for-each-ref"), git(repo, "worktree", "list", "--porcelain"), readdirSync(join(root, "project"))];
     const before = held();
-    const refused = async (requestId: number, branch: unknown) => {
+    const refused = async (requestId: number, branch: string) => {
       c.send({ type: "createWorkItem", requestId, repo, title: "Second", branch, kind: "shell", cols: 80, rows: 24 });
       return (await c.message("error", (m) => m.requestId === requestId)).message;
     };
     expect(await refused(3, "feat/login")).toBe(`The branch feat/login is checked out in ${first.worktree}, so a new work item cannot check it out.`);
     expect(await refused(4, "main")).toBe(`The branch main is checked out in ${repo}, so a new work item cannot check it out.`);
     expect(await refused(5, "nope")).toBe(`${repo} has no branch nope to check out`);
-    expect(await refused(6, 7)).toBe("a work item checks out a branch by its name, and 7 is none");
     expect(held()).toEqual(before);
     expect((await (await client(url)).message("ready")).workItems.map(({ id }) => id)).toEqual([first.id]);
   });
@@ -234,7 +235,7 @@ describe("work items", () => {
     expect(existsSync(root)).toBe(false);
   });
 
-  it("answers a plan in a folder outside any git repository, one whose fields are not the protocol's, and one in a folder that is not absolute, with an error", async () => {
+  it("answers a plan in a folder outside any git repository, and one in a folder that is not absolute, with an error", async () => {
     const { base, repo, root } = repository();
     const folder = join(base, "plain");
     mkdirSync(folder);
@@ -247,10 +248,8 @@ describe("work items", () => {
       return await c.message("error", (m) => m.requestId === requestId);
     };
     expect(await refused(8, { repo: folder, title: "Anything" })).toEqual({ type: "error", requestId: 8, message: `${folder} is not inside a git repository` });
-    expect((await refused(9, { repo, title: 7 })).message).toBe("a work item needs a repository folder and a title");
-    expect((await refused(10, { repo, title: "Named", name: 7 })).message).toBe("a work item's name, where one is sent, is a string");
-    // A relative folder would have git answer for the folder the daemon runs in, which is inside a repository here.
-    for (const [requestId, relative] of [[11, "."], [12, "src"], [13, ""]] as const) expect((await refused(requestId, { repo: relative, title: "Anything" })).message).toBe(`the repository folder has to be a whole path from /, and ${JSON.stringify(relative)} is not`);
+    // A relative folder would have git answer for the folder the daemon runs in, which is inside a repository here, so the plan checks its naming before git.
+    expect((await refused(11, { repo: ".", title: "Anything" })).message).toBe('the repository folder has to be a whole path from /, and "." is not');
     expect(c.messages.some((m) => m.type === "workItemPlan")).toBe(false);
     expect(existsSync(root)).toBe(false);
   });
@@ -287,23 +286,13 @@ describe("work items", () => {
     expect(c.messages.some((m) => m.type === "workItemCreated")).toBe(false);
   });
 
-  it("answers a creation whose fields are not the protocol's, and one in a folder that is not absolute, with an error, and stays up", async () => {
+  it("answers a creation whose fields are not the protocol's with an error, and stays up", async () => {
     const { repo, root } = repository();
-    standingIn(repo);
     const { url } = await daemon({ worktreesRoot: root });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "createWorkItem", requestId: 4, repo, title: 7, kind: "shell", cols: 80, rows: 24 });
     expect(await c.message("error")).toEqual({ type: "error", requestId: 4, message: "a work item needs a repository folder and a title" });
-    expect(existsSync(root)).toBe(false);
-    c.send({ type: "createWorkItem", requestId: 6, repo, title: "Named", name: 7, kind: "shell", cols: 80, rows: 24 });
-    expect(await c.message("error", (m) => m.requestId === 6)).toEqual({ type: "error", requestId: 6, message: "a work item's name, where one is sent, is a string" });
-    expect(existsSync(root)).toBe(false);
-    // A relative folder would have git answer for the folder the daemon runs in, which is inside a repository here.
-    for (const [requestId, relative] of [[7, "."], [8, "src"], [9, ""]] as const) {
-      c.send({ type: "createWorkItem", requestId, repo: relative, title: "Relative", kind: "shell", cols: 80, rows: 24 });
-      expect(await c.message("error", (m) => m.requestId === requestId)).toEqual({ type: "error", requestId, message: `the repository folder has to be a whole path from /, and ${JSON.stringify(relative)} is not` });
-    }
     expect(existsSync(root)).toBe(false);
     expect(git(repo, "for-each-ref", "refs/heads/owlery")).toBe("");
     expect((await (await client(url)).message("ready")).repositories).toEqual([]);
