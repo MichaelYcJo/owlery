@@ -86,7 +86,7 @@ first column:
   on in its `Stands on` cell, the design's *Scope* items it builds, cited
   by number and not restated, and how it is verified.
 - `frame/questions.md`, from `templates/records/sdd-questions.md`: the open
-  questions, each with its default.
+  questions, each with its summary, its named options and its default.
 
 The keep file `frame/keep-<N>.txt` for each phase whose search keeps a
 line, and `frame/keep-<N>-paths.txt` where a path holds the old spelling,
@@ -231,11 +231,26 @@ acceptance*, and the phase that builds the rule names the row's case in its
 *Verified by* cell. A kind the frame leaves out is found by a review round,
 one kind a round.
 
+**A *Done when* item that names an instance is held to a scenario or a
+cell.** Where an item of the issue names an instance, a figure, or a form
+the result must take or must not take, a row of *User scenarios &
+acceptance* or a phase's *Verified by* cell holds that same instance,
+figure or form, and not only the mechanism meant to produce it. A frame
+that holds the mechanism alone passes every case of the mechanism over a
+result that is not the one the issue names, and the inspector then
+withholds the inspection on the item.
+
 **`frame/questions.md` is the residue, not a collection.** Every row owes a
 reason the tree could not answer it and no probe could either, names who can
 answer it, one of the three values of `skills/implement/SKILL.md` *3. The SDD
 file set*, and fills `Default until answered`, the answer the work goes on
-with until somebody answers. The head of the file names each judgment the
+with until somebody answers. Each row's `Summary` cell holds the question
+as one phrase on one line. Each option of its `Options & what each implies`
+cell opens with its name between two asterisks on each side, followed by
+what it implies, and the cell holds no other bold text. The `Default until
+answered` cell opens with the bold name of the option the work goes on
+with, because Owlery offers each named option to the person in the batch
+and takes that one as its default. The head of the file names each judgment the
 issue left open that the tree did answer, one line each, pointing at the
 `## Grounding` row or the *Alternatives considered* row that holds its
 grounds. A question whose answers would not change what gets built is no

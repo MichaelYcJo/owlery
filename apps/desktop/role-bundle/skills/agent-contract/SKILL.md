@@ -308,7 +308,12 @@ command of the run, in any repository, to that index file, and an assignment
 that is not exported leaves the restore on the worktree's own index. The
 restores write no file of the repository's git folder, and the worktree's own
 index keeps the head's tree throughout. The files git ignores, the installed
-dependencies among them, stay where the run reads them.
+dependencies among them, stay where the run reads them. The git the run calls
+still answers from HEAD and from the worktree's own index, so a run whose code
+reads git's listing of the tracked files, a status or a diff takes the third
+way. Where that run also needs a file git ignores, such as an installed
+dependency, the clone serves it neither, and the run's result is labelled
+`unverified`, as rule 4 does.
 
 Third, in your scratch folder: `git show <commit>:<path>` written into a file,
 or a `git clone --no-local` of the worktree checked out at that commit. A clone

@@ -114,7 +114,7 @@ describe("the role bundle", () => {
     expect(design.trimEnd().split("\n").at(-1)).toBe("Framed <date> by <who>, before the build.");
     for (const heading of ["## Grounding", "## Scope", "## User scenarios & acceptance *(mandatory)*", "## Data & interfaces", "## Rule changes", "## Removes"]) expect(design, heading).toContain(`\n${heading}\n`);
     expect(design).not.toContain("What the daemon could do beyond the issue");
-    expect(read("templates/records/sdd-questions.md")).toContain("| # | Question | Who can answer | Options & what each implies | Default until answered | Status |");
+    expect(read("templates/records/sdd-questions.md")).toContain("| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |");
     for (const heading of ["## Technical context", "## Alternatives considered", "## Phases", "## Overlap with the release", "## Operational impact"]) expect(read("templates/records/sdd-plan.md"), heading).toContain(`\n${heading}\n`);
   });
 
@@ -287,5 +287,28 @@ describe("the role bundle", () => {
     expect(skill).toContain(`**${SECOND_CELL}.** For a run, it names the command as it ran, the commit it ran at, read as \`skills/implement/SKILL.md\` *${NAMES_A_COMMIT}* states, and what the run showed of the item, in the terms its output gave. It claims no part of the item that the run did not show: each such part, a scenario, a case or a platform the run did not reach, stays open in a row of its own.`);
     expect(skill).not.toContain("No check judges whether the second cell of a closed row says what closed the item.");
     expect(flat("skills/verify/SKILL.md")).toContain(`Close an item by opening its row with the word \`closed\` and saying what closed it, as \`skills/implement/SKILL.md\` *${SECOND_CELL}* states; the row stays.`);
+  });
+
+  it("takes AgenticSeal 0.52.0's texts for the framer in Owlery's words: the checklist's list of an input's cases holds the empty or unreadable input, the source in no order and the tool or ref that answers nothing; a Done when item that names an instance is held to a scenario or a cell; a question's row holds a summary, options named in bold and a default that opens with one name; and an answered row's status names one option (S3, S5 and S6 of #1029)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    expect(flat("skills/implement/framing.md")).toContain("two stated cases that hold at once, an input that is empty or unreadable, a source that gives its members in no order, and a tool or a ref that refuses or answers nothing.");
+    const framer = flat("agents/framer.md");
+    for (const said of [
+      "**A *Done when* item that names an instance is held to a scenario or a cell.** Where an item of the issue names an instance, a figure, or a form the result must take or must not take, a row of *User scenarios & acceptance* or a phase's *Verified by* cell holds that same instance, figure or form, and not only the mechanism meant to produce it.",
+      "Each row's `Summary` cell holds the question as one phrase on one line.",
+      "Each option of its `Options & what each implies` cell opens with its name between two asterisks on each side, followed by what it implies, and the cell holds no other bold text.",
+      "The `Default until answered` cell opens with the bold name of the option the work goes on with, because Owlery offers each named option to the person in the batch and takes that one as its default.",
+      "each with its summary, its named options and its default.",
+    ])
+      expect(framer, said).toContain(said);
+    const template = read("templates/records/sdd-questions.md");
+    expect(template).toContain("| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |\n|---|---|---|---|---|---|---|\n");
+    expect(template).toContain("**<option name>**: <what it implies>.");
+    expect(template).toContain("`answered <date> by <who>: **<option name>**`");
+    // The daemon asks a row only where its `Status` cell reads exactly `open`, so the template's row reads that and the lifecycle stands under the table.
+    expect(template).toContain("named exactly as in the options cell | open |\n");
+    const skill = flat("skills/implement/SKILL.md");
+    expect(skill).toContain("as `answered <date> by <who>: **<name>**`, `<name>` the name in bold of one option of the row's `Options & what each implies` cell, never by whoever asked. An answerer whose choice is no option of the row adds it to that cell with its name in bold, then names it.");
+    expect(skill).not.toContain("as `answered <date> by <who>`, never");
   });
 });
