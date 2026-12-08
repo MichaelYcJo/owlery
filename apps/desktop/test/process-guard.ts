@@ -5,8 +5,8 @@
 // imported in the worker, after this file. So a starter throws whether the
 // code reached it through vitest's import, `require`, or a package vitest
 // leaves to Node to load. A start it refused during a case fails the case at
-// its end where the case's code caught the throw, as `pty-guard-setup.ts` ends a case for
-// the guard of a pty (`test/layers.test.ts`, issue #1043).
+// its end where the case's code caught the throw, as `pty-guard-setup.ts`
+// ends a case for the guard of a pty (`test/layers.test.ts`, issue #1043).
 import { createRequire } from "node:module";
 import { afterEach, beforeEach } from "vitest";
 
