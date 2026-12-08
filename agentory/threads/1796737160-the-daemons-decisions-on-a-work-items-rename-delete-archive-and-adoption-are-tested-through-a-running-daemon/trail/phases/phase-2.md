@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase started from `e36fd71a`, whose `apps`, `docs` and `scripts` are those of phase 1's last code commit (`git diff --stat 757eab8a e36fd71a -- apps docs scripts` prints nothing). Its build commit is `54c03d76`.
+The phase started from `e36fd71a`, whose `apps`, `docs` and `scripts` are those of phase 1's last code commit (`git diff --stat 757eab8a e36fd71a -- apps docs scripts` prints nothing). Its build commit is `54c03d76`. The closing read of the range found two comments to correct. The header of `daemon-work-items.ts` said the subject takes only a delete's decisions from `archive-delete.ts`, where it takes the told sessions' check too. The docstring of `ArchiveSubject.removing` broke a line short. `a47a9011` rewrites both comments, and changes no code.
 
 **The frame holds, with one gap filled and one departure (read).** *Scope* item 2, items 4 to 6 for the phase's rows, A1 to A4 and A6 to A7, H1, H2 and H3 hold for what the phase built. Every `chosen` row of `frame/plan.md` *Alternatives considered* is built as stated, and each G5 sort of the phase's three rows holds against the bodies. *Scope* item 7 is the two operations of `frame/design.md` `## Rule changes` on *What we deliberately don't do*, which the settle writes, so the phase changes no document of the policy root. The gap is under *The split*. The departure is a claim of the frame about the cases that pin the archive's second read, under *Departures from the frame*.
 
@@ -115,4 +115,5 @@ Each ran in the launcher's turn, in `apps/desktop`, at `54c03d76`.
 - The three changed `daemon` and `pty` files ran slowed, `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs test/<file>`. Each passed: `daemon-work-items-archive-panes.test.ts` 8 tests in 11.7 s, `daemon-work-items-archive.test.ts` 13 in 16.6 s, and `daemon-archive-panes.test.ts` 5 in 8.3 s.
 - `pnpm run typecheck` exited 0.
 - `node apps/desktop/scripts/citations.mjs`, run from the repository's top, exited 0: "Each citation of a unit names a file that declares it."
+- At `a47a9011`, which changes two comments: `pnpm run typecheck` exited 0; `node scripts/test-in-electron.mjs test/archive-delete.test.ts test/daemon-work-items-archive.test.ts test/citations.test.ts test/file-sizes.test.ts` exited 0, with 4 files and 57 tests passed; and `node apps/desktop/scripts/citations.mjs` exited 0.
 - The broad gate was not run; it is the orchestrator's.
