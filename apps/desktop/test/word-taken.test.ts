@@ -7,8 +7,8 @@
 // Each case gives the functions what the subjects read, notes each read a
 // function asks for, and reads what they answer; none starts a command. The
 // cases that run the answers end to end through a daemon stand in
-// `daemon-word-questions.test.ts`, `daemon-word.test.ts`,
-// `daemon-record-reads.test.ts` and `daemon-route-commit-panes.test.ts`.
+// `daemon-word-questions.test.ts`, `daemon-word.test.ts` and
+// `daemon-route-commit-panes.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { WordOwed } from "../src/shared/protocol-work-item";
 import type { ModelChoice, StageName } from "../src/shared/stage-models";

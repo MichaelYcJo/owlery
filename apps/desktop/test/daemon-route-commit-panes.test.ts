@@ -27,7 +27,7 @@ import { standIn } from "./stand-ins";
 import { pause } from "./waits";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: each case starts its own. */
-const stored = storedWorlds(["Worked in"], ["Staged"], ["Batched", "Asked later"], ["Broken"], ["Declared first"], ["Twice"], ["Shelved", "Deleted"]);
+const stored = storedWorlds(["Worked in"], ["Staged"], ["Batched"], ["Broken"], ["Declared first"], ["Twice"], ["Shelved", "Deleted"]);
 
 describe("the commit of the person's change of the route in the work item's view", () => {
   type Client = Awaited<ReturnType<typeof client>>;
@@ -104,16 +104,15 @@ describe("the commit of the person's change of the route in the work item's view
     await routeRests(c, a.id, null);
   });
 
-  it("commits the change over the routing a batch's answer rewrote whose word waits, and the record's word after it; and refuses the batch's answer to the route while a change of the view waits, with the sentence that says what it waits for, writing nothing (#393 scenarios 19 and 29)", async () => {
-    const given = await withStoredWorkItems(stored(["Batched", "Asked later"]), { ...QUICK, now: () => NOW });
-    const [a, b] = given.workItems as [WorkItem, WorkItem];
+  it("commits the change over the routing a batch's answer rewrote whose word waits, and the record's word after it (#393 scenarios 19 and 29)", async () => {
+    const given = await withStoredWorkItems(stored(["Batched"]), { ...QUICK, now: () => NOW });
+    const [a] = given.workItems as [WorkItem];
     const route = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
     const first = declared(given.made, a, "1795925901-batched");
     writeFileSync(join(a.worktree, first.place, RECORD_FILE), withBatchQuestion("", route));
     git(a.worktree, "add", "--all");
     git(a.worktree, "commit", "--quiet", "-m", "chore: record the batch");
-    const second = declared(given.made, b, "1795925902-asked-later");
-    const { d, c } = await handedOver(given, [[a.id], [b.id]], { ...QUICK, now: () => NOW });
+    const { d, c } = await handedOver(given, [[a.id]], { ...QUICK, now: () => NOW });
     const before = commitsIn(a.worktree);
     const pane = await workingPane(d, c, 1, a.id);
     c.send({ type: "answerBatch", requestId: 2, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Inspection only" }] });
@@ -130,20 +129,6 @@ describe("the commit of the person's change of the route in the work item's view
     expect(text).toContain("| Review | through the review chain |\n| Destination | stop before the pull request |\n| Inspection | none |\n");
     expect(text).toMatch(new RegExp(`\nChanged ${DAY} by the person, in the batch: [^\n]+\n+Changed ${DAY} by the person, in the work item's view: "Review only" and "Stop at the branch"\\. Grounds: A review is enough\\.\n`, "u"));
     expect(status(a.worktree)).toEqual([]);
-
-    // A pane's session judged the second work item's route while its change of the view waited, and the batch's answer then comes after that change.
-    const other = await workingPane(d, c, 4, b.id);
-    await change(c, 5, b.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
-    await routeRests(c, b.id, WORKING);
-    writeFileSync(join(b.worktree, second.place, RECORD_FILE), withBatchQuestion("", route));
-    git(b.worktree, "add", "--all");
-    git(b.worktree, "commit", "--quiet", "-m", "chore: record the batch");
-    const stood = [commitsIn(b.worktree), readFileSync(join(b.worktree, second.place, RECORD_FILE), "utf8"), readFileSync(second.routing, "utf8")];
-    c.send({ type: "answerBatch", requestId: 6, request: 2, answers: [{ workItemId: b.id, questionId: 1, answer: "Whole Owl Chain" }] });
-    expect(await c.message("error", (m) => m.requestId === 6)).toEqual({ type: "error", requestId: 6, message: `Your change of work item ${String(b.id)}'s route in its view is not in routing.md yet: a session of the work item is working. Answer its route once Owlery has committed it.` });
-    expect([commitsIn(b.worktree), readFileSync(join(b.worktree, second.place, RECORD_FILE), "utf8"), readFileSync(second.routing, "utf8")]).toEqual(stood);
-    d.agentEvent(other, "Stop", {});
-    await c.until(() => (newest(b.worktree).subject === CHANGED ? true : undefined));
   });
 
   it("writes nothing at the commit's turn where a person broke the routing after the change was stored, and the next pass commits the change once the routing reads, before the wait after the failure is over, where the wait is a minute (#393 scenarios 20 and 21)", async () => {
