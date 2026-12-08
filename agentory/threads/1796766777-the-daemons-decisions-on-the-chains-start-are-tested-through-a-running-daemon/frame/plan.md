@@ -66,3 +66,4 @@ None. No migration, environment variable or dependency, and the store's and the 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-12-09 | What did the reading of the frame against #1057 propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject | The frame at `4c57d551`, read against #1057's two *Done when* items and its row of #1044's G2: the class is counted again from the case bodies (33 rows), eleven orders of effects are probed by mutants and the six not shown pinned are added to #1074 by the orchestrator from the framer's text, each cut case names the wiring it reads with a daemon case kept for it, what #1059 and #1060 take is fixed in H4 and H5, and each of the three phases is one spawn | `CLAUDE.md` *Work items across sessions and machines*, the paragraph opening **A unit of work stays small enough**; the plugin's `skills/implement/SKILL.md` *The frame is judged before it is built to*, AgenticSeal 0.52.0 |
