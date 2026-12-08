@@ -2,9 +2,10 @@
 // chain, by the daemon's own code, after a creation and by a hand-over, and
 // by a person's press of the way back to a cleared inspection, the resume of
 // a chain that rests, the start again of a chain the daemon's end cut, the
-// hold of a request's batch on the chains of its work items, the reads of
-// why a chain cannot start, which `chain-start-refusal.ts` decides, and the
-// write of a chain's state. The root (`daemon.ts#Daemon`) builds it once, and
+// reads and the writes of the hold of a request's batch on the chains of its
+// work items, which `request-hold.ts` decides, the reads of why a chain
+// cannot start, which `chain-start-refusal.ts` decides, and the write of a
+// chain's state. The root (`daemon.ts#Daemon`) builds it once, and
 // passes it by name the state it reads that other subjects share and the
 // acts of other subjects it calls (`ChainStartUses`). What it alone reads
 // and writes stands here.
@@ -15,13 +16,13 @@ import { inspectionOffer } from "../shared/new-inspection";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain, ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
-import { type BatchItem, type RequestBatch, holdsBatch, openInBatch, requestBatch } from "../shared/batch";
+import { type BatchItem, type RequestBatch, holdsBatch, requestBatch } from "../shared/batch";
 import type { RoleAdapter } from "./adapters/adapter";
 import { type ChainBase, recordedBase, whyNoBase, whyTookUnmerged } from "./chain/standing";
 import { DAEMON_ENDED, cutStageRuns } from "./chain/store";
 import { READING_SAYS, chainStoppedSays, cutNotResumedSays, notResumedSays, notRestartedSays } from "./chain/says";
 import { pressOffered, whyNoStart } from "./chain-start-refusal";
-import { joinedWithAnd } from "./daemon-text";
+import { batchOwed, heldAgain, holdSays, leavesAtStart, leavesAtStop, restingOnHold, startsAtTurn, turnHolds, turnStopped } from "./request-hold";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
 import { type DecisionRecord, readDecisionRecord } from "./decision-record-text";
@@ -130,18 +131,19 @@ export class ChainStartSubject {
     this.queueChange = uses.queueChange;
     this.runChain = uses.runChain;
     this.chainBase = uses.chainBase;
-    // The leave at the daemon's start, for a chain stored `stopped` in a request that no write of `chainSet` left. A work item that is
-    // not archived, whose chain reads `stopped`, whose request another work item of the store, archived or not, names, and that holds
-    // no batch, read as `chainSet` reads it, takes a request of its own here, before `daemon.ts#Daemon.listen`, so no client and no chain reads it in
-    // the request it left. A work item alone in its request keeps its id at every start. A work item whose chain the load read
-    // `running`, which the load reads as `stopped` (`chain/store.ts#chainRead`), keeps its request: the daemon's end cut it, and
-    // `resumeCut` starts it again, and leaves the request through `chainSet` where that start is refused.
+    // The leave at the daemon's start (`request-hold.ts#leavesAtStart`), for a chain stored `stopped` in a request that no write of
+    // `chainSet` left: such a work item takes a request of its own here, before `daemon.ts#Daemon.listen`, so no client and no chain
+    // reads it in the request it left. A work item whose chain the load read `running`, which the load reads as `stopped`
+    // (`chain/store.ts#chainRead`), keeps its request: the daemon's end cut it, and `resumeCut` starts it again, and leaves the
+    // request through `chainSet` where that start is refused.
     const cut = new Set(this.store.cutAtLoad());
     for (const held of this.store.workItems()) {
-      const { item } = held;
-      if (item.archivedAt !== null || item.chain?.state !== "stopped" || item.request === null || cut.has(item.id)) continue;
-      if (!this.store.workItems().some((other) => other.item.id !== item.id && other.item.request === item.request)) continue;
-      if (!holdsBatch(this.batchItemOf(held))) this.store.setWorkItem(item.id, { request: this.store.newRequest() });
+      const leaves = leavesAtStart(held, {
+        cut: (id) => cut.has(id),
+        shared: ({ item }) => this.store.workItems().some((other) => other.item.id !== item.id && other.item.request === item.request),
+        holds: (each) => holdsBatch(this.batchItemOf(each)),
+      });
+      if (leaves) this.store.setWorkItem(held.item.id, { request: this.store.newRequest() });
     }
     this.cut = cut;
   }
@@ -314,14 +316,14 @@ export class ChainStartSubject {
    * once the batch no longer holds them: where the request's batch, read
    * from the records of its work items as their worktrees hold them
    * (`batch.ts#requestBatch`), holds no work item framing and no open
-   * question, it starts each work item of the request whose chain rests on
-   * the request's hold (`Chain.waits`), and each whose chain is `parked`
-   * and whose record holds no open question, in the order of the request's
-   * work items. A start refused as any start is (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`, `whyNoChain`)
-   * leaves that chain `stopped` with `chain/says.ts#notResumedSays`, and the
-   * others start. Where the batch still holds them, it starts nothing and
-   * writes again the sentence of each chain that rests on the hold, as
-   * `batchHeld` now gives it. A chain in any other state is left as it is,
+   * question (`request-hold.ts#turnHolds`), it starts each work item of the
+   * request that `request-hold.ts#startsAtTurn` gives, in the order of the
+   * request's work items, one start after another. A start refused as any
+   * start is (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`, `whyNoChain`)
+   * leaves that chain `stopped` as `request-hold.ts#turnStopped` gives it,
+   * and the others start. Where the batch still holds them, it starts nothing
+   * and writes again each chain `request-hold.ts#heldAgain` gives, with the
+   * sentence `batchHeld` now gives it. A chain in any other state is left as it is,
    * so a second call starts nothing a first one started. It runs after the
    * answers of `daemon-word.ts#WordSubject.answerBatch` are written, the first time a run of a chain of
    * a work item of the request passes the request's hold (`daemon-chain-run.ts#ChainRunSubject.runChain`), and
@@ -337,22 +339,17 @@ export class ChainStartSubject {
           .map((held) => this.batchItemOf(held)),
         request,
       );
-      const resting = (id: number) => {
-        const chain = this.store.workItem(id)?.item.chain;
-        return chain?.state === "rested" && chain.waits === "request" ? chain : undefined;
-      };
-      if (batch.framing.length > 0 || batch.open > 0) {
+      const resting = (id: number) => restingOnHold(this.store.workItem(id)?.item.chain);
+      if (turnHolds(batch)) {
         for (const { id } of batch.workItems) {
-          const chain = resting(id);
-          const says = chain === undefined ? null : this.batchHeld(id);
-          if (chain !== undefined && says !== null && says !== chain.says) this.chainSet(id, { ...chain, says });
+          const again = heldAgain(resting(id), () => this.batchHeld(id));
+          if (again !== null) this.chainSet(id, again);
         }
         return;
       }
       for (const { id, record } of batch.workItems) {
         const chain = this.store.workItem(id)?.item.chain;
-        const parked = chain?.state === "parked" && !(record?.questions ?? []).some((question) => question.state.is === "open");
-        if (!parked && resting(id) === undefined) continue;
+        if (!startsAtTurn(chain, record, () => resting(id))) continue;
         try {
           const gone = this.workItems.whyNoRun(id);
           if (gone !== null) throw new Error(gone);
@@ -360,8 +357,8 @@ export class ChainStartSubject {
           if (!held) continue;
           await this.beginChain(id, held.item.worktree, false);
         } catch (error) {
-          const now = this.store.workItem(id)?.item.chain;
-          if (now) this.chainSet(id, { state: "stopped", says: notResumedSays(error instanceof Error ? error.message : String(error)), stages: now.stages, since: (this.options.now ?? Date.now)() });
+          const stopped = turnStopped(this.store.workItem(id)?.item.chain, error instanceof Error ? error.message : String(error), () => (this.options.now ?? Date.now)());
+          if (stopped !== null) this.chainSet(id, stopped);
         }
       }
       this.broadcastInbox();
@@ -525,25 +522,14 @@ export class ChainStartSubject {
 
   /**
    * Why a start of a work item that holds its batch waits for its request,
-   * read from the other work items of its request (`batch.ts#requestBatch`)
-   * and their records as their worktrees hold them: the sentence that names
-   * each of them that holds an open question of its batch, "The work item
-   * waits for its request's answers: <titles>."; where none does, the one
-   * that names each of them that holds no batch yet, "The work item waits for
-   * its request's other work items to be framed: <titles>."; and null where
-   * neither holds or the work item was handed over in no request. A work item
-   * archived holds no other, and one whose chain stopped before its batch
+   * or null, as `request-hold.ts#holdSays` words it from the other work items
+   * of its request (`othersOfRequest`) and their titles in the store. A work
+   * item archived holds no other, and one whose chain stopped before its batch
    * has taken a request of its own (`chainSet`, or the constructor's leave
-   * at the start) and holds none of the
-   * request it left.
+   * at the start) and holds none of the request it left.
    */
   batchHeld(workItemId: number): string | null {
-    const batch = this.othersOfRequest(workItemId);
-    if (batch === null) return null;
-    const titled = (items: readonly BatchItem[]): string => joinedWithAnd(items.map(({ id }) => this.store.workItem(id)?.item.title ?? String(id)));
-    const waiting = batch.workItems.filter((item) => openInBatch(item.questions).length > 0);
-    if (waiting.length > 0) return `The work item waits for its request's answers: ${titled(waiting)}.`;
-    return batch.framing.length === 0 ? null : `The work item waits for its request's other work items to be framed: ${titled(batch.framing)}.`;
+    return holdSays(this.othersOfRequest(workItemId), (id) => this.store.workItem(id)?.item.title ?? String(id));
   }
 
   /** The batch of the other work items of the work item's request (`batch.ts#requestBatch`), from their records as their worktrees hold them, or null where it was handed over in no request. */
@@ -557,33 +543,30 @@ export class ChainStartSubject {
   /**
    * Whether the daemon writes a work item's batch before a stage that builds
    * the work or builds on it, a build, a round, a fix pass, the gate, the
-   * inspection or the pull request stage (`stages-before-build.ts#recordNoBatch`): the work item was
-   * handed over in a request, and its record, as its worktree holds it,
-   * holds no batch, so its records owed none of the steps whose commits
-   * write one, as after a person's edit took the routing's `route` block out
-   * before the judgment, or on a picked branch whose routing holds a `route`
-   * block judged before.
+   * inspection or the pull request stage (`stages-before-build.ts#recordNoBatch`), as
+   * `request-hold.ts#batchOwed` decides it: the work item was handed over in a
+   * request, and its record, as its worktree holds it, holds no batch, so its
+   * records owed none of the steps whose commits write one, as after a
+   * person's edit took the routing's `route` block out before the judgment,
+   * or on a picked branch whose routing holds a `route` block judged before.
    */
   batchOwedBeforeBuild(held: Held): boolean {
-    return held.item.request !== null && !holdsBatch(this.batchItemOf(held));
+    return batchOwed(held.item, () => holdsBatch(this.batchItemOf(held)));
   }
 
   /**
    * Stores a work item's chain and sends every client the lists that carry
    * it. The store holds the chain whether or not its file was written, and
-   * the log then says so. Where the chain is `stopped` and the work item, as
-   * the store held it before this write, was handed over in a request and
-   * holds no batch (`batch.ts#holdsBatch` of `batchItemOf`), the same write
-   * gives it a request of its own (`RepositoryStore#newRequest`): it leaves
-   * the request for good, so one stopped stage holds no other work item, and
-   * its batch, once a later run writes one, is asked on its own. A work item
-   * that holds its batch keeps its request at a stop, since its batch is
-   * part of the request's answers.
+   * the log then says so. Where `request-hold.ts#leavesAtStop` says the work
+   * item leaves its request, from the chain and the work item as the store
+   * held it before this write, with its batch read as `batch.ts#holdsBatch`
+   * of `batchItemOf`, the same write gives it a request of its own
+   * (`RepositoryStore#newRequest`), so one stopped stage holds no other work
+   * item, and its batch, once a later run writes one, is asked on its own.
    */
   chainSet(workItemId: number, chain: Chain): void {
     try {
-      const held = chain.state === "stopped" ? this.store.workItem(workItemId) : undefined;
-      const leaves = held !== undefined && held.item.request !== null && !holdsBatch(this.batchItemOf(held));
+      const leaves = leavesAtStop(chain, { held: () => this.store.workItem(workItemId), holds: (held) => holdsBatch(this.batchItemOf(held)) });
       if (this.store.setWorkItem(workItemId, { chain, ...(leaves ? { request: this.store.newRequest() } : {}) }) === undefined) return;
     } catch (error) {
       console.error(`the chain of work item ${String(workItemId)} was not written: ${error instanceof Error ? error.message : String(error)}`);

@@ -9,7 +9,11 @@
 // order and with which sentence, is decided in
 // `src/daemon/chain-start-refusal.ts`, whose cases are calls in
 // `chain-start-refusal.test.ts`; a refused start here keeps one arm end to
-// end for each read the start hands that decision.
+// end for each read the start hands that decision. How a request holds its
+// work items, the hold's sentences and who leaves a request among it, is
+// decided in `src/daemon/request-hold.ts`, whose cases are calls in
+// `request-hold.test.ts`; the cases here keep the reads of the records, the
+// store's writes and the starts that only a running daemon shows.
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
