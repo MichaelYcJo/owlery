@@ -143,6 +143,8 @@ the records:
   the rows of *Alternatives considered* that fix a decision or leave a
   choice to the build, *Phases*, *Overlap with the release* and
   *Operational impact*;
+- of `frame/design.md` and `frame/plan.md`, in any section, a sentence that
+  says what the work does or concludes;
 - the rows of `frame/questions.md`;
 - a keep file of the frame;
 - `decisions.md`, where your prompt names it;
@@ -156,7 +158,12 @@ commit the target names, each to its end. A sentence of them that the
 target contradicts is a finding where its reader, acting on it, would do
 something wrong, and the round names it as a finding of the kind
 `acted-on record` located in that record; a difference that changes
-nothing its reader does is no finding. The coordinates and statements of
+nothing its reader does is no finding. The inspector is the reader of a frame
+sentence that says what the work does or concludes: step 4 of
+`agents/inspector.md` *Order of work* withholds the inspection on such a
+sentence that the audited commit contradicts. So such a sentence that the
+target contradicts is a finding of the kind `acted-on record`, whatever the
+frame's other readers would do with it. The coordinates and statements of
 the tree in a frame section dated to the commit the framer read state that
 commit, and the target does not contradict them; a sentence there that
 says what the work does or concludes is read against the target

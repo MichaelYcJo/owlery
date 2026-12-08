@@ -328,6 +328,7 @@ describe("the role bundle", () => {
     for (const item of [
       "- `routing.md`;",
       "- of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data & interfaces*, `## Rule changes` and `## Removes`, and of `frame/plan.md`, the rows of *Alternatives considered* that fix a decision or leave a choice to the build, *Phases*, *Overlap with the release* and *Operational impact*;",
+      "- of `frame/design.md` and `frame/plan.md`, in any section, a sentence that says what the work does or concludes;",
       "- the rows of `frame/questions.md`;",
       "- a keep file of the frame;",
       "- `decisions.md`, where your prompt names it;",
@@ -350,5 +351,18 @@ describe("the role bundle", () => {
     }
     expect(read("skills/code-review/SKILL.md")).toContain("\n# code-review, compliance first, then quality\n");
     expect(read("skills/code-review/SKILL.md").replace(/\s+/gu, " ")).toContain("The proofer assumes the code has defects, and looks for them. A pass with no grounds is forbidden: where the proofer is unsure, it writes a question, not a pass.");
+  });
+
+  it("has the proofer raise a frame sentence the target contradicts as an `acted-on record` finding, since the inspector withholds on it, and has the round record's form say which sentence owes a finding (S2 and S4 of #1029)", () => {
+    const proofer = read("agents/proofer.md").replace(/\s+/gu, " ");
+    expect(proofer).toContain("The inspector is the reader of a frame sentence that says what the work does or concludes: step 4 of `agents/inspector.md` *Order of work* withholds the inspection on such a sentence that the audited commit contradicts. So such a sentence that the target contradicts is a finding of the kind `acted-on record`, whatever the frame's other readers would do with it.");
+    const form = read("docs/forms/the-round-record.md").replace(/\s+/gu, " ");
+    for (const said of [
+      "A wrong sentence an agent reads and acts on is `should`. So is a wrong sentence of a work item's own record that a later step acts on, and a line of any record that a check reads and would refuse; the records a later step acts on are the list of `agents/proofer.md` *Rules*, in the rule that opens **A round reads the records a later step acts on**,",
+      "and the lines Owlery copies into the pull request's body join them: the changelog, a finding's heading with its close's verdict, the newest verdict block of `inspection.md`, the newest run of `trail/gate.md`, and a decision's words.",
+      "A sentence of a record no later step acts on is no finding where its only defect is that its wording differs from the code, and a sentence in any record that merely reads badly is not a finding.",
+    ])
+      expect(form, said).toContain(said);
+    expect(form).not.toContain("a line the check reads, a row a script reads, or a line Owlery copies");
   });
 });
