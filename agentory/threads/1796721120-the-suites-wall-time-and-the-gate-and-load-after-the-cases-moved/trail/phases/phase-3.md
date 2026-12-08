@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase was built on `2fd2e463` in the commits `218b68b3` and `bed36b98`. The second gives the deal's two fallbacks a line each, after a mutation run showed that one line served both.
+The phase was built on `2fd2e463` in the commits `218b68b3`, `bed36b98` and `f5a1df98`. The second gives the deal's two fallbacks a line each, after a mutation run showed that one line served both. The third corrects a comment of `check.yml` that the read of the phase's range found, and changes no step.
 
 **The frame holds, and the phase was built to it.** H7, H8 and H10 were read against `.github/workflows/check.yml`, `apps/desktop/test/check-workflow.test.ts` and `apps/desktop/measurements/suite-times.md` at `2fd2e463`. G2's structural assumption is that a later run's `changes` job can read an earlier run's artifacts. On this machine, the deal's own calls of `gh` listed the repository's completed runs of `check` and read their jobs and artifacts with no error, and found no run that kept a times record (*Runs on the real path* below). Whether a pull request's token reads them on GitHub's runner is the draft pull request's run.
 
