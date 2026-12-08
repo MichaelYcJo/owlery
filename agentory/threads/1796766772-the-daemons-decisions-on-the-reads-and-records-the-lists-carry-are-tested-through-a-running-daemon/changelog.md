@@ -21,6 +21,6 @@ This work item splits those decisions out. It is one part of the cut #1044 made 
   - Six cases stay as they were, each recorded with its grounds.
   - Each part that stays of a cut case still fails where the daemon hands a decision's value onward wrongly, as the mutants in the phase records show.
   - The phase records sort each case `frame/design.md` G5 names.
-- **No time saving is claimed.** Each changed daemon test file took about as long alone after the change as before, within the spread of runs on a loaded machine.
+- **No time saving is claimed.** Each changed daemon test file was timed alone before and after the change. The machine's load rose between the runs, from 6.5 to 15.9 for phase 1 and from about 16 to about 48 for phase 2. `daemon-diffs.test.ts` took 2.5 s before and 7.6 s after, further apart than one run of one tree stands from another. The other two files moved by 0.3 s or less. With the load moving that far, no time shows what the change saved or cost (`trail/phases/phase-1.md` and `trail/phases/phase-2.md`, *H2*).
 - **The policy documents change at the settle.** `frame/design.md` `## Rule changes` adds the three new test files to the `check:` lines that name the daemon's record, sheet and Changes tab test files.
 - **Left to other issues:** the cut's other parts. Two places that no case notices stand on #1074, as at the base: the path's check in `DiffsSubject.fileWithSides` and the source's check in `readDiffFile`.
