@@ -58,7 +58,7 @@ export interface StartMessage {
 export interface StartReads {
   /** Whether a pane of the kind continues a conversation, of the kinds the daemon offers. */
   continues: (kind: PaneKind) => boolean;
-  /** The account a start names, null for System default and undefined for none named, or a refusal (`daemon-accounts.ts#AccountsSubject.accountSetting`). */
+  /** The account a start names, null or undefined where it names none, or a refusal (`daemon-accounts.ts#AccountsSubject.accountSetting`). */
   accountSetting: (value: unknown) => number | null | undefined;
   /** Why nothing starts in the work item now, or null where something can (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`). */
   whyNoRun: (workItemId: number) => string | null;

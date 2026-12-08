@@ -221,7 +221,7 @@ export class PanesSubject {
   start(socket: WebSocket, message: Extract<ClientMessage, { type: "start" }>): void {
     let asked: StartTaken;
     try {
-      // The work item, the kind that continues, the pane's own account, System default among them, and why nothing starts, read in that order (`work-item-start.ts#startAsked`).
+      // The work item, the kind that continues, the pane's own account where it names one, System default among them, and why nothing starts, read in that order (`work-item-start.ts#startAsked`).
       asked = startAsked(message, { continues: (kind) => this.continues(kind), accountSetting: (value) => this.accountsSubject.accountSetting(value), whyNoRun: this.whyNoRun });
     } catch (error) {
       this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
