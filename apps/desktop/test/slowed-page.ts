@@ -11,7 +11,9 @@
 // with it once, by hand, and the broad gate sets it for no run. A case that sets the
 // page's throttle itself puts back `runRate()` at its end, so the rest of a
 // slowed run stays slowed. The cases stand in
-// `apps/desktop/test/slowed-page.test.ts` (issue #970).
+// `apps/desktop/test/slowed-page.test.ts`, and those of the slowing a run's
+// environment asks for in `apps/desktop/test/slowed-page-setting.test.ts`
+// (issue #970).
 
 /** The variable that asks for the slowing. */
 export const SLOW_VARIABLE = "OWLERY_TEST_SLOW";
