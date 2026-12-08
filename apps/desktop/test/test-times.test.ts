@@ -140,7 +140,7 @@ describe("the report of a run's times", () => {
     reporter.onTestModuleQueued(queued);
     at(3_500);
     reporter.onTestModuleEnd(unqueued);
-    // The queued file ends half a second after its queue and its time, as where its worker's preparation came before the queue.
+    // The queued file ends half a second later than its queue and its time give, so its start is read from its queue and not from its time.
     at(4_000);
     reporter.onTestModuleEnd(queued);
     at(4_500);

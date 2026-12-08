@@ -2,8 +2,9 @@
 // before it starts vitest: one for each file of the layers `process`,
 // `daemon`, `pty` and `app` it runs at once (`layers.mjs`), of one slot for
 // each core of the machine, and every slot for a run that measures
-// (`OWLERY_TEST_ALONE=1`), so no other run of the suite starts beside it. The slots are ports of the loopback address: the
-// port of the turn, and one port after it for each slot. A run binds the
+// (`OWLERY_TEST_ALONE=1`), so no other run of the suite starts beside it.
+// The slots are ports of the loopback address: the port of the turn, and one
+// port after it for each slot. A run binds the
 // turn's port, waiting while another holds it, binds free slots until it
 // holds what it asks, waiting while too few are free, then frees the turn's
 // port and holds its slots until its process ends, when the system frees them
@@ -395,12 +396,13 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
  * The machine's slots of a run of the launcher given `words`, started in
  * `folder`, over the test files under `root`, on a machine of `cores` cores,
  * the machine's own where none is given: it takes none where `env` holds the
- * mark of a held turn, where a test file names no layer, which vitest then
- * names, or where the run asks none (`slotsAsked`, by the counts
- * `layers.mjs#countsAtOnce` reads from `env`). A run that measures asks every
- * slot, whatever its words select. It takes them after the turn's port `env`
- * names, one slot for each core, and says so where that names no port. It
- * gives how the slots are let go.
+ * mark of a held turn. A run that measures asks every slot, whatever its
+ * words select and before it reads any test file's layer line. Any other run
+ * takes none where a test file names no layer, which vitest then names, or
+ * where it asks none (`slotsAsked`, by the counts `layers.mjs#countsAtOnce`
+ * reads from `env`). It takes them after the turn's port `env` names, one
+ * slot for each core, and says so where that names no port. It gives how the
+ * slots are let go.
  */
 export async function suiteTurn(/** @type {{ env: NodeJS.ProcessEnv; words: string[]; root: string; folder: string; say: (line: string) => void; cores?: number }} */ { env, words, root, folder, say, cores = availableParallelism() }) {
   const none = () => {};
