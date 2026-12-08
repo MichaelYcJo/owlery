@@ -8,7 +8,8 @@
 // reads that other subjects share and the acts of other subjects it calls
 // (`WorkItemsUses`). What it alone reads and writes stands here. What it
 // decides of a setting and a rename from what it read stands in
-// `work-item-setting.ts`, which it calls where it read before.
+// `work-item-setting.ts`, and what it decides of a delete from what it read
+// stands in `archive-delete.ts`, each of which it calls where it read before.
 import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -17,7 +18,7 @@ import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { Running } from "../shared/protocol-sessions";
-import { type Changes, type CommitInfo, type CommitMark, type PaneStage, type WorkItem, type WorkItemRoles, losesWork } from "../shared/protocol-work-item";
+import type { Changes, CommitInfo, CommitMark, PaneStage, WorkItem, WorkItemRoles } from "../shared/protocol-work-item";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
 import type { MachineSubject } from "./daemon-machine";
@@ -41,6 +42,7 @@ import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./workt
 import { type CommitBounds, commitPaths } from "./worktree-stands";
 import { type RenamePlan, makeBranch, planBranchMaking, planBranchRename, renameBranch } from "./worktrees";
 import { type PlanAsked, branchPlanned, planRenameTaken, renameTaken, routingCommitTurn, settingStored, settingTaken } from "./work-item-setting";
+import { deleteTaken, lossChecked, untoldSays } from "./archive-delete";
 
 /** Asks git for the plan a rename asks for (`work-item-setting.ts#planAsked`). */
 function planOf(asked: PlanAsked): Promise<RenamePlan> {
@@ -320,13 +322,14 @@ export class WorkItemsSubject {
     void read();
   }
 
-  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. */
+  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. */
   deleteWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "deleteWorkItem" }>): void {
     const remove = async (): Promise<void> => {
       try {
         const { id } = message;
-        const { stamp, force, running } = message as { stamp: unknown; force: unknown; running: unknown };
-        if (typeof stamp !== "string" || typeof force !== "boolean" || !isRunning(running)) throw new Error("a delete names the stamp of the loss the person read, whether it is forced, and the work item's running sessions");
+        const taken = deleteTaken(message);
+        if ("refused" in taken) throw new Error(taken.refused);
+        const { stamp, force, running } = taken;
         this.deleting.add(id);
         try {
           await this.deleteOne(id, stamp, force, running);
@@ -366,10 +369,11 @@ export class WorkItemsSubject {
     };
   }
 
-  /** The running sessions of the work items given, for a request that carries the sessions the person was told of. It refuses where one runs that `told` does not name, and ends none. */
+  /** The running sessions of the work items given, for a request that carries the sessions the person was told of. It refuses where one runs that `told` does not name (`archive-delete.ts#untoldSays`), and ends none. */
   runningTold(workItemIds: ReadonlySet<number>, told: Running): { panes: Session[]; headless: HeadlessSession[] } {
     const found = this.runningIn(workItemIds);
-    if (found.panes.some(({ info }) => !told.panes.includes(info.id)) || found.headless.some(({ info }) => !told.headless.includes(info.id))) throw new Error("A session started since you looked. Read it again.");
+    const untold = untoldSays({ panes: found.panes.map(({ info }) => info.id), headless: found.headless.map(({ info }) => info.id) }, told);
+    if (untold !== null) throw new Error(untold);
     return found;
   }
 
@@ -413,8 +417,8 @@ export class WorkItemsSubject {
    * - It refuses while an archive is ending the work item's sessions.
    * - It reads the loss and refuses where its stamp is another than the
    *   one the person read, where the loss is blocked, and where work would
-   *   be lost and the delete is not forced. A delete it refuses here ends no
-   *   session.
+   *   be lost and the delete is not forced (`archive-delete.ts#lossChecked`).
+   *   A delete it refuses here ends no session.
    * - It ends the running sessions, and refuses where one runs that the
    *   person was not told of or a pane's process outlives the wait. A
    *   headless session it stopped says that a delete began, which holds
@@ -440,11 +444,9 @@ export class WorkItemsSubject {
     const branch = removedBranch(held.item);
     const stored = this.storedWorkOf(id);
     const read = async (): Promise<boolean> => {
-      const loss = await readLoss(folder, branch, worktree, stored);
-      if (loss.stamp !== stamp) throw new Error("What the delete would remove has changed. Read it again.");
-      if (loss.blocked !== null) throw new Error(loss.blocked);
-      if (losesWork(loss) && !force) throw new Error("The work item holds work a delete would lose. Check Force delete to delete it anyway.");
-      return loss.unreachable;
+      const checked = lossChecked(await readLoss(folder, branch, worktree, stored), stamp, force);
+      if ("refused" in checked) throw new Error(checked.refused);
+      return checked.unreachable;
     };
     await read();
     await this.endSessions(new Set([id]), told, "ended when a delete of its work item began", "A session did not end in time, so nothing was deleted. Try again.");
