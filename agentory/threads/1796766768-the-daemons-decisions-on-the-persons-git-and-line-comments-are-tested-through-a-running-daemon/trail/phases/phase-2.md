@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase started from `3d156f9f`, phase 1's last commit. Its build commits are `7beffa4f` and `0f55004a`.
+The phase started from `3d156f9f`, phase 1's last commit. Its build commits are `7beffa4f` and `0f55004a`. The closing read of the range found the docstring of `sendLineComments` wrapped past the line width, and `4cb72746` rewraps it and changes no other line. `pnpm run typecheck` and `node apps/desktop/scripts/citations.mjs` exited 0 at `4cb72746`, and no test file ran there; every run below names its own commit.
 
 **The frame holds, with the departures below (read).** *Scope* items 2 to 5 hold for what the phase built, and so do A2 to A9, H1, H2 and H3. Every `chosen` row of `frame/plan.md` *Alternatives considered* is built as stated. G5's four sorts hold at the bodies: no body overturned a sort. One sentence of G5's grounds is contradicted by a run. That sentence and the other departures are in *Departures from the frame* below.
 
