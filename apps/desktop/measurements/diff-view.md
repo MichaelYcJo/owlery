@@ -19,7 +19,7 @@
 Each number is the sum of macOS's `phys_footprint` over the app's processes, read with `footprint --noCategories -f bytes`, as in `measurements/memory.md`. Samples are taken 20, 25 and 30 seconds after a scenario's last step. Each scenario and run is a launch of its own. Every run is an agent's start, as `measurements/memory.md` *The kind of start* describes. The machine ran other work items' suites while the runs were taken, so each sample gives the load average of the minute before it. The load average stood at 15.47 when the command started and at 4.78 when it ended.
 
 The bounds the build took, as the frame's plan asks phase 4 to name them:
-- The daemon's bounds are phase 1's (`agentory/threads/1796454509-a-work-item-has-no-diff-view/trail/phases/phase-1.md`). A file's diff is bounded at 2 MiB, past which the file comes back as too large with git's counts. A source's list is bounded at 20,000 files.
+- The daemon's bounds are `apps/desktop/src/daemon/diff-reads.ts#DIFF_FILE_BYTES` and `apps/desktop/src/daemon/diff-reads.ts#DIFF_FILES_LISTED`. A file's diff is bounded at 2 MiB, past which the file comes back as too large with git's counts. A source's list is bounded at 20,000 files.
 - The tab puts no bound on the count of files it draws. Every file's head stands in the page. A file's lines are asked for once its place comes within 400 px of the visible part of the tab. Its drawing is let go once its place leaves that margin, and the place keeps the height it was drawn at. A file not yet drawn keeps the height of its changed lines and one more, 2,000 lines at most. Everything is let go when the tab leaves the front.
 
 ## The command
