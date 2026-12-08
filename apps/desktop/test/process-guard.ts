@@ -4,11 +4,11 @@
 // `require` gives, and which an import of the module takes as it is first
 // imported in the worker, after this file. So a starter throws whether the
 // code reached it through vitest's import, `require`, or a package vitest
-// leaves to Node to load. A start it refused fails the case at its end where
-// the case's code caught the throw, as `pty-guard-setup.ts` ends a case for
+// leaves to Node to load. A start it refused during a case fails the case at
+// its end where the case's code caught the throw, as `pty-guard-setup.ts` ends a case for
 // the guard of a pty (`test/layers.test.ts`, issue #1043).
 import { createRequire } from "node:module";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 
 const STARTERS = ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"] as const;
 
@@ -33,6 +33,14 @@ for (const name of STARTERS) {
     throw new Error(sentence);
   };
 }
+
+// A start refused before the case, in a group's setup whose throw left that
+// group's cases unrun, is no start of the case. This hook runs before each
+// hook of the test file's own, so a start the case's own setup refused is
+// one of the case's.
+beforeEach(() => {
+  refusedStarts().splice(0);
+});
 
 // Each sentence the case's failure does not already hold, once.
 afterEach(({ task }) => {
