@@ -5,12 +5,16 @@
 // items stands in `daemon-work-items.ts`. The root (`daemon.ts#Daemon`)
 // builds it once, and passes it by name the state it reads that other
 // subjects share and the acts of other subjects it calls (`CreationUses`).
+// The checks of a creation's message, a plan's naming, a whole folder and the
+// sentence of a worktree with no records place are decided in
+// `creation-checks.ts`, which this subject calls where it checks.
 import type { WebSocket } from "ws";
-import { basename, isAbsolute } from "node:path";
+import { basename } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
+import type { RouteChoice } from "../shared/protocol-route";
 import type { WorkItemPorts } from "../shared/protocol-work-item";
 import { type RouteAnswer, dayOf } from "./chain/routing";
+import { checkNaming, creationAsked, noRecordsPlaceSays, wholeFolder } from "./creation-checks";
 import type { MachineSubject } from "./daemon-machine";
 import { type PanesSubject, shownCommand } from "./daemon-panes";
 import type { RecordSubject } from "./daemon-record";
@@ -32,19 +36,6 @@ import type { CommitBounds } from "./worktree-stands";
 import { type Worktree, branchName, createWorktree, makeBranch, planWorktree, worktreesRoot } from "./worktrees";
 
 /**
- * Refuses the fields that name a work item, in a creation and in a plan, where
- * they are not the protocol's. An empty title is one of the protocol's. A
- * repository folder that is not absolute, the empty one among them, is
- * refused: git would answer for it from the folder the daemon itself runs in.
- * The path's text alone is read, as a POSIX path.
- */
-function checkNaming(message: { repo: unknown; title: unknown; name?: unknown }): void {
-  if (typeof message.repo !== "string" || typeof message.title !== "string") throw new Error("a work item needs a repository folder and a title");
-  checkFolder(message.repo);
-  if (message.name !== undefined && typeof message.name !== "string") throw new Error("a work item's name, where one is sent, is a string");
-}
-
-/**
  * Removes what a creation from issue `number` made, once a later step of it
  * failed: the worktree, with every file the creation wrote there, and then
  * `owned`, the branch the creation made, where it made one, since git deletes
@@ -58,44 +49,6 @@ async function undoCreation(place: Worktree, owned: string | null, number: numbe
   } catch (undo) {
     console.error(`the creation from issue #${String(number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
   }
-}
-
-/** Refuses a repository folder that is no whole path from /, as `checkNaming` does, for a creation of several issues, which reads no title and no name. */
-function checkFolder(repo: unknown): void {
-  if (typeof repo !== "string") throw new Error("a work item needs a repository folder");
-  if (!isAbsolute(repo)) throw new Error(`the repository folder has to be a whole path from /, and ${JSON.stringify(repo)} is not`);
-}
-
-/**
- * The issues a creation names, in the order the person picked them, and none
- * where it names none. It refuses, before anything is made, a value that is
- * no list, a number that is no whole number from 1, and an issue named twice.
- */
-function issuesOf(message: { issues?: unknown }): number[] {
-  const { issues } = message;
-  if (issues === undefined) return [];
-  if (!Array.isArray(issues)) throw new Error(`a work item starts from issues named by their numbers, and ${JSON.stringify(issues)} names none`);
-  const numbers: number[] = [];
-  for (const number of issues as unknown[]) {
-    if (!(typeof number === "number" && Number.isSafeInteger(number) && number > 0)) throw new Error(`a work item starts from an issue by its number, and ${JSON.stringify(number)} is none`);
-    if (numbers.includes(number)) throw new Error(`issue #${String(number)} is named twice, so no work item was created`);
-    numbers.push(number);
-  }
-  return numbers;
-}
-
-/**
- * Whether a creation of one issue hands it over, with no pane, as a creation
- * of two issues or more does (`createWorkItem`'s `handOver`): true where it
- * says so, false where it says nothing. It refuses, before anything is made,
- * any other value, and a hand-over of `numbers` that names no issue.
- */
-function handsOver(message: { handOver?: unknown }, numbers: readonly number[]): boolean {
-  const { handOver } = message;
-  if (handOver === undefined) return false;
-  if (handOver !== true) throw new Error(`a creation hands its issues over with true, and ${JSON.stringify(handOver)} is not it, so no work item was created`);
-  if (numbers.length === 0) throw new Error("a hand-over hands over the issues a creation names, and this one names none, so no work item was created");
-  return true;
 }
 
 /** The options of the daemon a creation reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -226,21 +179,9 @@ export class CreationSubject {
   createWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>): void {
     const create = async (): Promise<void> => {
       try {
-        // The issues are read first: two or more hand them over in one request, and so does one where the creation says so, whose work items take their names and branches from their issues, so its title, name, branch and kind of pane are not read.
-        const numbers = issuesOf(message);
-        const several = numbers.length > 1;
-        const handing = handsOver(message, numbers) || several;
-        if (handing) checkFolder(message.repo);
-        else checkNaming(message);
-        // A base that is no string never reaches git, and one that is reaches it only as a ref the repository holds.
-        if (message.base !== undefined && typeof message.base !== "string") throw new Error(`a work item starts from a branch's name, and ${JSON.stringify(message.base)} is none`);
-        // So does a branch to check out.
-        if (!handing && message.branch !== undefined && typeof message.branch !== "string") throw new Error(`a work item checks out a branch by its name, and ${JSON.stringify(message.branch)} is none`);
+        // The message is checked first, inside the creation's turn of the queue: a hand-over's work items take their names and branches from their issues, so its title, name, branch and kind of pane are not read. A base and a branch that are texts reach git only as refs the repository holds.
+        const { numbers, handing, route } = creationAsked(message);
         // A route is read before anything is made, and so is the base a merge would go into.
-        const route = message.route === undefined ? null : message.route;
-        if (route !== null && !isRouteChoice(route)) throw new Error(`${JSON.stringify(route)} names no route of a work item, so no work item was created.`);
-        // The issue's record stands in the records, which the direct route does not write (docs/iadd.md, "A work item's route").
-        if (numbers.length > 0 && route?.route === "direct") throw new Error(`the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the ${several ? "issues" : "issue"}.`);
         if (route?.destination === "merge") await this.mergeBase(message.repo, message.base, handing ? { title: "" } : message);
         if (handing) {
           await this.handOver(socket, message, numbers, route);
@@ -368,7 +309,7 @@ export class CreationSubject {
     const fetch = async (): Promise<void> => {
       try {
         // A folder that is not absolute would have git answer for the folder the daemon itself runs in, and a base that is no string never reaches git.
-        if (typeof message.repo !== "string" || !isAbsolute(message.repo)) throw new Error(`the repository folder has to be a whole path from /, and ${JSON.stringify(message.repo)} is not`);
+        wholeFolder(message.repo);
         if (typeof message.base !== "string") throw new Error(`a fetch names a branch, and ${JSON.stringify(message.base)} is none`);
         const fetched = await this.fetches.fetch(await repositoryOf(message.repo), message.base, { reuse: false });
         this.send(socket, { type: "baseFetched", requestId: message.requestId, ...fetched });
@@ -415,10 +356,9 @@ export class CreationSubject {
     return chooseBlock([...this.store.workItems().map(({ item }) => item.ports), ...chosen], this.options.ports);
   }
 
-  /** The main checkout of the repository a folder of a list, a search or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in. */
+  /** The main checkout of the repository a folder of a list, a search or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in (`creation-checks.ts#wholeFolder`). */
   private async issuesRepository(folder: unknown): Promise<string> {
-    if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error(`the repository folder has to be a whole path from /, and ${JSON.stringify(folder)} is not`);
-    return repositoryOf(folder);
+    return repositoryOf(wholeFolder(folder));
   }
 
   /**
@@ -436,7 +376,7 @@ export class CreationSubject {
    * none was picked, named by `worktrees.ts#branchName` from the title and
    * made by `worktrees.ts#makeBranch`, so the work item owns it; it refuses
    * a worktree that holds no records root, with a sentence that names the
-   * base or the picked branch; and it writes and commits the issue's record
+   * base or the picked branch (`creation-checks.ts#noRecordsPlaceSays`); and it writes and commits the issue's record
    * (`stages-before-build.ts#recordIssue`) under the daemon's bounds of a
    * commit, with the routing of the route the person chose in the form where
    * `route` gives one, answered on the day of the creation, and with the
@@ -458,10 +398,7 @@ export class CreationSubject {
         made = branch;
         await makeBranch(place.worktree, branch);
       }
-      if (rootOf(place.worktree) === null) {
-        const [holder, on] = place.branch !== null ? [`the branch ${place.branch}`, place.branch] : place.baseBranch !== null ? [`the base ${place.baseBranch}`, place.baseBranch] : ["the commit the work item starts from", "that commit"];
-        throw new Error(`${holder} holds no records place, and a work item made from an issue keeps the issue's record there: the records place has to stand on ${on} first`);
-      }
+      if (rootOf(place.worktree) === null) throw new Error(noRecordsPlaceSays(place));
       const now = (this.options.now ?? Date.now)();
       // The direct route is refused before a creation from an issue reaches here, so a route stands with its destination.
       const answer: RouteAnswer | null = route === null || route.route === "direct" || route.destination === null ? null : { route: route.route, destination: route.destination, answered: dayOf(now) };
