@@ -86,6 +86,11 @@ The fix keeps the two cases in their `pty` files as `after a split` rows naming 
 | reads round 1 against the commit the branch was cut at where the round | after a split | logic, `chain.test.ts`; pty | `apps/desktop/src/daemon/chain/step.ts#roundBase`; `apps/desktop/src/daemon/daemon-chain-run.ts#chainBase` | Split by unit. `chain.test.ts` holds that the target names the branch or the commit (`roundBase`, lines 56 to 66). That `chainBase` builds the round's target with `roundBase`, so a base branch `feat/a+b` gives a target the reader takes, stays in `chain-start.test.ts`. |
 ```
 
+```iadd
+verdict: fixed d31b75cc
+answer: Restored both cases at the merge base's text, in place: "follows the base round 1's record names, whatever base the work item stores: ..." in `apps/desktop/test/chain-pull-request.test.ts` (with `roundRecord` added to its import from `./chain-roles`), and "reads round 1 against the commit the branch was cut at where the round block's target line does not take the base branch's name, ..." in `apps/desktop/test/chain-start.test.ts` beside the case for a base branch that is gone. Both files passed with the cases in (executed: `node scripts/test-in-electron.mjs test/chain-pull-request.test.ts`, 24 passed; `test/chain-start.test.ts`, 20 passed; `pnpm run typecheck` exited 0). The cases are the base's text, so their red under M1 and M2 is the round's own run (finding 1's probes), which this pass did not run again. The H1 rows of `trail/phases/phase-2.md` at lines 143 and 191 now read `after a split`, name `chainBase` as a unit, and name the `pty` file that keeps the daemon's half. The sentences of that record that a fix makes false of HEAD are none beyond those rows, which were false of their own commit; the H2 times of the two files stand as measured at the phase's commit. The evidence line's search was a sample, and no listing command is run again. `chain-pull-request.test.ts` ran 75.8 s against the pty budget of 60.0 s under another agent's load, a run this pass did not compare with the phase's H2 time.
+```
+
 ### 2. No case holds any longer that the next start after a failed pull request stage runs that stage alone and opens the pull request
 
 ```iadd
@@ -123,6 +128,11 @@ The fix restores the restart in the kept case, which then needs the create's fai
 
 The two stops are the base's lines 300 and 301 as they stand. The H1 row at `trail/phases/phase-2.md:152` then reads `after a split` and names the kept case for the restart.
 
+```iadd
+verdict: fixed d31b75cc
+answer: The kept case at `apps/desktop/test/chain-pull-request.test.ts` now reads "stops the chain where gh fails at the list and at the create, ... and runs the stage alone at the next start once gh answers: ..." and holds the base's two stops and its restart arm as the base wrote them (stages `[["pull-request", "failed"], ["pull-request", "finished"]]`, the sentence `Pull request #1 is open.`, the stored pull request open at the pushed head, and `gh` called with `list`, `create`, `list`, `create`, `view`). It passed in the file's run (executed, 24 passed). The H1 row at `trail/phases/phase-2.md:152` reads `after a split` and names the kept case for the restart; `pull-request-send-head.test.ts` keeps what `sendHead` does.
+```
+
 ### 3. A new case of `build-stages.test.ts` holds nothing its group did not hold already
 
 ```iadd
@@ -145,6 +155,11 @@ The case at `apps/desktop/test/build-stages.test.ts:474` already holds the same 
 
 ```md
 | holds the pass to the record as the commit | function now | process, `build-stages.test.ts`, *writes the round record back as committed before the pass*, *commits nothing where a fixed names a commit that changed no path* | `apps/desktop/src/daemon/build-stages.ts#fixPassStage`, `#recordFixPass` | Rewritten as calls of `fixPassStage` and `recordFixPass` for each text the worktree holds: an edit of the proofer's text, a close no commit holds, and Owlery's text a cut left staged. Each prompt names the write-back and not a draft, the record stands as committed with the tree clean, and the pass's commit holds its close alone. The cut's arm is the case #869 added to `chain-start.test.ts` (the last row of that file's table). The arm of a `fixed` commit made after the round's target and before the pass is the `located` arm of *commits nothing where a fixed names a commit that changed no path*, which takes such a commit. |
+```
+
+```iadd
+verdict: fixed d31b75cc
+answer: Removed the case "takes a fixed that names a commit made after the round's target and before the pass" from `apps/desktop/test/build-stages.test.ts`. The file passed without it (executed, 12 passed), and the round's mutant (`const target = standing.head;`) is caught by the case at `:474`'s `located` arm, as the round ran. `commitFix` and `closesBlock` stay imported, since other cases use them. The H1 row at `trail/phases/phase-2.md:106` now names that case and its `located` arm.
 ```
 
 ## Confirmations
