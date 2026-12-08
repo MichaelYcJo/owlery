@@ -10,4 +10,5 @@
 
 ## Not done
 
+- **Two clauses of the route's decisions that no case pins.** `apps/desktop/src/daemon/route-change.ts:125`, the open question's state (`question.state.is === "open"`) in the refusal of a change while the batch asks the route, and `:138`, the destination in the stored route's sameness (`item.route.destination === route.destination`), each fail no case of `route-change.test.ts` where taken out (the inspection at `b8479161`, executed). Both moved unchanged from `daemon-route.ts`, where no case pinned them either, so the split adds no gap; a case for each is the work of #1050, which reads the route's decisions from the word.
 - **The launcher's slots for a run whose words hold an option with no `=`.** A run of one `logic` file given `--bail 1` waited about three minutes for the machine at each mutant, because `apps/desktop/scripts/suite-turn.mjs#slotsAsked` reads such words as unread and counts every file (`trail/phases/phase-1.md`, *The launcher read `--bail 1` as a run of every file*). The script is outside this work item's scope, so the phase ran its mutants with `--bail=1` and changed nothing of it. An issue is the orchestrator's to file.
