@@ -1,0 +1,87 @@
+// layer: logic
+// What a chain's stage decides from the values its subject read
+// (`src/daemon/stage-outcome.ts`): the rank its session waits for the machine
+// with, the decision of the kind `local` an edit of an ignored `.env` file
+// owes, the change of the record of decisions its commit carries, the stage
+// as it ends, and the commit of its own that records a failed stage's
+// decision. Each case calls the decision with the values it is given. The
+// subject that reads those values and runs the stage's session, listings and
+// commits in their order stands in `chain-handover.test.ts` and
+// `chain-start.test.ts`.
+import { describe, expect, it } from "vitest";
+import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { ENV_GROUNDS, SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFailure, stageChange, stageEnded, stageRank } from "../src/daemon/stage-outcome";
+import type { ChainStage } from "../src/shared/protocol-chain";
+
+const HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
+const LOCAL = { kind: "local", decided: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", grounds: ENV_GROUNDS, heavy: HEAVY, by: "owlery" } as const;
+const STEP = { does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." };
+
+describe("what a chain's stage decides", () => {
+  it("ranks a stage's session behind the stages of chains that already ran one where its own chain started none in its run, and among them where it did", () => {
+    expect([stageRank(true), stageRank(false)]).toEqual(["running-chain", "first-stage"]);
+  });
+
+  it("owes a decision of the kind `local` by the one given, heavy, naming each ignored `.env` file the stage made, changed or removed in the order of its path, and none where nothing changed or either read gave none", () => {
+    const before = new Map([[".env", "a"], ["web/.env.local", "b"], ["x/.env", "c"]]);
+    const after = new Map([[".env", "z"], ["api/.env", "d"], ["x/.env", "c"]]);
+    expect(envDecision(before, after, "fix-pass", 2, "owlery")).toEqual({
+      kind: "local",
+      decided: "The fix pass of round 2 changed `.env`, made `api/.env` and removed `web/.env.local` on the machine; git ignores them, so no commit carries them.",
+      grounds: "Owlery read the hash of each ignored `.env` file of the worktree before the stage and after it.",
+      heavy: HEAVY,
+      by: "owlery",
+    });
+    expect(envDecision(new Map(), new Map([[".env", "a"]]), "build", 1, "owlery")).toEqual(LOCAL);
+    expect(envDecision(before, before, "build", 1, "owlery")).toBeNull();
+    expect(envDecision(null, after, "build", 1, "owlery")).toBeNull();
+    expect(envDecision(before, null, "build", 1, "owlery")).toBeNull();
+  });
+
+  it("changes the record of decisions the stage's commit carries with a step left for each action the answer leaves, by the role, then the `local` decision, notes that the decision was taken in only once the change writes it, and owes no change where the stage left neither", () => {
+    let taken = 0;
+    const note = (): void => {
+      taken += 1;
+    };
+    expect(stageChange([], "crafter", null, note)).toBeNull();
+
+    const both = stageChange([STEP, { ...STEP, does: "Tell the team." }], "crafter", LOCAL, note);
+    expect(taken).toBe(0);
+    const record = readDecisionRecord(both?.("") ?? "");
+    expect(taken).toBe(1);
+    expect(record.steps).toEqual([
+      { id: 1, ...STEP, by: "crafter", state: "left" },
+      { id: 2, ...STEP, does: "Tell the team.", by: "crafter", state: "left" },
+    ]);
+    expect(record.decisions).toEqual([expect.objectContaining({ id: 3, ...LOCAL, state: { is: "decided" } })]);
+
+    // A stage that left only steps takes no decision in.
+    expect(readDecisionRecord(stageChange([STEP], "proofer", null, note)?.("") ?? "").steps).toEqual([{ id: 1, ...STEP, by: "proofer", state: "left" }]);
+    expect(taken).toBe(1);
+    const alone = readDecisionRecord(stageChange([], "crafter", LOCAL, note)?.("") ?? "");
+    expect([alone.steps, alone.decisions, taken]).toEqual([[], [expect.objectContaining({ id: 1, ...LOCAL })], 2]);
+  });
+
+  it("fails a stage whose session ended other than finished, with the session's error or that the session failed, and with what `after` threw, its full stops taken off its end", () => {
+    expect(sessionFailure("finished", null)).toBeNull();
+    expect(sessionFailure("failed", "the agent exited with 1")).toBe("the agent exited with 1");
+    expect(sessionFailure("failed", null)).toBe(SESSION_FAILED);
+    expect(sessionFailure("queued", null)).toBe("the session failed");
+    expect(afterFailure(new Error("The record is refused at line 3..."))).toBe("The record is refused at line 3");
+    expect(afterFailure("no commit was made.")).toBe("no commit was made");
+  });
+
+  it("ends a stage finished where it has no failure and failed with it otherwise, at the end given and with the calls refused, and keeps the rest of the stage as it was listed", () => {
+    const listed: ChainStage = { kind: "build", round: 1, state: "working", failure: null, startedAt: 5, endedAt: null, headlessId: 3, refusals: 0, gate: null };
+    expect(stageEnded(listed, null, 9, 2)).toEqual({ ...listed, state: "finished", failure: null, endedAt: 9, refusals: 2 });
+    expect(stageEnded(listed, "the session failed", 9, 0)).toEqual({ ...listed, state: "failed", failure: "the session failed", endedAt: 9, refusals: 0 });
+  });
+
+  it("records a failed stage's `local` decision in a commit of the record of decisions alone, and owes none where it owes no decision, where its own commit took the decision in, or where the work item has no directory", () => {
+    const DIRECTORY = "agentory/threads/1795388700-cleared-work";
+    const own = failedStageCommit(LOCAL, false, DIRECTORY);
+    expect([own?.directory, own?.files, own?.subject]).toEqual([DIRECTORY, [`${DIRECTORY}/decisions.md`], "chore: record what a failed stage changed on the machine"]);
+    expect(readDecisionRecord(own?.left("") ?? "").decisions).toEqual([expect.objectContaining({ id: 1, ...LOCAL, state: { is: "decided" } })]);
+    expect([failedStageCommit(null, false, DIRECTORY), failedStageCommit(LOCAL, true, DIRECTORY), failedStageCommit(LOCAL, false, null)]).toEqual([null, null, null]);
+  });
+});
