@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import { recordsOnlyFixes, roundBase, standingOf } from "../src/daemon/chain/standing";
 import { readRoundRecord } from "../src/daemon/round-record";
+import { batchRecordText } from "../src/daemon/comment-batch";
 import { stepOwed } from "../src/daemon/chain/step";
 import { withQuestion } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -63,7 +64,7 @@ function commitSource(folder: string, text = "A greeting.\n"): string {
 /** The sentence of an inspection a commit changed a path after. */
 const changedAfter = (path: string, gate: string): string => `\`${path}\` changed after the cleared commit \`${gate.slice(0, 7)}\`.`;
 
-describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
+describe("the inspection a branch's head holds", () => {
   it("is cleared, with the cleared commit whole, where the head holds an inspection of the gate's commit and only closing records were committed after it, and stays so after a commit that changes the inspection below its block", async () => {
     const { repo, gate, inspection } = clearedBranch();
     expect(await inspection()).toEqual({ state: "cleared", commit: gate, why: null });
@@ -207,6 +208,10 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     expect(await planned.inspection()).toEqual({ state: "lapsed", commit: planned.gate, why: `The build of phase 2 is owed after the cleared commit \`${planned.gate.slice(0, 7)}\`.` });
     const unplanned = handWritten({});
     expect(await unplanned.inspection()).toEqual({ state: "lapsed", commit: unplanned.gate, why: `A plan for the crafter to build to is owed after the cleared commit \`${unplanned.gate.slice(0, 7)}\`.` });
+    // A batch of the person's line comments with a comment open is owed its pass before the build (#65, design H5).
+    const batch = batchRecordText({ workItem: NAME, batch: 1, sent: "2026-11-30", head: "c".repeat(40), comments: [{ source: { kind: "branch" }, sides: { from: "index", to: "worktree" }, path: "feature.txt", side: "new", first: 1, last: 1, lines: [{ kind: "added", text: "A greeting" }], text: "End it with a full stop." }] });
+    const commented = handWritten({ "feature.txt": "A greeting\n", [`${DIRECTORY}/trail/comments/batch-1.md`]: batch });
+    expect(await commented.inspection()).toEqual({ state: "lapsed", commit: commented.gate, why: `The pass of the person's line comments, batch 1, is owed after the cleared commit \`${commented.gate.slice(0, 7)}\`.` });
   });
 
   it("is lapsed where a record of the head does not read, and says what the reader refuses", async () => {
@@ -383,7 +388,7 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
   });
 });
 
-describe("the route and the skeleton a head's reading holds (`routeAt`)", { timeout: 30_000 }, () => {
+describe("the route and the skeleton a head's reading holds (`routeAt`)", () => {
   const REVIEW: RouteAnswer = { route: "review", destination: "stop", answered: "2026-12-04" };
   /** A reader that counts its reads and answers as `answer` says: a workflow of the skeleton, or a refusal, or a git failure it throws. */
   const reading = (answer: Pick<Workflow, "skeleton"> | WorkflowRefusal | Error): { reader: WorkflowReader; reads: () => number } => {
@@ -400,6 +405,15 @@ describe("the route and the skeleton a head's reading holds (`routeAt`)", { time
     const { reader, reads } = reading({ skeleton: "rounds-then-inspection" });
     const read = await routeAt(item, head(repo), reader);
     expect([read.skeleton, read.reviewed, reads()]).toEqual(["rounds-then-inspection", head(repo), 1]);
+  });
+
+  it("gives no `reviewed` once a commit after the round owes another, and keeps the route the routing at the head names", async () => {
+    const { item, repo } = clearedBranch({ route: REVIEW, inspection: false });
+    const { reader } = reading({ skeleton: "rounds-then-inspection" });
+    expect((await routeAt(item, head(repo), reader)).reviewed).toBe(head(repo));
+    commitSource(repo);
+    const read = await routeAt(item, head(repo), reader);
+    expect([read.route, read.reviewed]).toEqual([{ route: "review", destination: "stop" }, null]);
   });
 
   it("reads the workflow once and gives no `reviewed` where the skeleton holds no route with the routing's `Review` answer, and sends the skeleton", async () => {

@@ -1,7 +1,7 @@
 // layer: process
 // The reporter `scripts/test-failures.mjs`, which writes after a run which
 // test files failed, and which of their cases, to the file
-// `OWLERY_TEST_FAILURES` names, for the broad gate to run each alone. The
+// `OWLERY_TEST_FAILURES` names, for the broad gate to run them once more. The
 // cases of how it reads a run hand the reporter the modules vitest would and
 // an environment of their own. One group starts the launcher over a tree of
 // its own, whose configuration names the reporter, and reads the record that
@@ -128,7 +128,7 @@ describe("a run the launcher starts", () => {
     // The case's own environment holds the mark of a held turn, which the run's launcher gave it, so this launcher takes no turn.
     const env = { ...process.env, OWLERY_TEST_FAILURES: record };
     try {
-      const { stdout, stderr } = await promisify(execFile)(process.execPath, [LAUNCHER], { cwd: tree, env, encoding: "utf8" });
+      const { stdout, stderr } = await promisify(execFile)(process.execPath, [LAUNCHER, "--all"], { cwd: tree, env, encoding: "utf8" });
       ran = { code: 0, output: `${stdout}${stderr}` };
     } catch (error) {
       const failed = error as { code?: number; stdout?: string; stderr?: string };

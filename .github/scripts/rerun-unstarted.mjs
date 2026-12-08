@@ -1,17 +1,24 @@
 // Reruns each job of one completed workflow run attempt that GitHub cancelled
-// because no hosted runner took it, and no other job. The workflow
-// `.github/workflows/rerun-unstarted.yml` runs it when a run of `check` or of
-// `package` completes with a conclusion other than success, and hands it the
-// run's values in the environment: RUN_ID, RUN_ATTEMPT, RUN_EVENT,
-// HEAD_BRANCH, HEAD_SHA and HEAD_REPOSITORY, beside the runner's
-// GITHUB_REPOSITORY and the token in GH_TOKEN.
+// because no hosted runner took it, and each job of the first attempt of a run
+// of `check` whose step `install` failed or ran out its time, and no other job.
+// The workflow `.github/workflows/rerun-unstarted.yml` runs it when a run of
+// `check` or of `package` completes with a conclusion other than success, and
+// hands it the run's values in the environment: RUN_WORKFLOW, the workflow's
+// name, RUN_ID, RUN_ATTEMPT, RUN_EVENT, HEAD_BRANCH, HEAD_SHA and
+// HEAD_REPOSITORY, beside the runner's GITHUB_REPOSITORY and the token in
+// GH_TOKEN.
 //
-// A job is rerun where all four hold: GitHub cancelled it, it has no step, its
-// runner_id is 0, and one of its annotations is NOT_ACQUIRED. A job that a
-// newer push cancelled while it was queued has the first three and another
-// annotation. No job of an attempt numbered CEILING or more is rerun, nor one
-// of a pull request from another repository or whose branch has moved off the
-// run's commit, since its rerun would cancel the newer commit's run.
+// A job no runner took is rerun where all four hold: GitHub cancelled it, it
+// has no step, its runner_id is 0, and one of its annotations is NOT_ACQUIRED.
+// A job that a newer push cancelled while it was queued has the first three
+// and another annotation. No such job of an attempt numbered CEILING or more is
+// rerun. A job whose step `install` failed is rerun only at a run's first
+// attempt, so a failure the change caused, such as a broken lockfile, runs
+// once more and no further (#719). The runner gives a step that ran out its own
+// `timeout-minutes` the result failed, so the one conclusion reads both. A
+// job a person cancelled in its install is not rerun. No job of a pull request
+// from another repository or whose branch has moved off the run's commit is
+// rerun, since its rerun would cancel the newer commit's run.
 //
 // Each decision that ends the command prints one line and exits 0. A call of
 // gh that fails, other than the read of a branch that no longer exists, ends
@@ -26,6 +33,12 @@ const NOT_ACQUIRED = "The job was not acquired by Runner of type hosted even aft
 
 /** No job of an attempt numbered this or more is rerun, so a run gets at most four reruns from this command. */
 const CEILING = 5;
+
+/** The workflow whose first attempt's failed install is rerun. */
+const INSTALLING = "check";
+
+/** Whether a job's step named `install` failed, or ran out its own time, which the runner also gives the result failed. */
+const installFailed = (job) => Array.isArray(job.steps) && job.steps.some((step) => step.name === "install" && step.conclusion === "failure");
 
 /** A refusal that ends the command at 1, with its line. */
 class Refusal extends Error {}
@@ -84,6 +97,7 @@ const named = (job) => `job ${job.name} (${job.id})`;
 
 function main() {
   const repository = input("GITHUB_REPOSITORY");
+  const workflow = input("RUN_WORKFLOW");
   const run = input("RUN_ID");
   const given = process.env.RUN_ATTEMPT ?? "";
   if (!/^[1-9][0-9]*$/.test(given)) throw new Refusal(`RUN_ATTEMPT is ${JSON.stringify(given)}, which is no attempt's number.`);
@@ -93,11 +107,14 @@ function main() {
 
   const { jobs } = read(`repos/${repository}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`);
   const unplaced = jobs.filter((job) => job.conclusion === "cancelled" && Array.isArray(job.steps) && job.steps.length === 0 && job.runner_id === 0);
-  if (unplaced.length === 0) {
-    say(`Attempt ${attempt} of run ${run} holds no job that no runner took, so nothing is rerun.`);
+  const failedInstall = jobs.filter(installFailed);
+  if (unplaced.length === 0 && failedInstall.length === 0) {
+    say(`Attempt ${attempt} of run ${run} holds no job that no runner took and none whose step install failed or ran out its time, so nothing is rerun.`);
     return;
   }
 
+  /** Each job to rerun, with the words that say why. */
+  const owed = [];
   const neverStarted = [];
   for (const job of unplaced) {
     const messages = read(`repos/${repository}/check-runs/${job.id}/annotations?per_page=100`).map((annotation) => annotation.message);
@@ -108,12 +125,19 @@ function main() {
     const listed = messages.length === 0 ? "none" : messages.map((message) => JSON.stringify(message)).join(", ");
     say(`Job ${job.name} (${job.id}) of ${where} was cancelled with no runner and no step, and no annotation says no runner took it, so it is not rerun. Its annotations: ${listed}.`);
   }
-  if (neverStarted.length === 0) return;
-
-  if (attempt >= CEILING) {
+  if (neverStarted.length > 0 && attempt >= CEILING) {
     say(`Attempt ${attempt} of run ${run} reached the ceiling of ${CEILING} attempts, so ${neverStarted.map(named).join(" and ")} is not rerun.`);
-    return;
+  } else {
+    for (const job of neverStarted) owed.push({ job, why: `which no runner took in ${where}` });
   }
+
+  for (const job of failedInstall) {
+    const stopped = `Job ${job.name} (${job.id}) of ${where} failed or ran out its time in its step install`;
+    if (workflow !== INSTALLING) say(`${stopped}, and only a run of ${INSTALLING} has its install rerun, so it is not rerun.`);
+    else if (attempt !== 1) say(`${stopped}, and only a first attempt's install is rerun, so it is not rerun.`);
+    else owed.push({ job, why: `whose step install failed or ran out its time in ${where}` });
+  }
+  if (owed.length === 0) return;
 
   // A fork's pull request runs its own workflow files at other events than pull_request too, so the head repository is
   // compared whatever the event. A push or workflow_dispatch run's head repository is this one.
@@ -134,11 +158,11 @@ function main() {
     }
   }
 
-  for (const job of neverStarted) {
+  for (const { job, why } of owed) {
     const args = ["api", "--method", "POST", `repos/${repository}/actions/jobs/${job.id}/rerun`];
     const ran = gh(args);
     if (ran.status !== 0) throw failed(args, ran);
-    say(`Asked GitHub to rerun ${named(job)}, which no runner took in ${where}.`);
+    say(`Asked GitHub to rerun ${named(job)}, ${why}.`);
   }
 }
 

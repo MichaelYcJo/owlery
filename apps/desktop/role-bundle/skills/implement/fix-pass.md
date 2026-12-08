@@ -103,7 +103,7 @@ what a caller or a reader of the unit observes under it. The fix pass does
 not hand a surviving mutant on as a follow-up for a later pass or a later
 work item, and writes no `fixed` close for a finding while a mutant of that
 finding's fix survives with neither. Where the fix pass can do neither, it
-writes no close block for that finding, which stays open, as
+hands back no close block for that finding, which stays open, as
 `agents/crafter.md` *Order of work* step 10 says of a pass that leaves a
 finding open, and a row of
 `gaps.md` `## Not done` names the mutant, the cases the pass tried and why
@@ -134,7 +134,11 @@ holds it. A finding the pass closes `rejected` or `deferred` owes no list.
 
 ## The narrow set, then the read of the range
 
-Once the fixes are committed, the fix pass runs the set the *Review rounds
+Each fix is a new commit, and none rewrites a commit of the branch, the one
+the round record's `target:` line names and the one that holds the round
+record among them, as `skills/implement/SKILL.md` *A work item's branch is
+never rewritten, and a correction is a new commit* states. Once the fixes
+are committed, the fix pass runs the set the *Review rounds
 1..n* row of `skills/verify/SKILL.md` *Scope: cheap and often, broad and
 once* names, as one command through the repository's runner.
 
@@ -163,22 +167,34 @@ the work item's directory that the rule names. That rule's hand-back
 stands for the close blocks: each item the rule has the crafter write as
 a departure or name in its hand-back, a pane's session names in the
 `answer:` of the close block of the finding the item concerns, otherwise
-in the `answer:` of the last close block it appends, and where it appends
-none, in `gaps.md` `## Not done`.
+in the `answer:` of the last close block it hands back, and where it hands
+back none, in `gaps.md` `## Not done`.
 
 ## The close blocks, last
 
-**A fix pass appends close blocks and writes no phase record.** It appends
-one close block per finding it answers, the `iadd` block
-`templates/records/sdd-round.md` places in the finding's section after its
-paste-ready fix, each line spelt as `docs/forms/the-round-record.md`
-gives it. Two
+**A fix pass hands its close blocks back in its answer, and writes no
+phase record.** Its final message holds one `iadd` block for each finding
+it answers, whose first line is `closes: <n>`, with `<n>` the finding's
+number in the round record, and whose lines after it are those of the
+finding's close block, each spelt as `docs/forms/the-round-record.md`
+gives it:
+
+```iadd
+closes: <the finding's number>
+verdict: <`fixed <commit>`, `rejected` or `deferred <home>`>
+answer: <what the pass did, or why it made no change, on one line>
+location: <each place a fix changed beyond the finding's own>
+```
+
+Owlery places the lines below each `closes:` line as one close block at
+the end of its finding's section, after the paste-ready fix that
+`templates/records/sdd-round.md` places there. Two
 paragraphs of the form state what the block holds, and the fix pass reads
 both before it writes the first block: `docs/forms/the-round-record.md` *A
 finding's `verdict:` decides it, and severity is for people* gives the
 values its `verdict:` takes, and `docs/forms/the-round-record.md` *The fix
-pass appends one close block per finding and edits nothing else in the
-file* gives when the block carries a `location:` line of its own. Its
+pass hands back one close block per finding it answers and edits no line
+of the record* gives when the block carries a `location:` line of its own. Its
 `answer:` says what was done, and holds each list *A fix covers the class,
 not the coordinate* asks of the fix. Where the finding corrects a fact, the
 `answer:` also names the search the pass ran for the other places that
@@ -194,20 +210,29 @@ paste-ready fix reaches every statement of the fact it repairs, or names
 where it stops* asks, the fix pass runs it again after its last fix
 commit, and the close block's `answer:` names each place it still prints
 with why that place stands, or says that it prints none.
-The pass edits nothing else in the record: the finding's own block is the
-proofer's (`docs/forms/the-round-record.md` *The round record*). The fix
+The pass edits no line of the record: the finding's own block is the
+proofer's (`docs/forms/the-round-record.md` *The round record*), and its
+close block is the one Owlery places from the answer. The fix
 pass edits no phase record: a phase record states what its phase found at
 the commit its Status cell in `frame/plan.md` names, so a sentence of it
 that a fix makes false of HEAD stays as it reads, and the `answer:` of the
 close block of the finding whose fix made it false names that sentence and
 what HEAD holds.
-Last, after its last fix commit and its corrections, the fix pass appends
-the close block of every finding it answered, and commits none of them:
-Owlery commits the round record as the pass left it. It commits the
-record only where it differs from the committed one by close blocks alone,
-each `fixed <commit>` names a commit the branch holds and the round's
-target does not, and the worktree holds no change outside the work item's
-directory, so every fix is committed before the pass ends.
+Last, after its last fix commit and its corrections, the fix pass hands
+back the close block of every finding it answered, in its final message,
+and commits no change to the record: Owlery places the blocks in the round
+record as it was committed before the pass, and commits it. It refuses
+the pass, and commits nothing of the record, where the record in the
+worktree differs from the committed one, where two blocks close one
+finding, and where a block closes a finding the record does not hold open,
+and its sentence names the finding or the first line that differs. It
+commits the record only where each `fixed <commit>` names a commit the
+branch holds and the round's target does not, and the worktree holds no
+change outside the work item's directory, so every fix is committed before
+the pass ends. In a chain the
+daemon runs, it also commits nothing where the head the pass left does not
+descend from the head before the pass; in a pane, the chain command reads
+the head only after the pass, and holds no head from before it.
 
 ## The changelog fragment comes along
 

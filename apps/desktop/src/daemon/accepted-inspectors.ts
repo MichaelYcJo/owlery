@@ -36,8 +36,8 @@ export type ListUnread = "parse" | "object" | "twice" | "array" | "member" | "na
 /** What a `config.json` says under the key: no key, the names in their order each once, or why the list does not read, as a sentence that names the file and the key. */
 export type AcceptedList = { is: "unset" } | { is: "listed"; names: string[] } | { is: "unread"; unread: ListUnread; says: string };
 
-/** The JSON name of a value's type, as a sentence of a list that does not read says it. */
-function jsonType(value: unknown): string {
+/** The JSON name of a value's type, as a sentence of a list that does not read says it, and one of a hotfix prefix that does not read (`hotfix-prefix.ts`). */
+export function jsonType(value: unknown): string {
   if (Array.isArray(value)) return "array";
   if (value === null) return "null";
   return typeof value === "object" ? "object" : typeof value;
@@ -49,7 +49,7 @@ function jsonType(value: unknown): string {
  * last of a key written twice, so the count reads the text: a string at the
  * object's own depth followed by `:` is one of its keys.
  */
-function topKeyCount(text: string, key: string): number {
+export function topKeyCount(text: string, key: string): number {
   let depth = 0;
   let count = 0;
   for (let at = 0; at < text.length; at += 1) {

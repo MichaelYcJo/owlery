@@ -18,7 +18,11 @@
 // messages the daemon receives from the page. A second case presses a work
 // item's line of the sidebar and holds the button while the window takes an
 // `inbox`, which the second client asks for by pinning another work item,
-// and then releases at the same point.
+// and then releases at the same point. A third goes from one view whose
+// sheet is in front to another's, with the first view's strip scrolled, and
+// there puts the tab "Changes" in front by a press of a commit. The last
+// commits the lapsed work item's way back, round 2, the gate's run and a
+// second run that clears, and reads the earlier inspection on its sheet.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -27,8 +31,10 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
-import { chainEntry, commitInspection, commitClearedAfterAFix } from "./chain-roles";
+import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
+import { gateText } from "../src/daemon/inspection-records";
+import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, roundRecord } from "./chain-roles";
+import { commitAll, write } from "./chain-work-item";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -44,7 +50,7 @@ const LAPSING = "feat: add `later`";
 /** The model each agent's stage of the cleared work item names in the ledger. */
 const MODEL = "claude-opus-4-1";
 
-describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
+describe("the inspection sheet in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let cleared: WorkItem;
@@ -53,6 +59,8 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
   /** The commit that fixed the cleared work item's finding, and the one that lapsed the other's inspection. */
   let fixedIn = "";
   let lapsedBy = "";
+  /** The commit the lapsed work item's first inspection cleared. */
+  let lapsedCleared = "";
   let socket: WebSocket | undefined;
 
   function script(name: string, body: string): string {
@@ -75,9 +83,9 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
   /** The back's place as the page draws it: whether it shows, its text, and how many parts it holds. */
   const backShown = (): Promise<{ shown: boolean; text: string; parts: number }> => app.evaluate(`(() => { const back = document.getElementById("back"); return { shown: !back.hidden, text: back.textContent, parts: back.childElementCount }; })()`);
 
-  /** The tabs of the strip: each one's label, whether it is in front, and whether it has a close mark. */
+  /** The tabs of the places' strip and of the panes' strip, in their order: each one's label, whether it is in front, and whether it has a close mark. */
   const tabs = (): Promise<{ label: string; active: boolean; closes: boolean }[]> =>
-    app.evaluate(`[...document.querySelectorAll("#tabs .tab")].map((tab) => ({ label: tab.querySelector(".label").textContent, active: tab.classList.contains("active"), closes: tab.querySelector(".close") !== null }))`);
+    app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => ({ label: tab.querySelector(".label").textContent, active: tab.classList.contains("active"), closes: tab.querySelector(".close") !== null }))`);
 
   beforeAll(async () => {
     made = temporaryRepository();
@@ -137,7 +145,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     const agentOf = { round: "agents/proofer.md", "fix-pass": "agents/crafter.md", inspection: "agents/inspector.md" } as const;
     const ranAs = (kind: (typeof stages)[number][0], round: number): Partial<LedgerEntry> => (kind === "gate" ? {} : kind === "fix-pass" ? { model: MODEL, usage: null } : { account: { id: 1, name: "Work" }, model: MODEL, session: `s-${kind}-${String(round)}`, given: { agent: agentOf[kind], documents: kind === "round" ? ["skills/code-review/SKILL.md"] : [] } });
     appendFileSync(join(app.userData, "run", "ledger.jsonl"), stages.map(([kind, round], place) => `${JSON.stringify({ ...chainEntry(cleared, kind, round, at + place * 5 * 60_000), ...ranAs(kind, round) })}\n`).join(""), { mode: 0o600 });
-    commitInspection(lapsed.worktree, { workItem: LAPSED.records, branch: branchOf(lapsed), base });
+    lapsedCleared = commitInspection(lapsed.worktree, { workItem: LAPSED.records, branch: branchOf(lapsed), base });
     lapsedBy = commitFile(lapsed.worktree, "avatars.ts");
 
     // Each message the page sends from here on is counted by its type.
@@ -152,7 +160,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
 
   it("puts the cleared, the lapsed and the plain work item's lines each in its state's group with its state's mark, named by its heading, ends the cleared and the lapsed item of the sidebar in the inspection's place, as their lines end, and counts the lapsed line on the bell", async () => {
     await app.click("#nav-inbox");
-    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${cleared.id}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="lapsed"]')`, "the cleared and the lapsed inspection on their lines", 30_000);
+    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${cleared.id}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="lapsed"]')`, "the cleared and the lapsed inspection on their lines");
     // The lapsed line draws the mark of a work item that needs the person, and the cleared one the finished mark; the inspection's place tells each from the state whose mark it shares.
     const drawn = await app.evaluate<unknown[]>(`[${String(cleared.id)}, ${String(lapsed.id)}, ${String(plain.id)}].map((id) => {
       const line = document.querySelector('#inbox-lines button[data-work-item="' + id + '"]');
@@ -172,12 +180,13 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
   it("opens a cleared work item to its back, with the inspection's record, a finding at its file and line with the commit that fixed it and each stage's converted cost, draws the code of a finding's symptom and of the subject of a commit that lapsed an inspection in the fixed-width face, draws it again for no list that leaves its inspection, records and chain as they were, lets the back's answers go while a pane is in front and asks again when the back comes back, asks again when a commit lapses the inspection while the back is in front, names the commit that lapsed a lapsed inspection, and gives no back to a work item with no inspection, no round and no chain", async () => {
     // Each view is opened once its line shows the inspection the daemon read at the branch's head.
     await app.click("#nav-inbox");
-    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${cleared.id}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="lapsed"]')`, "the cleared and the lapsed inspection on their lines", 30_000);
+    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${cleared.id}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="lapsed"]')`, "the cleared and the lapsed inspection on their lines");
 
     await openView(cleared);
     await app.until(`document.querySelector("#back .round")`, "the inspection sheeted work item drawn");
     expect(await tabs()).toEqual([
       { label: "Inspection sheet", active: true, closes: false },
+      { label: "Changes", active: false, closes: false },
       { label: "Shell", active: false, closes: true },
     ]);
     expect(await app.evaluate<boolean>(`document.getElementById("stage").hidden`)).toBe(true);
@@ -206,16 +215,17 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     expect(await sent()).toEqual({ readBackRecords: 1, readLedger: 1 });
 
     // A pane's tab comes in front: the back's place is emptied, and nothing more is asked.
-    await app.click("#tabs .tab:not(.back) .label");
+    await app.click("#tabs .tab .label");
     await app.until(`!document.getElementById("stage").hidden`, "the stage with the pane in front");
     expect(await tabs()).toEqual([
       { label: "Inspection sheet", active: false, closes: false },
+      { label: "Changes", active: false, closes: false },
       { label: "Shell", active: true, closes: true },
     ]);
     expect(await backShown()).toEqual({ shown: false, text: "", parts: 0 });
     expect(await sent()).toEqual({ readBackRecords: 1, readLedger: 1 });
     // The back's tab comes in front again, and the back is asked for again.
-    await app.click("#tabs .tab.back .label");
+    await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#back .round")`, "the back drawn again");
     expect(await sent()).toEqual({ readBackRecords: 2, readLedger: 2 });
     // A commit after the inspection lapses it while the back is in front: the inspection the next list carries differs from the one the window asked at, so the back is asked for again and drawn as lapsed, the commit's subject with its code in the fixed-width face.
@@ -223,7 +233,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     git(cleared.worktree, "add", "later.ts");
     git(cleared.worktree, "commit", "--quiet", "-m", LAPSING);
     const later = git(cleared.worktree, "rev-parse", "HEAD").trim();
-    await app.until(`document.querySelector("#back .lapsed-by")`, "the cleared work item's back drawn again as lapsed", 30_000);
+    await app.until(`document.querySelector("#back .lapsed-by")`, "the cleared work item's back drawn again as lapsed");
     expect(await sent()).toEqual({ readBackRecords: 3, readLedger: 3 });
     const laterBack = await backShown();
     expect(laterBack.text).toContain(`Lapsed by ${later.slice(0, 7)}`);
@@ -239,7 +249,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     expect(lapsedBack.text).toContain("The review rounds caught nothing.");
 
     await openView(plain);
-    expect(await tabs()).toEqual([{ label: "Shell", active: true, closes: true }]);
+    expect(await tabs()).toEqual([{ label: "Changes", active: false, closes: false }, { label: "Shell", active: true, closes: true }]);
     expect((await backShown()).shown).toBe(false);
   });
 
@@ -252,7 +262,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
 
   it('draws under each stage line a second row of what it read, its session under its account, what it was given and its record, and in its own column its model, and on a press of "Show the record" the record\'s text under the row in the fixed-width face, whole, selectable and within the sheet\'s width in every theme and appearance, which a second press hides, and says nowhere the refusal of a record the person hid or whose view the person left while its read waited (#425)', async () => {
     await openView(cleared);
-    await app.until(`document.querySelector('#view-detail section.approval .place[data-role="proofer"] .note')?.textContent === "2 rounds"`, "the cleared work item's proofer's place as its records give it", 30_000);
+    await app.until(`document.querySelector('#view-detail section.approval .place[data-role="proofer"] .note')?.textContent === "2 rounds"`, "the cleared work item's proofer's place as its records give it");
     await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
     await app.until(`${ROUND_LINE}?.querySelector(".second .show")`, "round 1's line marked, with its button");
     // The round's own line names no commit read, which its part's title names; the gate's names no session and nothing given, and the commit its record names is the one it read.
@@ -348,16 +358,83 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     expect(await app.evaluate<boolean>(pinDrawn)).toBe(false);
 
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector('#repositories button[data-work-item="${String(cleared.id)}"]').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+    // The press and its release are sent as the page stands, apart: the case's fact is what the window draws while the button is down.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
     socket?.send(JSON.stringify({ type: "setWorkItem", requestId: 5, id: lapsed.id, pinned: true }));
     await app.until("window.tookPin", "the window's socket taking the inbox that pins the lapsed work item");
     // The window took the lists, and holds their drawing while the button is down.
     const drawnWhilePressed = await app.evaluate<boolean>(pinDrawn);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
 
     await app.until(viewOf(CLEARED.title), "the view of the work item whose line was pressed");
     expect(drawnWhilePressed).toBe(false);
     // The release drew what the `inbox` carried, and no message came after it.
     await app.until(pinDrawn, "the pin on the lapsed work item's sidebar line");
+  });
+
+  it("scrolls the sheet's tab of a view entered into the strip's view, where the view before it had its own sheet in front and its strip scrolled past that tab, and the tab \"Changes\" a press of a commit puts in front (docs/design.md, \"A pane's tab\")", async () => {
+    const STRIP = `document.getElementById("tab-strip")`;
+    // The strip's scroll width is a whole number of pixels, so a tab's edge can stand a fraction of a pixel past the strip's: a pixel of slack.
+    const FRONT_IN_VIEW = `(() => { const strip = ${STRIP}.getBoundingClientRect(); const tab = document.querySelector("#tab-strip .tab.active").getBoundingClientRect(); return tab.left >= strip.left - 1 && tab.right <= strip.right + 1; })()`;
+    // The cleared work item's view stands in front, opened to its sheet, and at the app's window size its three tabs are wider than the strip.
+    expect(await app.evaluate<boolean>(viewOf(CLEARED.title))).toBe(true);
+    expect((await tabs()).map(({ label, active }) => [label, active])).toEqual([["Inspection sheet", true], ["Changes", false], ["Shell", false]]);
+    expect(await app.evaluate<boolean>(`${STRIP}.scrollWidth > ${STRIP}.clientWidth`)).toBe(true);
+    // The window scrolls the strip itself where its size changes, here where the view the case before this one opened filled it, and a person scrolls it after that: past the sheet's tab.
+    await app.evaluate(FRAMES_PAST);
+    await app.until(`(${STRIP}.scrollLeft = ${STRIP}.scrollWidth, !${FRONT_IN_VIEW})`, "the strip scrolled past the sheet's tab");
+
+    await openView(lapsed);
+    expect((await tabs()).map(({ label, active }) => [label, active])).toEqual([["Inspection sheet", true], ["Changes", false], ["Shell", false]]);
+    await app.until(FRONT_IN_VIEW, "the sheet's tab of the view entered inside the strip");
+
+    // In a narrower window, with the strip scrolled past the tab "Changes", a press of a commit of the right column puts that tab in front, and it comes into the strip's view.
+    const wide = await app.evaluate<number>(`${STRIP}.clientWidth`);
+    await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1340, height: 900, deviceScaleFactor: 0, mobile: false });
+    try {
+      await app.until(`${STRIP}.clientWidth < ${wide}`, "the strip narrower");
+      await app.until(`document.querySelector("#view-detail section.commits .commit > .open")`, "the view's commits as buttons");
+      // The window has scrolled the narrower strip's tab in front into view, and a person scrolls it after that: past the tab "Changes".
+      await app.evaluate(FRAMES_PAST);
+      await app.until(`(${STRIP}.scrollLeft = ${STRIP}.scrollWidth, document.querySelector("#tab-strip .tab.changes").getBoundingClientRect().left < ${STRIP}.getBoundingClientRect().left - 1)`, "the strip scrolled past the tab Changes");
+      await app.click("#view-detail section.commits .commit > .open");
+      await app.until(`document.querySelector("#place-tabs .tab.changes.active") !== null`, "the tab Changes in front");
+      await app.until(FRONT_IN_VIEW, "the tab Changes inside the strip");
+    } finally {
+      await app.cdp("Emulation.clearDeviceMetricsOverride");
+    }
+  });
+
+  it("shows above the record of an inspection that cleared after a lapse the earlier inspection, as a row of a list of records: its run and its commit, the commit that lapsed it with its subject and, in the muted ink, that it was made outside the chain, and that its way back ran outside the daemon (#66, acceptance rows 11 and 15)", async () => {
+    // The lapsed work item's way back, as a pane's chain commits it: round 2 on the commit by hand, the gate's run on round 2's commit and the second run, which clears that commit.
+    const directory = `agentory/threads/${LAPSED.records}`;
+    write(lapsed.worktree, `${directory}/trail/rounds/round-2.md`, roundRecord(`# Review round 2: ${LAPSED.records}`, `${lapsedBy} against main`));
+    const again = commitAll(lapsed.worktree, "chore: record review round 2");
+    write(lapsed.worktree, `${directory}/trail/gate.md`, gateText(readFileSync(join(lapsed.worktree, directory, "trail", "gate.md"), "utf8"), LAPSED.records, { head: again, base: lapsed.baseCommit ?? "" }));
+    commitAll(lapsed.worktree, "chore: record the broad gate's run");
+    write(lapsed.worktree, `${directory}/inspection.md`, inspectionWith(readFileSync(join(lapsed.worktree, directory, "inspection.md"), "utf8"), LAPSED.records, 2, `${again} against main`));
+    commitAll(lapsed.worktree, "chore: record the inspector's verdict");
+    await app.click("#nav-inbox");
+    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="cleared"]')`, "the inspection cleared again on the line");
+    await openView(lapsed);
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#back .earlier")`, "the earlier inspection on the sheet");
+    expect(
+      await app.evaluate(`(() => {
+        const list = document.querySelector("#back .earlier");
+        const outside = list.querySelector(".made-outside");
+        return {
+          rows: [...list.children].map((row) => [row.tagName, ...[".run", ".lapse", ".cost"].map((part) => row.querySelector(part)?.textContent ?? null)]),
+          code: [...list.querySelectorAll("code")].map((code) => [code.textContent, getComputedStyle(code).fontFamily === getComputedStyle(document.querySelector("#back .back-record dd code") ?? code).fontFamily]),
+          muted: getComputedStyle(outside).color === getComputedStyle(document.querySelector("#back .back-record dt")).color,
+          above: list.nextElementSibling?.className ?? null,
+        };
+      })()`),
+    ).toEqual({
+      rows: [["LI", `Run 1 cleared ${lapsedCleared.slice(0, 7)}`, `Lapsed by ${lapsedBy.slice(0, 7)} add avatars.ts Made outside the chain`, `The stages from ${lapsedBy.slice(0, 7)} on ran outside Owlery's daemon, and Owlery read no cost of them.`]],
+      code: [[lapsedCleared.slice(0, 7), true], [lapsedBy.slice(0, 7), true], [lapsedBy.slice(0, 7), true]],
+      muted: true,
+      above: "back-record",
+    });
   });
 });

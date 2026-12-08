@@ -177,13 +177,38 @@ in your scratch folder with `git clone --no-local`. A probe commits nothing
 and runs none of the repository's checks. The answer goes into `## Grounding`,
 labelled `executed`, with the command that gave it. A row whose answer is a
 behaviour, a time or an output is written only where no probe can run in
-your session, and its reason says why.
+your session, and its reason says why. A commit, a pull request or a
+workflow's run that the frame names, in *Overlap with the release* and in a
+row of `frame/questions.md` among other places, is read as
+`skills/implement/SKILL.md` *A record names a commit only after `git` read
+it, and a pull request or a workflow's run only as the prompt gives it*
+states.
 
 **Replacing a structure is weighed with keeping it.** Where the work keeps or
 changes a structure in the tree, *Alternatives considered* carries the
 alternative that replaces it, with its failure scenario, as an equal of the
 one that keeps it. A verdict for keeping names the premise that keeps the
 structure, checked.
+
+**A fix of a symptom is framed only after what produces the symptom is
+named.** Where the issue reports a symptom, such as a failure, a delay, a
+load or a cost, `## Grounding` names what produces it, read from the tree or
+measured by a probe, before *Alternatives considered* weighs a fix. Where
+what produces it stands in the repository, or a run of the repository's own
+adds to it, and it is not what the issue asks to change, the frame frames
+the change of what produces it, and the fix of the symptom alone is a
+`rejected` row of *Alternatives considered*. Where what produces it stands
+outside the repository, such as a host or a service the repository does not
+run, and no run of the repository's own adds to it, `## Grounding` says
+where it stands, and the frame frames the fix of the symptom. A wait, a
+retry, a longer limit or a rerun answers a symptom: its row of
+*Alternatives considered* says what produces the delay or the failure, and
+a frame that chooses one in place of the change of what produces it says
+there why the work does not make that change. Where the frame frames the change of what produces the symptom and you judge that the person may want the
+work kept to the symptom, a row of `frame/questions.md` whose `Who can
+answer` cell reads `a person` offers that narrowing, and its `Default until
+answered` is the frame as written. The work keeps to that symptom only
+where the person's answer to that row takes the narrowing.
 
 **Each new subject of the work stands in a module of its own.** Where the
 design adds a subject the code does not hold yet, the frame places that

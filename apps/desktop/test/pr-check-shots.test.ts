@@ -44,8 +44,7 @@ const elsewhere = (repo: string, path: string, text: string): string => {
   return commit;
 };
 
-// Each run of the check starts Python and its git, which takes seconds while the rest of the suite runs beside it.
-describe("the pull request check's count of the screenshots' links", { timeout: 30_000 }, () => {
+describe("the pull request check's count of the screenshots' links", () => {
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
@@ -177,7 +176,7 @@ describe("the pull request check's count of the screenshots' links", { timeout: 
     expect(last()).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
     expect(last()?.output.summary).toContain(inSummary);
     expect(sent).toHaveLength(4);
-  }, 60_000);
+  });
 
   it("counts each declared work item's screenshots apart, and refuses each file the body links not on its own work item's directory", async () => {
     const made = await rootedWork.copy(cleanups);

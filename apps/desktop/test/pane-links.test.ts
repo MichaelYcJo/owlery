@@ -16,10 +16,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import { CARD_LEAVE_MS, CARD_SHOW_MS } from "../src/renderer/view/pane";
 import { formPlanOf } from "./built-app";
+import { pause, within } from "./waits";
 import {
   app,
   CARD_SHOWN,
   cell,
+  cellOfScreen,
   clipboard,
   closeFromElsewhere,
   comeOnto,
@@ -43,6 +45,7 @@ import {
   SHIFT,
   startApp,
   TABS,
+  TERMINAL_SCREEN,
   viewOf,
 } from "./terminal-pane";
 
@@ -64,7 +67,17 @@ const FILE_ROWS =
         ["Copy path", ""],
       ];
 
-describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () => {
+/**
+ * The page's expression that settles 600 ms of the page's own clock after it
+ * starts, a frame on. Its timer is armed after the card's timers that the
+ * pointer's last move armed, `CARD_LEAVE_MS` and `CARD_SHOW_MS` among them,
+ * so it settles after each of them ran, however slowly the page runs; a wait
+ * of the suite's own clock could end before them on a page that runs slow
+ * (issue #970).
+ */
+const PAST_THE_CARD_TIMERS = `new Promise((done) => setTimeout(() => requestAnimationFrame(() => done(true)), 600))`;
+
+describe("a terminal pane's basics in the built app", () => {
   startApp();
 
   /** The panes the cases opened so far. A daemon numbers the panes it starts from 1. */
@@ -93,9 +106,9 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
 
   /** A click on the link of a row of the pane in front, with the modifier keys held, as a person's click arrives: the pointer comes over the link first. Afterwards the pointer is over no link. */
   async function clickLink(row: number, modifiers: number, column = 9): Promise<void> {
-    const at = await comeOnto(column, row, OVER_LINK, `a link under the pointer on row ${row + 1}`, modifiers);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers });
+    await comeOnto(column, row, OVER_LINK, `a link under the pointer on row ${row + 1}`, modifiers);
+    // A link is a place of the terminal's screen, a point of it and not its middle, so the click takes that point once the pointer is over the link.
+    await app.click(TERMINAL_SCREEN, { at: await cellOfScreen(column, row), modifiers });
     await pointAway();
   }
 
@@ -164,19 +177,16 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
 
   /** A press of a row of the card, as a person's arrives: the pointer comes onto the row first. */
   async function pressCardRow(row: number): Promise<void> {
-    const at = await cardRow(row);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+    await app.evaluate(`[...document.querySelectorAll("#link-card button")].forEach((button, at) => button.toggleAttribute("data-pressed-here", at === ${row}))`);
+    await app.click("#link-card button[data-pressed-here]", { pointerFirst: true });
   }
 
   /** Each address and each path the opener was handed so far, a line each. */
   const openedLines = (): string[] => (existsSync(openedFile) ? readFileSync(openedFile, "utf8").split("\n").filter(Boolean) : []);
 
-  /** The addresses the opener was handed so far, once `count` of them are there, five seconds at most. A case reads the list so where a later read of the same case asserts the whole list after the moment `openedNoMore` waits, so an address too many from this step fails there. */
+  /** The addresses the opener was handed so far, once `count` of them are there, the harness's bound for a state at most. A case reads the list so where a later read of the same case asserts the whole list after the moment `openedNoMore` waits, so an address too many from this step fails there. */
   async function opened(count: number): Promise<string[]> {
-    const deadline = Date.now() + 5_000;
-    while (openedLines().length < count && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    await within(() => (openedLines().length >= count ? true : undefined));
     return openedLines();
   }
 
@@ -184,7 +194,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   async function openedNoMore(count: number): Promise<string[]> {
     await opened(count);
     // A wait that measures time on purpose: its fact is that no address more arrives within it.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which one more address would arrive");
     return openedLines();
   }
 
@@ -262,14 +272,15 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // The pointer goes from the link onto the card, and the card stays under it.
     await restOn(9, 0);
     const shownAt = await app.evaluate<number>(`document.getElementById("link-card").getBoundingClientRect().left`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await cardRow(0)) });
-    // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS`, which a card the pointer left would not.
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // A hover, sent as the page stands.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await cardRow(0)) });
+    // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS`, which a card the pointer left would not. It runs on the page's own clock, after the page's timers the move armed, so a page that runs slow cannot read it before them.
+    await app.evaluate(PAST_THE_CARD_TIMERS);
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
     // Back on its link, at another cell, the card is the one that was there and stays where it was.
     await pointAt(14, 0);
-    // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS` and `CARD_SHOW_MS`, so neither a leave nor a card shown again would pass unseen.
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS` and `CARD_SHOW_MS`, so neither a leave nor a card shown again would pass unseen. It runs on the page's own clock, as the one above.
+    await app.evaluate(PAST_THE_CARD_TIMERS);
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
     expect(await app.evaluate<number>(`document.getElementById("link-card").getBoundingClientRect().left`)).toBe(shownAt);
     // It leaves once the pointer is on neither, and not at once: the pointer has a moment to reach the card across what lies between, as the page's own clock times it.
@@ -287,23 +298,25 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
       ["Control", "ControlLeft", 17, 2],
       ["Alt", "AltLeft", 18, OPTION],
     ] as const) {
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: virtualKey, code, key, modifiers });
+      // The key's press and its release are sent as the page stands, apart: the case reads the card between them.
+      await app.rawInput("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: virtualKey, code, key, modifiers });
       expect(await app.evaluate<boolean>(CARD_SHOWN), `the card after a press of ${key} by itself`).toBe(true);
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: virtualKey, code, key });
+      await app.rawInput("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: virtualKey, code, key });
     }
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
     // Any other key pressed in the pane takes the card away at once, and the pane's process still receives it.
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 65, code: "KeyA", key: "a", text: "a" });
+    await app.rawInput("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 65, code: "KeyA", key: "a", text: "a" });
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 65, code: "KeyA", key: "a" });
+    await app.rawInput("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 65, code: "KeyA", key: "a" });
     // Its byte is the first the process receives, so no modifier key pressed by itself sent one in its key handler: the terminal's key handling and `attachCustomKeyEventHandler` send a key's byte within the press's own handler, so the bytes go the way `handedBeforeKey` says, in the order the keys were pressed.
     expect((await received.through("a")).toString("hex"), "the bytes up to the key A, after the modifier keys by themselves").toBe(Buffer.from("a").toString("hex"));
 
     // So does a press of the mouse outside the card, on the link itself too.
     const on = await restOn(9, 0);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...on, button: "left", clickCount: 1 });
+    // The press and its release are sent as the page stands, apart: the case reads the card between them.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...on, button: "left", clickCount: 1 });
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...on, button: "left", clickCount: 1 });
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...on, button: "left", clickCount: 1 });
     await pointAway();
     expect(await openedNoMore(2)).toEqual(before);
   });
@@ -438,9 +451,9 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // The page loaded again since the first work item, so the form holds no folder.
     expect(await app.evaluate<string>(`document.getElementById("work-item-repo").value`)).toBe("");
     await app.click("#work-item-repo");
-    await app.cdp("Input.insertText", { text: repository.repo });
+    await app.type("#work-item-repo", repository.repo);
     await app.click("#work-item-title");
-    await app.cdp("Input.insertText", { text: "Second item" });
+    await app.type("#work-item-title", "Second item");
     await app.evaluate(`document.getElementById("work-item-kind").value = "shell"`);
     // Create creates nothing before the form shows the plan of its folder. The press waits for the plan of the name typed (`built-app.ts#formPlanOf`).
     await app.until(formPlanOf("Second item"), "the plan of the folder for Second item");

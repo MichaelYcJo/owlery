@@ -1,13 +1,17 @@
 // The chain's start, one subject of the daemon: the start of a work item's
-// chain, by the daemon's own code, after a creation and by a hand-over, the
-// resume of a chain that rests, the start again of a chain the daemon's end
-// cut, the hold of a request's batch on the chains of its work items, why a
-// chain cannot start, and the write of a chain's state. The root
+// chain, by the daemon's own code, after a creation and by a hand-over, and
+// by a person's press of the way back to a cleared inspection, the resume of
+// a chain that rests, the start again of a chain the daemon's end cut, the
+// hold of a request's batch on the chains of its work items, why a chain
+// cannot start, and the write of a chain's state. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`ChainStartUses`). What it alone reads and writes stands here.
 import { execFile } from "node:child_process";
 import { basename, join, relative } from "node:path";
+import type { WebSocket } from "ws";
+import { inspectionOffer } from "../shared/new-inspection";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain, ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { type BatchItem, type RequestBatch, holdsBatch, openInBatch, requestBatch } from "../shared/batch";
@@ -33,6 +37,9 @@ import { type Stands, standsAt, whyNoCommitFrom } from "./worktree-stands";
 
 /** Why no chain runs for a work item whose person chose the direct route, in the "New work item" form, in a Claude Code pane or in the work item's view, where no directory of the records names its branch. */
 export const DIRECT_NO_CHAIN = "The work item's route makes no IADD records, so no chain runs for it.";
+
+/** Why a press of the way back to a cleared inspection is refused for a work item whose person chose the direct route and whose branch no directory of the records names: the route keeps no records an inspection could stand in, and "Route…" in the view declares them. */
+export const DIRECT_NO_INSPECTION = "The work item's route makes no IADD records, so it takes no inspection. Choose a route that makes them in \"Route…\" first, which declares the work item's records.";
 
 /** Why no chain starts for a work item whose record holds an open question of its batch. */
 export const BATCH_WAITS = "The work item waits for the answers of its batch, on the question screen.";
@@ -91,9 +98,11 @@ export interface ChainStartUses {
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the chain's start calls, by the name the root holds each subject under. */
-  workItems: Pick<WorkItemsSubject, "whyNoRun" | "works">;
+  workItems: Pick<WorkItemsSubject, "whyNoRun" | "works" | "workItemOf">;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
+  /** Sends one client a message. */
+  send: (socket: WebSocket, message: ServerMessage) => void;
   /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Runs a work item's chain from where its records stand until it rests (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
@@ -113,6 +122,7 @@ export class ChainStartSubject {
   private readonly isClosed: ChainStartUses["isClosed"];
   private readonly workItems: ChainStartUses["workItems"];
   private readonly broadcastInbox: ChainStartUses["broadcastInbox"];
+  private readonly send: ChainStartUses["send"];
   private readonly queueChange: ChainStartUses["queueChange"];
   private readonly runChain: ChainStartUses["runChain"];
   private readonly chainBase: ChainStartUses["chainBase"];
@@ -126,6 +136,7 @@ export class ChainStartSubject {
     this.isClosed = uses.isClosed;
     this.workItems = uses.workItems;
     this.broadcastInbox = uses.broadcastInbox;
+    this.send = uses.send;
     this.queueChange = uses.queueChange;
     this.runChain = uses.runChain;
     this.chainBase = uses.chainBase;
@@ -167,6 +178,40 @@ export class ChainStartSubject {
       await this.beginChain(workItemId, held.item.worktree, byPerson);
       this.broadcastInbox();
     });
+  }
+
+  /**
+   * Answers a client's `startInspection`, the press of the way back to a
+   * cleared inspection, through the queue of changes, so two presses of one
+   * work item are taken one after the other. The work item is judged as the
+   * lists carry it at the press's turn (`new-inspection.ts#inspectionOffer`):
+   * where it offers nothing, the press is refused with that sentence, so a
+   * second press after a first that started the chain is refused because
+   * the chain runs. A work item on the direct route whose branch no
+   * directory of its records names is refused with `DIRECT_NO_INSPECTION`.
+   * Otherwise the chain starts on the person's word (`beginChain`), and a
+   * start it refuses is answered with the start's own sentence; the way back
+   * is the step the records owe, with no state of its own. The client is
+   * answered with `inspectionStarted` once the chain is stored `running`,
+   * before every client is sent the lists that carry it, and with an `error`
+   * at every refusal, with nothing started and nothing written. A press
+   * whose turn comes after the daemon's close is answered with nothing.
+   */
+  startInspection(socket: WebSocket, message: Extract<ClientMessage, { type: "startInspection" }>): void {
+    const { requestId, workItemId } = message as { requestId: number; workItemId: unknown };
+    this.queueChange(async () => {
+      if (typeof workItemId !== "number") throw new Error("The press names no work item.");
+      const gone = this.workItems.whyNoRun(workItemId);
+      if (gone !== null) throw new Error(gone);
+      const held = this.store.workItem(workItemId);
+      if (!held) throw new Error(`no work item ${String(workItemId)}`);
+      const offer = inspectionOffer(this.workItems.workItemOf(held));
+      if ("refused" in offer) throw new Error(offer.refused);
+      if (held.item.route?.route === "direct" && workItemDirectories(held.item.worktree, held.item.branch).length === 0) throw new Error(DIRECT_NO_INSPECTION);
+      await this.beginChain(workItemId, held.item.worktree, true);
+      this.send(socket, { type: "inspectionStarted", requestId, workItemId, offered: offer.offers });
+      this.broadcastInbox();
+    }).catch((error: unknown) => this.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) }));
   }
 
   /**

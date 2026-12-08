@@ -44,7 +44,21 @@ pnpm install
 pnpm --filter @owlery/desktop start
 ```
 
-처음 실행할 때 Electron의 바이너리를 내려받고, 그 뒤에 창이 열립니다.
+설치가 Electron의 바이너리를 내려받고, 처음 실행하면 창이 열립니다.
+
+## 작업의 worktree: 설정과 포트
+
+**저장소는 새 worktree가 받을 것을 메인 체크아웃 맨 위의 두 파일에 적고, Owlery는 이 파일을 읽기만 하고 쓰지 않습니다.** `.worktreeinclude`에는 `.gitignore` 문법의 패턴을 적고, 새 worktree는 그 패턴에 맞는 무시된 경로, 예를 들어 `.env`를 메인 체크아웃에서 복사해 받습니다. `.worktreesetup`에는 `pnpm install` 같은 명령 하나를 적고, 새 worktree는 그 명령을 작업의 셸 칸에서 사용자의 로그인 셸로 실행합니다. 여러 단계를 돌리려면 `./scripts/setup.sh`처럼 저장소의 스크립트를 명령으로 적습니다. "New work item" 양식은 작업을 만들기 전에 그 명령을 보여 줍니다. 설정이 실패해도 작업은 만들어진 채 쓸 수 있습니다. 작업의 줄은 "Setup failed"라고 말하고, 작업 화면은 무엇을 복사했는지와 명령이 어떻게 끝났는지 말하며, 설정을 다시 돌리게 해 줍니다.
+
+**작업마다 다른 작업이 갖지 않은 이어진 포트 열 개를 갖습니다.** 첫 포트는 41000부터 47990까지의 10의 배수이고, 다른 프로그램이 이미 listen하고 있는 묶음은 건너뜁니다. 설정 명령과 작업의 모든 칸은 묶음을 세 변수로 받습니다.
+
+| 변수 | 담는 것 |
+|---|---|
+| `OWLERY_PORT` | 묶음의 첫 포트 |
+| `OWLERY_PORT_COUNT` | 묶음의 포트 수, `10` |
+| `PORT` | 다시 첫 포트. 많은 개발 서버가 이 변수를 읽습니다 |
+
+그래서 같은 개발 서버를 띄우는 두 작업이 같은 포트를 달라고 하지 않습니다. 자기 설정에서 포트를 읽는 서버는 `pnpm dev --port $OWLERY_PORT`처럼 명령에 `$OWLERY_PORT`를 적으면 그 포트를 받습니다. 세 변수는 사용자의 로그인 셸이 시작되기 전에 정해지므로, 사용자의 프로필이 그중 하나를 정하면 프로필이 이깁니다. 작업 화면은 작업의 포트를 "Ports" 아래에 보여 줍니다. Owlery는 포트를 위해 어떤 파일도 쓰지 않습니다. 포트를 `.env`에 두고 싶은 저장소는 `.worktreesetup` 명령에서 직접 씁니다. 작업은 보관된 동안 묶음을 그대로 갖고, 삭제될 때 놓아 줍니다.
 
 ## GitHub의 검수 검사
 
@@ -61,16 +75,20 @@ pnpm --filter @owlery/desktop start
 | 실패 | "The body lacks a screenshot's link" | head 커밋에서 작업의 `screenshots/` 아래 있는 파일 가운데, head 커밋과 같은 그 파일이 든 커밋을 가리키는 링크가 본문에 없는 파일이 있고([docs/design.ko.md](docs/design.ko.md#창을-바꾸는-pr은-스크린샷을-싣습니다)), 검사의 다른 부분은 거절하지 않은 ready 상태의 PR |
 | 실패 | "The records are refused" | 기록이 검사의 다른 부분에서 거절된 ready 상태의 PR |
 | 중립 | "Draft: judged when it is ready" | ready가 되면 거절될 draft |
-| 통과 | "Not judged: no work item is declared" | 작업을 하나도 밝히지 않은 PR |
+| 중립 | "Skipped for a hotfix branch: no cleared inspection at the head commit" | 브랜치 이름이 저장소의 hotfix 접두사로 시작하는 ready 상태의 PR. 다른 브랜치였다면 위의 실패 제목 가운데 하나나 "Not judged: no work item is declared"가 섰을 때입니다 |
+| 중립 | "Skipped for a hotfix branch: cleared at the head commit, with other refusals" | 같은 PR이되, head 커밋에 뒤의 커밋이 무효로 만들지 않았고 base의 받아들이는 검수자 목록이 받아들이는 합격한 검수가 있으며, 검사의 다른 부분이 그 PR을 거절할 때입니다 |
+| 통과 | "Not judged: no work item is declared" | hotfix 브랜치가 아닌 브랜치에서 작업을 하나도 밝히지 않은 PR |
 | 실패 | "The inspection check could not run" | 검사가 체크아웃이나 판정 기준인 base 브랜치를 읽지 못했을 때 |
 
 **저장소는 자기 PR을 통과시킬 수 있는 검수자 모듈을 밝힐 수 있습니다.** 그 이름들을 `agentory/config.json`의 키 `Accepted inspectors`에 `["owl-chain"]` 같은 배열로 쓰고, 검사는 그 배열을 PR의 기준 브랜치에서, 검사가 대조하는 커밋에서 읽습니다. 목록이 무엇을 받아들이고 거절하는지는 [docs/iadd.ko.md](docs/iadd.ko.md#검수와-그-검사)에 있습니다. 목록보다 앞선 검사를 받는 워크플로는 그 목록을 읽지 않는 검사를 돌리고, 워크플로가 더 나중의 검사로 옮겨질 때까지 그렇습니다. 위의 두 제목이 각 거절을 밝힙니다.
+
+**이름이 저장소의 hotfix 접두사로 시작하는 브랜치는 다른 브랜치라면 거절되거나 판정 없이 통과했을 자리에서 중립 검사를 받습니다.** 급한 수정은 검수를 기다릴 수 없습니다. 접두사는 `agentory/config.json`의 키 `Hotfix prefix`이고, 검사는 그것을 PR의 기준 브랜치에서, 검사가 대조하는 커밋에서 읽습니다. 키가 무엇을 담는지와 검사의 어떤 결과가 중립으로 바뀌는지는 [docs/iadd.ko.md](docs/iadd.ko.md#검수와-그-검사)에 있습니다. 검사의 요약은 브랜치와 접두사, 파일, 그것을 읽은 base로 시작하고, 그 뒤로 다른 브랜치에서처럼 거절한 것을 하나하나 적습니다. 접두사보다 앞선 검사를 받는 워크플로는 접두사를 읽지 않는 검사를 돌리고, 그 검사는 그런 PR도 다른 PR처럼 실패시킵니다.
 
 **검사를 필수로 정하는 것은 저장소의 관리자입니다.** 관리자는 GitHub에서 base 브랜치에 걸린 저장소 규칙 가운데 상태 검사 통과를 요구하는 규칙에 `inspection`을 넣습니다. Owlery는 저장소의 설정을 하나도 바꾸지 않고, 앱의 "Records and check" 대화 상자도 같은 것을 말합니다. 포크에서 온 PR은 `inspection` 검사를 받지 않습니다. GitHub가 그 워크플로 실행에 검사를 쓸 수 없는 토큰을 주기 때문입니다. 그래서 필수 검사는 관리자가 통과시킬 때까지 그 PR을 붙잡아 둡니다.
 
 **예전 Owlery로 연결한 저장소는 커밋 하나로 IADD의 형식으로 옮깁니다.** Owlery는 예전 형식의 기록을 하나도 읽지 않고 거기서 체인을 돌리지 않으며, 저장소의 줄은 기록이 예전 형식이라고 말합니다. "Records and check" 대화 상자는 기록을 IADD의 형식으로 `agentory/`에 옮기고 예전 워크플로를 `owlery-inspection.yml`로 바꾸는 커밋을 보여 주고, 사람이 확인할 때까지 아무것도 쓰지 않습니다. 옮기기 전에 합격한 검수는 옮기는 커밋에서 효력을 잃습니다. 예전 워크플로가 올리던 검사를 요구하던 규칙은 그 자리에 `inspection`을 요구해야 합니다. 옮긴 뒤에는 어떤 워크플로도 그 검사를 올리지 않기 때문입니다. 옮기기 전에 기록을 가졌던 작업의 브랜치는 체인 명령의 `migrate`로 자기 기록을 옮깁니다. 예전 형식이 무엇인지는 [docs/architecture.ko.md](docs/architecture.ko.md#기록은-저장소에-커밋합니다)가 밝힙니다.
 
-**판정은 검사이고, 승인 리뷰가 아닙니다.** Owlery는 리뷰를 쓰지 않으며, PR을 머지하는 것은 사람이 그 작업의 목적지로 머지를 골랐고, 그 PR이 사람이 그때 고른 base로 가고 그 base가 사람이 머지하는 브랜치(저장소의 기본 브랜치는 설정이 무엇을 담든 늘 들고, 저장소 설정이 담은 패턴에 맞는 브랜치가 더해집니다)가 아니며, PR의 head에서 검수가 합격이고 GitHub가 그 head에 늘어놓는 검사가 모두 통과했으며 그중 검사 `inspection`이 `SUCCESS`로 끝난 동안뿐입니다. `NEUTRAL`이나 `SKIPPED`로 끝난 것은 아무것도 판정하지 않았기 때문입니다([docs/iadd.ko.md](docs/iadd.ko.md#작업의-경로)).
+**판정은 검사이고, 승인 리뷰가 아닙니다.** Owlery는 리뷰를 쓰지 않으며, PR을 머지하는 것은 사람이 그 작업의 목적지로 머지를 골랐고, 그 PR이 사람이 그때 고른 base로 가고 그 base가 사람이 머지하는 브랜치(저장소의 기본 브랜치는 설정이 무엇을 담든 늘 들고, 저장소 설정이 담은 패턴에 맞는 브랜치가 더해집니다)가 아니며, PR의 head에서 검수가 합격이고 GitHub가 그 head에 늘어놓는 검사가 모두 통과했으며 그중 검사 `inspection`이 `SUCCESS`로 끝난 동안뿐입니다. `NEUTRAL`이나 `SKIPPED`로 끝난 것은 아무것도 판정하지 않았기 때문입니다([docs/iadd.ko.md](docs/iadd.ko.md#작업의-경로)). 사람이 작업 화면에서 "Merge"를 누르는 것은 그 사람 자신의 머지이고 그 사람의 `gh`로 하므로, 위의 조건은 그 누름을 막지 않습니다. 누름은 PR이 가리키는 base가 무엇이든 그리로, 브랜치의 head에서 검수가 합격이거나 브랜치가 hotfix 브랜치일 때 [docs/iadd.ko.md *모든 워크플로에 성립하는 것*](docs/iadd.ko.md#모든-워크플로에-성립하는-것) 항목 7이 누름에 주는 조건 아래에서 머지하고, 나머지는 필수 검사를 비롯한 base에 걸린 GitHub의 규칙이 정합니다.
 
 ## 문서
 

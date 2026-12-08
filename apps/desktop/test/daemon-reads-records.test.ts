@@ -2,15 +2,17 @@
 // What the daemon reads of a work item's records at its branch's head
 // (`src/daemon/daemon-reads.ts`): the inspection the head holds and the
 // commit that lapsed it, the work the branch took from another work item's
-// branch, and the records of the back of an inspection. Every daemon runs
+// branch, and the records of the back of an inspection, its earlier
+// inspections among them. Every daemon runs
 // on the fake adapter, on a temporary repository, and no case starts an
-// agent.
+// agent. The head a route that takes no inspection gives as reviewed stands,
+// by a call, in `inspection-state.test.ts`.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { branchOf, git } from "./repositories";
-import { commitInspection, roundRecord } from "./chain-roles";
+import { commitInspection, inspectionWith, roundRecord } from "./chain-roles";
 import { client as chainClient, standing } from "./chain-run";
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
@@ -21,7 +23,7 @@ import { world } from "./worlds";
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
 
-describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
+describe("the inspection a work item's head holds", () => {
   const NAME = "1795396351-cleared-work";
   /** A daemon whose one work item's branch the case clears by committing the records, and the work item once the lists carry its inspection as `cleared`. */
   async function cleared() {
@@ -34,22 +36,6 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
     return { made, c, a, gate };
   }
   const lapsed = (c: Awaited<ReturnType<typeof cleared>>["c"], id: number) => c.until(() => (c.workItem(id)?.inspection?.state === "lapsed" ? c.workItem(id)?.inspection : undefined));
-
-  it("sends the head as reviewed, with the route the routing at the head names, where the route takes no inspection and the rounds hold, and stops once a commit after the round owes another (scenario 8)", async () => {
-    const { c, workItems } = await standing(cleanups, ["Reviewed work"], { commitPollMs: 50 });
-    const a = workItems[0]!;
-    const directory = `agentory/threads/${NAME}`;
-    write(a.worktree, `${directory}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY }));
-    const routed = commitAll(a.worktree, "chore: declare the work item's routing");
-    write(a.worktree, `${directory}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${NAME}`, `${routed} against main`));
-    const settledAt = commitAll(a.worktree, "chore: record review round 1");
-    const reviewed = await c.until(() => (c.workItem(a.id)?.reviewed === settledAt ? c.workItem(a.id) : undefined));
-    expect([reviewed.route, reviewed.inspection]).toEqual([{ route: "review", destination: "stop" }, null]);
-    write(a.worktree, "feature.txt", "A greeting, changed after the round\n");
-    const moved = commitAll(a.worktree, "fix: change the greeting");
-    const owed = await c.until(() => (moved.startsWith(c.workItem(a.id)?.commits?.[0]?.hash ?? "-") ? c.workItem(a.id) : undefined));
-    expect(["reviewed" in owed, owed.route]).toEqual([false, { route: "review", destination: "stop" }]);
-  });
 
   it("sends the route left to the orchestrator with no judgment while the routing's block holds none, and with the judgment once a commit of the judged routing stands at the head, a judged direct as direct", async () => {
     const { c, workItems } = await standing(cleanups, ["Left work"], { commitPollMs: 50 });
@@ -170,7 +156,7 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
   });
 });
 
-describe("the work a branch took from another work item's branch", { timeout: 60_000 }, () => {
+describe("the work a branch took from another work item's branch", () => {
   it("sends `took` at the head that merged another work item's branch the base does not hold, with the merge, the commit it took, its work item and the sentence, and null once the branch is reset to the commit before the merge (scenario 5 of #457)", async () => {
     const { made, c, workItems } = await standing(cleanups, ["Took work"], { commitPollMs: 50 });
     const a = workItems[0]!;
@@ -232,7 +218,7 @@ describe("the work a branch took from another work item's branch", { timeout: 60
   });
 });
 
-describe("the records of the back of an inspection", { timeout: 60_000 }, () => {
+describe("the records of the back of an inspection", () => {
   const NAME = "1795400730-cleared-work";
   const headOf = (folder: string): string => git(folder, "rev-parse", "HEAD").trim();
 
@@ -283,5 +269,22 @@ describe("the records of the back of an inspection", { timeout: 60_000 }, () => 
     expect(answer).toMatchObject({ type: "backRecords", records: { lapsedBy: { commit: lapsedBy, subject: "fix: change the greeting" } } });
     const found = answer.type === "backRecords" ? answer.records.rounds[1]?.findings[0] : undefined;
     expect([found?.says, found?.severity.length]).toEqual(["가".repeat(2000), 2000]);
+  });
+
+  it("sends each earlier inspection the head's records hold, with the subject of the commit that lapsed it cut at 2000 characters and that commit made outside the chain (#66, H3)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { commitPollMs: 60_000 });
+    const a = workItems[0]!;
+    const cleared = commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit });
+    writeFileSync(join(a.worktree, "feature.txt"), "A greeting, changed after the inspection\n");
+    git(a.worktree, "commit", "--quiet", "-am", `fix: ${"가".repeat(3000)}`);
+    const lapsedBy = headOf(a.worktree);
+    // The second run clears the commit by hand, as the way back's inspector does.
+    const inspection = `agentory/threads/${NAME}/inspection.md`;
+    writeFileSync(join(a.worktree, inspection), inspectionWith(readFileSync(join(a.worktree, inspection), "utf8"), NAME, 2, `${lapsedBy} against main`));
+    git(a.worktree, "commit", "--quiet", "-am", "chore: record the inspector's verdict");
+    const answer = await c.asked({ type: "readBackRecords", requestId: 1, workItemId: a.id });
+    const earlier = answer.type === "backRecords" ? answer.records.earlier : undefined;
+    expect(earlier?.map(({ run, commit, lapsedBy: by, wayBack }) => [run, commit, by?.commit, by?.outsideChain, by?.subject.length, wayBack])).toEqual([[1, cleared, lapsedBy, true, 2000, [lapsedBy, headOf(a.worktree)]]]);
+    expect(earlier?.[0]?.lapsedBy?.subject).toBe(`fix: ${"가".repeat(1995)}`);
   });
 });

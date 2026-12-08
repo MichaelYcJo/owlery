@@ -129,6 +129,29 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).repositories()).toEqual([]);
   });
 
+  it("keeps the ports a creation hands a work item and the ports the daemon sets on it, writes them, reads a work item written before ports were kept with none, and refuses a file whose ports do not read (H2, S7)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const block = { first: 41000, count: 10 };
+    const { item } = store.addWorkItem(PLACE, null, null, block);
+    expect(item.ports).toEqual(block);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item).toEqual({ id: 1, ...OWN, createdAt: 1, ...UNSET, ports: block });
+    const other = store.addWorkItem({ ...PLACE, title: "Another" });
+    expect(other.item.ports).toBeNull();
+    expect(store.setWorkItem(other.item.id, { ports: { first: 41010, count: 10 } })).toBe(true);
+    expect(store.setWorkItem(other.item.id, { ports: store.workItem(other.item.id)?.item.ports ?? null })).toBe(false);
+    expect(new RepositoryStore(dir).workItem(other.item.id)?.item.ports).toEqual({ first: 41010, count: 10 });
+    // A change of another field keeps the block.
+    store.setWorkItem(other.item.id, { pinned: true });
+    expect(new RepositoryStore(dir).workItem(other.item.id)?.item.ports).toEqual({ first: 41010, count: 10 });
+    const { ports: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
+    writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [before] }] }));
+    expect(new RepositoryStore(dir).workItem(1)?.item).toEqual({ ...before, ports: null });
+    // Ports that are no whole ports are no store's.
+    writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [{ ...before, ports: { first: "41000", count: 10 } }] }] }));
+    expect(new RepositoryStore(dir).repositories()).toEqual([]);
+  });
+
   it("keeps the route a creation carried with the store's clock, writes it, reads a work item written before routes were offered with none, and refuses a file whose route does not read (scenario 6)", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 7);
@@ -222,7 +245,7 @@ describe("RepositoryStore", () => {
     expect(store.workItem(2)?.item.setup).toEqual({ ...SETUP, paneId: null });
   });
 
-  it("keeps a work item's chain: a second store reads it with each stage naming no headless session, reads a work item a build before the chain wrote with none, reads a chain that was running when the daemon ended as stopped, and reads a chain an earlier build stored as reviewed or as sealed as none, with every repository and work item of the file kept", () => {
+  it("keeps a work item's chain: a second store reads it with each stage naming no headless session, reads a work item a build before the chain wrote with none, reads a chain that was running when the daemon ended as stopped, and reads a chain an earlier build stored as reviewed or as sealed as none, with every repository and work item of the file kept and the pull request beside a sealed chain read as it was stored", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);
     const { item } = store.addWorkItem(PLACE);
@@ -248,6 +271,10 @@ describe("RepositoryStore", () => {
       const read = new RepositoryStore(dir);
       expect([read.repositories().map(({ folder }) => folder), read.workItem(1)?.item], JSON.stringify(reviewed)).toEqual([["/r/project"], { ...before, chain: null }]);
     }
+    // The pull request a chain stored sealed had opened stands beside it in the file, and is read as it was stored.
+    const opened: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 5, failure: null };
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, chain: { state: "sealed", says: "The sealer sealed ccccccc, after round 1.", since: 3, stages: [stage] }, pullRequest: opened }));
+    expect(new RepositoryStore(dir).workItem(1)?.item).toEqual({ ...before, chain: null, pullRequest: opened });
     // A chain a build before the time of its state wrote is read as in its state since its newest stage ended.
     const { since: _since, ...written } = chain;
     writeFileSync(join(dir, "repositories.json"), file({ ...before, chain: written }));
@@ -324,6 +351,26 @@ describe("RepositoryStore", () => {
     }
   });
 
+  it("keeps what GitHub says of a pull request's merge, reads a store of an earlier build as saying nothing of it, and refuses a file where it is of another kind (#67, scenario 11)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, base: "main", draft: false, mergeState: { mergeable: "CONFLICTING", status: "DIRTY" } };
+    expect(store.setWorkItem(item.id, { pullRequest })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
+    const { mergeState: _said, ...older } = pullRequest;
+    const { pullRequest: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
+    const file = (workItem: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [workItem] }] });
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: older }));
+    expect(new RepositoryStore(dir).workItem(1)?.item.pullRequest).toEqual(older);
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: { ...pullRequest, mergeState: { ...pullRequest.mergeState, extra: 1 } } }));
+    expect(new RepositoryStore(dir).workItem(1)?.item.pullRequest).toEqual(pullRequest);
+    for (const wrong of [{ ...pullRequest, mergeState: "CONFLICTING" }, { ...pullRequest, mergeState: { mergeable: "MAYBE", status: "DIRTY" } }, { ...pullRequest, mergeState: { mergeable: "MERGEABLE" } }]) {
+      writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: wrong }));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
   it("adds a group to a repository under an id no group bears, after the groups it has, writes the store, and gives a group's id to no group made after, though its repository was removed", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);
@@ -374,6 +421,59 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).repository(1)?.personMerges).toBeNull();
     for (const wrong of [[], ["main", ""], ["main", 3], "main"]) {
       writeFileSync(join(dir, "repositories.json"), file({ ...before, personMerges: wrong }));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
+  it("keeps each pull request a press opened under the hotfix exception with its repository, once by its number, after its work item is gone, writes them, and reads a repository written before they were kept as holding none and refuses a list that does not read (H6 of #64)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    const entry = { workItemId: item.id, branch: "hotfix/login", number: 7, url: "https://github.com/owner/project/pull/7", at: 5 };
+    const second = { ...entry, number: 8, url: "https://github.com/owner/project/pull/8", at: 9 };
+    expect(store.repository(1)?.hotfixPullRequests).toBeUndefined();
+    expect(store.addHotfixPullRequest(1, entry)).toBe(true);
+    expect(store.addHotfixPullRequest(1, { ...entry, at: 6 })).toBe(false);
+    expect(store.addHotfixPullRequest(1, second)).toBe(true);
+    expect(store.addHotfixPullRequest(9, entry)).toBeUndefined();
+    // Each entry is written as it is kept, before anything else writes the store.
+    expect(new RepositoryStore(dir).repository(1)?.hotfixPullRequests).toEqual([entry, second]);
+    store.removeWorkItem(item.id);
+    expect(new RepositoryStore(dir).repository(1)?.hotfixPullRequests).toEqual([entry, second]);
+    const before = { id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [] };
+    const written = (repository: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] });
+    writeFileSync(join(dir, "repositories.json"), written(before));
+    expect(new RepositoryStore(dir).repository(1)?.hotfixPullRequests).toBeUndefined();
+    for (const wrong of [{}, [{ ...entry, number: "7" }], [{ ...entry, branch: null }], "7"]) {
+      writeFileSync(join(dir, "repositories.json"), written({ ...before, hotfixPullRequests: wrong }));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
+  it("keeps each pull request a press of Merge merged under the hotfix exception with its repository, apart from those opened under it, once by its number, after its work item is archived and gone, writes them, and reads a repository written before they were kept as holding none and refuses a list that does not read (H5, acceptance rows 11 and 14)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    const entry = { workItemId: item.id, branch: "hotfix/login", number: 7, url: "https://github.com/owner/project/pull/7", at: 5 };
+    const second = { ...entry, number: 8, url: "https://github.com/owner/project/pull/8", at: 9 };
+    expect(store.repository(1)?.hotfixMerges).toBeUndefined();
+    expect(store.addHotfixMerge(1, entry)).toBe(true);
+    expect(store.addHotfixMerge(1, { ...entry, at: 6 })).toBe(false);
+    expect(store.addHotfixMerge(9, entry)).toBeUndefined();
+    // Each entry is written as it is kept, before anything else writes the store.
+    expect(new RepositoryStore(dir).repository(1)?.hotfixMerges).toEqual([entry]);
+    // The pull requests opened under the exception are another list, which a merge does not grow.
+    expect(store.repository(1)?.hotfixPullRequests).toBeUndefined();
+    store.setWorkItem(item.id, { archivedAt: 7 });
+    expect(store.addHotfixMerge(1, second)).toBe(true);
+    store.removeWorkItem(item.id);
+    expect(new RepositoryStore(dir).repository(1)?.hotfixMerges).toEqual([entry, second]);
+    const before = { id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [] };
+    const written = (repository: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] });
+    writeFileSync(join(dir, "repositories.json"), written(before));
+    expect(new RepositoryStore(dir).repository(1)?.hotfixMerges).toBeUndefined();
+    for (const wrong of [{}, [{ ...entry, number: "7" }], [{ ...entry, at: null }], "7"]) {
+      writeFileSync(join(dir, "repositories.json"), written({ ...before, hotfixMerges: wrong }));
       expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
     }
   });

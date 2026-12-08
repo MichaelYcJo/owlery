@@ -7,15 +7,14 @@
 // subjects it calls (`PullRequestUses`). What it alone reads and writes
 // stands here.
 import type { WebSocket } from "ws";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
-import { composeBack } from "../shared/inspection-sheet";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
 import type { ChainBase } from "./chain/standing";
-import { ChainStop, StageStopped, ignoredSentSays, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
+import { ChainStop, StageStopped, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
 import { OPEN_PULL_REQUEST, mergeOwed, pullRequestOwed } from "./chain/pull-request";
 import type { Standing, Step } from "./chain/step";
 import { chainBranch } from "./daemon-chain-branch";
@@ -29,14 +28,13 @@ import { owedWords } from "./decision-record-text";
 import { routeRows } from "./routing-declaration";
 import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
-import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection, withShotsSection } from "./github";
-import { backRecords } from "./inspection-sheet-records";
-import { refuseUnlinked } from "./shot-links";
+import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pushTarget, repositoryFacts, viewPullRequest } from "./github";
+import { clearedBody, followCleared, sendHead } from "./pull-request-send";
 import type { LastLook } from "./last-look";
 import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
-import { fileAt, ignoredSent, worktreeHead } from "./commit-reads";
+import { fileAt, worktreeHead } from "./commit-reads";
 
 /** The options of the daemon the pull request reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface PullRequestOptions {
@@ -93,6 +91,8 @@ export class PullRequestSubject {
   watchTimer: NodeJS.Timeout | undefined;
   // Each merge the watch asked of GitHub, by the work item's id: the head and the checks it was asked at, and why it did not go through, or null where it did. A merge is asked again only once the head or the checks change (`mergeRead`).
   private readonly mergeAsks = new Map<number, { asked: string; held: string | null }>();
+  // The head on GitHub whose body's rewrite failed, by the work item's id, with the machine's clock when it failed, so the watch asks gh again at that head only once `prRestPollMs` has passed (`followHead`).
+  private readonly follows = new Map<number, { head: string; at: number }>();
   // The watch's reads under way: one turn of reads runs at a time, and the close waits for it.
   watching: Promise<void> | undefined;
   private readonly store: PullRequestUses["store"];
@@ -159,7 +159,9 @@ export class PullRequestSubject {
    * The stage reads the records the head commit holds (`github.ts#bodyRecords`),
    * composes the inspection sheet from what those records say for it and the
    * ledger's entries of the work item as they stand then, as `readBackRecords`
-   * and `readLedger` give them to the window (`../shared/inspection-sheet`), pushes
+   * and `readLedger` give them to the window (`../shared/inspection-sheet`),
+   * and sends them through `pull-request-send.ts#sendHead`, as a person's
+   * press sends a cleared head: it pushes
    * that head commit, by its id, to the branch on the remote
    * `github.ts#pushTarget` names with the person's git and writes the
    * branch's upstream, then asks the person's `gh` for the branch's open pull
@@ -224,46 +226,14 @@ export class PullRequestSubject {
       const cli = this.githubCli(env, worktree, "open the pull request");
       const head = await worktreeHead(worktree);
       if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
-      // A file the ignore rules ignore that a commit of the branch carries, such as a `.env` added with `--force`, is never sent.
-      const sent = await ignoredSent(worktree, base.reads, head);
-      if (sent.length > 0) throw new Error(ignoredSentSays(sent.join(", ")).replace(/^The/u, "the"));
-      const target = await pushTarget(worktree, base.branch);
-      const records = await bodyRecords(worktree, head, relative(worktree, directory));
-      // The stage runs at an inspection that holds at the head, so no commit lapsed it, and the reader is handed no inspection: the body names no commit that lapsed an inspection.
-      const { entries, unread } = this.ledger.read(item.id, item.createdAt);
-      const back = composeBack(await backRecords(worktree, directory, head, null), entries, unread);
-      const named = await pullRequestTitle(worktree, title, base.commit, head);
-      await pushBranch(cli, target.remote, branch, head);
-      const listed = await openPullRequests(cli, branch);
-      if (listed.length > 1) throw new Error(`the branch has the open pull requests ${listed.map(({ number }) => `#${String(number)}`).join(", ")}, and Owlery opens or updates one`);
       body = this.pullRequestBodyFile(item.id);
-      const [open] = listed;
-      let url: string;
-      if (open === undefined) {
-        const text = pullRequestBody(records, back);
-        await refuseUnlinked(worktree, head, records.directory, text);
-        writeFileSync(body.file, text, { mode: 0o600 });
-        url = await createPullRequest(cli, { branch, base: target.base, title: named, bodyFile: body.file });
-      } else {
-        let text: string;
-        try {
-          // The links go in before the back, so the back's findings give way to the body's limit with the links counted.
-          text = withBackSection(withShotsSection(withInspectionSection(open.body, inspectionSection(records)), records.shots), back, records.directory);
-        } catch (error) {
-          throw new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`));
-        }
-        await refuseUnlinked(worktree, head, records.directory, text);
-        writeFileSync(body.file, text, { mode: 0o600 });
-        await editPullRequest(cli, open.url, body.file);
-        url = open.url;
-      }
-      const { inspected: _, ...viewed } = await viewPullRequest(cli, url);
+      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, baseBranch: base.branch, baseCommit: base.commit, title, bodyFile: body.file, body: () => clearedBody(worktree, directory, head, this.ledger.read(item.id, item.createdAt)) });
       const pullRequest: PullRequest = { ...viewed, pushed: head, readAt: now(), failure: null };
       if (this.closed) throw new ChainStop("the daemon closed");
       this.store.setWorkItem(item.id, { pullRequest });
       // GitHub lists the checks a push starts some seconds after it, so the watch reads the pull request again after the shorter wait, whatever this read gave.
       this.pullRequestDue.set(item.id, Date.now() + (this.options.prPollMs ?? PR_POLL_MS));
-      says = open === undefined ? pullRequestOpenSays(viewed.number) : pullRequestCarriesSays(viewed.number, step.at);
+      says = opened ? pullRequestOpenSays(viewed.number) : pullRequestCarriesSays(viewed.number, step.at);
     } catch (error) {
       if (this.closed) throw new ChainStop("the daemon closed");
       failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
@@ -283,7 +253,7 @@ export class PullRequestSubject {
   }
 
   /** The person's `gh` in a folder, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH`. It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
-  githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "list the issues" | "search the issues" | "read the issue" | SharedGitHubDoes): GitHubCli {
+  githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "merge the pull request" | "list the issues" | "search the issues" | "read the issue" | SharedGitHubDoes): GitHubCli {
     const found = this.options.gh ?? findOnPath("gh", env.PATH);
     if (found === null) throw new Error(`no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`);
     return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };
@@ -295,7 +265,7 @@ export class PullRequestSubject {
   }
 
   /** The file a pull request's body is written to for `gh`, readable by the user alone, with what removes it: in the run folder, or in a folder of its own in the system's temporary folder for a daemon given no run folder. */
-  private pullRequestBodyFile(workItemId: number): { file: string; remove: () => void } {
+  pullRequestBodyFile(workItemId: number): { file: string; remove: () => void } {
     const { runDir } = this.options;
     if (runDir !== undefined) {
       const file = join(runDir, `pull-request-${String(workItemId)}.md`);
@@ -379,7 +349,9 @@ export class PullRequestSubject {
   /**
    * Reads a work item's open pull request again from GitHub, with one call
    * of the person's `gh` (`github.ts#viewPullRequest`), and stores what it
-   * gives with the commit the stage pushed. Where the work item owes a merge
+   * gives with the commit the stage pushed. Where GitHub's head is not that
+   * commit, the read rewrites the body for it where it is a cleared head
+   * (`followHead`). Where the work item owes a merge
    * (`owesMerge`), the read then merges it where
    * `chain/pull-request.ts#mergeOwed` owes the merge (`mergeRead`), and stores
    * why it did not where it did not. The next read is due after
@@ -406,10 +378,11 @@ export class PullRequestSubject {
     try {
       const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
       const viewed = await viewPullRequest(cli, before.url);
-      // Why the merge was held is read again at each read, and stands only where this read gives it again. Whether the inspection succeeded is the merge's to read, and is not stored.
-      const { held: _, ...kept } = before;
+      // Why the merge was held, and what GitHub says of the merge, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
+      const { held: _, mergeState: ___, ...kept } = before;
       const { inspected: __, ...shown } = viewed;
       read = { ...kept, ...shown, readAt: now(), failure: null };
+      if (viewed.state === "open" && viewed.head !== before.pushed) read = await this.followHead(held, read, cli);
       if (this.owesMerge(item)) read = await this.mergeRead(held, read, viewed, cli);
       wait = read.checks === "pending" || read.head !== read.pushed ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
     } catch (error) {
@@ -421,6 +394,44 @@ export class PullRequestSubject {
     if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
     this.store.setWorkItem(item.id, { pullRequest: read });
     return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...before, readAt: 0 });
+  }
+
+  /**
+   * Rewrites the body of an open pull request whose head on GitHub (`read`)
+   * is a commit the daemon did not send, as one the person pushed, where
+   * the last read of the branch found that commit at the branch's head with
+   * a cleared inspection: it puts that head's inspection section, its
+   * section of the screenshots' links and its back's section into the body,
+   * as the pull request stage does for a head it pushes
+   * (`pull-request-send.ts#followCleared`), and pushes nothing. So a pull
+   * request a person's press opened under a routing that sends the chain to
+   * no pull request carries the newest cleared inspection once its head
+   * does, as one the chain opened. It gives the pull request with that head
+   * as the commit sent where the body went, and as it was given otherwise.
+   * Where the branch has more than one open pull request it rewrites none
+   * and reads again at the next read. A failure is logged, the body stays
+   * as it was, and that head is tried again only once `prRestPollMs` has
+   * passed since the failed try (`follows`), so a failure that holds at
+   * every try asks gh at most once in each rest wait.
+   */
+  private async followHead({ item }: Held, read: PullRequest, cli: GitHubCli): Promise<PullRequest> {
+    const reading = this.branches.get(item.id);
+    // The wait is measured on the machine's clock, as the watch's turns are (`pullRequestDue`).
+    const failed = this.follows.get(item.id);
+    if (item.branch === null || reading?.head !== read.head || reading.inspection?.state !== "cleared" || (failed?.head === read.head && Date.now() - failed.at < (this.options.prRestPollMs ?? PR_REST_POLL_MS))) return read;
+    const directory = workItemDirectory(item.worktree, item.branch);
+    if (directory === null) return read;
+    const body = this.pullRequestBodyFile(item.id);
+    try {
+      const sent = await followCleared({ cli, worktree: item.worktree, branch: item.branch, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
+      return sent ? { ...read, pushed: read.head } : read;
+    } catch (error) {
+      this.follows.set(item.id, { head: read.head, at: Date.now() });
+      console.error(`the body of pull request #${String(read.number)} was not rewritten for ${read.head.slice(0, 7)}: ${error instanceof Error ? error.message : String(error)}`);
+      return read;
+    } finally {
+      body.remove();
+    }
   }
 
   /**
@@ -438,16 +449,18 @@ export class PullRequestSubject {
    * (`decision-record-text.ts#owedWords`), with the base the person chose, the
    * work item's stored base as GitHub names it (`github.ts#pushTarget`),
    * which git reads in the worktree only where the person chose the merge.
-   * Where the merge is owed it calls
+   * Where the merge is owed, does not wait (`mergeWaits`) and the branch's
+   * head, read again just before the merge, is still the head it read, it calls
    * `gh pr merge` with the method and `--match-head-commit` at that head
    * (`github.ts#mergePullRequest`), and reads the pull request again where
    * the merge went through. A merge asked once at a head with the checks GitHub
    * listed is not asked again until the head or the checks change, whether
    * it went through or not (`mergeAsks`). The pull request given holds in
    * `held` why the merge was not owed, or why the call did not go through,
-   * and holds none where nothing was asked of Owlery. A read of git that
+   * and holds none where nothing was asked of Owlery or the merge waits. A read of git that
    * fails is logged, and the pull request is not merged, as where
-   * `pushTarget` names no remote.
+   * `pushTarget` names no remote; the read of the head again that fails
+   * merges nothing either, and the next read of the watch asks again.
    */
   private async mergeRead({ repository, item }: Held, read: PullRequest, viewed: Viewed, cli: GitHubCli): Promise<PullRequest> {
     if (item.branch === null || viewed.state !== "open") return read;
@@ -474,6 +487,9 @@ export class PullRequestSubject {
     const asked = JSON.stringify([head, viewed.list, viewed.listCount]);
     const earlier = this.mergeAsks.get(item.id);
     if (earlier?.asked === asked) return earlier.held === null ? read : { ...read, held: earlier.held };
+    // The reads above take turns of the daemon's thread, in which a person's change of the route can be stored, or a commit can land and start the chain again: either owes an inspection at a newer head, so nothing is asked of GitHub, and the next read asks again. A commit that landed moved the head this read took, and a chain whose start is queued has not yet set `chains`, so the head is read again.
+    const now = await branchHead(repository.folder, item.branch).catch(() => null);
+    if (now !== head || this.mergeWaits(item.id)) return read;
     try {
       await mergePullRequest(cli, viewed.url, owed.method, head);
     } catch (error) {
@@ -489,6 +505,22 @@ export class PullRequestSubject {
       // The next read of the watch reads the merged pull request.
       return read;
     }
+  }
+
+  /**
+   * Whether a merge the watch owes waits, as the daemon holds the work item
+   * just before the merge is asked: while the person's change of its route
+   * is stored and its commit is owed (`StoredWorkItem.routeChange`), since
+   * that commit moves the head and owes the inspection again, and while its
+   * chain runs, which the commit starts again (`daemon-route.ts#RouteSubject.commitRouteChange`).
+   * A turn of the watch leaves out, as the turn starts, a work item whose
+   * chain runs (`watched`), and this reads both again after the reads the
+   * merge took. Between the commit's clear of the change and the start of
+   * the chain it queues, neither holds, so `mergeRead` also reads the
+   * branch's head again and merges nothing where it moved.
+   */
+  private mergeWaits(workItemId: number): boolean {
+    return this.chains.has(workItemId) || (this.store.workItem(workItemId)?.item.routeChange ?? null) !== null;
   }
 
   /**

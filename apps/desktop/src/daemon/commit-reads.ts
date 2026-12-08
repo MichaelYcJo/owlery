@@ -195,7 +195,11 @@ export async function ignoredEnvFiles(worktree: string): Promise<Map<string, str
  */
 export async function ignoredSent(worktree: string, from: string, to: string): Promise<string[]> {
   // With an empty format and -z, git separates every path by NUL; nulPaths drops the empty entries, and a path two commits touch is asked once.
-  const paths = nulPaths(await git(worktree, ["log", "--format=", "--name-only", "--no-renames", "--diff-filter=d", "--cc", "-z", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES));
+  return ignoredAmong(worktree, nulPaths(await git(worktree, ["log", "--format=", "--name-only", "--no-renames", "--diff-filter=d", "--cc", "-z", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES)));
+}
+
+/** The paths given that the repository's ignore rules ignore, as `git check-ignore --no-index --stdin` names them, tracked or not, in the order git names them. It throws git's words where `git check-ignore` fails other than by naming no path. */
+export async function ignoredAmong(worktree: string, paths: readonly string[]): Promise<string[]> {
   if (paths.length === 0) return [];
   const printed = await new Promise<string>((done, failed) => {
     const child = execFile("git", ["check-ignore", "--no-index", "--stdin", "-z"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
@@ -257,6 +261,12 @@ export async function pathsOfCommits(worktree: string, from: string, to: string,
 export async function trailerValues(worktree: string, outside: readonly string[], to: string, keys: readonly string[]): Promise<string[]> {
   const printed = await git(worktree, ["log", "--first-parent", "--reverse", `--format=%(trailers:${keys.map((key) => `key=${key},`).join("")}valueonly)`, to, ...outside.map((name) => `^${name}`)], BRANCH_OUTPUT_BYTES);
   return [...new Set(printed.split("\n").map((line) => line.trim()).filter((line) => line !== ""))];
+}
+
+/** Whether git's read of the commit's message finds a trailer of one of `keys`, whatever its value. It throws git's words where the name names no commit. */
+export async function carriesTrailer(worktree: string, commit: string, keys: readonly string[]): Promise<boolean> {
+  const printed = await git(worktree, ["log", "-1", `--format=%(trailers:${keys.map((key) => `key=${key}`).join(",")})`, commit, "--"]);
+  return printed.trim() !== "";
 }
 
 /** The value of a routing trailer that names no work item, which the pull request check prints and does not refuse (`pr-check/skills/code-review/scripts/chain_check.py#NO_WORK_ITEM`). */
@@ -354,19 +364,28 @@ export async function lineSubjects(worktree: string, from: string, to: string): 
 }
 
 /**
- * The oldest commit on `to`'s own line after `from` that changes a path
- * other than those of `excluded`, with its subject: the first commit
+ * The commits on `to`'s own line after `from` that change a path other than
+ * those of `excluded`, the oldest first, each with its subject: what
  * `git log --first-parent --reverse` prints for `from..to` with one
  * excluding pathspec for each path, from the worktree's top. A merge on that
  * line is named by its merge commit, and its parent's own commits are not
- * walked. Null where no such commit is. It throws git's words where either
+ * walked. None where no such commit is. It throws git's words where either
  * names no commit.
  */
-export async function firstCommitOutside(worktree: string, from: string, to: string, excluded: readonly string[]): Promise<{ commit: string; subject: string } | null> {
+export async function lineCommitsOutside(worktree: string, from: string, to: string, excluded: readonly string[]): Promise<{ commit: string; subject: string }[]> {
   const printed = await git(worktree, ["log", "--first-parent", "--reverse", "--format=%H%x00%s", `${from}..${to}`, "--", ...excluded.map((path) => `:(top,exclude,literal)${path}`)], BRANCH_OUTPUT_BYTES);
-  const [line = ""] = printed.split("\n");
-  const [commit = "", subject = ""] = line.split("\0");
-  return commit === "" ? null : { commit, subject };
+  return printed
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [commit = "", subject = ""] = line.split("\0");
+      return { commit, subject };
+    });
+}
+
+/** The oldest of the commits `lineCommitsOutside` gives, or null where it gives none. */
+export async function firstCommitOutside(worktree: string, from: string, to: string, excluded: readonly string[]): Promise<{ commit: string; subject: string } | null> {
+  return (await lineCommitsOutside(worktree, from, to, excluded))[0] ?? null;
 }
 
 /**

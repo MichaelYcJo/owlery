@@ -36,7 +36,7 @@ export interface FileChange {
   removed: number | null;
 }
 
-/** What a work item's branch changed since `baseCommit`: the count of the files and the sums of their lines, and the first of the files. */
+/** What a work item's branch changed since the commit its head last shares with `baseBranch`, or since `baseCommit` where no base branch is recorded, its name is no ref's or the two share no commit (`daemon/branch-since-base.ts#changesFrom`): the count of the files and the sums of their lines, and the first of the files. */
 export interface Changes {
   files: number;
   added: number;
@@ -56,16 +56,18 @@ export interface WorkItemLoss {
   branch: string | null;
   /** The worktree's folder, where git lists a linked worktree there: a delete removes it with `git worktree remove`. A folder git lists none at stays on disk. */
   worktree: string | null;
-  /** The commits that the branch or the worktree's `HEAD` holds and that no other local branch, no remote's branch as the clone holds it and no tag holds, the newest first. */
+  /** The folder of the daemon's run folder that keeps the work item's files and commits since an archive removed its folder: a delete removes it, its manifest first. Where git reads nothing in the repository's folder, a delete removes nothing on disk, so it names the folder that stays. Null where no archive removed the folder. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  archive?: string | null;
+  /** The commits that the branch, the worktree's `HEAD` or the archived commit of the store `archive` holds and that no other local branch, no remote's branch as the clone holds it and no tag holds, the newest first. Where git no longer holds the archived commit and the store bundles commits, that commit alone, with a subject that says the bundle keeps it. */
   commits: { hash: string; subject: string }[];
   commitCount: number;
-  /** The tracked files of the worktree with a change that is not committed, by path. */
+  /** The tracked files of the worktree, and of the store `archive`, with a change that is not committed, by path. */
   uncommitted: string[];
   uncommittedCount: number;
-  /** The untracked files of the worktree, each by its own path. */
+  /** The untracked files of the worktree and of the store `archive`, each by its own path. */
   untracked: string[];
   untrackedCount: number;
-  /** The files and the folders of the worktree that git ignores, a folder as one name, such as `node_modules/`. The removal of the worktree removes them, and they make no delete a forced one. */
+  /** The files and the folders of the worktree and of the store `archive` that git ignores, a folder as one name, such as `node_modules/`. The removal of the worktree or of the store removes them, and they make no delete a forced one. */
   ignored: string[];
   ignoredCount: number;
   /** Why the delete cannot run, as a sentence the window shows as it is: another worktree has the branch checked out, or the worktree is locked. Null where it can. */
@@ -79,6 +81,51 @@ export interface WorkItemLoss {
 /** Whether a delete would lose work: the loss names a commit, a tracked file with a change or an untracked file. Such a delete runs only where the person chose to force it. The ignored files and folders lose none. */
 export function losesWork(loss: Pick<WorkItemLoss, "commitCount" | "uncommittedCount" | "untrackedCount">): boolean {
   return loss.commitCount > 0 || loss.uncommittedCount > 0 || loss.untrackedCount > 0;
+}
+
+/** How many files of each kind an archive that removes a work item's folder keeps in its store, and a restore puts back: the tracked files with a change that stand in the folder, the tracked files the folder no longer holds, the paths whose staged state differs from the commit, the untracked files, and the files git ignores, with each ignored folder the person chose to keep counted as one. A file of two kinds, as a changed file whose change is staged, is counted in each. */
+export interface ArchiveKept {
+  changed: number;
+  deleted: number;
+  staged: number;
+  untracked: number;
+  ignored: number;
+}
+
+/** What an archive of a work item that removes its folder would keep and leave out, as the daemon reads it (`planArchive`); nothing is changed by the read. */
+export interface ArchivePlan {
+  /** Whether git lists the work item's folder as a linked worktree of its repository: the window then opens the archive's dialog, where the folder can be removed or the dialog says why not. */
+  linked: boolean;
+  /** Null where the folder can be removed, and otherwise why it cannot, as a sentence the window shows as it is. */
+  removable: string | null;
+  kept: ArchiveKept;
+  /** The first 500 ignored folders the archive leaves out, each as `git ls-files --others --ignored --exclude-standard --directory` names it, with its size in kilobytes, or null where it could not be measured. */
+  leftOut: { path: string; kilobytes: number | null }[];
+  /** How many ignored folders there are; a folder past the first 500 is kept. */
+  leftOutCount: number;
+  /** What removing the folder frees, in kilobytes: the folder's size less the files the store keeps, or null where it could not be measured. */
+  freesKilobytes: number | null;
+  /** Whether the work item's chain is running, which the archive ends. */
+  chain: boolean;
+  /** A text that differs wherever what the plan read differs, the sizes apart. An archive that removes the folder carries the stamp of the plan the person read. */
+  stamp: string;
+}
+
+/** What a restore of a work item whose folder an archive removed would put back, as the daemon reads it (`planRestore`); nothing is changed by the read. */
+export interface RestorePlan {
+  /** The folder the worktree comes back to, the one it had. */
+  folder: string;
+  /** Why the restore cannot run, as a sentence the window shows as it is, or null where it can. */
+  blocked: string | null;
+  /** The archived commit and the branch's tip now, `to` null where the branch is gone; null where the branch stands at the archived commit or the work item has no branch. */
+  moved: { from: string; to: string | null } | null;
+  kept: ArchiveKept;
+  /** The command the main checkout's `.worktreesetup` holds now, or null where it holds none. */
+  setupCommand: string | null;
+  /** Whether the main checkout holds a `.worktreeinclude` now. */
+  includes: boolean;
+  /** A text that differs wherever anything above differs. A restore carries the stamp of the plan the person read. */
+  stamp: string;
 }
 
 /**
@@ -106,6 +153,12 @@ export interface WorktreeSetup {
   startedAt: number;
   /** When the setup ended, or null while it runs and where the daemon stopped before it ended. */
   endedAt: number | null;
+}
+
+/** The ports a work item holds: `count` consecutive ports from `first`, which no other work item of the daemon holds (`daemon/worktree-ports.ts`). */
+export interface WorkItemPorts {
+  first: number;
+  count: number;
 }
 
 /**
@@ -158,6 +211,8 @@ export interface WorkItem {
   groupId: number | null;
   /** When it was archived, or null while it is not. */
   archivedAt: number | null;
+  /** When an archive removed its folder and kept its work in the daemon's run folder, or null where no archive removed it. The daemon reads it from the stores in its run folder, whatever `repositories.json` says, so a work item whose store stands is an archived one. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  folderRemoved?: number | null;
   /** The decisions made for it in place of asking the person, as the daemon read them in the work item's record, in the order of the file. A daemon of an earlier build sends no such field, and a client reads its absence as no decision. */
   decisions: Decision[];
   /** The questions of its batch and the questions it is or was parked with, as the daemon read them in the work item's record, in the order of the file. It is parked while one of them has no answer. A daemon of an earlier build sends no such field, and a client reads its absence as no question. */
@@ -182,10 +237,14 @@ export interface WorkItem {
   commitMarks?: CommitMark[];
   /** The setup of its worktree, the last one run, or null where its repository named neither file. */
   setup: WorktreeSetup | null;
+  /** The ports it holds, which its setup and its panes receive, or null where it holds none, as where every block was held or had a port in use when the daemon chose, and where an archive removed its folder, until its restore takes a block. The look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  ports?: WorkItemPorts | null;
   /** Its chain: where the run the daemon started for it stands, with the stages of every start, or null where none ran for it. A daemon of an earlier build sends no such field, and a client reads its absence as no chain. */
   chain: Chain | null;
   /** Its pull request, as GitHub last answered, or null where the daemon opened none for it. The daemon keeps it, and no record of the repository holds it. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   pullRequest: PullRequest | null;
+  /** Its branch's hotfix reading (H1 and H3 of #64): the prefix where its branch's name starts with its repository's hotfix prefix, which `Hotfix prefix` of the records root's `config.json` names as its base branch holds it (`daemon/hotfix-prefix.ts`), read with the branch at each read of it; null where it does not, where no prefix stands, and where the work item has no branch or no base branch. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build; a client reads its absence as null. */
+  hotfix?: { prefix: string } | null;
   /** The id of the account set on the work item, or null where none is set there. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   accountId?: number | null;
   /** The heavy command of its worktree that waits for a turn on the machine, the one that began to wait first where several do, or null where none waits. The daemon stores no queue, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
@@ -194,6 +253,8 @@ export interface WorkItem {
   wordOwed?: WordOwed | null;
   /** What the commit of the person's change of the work item's route in its view waits for, where the daemon keeps one that no commit of its `routing.md` holds yet (`changeRoute`): `session` while a stage of its chain runs, a session of it works, a pane of it runs a stage or the worktree's broad gate runs or waits for its turn, and `retry` after a failed try. Null where no change waits, where it is archived, and where the first try to commit it is due or under way. The daemon stores the change and not this, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   routeOwed?: WordOwed | null;
+  /** How many line comments the work item holds pending (`protocol-line-comments.ts#LineComment`), in every `ready` and `inbox`. A daemon of an earlier build sends no such field, and a client reads its absence as 0. */
+  lineComments?: number;
   /** The stage a pane's session runs, or null where none runs. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   paneStage?: PaneStage | null;
   /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone, the review alone or direct (`daemon/chain/routing.ts#routeChoiceOf`), each with the destination its rows give, and with `left` where its `route` block leaves the route to the orchestrator, where the daemon read a directory of the branch there, and otherwise the route the work item stores: the person's answer in the "New work item" form, in a Claude Code pane of the work item before routing stood, or in the work item's view, whose direct carries no destination (`protocol-route.ts#isRouteChoice`). Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */

@@ -20,8 +20,9 @@ import { type ServerMessage } from "../src/shared/protocol";
 import { git, temporaryRepository } from "./repositories";
 import { NO_MARKS, cleanups, daemon, client, PROOFER, withDirectory, logged } from "./daemon-run";
 import { standIn } from "./stand-ins";
-import { untilGone } from "./built-app";
+import { alive } from "./built-app";
 import { removeFolder } from "./remove-folder";
+import { pause, until } from "./waits";
 
 describe("a Claude Code pane and the owl chain", () => {
   /** A stand-in for the person's shell: it writes the arguments it was given, one a line, and then its environment, into a file named for the pane, and ends. No `claude` runs. */
@@ -30,11 +31,7 @@ describe("a Claude Code pane and the owl chain", () => {
     standIn(shell, `{ printf '%s\\n' "$@"; printf -- '--env--\\n'; env; } > '${base}'/pane-$OWLERY_PANE_ID.partial\nmv '${base}'/pane-$OWLERY_PANE_ID.partial '${base}'/pane-$OWLERY_PANE_ID.txt`);
     const given = async (pane: number) => {
       const file = join(base, `pane-${String(pane)}.txt`);
-      const end = Date.now() + 5000;
-      while (!existsSync(file)) {
-        if (Date.now() > end) throw new Error(`pane ${String(pane)} wrote nothing`);
-        await new Promise((r) => setTimeout(r, 20));
-      }
+      await until(() => (existsSync(file) ? true : undefined), `what pane ${String(pane)} wrote`);
       const [args = "", env = ""] = readFileSync(file, "utf8").split("--env--\n");
       return { args: args.split("\n").slice(0, -1), env: Object.fromEntries(env.split("\n").filter((line) => line.includes("=")).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)])) };
     };
@@ -245,9 +242,7 @@ describe("a Claude Code pane and the owl chain", () => {
       const pids = readdirSync(base)
         .filter((name) => /^pid-\d+\.txt$/u.test(name))
         .map((name) => Number(readFileSync(join(base, name), "utf8")));
-      // The 5 seconds is a give-up, not a wait: the poll returns once every shell is gone.
-      const left = await untilGone(pids, 5000);
-      if (left.length > 0) throw new Error(`the shells ${left.join(", ")} of the holding shell's panes still run after the daemon closed`);
+      await until(() => (pids.some(alive) ? undefined : true), "the end of every holding shell", { fails: () => `the shells ${pids.filter(alive).join(", ")} of the holding shell's panes still run after the daemon closed` });
       removeFolder(base);
     });
     const shell = join(at, "holding-shell");
@@ -256,17 +251,7 @@ describe("a Claude Code pane and the owl chain", () => {
       const file = join(base, `launches-${String(pane)}.txt`);
       return existsSync(file) ? readFileSync(file, "utf8").split("\n").slice(0, -1) : [];
     };
-    // The 5 seconds is a give-up, not a wait: the poll returns once the pane's file holds the lines asked for. On
-    // 2026-11-27, in three runs of this group beside eight `yes` loops on a 12-core Mac (load average up to 15), the
-    // longest took 485 ms.
-    const launches = async (pane: number, count: number) => {
-      const end = Date.now() + 5000;
-      while (read(pane).length < count) {
-        if (Date.now() > end) throw new Error(`pane ${String(pane)} wrote ${String(read(pane).length)} of ${String(count)} lines: ${read(pane).join(" | ")}`);
-        await new Promise((r) => setTimeout(r, 20));
-      }
-      return read(pane);
-    };
+    const launches = (pane: number, count: number): Promise<string[]> => until(() => (read(pane).length < count ? undefined : read(pane)), `${String(count)} lines of pane ${String(pane)}`, { fails: () => `pane ${String(pane)} wrote ${String(read(pane).length)} of ${String(count)} lines: ${read(pane).join(" | ")}` });
     return { shell, launches, pid: (pane) => Number(readFileSync(join(base, `pid-${String(pane)}.txt`), "utf8")), size: (pane) => readFileSync(join(base, `size-${String(pane)}.txt`), "utf8").trim() };
   }
 
@@ -349,7 +334,7 @@ describe("a Claude Code pane and the owl chain", () => {
     // The old process's session log is read no more: the interruption it gains now tells nobody, and the pane never ended for any client.
     appendFileSync(log, lines(SECOND_PROMPT, Infinity));
     // A wait that measures time on purpose: an event read from the old log would have been told within it.
-    await new Promise((r) => setTimeout(r, 400));
+    await pause(400, "an event read from the old log");
     expect(c.messages.slice(from).filter((m) => (m.type === "agent" || m.type === "exit") && m.id === pane.id)).toEqual([]);
     expect((await (await client(url)).message("ready")).sessions.find((listed) => listed.id === pane.id)?.state ?? null).toBeNull();
     // An id that is no conversation's is never put on the command line: that pane starts anew under the new account.
@@ -508,7 +493,7 @@ describe("a Claude Code pane and the owl chain", () => {
     c.send({ type: "close", id: closed.id });
     expect(await answer(25)).toEqual({ type: "error", requestId: 25, message: "The pane was closed before its account changed." });
     // A wait that measures time on purpose: a closed pane started again would have launched within it.
-    await new Promise((r) => setTimeout(r, 300));
+    await pause(300, "a launch of the closed pane");
     expect(await launches(closed.id, 2)).toEqual([expect.stringMatching(/^start /), "end"]);
     // Two changes of one pane sent together: the second is refused, and one process at a time runs the pane.
     c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 26, workItemId: workItem.id, accountId: 1 });
@@ -519,7 +504,7 @@ describe("a Claude Code pane and the owl chain", () => {
     expect(await answer(28)).toEqual({ type: "error", requestId: 28, message: "The pane's account is being changed already." });
     expect(await answer(27)).toEqual({ type: "done", requestId: 27 });
     // A wait that measures time on purpose: a third launch, from the refused change, would have come within it.
-    await new Promise((r) => setTimeout(r, 300));
+    await pause(300, "a third launch, from the refused change");
     expect((await launches(twice.id, 3)).filter((line) => line.startsWith("start "))).toHaveLength(2);
     // A pane whose process ended has nothing to move.
     process.kill(pid(pane.id), "SIGTERM");
@@ -614,10 +599,10 @@ describe("a Claude Code pane and the owl chain", () => {
     const last = await opened(11, kept.id);
     c.send({ type: "changeAccount", requestId: 12, id: last.id, accountId: 0 });
     // A wait that measures time on purpose: within it the change begins to end the old process, so the daemon closes while it ends.
-    await new Promise((r) => setTimeout(r, 50));
+    await pause(50, "the change beginning to end the old process");
     await d.close();
     // A wait that measures time on purpose: a launch after the close would have come within it.
-    await new Promise((r) => setTimeout(r, 400));
+    await pause(400, "a launch after the close");
     expect([await launches(lost.id, 2), await launches(pane.id, 2), await launches(last.id, 2)]).toEqual([ended, ended, ended]);
   });
 
@@ -639,7 +624,7 @@ describe("a Claude Code pane and the owl chain", () => {
     expect(await answer(4)).toEqual({ type: "error", requestId: 4, message: "The pane's process did not end in time, so its account was not changed. The pane ends once its process exits." });
     await c.message("exit", (m) => m.id === pane.id);
     // A wait that measures time on purpose: a launch of the new account after the exit would have come within it.
-    await new Promise((r) => setTimeout(r, 300));
+    await pause(300, "a launch of the new account after the exit");
     expect(await launches(pane.id, 2)).toEqual([expect.stringMatching(/^start /), "end"]);
   });
 });

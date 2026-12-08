@@ -20,7 +20,7 @@ import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 
-describe("the dialog of the records place in the built app", { timeout: 60_000 }, () => {
+describe("the dialog of the records place in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let pinned: ReturnType<typeof temporaryRepository> | undefined;
@@ -98,9 +98,9 @@ describe("the dialog of the records place in the built app", { timeout: 60_000 }
     await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
     await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Records and check…").click()`);
     await dialogOpen("records-dialog");
-    await app.until(`document.querySelectorAll("#records-holds li").length === 4`, "what the repository holds");
-    // The config the commit wrote holds no list of accepted inspectors, so the dialog says that every inspector module is accepted (acceptance row 12 of #352).
-    expect(await value<string[]>(`[...document.querySelectorAll("#records-holds li")].map((line) => line.textContent)`)).toEqual(["Records: `agentory/`", `Check: \`${WORKFLOW}\``, "Broad gate: `npm run check`, kept in `agentory/config.json` under `Broad gate`", "Accepted inspectors: every inspector module, since `agentory/config.json` holds no `Accepted inspectors` key."]);
+    await app.until(`document.querySelectorAll("#records-holds li").length === 6`, "what the repository holds");
+    // The config the commit wrote holds no list of accepted inspectors, so the dialog says that every inspector module is accepted (acceptance row 12 of #352), and no hotfix prefix, so the default holds (H3 of #64), with the count of the pull requests merged under it, none yet (H5 of #67).
+    expect(await value<string[]>(`[...document.querySelectorAll("#records-holds li")].map((line) => line.textContent)`)).toEqual(["Records: `agentory/`", `Check: \`${WORKFLOW}\``, "Broad gate: `npm run check`, kept in `agentory/config.json` under `Broad gate`", "Accepted inspectors: every inspector module, since `agentory/config.json` holds no `Accepted inspectors` key.", "Hotfix prefix: `hotfix/`, since `agentory/config.json` holds no `Hotfix prefix` key. No pull request has opened from Owlery on a hotfix branch without a cleared inspection.", "No pull request has merged from Owlery on a hotfix branch without a cleared inspection."]);
     expect(await value<unknown[]>(`[document.getElementById("records-submit").hidden, document.getElementById("records-gate-label").hidden, document.getElementById("records-cancel").textContent, document.querySelectorAll("#records-files > *").length]`)).toEqual([true, true, "Close", 0]);
     expect(await value<unknown[]>(`[document.getElementById("records-required").hidden, document.getElementById("records-required").textContent]`)).toEqual([false, REQUIRED]);
     await app.click("#records-cancel");
@@ -137,7 +137,7 @@ describe("the dialog of the records place in the built app", { timeout: 60_000 }
     await app.click(button);
     await dialogOpen("records-dialog");
     await app.until(`!document.getElementById("records-submit").disabled`, "the plan of the move");
-    expect(await text("records-move")).toBe(`\`${WORKFLOW}\` fetches the pull request check of Owlery 0.0.1, older than this app. The commit moves it to Owlery ${version}.`);
+    expect(await text("records-move")).toBe(`\`${WORKFLOW}\` fetches the pull request check of Owlery 0.0.1, older than this app. The commit moves it to Owlery ${version}. The check of Owlery 0.0.1 does not read \`Hotfix prefix\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.`);
     expect(await text("records-commit")).toBe(`This makes one commit on \`main\`: \`${moveSubject(version)}\`. Nothing is pushed.`);
     expect(await value<unknown[]>(`[[...document.querySelectorAll("#records-files .path")].map((path) => path.textContent), [...document.querySelectorAll("#records-files pre")].map((file) => file.textContent), document.querySelector("#records-files .says").textContent]`)).toEqual([[WORKFLOW], [workflowText(version)], `The commit writes this text over the committed \`${WORKFLOW}\`, whole.`]);
     expect(await value<unknown[]>(`[document.getElementById("records-unread").hidden, document.getElementById("records-unread-list").hidden, document.getElementById("records-unread-says").textContent.startsWith("Owlery read the round records")]`)).toEqual([false, true, true]);

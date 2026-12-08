@@ -12,9 +12,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createWorktree } from "../src/daemon/worktrees";
 import { branchOf, commitFile, git, temporaryClone, writeStore } from "./repositories";
-import { cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, clone, daemonWithoutBranch, NONE_RUNNING, noBranchWorld } from "./daemon-run";
+import { cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, clone, daemonWithoutBranch, NONE_RUNNING, noBranchWorld, listedAfter } from "./daemon-run";
 import { world } from "./worlds";
 import { repository, withWorkItem, settled } from "./daemon-work-items-cases";
+import { pause } from "./waits";
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
@@ -26,9 +27,7 @@ describe("what a person sets on a work item", () => {
     const other = await client(url);
     await other.message("ready");
     c.send({ type: "setWorkItem", requestId: 1, id: workItem.id, pinned: true });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
-    expect(c.messages[0]).toEqual({ type: "done", requestId: 1 });
+    const inbox = await listedAfter(c, 1);
     expect(inbox.workItems).toEqual([{ ...workItem, pinned: true }]);
     // Every client is told, and the one that asked alone is answered.
     expect((await other.message("inbox")).workItems).toEqual([{ ...workItem, pinned: true }]);
@@ -71,9 +70,7 @@ describe("what a person sets on a work item", () => {
     const other = await client(url);
     await other.message("ready");
     c.send({ type: "addGroup", requestId: 1, repoId: 1, name: "  Later " });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
-    expect(c.messages[0]).toEqual({ type: "done", requestId: 1 });
+    const inbox = await listedAfter(c, 1);
     expect(inbox.repositories.map((r) => r.groups)).toEqual([[{ id: 1, name: "Later" }]]);
     // Every client is told, and the one that asked alone is answered.
     expect((await other.message("inbox")).repositories[0]?.groups).toEqual([{ id: 1, name: "Later" }]);
@@ -106,8 +103,7 @@ describe("what a person sets on a work item", () => {
     await c.message("inbox", (m) => m.repositories[0]?.groups.length === 1);
     c.messages.length = 0;
     c.send({ type: "setWorkItem", requestId: 2, id: workItem.id, groupId: 1 });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
+    const inbox = await listedAfter(c, 2);
     expect(inbox.workItems).toEqual([{ ...workItem, groupId: 1 }]);
     // A pin leaves the group, and the group leaves the pin.
     c.send({ type: "setWorkItem", requestId: 3, id: workItem.id, pinned: true });
@@ -147,9 +143,7 @@ describe("what a person sets on a work item", () => {
     const made = repository();
     const { c, runDir, workItem } = await withWorkItem(made);
     c.send({ type: "renameWorkItem", requestId: 1, id: workItem.id, title: "  Second name ", branch: false });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
-    expect(c.messages[0]).toEqual({ type: "done", requestId: 1 });
+    const inbox = await listedAfter(c, 1);
     expect(inbox.workItems).toEqual([{ ...workItem, title: "Second name" }]);
     expect(git(made.repo, "branch", "--list", "owlery/*").trim()).toBe("+ owlery/first-name");
     // The name outlives the daemon.
@@ -182,8 +176,7 @@ describe("what a person sets on a work item", () => {
     await c.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
     c.messages.length = 0;
     c.send({ type: "renameWorkItem", requestId: 1, id: workItem.id, title: "Second name", branch: true });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
+    const inbox = await listedAfter(c, 1);
     expect(inbox.workItems).toMatchObject([{ id: workItem.id, title: "Second name", branch: "owlery/second-name", worktree: workItem.worktree, newCommits: 1, commits: [{ subject: "add work.txt" }] }]);
     expect(git(workItem.worktree, "symbolic-ref", "HEAD").trim()).toBe("refs/heads/owlery/second-name");
     expect(git(made.repo, "rev-parse", "refs/heads/owlery/second-name").trim()).toBe(commit);
@@ -267,11 +260,11 @@ describe("what a person sets on a work item", () => {
     // The rename waits in git's switch. A commit made now is one the reads find, and their turn to give the work item a branch waits behind the rename's.
     commitFile(worktree, "first.txt");
     // A wait that measures time on purpose: the reads of several intervals find the commit within it, while the rename still waits.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "reads of several intervals while the rename waits");
     held.release();
     await c.message("done", (m) => m.requestId === 1);
     // A wait that measures time on purpose: the reads' turns that waited behind the rename end within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "the reads' turns behind the rename");
     const listed = c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter((w) => w.branch !== null).map((w) => [w.branch, w.ownsBranch]) : []));
     expect(listed.length).toBeGreaterThan(0);
     expect(new Set(listed.map((pair) => JSON.stringify(pair)))).toEqual(new Set([JSON.stringify(["owlery/fix-the-login-bug", true])]));
@@ -286,13 +279,13 @@ describe("what a person sets on a work item", () => {
     // The creation waits in `git worktree add`, and the reads' turns to give work item 1 a branch at this commit wait behind it.
     commitFile(worktree, "first.txt");
     // A wait that measures time on purpose: the reads of several intervals find the commit within it, while the creation still waits.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "reads of several intervals while the creation waits");
     c.send({ type: "archiveWorkItem", requestId: 2, id: 1, running: NONE_RUNNING });
     await c.message("done", (m) => m.requestId === 2);
     held.release();
     await c.message("workItemCreated", (m) => m.requestId === 1);
     // A wait that measures time on purpose: a branch made by a read's turn that waited behind the creation would stand within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a branch made by a read's turn behind the creation");
     // The creation picked no branch, so it made none either.
     expect(branches()).toBe("main\n");
     expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("HEAD");
@@ -335,7 +328,7 @@ describe("what a person sets on a work item", () => {
     // Git's own rename takes the old name away a moment before the daemon hears that it ended. The case stretches that moment: the branch leaves its old name here, and the reads of several intervals pass.
     git(made.repo, "branch", "-M", branchOf(workItem), "owlery/elsewhere");
     // A wait that measures time on purpose: the reads of several intervals pass within it while the branch has left its old name.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "reads of several intervals with the branch renamed");
     expect(c.messages).toEqual([{ type: "done", requestId: 2 }]);
     c.messages.length = 0;
     git(made.repo, "branch", "-M", "owlery/elsewhere", branchOf(workItem));
@@ -358,7 +351,7 @@ describe("what a person sets on a work item", () => {
     // The read that waited now asks git for the old name, which is gone.
     held.release();
     // A wait that measures time on purpose: a list read from the old name would have been sent within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a list read from the old name");
     expect(c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.map((w) => [w.branch, w.newCommits, w.commits?.length]) : []))).toEqual([["owlery/second-name", 1, 1]]);
   });
 

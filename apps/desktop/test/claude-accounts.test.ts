@@ -1,4 +1,4 @@
-// layer: pty
+// layer: process
 // Claude Code's part of the accounts (`src/daemon/adapters/claude-accounts.ts`):
 // the names it links into an account's folder, the first-start mark its
 // furnishing carries into the folder's state file, where a folder keeps its

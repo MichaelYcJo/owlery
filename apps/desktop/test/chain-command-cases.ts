@@ -10,9 +10,9 @@ import { expect } from "vitest";
 import type { DestinationChoice, RouteName } from "../src/shared/protocol-route";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import { type RouteLine, type RouteReply, type StageLine, type StoredAnswer, TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
-import { closeFinding, commitFix, givenRound, roundRecord } from "./chain-roles";
-import { until } from "./chain-run";
+import { closesBlock, commitFix, givenRound, roundRecord } from "./chain-roles";
 import { type Cleanups, TODAY } from "./chain-work-item";
+import { until } from "./waits";
 import type { commandOn } from "./chain-command-run";
 
 export const cleanups: Cleanups = [];
@@ -28,10 +28,8 @@ export const recordOf = (round: number): string => `${DIRECTORY}/trail/rounds/ro
 /** A proofer's answer that raises one finding, and after round 1 confirms the fix of the round before. */
 export const finds = (given: { round: number; heading: string; target: string }): string => roundRecord(given.heading, given.target, [1], given.round === 1 ? [] : [`round-${String(given.round - 1)}#1`]);
 
-/** A fix pass on a round's record: a commit of the fix, and the record's one finding closed `fixed` with it, which no commit holds. */
-export const closesFixed = (repo: string, round: number): void => {
-  closeFinding(repo, recordOf(round), 1, `fixed ${commitFix(repo)}`);
-};
+/** A fix pass on a round's record in a pane: a commit of the fix, and the answer that closes the record's one finding `fixed` with it, written to a file outside the worktree as a pane's session writes its subagent's answer, whose path it gives for `fix-pass`. */
+export const closesFixed = (on: Awaited<ReturnType<typeof commandOn>>, round: number): string => on.answer(`fix-pass-${String(round)}.md`, closesBlock(1, `fixed ${commitFix(on.repo)}`));
 
 /** Runs the chain through the command to the record of round `last`, each round raising one finding and each fix pass before it, which `owed` hands with no word, closing that finding and recorded by the session. `start` takes `options`. */
 export async function findingTo(on: Awaited<ReturnType<typeof commandOn>>, last: number, options: string[] = []): Promise<void> {
@@ -41,17 +39,16 @@ export async function findingTo(on: Awaited<ReturnType<typeof commandOn>>, last:
     await on.said(["round", on.answer(`round-${String(round)}.md`, finds(givenRound(read(owed.prompt))))]);
     if (round === last) return;
     expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round, open: [1] });
-    closesFixed(on.repo, round);
-    await on.said(["fix-pass", "--by", "the session"]);
+    await on.said(["fix-pass", closesFixed(on, round), "--by", "the session"]);
   }
 }
 
 /** A daemon's turn socket in the run folder of the command's repository, which gives each ask its turn and keeps each stage line the command tells it, in the order it read them; `count` waits until it has read that many. */
 export async function stagesTold(on: Awaited<ReturnType<typeof commandOn>>): Promise<{ told: StageLine[]; count: (lines: number) => Promise<StageLine[]> }> {
   const told: StageLine[] = [];
-  const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(new MachineTurns({ limit: 1 }), { cores: null, load: () => null }), (line) => told.push(line));
+  const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(new MachineTurns({ limit: 1 }), { cores: null }), (line) => told.push(line));
   cleanups.push(() => server.close());
-  return { told, count: (lines) => until(() => (told.length >= lines ? told : undefined)) };
+  return { told, count: (lines) => until(() => (told.length >= lines ? told : undefined), `${lines} stage lines the command told the turn socket`, { read: () => told }) };
 }
 
 /**
@@ -64,7 +61,7 @@ export async function stagesTold(on: Awaited<ReturnType<typeof commandOn>>): Pro
 export async function routesKept(on: Awaited<ReturnType<typeof commandOn>>, stored: StoredAnswer | null = null): Promise<{ kept: RouteLine[]; keeper: { stored: StoredAnswer | null; refuses: string | null } }> {
   const kept: RouteLine[] = [];
   const keeper: { stored: StoredAnswer | null; refuses: string | null } = { stored, refuses: null };
-  const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(new MachineTurns({ limit: 1 }), { cores: null, load: () => null }), () => {}, {
+  const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(new MachineTurns({ limit: 1 }), { cores: null }), () => {}, {
     asked: (): RouteReply => (keeper.refuses === null ? { is: "route", stands: keeper.stored } : { is: "refused", why: keeper.refuses }),
     kept: (line): RouteReply => {
       kept.push(line);

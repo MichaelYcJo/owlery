@@ -4,10 +4,11 @@ import type { Chain } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
 import type { Group } from "../shared/protocol-repository";
 import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
-import type { WorktreeSetup } from "../shared/protocol-work-item";
+import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import { type WrittenChain, chainRead, isChain } from "./chain/store";
 import { isPullRequest, pullRequestOf } from "./github";
 import { writeWholeFile } from "./whole-file";
+import { isPorts } from "./worktree-ports";
 import { repositoryOfSync } from "./worktree-repository";
 import { DAEMON_STOPPED, isWorktreeSetup, setupOf } from "./worktree-setup";
 
@@ -49,6 +50,8 @@ export interface StoredWorkItem {
   routeChange: RouteChange | null;
   /** The request its creation handed it over in, by the id `RepositoryStore#newRequest` gave, which the work items one creation hands over share, or null where its creation handed over none. The creation sets it. It changes once more where the work item's chain stops before its batch, which gives it a request of its own: at the write of the stopped chain (`daemon-chain-start.ts#ChainStartSubject.chainSet`), or at the next daemon's start where its daemon ended during the stage (the constructor of `daemon-chain-start.ts#ChainStartSubject`). It changes at no other write. */
   request: number | null;
+  /** The ports it holds (`worktree-ports.ts`): the block its creation chose, the daemon's start chose where it held none, or its restore chose where an archive removed its folder, kept until it leaves the store or an archive removes its folder (`daemon-archive.ts`); null where every block was held or had a port in use when the daemon chose, and while an archive's store holds its folder's work. */
+  ports: WorkItemPorts | null;
 }
 
 /** A route as the store keeps it: the person's answer, when it was given, and `in` `pane` where the person gave it in a Claude Code pane, which is absent where the form or the work item's view took it and in every store an earlier build wrote. */
@@ -64,6 +67,19 @@ export interface RouteChange {
 export interface WorktreeSize {
   kilobytes: number;
   measuredAt: number;
+}
+
+/** A pull request a person's press opened, or tied, under the hotfix exception (H6 of #64), or a press of "Merge" merged under it (H5 of #67): its work item by its id, which the store may no longer hold, its branch, its number and address, and the daemon's clock when the press stored it. */
+export interface HotfixPullRequest {
+  workItemId: number;
+  branch: string;
+  number: number;
+  url: string;
+  at: number;
+}
+
+function isHotfixPullRequest(value: unknown): value is HotfixPullRequest {
+  return isRecord(value) && typeof value.workItemId === "number" && typeof value.branch === "string" && typeof value.number === "number" && typeof value.url === "string" && typeof value.at === "number";
 }
 
 /** A repository as the store keeps it, with its work items inside it. */
@@ -84,6 +100,10 @@ export interface StoredRepository {
   accountId: number | null;
   /** The patterns of the branches the person merges, as its settings name them (`shared/protocol-route.ts#matchesBranch`), or null where the person named none, which reads as `PERSON_MERGES_DEFAULT`. Never empty. */
   personMerges: string[] | null;
+  /** The pull requests a press opened or tied under the hotfix exception, the oldest first, each once by its number; absent where none was, and in a store an earlier build wrote. */
+  hotfixPullRequests?: HotfixPullRequest[];
+  /** The pull requests a press of "Merge" merged under the hotfix exception, the oldest first, each once by its number; absent where none was, and in a store an earlier build wrote. */
+  hotfixMerges?: HotfixPullRequest[];
 }
 
 /** What a creation hands the store: the repository's folder, and what the work item's branch and worktree are, and whether Owlery made the branch. */
@@ -103,8 +123,8 @@ function isGroup(value: unknown): value is Group {
   return isRecord(value) && typeof value.id === "number" && typeof value.name === "string";
 }
 
-/** A stored work item as a file holds one: one written before the setup was recorded has none, one written before a chain was kept has none of that, one written before a pull request was kept has none of that, one written before accounts were kept has no account, one written before worktrees were measured has no size, one written before routes were offered has no route, one written before requests were kept has no request, one written before the view changed a route has no change, and one written before Owlery kept whether it made the branch says nothing of that, since Owlery then made every work item's branch. */
-type WrittenWorkItem = Omit<StoredWorkItem, "ownsBranch" | "setup" | "chain" | "pullRequest" | "accountId" | "worktreeSize" | "route" | "request" | "routeChange"> & { ownsBranch?: boolean; setup?: WorktreeSetup | null; chain?: WrittenChain | null; pullRequest?: PullRequest | null; accountId?: number | null; worktreeSize?: WorktreeSize | null; route?: StoredRoute | null; request?: number | null; routeChange?: RouteChange | null };
+/** A stored work item as a file holds one: one written before the setup was recorded has none, one written before a chain was kept has none of that, one written before a pull request was kept has none of that, one written before accounts were kept has no account, one written before worktrees were measured has no size, one written before routes were offered has no route, one written before requests were kept has no request, one written before the view changed a route has no change, one written before ports were kept has no ports, and one written before Owlery kept whether it made the branch says nothing of that, since Owlery then made every work item's branch. */
+type WrittenWorkItem = Omit<StoredWorkItem, "ownsBranch" | "setup" | "chain" | "pullRequest" | "accountId" | "worktreeSize" | "route" | "request" | "routeChange" | "ports"> & { ownsBranch?: boolean; setup?: WorktreeSetup | null; chain?: WrittenChain | null; pullRequest?: PullRequest | null; accountId?: number | null; worktreeSize?: WorktreeSize | null; route?: StoredRoute | null; request?: number | null; routeChange?: RouteChange | null; ports?: WorkItemPorts | null };
 
 /** Whether a value is a request's id as the store gives one: a whole number from 1. */
 function isRequestId(value: unknown): value is number {
@@ -146,7 +166,8 @@ function isStoredWorkItem(value: unknown): value is WrittenWorkItem {
     (value.worktreeSize === undefined || value.worktreeSize === null || isWorktreeSize(value.worktreeSize)) &&
     (value.route === undefined || value.route === null || isStoredRoute(value.route)) &&
     (value.request === undefined || value.request === null || isRequestId(value.request)) &&
-    (value.routeChange === undefined || value.routeChange === null || isRouteChange(value.routeChange))
+    (value.routeChange === undefined || value.routeChange === null || isRouteChange(value.routeChange)) &&
+    (value.ports === undefined || value.ports === null || isPorts(value.ports))
   );
 }
 
@@ -173,7 +194,9 @@ function isStoredRepository(value: unknown): value is WrittenRepository {
     Array.isArray(value.workItems) &&
     value.workItems.every(isStoredWorkItem) &&
     (value.accountId === undefined || isNumberOrNull(value.accountId)) &&
-    (value.personMerges === undefined || value.personMerges === null || isPersonMerges(value.personMerges))
+    (value.personMerges === undefined || value.personMerges === null || isPersonMerges(value.personMerges)) &&
+    (value.hotfixPullRequests === undefined || (Array.isArray(value.hotfixPullRequests) && value.hotfixPullRequests.every(isHotfixPullRequest))) &&
+    (value.hotfixMerges === undefined || (Array.isArray(value.hotfixMerges) && value.hotfixMerges.every(isHotfixPullRequest)))
   );
 }
 
@@ -265,17 +288,17 @@ export function setAsideNotice({ refused, keptAs }: SetAside): string {
     : `Owlery could not read its list of repositories, so it kept the file as ${keptAs} and started with none. Nothing in that file was changed.`;
 }
 
-/** The path in `runDir` a refused file is kept at, for a store started at `time`: `repositories-unread-<YYYYMMDDTHHMMSSZ>.json`, with `-2`, `-3` and on where a file or a folder stands at the name. */
-function keptPath(runDir: string, time: number): string {
+/** The path in `runDir` a refused file named `<stem>.json` is kept at, for a store started at `time`: `<stem>-unread-<YYYYMMDDTHHMMSSZ>.json`, with `-2`, `-3` and on where a file or a folder stands at the name. The pane records (`pane-records.ts`) keep a refused file the same way. */
+export function keptPath(runDir: string, stem: string, time: number): string {
   const stamp = new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z").replace(/[-:]/g, "");
   for (let n = 1; ; n++) {
-    const path = join(runDir, `repositories-unread-${stamp}${n === 1 ? "" : `-${n}`}.json`);
+    const path = join(runDir, `${stem}-unread-${stamp}${n === 1 ? "" : `-${n}`}.json`);
     if (lstatSync(path, { throwIfNoEntry: false }) === undefined) return path;
   }
 }
 
 /** The JSON a file holds, or undefined where no file stands there. A file that cannot be read, and one that is no JSON, gives null. */
-function readJson(file: string): unknown {
+export function readJson(file: string): unknown {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
@@ -322,7 +345,8 @@ function readJson(file: string): unknown {
  * item written before a pull request was kept is read with none, and so is
  * one written before requests were kept, and a file written then, which
  * states no count of requests, goes on from one past the highest request it
- * holds. A
+ * holds. A work item written before ports were kept is read with none, and
+ * the daemon's start gives it a block. A
  * repository or a work item written before accounts were kept is read with
  * no account set, and a repository's `paneChain`, which a build that kept a
  * person's choice of a chain wrote, is read as nothing.
@@ -371,7 +395,7 @@ export class RepositoryStore {
     }
     if (isStored(value)) this.counts = countsOf(value);
     // Only the fields of the store, whatever else the file's entries carry.
-    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges } of repositories) {
+    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests, hotfixMerges } of repositories) {
       for (const item of workItems) if (item.chain?.state === "running") this.cut.push(item.id);
       this.held.push({
         id,
@@ -382,9 +406,11 @@ export class RepositoryStore {
         hidden,
         addedAt,
         groups: groups.map((group) => ({ id: group.id, name: group.name })),
-        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at } : null })),
+        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange, ports }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at } : null, ports: ports ? { first: ports.first, count: ports.count } : null })),
         accountId: accountId ?? null,
         personMerges: personMerges ? [...personMerges] : null,
+        ...(hotfixPullRequests === undefined || hotfixPullRequests.length === 0 ? {} : { hotfixPullRequests: hotfixPullRequests.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
+        ...(hotfixMerges === undefined || hotfixMerges.length === 0 ? {} : { hotfixMerges: hotfixMerges.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
       });
     }
     // A file with no counts, and one whose counts stand below an id it holds, gives no id twice either.
@@ -405,7 +431,7 @@ export class RepositoryStore {
   private keepAside(runDir: string, file: string): void {
     let keptAs: string | null = null;
     try {
-      const path = keptPath(runDir, this.now());
+      const path = keptPath(runDir, "repositories", this.now());
       renameSync(file, path);
       keptAs = path;
     } catch {
@@ -457,11 +483,11 @@ export class RepositoryStore {
     return answer;
   }
 
-  /** Adds a work item to the repository of its folder, which is added first where the store does not hold it and shown again where it was hidden, with the person's answer on its route where the creation carried one, answered at the store's clock, and the request its creation hands it over in where it hands it over in one (`newRequest`). */
-  addWorkItem(place: Place, route: RouteChoice | null = null, request: number | null = null): Held {
+  /** Adds a work item to the repository of its folder, which is added first where the store does not hold it and shown again where it was hidden, with the person's answer on its route where the creation carried one, answered at the store's clock, the request its creation hands it over in where it hands it over in one (`newRequest`), and the ports its creation chose for it, or none. */
+  addWorkItem(place: Place, route: RouteChoice | null = null, request: number | null = null, ports: WorkItemPorts | null = null): Held {
     const { repository } = this.shown(place.repo);
     const id = this.counts.nextWorkItemId++;
-    const item: StoredWorkItem = { id, title: place.title, branch: place.branch, ownsBranch: place.ownsBranch, worktree: place.worktree, createdAt: this.now(), baseCommit: place.baseCommit, baseBranch: place.baseBranch, ...UNSET, route: route === null ? null : { route: route.route, destination: route.destination, answeredAt: this.now() }, request };
+    const item: StoredWorkItem = { id, title: place.title, branch: place.branch, ownsBranch: place.ownsBranch, worktree: place.worktree, createdAt: this.now(), baseCommit: place.baseCommit, baseBranch: place.baseBranch, ...UNSET, route: route === null ? null : { route: route.route, destination: route.destination, answeredAt: this.now() }, request, ports };
     repository.workItems.push(item);
     this.write();
     return { repository, item };
@@ -536,19 +562,22 @@ export class RepositoryStore {
    * archived, or null for a work item that is restored, and its account, an
    * account's id or null for none; and the setup of its
    * worktree, its chain, its pull request, its worktree's size, whether
-   * Owlery made its branch, and its request where its chain stops before its
+   * Owlery made its branch, its request where its chain stops before its
    * batch (`daemon-chain-start.ts#ChainStartSubject.chainSet`, and the leave of the constructor of `daemon-chain-start.ts#ChainStartSubject` at the
-   * start), which the daemon sets. It answers whether
+   * start), and its ports where the daemon's start chose them
+   * (`daemon-creation.ts#CreationSubject.portsAtStart`), or an archive that
+   * removed its folder freed them or its restore chose them
+   * (`daemon-archive.ts`), which the daemon sets. It answers whether
    * the work item is another than it was, and writes the store only where
    * it is. Undefined where no work item has the id. Whether a group is one
    * of the work item's repository is the caller's to hold.
    */
-  setWorkItem(id: number, fields: Partial<Pick<StoredWorkItem, "pinned" | "muted" | "title" | "branch" | "ownsBranch" | "groupId" | "archivedAt" | "setup" | "chain" | "pullRequest" | "accountId" | "worktreeSize" | "request">>): boolean | undefined {
+  setWorkItem(id: number, fields: Partial<Pick<StoredWorkItem, "pinned" | "muted" | "title" | "branch" | "ownsBranch" | "groupId" | "archivedAt" | "setup" | "chain" | "pullRequest" | "accountId" | "worktreeSize" | "request" | "ports">>): boolean | undefined {
     const item = this.workItem(id)?.item;
     if (!item) return undefined;
-    const { pinned = item.pinned, muted = item.muted, title = item.title, branch = item.branch, ownsBranch = item.ownsBranch, groupId = item.groupId, archivedAt = item.archivedAt, setup = item.setup, chain = item.chain, pullRequest = item.pullRequest, accountId = item.accountId, worktreeSize = item.worktreeSize, request = item.request } = fields;
-    if (pinned === item.pinned && muted === item.muted && title === item.title && branch === item.branch && ownsBranch === item.ownsBranch && groupId === item.groupId && archivedAt === item.archivedAt && setup === item.setup && chain === item.chain && pullRequest === item.pullRequest && accountId === item.accountId && worktreeSize === item.worktreeSize && request === item.request) return false;
-    Object.assign(item, { pinned, muted, title, branch, ownsBranch, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, request });
+    const { pinned = item.pinned, muted = item.muted, title = item.title, branch = item.branch, ownsBranch = item.ownsBranch, groupId = item.groupId, archivedAt = item.archivedAt, setup = item.setup, chain = item.chain, pullRequest = item.pullRequest, accountId = item.accountId, worktreeSize = item.worktreeSize, request = item.request, ports = item.ports } = fields;
+    if (pinned === item.pinned && muted === item.muted && title === item.title && branch === item.branch && ownsBranch === item.ownsBranch && groupId === item.groupId && archivedAt === item.archivedAt && setup === item.setup && chain === item.chain && pullRequest === item.pullRequest && accountId === item.accountId && worktreeSize === item.worktreeSize && request === item.request && ports === item.ports) return false;
+    Object.assign(item, { pinned, muted, title, branch, ownsBranch, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, request, ports });
     this.write();
     return true;
   }
@@ -576,7 +605,8 @@ export class RepositoryStore {
   /**
    * Takes a repository and its work items, the archived among them, out of
    * the store, and answers with it. Nothing on disk but the store's file is
-   * touched. The ids it and its work items bore are given to nothing after.
+   * touched. The ids it and its work items bore are given to nothing after,
+   * and the ports its work items held are free for the next choice.
    * Undefined where no repository has the id.
    */
   removeRepository(id: number): StoredRepository | undefined {
@@ -590,8 +620,9 @@ export class RepositoryStore {
   /**
    * Takes one work item out of the store, and answers with it. Its
    * repository stays, with its other work items, though it holds none after.
-   * Nothing on disk but the store's file is touched, and the id it bore is
-   * given to nothing after. Undefined where no work item has the id.
+   * Nothing on disk but the store's file is touched, the id it bore is
+   * given to nothing after, and the ports it held are free for the next
+   * choice. Undefined where no work item has the id.
    */
   removeWorkItem(id: number): StoredWorkItem | undefined {
     for (const repository of this.held) {
@@ -602,6 +633,38 @@ export class RepositoryStore {
       return removed;
     }
     return undefined;
+  }
+
+  /**
+   * Keeps a pull request a press opened or tied under the hotfix exception
+   * with the repository, after those it holds, and writes the store. It
+   * answers whether it kept it: false where the repository holds one of that
+   * number already. Undefined where no repository has the id.
+   */
+  addHotfixPullRequest(id: number, entry: HotfixPullRequest): boolean | undefined {
+    const repository = this.repository(id);
+    if (!repository) return undefined;
+    const held = repository.hotfixPullRequests ?? [];
+    if (held.some(({ number }) => number === entry.number)) return false;
+    repository.hotfixPullRequests = [...held, { ...entry }];
+    this.write();
+    return true;
+  }
+
+  /**
+   * Keeps a pull request a press of "Merge" merged under the hotfix exception
+   * with the repository, after those it holds, and writes the store. It
+   * answers whether it kept it: false where the repository holds one of that
+   * number already. Undefined where no repository has the id.
+   */
+  addHotfixMerge(id: number, entry: HotfixPullRequest): boolean | undefined {
+    const repository = this.repository(id);
+    if (!repository) return undefined;
+    const held = repository.hotfixMerges ?? [];
+    if (held.some(({ number }) => number === entry.number)) return false;
+    repository.hotfixMerges = [...held, { ...entry }];
+    this.write();
+    return true;
   }
 
   /** The repository of a folder, not hidden: the one held, or a new one. Nothing is written here. */
@@ -634,7 +697,7 @@ export class RepositoryStore {
         this.held.push(repository);
       }
       // A build before the repositories made every work item's branch.
-      repository.workItems.push({ id, title, branch, ownsBranch: true, worktree, createdAt, baseCommit: baseCommit ?? null, baseBranch: baseBranch ?? null, ...UNSET, route: null, request: null });
+      repository.workItems.push({ id, title, branch, ownsBranch: true, worktree, createdAt, baseCommit: baseCommit ?? null, baseBranch: baseBranch ?? null, ...UNSET, route: null, request: null, ports: null });
     }
   }
 

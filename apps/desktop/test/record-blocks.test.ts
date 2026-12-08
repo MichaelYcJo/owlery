@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { earlierRunSays, endedWith } from "../src/daemon/chain/says";
 import { gateText } from "../src/daemon/inspection-records";
-import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, LEAVES_BLOCK, QUESTION_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
+import { ASK_BLOCK, CLOSING_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, LEAVES_BLOCK, QUESTION_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
 import { ownPath } from "./own-repository";
 
 const PR_CHECK_LIB = join(ownPath("pr-check", __filename), "lib");
@@ -281,8 +281,7 @@ function compared(got: BlocksRead): Compared {
 }
 
 describe("the reader of an iadd block", () => {
-  // The case starts Python, which takes seconds while the rest of the suite runs beside it.
-  it("returns the blocks, the refusals and the notices the pull request check's reader returns, for every fixture", { timeout: 30_000 }, () => {
+  it("returns the blocks, the refusals and the notices the pull request check's reader returns, for every fixture", () => {
     const python = pythonRead(
       FIXTURES.map((fixture) => fixture.text),
       "INSPECTION + fields.GATE",
@@ -298,7 +297,7 @@ describe("the reader of an iadd block", () => {
     }
   });
 
-  it("reads a verdict block's confirms lines in their place, each finding once, and refuses a line out of its place, a finding named twice and a value that names no finding, as the pull request check's reader does", { timeout: 30_000 }, () => {
+  it("reads a verdict block's confirms lines in their place, each finding once, and refuses a line out of its place, a finding named twice and a value that names no finding, as the pull request check's reader does", () => {
     const python = pythonRead(
       CONFIRMS_FIXTURES.map((fixture) => fixture.text),
       "INSPECTION + fields.GATE",
@@ -316,7 +315,7 @@ describe("the reader of an iadd block", () => {
     ]);
   });
 
-  it("returns, for the four kinds of a round record, the blocks, the refusals and the notices the pull request check's reader returns, for every fixture", { timeout: 30_000 }, () => {
+  it("returns, for the four kinds of a round record, the blocks, the refusals and the notices the pull request check's reader returns, for every fixture", () => {
     const python = pythonRead(
       ROUND_FIXTURES.map((fixture) => fixture.text),
       "ROUND_RECORD",
@@ -333,7 +332,7 @@ describe("the reader of an iadd block", () => {
     }
   });
 
-  it("reads the run block of a gate record whose second run passed below the sentence that names the earlier run, as the pull request check's reader does", { timeout: 30_000 }, () => {
+  it("reads the run block of a gate record whose second run passed below the sentence that names the earlier run, as the pull request check's reader does", () => {
     const earlier = earlierRunSays({ commit: "0123abc", ended: "exit code 3", load: 9.04, cores: 4, beside: 1 });
     expect(earlier).toBe("An earlier run on 0123abc ended with exit code 3 while the machine was over its load (load average 9.0 on 4 cores, 1 other heavy command). The run below ran alone.");
     expect(earlierRunSays({ commit: "0123abc", ended: "the signal SIGKILL", load: null, cores: null, beside: 2 })).toBe(
@@ -539,6 +538,22 @@ describe("the reader of an iadd block", () => {
       expect(refusal(block("leaves: Publish.", "grounds: It leaves."), [LEAVES_BLOCK])).toBe("1: the leaves block holds no `how:` line, and it holds one");
       expect(refusal(block("leaves: Publish.", "how: `make`", "how: `make again`", "grounds: It leaves."), [LEAVES_BLOCK])).toBe("4: a second `how:` line: a leaves block holds one");
       expect(refusal(block("leaves: Publish.", "how: `make`", "grounds: It leaves.", "state: left"), [LEAVES_BLOCK])).toBe("5: `state: left` is no field of a leaves block, which takes `leaves:`, `how:` and `grounds:`, each written `<key>: <value>`");
+    });
+
+    it("reads a pass's close as the finding's number and the lines of a close block, with the close kind's keys, shapes and counts, and refuses another number, a second number, a second verdict, a missing verdict and another key (#869 H1)", () => {
+      const got = read(`${block("closes: 2", `verdict: fixed ${"a".repeat(40)}`, "answer: The greeting ends with a full stop.", "location: `docs/greeting.md`, `src/greet.ts:4`")}\n${block("closes: 10", "verdict: deferred #7")}`, [CLOSING_BLOCK]);
+      expect(got.refusals).toEqual([]);
+      expect(got.blocks.map((each) => [each.kind.name, field(each, "closes:")?.groups.finding, field(each, "verdict:")?.value, field(each, "answer:")?.value, field(each, "location:")?.value])).toEqual([
+        ["closing", "2", `fixed ${"a".repeat(40)}`, "The greeting ends with a full stop.", "`docs/greeting.md`, `src/greet.ts:4`"],
+        ["closing", "10", "deferred #7", undefined, undefined],
+      ]);
+      for (const number of ["0", "02", "two", "2 3", "#2"]) expect(refusal(block(`closes: ${number}`, "verdict: rejected"), [CLOSING_BLOCK]), number).toContain(`2: \`closes: ${number}\` does not read whole as \`closes: <value>\``);
+      expect(refusal(block("closes: 2", "closes: 3", "verdict: rejected"), [CLOSING_BLOCK])).toBe("3: a second `closes:` line: a closing block holds one");
+      expect(refusal(block("closes: 2", "verdict: rejected", "verdict: fixed abcdef0"), [CLOSING_BLOCK])).toBe("4: a second `verdict:` line: a closing block holds one");
+      expect(refusal(block("closes: 2", "verdict: shelved"), [CLOSING_BLOCK])).toBe("3: `verdict: shelved` does not read whole as `verdict: <value>`: a verdict is `fixed <commit>`, `rejected` or `deferred <home>`");
+      expect(refusal(block("closes: 2", "answer: Fixed."), [CLOSING_BLOCK])).toBe("1: the closing block holds no `verdict:` line, and it holds one");
+      expect(refusal(block("closes: 2", "verdict: rejected", "location: feature.txt"), [CLOSING_BLOCK])).toContain("4: `location: feature.txt` does not read whole");
+      expect(refusal(block("closes: 2", "verdict: rejected", "grounds: It holds."), [CLOSING_BLOCK])).toBe("4: `grounds: It holds.` is no field of a closing block, which takes `closes:`, `verdict:`, `answer:` and `location:`, each written `<key>: <value>`");
     });
   });
 

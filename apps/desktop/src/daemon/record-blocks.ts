@@ -337,6 +337,14 @@ export const BATCH_BLOCK = kind("batch", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
+/** The block a batch of the person's line comments opens with (`comment-batch.ts`): the batch's number, the day it was sent, the branch's head when it was written, whole, and who sent it. No check reads it, so the pull request check spells none of it. */
+export const COMMENT_BATCH_BLOCK = kind("comment batch", [
+  ["batch:", spec(`(?<batch>${ID})`, "one", `it is the batch's number, ${ID_SAYS}`)],
+  ["sent:", spec("[0-9]{4}-[0-9]{2}-[0-9]{2}", "one", "it is the day the batch was sent, as `YYYY-MM-DD`")],
+  ["head:", spec("(?<commit>[0-9a-f]{40})", "one", "it is the branch's head when the batch was written, as 40 hex digits")],
+  ["by:", spec("the person", "one", "it reads `the person`")],
+]);
+
 /** A step left for the person: what the step does, how the person takes it and why it is theirs, who left it, and whether the person took it. No check reads it, so the pull request check spells none of it. */
 export const STEP_BLOCK = kind("step", [
   ["step:", spec(`(?<id>${ID})`, "one", `it is the id, ${ID_SAYS}`)],
@@ -415,6 +423,9 @@ export const SETTLEMENT_BLOCK = kind("settlement", [
   ["settles:", spec(`(?<finding>${ID}) (?<settles>${TEXT})`, "one", `it is \`<finding> <fix, reject or defer>\`: the finding's number, ${ID_SAYS}, and the value`)],
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
+
+/** A pass's close of one finding of a round record, or of one comment of a batch, which the pass hands back in its answer and Owlery places in the record (`record-closes.ts#withCloses`): `closes:` with the finding's number, then the lines of the record's close block, with the keys, shapes and counts of `CLOSE_BLOCK`. That the number names a finding the record holds open is the reader's of the answer (`chain/answers.ts#closesOf`). */
+export const CLOSING_BLOCK = kind("closing", [["closes:", spec("(?<finding>[1-9][0-9]*)", "one", "it is the number of the finding, or of the comment, it closes, a whole number from 1 with no leading zero")], ...CLOSE_BLOCK.keys]);
 
 /** The orchestrator's fold before a fix pass on a framed work item: whether the round's open findings change the design, `yes` with the findings it folds into the frame by their numbers, or `no` with none. */
 export const FOLD_BLOCK = kind(

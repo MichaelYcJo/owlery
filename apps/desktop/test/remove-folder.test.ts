@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { removeFolder } from "./remove-folder";
 import { traced } from "./repositories";
+import { until } from "./waits";
 
 // A second process that writes one file after another into the folder it is given until it is ended, for 20 s at most.
 const WRITER = `const { writeFileSync } = require("node:fs"); const dir = process.argv[1]; const end = Date.now() + 20000; let n = 0; while (Date.now() < end) { try { writeFileSync(dir + "/w" + n++, "x\\n"); } catch {} }`;
@@ -26,7 +27,8 @@ async function writtenInto(): Promise<{ folder: string; end: () => Promise<void>
   // Precondition: the suite runs in Electron's Node with ELECTRON_RUN_AS_NODE=1, so process.execPath runs the script as Node.
   const child = spawn(process.execPath, ["-e", WRITER, join(folder, "m")], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" });
   const ended = new Promise((resolve) => child.on("exit", resolve));
-  while (!existsSync(join(folder, "m", "w0"))) await new Promise((resolve) => setTimeout(resolve, 2));
+  // The reads stand 2 ms apart, so the folder is given back while the writer has written few files.
+  await until(() => (existsSync(join(folder, "m", "w0")) ? true : undefined), "the writer's first file", { poll: 2 });
   return {
     folder,
     end: async () => {

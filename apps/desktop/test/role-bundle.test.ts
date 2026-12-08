@@ -253,7 +253,7 @@ describe("the role bundle", () => {
     expect(section).not.toContain("range file");
   });
 
-  it("has the crafter read the frame one way and write what it took where the round reads it: a chosen row and a handover built as stated, one it cannot keep named with what the build made instead; a choice from a row left to the build that names a reader, and a gap it filled, in the phase record at a build, in a close block's answer at a fix pass, or in gaps.md's Not done where the pass appends none; each run on the real path the Verified by cell gives the build taken, and a run the cell gives the person written as a gaps row naming the person beside one leaves block; a frame statement HEAD contradicts written as a departure and not handed back, and a name, an argument, a coordinate or a count left as it stands in the frame but for a coordinate a later step reads by its value; and the account of the read naming its commit and quoting its commands (H6, scenarios S5, S6 and S7)", () => {
+  it("has the crafter read the frame one way and write what it took where the round reads it: a chosen row and a handover built as stated, one it cannot keep named with what the build made instead; a choice from a row left to the build that names a reader, and a gap it filled, in the phase record at a build, in a close block's answer at a fix pass, or in gaps.md's Not done where the pass appends none; each run on the real path the Verified by cell gives the build taken, and a run the cell gives the person written as a gaps row naming the person beside one leaves block, and a run the cell gives a later act as a gaps row naming that act and its party with no leaves block; a frame statement HEAD contradicts written as a departure and not handed back, and a name, an argument, a coordinate or a count left as it stands in the frame but for a coordinate a later step reads by its value; and the account of the read naming its commit and quoting its commands (H6, scenarios S5, S6 and S7; scenario S3 of #863)", () => {
     const flat = read("agents/crafter.md").replace(/\s+/gu, " ");
     const opening = "**The frame is judged before it is built to.**";
     expect(flat).toContain(opening);
@@ -269,7 +269,7 @@ describe("the role bundle", () => {
       "A choice the frame names nowhere is yours too where no other person, no other program and no later phase breaks when it changes.",
       "Do not stop the phase at a gap: fill it with the choice the frame's decisions and the tree's conventions point to, and write it as a gap, with what you took and who reads the result.",
       "A build writes each gap and each choice it took from a row that names a reader in the phase record.",
-      "A fix pass writes no phase record, so it writes each in the `answer:` of the close block of the finding whose fix met it, otherwise in the `answer:` of the last close block it appends, and where it appends none, in `gaps.md` `## Not done`.",
+      "A fix pass writes no phase record, so it writes each in the `answer:` of the close block of the finding whose fix met it, otherwise in the `answer:` of the last close block it hands back, and where it hands back none, in `gaps.md` `## Not done`.",
     ])
       expect(paragraph, said).toContain(said);
     for (const said of [
@@ -277,6 +277,8 @@ describe("the role bundle", () => {
       // S6: each run on the real path the cell gives the build, and the run the cell gives the person.
       "Take each run on the real path that the *Verified by* cell gives the build for a promise the phase delivers, and label the promise `executed` only from that run; a run with a stand-in is `executed` for what its case holds and no more.",
       "Where the cell gives a run to the person, because the run starts an agent or needs a platform the build's machine lacks, do not take it: write the promise `unverified` in a row of `gaps.md` `## Not verified` whose `Who must answer` cell names the person, and give the run as one `leaves:` block of step 10, which Owlery leaves to the person as a step.",
+      // S3 of #863: the run the cell gives to a later act is taken by no one and left in no block.
+      "Nor do you take a run the cell gives to a later act, an act that runs only after the pull request merges, as `skills/implement/framing.md` *A phase is verified by its suites, and each promise by a run on the real path* states: give it no `leaves:` block, since the act is no step the person takes for this work item, and write the promise `unverified` in a row of the same section whose `Item` cell says that the act first applies the promise and whose `Who must answer` cell names the act and its party, as the cell does.",
       "A run the cell gives you that you cannot take is no run you excuse: its promise goes `unverified` in a row of the same section, which says why the run was not taken and names who takes it.",
       // A departure goes where the round reads it, since no party reads a build's hand-back.
       "Write each one that stands in a file you do not write, `routing.md` or a line of the frame your *Job* does not give you, as a departure with its coordinate and the fact HEAD gives, where the round reads it: at a build in the phase record's `## What this phase found`, since no party reads a build's hand-back, and in a fix pass in a close block, as the end of this rule states.",
@@ -284,13 +286,13 @@ describe("the role bundle", () => {
       "A frame statement that differs from HEAD only in a name, an argument, a coordinate or a count of what the build produced is written the same way, and a fix pass does not rewrite it into the frame: its difference stands in the close block.",
       "A coordinate a later step reads by its value is no such statement, and a fix pass rewrites it as its *Job* gives it: the `file:`, `section:` and `from:` of an operation of `## Rule changes`, the coordinate of a `## Removes` row, and a command of a *Verified by* cell.",
       "A line that differs from HEAD only in a name, an argument, a coordinate or a count of what the build produced is no such line, as the rule *Before you hand back, your range and the work item's records are read whole against HEAD* states.",
-      "In a fix pass, each item this rule has you write as a departure or name in the hand-back goes instead into the `answer:` of the close block of the finding the item concerns, and otherwise into the `answer:` of the last close block you append, and where you append none, into `gaps.md` `## Not done`, since no party of the Owl Chain folds a fix pass's hand-back.",
+      "In a fix pass, each item this rule has you write as a departure or name in the hand-back goes instead into the `answer:` of the close block of the finding the item concerns, and otherwise into the `answer:` of the last close block you hand back, and where you hand back none, into `gaps.md` `## Not done`, since no party of the Owl Chain folds a fix pass's hand-back.",
       "The account of this read names the commit it ran at, HEAD after your last commit, quotes each command of the read as you typed it, each `git grep` of the sample among them, and describes no read in other words.",
     ])
       expect(flat, said).toContain(said);
     for (const gone of ["and to the hand-back, never back to the framer", "in the hand-back with its coordinate and the fact HEAD gives, for the orchestrator to fold"]) expect(flat, gone).not.toContain(gone);
-    // The template names what a fix pass that appends no close block writes there.
-    expect(read("templates/records/sdd-gaps.md")).toContain('<what was within reach and deliberately not taken, with its grounds; for a fix pass that appends no close block, also the account of its read and each gap of the frame it filled; or "nothing">');
+    // The template names what a fix pass that hands back no close block writes there.
+    expect(read("templates/records/sdd-gaps.md")).toContain('<what was within reach and deliberately not taken, with its grounds; for a fix pass that hands back no close block, also the account of its read and each gap of the frame it filled; or "nothing">');
   });
 
   it("cites in every text only what the bundle holds: each path under its four folders names a file or a folder it holds, a placeholder or a `*` matches one, a cited section stands in its file as a heading or a paragraph's bold lead, and no text names a script, a command of AgenticSeal's CLI, a skill it lacks or a `check:` line; the notice names only the files it lists of those it does not hold; and a path of the repository a role works in, an example coordinate or a bare folder outside the four is not read (scenarios A to M of #489)", () => {
@@ -412,9 +414,18 @@ describe("the role bundle", () => {
     expect(flat("skills/inspection/SKILL.md")).toContain("`owed` prints these values beside the step: `agent`, the name of the bundle's agent, `model`, the model the stage runs on, the work item's choice in the `Models` row of its `routing.md`, the person's default from Owlery's Settings or the stage's own, or null where none names one, or the nearest end of the person's range of the stage from Owlery's Settings where one of the last three stands outside it, `from`, which of them it is (`routing`, `person`, `workflow`, `cli` or `range`),");
     expect(flat("skills/inspection/SKILL.md")).toContain("Start a subagent of the type `agent` names, on the model `model` names where it names one, and with no model where it is null, so that it runs on the model your subagent tool gives it by default.");
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
-    expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes and appends its close blocks to the round record, and does not commit that record.** `fix-pass` commits it, with the pass's session in the commit's trailer, and refuses a record whose close blocks a commit already holds.");
-    // The rule the daemon's prompts hold (`chain/prompts.ts#TAKES_NO_UNMERGED_WORK`), after the paragraph on the base, with the refusal `owed` makes.
-    expect(flat("skills/inspection/SKILL.md")).toContain(`follows the base that record names, whatever is passed. **Another work item's work is taken through the base, once it has squash-merged.** ${TAKES_NO_UNMERGED_WORK} Where the branch already took such a commit, \`owed\` refuses with a sentence that names the commit that took it, the commit it took and that commit's work item, and says to rebuild the branch without the commit that took it.`);
+    // The pass hands its close blocks back in its answer, and the command places them, from the answer's file (#869 H3, S14).
+    expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes, hands back one close block for each finding it answers in its answer, and edits no line of the round record.** Each block is an `iadd` block whose first line is `closes: <n>`, as `skills/implement/fix-pass.md` *The close blocks, last* shows it. `fix-pass <file>` reads the blocks from the answer in the file, places each at the end of its finding's section of the record as it was committed before the pass, and commits the record, with the pass's session in the commit's trailer.");
+    expect(flat("skills/inspection/SKILL.md")).toContain("run `fix-pass <file> --by <id>`. |");
+    expect(flat("skills/inspection/SKILL.md")).not.toMatch(/`(?:fix-pass|comments) --by/u);
+    // No place that once had a pass append its close blocks to the record has it append one now (#869 Scope item 9, S14).
+    for (const file of ["skills/implement/fix-pass.md", "docs/forms/the-round-record.md", "skills/inspection/SKILL.md", "agents/crafter.md", "agents/proofer.md", "skills/code-review/SKILL.md", "skills/implement/SKILL.md", "templates/records/sdd-gaps.md", "README.md"]) expect(flat(file), file).not.toMatch(/\bappend(?:s|ed|ing)?\b(?:(?!\. ).)*close block|close blocks? (?:it|you) appends?\b/u);
+    // A finding no fix pass answers is still closed by the settlement, whose close block Owlery writes (round 1's finding 5).
+    expect(flat("docs/forms/the-round-record.md")).toContain("A finding stays open until a fix pass's answer closes it, or the orchestrator's settlement rejects or defers it, whose close block Owlery writes for the settlement at the end of the finding's section too.");
+    expect(flat("docs/forms/the-round-record.md")).not.toContain("Owlery writes no close");
+    expect(flat("skills/inspection/SKILL.md")).toContain("It refuses, and commits nothing of the record, where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open; its refusal says which, and you mend the answer or undo the record's edit and run it again.");
+    // The rule the daemon's prompts hold (`chain/prompts.ts#TAKES_NO_UNMERGED_WORK`), after the paragraph on the base, with the refusal `owed` makes, and the rebuild it asks for left to the person's word (S4 of #863).
+    expect(flat("skills/inspection/SKILL.md")).toContain(`follows the base that record names, whatever is passed. **Another work item's work is taken through the base, once it has squash-merged.** ${TAKES_NO_UNMERGED_WORK} Where the branch already took such a commit, \`owed\` refuses with a sentence that names the commit that took it, the commit it took and that commit's work item, and says to rebuild the branch without the commit that took it. That rebuild rewrites the branch, which is the person's to decide, as \`skills/implement/SKILL.md\` *A work item's branch is never rewritten, and a correction is a new commit* states: tell the person what \`owed\` said, rewrite nothing on your own, and rebuild the branch only on the person's word.`);
     // What a real pane's session showed of a subagent (the probe of 2026-11-24, Claude Code 2.1.331): it may run in the background, its answer comes back in a frame that indents each line, and the tool's result names its id as `agentId`.
     for (const said of [
       "The subagent may run in the background. Wait for its answer, and run nothing of the chain until it arrives.",
@@ -453,8 +464,8 @@ describe("the role bundle", () => {
     for (const [file, named] of [
       ["agents/proofer.md", "**The record is your answer, and Owlery writes it.**"],
       ["agents/inspector.md", "Owlery writes it into that file and commits it"],
-      ["agents/crafter.md", "commit no change to the round record: Owlery commits it after the pass"],
-      ["skills/implement/fix-pass.md", "Owlery commits the round record as the pass left it"],
+      ["agents/crafter.md", "Owlery places each in its finding's section and commits the record after the pass"],
+      ["skills/implement/fix-pass.md", "Owlery places the blocks in the round record as it was committed before the pass, and commits it"],
       ["docs/forms/the-round-record.md", "Owlery writes that answer unchanged to `agentory/threads/<id>/trail/rounds/round-N.md`"],
       ["docs/forms/the-inspection.md", "Owlery writes six lines more into the block"],
       ["agents/orchestrator.md", "In a pane that carries the Owl Chain, the pane's session judges the convergence and the questions itself, by the rules below"],
@@ -566,17 +577,17 @@ describe("the role bundle", () => {
       // The read binds a pane's session that makes the pass itself, and the text says what the crafter's Job and hand-back stand for there (issue #236).
       ["skills/implement/fix-pass.md", "**Then whoever makes the pass makes the reading `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for: the crafter, and a pane's session that makes the pass itself and records it with `--by the session`.**"],
       ["skills/implement/fix-pass.md", "Where a pane's session makes the pass, that rule's *Job* stands for the work item: a pane's session built the work and wrote the work item's records, so it corrects every statement HEAD contradicts in its range and in each file of the work item's directory that the rule names."],
-      ["skills/implement/fix-pass.md", "That rule's hand-back stands for the close blocks: each item the rule has the crafter write as a departure or name in its hand-back, a pane's session names in the `answer:` of the close block of the finding the item concerns, otherwise in the `answer:` of the last close block it appends, and where it appends none, in `gaps.md` `## Not done`."],
+      ["skills/implement/fix-pass.md", "That rule's hand-back stands for the close blocks: each item the rule has the crafter write as a departure or name in its hand-back, a pane's session names in the `answer:` of the close block of the finding the item concerns, otherwise in the `answer:` of the last close block it hands back, and where it hands back none, in `gaps.md` `## Not done`."],
       // A fact a finding corrects is corrected wherever it is stated, and the close block says how the places were found.
       ["agents/crafter.md", "In a fix pass, a finding that corrects a fact, a statement of which things hold something, is corrected at every place that states that fact, and not at its `location:` lines alone."],
       ["agents/crafter.md", "Find those places two ways: by the whole read above, which is a closed set, and by `git grep` across the tree on each name and word the fact carries, as contract rule 19 states, which is a sample and is called one."],
       ["agents/crafter.md", "removed, by `git grep` on each name and word the rule carries, as contract rule 19 states, and by its `check:` target"],
       // A crafter's fix pass corrects the frame's lines that state the fact, and puts in the close blocks what a hand-back would name, since nobody on the Owl Chain folds a fix pass's hand-back (round-1#2).
-      ["agents/crafter.md", "and in a fix pass one close block under each open finding, and each line of the three frame files that states the fact a finding corrects."],
+      ["agents/crafter.md", "and in a fix pass one close block for each open finding you answer, handed back in your final message as `skills/implement/fix-pass.md` *The close blocks, last* shows it, never written into the round record, and each line of the three frame files that states the fact a finding corrects."],
       ["agents/crafter.md", "You rewrite such a line to what HEAD gives, or remove it, and write no new account of what was built into it."],
       ["agents/crafter.md", "Write each one that stands in a file you do not write, `routing.md` or a line of the frame your *Job* does not give you, as a departure with its coordinate and the fact HEAD gives, where the round reads it:"],
       ["agents/crafter.md", "In a fix pass, a place in a line of the frame is corrected too, since your *Job* gives you that line."],
-      ["agents/crafter.md", "In a fix pass, each item this rule has you write as a departure or name in the hand-back goes instead into the `answer:` of the close block of the finding the item concerns, and otherwise into the `answer:` of the last close block you append, and where you append none, into `gaps.md` `## Not done`, since no party of the Owl Chain folds a fix pass's hand-back."],
+      ["agents/crafter.md", "In a fix pass, each item this rule has you write as a departure or name in the hand-back goes instead into the `answer:` of the close block of the finding the item concerns, and otherwise into the `answer:` of the last close block you hand back, and where you hand back none, into `gaps.md` `## Not done`, since no party of the Owl Chain folds a fix pass's hand-back."],
       ["skills/implement/fix-pass.md", "Where the finding corrects a fact, the `answer:` also names the search the pass ran for the other places that state the fact, and each place beyond the finding's `location:` lines that the pass corrected, or says that the search found none."],
       ["skills/implement/fix-pass.md", "The search is the `git grep` that `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for, run on each name and word the fact carries, an identifier, a path, a value or a heading among them, and not on one wording of the fact, and the `answer:` calls it a sample."],
     ] as const)
@@ -644,7 +655,7 @@ describe("the role bundle", () => {
       "**The route is judged by who decides that the work is done, what a wrong result costs, and how large and how well specified the work is.**",
       "The person left you the routes your prompt offers, among four, and your prompt says what runs in each: `whole`, the whole Owl Chain; `inspection`, the inspection alone; `review`, the review alone; and `direct`.",
       "A work item whose workflow runs no review round is offered the inspection alone and `direct`, and an answer that names a route your prompt does not offer stops the chain: where a ground below points to a route you are not offered, choose the offered route that runs the most.",
-      "A route with no inspection, `review` or `direct`, ends at the branch: Owlery opens a pull request only at a cleared head and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check.",
+      "A route with no inspection, `review` or `direct`, ends at the branch: the Owl Chain opens no pull request without a cleared inspection and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check unless the branch is a hotfix branch.",
       "This rule names no document of one repository, since it holds for every repository Owlery runs.",
       "Weigh three grounds, in this order:",
       "**Who decides that the work is done.**",
@@ -752,7 +763,10 @@ describe("the role bundle", () => {
     // The command does not wait for the build after a judgment made with nothing built, so the session builds first (round 1, finding 2).
     expect(pane).toContain("Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone.");
     expect(pane).toContain("run `route <file>`");
-    expect(pane).toContain("For `route`, `round`, `fix-pass` and `inspection`, `owed` prints these values beside the step:");
+    expect(pane).toContain("For `route`, `round`, `fix-pass`, `comments` and `inspection`, `owed` prints these values beside the step:");
+    // The pass of a batch of the person's line comments is a row of the loop, handed as the crafter's fix pass (#65, design H5).
+    expect(pane).toContain("| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments <file> --by <id>`. |");
+    expect(pane).toContain("`comments <file> --by <id>` places them and commits the record once every comment holds one.");
     expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");
     expect(pane).not.toMatch(/\btwo judg/u);
   });

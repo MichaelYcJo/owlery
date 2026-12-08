@@ -2,11 +2,13 @@ import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs
 import { createServer, type Server, type Socket } from "node:net";
 import { basename, dirname, join } from "node:path";
 import type { PaneKind } from "../shared/protocol-sessions";
+import type { WorkItemPorts } from "../shared/protocol-work-item";
 import { CONFIG_DIR_VARIABLE } from "./adapters/claude-accounts";
 import { MEMORY_DIR_VARIABLE, memoryFolderOf } from "./adapters/claude-memory";
 import type { PaneCommand, PaneStart } from "./daemon-panes";
 import { issueRecordSays } from "./issue-record";
 import { loginShell } from "./pty";
+import { portsEnv, withoutPorts } from "./worktree-ports";
 
 /**
  * The Claude Code hook events Owlery listens to: the inbox reads session state
@@ -31,6 +33,17 @@ export interface HookEvent {
   payload: Record<string, unknown>;
 }
 
+/**
+ * How long a hook's command waits, at most, for Owlery to close the
+ * connection of its event, in whole seconds as `nc` counts its wait. The
+ * session waits for the command, so a listener that holds an event holds the
+ * session's step for this long at most.
+ */
+export const HOOK_WAIT_MS = 2000;
+
+/** What hears each event the hook socket receives. Where it gives a promise, the event's connection stays open until the promise settles, and the hook's command waits for that close for `HOOK_WAIT_MS` at most; whatever else it gives holds nothing. */
+export type HookListener = (event: HookEvent) => unknown;
+
 interface CommandHook {
   type: "command";
   command: string;
@@ -45,8 +58,11 @@ export interface HookSettings {
 // every pane. `nc` is given the socket's name from inside the socket's folder,
 // because macOS refuses a socket path over 104 bytes and a run folder can be
 // longer than that. Where the folder is gone `nc` does not run, so the event
-// reaches no socket of the same name in the session's own folder.
-const RELAY = `{ printf '%s\\n' "$OWLERY_PANE_ID"; cat; } | { cd "\${OWLERY_HOOK_SOCKET%/*}" && /usr/bin/nc -U -w 2 "\${OWLERY_HOOK_SOCKET##*/}"; } >/dev/null 2>&1 || true`;
+// reaches no socket of the same name in the session's own folder. Once the
+// event is sent, `nc` waits for Owlery to close the connection, for
+// `HOOK_WAIT_MS` at most, and the session waits for the hook meanwhile
+// (`HookServer`).
+const RELAY = `{ printf '%s\\n' "$OWLERY_PANE_ID"; cat; } | { cd "\${OWLERY_HOOK_SOCKET%/*}" && /usr/bin/nc -U -w ${String(HOOK_WAIT_MS / 1000)} "\${OWLERY_HOOK_SOCKET##*/}"; } >/dev/null 2>&1 || true`;
 
 /** The settings Owlery passes to the `claude` it launches. They add to the user's own settings and change none. */
 export function hookSettings(): HookSettings {
@@ -165,13 +181,15 @@ export function claudePaneCommand(env: NodeJS.ProcessEnv, settingsFile: string, 
  * daemon's, set by the app that starts it, and stays. So does
  * `CONFIG_DIR_VARIABLE`, which a shell's command sets where the pane's
  * account names a folder: a person may set it in their own environment, and
- * under System default Owlery leaves it as they set it.
+ * under System default Owlery leaves it as they set it. The ports of the
+ * pane's work item are dropped beside them (`worktree-ports.ts#withoutPorts`),
+ * so a daemon started in a pane gives its own panes none of that pane's.
  */
 export const PANE_VARIABLES = { id: "OWLERY_PANE_ID", hookSocket: "OWLERY_HOOK_SOCKET", runner: "OWLERY_RUN", chain: "OWLERY_CHAIN", base: "OWLERY_BASE", route: "OWLERY_ROUTE", memory: MEMORY_DIR_VARIABLE } as const;
 
-/** `env` without the variables of the pane a process was started from (`PANE_VARIABLES`). */
+/** `env` without the variables of the pane a process was started from (`PANE_VARIABLES`) and without the ports of that pane's work item (`worktree-ports.ts#withoutPorts`). */
 export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string, string>>(env: T): T {
-  const kept = { ...env };
+  const kept = withoutPorts(env);
   for (const name of Object.values(PANE_VARIABLES)) delete kept[name];
   return kept;
 }
@@ -206,7 +224,10 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * wrote the runner of heavy commands (`pane-chain.ts#writeRunner`), a shell
  * and a Claude Code pane hold its path in `OWLERY_RUN`, as a worktree setup
  * pane does (`setupPaneCommand`); a sign-in pane, which runs the command its
- * account's login gives, holds none.
+ * account's login gives, holds none. Where the start names the ports the
+ * work item holds, a shell and a Claude Code pane hold them as
+ * `worktree-ports.ts#portsEnv` names them, as a worktree setup pane does; a
+ * sign-in pane, which belongs to no work item, holds none.
  */
 export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socketPath: string, carries: (start: PaneStart) => PaneCarried | null = () => null, runner: string | null = null): (kind: PaneKind, id: number, start: PaneStart) => PaneCommand {
   return (kind, id, start) => {
@@ -222,6 +243,7 @@ export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socke
         [PANE_VARIABLES.id]: String(id),
         [PANE_VARIABLES.hookSocket]: socketPath,
         ...runnerEnv(runner),
+        ...portsEnv(start.ports ?? null),
         ...account,
         ...(chain === null ? {} : { [PANE_VARIABLES.chain]: chain.launcher, ...(start.base === null ? {} : { [PANE_VARIABLES.base]: start.base }), ...(route === null ? {} : { [PANE_VARIABLES.route]: JSON.stringify({ route: route.route, destination: route.destination, answered: route.answered, ...(route.in === "pane" ? { in: route.in } : {}) }) }) }),
       },
@@ -234,11 +256,14 @@ export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socke
  * holds, passed whole to the user's interactive login shell, as a Claude Code
  * pane's command is, so it finds the PATH their profile sets and reads the
  * text as a line typed in a pane. The pane ends when the command does. Its
- * environment holds the pane's id, and the runner of heavy commands where
- * the daemon wrote one, so a repository's setup can wait its turn.
+ * environment holds the pane's id, the runner of heavy commands where
+ * the daemon wrote one, so a repository's setup can wait its turn, and the
+ * ports the work item holds where it holds a block
+ * (`worktree-ports.ts#portsEnv`), so a setup can write them where the
+ * repository's server reads its port.
  */
-export function setupPaneCommand(env: NodeJS.ProcessEnv, command: string, id: number, runner: string | null = null): PaneCommand {
-  return { command: env.SHELL || "/bin/zsh", args: ["-l", "-i", "-c", command], env: { [PANE_VARIABLES.id]: String(id), ...runnerEnv(runner) } };
+export function setupPaneCommand(env: NodeJS.ProcessEnv, command: string, id: number, runner: string | null = null, ports: WorkItemPorts | null = null): PaneCommand {
+  return { command: env.SHELL || "/bin/zsh", args: ["-l", "-i", "-c", command], env: { [PANE_VARIABLES.id]: String(id), ...runnerEnv(runner), ...portsEnv(ports) } };
 }
 
 /** What a pane's environment holds of the runner of heavy commands: its path in `OWLERY_RUN`, or nothing where the daemon wrote none. */
@@ -263,9 +288,32 @@ export function parseEvent(text: string): HookEvent | undefined {
   return { paneId, name, payload: record };
 }
 
-/** A Unix socket, readable by the user alone, that receives the hook events of the panes. */
+/**
+ * The listener the daemon's process gives its hook socket: it hands each
+ * event to the daemon (`daemon.ts#Daemon.agentEvent`) and gives back what
+ * the daemon gives, so the prompt's connection waits for its start
+ * snapshot. With `log`, it writes each event's pane, name and field names,
+ * and no value, since a hook's values carry the person's prompts.
+ */
+export function eventsTo(daemon: { agentEvent(paneId: number, name: string, payload: Record<string, unknown>): Promise<void> | undefined }, log?: (line: string) => void): HookListener {
+  return ({ paneId, name, payload }) => {
+    log?.(`hook pane=${String(paneId)} ${name} ${Object.keys(payload).sort().join(",")}`);
+    return daemon.agentEvent(paneId, name, payload);
+  };
+}
+
+/**
+ * A Unix socket, readable by the user alone, that receives the hook events of
+ * the panes. The connection of an event whose listener gives a promise stays
+ * open until the promise settles, so the hook's command, and the session's
+ * step it runs at, waits for it; `nc` stops waiting after `HOOK_WAIT_MS`, and
+ * the connection stays open on this side until the promise settles or the
+ * socket closes.
+ */
 export class HookServer {
-  private readonly listeners: ((event: HookEvent) => void)[] = [];
+  private readonly listeners: HookListener[] = [];
+  // The connections still open, which the close ends rather than waits for.
+  private readonly open = new Set<Socket>();
 
   private constructor(
     private readonly server: Server,
@@ -280,7 +328,8 @@ export class HookServer {
    */
   static listen(socketPath: string): Promise<HookServer> {
     if (existsSync(socketPath)) rmSync(socketPath);
-    const server = createServer();
+    // A connection stays open after the hook's side has ended, until the socket closes it.
+    const server = createServer({ allowHalfOpen: true });
     const hooks = new HookServer(server, socketPath);
     server.on("connection", (socket) => hooks.accept(socket));
     return new Promise((resolve, reject) => {
@@ -294,22 +343,25 @@ export class HookServer {
     });
   }
 
-  onEvent(listener: (event: HookEvent) => void): void {
+  onEvent(listener: HookListener): void {
     this.listeners.push(listener);
   }
 
   /**
-   * Stops listening and removes the socket file. Node removes it during the call of
-   * `close`, by the name the server was bound with, so the call is made from inside the
-   * socket's folder: made from anywhere else it would leave the socket and remove a file
-   * of that name from the working directory.
+   * Stops listening, ends each connection still held, and removes the socket file. Node
+   * removes it during the call of `close`, by the name the server was bound with, so the
+   * call is made from inside the socket's folder: made from anywhere else it would leave
+   * the socket and remove a file of that name from the working directory.
    */
   close(): Promise<void> {
+    for (const socket of this.open) socket.destroy();
     return new Promise((resolve) => inside(dirname(this.socketPath), () => this.server.close(() => resolve())));
   }
 
   private accept(socket: Socket): void {
-    // The hook's `nc` closes its side once the event is sent, so the event is read whole at the end.
+    this.open.add(socket);
+    socket.on("close", () => this.open.delete(socket));
+    // The hook's `nc` ends its side once the event is sent, so the event is read whole at the end.
     let buffer = "";
     socket.setEncoding("utf8");
     socket.on("data", (chunk: string) => {
@@ -317,7 +369,9 @@ export class HookServer {
     });
     socket.on("end", () => {
       const event = parseEvent(buffer);
-      if (event) for (const listener of this.listeners) listener(event);
+      const given = event === undefined ? [] : this.listeners.map((listener) => listener(event));
+      // The connection closes once what each listener gave has settled; `nc` stops waiting for the close after the hook's wait.
+      void Promise.allSettled(given).then(() => socket.end());
     });
     socket.on("error", () => socket.destroy());
   }

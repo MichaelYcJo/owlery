@@ -2,7 +2,7 @@
   "claudeCode": "2.1.331",
   "recordedAt": "2026-11-24",
   "steps": [
-    "A driver started `claude --settings <file> --allowedTools \"Bash(ping -c 60 127.0.0.1)\" 'Bash(python3 -c \"import time; time.sleep(60)\")'` in a pseudo-terminal of 160 columns and 50 rows, in a new empty folder that is no git repository, with the person's own settings and plugins in place and no variable of an enclosing Claude Code or Orca session. Every `at` below counts milliseconds from that start.",
+    "A driver started `claude --settings <file> --allowedTools \"Bash(ping -c 60 127.0.0.1)\" 'Bash(python3 -c \"import time; time.sleep(60)\")'` in a pseudo-terminal of 160 columns and 50 rows, in a new empty folder that is no git repository, with the person's own settings and plugins in place and no variable of an enclosing Claude Code session or of the terminal app the driver ran in. Every `at` below counts milliseconds from that start.",
     "The settings file gave each of the 33 hook events of the hooks reference (https://code.claude.com/docs/en/hooks, 2026-11-24) one command hook with no matcher. The hook took its `at` as it started and appended the event's JSON to one file, printed nothing, and exited 0.",
     "The driver read the session log, the file each hook event names as `transcript_path`, every 25 ms. A line's `at` is the read that first saw it whole, so a line stood in the file up to 25 ms before its `at`.",
     "Claude Code showed no folder-trust question, so the driver answered none.",

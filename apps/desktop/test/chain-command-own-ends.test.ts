@@ -3,7 +3,8 @@
 // runs (`src/daemon/chain-command-own-ends.ts`). Each case calls it in a
 // temporary repository, in the case's own process, with the hook's event on
 // its input. No case starts an agent or reaches a remote. The cases of
-// `run`, the other subcommand of that module, stand in `heavy-run.test.ts`.
+// `run`, the other subcommand of that module, stand in `heavy-run.test.ts`
+// against a daemon and in `heavy-run-command.test.ts` where none answers.
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
@@ -26,7 +27,7 @@ const asked = (...questions: string[]): string =>
 /** How `ask` ends where it lets the call through. */
 const LET_THROUGH = { code: 0, out: "", err: "" };
 
-describe("the chain command", { timeout: 60_000 }, () => {
+describe("the chain command", () => {
   it("refuses an `AskUserQuestion` call where the work item's routing answers `Automation` `yes`, with exit code 2 and the reason on its error output, lets a call through where one of its questions opens with `No default can be taken: ` and a reason, and decides nothing on an input it cannot read", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start", "--automation", "yes"]);

@@ -4,7 +4,8 @@
 // it, and the branch the read makes for a work item that has none yet.
 // Every daemon runs on the fake adapter, on a temporary repository, and no
 // case starts an agent. The other cases of the group "the inbox" stand in
-// `daemon-inbox.test.ts` and `daemon-panes-agent-state.test.ts`.
+// `daemon-inbox.test.ts` and `daemon-panes-agent-state.test.ts`, and the 20
+// newest commits a branch lists, by a call, in `branch-since-base.test.ts`.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -12,7 +13,8 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchedWorktree, branchOf, commitFile, git } from "./repositories";
 import { ASLEEP, NOTHING_NEW, daemon, client, watchedGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
-import { type Inbox, pause, repository, commit, inboxes } from "./daemon-inbox-cases";
+import { type Inbox, repository, commit, inboxes } from "./daemon-inbox-cases";
+import { pause } from "./waits";
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
@@ -175,16 +177,6 @@ describe("the inbox", () => {
     expect(inbox.workItems.map((w) => [w.baseBranch, w.aheadOfBase, w.behindBase, w.newCommits])).toEqual([[null, null, null, 1], ["feature", null, null, 0]]);
   });
 
-  it("lists the 20 newest of a work item's commits, beside the count of all of them", async () => {
-    const made = repository();
-    const { runDir, workItem } = await runFolderWithWorkItem(made, "Long");
-    for (let n = 2; n <= 25; n++) git(workItem.worktree, "commit", "--quiet", "--allow-empty", "-m", `commit ${n}`);
-    const { url } = await daemon({ runDir, worktreesRoot: made.root, readyWaitMs: 5000 });
-    const listed = (await (await client(url)).message("ready")).workItems[0];
-    expect(listed?.newCommits).toBe(25);
-    expect(listed?.commits?.map((each) => each.subject)).toEqual(Array.from({ length: 20 }, (_, i) => `commit ${25 - i}`));
-  });
-
   it("gives a work item whose branch is gone no count, no commits and no changes", async () => {
     const { repo, root } = repository();
     const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
@@ -198,8 +190,8 @@ describe("the inbox", () => {
     git(repo, "worktree", "remove", "--force", workItem.worktree);
     git(repo, "branch", "--quiet", "-D", branchOf(workItem));
     const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
-    // Nor an inspection, nor the work it took, nor who plans and who builds, nor its workflow's skeleton, nor the build's commits: what was read of the branch went with it, so the work item carries no `inspection`, no `took`, no `roles`, no `skeleton` and no `buildCommits`.
-    const { inspection: _inspection, took: _took, roles: _roles, skeleton: _skeleton, buildCommits: _built, ...read } = workItem;
+    // Nor an inspection, nor the work it took, nor who plans and who builds, nor its workflow's skeleton, nor the build's commits, nor its hotfix reading: what was read of the branch went with it, so the work item carries no `inspection`, no `took`, no `roles`, no `skeleton`, no `buildCommits` and no `hotfix`.
+    const { inspection: _inspection, took: _took, roles: _roles, skeleton: _skeleton, buildCommits: _built, hotfix: _hotfix, ...read } = workItem;
     expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null }]);
     expect("inspection" in gone.workItems[0]!).toBe(false);
     // The count went with the reading, in the same message, and no message held the count of the gone head beside no reading.
@@ -287,11 +279,23 @@ describe("the inbox", () => {
     expect(branches()).toBe("feature\nfix/x\nmain\n");
   });
 
+  it("reads the base's hotfix prefix at the creation of a work item with no branch, so a hotfix branch its worktree's HEAD takes up at the base commit carries its hotfix reading, though the head did not move (H3 of #64)", async () => {
+    const { repo, root } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Urgent", kind: "shell", cols: 80, rows: 24 });
+    const { workItem } = await c.message("workItemCreated");
+    expect([workItem.branch, workItem.hotfix]).toEqual([null, null]);
+    git(workItem.worktree, "switch", "--quiet", "-c", "hotfix/x");
+    expect(await branched(c)).toMatchObject({ branch: "hotfix/x", aheadOfBase: 0, hotfix: { prefix: "hotfix/" } });
+  });
+
   it("makes no branch at the base commit of a work item whose base branch was deleted, though no ref holds that commit then, and makes it at a commit made in the worktree after", async () => {
     const { c, made, worktree, branches } = await daemonAtBase(true);
     expect(branches()).toBe("main\n");
     // A wait that measures time on purpose: a read comes every 20 ms, so it holds a dozen of them.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a dozen reads at the base commit");
     expect(branches()).toBe("main\n");
     expect(c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems.map((w) => w.branch) : []))).not.toContainEqual(expect.any(String));
     const first = commitFile(worktree, "first.txt");
@@ -323,7 +327,7 @@ describe("the inbox", () => {
     const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     c.messages.length = 0;
     // A wait that measures time on purpose: ten intervals and more pass within it while the counts stay as they were.
-    await pause(200);
+    await pause(200, "ten intervals with the counts unchanged");
     commit(workItem.worktree, "one.txt");
     await c.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
     // One for the commit alone, over ten intervals and more.

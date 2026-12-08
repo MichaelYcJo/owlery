@@ -3,29 +3,29 @@
 // opens a shell pane whose process is the receiver, replays each line's
 // composition into the pane through Electron's debugging port, and reads the
 // bytes the receiver was handed. It does not stand for a macOS input source:
-// a person's typed run does.
-import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+// a person's typed run does, under its variable. The cases of the case's own
+// functions stand in `korean-pane.test.ts`, and those of the programs it
+// starts outside the app in `korean-receiver.test.ts`.
+import { execFileSync } from "node:child_process";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BuiltApp, endNow, STOP_MS, untilGone } from "./built-app";
+import { BuiltApp, STOP_MS, untilGone } from "./built-app";
+import { STATE_MS } from "./waits";
 import {
   barText,
   compositionView,
-  ENTER,
   FIXTURE,
   fixtureAfter,
   formatFixture,
   type Line,
   type LineResult,
-  type Noted,
   openReceiverPane,
   readFixture,
   Received,
   RECEIVER,
   Recorder,
   showBar,
-  type Step,
   stepsOf,
   typedTwice,
   Typing,
@@ -33,7 +33,6 @@ import {
   versions,
   withEnter,
 } from "./korean-pane";
-import { ownPath } from "./own-repository";
 import { temporaryRepository } from "./repositories";
 
 const lines = readFixture().lines;
@@ -43,22 +42,7 @@ const TYPED = process.env.OWLERY_KOREAN_TYPED === "1";
 /** A whole syllable, as against a lone consonant. */
 const SYLLABLE = /^[가-힣]$/u;
 
-describe.skipIf(TYPED)("the receiver", () => {
-  it("exits at once and writes nothing where its input is no terminal", () => {
-    // The daemon runs $SHELL that way to look for `claude`, and a receiver that stayed would empty the file the pane's receiver writes.
-    const repository = temporaryRepository("receiver");
-    try {
-      const file = join(repository.base, "received");
-      execFileSync(RECEIVER, ["-l", "-i", "-c", "true"], { env: { ...process.env, OWLERY_RECEIVER_FILE: file }, stdio: ["pipe", "ignore", "ignore"], timeout: 2_000 });
-      expect(existsSync(file)).toBe(false);
-      expect(existsSync(`${file}.pid`)).toBe(false);
-    } finally {
-      repository.remove();
-    }
-  });
-});
-
-describe.skipIf(TYPED)("Korean typed into a terminal pane", { timeout: 30_000 }, () => {
+describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
   let app: BuiltApp;
   let repository: ReturnType<typeof temporaryRepository>;
   let received: Received;
@@ -146,7 +130,8 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", { timeout: 30_000 },
     const typing = await Typing.start(app);
     await typing.replay(upToSyllable);
     // What reaches the pane where the system ends a composition: the composing syllable is committed where it stands, by no step, and the page sees no blur.
-    await app.cdp("Input.insertText", { text: syllable });
+    // A composition's end is sent as the page stands, as the system sends it.
+    await app.rawInput("Input.insertText", { text: syllable });
     await typing.replay(afterSyllable);
     // The line's bytes are read so that no later reading holds them.
     await received.next(Buffer.byteLength(`${first.text}\r`));
@@ -172,152 +157,12 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", { timeout: 30_000 },
     // The app and the daemon ended when asked to: none had to be killed.
     expect(await app.stop()).toEqual([]);
     // The receiver ends with the daemon that held its terminal.
-    expect(await untilGone([daemon!, receiver], 5_000)).toEqual([]);
+    expect(await untilGone([daemon!, receiver], STATE_MS)).toEqual([]);
     repository.remove();
     expect(existsSync(app.userData)).toBe(false);
     expect(existsSync(repository.base)).toBe(false);
     // The harness's stop, and the receiver's wait after it.
-  }, STOP_MS + 5_000);
-});
-
-describe.skipIf(TYPED)("the typed run, without a person", () => {
-  const down = (code: string, keyCode: number, key: string): Noted => ({ type: "keydown", code, keyCode, key });
-  const up = (code: string, keyCode: number, key: string): Noted => ({ type: "keyup", code, keyCode, key });
-  const enter: Step[] = ENTER;
-
-  it("turns each recorded event into the step of its row", () => {
-    const noted: Noted[] = [
-      down("KeyG", 229, "Process"),
-      { type: "compositionstart", data: "" },
-      { type: "compositionupdate", data: "ㅎ" },
-      { type: "input", inputType: "insertCompositionText", data: "ㅎ" },
-      up("KeyG", 71, "ㅎ"),
-      down("Digit1", 229, "Process"),
-      { type: "compositionend", data: "ㅎ" },
-      { type: "input", inputType: "insertText", data: "1" },
-      up("Digit1", 49, "1"),
-      down("Enter", 13, "Enter"),
-      up("Enter", 13, "Enter"),
-    ];
-    expect(stepsOf(noted)).toEqual([
-      { type: "imeKey", code: "KeyG" },
-      { type: "compose", text: "ㅎ" },
-      { type: "keyUp", code: "KeyG", key: "ㅎ", keyCode: 71 },
-      { type: "imeKey", code: "Digit1" },
-      { type: "commit", text: "ㅎ" },
-      { type: "commit", text: "1" },
-      { type: "keyUp", code: "Digit1", key: "1", keyCode: 49 },
-      ...enter,
-    ]);
-  });
-
-  it("takes no inserted text inside a composition for a committed one", () => {
-    const noted: Noted[] = [down("KeyG", 229, "Process"), { type: "compositionstart", data: "" }, { type: "input", inputType: "insertText", data: "ㅎ" }, { type: "compositionend", data: "ㅎ" }, up("KeyG", 71, "ㅎ")];
-    expect(stepsOf(noted).filter((step) => step.type === "commit")).toEqual([{ type: "commit", text: "ㅎ" }]);
-  });
-
-  it("takes the text a plain key inserts for that key's own", () => {
-    const noted: Noted[] = [down("Digit1", 49, "1"), { type: "input", inputType: "insertText", data: "1" }, up("Digit1", 49, "1")];
-    expect(stepsOf(noted)).toEqual([
-      { type: "key", code: "Digit1", key: "1", keyCode: 49, text: "1" },
-      { type: "keyUp", code: "Digit1", key: "1", keyCode: 49 },
-    ]);
-  });
-
-  it("drops a release whose press the record does not hold, and releases a key still pressed at its end", () => {
-    // The Enter of the line before is released after its bytes arrived, and this line's Enter after its own.
-    expect(stepsOf([up("Enter", 13, "Enter"), down("Enter", 13, "Enter")])).toEqual(enter);
-  });
-
-  it("adds Enter to an assumed line, and replays a typed line as it was recorded", () => {
-    const steps: Step[] = [{ type: "commit", text: "가" }];
-    expect(withEnter({ text: "가", keys: "r k", steps, source: "assumed" })).toEqual([...steps, ...ENTER]);
-    expect(withEnter({ text: "가", keys: "r k", steps: [...steps, ...enter], source: "typed" })).toEqual([...steps, ...enter]);
-  });
-
-  it("shows a line a second time where its bytes differed, and never a third", async () => {
-    const typings = (...bytes: string[]): { asked: boolean[]; type: (again: boolean) => Promise<{ bytes: string; noted: Noted[] }> } => {
-      const asked: boolean[] = [];
-      return { asked, type: async (again) => (asked.push(again), { bytes: bytes[asked.length - 1]!, noted: [] }) };
-    };
-    const once = typings("aa");
-    expect(await typedTwice("aa", once.type)).toMatchObject({ bytes: "aa", matched: true });
-    expect(once.asked).toEqual([false]);
-    const slipped = typings("ab", "aa");
-    expect(await typedTwice("aa", slipped.type)).toMatchObject({ bytes: "aa", matched: true });
-    expect(slipped.asked).toEqual([false, true]);
-    const broken = typings("ab", "ac", "aa");
-    expect(await typedTwice("aa", broken.type)).toMatchObject({ bytes: "ac", matched: false });
-    expect(broken.asked).toEqual([false, true]);
-  });
-
-  const agrees: LineResult = { text: "한글", expected: "ed959ceab8800d", typed: "ed959ceab8800d", replay: { steps: enter, bytes: "ed959ceab8800d" } };
-  const differs: LineResult = { text: "하나", expected: "ed9598eb82980d", typed: "ed9598eb82980d", replay: { steps: enter, bytes: "ed95980d" } };
-  const failed: LineResult = { text: "갑시다", expected: "eab091ec8b9ceb8ba40d", typed: "" };
-  const run = { date: "2026-11-20", macos: "26.5", electron: "45.3.3", xterm: "6.0.0" };
-
-  it("gives a line the recorded steps where their replay agreed, and names one whose replay differed", () => {
-    const fixture = readFixture();
-    const after = fixtureAfter(fixture, [agrees, differs], run);
-    expect(after.lines[0]).toEqual({ ...fixture.lines[0], steps: enter, source: "typed" });
-    expect(after.lines.slice(1)).toEqual(fixture.lines.slice(1));
-    expect(after.typedRun).toEqual({ ...run, replayDiffers: [{ text: "하나", received: "ed95980d" }] });
-  });
-
-  it("writes the fixture in the form it stands in", () => {
-    const text = readFileSync(FIXTURE, "utf8");
-    expect(formatFixture(readFixture())).toBe(text);
-    const after = fixtureAfter(readFixture(), [agrees, differs], run);
-    expect(JSON.parse(formatFixture(after))).toEqual(after);
-  });
-
-  it("prints a verdict for each line, and FAILED for a line typed otherwise", () => {
-    expect(verdicts([agrees, differs, failed])).toEqual([
-      "한글: typed as expected, and the replay of its recording agrees",
-      "하나: typed as expected. The replay of its recording delivered ed95980d, so the line keeps its steps",
-      "갑시다: FAILED. Expected eab091ec8b9ceb8ba40d, received nothing",
-    ]);
-  });
-
-  it("names the line, its keys and its place in the bar", () => {
-    const line: Line = { text: "하나", keys: "g k s k", steps: [], source: "assumed" };
-    expect(barText(line, 1, 10, false)).toBe('Line 2 of 10. Click the terminal, then type 하나 (keys: g k s k) and press Enter. The terminal shows nothing of what you type.');
-    expect(barText(line, 1, 10, true)).toBe('Line 2 of 10, once more: the bytes differed. Click the terminal, then type 하나 (keys: g k s k) and press Enter. The terminal shows nothing of what you type.');
-  });
-
-  it("reads the versions a typed run is recorded with", () => {
-    // The version `package.json` pins, which is exact, so an upgrade of `@xterm/xterm` moves both sides of the comparison.
-    const pinned = (JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { dependencies: Record<string, string> }).dependencies["@xterm/xterm"];
-    expect(versions(new Date(2026, 10, 20))).toEqual({ date: "2026-11-20", macos: expect.stringMatching(/^\d+\.\d+/), electron: process.versions.electron, xterm: pinned });
-  });
-
-  it("reads a typed line once its Enter arrived, and what there is where none does", async () => {
-    const repository = temporaryRepository("typed-line");
-    try {
-      const file = join(repository.base, "received");
-      writeFileSync(file, "a");
-      const received = new Received(file);
-      // Later than the moment `typed` waits after an Enter, so a reading that did not wait for the Enter holds "a" alone.
-      setTimeout(() => appendFileSync(file, "b\r"), 800);
-      expect((await received.typed(4_000)).toString()).toBe("ab\r");
-      appendFileSync(file, "c");
-      expect((await received.typed(100)).toString()).toBe("c");
-    } finally {
-      repository.remove();
-    }
-  });
-
-  it("ends processes at once, one that its parent has not read yet among them, and kills one that stays", () => {
-    const quits = spawn("sleep", ["60"], { stdio: "ignore" });
-    // A shell that ignores the request to end and waits on its input.
-    const stays = spawn("sh", ["-c", 'trap "" TERM; read line'], { stdio: ["pipe", "ignore", "ignore"] });
-    const began = Date.now();
-    expect(endNow([quits.pid!], 5_000)).toEqual([]);
-    // The event loop had no turn, so the ended process is still listed: it is read as ended, and the call does not wait for its bound.
-    expect(Date.now() - began).toBeLessThan(2_000);
-    expect(endNow([stays.pid!], 300)).toEqual([stays.pid]);
-    expect(endNow([stays.pid!], 2_000)).toEqual([]);
-  });
+  }, STOP_MS + STATE_MS);
 });
 
 describe.runIf(TYPED)("the typed run", () => {
@@ -374,5 +219,6 @@ describe.runIf(TYPED)("the typed run", () => {
       await app.stop();
       repository.remove();
     }
+    // A person types the run's lines at a release, started by `pnpm run korean:typed`, so the limit is an hour and no agent's run times it.
   }, 3_600_000);
 });

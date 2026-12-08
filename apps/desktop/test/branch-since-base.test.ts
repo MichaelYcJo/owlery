@@ -1,7 +1,8 @@
 // layer: process
 // What a work item's branch holds since its base
 // (`src/daemon/branch-since-base.ts`): the count of new commits, the head,
-// the commits and the changed files, the counts ahead and behind, the
+// the commits and the changed files, the commit the changed files are read
+// from, the counts ahead and behind, the
 // count of the commits that are not the records' alone, and the read of a
 // repository's branches in one git process. Each case runs git in
 // a temporary repository or clone.
@@ -9,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, newCommits, readBranches } from "../src/daemon/branch-since-base";
+import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, newCommits, readBranches } from "../src/daemon/branch-since-base";
 import { branchedWorktree, commitFile, git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, clone, commitOf, repository } from "./worktrees-cases";
@@ -105,6 +106,13 @@ describe("what a branch holds since its base", () => {
     ]);
   });
 
+  it("lists the 20 newest of a branch's commits, beside the count of all of them", async () => {
+    const made = await cut("Long");
+    for (let n = 1; n <= 25; n++) git(made.worktree, "commit", "--quiet", "--allow-empty", "-m", `commit ${n}`);
+    expect(await newCommits(made.repo, made.branch, made.baseCommit)).toBe(25);
+    expect((await branchCommits(made.repo, made.baseCommit, await made.head()))?.map((each) => each.subject)).toEqual(Array.from({ length: 20 }, (_, i) => `commit ${25 - i}`));
+  });
+
   it("gives a commit that changes no file no lines, and one whose files git counts no lines of, such as a binary file, no count", async () => {
     const made = await cut("Counted lines");
     const empty = commitAll(made.worktree, "nothing");
@@ -142,6 +150,27 @@ describe("what a branch holds since its base", () => {
         { path: "src/새 파일 one.txt", added: 2, removed: 0 },
       ],
     });
+  });
+
+  it("reads a branch's changes from the commit its head last shares with its base branch, so a merge of the base brings none of the base's own files, and from the base commit where no base branch is recorded, its name is no ref's or the two share no commit (#62, scenario 3)", async () => {
+    const made = await cut("Shared");
+    writeFileSync(join(made.worktree, "own.txt"), "own\n");
+    commitAll(made.worktree, "add own");
+    writeFileSync(join(made.repo, "base.txt"), "the base's own\n");
+    commitAll(made.repo, "the base moves on");
+    git(made.worktree, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
+    const head = await made.head();
+    const shared = git(made.repo, "rev-parse", "main").trim();
+    expect(await changesFrom(made.repo, made.baseCommit, "main", head)).toBe(shared);
+    expect((await branchChanges(made.repo, shared, head))?.list.map(({ path }) => path)).toEqual(["own.txt"]);
+    // Read from the base commit, the base's own file stands among the branch's.
+    expect((await branchChanges(made.repo, made.baseCommit, head))?.list.map(({ path }) => path)).toEqual(["base.txt", "own.txt"]);
+    expect(await changesFrom(made.repo, made.baseCommit, null, head)).toBe(made.baseCommit);
+    expect(await changesFrom(made.repo, made.baseCommit, "gone/away", head)).toBe(made.baseCommit);
+    // A base branch that shares no commit with the head: a history of its own.
+    git(made.repo, "checkout", "--quiet", "--orphan", "alone");
+    commitAll(made.repo, "a history of its own");
+    expect(await changesFrom(made.repo, made.baseCommit, "alone", head)).toBe(made.baseCommit);
   });
 
   it("gives a merge commit the lines it brought onto the branch, which are its difference from its first parent", async () => {

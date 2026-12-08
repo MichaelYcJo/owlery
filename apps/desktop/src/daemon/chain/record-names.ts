@@ -43,6 +43,28 @@ export function fixPassSubject(round: number): string {
   return `chore: record the fix pass of round ${String(round)}`;
 }
 
+/** The folder of a work item's directory that holds the batches of the person's line comments, and the record of a batch in it (`comment-batch.ts`). */
+export const COMMENTS_FOLDER = join("trail", "comments");
+export function batchFile(batch: number): string {
+  return `batch-${String(batch)}.md`;
+}
+
+/** The batch a file's name is the record of, the name `batchFile` gives, or null where it is no batch's record. */
+export function batchNumber(name: string): number | null {
+  const [, digits] = /^batch-([1-9][0-9]*)\.md$/u.exec(name) ?? [];
+  return digits === undefined ? null : Number(digits);
+}
+
+/** The subject of the commit that records a batch of the person's line comments, which the send makes. */
+export function commentsSubject(batch: number): string {
+  return `chore: record the person's line comments, batch ${String(batch)}`;
+}
+
+/** The subject of the commit that records the pass of a batch of line comments (`comment-stages.ts#recordComments`). */
+export function commentsPassSubject(batch: number): string {
+  return `chore: record the fix pass of line comments, batch ${String(batch)}`;
+}
+
 /** The subject of the commit that records a frame a framer wrote. */
 export const FRAME_SUBJECT = "chore: record the frame of the work item";
 
@@ -84,7 +106,9 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
  * stage's record or a person's word write with a number or a word of their
  * own in them, each matched whole here:
  * `stages-before-build.ts#declaredDirectory` and `#recordIssue`,
- * `build-stages.ts#recordRound` and `#recordFixPass`, and the daemon's
+ * `build-stages.ts#recordRound` and `#recordFixPass`, the send of a batch
+ * of line comments (`commentsSubject`) and
+ * `comment-stages.ts#recordComments`, and the daemon's
  * subjects of the person's words (`daemon-word.ts#wordSubject`), of a renamed branch's
  * routing (`daemon-work-items.ts#WorkItemsSubject.renameWorkItem`), of the judgment of convergence, of a ruling (`daemon-chain-run.ts#ChainRunSubject.runConvergence`, `#runRuling`) and of a failed
  * stage's edit of an ignored `.env` (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
@@ -100,6 +124,8 @@ export function isRecordSubject(subject: string): boolean {
     /^chore: record phase \d+ of the build$/u,
     /^chore: record review round \d+$/u,
     /^chore: record the fix pass of round \d+$/u,
+    /^chore: record the person's line comments, batch \d+$/u,
+    /^chore: record the fix pass of line comments, batch \d+$/u,
     /^chore: record the reframe after round \d+$/u,
     /^chore: record the orchestrator's judgment (?:after round|during the build of phase) \d+$/u,
     /^chore: record the person's (?:answers(?: and the work item's routing)?|word|reversal of decision \d+)$/u,

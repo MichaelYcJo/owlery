@@ -9,7 +9,7 @@ import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import type { RoundStanding } from "../src/daemon/chain/step";
 import { readRoundRecord } from "../src/daemon/round-record";
 import { RECORD_FILE } from "../src/daemon/decision-record";
-import { readDecisionRecord, withNoBatch, withQuestion } from "../src/daemon/decision-record-text";
+import { type NewDecision, readDecisionRecord, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record-text";
 import { gateText, inspectionText } from "../src/daemon/inspection-records";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
@@ -246,12 +246,17 @@ export function chainEntry(workItem: WorkItem, kind: NonNullable<LedgerEntry["ch
   };
 }
 
-/** A close block as a fix pass appends one. */
+/** A close block as Owlery places one under a finding from a pass's `closes:` block (`closesBlock`), with the blank line above it. */
 export function closeBlock(verdict: string): string {
   return ["", "```iadd", `verdict: ${verdict}`, "answer: The greeting ends with a full stop.", "```", ""].join("\n");
 }
 
-/** Appends a close block under a finding of the record at a path of the folder. */
+/** A pass's `closes:` block, as its answer holds one, of the finding given with the verdict given and the answer `closeBlock` writes: the close Owlery places as `closeBlock` writes it. A verdict may carry a further line, as `\nlocation: \`notes/\``. */
+export function closesBlock(finding: number, verdict: string): string {
+  return ["```iadd", `closes: ${String(finding)}`, `verdict: ${verdict}`, "answer: The greeting ends with a full stop.", "```", ""].join("\n");
+}
+
+/** Appends a close block under a finding of the record at a path of the folder, as the record a fix pass committed holds it: a case writes so a record of a chain's past, or a pass that edits the record, which Owlery refuses. */
 export function closeFinding(folder: string, record: string, finding: number, verdict: string): void {
   const text = readFileSync(join(folder, record), "utf8");
   if (!text.includes(`${why(finding)}\n`)) throw new Error(`the record holds no finding ${String(finding)}`);
@@ -266,11 +271,65 @@ export function commitFix(folder: string): string {
   return git(folder, "rev-parse", "HEAD").trim();
 }
 
-/** The fix pass of a crafter that does its part: it commits a fix and closes each open finding `fixed` with that commit. */
-export function fixes(cwd: string, prompt: string): void {
-  const { record, open } = givenFix(prompt);
+/**
+ * Commits in a folder on the work item's branch the records of a chain
+ * whose one round found finding 1 at `feature.txt:1` and whose fix pass
+ * fixed it, each in a commit of its own as a chain commits them: the
+ * routing, round 1 on the routing's commit, the fix of `feature.txt` and
+ * the fix pass's close of the finding with it. Gives round 1's target
+ * commit, the fix and the fix pass's commit.
+ */
+export function commitFixPass(folder: string, given: { workItem: string; branch: string }): { routed: string; fix: string; passed: string } {
+  const directory = `agentory/threads/${given.workItem}`;
+  const record = `${directory}/trail/rounds/round-1.md`;
+  write(folder, `${directory}/routing.md`, routingText(given.workItem, given.branch, TODAY));
+  const routed = commitAll(folder, "chore: declare the work item's routing");
+  write(folder, record, roundRecord(`# Review round 1: ${given.workItem}`, `${routed} against main`, [1]));
+  commitAll(folder, "chore: record review round 1");
+  const fix = commitFix(folder);
+  closeFinding(folder, record, 1, `fixed ${fix}`);
+  const passed = commitAll(folder, "chore: record the fix pass of round 1");
+  return { routed, fix, passed };
+}
+
+/** Commits in a folder on the work item's branch a run of the broad gate on the head against `base`, below the runs `trail/gate.md` holds, and gives the head the run names. */
+export function commitGateRun(folder: string, given: { workItem: string; base: string }): string {
+  const file = `agentory/threads/${given.workItem}/trail/gate.md`;
+  const at = git(folder, "rev-parse", "HEAD").trim();
+  const before = git(folder, "ls-files", "--", file).trim() === "" ? null : readFileSync(join(folder, file), "utf8");
+  write(folder, file, gateText(before, given.workItem, { head: at, base: given.base }));
+  commitAll(folder, "chore: record the broad gate's run");
+  return at;
+}
+
+/**
+ * Commits in a folder on the work item's branch the inspector's next run of
+ * the inspection on the commit `at` against `main`, the head where none is given, as the daemon writes it, under
+ * the verdict's subject: its verdict `cleared` where none is given, and a
+ * `confirms:` line for each finding given. Gives the commit the run names.
+ */
+export function commitVerdict(folder: string, given: { workItem: string; verdict?: string; confirms?: readonly string[]; at?: string }): string {
+  const file = `agentory/threads/${given.workItem}/inspection.md`;
+  const at = given.at ?? git(folder, "rev-parse", "HEAD").trim();
+  const before = git(folder, "ls-files", "--", file).trim() === "" ? null : readFileSync(join(folder, file), "utf8");
+  const run = (before?.match(/^## Run \d+$/gmu)?.length ?? 0) + 1;
+  write(folder, file, inspectionWith(before, given.workItem, run, `${at} against main`, given.verdict, given.confirms));
+  commitAll(folder, "chore: record the inspector's verdict");
+  return at;
+}
+
+/** Commits in a folder on the work item's branch the orchestrator's ruling on the inspector's newest question, as a decision of the record of decisions under the ruling's subject, and gives the commit. */
+export function commitRuling(folder: string, given: { workItem: string; decision: NewDecision }): string {
+  const file = `agentory/threads/${given.workItem}/${RECORD_FILE}`;
+  const before = git(folder, "ls-files", "--", file).trim() === "" ? "" : readFileSync(join(folder, file), "utf8");
+  write(folder, file, withDecision(before, { by: "orchestrator", ...given.decision }));
+  return commitAll(folder, "chore: record the orchestrator's ruling on the inspector's question");
+}
+
+/** The fix pass of a crafter that does its part: it commits a fix, and gives its answer, which closes each open finding `fixed` with that commit. */
+export function fixes(cwd: string, prompt: string): string {
   const commit = commitFix(cwd);
-  for (const finding of open) closeFinding(cwd, record, finding, `fixed ${commit}`);
+  return givenFix(prompt).open.map((finding) => closesBlock(finding, `fixed ${commit}`)).join("\n");
 }
 
 /** A plan whose Phases table holds one row for each Status cell given. */
@@ -309,8 +368,8 @@ export function phaseRecord(phase: number): string {
   return `${DIRECTORY}/trail/phases/phase-${String(phase)}.md`;
 }
 
-/** A crafter's build of the phase its prompt names: it commits one file of code and writes the phase's record in the directory the prompt names; a fix pass's prompt it answers as `fixes` does. */
-export function builds(cwd: string, prompt: string): void {
+/** A crafter's build of the phase its prompt names: it commits one file of code and writes the phase's record in the directory the prompt names; a fix pass's prompt it answers as `fixes` does, with the answer it gives. */
+export function builds(cwd: string, prompt: string): string | undefined {
   const phase = phaseOf(prompt);
   if (phase === 0) return fixes(cwd, prompt);
   write(cwd, `src/part-${String(phase)}.ts`, `export const part = ${String(phase)};\n`);
@@ -324,9 +383,9 @@ export function builds(cwd: string, prompt: string): void {
 export interface Roles {
   /** The proofer's answer to a round's prompt. Absent, round 1 holds finding 1 and each later round confirms the findings of the round before it. */
   proofer?: (given: { round: number; heading: string; target: string }, prompt: string) => string;
-  /** The crafter's work in the worktree. Absent, it commits a fix and closes each open finding. */
-  crafter?: (cwd: string, prompt: string) => void | Promise<void>;
-  /** The crafter's answer. Absent, it says that the pass is done. */
+  /** The crafter's work in the worktree, which may give the crafter's answer. Absent, it commits a fix, and its answer closes each open finding (`fixes`). */
+  crafter?: CrafterWork;
+  /** What the crafter's answer opens with, before what its work gave, such as a question. Absent, that the pass is done. */
   crafterSays?: (prompt: string) => string;
   /** The orchestrator's answer to a judgment's prompt. Absent, the rounds are converging, each open finding a settlement names is left to fix, or deferred where nothing else is offered, and each question is answered from the tree (`judges`). */
   orchestrator?: (prompt: string) => string;
@@ -404,16 +463,39 @@ export function proofs(given: { round: number; heading: string; target: string }
   return given.round === 1 ? roundRecord(given.heading, given.target, [1]) : roundRecord(given.heading, given.target, [], [`round-${String(given.round - 1)}#1`]);
 }
 
+/** What a case's crafter does in the worktree, which may give its answer: a pass's `closes:` blocks among it. */
+export type CrafterWork = (cwd: string, prompt: string) => string | undefined | void | Promise<string | undefined | void>;
+
+/** A crafter's answer: what it opens with, then, after a blank line, what its work gave, where it gave anything. */
+export function answered(opens: string, worked: string | null): string {
+  return worked === null ? opens : `${opens}\n\n${worked}`;
+}
+
+/** The answers a case's crafters gave from their work, by prompt, which names the worktree: `keep` takes what a work gave, and `said` gives it back once the fake adapter asks the answer after the work, or null where the work gave none. */
+export function workedAnswers(): { keep: (prompt: string, said: string | undefined | void) => void; said: (prompt: string) => string | null } {
+  const worked = new Map<string, string>();
+  return {
+    keep: (prompt, said) => {
+      if (typeof said === "string") worked.set(prompt, said);
+      else worked.delete(prompt);
+    },
+    said: (prompt) => worked.get(prompt) ?? null,
+  };
+}
+
 /** A fake adapter whose proofer, crafter, orchestrator and inspector act as the roles given, with every other option of the fake adapter. */
 export function roles(given: Roles = {}, options: FakeAdapterOptions = {}): RoleAdapter {
+  const answers = workedAnswers();
   return fakeAdapter({
     pieces: (prompt, role) => {
       if (role?.role === "proofer") return [(given.proofer ?? proofs)(givenRound(prompt), prompt)];
       if (role?.role === "orchestrator") return [(given.orchestrator ?? judges)(prompt)];
       if (role?.role === "inspector") return [given.inspector?.(givenInspection(prompt), prompt) ?? runSection(givenInspection(prompt), "cleared", givenInspection(prompt).owed)];
-      return [given.crafterSays?.(prompt) ?? "The fix pass is done."];
+      return [answered(given.crafterSays?.(prompt) ?? "The fix pass is done.", answers.said(prompt))];
     },
-    work: (cwd, prompt, role) => (role?.role === "crafter" ? (given.crafter ?? fixes)(cwd, prompt) : undefined),
+    work: async (cwd, prompt, role) => {
+      if (role?.role === "crafter") answers.keep(prompt, await (given.crafter ?? fixes)(cwd, prompt));
+    },
     ...options,
   });
 }

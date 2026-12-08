@@ -44,7 +44,21 @@ pnpm install
 pnpm --filter @owlery/desktop start
 ```
 
-The first start downloads Electron's binary, and then the window opens.
+The install downloads Electron's binary, and the first start opens the window.
+
+## A work item's worktree: its setup and its ports
+
+**A repository names what a new worktree gets in two files at the top of its main checkout, which Owlery reads and never writes.** `.worktreeinclude` holds patterns in the syntax of `.gitignore`, and a new worktree gets each ignored path they match, such as `.env`, copied from the main checkout. `.worktreesetup` holds one command, such as `pnpm install`, which a new worktree runs in a shell pane of its work item, through your login shell. A command that runs several steps names a script of the repository's, such as `./scripts/setup.sh`. The "New work item" form shows the command before you create the work item. A setup that fails leaves the work item created and usable: its line says "Setup failed", and its view says what was copied and how the command ended, and offers to run the setup again.
+
+**Each work item holds ten consecutive ports that no other work item holds.** The first is a multiple of ten from 41000 to 47990, and a block where another program already listens is skipped. The setup's command and every pane of the work item receive the block in three variables:
+
+| Variable | Holds |
+|---|---|
+| `OWLERY_PORT` | the first port of the block |
+| `OWLERY_PORT_COUNT` | how many ports the block holds, `10` |
+| `PORT` | the first port again, which many dev servers read |
+
+So two work items that start the same dev server do not ask for the same port. A server that takes its port from its own configuration takes it where the command names `$OWLERY_PORT`, as in `pnpm dev --port $OWLERY_PORT`. The variables are set before your login shell starts, so a profile of yours that sets one of them wins. The work item's view names its ports under "Ports". Owlery writes no file for them: a repository that wants them in its `.env` writes them there from its `.worktreesetup` command. The work item keeps its block while it is archived, and frees it when it is deleted.
 
 ## The inspection check on GitHub
 
@@ -61,16 +75,20 @@ When a repository is connected, Owlery commits a workflow to it, `.github/workfl
 | Failed | "The body lacks a screenshot's link" | A ready pull request whose body lacks a link to a file under a work item's `screenshots/` at the head commit, at a commit that holds that file as the head commit does ([docs/design.md](docs/design.md#a-pull-request-that-changes-the-window-carries-its-screenshots)), where no other part of the check refuses it |
 | Failed | "The records are refused" | A ready pull request whose records fail another part of the check |
 | Neutral | "Draft: judged when it is ready" | A draft that would be refused once ready |
-| Passed | "Not judged: no work item is declared" | A pull request that declares no work item |
+| Neutral | "Skipped for a hotfix branch: no cleared inspection at the head commit" | A ready pull request whose branch's name starts with the repository's hotfix prefix, where a failed title above or "Not judged: no work item is declared" would stand on another branch |
+| Neutral | "Skipped for a hotfix branch: cleared at the head commit, with other refusals" | The same pull request, where its head commit holds a cleared inspection that no later commit lapsed and that the base's list of accepted inspectors accepts, and another part of the check refuses it |
+| Passed | "Not judged: no work item is declared" | A pull request that declares no work item, on a branch that is no hotfix branch |
 | Failed | "The inspection check could not run" | The check could not read the checkout or the base branch it is judged against |
 
 **A repository can name the inspector modules whose inspections clear its pull requests.** It writes their names under the key `Accepted inspectors` of `agentory/config.json`, as an array such as `["owl-chain"]`, and the check reads that array on the pull request's base branch, at the commit the check is judged against. [docs/iadd.md](docs/iadd.md#the-inspection-and-its-check) states what the list accepts and refuses. A workflow that fetches a check older than the list runs one that does not read it, until the workflow moves to a later check. The two titles above name each refusal.
+
+**A branch whose name starts with the repository's hotfix prefix gets a neutral check where another branch would be refused or passed as not judged.** An urgent fix cannot wait for an inspection. The prefix is the key `Hotfix prefix` of `agentory/config.json`, read on the pull request's base branch at the commit the check is judged against, and [docs/iadd.md](docs/iadd.md#the-inspection-and-its-check) states what the key holds and which results of the check turn neutral. The check's summary opens with the branch, the prefix, the file and the base it was read at, then lists each refusal as on any other branch. A workflow that fetches a check older than the prefix runs one that does not read it, and that check fails such a pull request as any other.
 
 **An administrator of the repository makes the check required.** In the repository's rules for the base branch on GitHub, under the rule that requires status checks to pass, the administrator adds `inspection`. Owlery changes no setting of the repository, and the app's dialog "Records and check" says the same. A pull request from a fork gets no `inspection` check, because GitHub gives its workflow run a token that cannot write one, so a required check holds that pull request until an administrator lets it through.
 
 **A repository connected by an earlier Owlery moves to IADD's forms in one commit.** Owlery reads no record of the earlier form and runs no chain on it, and the repository's row says that its records are in the earlier form. The dialog "Records and check" shows the commit that moves the records to `agentory/` in IADD's forms and replaces the earlier workflow with `owlery-inspection.yml`, and writes nothing until the person confirms. An inspection cleared before the move lapses at the move's commit. A rule that required the check the earlier workflow posted has to require `inspection` in its place, since no workflow posts that check after the move. [docs/architecture.md](docs/architecture.md#records-are-committed-to-the-repository) names the earlier forms. A work item's branch that held records before the move moves its own with the chain command's `migrate`.
 
-**The verdict is a check, and never an approving review.** Owlery writes no review, and it merges a pull request only where the person chose the merge destination for its work item, only into the base the person chose it into, only where that base is none of the branches the person merges, which are the repository's default branch, whatever its settings hold, and the branches the patterns its settings list match, and only while the inspection is cleared at the pull request's head and every check GitHub lists on that head has passed, the check `inspection` having concluded `SUCCESS`, since a neutral or skipped one judged nothing ([docs/iadd.md](docs/iadd.md#a-work-items-route)).
+**The verdict is a check, and never an approving review.** Owlery writes no review, and it merges a pull request only where the person chose the merge destination for its work item, only into the base the person chose it into, only where that base is none of the branches the person merges, which are the repository's default branch, whatever its settings hold, and the branches the patterns its settings list match, and only while the inspection is cleared at the pull request's head and every check GitHub lists on that head has passed, the check `inspection` having concluded `SUCCESS`, since a neutral or skipped one judged nothing ([docs/iadd.md](docs/iadd.md#a-work-items-route)). A person's press of "Merge" in a work item's view is that person's own merge, made through their `gh`, so none of those conditions holds it. It merges into whatever base the pull request names, while the inspection is cleared at the branch's head or the branch is a hotfix branch, under the conditions [docs/iadd.md *What holds for every workflow*](docs/iadd.md#what-holds-for-every-workflow) item 7 gives the press, and GitHub's own rules on the base, its required checks among them, decide the rest.
 
 ## Documents
 

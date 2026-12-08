@@ -29,7 +29,7 @@
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { BUILT_BY_TRAILER, EARLIER_BUILT_BY_TRAILER, GATE_SUBJECT, VERDICT_SUBJECT } from "./chain/record-names";
-import type { ChainBase } from "./chain/standing";
+import { type ChainBase, batchesSince } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { type StagePrompt, inspectionPrompt } from "./chain/prompts";
 import type { StageRefusals } from "./chain/answers";
@@ -43,7 +43,7 @@ import { checkChanges, commandsOf, configPathOf } from "./gate-checks";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, holdsNotes, inspectionText, readInspection, sectionOf } from "./inspection-records";
 import { routeRows } from "./routing-declaration";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
-import { commitsOutside, diffBetween, fileAt, holdsCommit, sharedCommit, trailerValues, worktreeHead } from "./commit-reads";
+import { commitNamed, commitsOutside, diffBetween, fileAt, holdsCommit, sharedCommit, trailerValues, worktreeHead } from "./commit-reads";
 import { BROAD_GATE_CHECK, type Check, WorkflowRefusal } from "./workflow";
 import { inspectorChoiceAt, workflowChanged } from "./workflow-choice";
 
@@ -130,7 +130,8 @@ export async function recordGate(place: Place, run: { head: string; base: string
  * record's findings fixed in the records alone and the commits after its
  * target that change a path outside the work item's directory
  * (`roundsUnread`), which the inspector's definition tells it to
- * read.
+ * read. Where the route takes no review round, it names the batches of the
+ * person's line comments no cleared inspection read (`batchesCleared`).
  * `carried` is the questions the orchestrator carried to the person, given
  * where the daemon's chain offers `cleared` and `withheld` alone
  * (`chain/step.ts#inspectionBefore`), and null where it offers all three.
@@ -151,8 +152,23 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   // Each check of the module writes its own blocks and notes, so the notes are read per check, a block of the broad gate naming no check.
   const notes = holdsNotes((await fileAt(worktree, standing.head, join(standing.directory, GATE_FILE))) ?? "", standing.checks.map(({ name }) => (name === BROAD_GATE_CHECK.name ? null : name)));
   const lastRound = await roundsUnread(worktree, standing, step.commit);
-  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, checks, checkChanges: changes, notes, lastRound });
+  const batches = standing.review === "straight to the PR" ? await batchesCleared(worktree, standing, step.commit) : [];
+  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, checks, checkChanges: changes, notes, lastRound, batches });
   return { prompt, target };
+}
+
+/**
+ * The records of the batches of the person's line comments that the
+ * inspected commit `inspected` holds and the commit of the newest verdict
+ * block that clears does not, or every batch it holds where no block clears
+ * or the repository holds no commit of that name
+ * (`chain/standing.ts#batchesSince`): what an inspection reads where the
+ * route takes no review round, and no earlier inspection cleared.
+ */
+async function batchesCleared(worktree: string, standing: Standing, inspected: string): Promise<string[]> {
+  const cleared = standing.verdicts.findLast(({ is }) => is === "cleared");
+  const since = cleared === undefined ? null : await commitNamed(worktree, cleared.commit);
+  return batchesSince(worktree, inspected, standing.directory, since);
 }
 
 /**

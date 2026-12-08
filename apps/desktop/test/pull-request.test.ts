@@ -23,6 +23,7 @@ import { withDecision, withReversal, withStep, withStepTaken } from "../src/daem
 import { git, runs, temporaryClone, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { leastSpan } from "./timer-bounds";
+import { until } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -187,6 +188,22 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
     }
   });
 
+  it("reads what GitHub says of the merge from mergeable and mergeStateStatus, each value it does not name as UNKNOWN, and nothing where gh did not send either field (#67, H4)", async () => {
+    const made = repository();
+    const view = { number: 3, url: "https://github.com/owner/project/pull/3", state: "OPEN", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: null, statusCheckRollup: [] };
+    const read = async (more: Record<string, unknown>) => (await viewPullRequest(calling(made, JSON.stringify({ ...view, ...more })).cli, view.url)).mergeState;
+    expect(await read({ mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" })).toEqual({ mergeable: "CONFLICTING", status: "DIRTY" });
+    expect(await read({ mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED" })).toEqual({ mergeable: "MERGEABLE", status: "BLOCKED" });
+    expect(await read({ mergeable: "SOMEDAY", mergeStateStatus: "QUEUED" })).toEqual({ mergeable: "UNKNOWN", status: "UNKNOWN" });
+    expect(await read({ mergeStateStatus: "BEHIND" })).toBeUndefined();
+    expect(await read({ mergeable: "CONFLICTING" })).toBeUndefined();
+    expect(await read({})).toBeUndefined();
+    // The read asks gh for both fields in the call it makes.
+    const asked = calling(made, JSON.stringify(view));
+    await viewPullRequest(asked.cli, view.url);
+    expect(asked.args().at(-1)?.split(",")).toEqual(expect.arrayContaining(["mergeable", "mergeStateStatus"]));
+  });
+
   it("says whether the check inspection concluded SUCCESS on the head, from every check GitHub lists, where a NEUTRAL or SKIPPED one passes the line's mark", async () => {
     const made = repository();
     const run = (name: string, status: string, conclusion: string | null) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: null });
@@ -222,9 +239,7 @@ describe("a call of gh past its time limit", () => {
     expect(Date.now() - began).toBeLessThan(3200);
     // The shell's own child had the signal too, and is gone.
     const pid = Number(readFileSync(child, "utf8").trim());
-    const end = Date.now() + 2000;
-    while (runs(pid) && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
-    expect(runs(pid)).toBe(false);
+    await until(() => (runs(pid) ? undefined : true), "the end of the shell's own child");
     began = Date.now();
     expect(await refusal(calling(made, 'trap "" TERM; exec sleep 30'))).toBe("gh pr list did not end within 1.5 seconds and was stopped");
     // The limit's timer, and the kill's timer 2 seconds after the signal.
@@ -240,8 +255,7 @@ describe("a call of gh past its time limit", () => {
     const ending = new AbortController();
     const cli = { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 60_000, ended: ending.signal };
     const call = refusal(openPullRequests(cli, "feature"));
-    const end = Date.now() + 5000;
-    while (!existsSync(started) && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    await until(() => (existsSync(started) ? true : undefined), "the stand-in's start");
     const [pid] = readFileSync(started, "utf8").trim().split("\n").map(Number);
     ending.abort();
     expect(await call).toBe("the signal SIGTERM ended gh pr list");

@@ -1,0 +1,135 @@
+// layer: process
+// The sending of a cleared head (`src/daemon/pull-request-send.ts#sendHead`),
+// called with no daemon on a copy of a world whose branch an inspection
+// cleared, with a bare remote and a stand-in for the person's `gh`: what it
+// refuses before the push, at the push and at each call of gh, each with the
+// second half of the sentence the pull request stage fails with, and that a
+// refusal before the push sends nothing and calls no gh. The stage the daemon
+// runs from `Daemon#startChain`, which writes that sentence and keeps the
+// pull request as it was, stands in `chain-pull-request.test.ts`, and the
+// calls of gh one by one in `pull-request.test.ts`.
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { ignoredSentSays } from "../src/daemon/chain/says";
+import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
+import { clearedBody, sendHead } from "../src/daemon/pull-request-send";
+import { commitInspection } from "./chain-roles";
+import { BRANCH, commandWorld } from "./chain-command-run";
+import { PULL_REQUEST_URL, bareRemote, ghStandIn } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, head, write } from "./chain-work-item";
+import { git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { world } from "./worlds";
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** A repository on `BRANCH` whose build an inspection cleared, with the records a chain commits, built once for the file. */
+const clearedWork = world(() => {
+  const made = commandWorld();
+  commitInspection(made.repo, { workItem: NAME, branch: BRANCH, base: made.main });
+  return made;
+});
+
+/** The branches a bare remote holds, each as `<name> <commit>`. */
+const branchesOf = (remote: string): string[] => git(remote, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads").split("\n").filter((line) => line !== "");
+
+/**
+ * A copy of the cleared world with a bare remote `origin` that holds `main`,
+ * and a stand-in for gh: the remote, the stand-in, and `send`, which sends
+ * the worktree's head as the pull request stage does and gives the sentence
+ * it throws, or `sent` where it threw none.
+ */
+async function cleared() {
+  const { base, repo, main } = await clearedWork.copy(cleanups);
+  const remote = bareRemote(base, repo);
+  git(repo, "push", "--quiet", "origin", "main");
+  const gh = ghStandIn(cleanups, base);
+  const cli: GitHubCli = { gh: gh.gh as GitHubCli["gh"], env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: repo, limitMs: 20_000 };
+  const send = async (): Promise<string> => {
+    const at = head(repo);
+    try {
+      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, baseBranch: "main", baseCommit: main, title: "Cleared work", bodyFile: join(base, "body.md"), body: () => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }) });
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+    return "sent";
+  };
+  return { base, repo, main, remote, gh, send };
+}
+
+describe("the sending of a cleared head", () => {
+  it("sends nothing and calls no gh where a commit of the branch carries a path the repository's ignore rules ignore, as a `.env` added with --force, though a later commit removes it, and names the path (#55, Scope item 12, scenario 11)", async () => {
+    const on = await cleared();
+    write(on.repo, ".gitignore", ".env\n");
+    write(on.repo, ".env", "TOKEN=secret\n");
+    git(on.repo, "add", "--force", ".gitignore", ".env");
+    git(on.repo, "commit", "--quiet", "-m", "chore: keep the token");
+    // The branch's net change holds no `.env`, and a push still sends the commit that does.
+    git(on.repo, "rm", "--quiet", "--cached", ".env");
+    git(on.repo, "commit", "--quiet", "-m", "chore: untrack the token");
+    expect(await on.send()).toBe(ignoredSentSays(".env").replace(/^The/u, "the"));
+    expect([on.gh.calls(), branchesOf(on.remote)]).toEqual([[], ["main " + on.main]]);
+  });
+
+  it("calls no gh where the push fails, and says why: a push the remote refuses, a branch of the remote another clone moved, and a clone whose remotes name none to push to", async () => {
+    const refused = await cleared();
+    standIn(join(refused.remote, "hooks", "pre-receive"), "echo 'the branch is refused here'\nexit 1");
+    expect(await refused.send()).toBe("git push to origin failed: remote: the branch is refused here");
+    expect([refused.gh.calls(), branchesOf(refused.remote)]).toEqual([[], ["main " + refused.main]]);
+
+    // A second clone moved the remote's branch: git prints its `To <address>` line first, and the sentence holds the line that says why.
+    const behind = await cleared();
+    const moved = git(behind.repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "feat: pushed from another clone").trim();
+    git(behind.repo, "push", "--quiet", "origin", `${moved}:refs/heads/${BRANCH}`);
+    expect(await behind.send()).toMatch(/^git push to origin failed: ! \[rejected\] .*\((?:fetch first|non-fast-forward)\)$/u);
+    expect([behind.gh.calls(), branchesOf(behind.remote)]).toEqual([[], [`${BRANCH} ${moved}`, `main ${behind.main}`]]);
+
+    const remotes = await cleared();
+    git(remotes.repo, "remote", "rename", "origin", "upstream");
+    bareRemote(remotes.base, remotes.repo, "fork");
+    expect(await remotes.send()).toBe("the clone has the remotes fork and upstream, none of them named origin, and the work item's base branch main is on none of them, so Owlery cannot tell which to push to");
+    expect(remotes.gh.calls()).toEqual([]);
+  });
+
+  it("gives what gh said where it fails at the list and at the create, and sends the pull request once gh answers", async () => {
+    const on = await cleared();
+    on.gh.answer("list", { err: "To get started with GitHub CLI, please run:  gh auth login\nmore\n", exit: 4 });
+    expect(await on.send()).toBe("gh pr list exited with code 4: To get started with GitHub CLI, please run:  gh auth login");
+    on.gh.answer("list", {});
+    on.gh.answer("create", { err: "\npull request create failed: GraphQL: Head sha can't be blank\n", exit: 1 });
+    expect(await on.send()).toBe("gh pr create exited with code 1: pull request create failed: GraphQL: Head sha can't be blank");
+    on.gh.answer("create", {});
+    expect(await on.send()).toBe("sent");
+    expect(on.gh.calls().map((call) => call[1])).toEqual(["list", "list", "create", "list", "create", "view"]);
+    expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${head(on.repo)}`, `main ${on.main}`]);
+  });
+
+  it("calls gh no more after a list it does not take, and says why: two open pull requests of the branch, and a listed body with two inspection sections and one with two sections of the back", async () => {
+    const listed = (body: string, numbers = [4]): string => JSON.stringify(numbers.map((number) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefOid: "a".repeat(40), body })));
+    for (const [out, says] of [
+      [listed("", [3, 5]), "the branch has the open pull requests #3, #5, and Owlery opens or updates one"],
+      [listed("<!-- owlery:inspection -->\nx\n<!-- owlery:inspection -->\n<!-- /owlery:inspection -->\n"), "the body of pull request #4 holds 2 `<!-- owlery:inspection -->` lines, and Owlery replaces one inspection section"],
+      [listed("<!-- owlery:inspection -->\nx\n<!-- /owlery:inspection -->\n<!-- owlery:back -->\n<!-- owlery:back -->\n<!-- /owlery:back -->\n"), "the body of pull request #4 holds 2 `<!-- owlery:back -->` lines, and Owlery replaces one section of the inspection sheet"],
+    ] as const) {
+      const on = await cleared();
+      on.gh.answer("list", { out });
+      expect(await on.send(), says).toBe(says);
+      expect(on.gh.calls().map((call) => call[1]), says).toEqual(["list"]);
+    }
+  });
+
+  it("names the call whose answer does not read: at the list, at the create and at the view", async () => {
+    const on = await cleared();
+    on.gh.answer("list", { out: "Showing 0 of 0 pull requests\n" });
+    expect(await on.send()).toBe("gh pr list printed no list Owlery reads");
+    on.gh.answer("list", {});
+    on.gh.answer("create", { out: "Creating pull request\n" });
+    expect(await on.send()).toBe("gh pr create printed no address of a pull request");
+    on.gh.answer("create", {});
+    on.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "QUEUED", headRefOid: "a".repeat(40) }) });
+    expect(await on.send()).toBe("gh pr view printed no pull request Owlery reads");
+  });
+});

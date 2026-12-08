@@ -2,7 +2,9 @@
 // The dialogs and the screen the menus open, in the built app: the form's
 // choice to register a repository alone, the form opened at a repository's
 // + button, a repository's settings, its icon and hiding it; a work item's
-// archive, the screen of a repository's archived work items and a restore;
+// archive that keeps its folder, the screen of a repository's archived work
+// items and a restore (the archive that removes the folder stands in
+// ./archive-dialogs.test.ts);
 // a work item's delete, and the delete of a work item whose commits are
 // more than its dialog's list shows at once, whose lists the delete dialog
 // and the repository's removal dialog keep in place at a draw that changes
@@ -23,6 +25,7 @@ import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { readDiscovery } from "../src/daemon/discovery";
+import { PLAN_WAIT_MS } from "../src/renderer/dialog";
 import { REGISTER_ONLY_SAYS } from "../src/renderer/view/form";
 import { deleteSays } from "../src/renderer/view/removal";
 import {
@@ -64,11 +67,12 @@ import {
   value,
 } from "./menus-app";
 import { commitFile, git } from "./repositories";
+import { CASE_MS } from "./waits";
 
-describe("the menus in the built app", { timeout: 30_000 }, () => {
+describe("the menus in the built app", () => {
   startApp();
 
-  // The cases read the first work item muted and named "Renamed here", and the second named "Third name": the archive's dialog and the screen of the archived work items name "Third name", the cases of the delete dialog and of the removal's dialog read the first work item's mark and the session of "Renamed here", the group's case reads the menu of a muted work item, and the removal of the clone's repository lists both names. The set-up mutes and renames them as a person does, from the work item's menu and in the rename dialog, which leaves each branch as it was. Its waits take up to the 15 seconds of `BuiltApp.until` each, past Vitest's 10-second bound for a hook, so it is bounded at 60 seconds, which holds four of them at their bound.
+  // The cases read the first work item muted and named "Renamed here", and the second named "Third name": the archive's dialog and the screen of the archived work items name "Third name", the cases of the delete dialog and of the removal's dialog read the first work item's mark and the session of "Renamed here", the group's case reads the menu of a muted work item, and the removal of the clone's repository lists both names. The set-up mutes and renames them as a person does, from the work item's menu and in the rename dialog, which leaves each branch as it was. Its waits take up to `STATE_MS`, the bound of `BuiltApp`'s waits and presses, each, past Vitest's 10-second bound for a hook, so it is bounded at `CASE_MS`, which holds two of them at their bound.
   beforeAll(async () => {
     await rightPress(line(SIDEBAR, 1));
     await menuShown();
@@ -84,7 +88,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     await app.click("#rename-submit");
     await app.until(`!document.getElementById("rename-dialog").open`, "the rename dialog closed");
     await app.until(`document.querySelector('${line(SIDEBAR, 2)} .title').textContent === "Third name"`, "the new title in the sidebar");
-  }, 60_000);
+  }, CASE_MS);
 
   /** The lines of the screen that lists a repository's archived work items. */
   const ARCHIVED = "#archived-lines";
@@ -121,8 +125,8 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     await says("work-item-error", `${clone.base} is not inside a git repository`);
     expect(await value<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(true);
     await typeOver("work-item-repo", second.repo);
-    // The plan of the folder typed arrives while the choice is taken, and the form shows none of it.
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // The plan of the folder typed arrives while the choice is taken, and the form shows none of it. A wait that measures time on purpose, on the page's own clock, so a slowed page has run its timer: the form asks for the plan `PLAN_WAIT_MS` after the last key, and the daemon's answer, which took 28 to 130 ms in the form's own measure, has come within the 450 ms after it.
+    await app.evaluate(`new Promise((done) => setTimeout(() => requestAnimationFrame(() => done(true)), ${String(PLAN_WAIT_MS + 450)}))`);
     expect(await value<string[]>(`[document.getElementById("work-item-branch").textContent, document.getElementById("work-item-worktree").textContent]`)).toEqual(["", ""]);
     expect(await form()).toEqual([true, true, true, true, "Register"]);
     await app.click("#work-item-create");
@@ -217,7 +221,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await rowWords(2)).toEqual(["\u{1F989}", "Docs site", "0"]);
   });
 
-  it("archives a work item from its menu after a dialog that names the session the archive ends: its line leaves the sidebar and the inbox and nothing on disk changes; lists it on the screen that Show archived work items opens, under a head that names the repository, where a press of its line opens no view and its menu is an archived work item's; and brings it back at Restore", async () => {
+  it("archives a work item from its menu after a dialog that opens on Remove the folder and names the session the archive ends: at Keep the folder its line leaves the sidebar and the inbox and nothing on disk changes; lists it on the screen that Show archived work items opens, under a head that names the repository, where a press of its line opens no view and its menu is an archived work item's; and brings it back at Restore", async () => {
     const before = held(clone.repo);
     const listed = (): Promise<string[]> => value(`[...document.querySelectorAll("#sessions-list li")].map((item) => item.textContent)`);
     const archive = async (): Promise<void> => {
@@ -230,6 +234,8 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     await dialogOpen("sessions-dialog");
     expect(await value<string>(`document.getElementById("sessions-head").textContent`)).toBe("Archive Third name");
     expect(await listed()).toEqual(["Shell"]);
+    // Git lists the work item's folder as a linked worktree, so the dialog offers its removal, chosen at the opening.
+    expect(await value<boolean[]>(`[document.getElementById("archive-remove").checked, document.getElementById("archive-keep").checked, document.getElementById("archive-remove-label").hidden]`)).toEqual([true, false, false]);
     // The keyboard starts on the button that ends nothing.
     expect(await value<string>(`document.activeElement.id`)).toBe("sessions-cancel");
     await app.click("#sessions-cancel");
@@ -237,6 +243,8 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await order(SIDEBAR)).toEqual([1, 2]);
     await archive();
     await dialogOpen("sessions-dialog");
+    await app.click("#archive-keep");
+    await says("sessions-says", "An archive ends the work item's running sessions. Its folder and its branch stay where they are, and a restore brings the work item back.");
     await app.click("#sessions-submit");
     await dialogClosed("sessions-dialog");
     await app.until(`!document.querySelector('${line(SIDEBAR, 2)}')`, "the archived work item's line gone from the sidebar");
@@ -244,7 +252,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await order(INBOX)).toEqual([1]);
     expect(await rowWords(1)).toEqual(["project", "1"]);
     expect(await value<string>(`document.getElementById("status").textContent`)).not.toContain("since you looked");
-    // The archive changed nothing on disk: the branch and the worktree's folder stand.
+    // The archive that keeps the folder changed nothing on disk: the branch and the worktree's folder stand.
     expect(held(clone.repo)).toEqual(before);
     expect(existsSync(join(clone.root, "project", "second-item", "README.md"))).toBe(true);
 
@@ -274,17 +282,23 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await value<string>(`document.getElementById("archived-empty").textContent`)).toBe("No work item of this repository is archived.");
   });
 
-  it("archives a work item none of whose sessions runs at the menu's press, with no dialog, opens the menu of an archived line at the key M, and restores the work item from that menu", async () => {
+  it("archives a work item none of whose sessions runs after the dialog that its linked worktree opens, which names no session, opens the menu of an archived line at the key M, and restores the work item from that menu", async () => {
     // The archive before ended the work item's one pane, and the screen of the archived work items is still in front.
     await rightPress(line(SIDEBAR, 2));
     await menuShown();
     await pressItem("Archive");
     await menuGone();
+    await dialogOpen("sessions-dialog");
+    expect(await value<boolean>(`document.getElementById("sessions-list").hidden`)).toBe(true);
+    await app.click("#archive-keep");
+    await app.click("#sessions-submit");
+    await dialogClosed("sessions-dialog");
     await app.until(`document.querySelector('${line(ARCHIVED, 2)}')`, "the archived work item's line on the archived screen");
-    expect(await value<boolean>(`document.getElementById("sessions-dialog").open`)).toBe(false);
+    // The folder stands, so its line carries no mark that it was removed.
+    expect(await value<boolean>(`document.querySelector('${line(ARCHIVED, 2)} .folder-removed') === null`)).toBe(true);
     expect(await order(SIDEBAR)).toEqual([1]);
     await app.evaluate(`document.activeElement?.blur()`);
-    await press("KeyM", 77);
+    await press("body", "KeyM", 77);
     await menuShown();
     expect(await menuLabel()).toBe("Menu of Third name");
     await pressItem("Restore");
@@ -436,7 +450,8 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await cut(deep, ".path")).toEqual([true, deep]);
     // A turn of the wheel, as a person scrolls, comes to rest with no row cut at the list's top or its foot.
     await value(`void (() => { const list = ${COMMITS}; window.__rested = null; list.addEventListener("scrollend", () => { window.__rested = list.scrollTop; }); })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...(await middleOf(COMMITS)), deltaX: 0, deltaY: 37 });
+    // A wheel is sent as the page stands: the press's wait has no wheel of its own.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseWheel", ...(await middleOf(COMMITS)), deltaX: 0, deltaY: 37 });
     await app.until(`window.__rested !== null`, "the commits' list at rest after the wheel");
     const rested = await value<number>(`window.__rested`);
     expect([rested > 0, rested % row]).toEqual([true, 0]);
@@ -710,7 +725,8 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     await typeOver("search-field", "Filtered away");
     // The state is chosen as a person's choice arrives at the select.
     await value(`void (() => { const filter = document.getElementById("sidebar-filter"); filter.value = "none"; filter.dispatchEvent(new Event("change")); })()`);
-    await app.until(`document.querySelectorAll('${SIDEBAR} section.repository').length === 1`, "one repository under the search and the state");
+    // The work item's id is read once the sidebar draws its line under the search and the state (#661).
+    await app.until(`document.querySelectorAll('${SIDEBAR} section.repository').length === 1 && document.querySelector('${SIDEBAR} section.repository button[data-work-item] .title')?.textContent === "Filtered away"`, "one repository under the search and the state, with the line of Filtered away");
     expect(await mark()).toEqual([true, 'Showing: Asleep, matching "Filtered away"', true]);
     const loneId = await value<number>(`Number(document.querySelector('${SIDEBAR} section.repository').dataset.repository)`);
     const workItem = await value<number>(`Number(document.querySelector('${SIDEBAR} button[data-work-item]').dataset.workItem)`);

@@ -2,13 +2,13 @@
 // A work item's chain that stops: a stage that fails or is stopped, and a
 // start the daemon refuses, each through `Daemon#startChain`, which the case
 // calls through its client. Every session runs on the fake adapter, on a
-// temporary repository, and no case starts an agent.
-import { execFileSync } from "node:child_process";
+// temporary repository, and no case starts an agent. Why a branch has no
+// base to be read against, which `chain/standing.ts` decides, stands in
+// `chain-standing.test.ts`.
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { BASE_NAMED_IN_A_PANE, takenWorkSays } from "../src/daemon/chain/standing";
 import { routingText } from "../src/daemon/chain/routing";
 import { withBatchQuestion, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record-text";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
@@ -24,8 +24,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-// Each chain is some tens of git commands and three or more sessions, beside the rest of the suite.
-describe("a work item's chain", { timeout: 60_000 }, () => {
+describe("a work item's chain", () => {
   describe("a stage that fails or is stopped", () => {
     /** Two work items whose chains run side by side: the first one's round 1 goes as `first` has it, and the second one's chain is the plain one. */
     const beside = async (options: Parameters<typeof standing>[2]) => {
@@ -97,7 +96,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       answer = "still nothing";
       expect(await c.startChain(a.id)).toBe("done");
       const { headless } = await c.message("headless", (m) => m.headless.id !== chain.stages[0]?.headlessId && m.headless.state === "working");
-      c.send({ type: "archiveWorkItem", requestId: 3, id: a.id, running: { panes: [], headless: [headless.id] } });
+      c.send({ type: "archiveWorkItem", requestId: 3, id: a.id, running: { panes: [], headless: [headless.id] }, chain: true });
       await c.message("done", (m) => m.requestId === 3);
       const archived = await c.until(() => {
         const found = c.workItem(a.id);
@@ -249,41 +248,6 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const second = { ...stood, c };
       await refusedWith(second, a.id, "The work item records no commit its branch was cut at, so a round has no base to read the branch against.", stands(a.worktree));
       await refusedWith(second, b.id, "The branch holds no commit after its base, so a round has nothing to read.", stands(b.worktree));
-    });
-
-    it("refuses a work item whose branch left its base, with a sentence that names the commit it was cut at and says how a base is named, and writes nothing: a branch reset onto a line that does not hold that commit", async () => {
-      const stood = await standing(cleanups, ["Moved"]);
-      const a = stood.workItems[0]!;
-      // Another line from the repository's first commit, with the records root brought onto it, which does not hold the commit the work item's branch was cut at.
-      git(stood.made.repo, "checkout", "--quiet", "-b", "aside", "main~1");
-      git(stood.made.repo, "checkout", "--quiet", "main", "--", "agentory");
-      write(stood.made.repo, "aside.txt", "Aside\n");
-      const aside = commitAll(stood.made.repo, "feat: aside");
-      git(stood.made.repo, "checkout", "--quiet", "main");
-      git(a.worktree, "reset", "--quiet", "--hard", aside);
-      write(a.worktree, "feature.txt", "A greeting\n");
-      commitAll(a.worktree, "feat: greet again");
-      await refusedWith(stood, a.id, `The branch no longer holds ${a.baseCommit.slice(0, 7)}, the commit its chain reads it against, so a round has no base to read the branch against. ${BASE_NAMED_IN_A_PANE}`, stands(a.worktree));
-    });
-
-    it("refuses a work item whose branch merged another work item's branch that the base does not hold, with the sentence that names the merge, the commit it took and its work item, and writes nothing (scenario 6 of #457)", async () => {
-      const stood = await standing(cleanups, ["Took"]);
-      const a = stood.workItems[0]!;
-      // The work item's routing, committed with its own trailer, which names no other work item.
-      write(a.worktree, `agentory/threads/1795388700-took/routing.md`, routingText("1795388700-took", branchOf(a), TODAY));
-      git(a.worktree, "add", "agentory");
-      git(a.worktree, "commit", "--quiet", "-m", "chore: declare the routing by hand", "-m", "IADD-Routing: 1795388700-took");
-      // Another work item's branch from `main`, whose commit carries its routing trailer.
-      git(stood.made.repo, "checkout", "--quiet", "-b", "other", "main");
-      write(stood.made.repo, "other.txt", "Other\n");
-      git(stood.made.repo, "add", "other.txt");
-      // Committed a minute after the work item's own commit, so that commit is the oldest the reading lists, as it is where a branch is merged after it was made.
-      execFileSync("git", ["commit", "--quiet", "-m", "feat: other", "-m", "IADD-Routing: 1795388800-other"], { cwd: stood.made.repo, env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() + 60_000).toISOString() } });
-      const taken = head(stood.made.repo);
-      git(stood.made.repo, "checkout", "--quiet", "main");
-      git(a.worktree, "merge", "--quiet", "--no-ff", "-m", "merge other", "other");
-      const merge = head(a.worktree);
-      await refusedWith(stood, a.id, takenWorkSays({ at: merge, commit: taken, workItem: "1795388800-other" }), stands(a.worktree));
     });
 
     it("refuses where the adapter does not declare both features of a role, and where the work item's record holds an open question", async () => {

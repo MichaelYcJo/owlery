@@ -186,7 +186,7 @@ export class RepositoriesSubject {
         if ([...ids].some((id) => !workItems.includes(id))) throw new Error("A work item was added since you looked. Read it again.");
         if (chosen === undefined) {
           await this.endSessions(ids, running, "ended when a removal of its repository began", "A session did not end in time, so nothing was removed. Try again.");
-          // Nothing on disk is touched: the repository, each worktree's folder and each branch stay.
+          // Nothing on disk is touched: the repository, each worktree's folder, each branch and the store of each archive that removed a work item's folder stay. Such a store keeps its folder's path from every creation, after a start too, whose log names it as one of no work item the daemon lists.
           this.dropWorkItems(ids);
         } else {
           // Every work item that is deleted is one whose loss the person read, so each has its stamp before the first is touched.
@@ -294,8 +294,8 @@ export class RepositoriesSubject {
   readonly chosenBase = (repo: string): string | null => this.store.repositories().find((repository) => repository.folder === repo)?.defaultBase ?? null;
 
   /** A repository as a client is sent it: without its work items, which name it by its id, and with the name a person reads. */
-  repositoryOf({ id, folder, name, icon, defaultBase, hidden, groups, accountId, personMerges }: StoredRepository): Repository {
-    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId, personMerges: personMerges === null ? null : [...personMerges] };
+  repositoryOf({ id, folder, name, icon, defaultBase, hidden, groups, accountId, personMerges, hotfixPullRequests, hotfixMerges }: StoredRepository): Repository {
+    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId, personMerges: personMerges === null ? null : [...personMerges], ...(hotfixPullRequests === undefined ? {} : { hotfixPullRequests: hotfixPullRequests.length }), ...(hotfixMerges === undefined ? {} : { hotfixMerges: hotfixMerges.length }) };
   }
 
   /** The patterns of the branches the person merges in the repository of a top-level folder: the ones its settings hold, and `PERSON_MERGES_DEFAULT` where the store keeps no such repository or its settings hold none. */

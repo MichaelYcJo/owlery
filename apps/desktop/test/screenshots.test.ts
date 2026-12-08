@@ -1,8 +1,9 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with sixteen work items, one in each state a work item has, one
-// parked with questions, a finished one whose inspection holds, one whose inspection
+// repository with twenty-two work items, one in each state a work item has, one
+// parked with questions, a finished one whose inspection holds, one whose
+// pull request merged, so its view offers "Archive", one whose inspection
 // a later commit lapsed, one whose line carries the count of its
 // decisions, its failed setup and its badge beside its agent's words,
 // one made through the form on "Review only" whose rounds hold, so its line
@@ -19,7 +20,8 @@
 // decision of a ruling during its second phase's build, one whose branch merged another work item's commit that the
 // base does not hold, so its line waits and says how to take that work, and
 // two handed over together from two invented issues as one request, whose
-// questions wait for the person's answers,
+// questions wait for the person's answers, beside one more made through
+// the form and archived with its folder removed before the look,
 // and writes one PNG file for each view (the summary,
 // the inbox, the question screen at the request, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, that view with its
@@ -33,11 +35,16 @@
 // repository's settings, the Accounts dialog, the Accounts dialog while the
 // login of an account "Add an account" adds runs, the Accounts dialog with
 // the row that login named, the Machine dialog, the app's Settings dialog,
-// the delete dialog of a work item with many commits, the sidebar where a
+// the delete dialog of a work item with many commits, the archive dialog
+// on "Remove the folder", the restore dialog of a work item an archive
+// removed the folder of before the views, which stands archived in no
+// list another view draws, the sidebar where a
 // filter and a search leave no repository, the dialog of the records place
 // of a repository that holds every part and declares a list of accepted
-// inspectors, and the dialog of the records place moving the check under
-// such a list) in each
+// inspectors, the dialog of the records place moving the check under
+// such a list, and the finished work item's view once GitHub reads its pull
+// request as conflicting and once a commit after the cleared one lapsed its
+// inspection, each taken back after its shot) in each
 // appearance of the theme a first run opens in. The daemon keeps one account
 // beside System default, handed over by an empty folder of the run's own, and the parked
 // work item is set to it, so its line names it and the settings show the
@@ -167,7 +174,7 @@
 // that lapsed it, which the view "commits" scrolls to. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the sixteen
+// daemon resumes waits for the machine. Once the twenty-two
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -217,14 +224,17 @@ import { pngSize, runFolder, type Shot, shots, themesAsked } from "./screenshots
 import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN } from "./screenshots-scene";
 import { app, startApp } from "./screenshots-app";
 import { leave, show } from "./screenshots-views";
+import { pause } from "./waits";
 
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
   startApp();
 
   /** The page at rest: the pointer on nothing, and the one motion of the layout over. */
   const rest = async (): Promise<void> => {
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // A hover, sent as the page stands.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    // A wait that measures time on purpose: the layout's one motion ends within it.
+    await pause(300, "the span in which the layout's one motion ends");
   };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */
@@ -238,6 +248,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     return Buffer.from(data, "base64");
   };
 
+  // The case draws every view in each theme and appearance: alone it took 92 s, and alone and slowed 230 s, on 2026-12-07, under
+  // the limit of 300 s below, which stays since it is less than twice that time (issue #977).
   it("writes a PNG file of the window's size for each view, in each appearance of each theme it was asked for", async () => {
     const folder = runFolder(process.env.OWLERY_SCREENSHOT_DIR, APP_DIR, new Date());
     const wanted: Shot[] = shots(themesAsked(process.env.OWLERY_SCREENSHOT_THEMES));

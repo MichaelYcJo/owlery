@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { agentSaid, isInterruptionEntry } from "../src/daemon/agent-events";
+import { agentEventFor, agentSaid, isInterruptionEntry } from "../src/daemon/agent-events";
 
 describe("agentSaid", () => {
   it("reads the tool's name of a Claude Code permission request, and no text", () => {
@@ -105,6 +105,22 @@ describe("agentSaid", () => {
     const kept = agentSaid("PreToolUse", { tool_name: "AskUserQuestion", tool_input: { questions: [{ header: "No text" }, ...nine] } }).questions ?? [];
     expect(kept.map(({ asks }) => asks)).toEqual(nine.slice(0, 8).map(({ question }) => question));
     expect(kept.map(({ options }) => options.map(({ label }) => label))).toEqual(Array.from({ length: 8 }, () => Array.from({ length: 8 }, (_, of) => `Choice ${of + 1}`)));
+  });
+});
+
+describe("agentEventFor", () => {
+  it("maps each Claude Code hook Owlery listens to, and drops any other", () => {
+    expect(agentEventFor("SessionStart")).toBe("session-start");
+    expect(agentEventFor("UserPromptSubmit")).toBe("prompt");
+    expect(agentEventFor("PreToolUse")).toBe("tool-start");
+    expect(agentEventFor("PostToolUse")).toBe("tool-end");
+    expect(agentEventFor("PostToolUseFailure")).toBe("tool-failed");
+    expect(agentEventFor("PermissionRequest")).toBe("permission");
+    expect(agentEventFor("Notification")).toBe("notification");
+    expect(agentEventFor("Stop")).toBe("turn-end");
+    expect(agentEventFor("StopFailure")).toBe("turn-failed");
+    expect(agentEventFor("StopFailure", { hook_event_name: "StopFailure", agent_id: "a1b2", error: "rate_limit", last_assistant_message: "API Error: Rate limit reached" })).toBeUndefined();
+    expect(agentEventFor("SubagentStop")).toBeUndefined();
   });
 });
 

@@ -4,6 +4,7 @@ import type { RoleEvent, RoleRun } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { Usage } from "../src/shared/protocol-ledger";
 import type { RoleStage } from "../src/shared/protocol-roles";
+import { pause, until } from "./waits";
 
 /** Starts one run and gives every event of it once it has exited, the session's name among them. */
 async function runWhole(adapter: ReturnType<typeof fakeAdapter>, prompt: string, role?: RoleStage): Promise<RoleEvent[]> {
@@ -161,7 +162,8 @@ describe("the fake adapter", () => {
   it("told not to start, starts nothing and says so", async () => {
     const events: RoleEvent[] = [];
     await expect(fakeAdapter({ fail: "start" }).start({ prompt: "Q", cwd: "/nowhere" }, (event) => events.push(event))).rejects.toThrow("the fake adapter was told not to start");
-    await new Promise((r) => setTimeout(r, 20));
+    // A wait that measures time on purpose: a session that started would report its first event a turn of the loop after its start.
+    await pause(20, "the span in which a session that started would report");
     expect(events).toEqual([]);
   });
 
@@ -182,7 +184,8 @@ describe("the fake adapter", () => {
   it("reports nothing more once its run is stopped, and its stop settles at once, the same promise at each call", async () => {
     const events: RoleEvent[] = [];
     const started = await fakeAdapter({ pieces: () => ["one", "two"], delayMs: 100 }).start({ prompt: "Q", cwd: "/nowhere" }, (event) => void (event.type !== "session" && events.push(event)));
-    await new Promise((r) => setTimeout(r, 150));
+    // The stop comes once the first piece is reported, 100 ms before the second would be.
+    await until(() => (events.length > 0 ? true : undefined), "the run's first piece", { read: () => events });
     const stopping = started.stop();
     expect(started.stop()).toBe(stopping);
     // The stop settles at once: nothing is running to wait for.
@@ -190,7 +193,8 @@ describe("the fake adapter", () => {
     void stopping.then(() => (settled = true));
     await new Promise((r) => setTimeout(r, 0));
     expect(settled).toBe(true);
-    await new Promise((r) => setTimeout(r, 300));
+    // A wait that measures time on purpose: a run that went on would report its second piece 100 ms after its first.
+    await pause(300, "the span in which the stopped run's second piece would come");
     expect(events).toEqual([{ type: "text", text: "one" }]);
   });
 
@@ -235,16 +239,17 @@ describe("the fake adapter", () => {
   it("goes on only once a request is answered: until then it reports the request and nothing after it", async () => {
     const events: RoleEvent[] = [];
     const started = await fakeAdapter({ asks: () => [SHELL] }).start({ prompt: "Q", cwd: "/nowhere" }, (event) => void (event.type !== "session" && events.push(event)));
-    await new Promise((r) => setTimeout(r, 100));
+    await until(() => (events.length > 0 ? true : undefined), "the run's report of the request it waits on");
     expect(events).toEqual([{ type: "permission", id: "ask-1", ...SHELL }]);
     // An id it does not wait on is ignored.
     started.answer("ask-7", { allow: true });
-    await new Promise((r) => setTimeout(r, 50));
+    // A wait that measures time on purpose: a run that went on, unanswered or at the ignored answer, would report its text a turn of the loop later.
+    await pause(50, "the span in which a run that went on would report");
     expect(events).toHaveLength(1);
     started.answer("ask-1", { allow: true });
     // A second answer to the same request is ignored.
     started.answer("ask-1", { allow: false, reason: "Too late." });
-    await new Promise((r) => setTimeout(r, 100));
+    await until(() => (events.at(-1)?.type === "exit" ? true : undefined), "the run's exit", { read: () => events });
     expect(events.map((event) => (event.type === "text" || event.type === "result" ? event.text : event.type))).toEqual(["permission", "allowed: Bash\n", 'You asked: "Q"', 'allowed: Bash\nYou asked: "Q"', "exit"]);
   });
 
@@ -284,10 +289,11 @@ describe("the fake adapter", () => {
   it("reports nothing more of a run stopped while it waits for an answer, whatever is answered afterwards", async () => {
     const events: RoleEvent[] = [];
     const started = await fakeAdapter({ asks: () => [SHELL] }).start({ prompt: "Q", cwd: "/nowhere" }, (event) => void (event.type !== "session" && events.push(event)));
-    await new Promise((r) => setTimeout(r, 50));
+    await until(() => (events.length > 0 ? true : undefined), "the run's report of the request it waits on");
     await started.stop();
     started.answer("ask-1", { allow: true });
-    await new Promise((r) => setTimeout(r, 100));
+    // A wait that measures time on purpose: a run that went on at the answer would report its text a turn of the loop later.
+    await pause(100, "the span in which a run that went on would report");
     expect(events).toEqual([{ type: "permission", id: "ask-1", ...SHELL }]);
   });
 
@@ -317,7 +323,7 @@ describe("the fake adapter", () => {
           run = started;
         });
     });
-    await new Promise((r) => setTimeout(r, 60));
+    await until(() => (order.length >= 3 ? true : undefined), "the work begun", { read: () => order });
     // The answer waits for the work: nothing of it was reported yet.
     expect(order).toEqual(["permission", "text", 'work in /a/worktree for "Fix it" as crafter/fix-pass']);
     release();
@@ -325,11 +331,19 @@ describe("the fake adapter", () => {
     expect(order).toEqual(["permission", "text", 'work in /a/worktree for "Fix it" as crafter/fix-pass', "work done", "text", "result", "exit"]);
 
     const events: RoleEvent[] = [];
-    let stop = (): void => {};
-    const stopped = fakeAdapter({ work: async () => (await new Promise((r) => setTimeout(r, 20)), stop()) });
-    const second = await stopped.start({ prompt: "Q", cwd: "/nowhere" }, (event) => void (event.type !== "session" && events.push(event)));
-    stop = () => void second.stop();
-    await new Promise((r) => setTimeout(r, 60));
+    let second: RoleRun | undefined;
+    let worked = false;
+    // The work stops the run it belongs to, once the case holds that run.
+    const stopped = fakeAdapter({
+      work: async () => {
+        await (await until(() => second, "the run its work stops")).stop();
+        worked = true;
+      },
+    });
+    second = await stopped.start({ prompt: "Q", cwd: "/nowhere" }, (event) => void (event.type !== "session" && events.push(event)));
+    await until(() => (worked ? true : undefined), "the work that stopped its run");
+    // A wait that measures time on purpose: a run that went on after its work would report its first piece a turn of the loop later.
+    await pause(60, "the span in which a run that went on would report");
     expect(events).toEqual([]);
   });
 

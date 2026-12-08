@@ -14,9 +14,9 @@ import type { BackRecords } from "../shared/protocol-back-records";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
-import type { CommitMark, WorkItemRoles } from "../shared/protocol-work-item";
+import type { Changes, CommitMark, WorkItemRoles } from "../shared/protocol-work-item";
 import { branchReadChange } from "./branch-read-change";
-import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, headCounts, readBranches } from "./branch-since-base";
+import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, headCounts, readBranches } from "./branch-since-base";
 import { EARLIER_ROUTING_TRAILER, ROUTING_TRAILER } from "./chain/record-names";
 import { takenWorkSays } from "./chain/standing";
 import { blobAt, takenWork, worktreeHead } from "./commit-reads";
@@ -31,6 +31,7 @@ import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-reco
 import { routeAt, workItemInspection } from "./inspection-state";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
+import { basePrefix } from "./hotfix-prefix";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WorkflowReader } from "./workflow-choice";
 import { branchName, headStands, makeBranch } from "./worktrees";
@@ -55,6 +56,7 @@ function backRecordsOf(records: BackRecords): BackRecords {
     head: records.head,
     record: record === null ? null : { ...record, commit: cutText(record.commit), branch: cutText(record.branch), base: cutText(record.base), item: cutText(record.item), gate: cutText(record.gate), builtBy: record.builtBy.map(cutText), inspectedBy: cutText(record.inspectedBy), model: cutText(record.model), rules: cutText(record.rules) },
     lapsedBy: lapsedBy === null ? null : { commit: lapsedBy.commit, subject: cutText(lapsedBy.subject) },
+    ...(records.earlier === undefined ? {} : { earlier: records.earlier.map((earlier) => ({ ...earlier, lapsedBy: earlier.lapsedBy === null ? null : { ...earlier.lapsedBy, subject: cutText(earlier.lapsedBy.subject) } })) }),
     rounds: records.rounds.map((round) => ({
       ...round,
       findings: round.findings.map((finding) => ({
@@ -246,7 +248,9 @@ export class ReadsSubject {
    * commits, the changed files, the inspection the head holds
    * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many of its commits are not the records' alone (`builtOf`) are read only where the head is another
    * commit than the one they were last read at, and so once for each branch
-   * after the daemon starts. Where the head moved, the count of every commit
+   * after the daemon starts, and so is the base's hotfix prefix
+   * (`hotfix-prefix.ts#basePrefix`); the changed files and that prefix are read again too where the
+   * distance from the base changed while the head stayed (`changesOf`). Where the head moved, the count of every commit
    * at the new head is kept only once those facts are read at it, beside
    * them, so no client is sent the count of one head beside the facts of
    * another; where the head stayed, a count that changed is kept at once. The inspection is kept in memory alone, and the copy a
@@ -280,6 +284,12 @@ export class ReadsSubject {
     if (branch === null) distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
     const change = branchReadChange({ head: this.branches.get(item.id)?.head ?? null, count: this.commitCounts.get(item.id) ?? null, distance: this.aheadCounts.get(item.id) ?? null }, { head, count, distance });
     if (change.distance) this.aheadCounts.set(item.id, distance);
+    // A base that moved while the head stayed can move the commit the two last share, as where the base took commits of the branch, and the changed files are read from that commit, so they are read again at the head that stayed. Such a move changes the count ahead, so a distance that stayed asks no read.
+    const held = this.branches.get(item.id);
+    if (change.distance && held !== undefined && held.head === head) {
+      const [changes, prefix] = await Promise.all([this.changesOf(item, repo, baseCommit, head), basePrefix(item.worktree, item.baseBranch)]);
+      this.branches.set(item.id, { ...held, changes, prefix });
+    }
     if (change.head.kind === "same") return change.distance;
     if (change.head.kind === "count") {
       this.commitCounts.set(item.id, count);
@@ -294,12 +304,17 @@ export class ReadsSubject {
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
     const inspected = this.inspectionOf(item, moved);
-    const [commits, changes, inspection, marks, { route, reviewed, roles, skeleton }, took, built] = await Promise.all([branchCommits(repo, baseCommit, moved), branchChanges(repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count)]);
+    const [commits, changes, inspection, marks, { route, reviewed, roles, skeleton }, took, built, prefix] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count), basePrefix(item.worktree, item.baseBranch)]);
     // The count is kept here, with what was read at its head, and not before the reading: a client told of another change while git answered is sent the count and the reading of one head.
-    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, route, reviewed, roles, skeleton, took, buildCommits: built });
+    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, route, reviewed, roles, skeleton, took, buildCommits: built, prefix });
     this.commitCounts.set(item.id, count);
     if (inspection?.state === "cleared") this.noteCleared(item, repo, inspection.commit);
     return true;
+  }
+
+  /** The files a head of the work item's branch changed, read from the commit it last shares with the work item's base branch (`branch-since-base.ts#changesFrom`), so the view's list and the Changes tab's source `branch` name the same files. */
+  private async changesOf(item: Held["item"], repo: string, baseCommit: string, head: string): Promise<Changes | null> {
+    return branchChanges(repo, await changesFrom(repo, baseCommit, item.baseBranch, head), head);
   }
 
   /** Has the record of the work items that cleared note this one, cleared at `commit`, from its rounds in the ledger and at the daemon's clock (`model-outcomes.ts#ModelOutcomes.noteCleared`). */

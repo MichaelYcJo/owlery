@@ -9,7 +9,7 @@
 | Dates | 2026-11-28 and 2026-11-29, each run's in the table of runs |
 | Machine | the owner's MacBook Pro (`MacBookPro18,1`), Apple M1 Pro, 10 cores, 16 GB, macOS 26.6 as read on 2026-11-29 |
 | The runner | GitHub's `macos-latest`, run 46122967493 of `check` on pull request #360 |
-| Each run | alone on the machine, with no other suite, build or agent's run beside it. Before the baseline Docker was off and Chrome and HelloTalk were closed |
+| Each run | alone on the machine, with no other suite, build or agent's run beside it. Before the baseline the container runtime was off, and the web browser and a language-exchange app were closed |
 | A file's time | the span from the file's start to its end in vitest's JSON report. The reporter `scripts/test-times.mjs`, which phase 1 added, sums the durations vitest gives a module instead, and reads a file slightly longer by its collection and its setup |
 | A file's layer | the layer its first line names since phase 1. The baseline's files named none, and its `unit` project held the files of the three layers |
 

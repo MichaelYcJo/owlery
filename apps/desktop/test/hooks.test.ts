@@ -4,8 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { claudePaneCommand, HOOK_EVENTS, HookServer, hookSettings, paneCommands, setupPaneCommand, shellQuote, withoutPaneVariables, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
+import { claudePaneCommand, HOOK_EVENTS, HOOK_WAIT_MS, HookServer, hookSettings, paneCommands, setupPaneCommand, shellQuote, withoutPaneVariables, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
 import { issueRecordSays } from "../src/daemon/issue-record";
+import { pause } from "./waits";
 
 const dirs: string[] = [];
 function scratch(): string {
@@ -96,7 +97,7 @@ describe("HookServer", () => {
       last_assistant_message: "끝났습니다",
     });
     expect(result.status).toBe(0);
-    // A hook that holds the session would slow every turn of `claude`.
+    // A hook whose listener gives no promise holds the session for nothing; only the prompt's waits, for its turn's start snapshot.
     expect(result.ms).toBeLessThan(1000);
     const event = await received;
     expect(event.paneId).toBe(7);
@@ -167,6 +168,44 @@ describe("HookServer", () => {
     expect(result.output).toBe("");
     await other.close();
     expect(events).toEqual([]);
+  });
+
+  it("holds the connection of an event until what its listener gives has settled, so the hook's command ends after it, and lets an event whose listener gives nothing go at once", async () => {
+    const dir = scratch();
+    const server = await HookServer.listen(join(dir, "hooks.sock"));
+    let settle = (): void => {};
+    const held = new Promise<void>((resolve) => (settle = resolve));
+    server.onEvent((event) => (event.name === "UserPromptSubmit" ? held : undefined));
+    const env = { OWLERY_HOOK_SOCKET: server.socketPath, OWLERY_PANE_ID: "7" };
+    let ended = false;
+    const prompt = runCommand(hookSettings().hooks.UserPromptSubmit?.[0]?.hooks[0]?.command ?? "false", env, JSON.stringify({ hook_event_name: "UserPromptSubmit" })).then((result) => {
+      ended = true;
+      return result;
+    });
+    // The Stop event's listener gives nothing, so its command ends while the prompt's is held.
+    const stop = await runHook(hookSettings(), env, { hook_event_name: "Stop" });
+    expect(stop.status).toBe(0);
+    expect(stop.ms).toBeLessThan(1000);
+    // A wait that measures time on purpose: the fact is that the prompt's command does not end while its listener's promise is unsettled.
+    await pause(300, "the prompt's command held by its listener");
+    expect(ended).toBe(false);
+    settle();
+    expect((await prompt).status).toBe(0);
+    await server.close();
+  });
+
+  it("holds the hook's command for the hook's wait at most, HOOK_WAIT_MS, where what the listener gives never settles, and lets the session go on", async () => {
+    const dir = scratch();
+    const server = await HookServer.listen(join(dir, "hooks.sock"));
+    server.onEvent(() => new Promise<void>(() => {}));
+    const result = await runHook(hookSettings(), { OWLERY_HOOK_SOCKET: server.socketPath, OWLERY_PANE_ID: "7" }, { hook_event_name: "Stop" });
+    expect(result.status).toBe(0);
+    expect(result.output).toBe("");
+    // `nc` counts its wait in whole seconds, which the relay takes from the constant.
+    expect(HOOK_WAIT_MS % 1000).toBe(0);
+    expect(result.ms).toBeGreaterThanOrEqual(HOOK_WAIT_MS - 100);
+    expect(result.ms).toBeLessThan(HOOK_WAIT_MS + 1500);
+    await server.close();
   });
 
   it("ignores a payload that is not JSON rather than crashing", async () => {
@@ -397,12 +436,31 @@ describe("paneCommands", () => {
     expect(commandFor("claude", 3, { ...start, folder: "/w/other", continueLatest: true }).args[3]).toBe(`exec claude --settings '/x/hooks.json'${told} --continue`);
     expect(commandFor("shell", 4, { ...start, folder: "/w/owl" })).toEqual({ command: "/bin/zsh", args: ["-l"], env: env(4) });
   });
+
+  it("gives a shell and a Claude Code pane of a work item that holds a block its first port in OWLERY_PORT and PORT and its count in OWLERY_PORT_COUNT, on the owl chain too, and none of them where the work item holds none or the start names none (S5)", () => {
+    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain", directHeadFile: "/x/pane-direct-head.md" };
+    const commandFor = paneCommands({ SHELL: "/bin/zsh" }, "/x/hooks.json", "/x/hooks.sock", ({ folder }) => (folder === "/w/owl" ? chain : null));
+    const env = (id: number) => ({ OWLERY_PANE_ID: String(id), OWLERY_HOOK_SOCKET: "/x/hooks.sock" });
+    const block = { OWLERY_PORT: "41000", OWLERY_PORT_COUNT: "10", PORT: "41000" };
+    const start = { continueLatest: false, base: null, accountDir: null, folder: "/w/other", ports: { first: 41000, count: 10 } };
+    expect(commandFor("shell", 1, start).env).toEqual({ ...env(1), ...block });
+    expect(commandFor("claude", 2, start).env).toEqual({ ...env(2), ...block });
+    expect(commandFor("claude", 3, { ...start, folder: "/w/owl" }).env).toEqual({ ...env(3), OWLERY_CHAIN: "/x/owl-chain", ...block });
+    expect(commandFor("shell", 4, { ...start, ports: null }).env).toEqual(env(4));
+    const { ports: _ports, ...named } = start;
+    expect(commandFor("claude", 5, named).env).toEqual(env(5));
+  });
 });
 
 describe("withoutPaneVariables", () => {
   it("drops every variable a pane's command sets, the route and the memory folder among them, and keeps the run folder, the config folder and every other variable (scenario 7; #533, S9)", () => {
     const outer = { OWLERY_PANE_ID: "9", OWLERY_HOOK_SOCKET: "/x/hooks.sock", OWLERY_RUN: "/x/owl-run", OWLERY_CHAIN: "/x/owl-chain", OWLERY_BASE: "main", OWLERY_ROUTE: '{"route":"whole","destination":"pull-request","answered":"2026-11-29"}', CLAUDE_CODE_REMOTE_MEMORY_DIR: "/Users/me/.claude", CLAUDE_CONFIG_DIR: "/accounts/1", OWLERY_RUN_DIR: "/x/run", PATH: "/usr/bin" };
     expect(withoutPaneVariables(outer)).toEqual({ CLAUDE_CONFIG_DIR: "/accounts/1", OWLERY_RUN_DIR: "/x/run", PATH: "/usr/bin" });
+  });
+
+  it("drops the block of the work item whose pane a process was started from, a PORT equal to its OWLERY_PORT among it, and keeps a PORT of the person's own (S11)", () => {
+    expect(withoutPaneVariables({ OWLERY_PANE_ID: "9", OWLERY_PORT: "41000", OWLERY_PORT_COUNT: "10", PORT: "41000", PATH: "/usr/bin" })).toEqual({ PATH: "/usr/bin" });
+    expect(withoutPaneVariables({ OWLERY_PANE_ID: "9", OWLERY_PORT: "41000", OWLERY_PORT_COUNT: "10", PORT: "3000", PATH: "/usr/bin" })).toEqual({ PORT: "3000", PATH: "/usr/bin" });
   });
 });
 
@@ -412,5 +470,10 @@ describe("setupPaneCommand", () => {
     expect(setupPaneCommand({}, "pnpm install", 7).command).toBe("/bin/zsh");
     // A repository that wants its setup to wait its turn names the runner in its `.worktreesetup`.
     expect(setupPaneCommand({ SHELL: "/bin/bash" }, '"$OWLERY_RUN" install', 8, "/x/owl-run").env).toEqual({ OWLERY_PANE_ID: "8", OWLERY_RUN: "/x/owl-run" });
+  });
+
+  it("gives the setup's command the work item's block in OWLERY_PORT, OWLERY_PORT_COUNT and PORT, and none where the work item holds none (S4)", () => {
+    expect(setupPaneCommand({ SHELL: "/bin/bash" }, "pnpm install", 9, "/x/owl-run", { first: 41010, count: 10 }).env).toEqual({ OWLERY_PANE_ID: "9", OWLERY_RUN: "/x/owl-run", OWLERY_PORT: "41010", OWLERY_PORT_COUNT: "10", PORT: "41010" });
+    expect(setupPaneCommand({ SHELL: "/bin/bash" }, "pnpm install", 10, null, null).env).toEqual({ OWLERY_PANE_ID: "10" });
   });
 });

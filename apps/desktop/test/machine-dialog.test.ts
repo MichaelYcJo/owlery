@@ -8,6 +8,7 @@ import { readDiscovery } from "../src/daemon/discovery";
 import { deleteSays } from "../src/renderer/view/removal";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
 
@@ -24,7 +25,7 @@ const HEAVY_SAYS = "The default is 1: one for each 8 cores gives 1, one for each
 const LONGEST_STATUS = "Daemon running, 3 agents of 3, 1 waiting, keeping the Mac awake";
 
 // One start of the app, in the background, with a user data folder of its own and the machine the harness gives every start in place of the one the suite runs on.
-describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built app", { timeout: 120_000 }, () => {
+describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built app", () => {
   let app: BuiltApp;
   const limits = (): string | null => {
     const file = join(app.userData, "run", "limits.json");
@@ -42,7 +43,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
   const type = async (cap: string, text: string): Promise<void> => {
     await app.click(`#machine-${cap}`);
     await app.evaluate(`document.getElementById("machine-${cap}").select()`);
-    await app.cdp("Input.insertText", { text });
+    await app.type(`#machine-${cap}`, text);
   };
   const save = async (): Promise<void> => {
     await app.click("#machine-submit");
@@ -207,14 +208,10 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
         const head = (id) => { const shown = document.getElementById(id); return shown && shown.offsetParent !== null ? shown.textContent : null; };
         return { queueHead: head("machine-heavy-head"), queue: list("heavy-queue"), ranHead: head("machine-ran-head"), ran: list("heavy-ran") };
       })()`);
-    /** Waits, 10 seconds at most, until what the askers heard holds. */
-    const until = async (heard: () => boolean): Promise<void> => {
-      for (const deadline = Date.now() + 10_000; !heard(); await new Promise((resolve) => setTimeout(resolve, 50))) if (Date.now() >= deadline) throw new Error("the daemon did not answer the askers on its turn socket");
-    };
     const held = await asking("/elsewhere/scratch", "test");
     const waits = await asking("/elsewhere/other", "install");
     try {
-      await until(() => held.heard.some((line) => line.includes('"turn"')) && waits.heard.some((line) => line.includes('"waits"')));
+      await until(() => (held.heard.some((line) => line.includes('"turn"')) && waits.heard.some((line) => line.includes('"waits"')) ? true : undefined), "the daemon's answers to the askers on its turn socket", { poll: 50, fails: () => "the daemon did not answer the askers on its turn socket" });
       await open();
       await app.until(`document.querySelectorAll("#machine-caps .heavy-ran li").length === 1 && document.querySelectorAll("#machine-caps .heavy-queue li").length === 2`, "the heavy commands in the dialog");
       expect(await heavy()).toEqual({
@@ -226,7 +223,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
       await type("heavyCommands", "2");
       await save();
       expect(limits()).toBe('{"heavyCommands":2}');
-      await until(() => waits.heard.some((line) => line.includes('"turn"')));
+      await until(() => (waits.heard.some((line) => line.includes('"turn"')) ? true : undefined), "the turn the daemon gives the waiting asker", { poll: 50, fails: () => "the daemon did not answer the askers on its turn socket" });
       await open();
       await app.until(`[...document.querySelectorAll("#machine-caps .heavy-queue li")].every((entry) => entry.textContent.includes("Running"))`, "both heavy commands running");
       expect((await heavy()).queue).toEqual(["scratch / Running · test · less than a minute", "other / Running · install · less than a minute"]);
@@ -242,7 +239,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
 });
 
 // A second start, on a disk nearly full: 10.2 GB free, and a work item whose worktree is measured at 440 MB in the run folder.
-describe.skipIf(process.platform !== "darwin")("the new work item form and the stage of a work item's view, in the built app on a disk nearly full", { timeout: 120_000 }, () => {
+describe.skipIf(process.platform !== "darwin")("the new work item form and the stage of a work item's view, in the built app on a disk nearly full", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   // No person set a cap on worktrees, so the cap is the proposal: the one that stands, and none more that the 0.2 GB past the 10 GB kept free holds at 440 MB.
@@ -276,7 +273,7 @@ describe.skipIf(process.platform !== "darwin")("the new work item form and the s
     await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
     await app.click("#work-item-repo");
     await app.evaluate(`document.getElementById("work-item-repo").select()`);
-    await app.cdp("Input.insertText", { text: made.repo });
+    await app.type("#work-item-repo", made.repo);
     try {
       await app.until(`document.getElementById("work-item-warning").textContent === ${JSON.stringify(WARNING)}`, "the warnings under the plan");
     } catch (error) {
@@ -301,7 +298,7 @@ describe.skipIf(process.platform !== "darwin")("the new work item form and the s
     await app.until(`document.getElementById("machine-dialog").open`, "the Machine dialog");
     await app.click("#machine-panes");
     await app.evaluate(`document.getElementById("machine-panes").select()`);
-    await app.cdp("Input.insertText", { text: String(cap) });
+    await app.type("#machine-panes", String(cap));
     await app.click("#machine-submit");
     await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
   };
@@ -339,7 +336,7 @@ describe.skipIf(process.platform !== "darwin")("the new work item form and the s
 });
 
 // A third start, whose login shell is the stand-in of the screenshot run, which names the stand-in for the CLI (fixtures/sample-pane.sh, fixtures/sample-cli.sh), so a Claude Code pane and a chain's stage run no `claude` of the person's. The cap on agents is 1, set in the run folder before the start. The work item is stored parked on one question, whose answer has the daemon resume its chain at round 1, the proofer's.
-describe.skipIf(process.platform !== "darwin")("the sessions that wait for the machine, in the Machine dialog and the delete dialog of the built app", { timeout: 120_000 }, () => {
+describe.skipIf(process.platform !== "darwin")("the sessions that wait for the machine, in the Machine dialog and the delete dialog of the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let questionId = 0;
@@ -426,9 +423,7 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
 
   it("names in the delete dialog the session that works under \"Running sessions that end\", and the session that waits for the machine apart from it under \"Sessions waiting for the machine that leave the queue\"", async () => {
     // The case above left the work item a session of each kind: its Claude Code pane works in the one place, and the proofer's stage waits for it.
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector('#repositories button[data-work-item="1"]').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+    await app.click('#repositories button[data-work-item="1"]', { button: "right" });
     await app.until(`document.querySelector('[role="menu"]')`, "the work item's menu");
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('[role="menu"] [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Delete"); })()`);
     await app.click(`[role="menu"] [role="menuitem"][data-pressed-here]`);

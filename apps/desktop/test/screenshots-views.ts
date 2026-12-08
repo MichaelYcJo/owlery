@@ -13,20 +13,51 @@ import { JUDGED_LABEL } from "../src/shared/protocol-route";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
 import { TAB_COLOURS } from "../src/shared/protocol-sessions";
-import { git } from "./repositories";
+import { answered } from "./answered-acts";
+import { KEYS } from "./built-app-presses";
+import { commitFile, git } from "./repositories";
 import type { View } from "./screenshots";
 import { ASK_OPTION, REMEMBERED_SAYS } from "../src/renderer/view/create-choice";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { DIRECT_ROUTE_LINE } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
-import { ALONE_ID, app, BUILDING_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { ALONE, ALONE_SAYS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE } from "./screenshots-scene";
+import { paneOffer } from "../src/renderer/view/pane";
+import { spanSays } from "../src/renderer/view/line-comments";
+import { PANE_KINDS } from "../src/daemon/pane-kinds";
+import { againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
+import { OFFERED, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
+import { hotfixCountSays } from "../src/renderer/view/open-pull-request";
 
 /** The finished work item's agent stages and the cell of the sheet's model column each holds, which the broad gate's line leaves empty: the bundle's workflow gives a round and the inspection their models, and the pane that ran the fix pass was handed `PANE_MODEL`. */
 const MODEL_CELLS = [["Round 1", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Fix pass on round 1", modelText(PANE_MODEL)], ["Round 2", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Broad gate", ""], ["Inspector", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "inspector", stage: "inspection" }).model))]];
 const FINISHED_ID = WORK_ITEMS.findIndex(({ title }) => title === FINISHED) + 1;
+/** The merge button of the view's pull request, as its act, its label, whether it is disabled and its sentence, with bars between them, and what the finished work item's view draws there while its inspection is cleared and GitHub reads its pull request clean (`src/renderer/view/merge-pull-request.ts`). */
+const MERGE_DRAWN = `(() => { const act = document.getElementById("pull-request-act"); return act.hidden || document.getElementById("pull-request-offer").hidden ? "" : [act.dataset.pullRequestAct, act.textContent, act.disabled, document.querySelector("#pull-request-offer [data-pull-request-says]").textContent].join("|"); })()`;
+const MERGE_SAYS = `merge|Merge|false|Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh, at the head where the inspection is cleared.`;
+/** The file whose presence has the stand-in for gh read the finished work item's pull request as conflicting (`fixtures/sample-gh/gh`). */
+const CONFLICT_FILE = (): string => join(app.userData, "run", "sample-gh.conflict");
+/** The finished work item's worktree and its cleared head, as the daemon lists them, which the view `merge-lapsed` moves and puts back. */
+async function finishedHead(): Promise<{ worktree: string; head: string }> {
+  const finished = (await listed()).workItems.find((item) => item.title === FINISHED);
+  if (!finished) throw new Error(`the daemon lists no work item ${FINISHED}`);
+  return { worktree: finished.worktree, head: git(finished.worktree, "rev-parse", "HEAD").trim() };
+}
+/** The finished work item's cleared head, while the view `merge-lapsed` holds a commit after it. */
+let finishedCleared: { worktree: string; head: string } | null = null;
+/** The finished work item's file of Korean lines, and its lines as the tab draws them, one under another. */
+const [KOREAN_PATH, KOREAN_TEXT] = Object.entries(FINISHED_FILES).find(([path]) => path.endsWith(".md")) ?? ["", ""];
+const KOREAN_LINES = KOREAN_TEXT.trimEnd();
 const LAPSED_ID = WORK_ITEMS.findIndex(({ title }) => title === LAPSED) + 1;
+const CLEARED_AGAIN_ID = WORK_ITEMS.findIndex(({ title }) => title === CLEARED_AGAIN) + 1;
 const REVIEWED_ID = WORK_ITEMS.findIndex(({ title }) => title === REVIEWED) + 1;
+const OFFERED_ID = WORK_ITEMS.findIndex(({ title }) => title === OFFERED) + 1;
+const HOTFIXED_ID = WORK_ITEMS.findIndex(({ title }) => title === HOTFIXED) + 1;
+/** The dialog's line of the scene's hotfix prefix: the default, as the scene's `config.json` names none, and no pull request opened under it, as no view presses the button. */
+const HOTFIX_LINE = "Hotfix prefix: `hotfix/`, since `agentory/config.json` holds no `Hotfix prefix` key. No pull request has opened from Owlery on a hotfix branch without a cleared inspection.";
+/** The dialog's line after it, which counts the merge the run stores under the hotfix exception (`HOTFIX_MERGE`). */
+const HOTFIX_MERGED_LINE = "1 pull request has merged from Owlery on a hotfix branch without a cleared inspection.";
+/** The sentence of the hotfix work item's control: the prefix, and that no pull request has opened that way in the scene's repository. */
+const HOTFIX_SAYS = `The branch's name starts with the hotfix prefix \`hotfix/\`, so the pull request opens without a cleared inspection, and its check \`inspection\` concludes neutral until one is cleared. ${hotfixCountSays(0)}`;
 const INSPECTED_ID = WORK_ITEMS.findIndex(({ title }) => title === INSPECTED) + 1;
 const DIRECT_ID = WORK_ITEMS.findIndex(({ title }) => title === DIRECT) + 1;
 const JUDGED_DIRECT_ID = WORK_ITEMS.findIndex(({ title }) => title === JUDGED_DIRECT) + 1;
@@ -52,8 +83,10 @@ const dialogOpen = (id: string): Promise<void> => app.until(`document.getElement
 const dialogClosed = (id: string): Promise<void> => app.until(`!document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id} closed`);
 const QUEUED_LINE = `#repositories button[data-work-item="${QUEUED_ID}"]`;
 const AT_REVIEW_ID = WORK_ITEMS.findIndex(({ title }) => title === AT_REVIEW) + 1;
+/** What the queued work item's pane, listed again from its record with its turn cut, says over its screen. */
+const RESUME_SAYS = paneOffer({ id: 1, kind: "claude", alive: false, workItemId: QUEUED_ID, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null, resume: { can: true, cut: true } }, PANE_KINDS)?.says;
 /** The marks of the panes' tabs of the view on screen, in the tabs' order: each tab's colour, or nothing for a tab with none, with commas between them. */
-const TAB_COLOURS_DRAWN = `[...document.querySelectorAll("#tabs .tab:not(.back)")].map((tab) => tab.dataset.colour ?? "").join()`;
+const TAB_COLOURS_DRAWN = `[...document.querySelectorAll("#tabs .tab")].map((tab) => tab.dataset.colour ?? "").join()`;
 /** What the narrowed view types into the sidebar's search field: a word only the titles of work items that hold no decision made without asking hold. */
 const NARROWED_QUERY = "history";
 /** What the sidebar says once "Decided without asking" and that search leave the scene's one repository unlisted. */
@@ -115,7 +148,7 @@ const openShared = async (): Promise<void> => {
   await app.click(`#repositories section[data-repository="1"] .repository-menu`);
   await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
   await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
-  await app.until(`document.getElementById("adoptions-dialog").open && ${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}?.querySelector(".why")?.textContent === ${JSON.stringify(`A newer version at ${shared.newer}.`)} && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows with the copy's newer version", 20_000);
+  await app.until(`document.getElementById("adoptions-dialog").open && ${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}?.querySelector(".why")?.textContent === ${JSON.stringify(`A newer version at ${shared.newer}.`)} && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows with the copy's newer version");
 };
 /** The folder of the scene's source repository, once it is made. */
 let sharedAt: string | undefined;
@@ -135,7 +168,7 @@ const openSharedAsItStands = async (): Promise<void> => {
   await app.click(`#repositories section[data-repository="1"] .repository-menu`);
   await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
   await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
-  await app.until(`document.getElementById("adoptions-dialog").open && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows", 20_000);
+  await app.until(`document.getElementById("adoptions-dialog").open && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows");
 };
 /** Whether the scene's source at its GitHub address stands: the view of the count makes it at its first appearance, and every later one reads it. */
 let sharedOnGitHubMade = false;
@@ -151,32 +184,21 @@ const commitToScene = (files: Record<string, string>, subject: string): void => 
 
 /**
  * A press of the right button on the element a selector finds, as a person's press arrives: in its middle, or at the bottom left of
- * its box. A press there that the page would give to another element would open that element's menu or none, and the wait for the
- * menu would then fail naming neither. So the press waits until the point is the element's, and where it never is, it is refused
- * with the name of the element that stands there. On 2026-12-02 the point read for the blue tab's label stood past the end of the
- * tab strip, which scrolls, on "Side by side", and right after the strip scrolled, each point read in the lower half of the label
- * was the strip's own (#560).
+ * its box, 4 pixels from its left edge and 1 from its bottom edge. A press there that the page would give to another element would
+ * open that element's menu or none, and the wait for the menu would then fail naming neither. So the press waits until the point is
+ * the element's, and names what stands there where it never is (`BuiltApp#click`). On 2026-12-02 the point read for the blue tab's
+ * label stood past the end of the tab strip, which scrolls, on "Side by side", and right after the strip scrolled, each point read in
+ * the lower half of the label was the strip's own (#560).
  */
 const rightPress = async (selector: string, at: "middle" | "bottom left"): Promise<void> => {
-  const pointOf = `(() => {
-    const element = document.querySelector(${JSON.stringify(selector)});
-    const box = element.getBoundingClientRect();
-    const point = ${JSON.stringify(at)} === "middle" ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : { x: box.x + 4, y: box.y + box.height - 1 };
-    const top = document.elementFromPoint(point.x, point.y);
-    const under = element.contains(top) ? null : top === null ? "nothing" : top.tagName.toLowerCase() + (top.id ? "#" + top.id : "") + (typeof top.className === "string" && top.className.trim() !== "" ? "." + top.className.trim().split(/\\s+/).join(".") : "");
-    return { ...point, under };
-  })()`;
-  try {
-    await app.until(`${pointOf}.under === null`, `the ${at} of ${selector} as its own`);
-  } catch {
-    const { under } = await app.evaluate<{ under: string | null }>(pointOf);
-    throw new Error(`the press of the right button at the ${at} of ${selector} would land on ${under ?? "it only after the wait ended"}`);
-  }
-  const { x, y } = await app.evaluate<{ x: number; y: number }>(pointOf);
-  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "right", clickCount: 1 });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", clickCount: 1 });
+  await app.click(selector, { button: "right", ...(at === "bottom left" ? { at: { x: 4, y: -1 } } : {}) });
 };
 
+/** Presses the item of the open menu that says `label`. */
+const pressMenuItem = async (label: string): Promise<void> => {
+  await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === ${JSON.stringify(label)}); })()`);
+  await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
+};
 /** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle. */
 const openMenu = async (line: string): Promise<void> => {
   await rightPress(line, "middle");
@@ -203,16 +225,20 @@ async function pickOneIssue(): Promise<void> {
   await app.click("#work-item-issue");
   await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
   for (const row of [0, 1]) {
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await app.key("#work-item-issue", KEYS.ArrowDown);
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
   }
-  await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-  await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await app.key("#work-item-issue", KEYS.Enter);
   await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1`, "the form with one issue picked");
 }
 
 /** Brings a view to the front, as a person does, and waits until it is drawn. */
+/** The finished work item's Changes tab as the view `changes` shows it. A press of the line of the view that is open keeps the tab in front, so where the tab is already in front, as after the view `changes`, it stays as it is. */
+async function toChanges(): Promise<void> {
+  if (await app.evaluate<boolean>(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && Boolean(document.querySelector("#place-tabs .tab.changes.active")) && Boolean(document.querySelector('#changes [data-path="${KOREAN_PATH}"] .cm-line'))`)) return;
+  await show.changes();
+}
+
 export const show: Record<View, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
@@ -242,11 +268,10 @@ export const show: Record<View, () => Promise<void>> = {
   find: async () => {
     await show.view();
     // Command+F, as a person's key arrives: the bar opens over the pane in front, the Claude Code pane, whose lines name the login's files three times.
-    const key = { modifiers: 4, windowsVirtualKeyCode: 70, code: "KeyF", key: "f" };
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+    // The key is the window's, wherever the page holds the keyboard.
+    await app.key("body", { modifiers: 4, windowsVirtualKeyCode: 70, code: "KeyF", key: "f" });
     await app.until(`document.getElementById("find-bar").hidden === false && document.activeElement === document.getElementById("find-field")`, "the find bar with the keyboard in its field");
-    await app.cdp("Input.insertText", { text: "login" });
+    await app.type("#find-field", "login");
     await app.until(`document.getElementById("find-count").textContent === "1 of 3" && document.querySelectorAll("#stage .pane:not([hidden]) .xterm-find-result-decoration").length === 4`, 'the find bar over the pane, with the three matches of "login" marked and the newest in front');
   },
   parked: async () => {
@@ -265,7 +290,7 @@ export const show: Record<View, () => Promise<void>> = {
   },
   finished: async () => {
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && !document.getElementById("view-pull-request").hidden && document.getElementById("pull-request-number").textContent === ${JSON.stringify(PULL_REQUEST)} && document.getElementById("pull-request-checks").textContent === "Checks passed" && [...document.querySelectorAll("#pull-request-list .name")].map((name) => name.textContent).join() === ${JSON.stringify(CHECKS.join())} && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Cleared" && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#tabs .tab.back.active") && document.querySelectorAll("#back .round").length === 2 && document.querySelector("#back .finding .close")?.textContent.startsWith("Fixed in ") && [...document.querySelectorAll("#back .stage .cost")].filter((cost) => cost.textContent.endsWith("converted")).length === 3 && [...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".cost").textContent === "No cost reported" && [...document.querySelectorAll("#back .stages .columns")].every((columns) => [...columns.children].slice(0, 3).map((caption) => caption.textContent).join() === "Stage,Model,Ended") && ${JSON.stringify(MODEL_CELLS)}.every(([name, model]) => [...document.querySelectorAll("#back .stage")].some((line) => line.querySelector(".name").textContent === name && line.querySelector(".model").textContent === model)) && ![...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".second .facts")?.textContent.includes("Session")`, "the finished work item's view with the inspection sheet in front, a column of models after the stage's name that holds the agents' models and leaves the gate's cell empty, the fix pass that ran in a pane with its model, no cost reported and no session's sentence, its finding fixed and its three headless turns' converted costs, its pull request with its number, its state and each check under the lit inspection's place, its crafter's place counting its commit of code and the commit that fixed the finding, and its inspector's place cleared");
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && !document.getElementById("view-pull-request").hidden && ${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)} && document.getElementById("pull-request-number").textContent === ${JSON.stringify(PULL_REQUEST)} && document.getElementById("pull-request-checks").textContent === "Checks passed" && [...document.querySelectorAll("#pull-request-list .name")].map((name) => name.textContent).join() === ${JSON.stringify(CHECKS.join())} && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Cleared" && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && document.querySelectorAll("#back .round").length === 2 && document.querySelector("#back .finding .close")?.textContent.startsWith("Fixed in ") && [...document.querySelectorAll("#back .stage .cost")].filter((cost) => cost.textContent.endsWith("converted")).length === 3 && [...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".cost").textContent === "No cost reported" && [...document.querySelectorAll("#back .stages .columns")].every((columns) => [...columns.children].slice(0, 3).map((caption) => caption.textContent).join() === "Stage,Model,Ended") && ${JSON.stringify(MODEL_CELLS)}.every(([name, model]) => [...document.querySelectorAll("#back .stage")].some((line) => line.querySelector(".name").textContent === name && line.querySelector(".model").textContent === model)) && ![...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".second .facts")?.textContent.includes("Session")`, "the finished work item's view with the inspection sheet in front, a column of models after the stage's name that holds the agents' models and leaves the gate's cell empty, the fix pass that ran in a pane with its model, no cost reported and no session's sentence, its finding fixed and its three headless turns' converted costs, its pull request with its number, its state and each check under the lit inspection's place, its crafter's place counting its commit of code and the commit that fixed the finding, and its inspector's place cleared");
     // The approval line stands under what the agent says, so the column is scrolled until the line is the last thing in it, as in the view's shot.
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
   },
@@ -281,9 +306,48 @@ export const show: Record<View, () => Promise<void>> = {
     // The picked place stands at the right column's top, with the commits and their lit marks under it.
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "start" })`);
   },
+  changes: async () => {
+    // The finished work item's view with its Changes tab in front on the branch: the list holds the chain's records before the file of Korean lines, so the tab is scrolled until that file's head stands under the bar, as a person scrolls to it.
+    await show.finished();
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.querySelector('#changes [data-path="${KOREAN_PATH}"]') && document.querySelector("#changes .changes-bar select")?.value === "branch"`, "the finished work item's Changes tab on its branch, with its file of Korean lines listed");
+    const toKorean = `(() => { const changes = document.getElementById("changes"); const file = changes.querySelector('[data-path="${KOREAN_PATH}"]'); changes.scrollTop += file.getBoundingClientRect().top - changes.querySelector(".changes-bar").getBoundingClientRect().bottom; return Math.abs(file.getBoundingClientRect().top - changes.querySelector(".changes-bar").getBoundingClientRect().bottom) < 2 || changes.scrollTop + changes.clientHeight >= changes.scrollHeight - 1; })()`;
+    await app.evaluate(toKorean);
+    await app.until(`[...document.querySelectorAll('#changes [data-path="${KOREAN_PATH}"] .cm-line.diff-added')].map((line) => line.textContent).join("\\n") === ${JSON.stringify(KOREAN_LINES)} && document.querySelector('#changes [data-path="export.ts"] .cm-line.diff-added')`, "the file of Korean lines drawn as written, and the file after it");
+    // The files drawn above it after the scroll are taller than the room their counts kept, so the tab is scrolled again until the file's head stays under the bar, or as far as the tab scrolls: the two files after it fill less than the screen.
+    await app.until(toKorean, "the file of Korean lines at the top of the tab, under its bar");
+  },
+  comment: async () => {
+    // The Changes tab as the view `changes` shows it, with a press of the control of the Korean file's line 3 and then, with the Shift key held, of its line 4: the composer opens under line 4 over the span of the two, each set apart, and the person's words are typed into it.
+    await toChanges();
+    const lineControl = (line: number): string => `#changes [data-path="${KOREAN_PATH}"] .line-comment-add[data-new="${String(line)}"]`;
+    await app.click(lineControl(3));
+    await app.until(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer under the Korean file's line 3");
+    // The editor moves a line's gutter under the composer at its next measure, after the composer is drawn, so the press waits until the control of line 4 stands below the composer.
+    await app.until(`document.querySelector(${JSON.stringify(lineControl(4))}).getBoundingClientRect().top >= document.querySelector("#changes .line-comment-composer").getBoundingClientRect().bottom - 1`, "the control of the Korean file's line 4 under the composer");
+    await app.click(lineControl(4), { modifiers: 8 });
+    await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === ${JSON.stringify(spanSays(2))} && document.querySelectorAll('#changes [data-path="${KOREAN_PATH}"] .cm-line.comment-span').length === 2`, "the composer over the Korean file's lines 3 and 4, each set apart");
+    await app.evaluate(`document.querySelector("#changes .line-comment-composer textarea").focus()`);
+    await app.type("#changes .line-comment-composer textarea", COMPOSED);
+    await app.until(`document.querySelector("#changes .line-comment-composer textarea")?.value === ${JSON.stringify(COMPOSED)}`, "the person's words in the composer");
+  },
+  comments: async () => {
+    // The Changes tab as the view `changes` shows it, with the list of the pending comments opened from the count at the bar's end: the three comments on two files in the order they were left, the Korean one among them, beside the send, and the card of the Korean one under its line.
+    await toChanges();
+    await app.click("#changes .line-comments-count");
+    await app.until(`[...document.querySelectorAll("#changes .line-comments-list .line-comment-row .line-comment-text")].map((text) => text.textContent).join("\\n") === ${JSON.stringify(FINISHED_COMMENTS.map(({ text }) => text).join("\n"))} && document.querySelector('#changes [data-path="${KOREAN_PATH}"] .line-comment .line-comment-text')?.textContent === ${JSON.stringify(FINISHED_COMMENTS[1].text)} && document.querySelector("#changes .line-comments-send")?.disabled === false`, "the list of the three pending comments beside the send, and the Korean one's card under its line");
+  },
+  finding: async () => {
+    // The finished work item's view with the place of round 1's finding pressed on its sheet: the file as the round read it, at the finding's line, over the diff of the commit that fixed it. A press of the line of the view that is open keeps the tab in front, so the sheet comes back through its own tab where the Changes tab is in front, as after the view `changes`.
+    if (!(await app.evaluate<boolean>(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)}`))) await show.finished();
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .finding .places .open")`, "the finished work item's sheet with its finding's place");
+    await app.click("#back .finding .places .open");
+    await app.until(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent).join() === "A greeting" && document.querySelector("#changes .finding-diff .cm-line.diff-added")?.textContent === "A greeting." && document.querySelector("#place-tabs .tab.changes.active")`, "the finding's file at its line, over the fix's diff, in the Changes tab");
+  },
   lapsed: async () => {
     await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(LAPSED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Inspection lapsed, cleared at ${lapsedClearedAt.slice(0, 7)}`)} && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(`\`${AFTER_THE_INSPECTION}\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.`)} && document.querySelectorAll("#view-inspection button").length === 0 && [...document.querySelectorAll("#back .stage")].length > 0 && [...document.querySelectorAll("#back .stage")].every((line) => line.querySelector(".model")?.textContent === "") && ${CRAFTER_NOTE} === "1 commit" && document.querySelector('${place("inspector")} .note')?.textContent === "Inspection lapsed" && document.querySelector("#tabs .tab.back.active") && document.querySelector("#back .lapsed-by")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${lapsedBy.slice(0, 7)}`)}) && [...document.querySelectorAll("#back .sum")].some((sum) => sum.textContent.includes("ran outside Owlery's daemon"))`, "the lapsed work item's view with the inspection sheet in front, naming the commit that lapsed it and saying that its stages ran outside the daemon, each line's cell of the model column empty, its crafter's place counting that commit alone, and the lapsed inspection and its sentence at its foot, with nothing to press");
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(LAPSED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Inspection lapsed, cleared at ${lapsedClearedAt.slice(0, 7)}`)} && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(`\`${AFTER_THE_INSPECTION}\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.`)} && [...document.querySelectorAll("#view-inspection button")].filter((button) => button.closest("[hidden]") === null).map((button) => button.textContent).join() === "New inspection" && [...document.querySelectorAll("#back .stage")].length > 0 && [...document.querySelectorAll("#back .stage")].every((line) => line.querySelector(".model")?.textContent === "") && ${CRAFTER_NOTE} === "1 commit" && document.querySelector('${place("inspector")} .note')?.textContent === "Inspection lapsed" && document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .lapsed-by")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${lapsedBy.slice(0, 7)}`)}) && [...document.querySelectorAll("#back .sum")].some((sum) => sum.textContent.includes("ran outside Owlery's daemon")) && !document.getElementById("pull-request-offer").hidden && document.querySelector("[data-pull-request-says]")?.textContent.startsWith(${JSON.stringify(`The inspection cleared at \`${lapsedClearedAt.slice(0, 7)}\` lapsed at \`${lapsedBy.slice(0, 7)}\``)}) && document.querySelector("#pull-request-offer [data-way-back] .new-inspection:not([hidden]) button")?.textContent === "New inspection"`, "the lapsed work item's view with the inspection sheet in front, naming the commit that lapsed it and saying that its stages ran outside the daemon, each line's cell of the model column empty, its crafter's place counting that commit alone, the lapsed inspection and its sentence at its foot, with the control New inspection after them, and its pull request section's refusal with New inspection beside it");
     // The approval line stands under what the work item says, so the column is scrolled until the line is the last thing in it, as in the view's shot.
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
   },
@@ -297,6 +361,44 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector('#inbox-screen [data-part="preview-title"]')?.textContent === ${JSON.stringify(LAPSED)} && ${marksOf(lapsedRoundAt)} === "Round 1" && ${marksOf(lapsedClearedAt)} === "Gate passed|Cleared" && ${marksOf(lapsedBy)} === "Lapsed it" && ${ROWS}.filter(({ marks }) => marks !== "").length === 3 && document.querySelector('#inbox-preview-detail section.commits .commit-mark.verdict .mark[data-inspection="lapsed"]')`, `the inbox's preview of ${LAPSED}, its commits with round 1's mark on the commit it read, "Gate passed" and "Cleared" with the parted inspection's place on the cleared commit, and "Lapsed it" on the commit that changes ${AFTER_THE_INSPECTION}`);
     // The preview's body is scrolled until the commits are the last thing in it, which moves nothing where it holds all of them.
     await app.evaluate(`document.querySelector("#inbox-preview-detail section.commits").scrollIntoView({ block: "end" })`);
+  },
+  staging: async () => {
+    // The lapsed work item's view with its Changes tab in front on the changes not staged: the run changes the file whose commit lapsed the inspection and writes an untracked file in its worktree, and the view `staged` takes both away again, so each appearance starts from the worktree as the scene made it.
+    const lapsedAt = (await listed()).workItems.find((workItem) => workItem.id === LAPSED_ID);
+    if (!lapsedAt) throw new Error(`the daemon lists no work item ${LAPSED}`);
+    for (const [path, text] of Object.entries(BY_HAND)) writeFileSync(join(lapsedAt.worktree, path), text);
+    await show.lapsed();
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.querySelector("#changes .changes-bar select")`, "the lapsed work item's Changes tab");
+    await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); document.querySelector("#changes .commit-bar textarea").value = ""; })()`);
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && document.querySelectorAll('#changes .diff-file .file-head button[data-index-act="stage"]').length === 2 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]') && document.querySelector("#changes .commit-bar [data-way-back]:not([hidden]) .way-back-says")?.textContent === ${JSON.stringify(`A commit after the cleared commit ${lapsedClearedAt.slice(0, 7)} lapsed the inspection.`)} && document.querySelector("#changes .commit-bar [data-way-back] .new-inspection:not([hidden]) button")?.textContent === "New inspection"`, "the changes not staged, each file with its staging controls, and the commit bar with the place of the way back and its control");
+  },
+  staged: async () => {
+    // The same tab once the changed file's one hunk was staged by its control, on the staged changes, picked with the chooser holding the keyboard as a person picks them, with a message typed in the commit bar. The worktree and the index are then put back as the scene made them, and the field emptied.
+    const lapsedAt = (await listed()).workItems.find((workItem) => workItem.id === LAPSED_ID);
+    if (!lapsedAt) throw new Error(`the daemon lists no work item ${LAPSED}`);
+    if (!(await app.evaluate<boolean>(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && !!document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"]')`))) await show.staging();
+    // Git is read once the daemon has answered the stage.
+    await answered(app, "stage", () => app.click(`#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]`));
+    const staged = git(lapsedAt.worktree, "diff", "--cached", "--name-only").trim();
+    if (staged !== AFTER_THE_INSPECTION) throw new Error(`the index holds ${JSON.stringify(staged)} after the stage of the hunk of ${AFTER_THE_INSPECTION}`);
+    await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.focus(); chooser.value = "staged"; chooser.dispatchEvent(new Event("change")); const field = document.querySelector("#changes .commit-bar textarea"); field.value = ${JSON.stringify(BY_HAND_MESSAGE)}; })()`);
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged");
+  },
+  "cleared-again": async () => {
+    // The scene's twenty-two work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
+    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]').scrollIntoView({ block: "nearest" })`);
+    await app.click(`#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]`);
+    const earlier = `document.querySelector("#back .earlier-run")`;
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(CLEARED_AGAIN)} && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && ${earlier}?.querySelector(".run").textContent === ${JSON.stringify(`Run 1 cleared ${againClearedAt.slice(0, 7)}`)} && ${earlier}.querySelector(".lapse").textContent === ${JSON.stringify(`Lapsed by ${againLapsedBy.slice(0, 7)} add ${RESIZED} Made outside the chain`)} && ${earlier}.querySelector(".cost").textContent === ${JSON.stringify(`The stages from ${againLapsedBy.slice(0, 7)} on cost $0.56 converted.`)} && document.querySelector("#back .back-record")`, `the view of ${CLEARED_AGAIN} with its sheet in front, the earlier inspection above the record, its commit by hand made outside the chain and what its way back cost`);
+  },
+  "pull-request-offered": async () => {
+    await app.click(`#repositories button[data-work-item="${OFFERED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(OFFERED)} && !document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && document.getElementById("pull-request-open").hidden && document.querySelector('[data-pull-request-act="open"]')?.textContent === "Open pull request" && !document.querySelector('[data-pull-request-act="open"]').disabled && /^The head commit \`[0-9a-f]{7}\` holds a cleared inspection, so the pull request opens with the inspection in its body\.$/u.test(document.querySelector("[data-pull-request-says]")?.textContent ?? "") && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${OFFERED}, whose head holds a cleared inspection and which stores no pull request, with the inspection sheet read in front, its pull request section offering "Open pull request" with the sentence that names the cleared commit`);
+  },
+  "pull-request-hotfix": async () => {
+    await app.click(`#repositories button[data-work-item="${HOTFIXED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(HOTFIXED)} && !document.getElementById("pull-request-offer").hidden && document.querySelector('[data-pull-request-act="open"]')?.textContent === "Open pull request" && document.querySelector("[data-pull-request-says]")?.textContent === ${JSON.stringify(HOTFIX_SAYS)}`, `the view of ${HOTFIXED}, on the branch ${HOTFIX_BRANCH}, its pull request section offering "Open pull request" with the sentence that names the hotfix prefix and how many pull requests opened that way`);
   },
   reviewed: async () => {
     await app.click(`#repositories button[data-work-item="${REVIEWED_ID}"]`);
@@ -346,6 +448,26 @@ export const show: Record<View, () => Promise<void>> = {
     // The setup stands last in the right column, under the decisions, the commits and the changes, so the column is scrolled until the setup is the last thing in it.
     await app.evaluate(`document.querySelector("#view-detail section.setup").scrollIntoView({ block: "end" })`);
   },
+  resume: async () => {
+    await app.click(QUEUED_LINE);
+    // The work item's shell pane stands in front, so the tab of its Claude Code pane is pressed to bring that pane to the stage. The strip scrolls where its tabs overflow it, as they do behind the inspection sheet's and the Changes tab here, so the tab is first scrolled into the strip's view, as a person scrolls to it.
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && [...document.querySelectorAll("#tabs .tab:not(.back) button.label")].some((label) => label.textContent === "Claude Code")`, `the view of ${QUEUED} with the tab of its Claude Code pane`);
+    await app.evaluate(`(() => { for (const label of document.querySelectorAll("#tabs .tab:not(.back) button.label")) label.toggleAttribute("data-pressed-here", label.textContent === "Claude Code"); })()`);
+    await app.evaluate(`document.querySelector("#tabs button.label[data-pressed-here]").scrollIntoView({ block: "nearest", inline: "nearest" })`);
+    await app.click(`#tabs button.label[data-pressed-here]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer p")?.textContent === ${JSON.stringify(RESUME_SAYS)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer button")?.textContent === "Resume"`, `the view of ${QUEUED} with its pane listed again from its record, offering its resume and saying its turn was cut`);
+  },
+  conversations: async () => {
+    // The queued work item's pane bar opens the list of the repository's conversations, which reads the transcripts of the run's config folder: the work item's own first, then the shown work item's, the main checkout's, and one in a folder and on a branch since gone, with the one that could not be read counted under them.
+    await app.click(QUEUED_LINE);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#pane-buttons button[data-list]") !== null`, `the view of ${QUEUED} with the pane bar's button of the conversations`);
+    await app.click("#pane-buttons button[data-list]");
+    await dialogOpen("conversations-dialog");
+    await app.until(`document.querySelectorAll("#conversations-list li").length === 4 && document.querySelector("#conversations-list li .title")?.textContent === "Read the settings file's keys" && !document.getElementById("conversations-unread").hidden && document.activeElement === document.getElementById("conversations-words") && [...document.querySelectorAll("#conversations-list li")].at(-1).querySelector(".facts").textContent.endsWith("Folder goneBranch gone") && [...document.querySelectorAll("#conversations-list .facts > span")].every((fact) => fact.scrollWidth <= fact.clientWidth)`, `the dialog of the conversations with its four rows, the queued work item's first, the last row's marks of its gone folder and branch, every fact of each row whole, and the one it could not read counted`);
+    // The row of the main checkout is picked, so the shot shows a row selected and "Bring in" on.
+    await app.evaluate(`[...document.querySelectorAll("#conversations-list li")].find((row) => row.querySelector(".title")?.textContent === "Draft the notes of the next release")?.click()`);
+    await app.until(`document.querySelector('#conversations-list li[aria-selected="true"] .title')?.textContent === "Draft the notes of the next release" && !document.getElementById("conversations-submit").disabled`, "the main checkout's conversation picked");
+  },
   menu: async () => {
     await show.inbox();
     await openMenu(SIDEBAR_LINE);
@@ -361,11 +483,11 @@ export const show: Record<View, () => Promise<void>> = {
   },
   tabs: async () => {
     await app.click(`#repositories button[data-work-item="${AT_REVIEW_ID}"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${TAB_COLOURS_DRAWN} === ",${TAB_COLOURS.join()}" && [...document.querySelectorAll("#tabs .tab:not(.back) .label")].map((label) => label.textContent).join() === "Shell 1,Shell 2,${MARKED_NAME},Shell 4"`, `the view of ${AT_REVIEW} with its first tab plain, its others marked ${TAB_COLOURS.join(", ")}, and its blue tab named ${MARKED_NAME}`);
-    // The marked tabs stand at the strip's end, and the strip scrolls where its tabs overflow it, so it is scrolled to its last tab, as a person scrolls it, and the three marks are in sight. On 2026-12-02 the sheet's tab and the four panes' took 389 px of a strip 244 px wide at the window's size (#560).
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${TAB_COLOURS_DRAWN} === ",${TAB_COLOURS.join()}" && [...document.querySelectorAll("#tabs .tab .label")].map((label) => label.textContent).join() === "Shell 1,Shell 2,${MARKED_NAME},Shell 4"`, `the view of ${AT_REVIEW} with its first tab plain, its others marked ${TAB_COLOURS.join(", ")}, and its blue tab named ${MARKED_NAME}`);
+    // The marked tabs stand at the strip's end, and the strip scrolls where its tabs overflow it, so it is scrolled to its last tab, as a person scrolls it, and the three marks are in sight. On 2026-12-02 the sheet's tab and the four panes' took 389 px of a strip 244 px wide at the window's size (#560), and the Changes tab stands among them too.
     await app.evaluate(`document.querySelector("#tabs .tab:last-child").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     // The strip scrolls by whole pixels and its tabs are laid out in fractions of one, so a tab scrolled to the strip's end can stand a fraction of a pixel past it: 0.08 px on 2026-12-02.
-    await app.until(`(() => { const strip = document.getElementById("tabs").getBoundingClientRect(); return [...document.querySelectorAll("#tabs .tab[data-colour]")].every((tab) => { const box = tab.getBoundingClientRect(); return box.left > strip.left - 1 && box.right < strip.right + 1; }); })()`, "the strip with its marked tabs whole in sight");
+    await app.until(`(() => { const strip = document.getElementById("tab-strip").getBoundingClientRect(); return [...document.querySelectorAll("#tabs .tab[data-colour]")].every((tab) => { const box = tab.getBoundingClientRect(); return box.left > strip.left - 1 && box.right < strip.right + 1; }); })()`, "the strip with its marked tabs whole in sight");
     // The menu of the blue tab checks Blue in its row. It is opened by a press of the right button at the bottom left of the tab's label, so it opens under the strip and leaves the tabs' bars in sight.
     await rightPress(`#tabs .tab[data-colour="blue"] .label`, "bottom left");
     await app.until(`document.querySelector('${MENU}')`, "the blue tab's menu");
@@ -390,8 +512,7 @@ export const show: Record<View, () => Promise<void>> = {
     // The focus in "Issue" lists the repository's open issues, and ↓ highlights the first, which the shown work item carries.
     await app.click("#work-item-issue");
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2 && [...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent).join() === "Assigned to you,Newest open issues" && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project" && document.querySelector('#work-item-issues li[role="option"] .carried')?.textContent === ${JSON.stringify(`Work item ${SHOWN} carries it`)}`, "the form's list of the two open issues, the one assigned to the person first, naming the shown work item, which carries it");
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await app.key("#work-item-issue", KEYS.ArrowDown);
     await app.until(`document.querySelector('#work-item-issues li[role="option"]')?.getAttribute("aria-selected") === "true"`, "the first issue highlighted");
   },
   "issues-found": async () => {
@@ -400,7 +521,7 @@ export const show: Record<View, () => Promise<void>> = {
     // A word no listed issue holds, typed into "Issue", is searched on GitHub once the typing pauses, and the stand-in's search finds one issue past the list.
     await app.click("#work-item-issue");
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
-    await app.cdp("Input.insertText", { text: FOUND_WORD });
+    await app.type("#work-item-issue", FOUND_WORD);
     await app.until(`[...document.querySelectorAll('#work-item-issues li[role="option"] .number')].map((number) => number.textContent).join() === ${JSON.stringify(`#${String(FOUND_ISSUE)}`)} && [...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent).join() === "Found on GitHub" && document.getElementById("work-item-issues-foot").textContent === ""`, "the issue the search found, under Found on GitHub, with the search ended");
   },
   "issues-picked": async () => {
@@ -410,11 +531,9 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click("#work-item-issue");
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
     for (const row of [0, 1]) {
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+      await app.key("#work-item-issue", KEYS.ArrowDown);
       await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4, text: "\r" });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
+      await app.key("#work-item-issue", { ...KEYS.Enter, modifiers: 4 });
       await app.until(`document.querySelectorAll("#work-item-issue-picks li").length === ${String(row + 1)}`, `${String(row + 1)} issues picked`);
     }
     await app.click("#work-item-dialog h2.head");
@@ -481,6 +600,25 @@ export const show: Record<View, () => Promise<void>> = {
     if (commits < QUEUED_COMMITS.length) throw new Error(`the branch of ${QUEUED} holds ${String(commits)} commits no other branch holds, fewer than the run made`);
     await app.until(`document.getElementById("delete-dialog").open && ${JSON.stringify(queuedHeads(commits))}.every((wanted) => [...document.querySelectorAll("#delete-loss h3")].some((head) => head.textContent === wanted)) && JSON.stringify([...document.querySelectorAll("#delete-sessions section")].map((section) => [section.querySelector("h3").textContent, [...section.querySelectorAll("li")].map((item) => item.textContent)])) === ${JSON.stringify(JSON.stringify(QUEUED_SESSIONS))}`, `the delete dialog of ${QUEUED}, its heading counting its ${String(commits)} commits, the heads of its untracked file and its ignored file, its shell pane under "Running sessions that end", and its stage that waits for the machine under "Sessions waiting for the machine that leave the queue"`);
   },
+  archive: async () => {
+    // "Archive" of the shown work item's menu opens the archive dialog on "Remove the folder", once the plan of the archive answered: what it keeps, the ignored folders the setup copied from the main checkout, which it leaves out with their sizes, what it frees, and its running pane.
+    await show.inbox();
+    await openMenu(SIDEBAR_LINE);
+    await pressMenuItem("Archive");
+    await app.until(`document.getElementById("sessions-dialog").open && document.getElementById("archive-remove").checked && document.getElementById("archive-keeps").textContent.startsWith("Keeps ") && [...document.querySelectorAll("#archive-left-out .path")].some((path) => path.textContent === "node_modules/") && document.getElementById("archive-frees").textContent.startsWith("Frees about ") && document.querySelectorAll("#sessions-list li").length > 0`, `the archive dialog of ${SHOWN} on "Remove the folder", with what it keeps, node_modules/ left out with its size, what it frees and its running pane`);
+  },
+  restore: async () => {
+    // The archived screen of the repository lists the work item whose folder an archive removed, marked so, and its main button opens the restore dialog once the plan of the restore answered.
+    await show.inbox();
+    await app.click("#sidebar section[data-repository] .repository-menu");
+    await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
+    await pressMenuItem("Show archived work items");
+    const line = `#archived-lines button[data-work-item]`;
+    await app.until(`!document.getElementById("archived-screen").hidden && document.querySelector('${line} .title')?.textContent === ${JSON.stringify(ARCHIVED)} && document.querySelector('${line} .folder-removed')?.textContent === "Folder removed"`, `the archived screen with ${ARCHIVED} marked "Folder removed"`);
+    await app.click(line);
+    await app.click("#archived-open-work-item");
+    await app.until(`document.getElementById("restore-dialog").open && document.getElementById("restore-puts").textContent.startsWith("Puts back ") && !document.getElementById("restore-setup").hidden && !document.getElementById("restore-submit").disabled`, `the restore dialog of ${ARCHIVED}, with what it puts back and the setup it runs`);
+  },
   narrowed: async () => {
     // The work item of the view "parked" and the one whose setup failed hold decisions made without asking, and no title or branch of theirs holds "history", so the choice and the search together leave the scene's one repository unlisted, and the sentence takes the one-repository end.
     await show.inbox();
@@ -497,7 +635,7 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Records and check…"); })()`);
     await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
-    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-holds").hidden && [...document.querySelectorAll("#records-holds li")].map((line) => line.textContent).at(-1) === ${JSON.stringify(ACCEPTED_LINE)}`, "the dialog of the records place of a repository that holds every part, with its list of accepted inspectors beside its broad gate command", 20_000);
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-holds").hidden && [...document.querySelectorAll("#records-holds li")].map((line) => line.textContent).slice(-3).join("|") === ${JSON.stringify(`${ACCEPTED_LINE}|${HOTFIX_LINE}|${HOTFIX_MERGED_LINE}`)}`, "the dialog of the records place of a repository that holds every part, with its list of accepted inspectors beside its broad gate command, and its hotfix prefix with how many pull requests opened under it");
   },
   "check-move": async () => {
     await show.inbox();
@@ -506,21 +644,21 @@ export const show: Record<View, () => Promise<void>> = {
     git(made.repo, "add", WORKFLOW);
     writeAccepted();
     git(made.repo, "commit", "--quiet", "-m", "chore: the pull request check of an older Owlery");
-    await app.until(`document.querySelector('${CHECK_BUTTON}')?.textContent === "Check ${OLDER_CHECK}"`, `the button "Check ${OLDER_CHECK}" on the repository's row`, 20_000);
+    await app.until(`document.querySelector('${CHECK_BUTTON}')?.textContent === "Check ${OLDER_CHECK}"`, `the button "Check ${OLDER_CHECK}" on the repository's row`);
     await app.click(CHECK_BUTTON);
-    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && document.getElementById("records-move").textContent.endsWith("does not read \`Accepted inspectors\`, so every inspector module clears a pull request there until the move.") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move, which says that the older check does not read the list of accepted inspectors", 20_000);
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && document.getElementById("records-move").textContent.includes("does not read \`Accepted inspectors\`, so every inspector module clears a pull request there until the move.") && document.getElementById("records-move").textContent.endsWith("does not read \`Hotfix prefix\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move, which says that the older check does not read the list of accepted inspectors");
   },
   adoptions: openShared,
   "adoptions-plan": async () => {
     await openShared();
     await app.evaluate(`${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}.querySelector("button.offer").click()`);
-    await app.until(`!document.getElementById("adoptions-plan").hidden && !document.getElementById("adoptions-submit").disabled && document.querySelectorAll("#adoptions-plan-files .removed").length > 0`, "the plan of the copy's update with the lines it removes and adds", 20_000);
+    await app.until(`!document.getElementById("adoptions-plan").hidden && !document.getElementById("adoptions-submit").disabled && document.querySelectorAll("#adoptions-plan-files .removed").length > 0`, "the plan of the copy's update with the lines it removes and adds");
   },
   "adoptions-listed": async () => {
     await openShared();
     await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(shared?.address ?? "")}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     await app.click("#adoptions-list");
-    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.querySelector("button.offer")?.textContent === "Adopt…"`, "the source's listing", 20_000);
+    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.querySelector("button.offer")?.textContent === "Adopt…"`, "the source's listing");
     // The listing stands under the copies, so the dialog scrolls until the line of what it read is at its top.
     await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
   },
@@ -530,9 +668,9 @@ export const show: Record<View, () => Promise<void>> = {
     await app.evaluate(`(() => { const field = document.getElementById("adoptions-words"); field.value = ${JSON.stringify(SHARED_WORDS)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     for (const _ of [0, 1]) {
       await app.click("#adoptions-search");
-      await app.until(`document.querySelectorAll("#adoptions-found li").length === 3 && document.getElementById("adoptions-search-says").textContent.startsWith("GitHub's search finds 3 repositories")`, "the repositories GitHub's search found", 20_000);
+      await app.until(`document.querySelectorAll("#adoptions-found li").length === 3 && document.getElementById("adoptions-search-says").textContent.startsWith("GitHub's search finds 3 repositories")`, "the repositories GitHub's search found");
     }
-    await app.until(`document.getElementById("adoptions-search-says").textContent.includes("GitHub gave this answer at")`, "the search answered from the answer the daemon kept", 20_000);
+    await app.until(`document.getElementById("adoptions-search-says").textContent.includes("GitHub gave this answer at")`, "the search answered from the answer the daemon kept");
     await app.evaluate(`document.getElementById("adoptions-words-label").scrollIntoView({ block: "start" })`);
   },
   "adoptions-counted": async () => {
@@ -550,9 +688,9 @@ export const show: Record<View, () => Promise<void>> = {
     await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(SHARED_ON_GITHUB)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     for (const _ of [0, 1]) {
       await app.click("#adoptions-list");
-      await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("In ana-dev/web, kim-lab/api.") && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("leaves out the inspector module ${SHARED_MODULE}")`, "the source's listing with each file's count and the note of the module the list leaves out", 20_000);
+      await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("In ana-dev/web, kim-lab/api.") && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("leaves out the inspector module ${SHARED_MODULE}")`, "the source's listing with each file's count and the note of the module the list leaves out");
     }
-    await app.until(`document.getElementById("adoptions-read").textContent.includes("GitHub counted these copies at")`, "the listing answered from the count the daemon kept", 20_000);
+    await app.until(`document.getElementById("adoptions-read").textContent.includes("GitHub counted these copies at")`, "the listing answered from the count the daemon kept");
     await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
   },
   "adoptions-mark": async () => {
@@ -560,25 +698,92 @@ export const show: Record<View, () => Promise<void>> = {
     git(made.repo, "remote", "add", "origin", OWN_ORIGIN);
     commitToScene(OWN_MODULE, "feat: an inspector module of our own");
     await openSharedAsItStands();
-    await app.until(`!document.getElementById("adoptions-mark-offer").hidden`, "the offer of the mark", 20_000);
+    await app.until(`!document.getElementById("adoptions-mark-offer").hidden`, "the offer of the mark");
     await app.click("#adoptions-mark-offer");
     await app.until(`!document.getElementById("adoptions-mark-confirm").hidden`, "what the setting of the mark does");
     await app.evaluate(`document.getElementById("adoptions-own-head").scrollIntoView({ block: "start" })`);
+  },
+  "merge-conflict": async () => {
+    // The finished work item's view once GitHub reads its pull request as conflicting: the stand-in for gh answers so while its file stands, and the refresh of the sidebar's head has the daemon read the pull request again. The button stays pressable, with GitHub's sentence after its own.
+    writeFileSync(CONFLICT_FILE(), "");
+    await show.finished();
+    await app.click("#refresh-lists");
+    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(`${MERGE_SAYS} GitHub reports a conflict with main.`)}`, "the merge button with GitHub's sentence of a conflict");
+    await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
+  },
+  "merge-lapsed": async () => {
+    // The finished work item's view once a commit after the cleared one lapsed its inspection: the button stands disabled, and its sentence names the commit that lapsed it.
+    finishedCleared = await finishedHead();
+    const lapsing = commitFile(finishedCleared.worktree, "merge-lapsed.ts");
+    await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN}.startsWith(${JSON.stringify(`merge|Merge|true|The inspection lapsed at the commit \`${lapsing.slice(0, 7)}\`, so the pull request does not merge.`)})`, "the merge button disabled, with the sentence of the lapse");
+    await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
+  },
+  "merge-hotfix": async () => {
+    // The finished work item's view once a commit after the cleared one lapsed its inspection and the base's `config.json` names the hotfix prefix its branch starts with: "Merge" stands pressable, and its sentence names the prefix and counts the merge the run stores under that exception.
+    finishedCleared = await finishedHead();
+    commitFile(finishedCleared.worktree, "merge-hotfix.ts");
+    const branch = git(finishedCleared.worktree, "branch", "--show-current").trim();
+    const prefix = branch.slice(0, branch.indexOf("/") + 1);
+    if (prefix === "") throw new Error(`the finished work item's branch ${branch} has no prefix that ends with a slash`);
+    const file = join(made.repo, CONFIG);
+    writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), "Hotfix prefix": prefix }, null, 2)}\n`);
+    git(made.repo, "add", CONFIG);
+    git(made.repo, "commit", "--quiet", "-m", "chore: name the hotfix prefix");
+    const says = `Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix \`${prefix}\`. 1 pull request has merged that way in this repository.`;
+    await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|false|${says}`)}`, "the merge button pressable on the hotfix branch, with the hotfix sentence and its count");
+    await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
+  },
+  merged: async () => {
+    // The view of the work item whose pull request merged before the app started: the button reads "Archive", and its sentence says the pull request merged.
+    await app.click(`#repositories button[data-work-item="${MERGED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(MERGED)} && ${MERGE_DRAWN} === ${JSON.stringify(`archive|Archive|false|Pull request #${String(MERGED_PULL_REQUEST_NUMBER)} merged.`)} && [...document.querySelectorAll("#back .stage")].length > 0`, "the view of the merged work item with its inspection sheet drawn, offering Archive");
+    await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
 };
 
 /** Closes what a view opened over the window, so the next view starts from the window alone. */
 export const leave: Partial<Record<View, () => Promise<void>>> = {
+  "cleared-again": async () => {
+    // The sidebar's list is scrolled back to its top, as every other view draws it.
+    await app.evaluate(`(() => { let list = document.querySelector('#repositories button[data-work-item]'); while (list !== null && list.scrollHeight <= list.clientHeight) list = list.parentElement; if (list !== null) list.scrollTop = 0; })()`);
+  },
+  // Cancel closes the composer and keeps nothing, and a press of the count closes the list.
+  comment: async () => {
+    await app.click("#changes .line-comment-composer .line-comment-cancel");
+    await app.until(`!document.querySelector("#changes .line-comment-composer")`, "the composer closed");
+  },
+  comments: async () => {
+    await app.click("#changes .line-comments-count");
+    await app.until(`!document.querySelector("#changes .line-comments-list")`, "the list of the pending comments closed");
+  },
   find: async () => {
     // Escape in the bar's field closes it, with its marks.
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
+    await app.key("#find-field", KEYS.Escape);
     await app.until(`document.getElementById("find-bar").hidden === true`, "the find bar closed");
   },
   menu: async () => {
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
+    await app.key(MENU, KEYS.Escape);
     await app.until(`!document.querySelector('${MENU}')`, "the menu closed");
+  },
+  // The worktree and the index of the lapsed work item are put back as the scene made them, the field emptied, the tab brought back to its branch and the sheet to the front, so the next appearance's views find them so.
+  staged: async () => {
+    const lapsedAt = (await listed()).workItems.find((workItem) => workItem.id === LAPSED_ID);
+    if (!lapsedAt) throw new Error(`the daemon lists no work item ${LAPSED}`);
+    git(lapsedAt.worktree, "reset", "--quiet");
+    git(lapsedAt.worktree, "checkout", "--quiet", "--", AFTER_THE_INSPECTION);
+    for (const path of Object.keys(BY_HAND)) if (path !== AFTER_THE_INSPECTION) rmSync(join(lapsedAt.worktree, path), { force: true });
+    await app.evaluate(`(() => { document.querySelector("#changes .commit-bar textarea").value = ""; const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "branch"; chooser.dispatchEvent(new Event("change")); })()`);
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "branch"`, "the lapsed work item's Changes tab back on its branch");
+    // The view `lapsed` finds the sheet in front, as a view opened for the first time shows it.
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#place-tabs .tab.back.active")`, "the lapsed work item's sheet in front again");
+  },
+  // Cancel closes the list, which brings nothing in: the next view's click lands on the window, not on the dialog.
+  conversations: async () => {
+    await app.click("#conversations-cancel");
+    await dialogClosed("conversations-dialog");
   },
   tabs: async () => {
     await leave.menu?.();
@@ -654,6 +859,16 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await app.click("#delete-cancel");
     await dialogClosed("delete-dialog");
   },
+  archive: async () => {
+    // A cancel archives nothing.
+    await app.click("#sessions-cancel");
+    await dialogClosed("sessions-dialog");
+  },
+  restore: async () => {
+    // A cancel restores nothing, and the work item stays archived with its folder removed for the next appearance.
+    await app.click("#restore-cancel");
+    await dialogClosed("restore-dialog");
+  },
   narrowed: async () => {
     // The shots after this one click lines of the sidebar and count the inbox's lines, so the search is emptied and the filter shows every work item again.
     await searchSidebar("");
@@ -671,7 +886,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await app.click("#records-cancel");
     await dialogClosed("records-dialog");
     git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
-    await app.until(`document.querySelector('#repositories section[data-repository="1"]') && !document.querySelector('${CHECK_BUTTON}')`, "the repository's row with no button of an older check", 20_000);
+    await app.until(`document.querySelector('#repositories section[data-repository="1"]') && !document.querySelector('${CHECK_BUTTON}')`, "the repository's row with no button of an older check");
   },
   adoptions: closeShared,
   "adoptions-plan": closeShared,
@@ -691,5 +906,26 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await closeShared();
     git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
     git(made.repo, "remote", "remove", "origin");
+  },
+  "merge-conflict": async () => {
+    // GitHub reads the pull request clean again, and the view says nothing of GitHub, as every other view draws it.
+    rmSync(CONFLICT_FILE());
+    await app.click("#refresh-lists");
+    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button without GitHub's sentence");
+  },
+  "merge-lapsed": async () => {
+    // The commit that lapsed the inspection is taken back, and the view offers the merge at the cleared head again, as every other view draws it.
+    if (finishedCleared === null) return;
+    git(finishedCleared.worktree, "reset", "--quiet", "--hard", finishedCleared.head);
+    finishedCleared = null;
+    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again");
+  },
+  "merge-hotfix": async () => {
+    // The prefix and the commit after the cleared one are taken back, and the view offers the merge at the cleared head again, as every other view draws it.
+    git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
+    if (finishedCleared === null) return;
+    git(finishedCleared.worktree, "reset", "--quiet", "--hard", finishedCleared.head);
+    finishedCleared = null;
+    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again");
   },
 };

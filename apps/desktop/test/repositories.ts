@@ -63,12 +63,13 @@ export type StoredPlace = Pick<StoredWorkItem, "id" | "title" | "createdAt" | "w
 /**
  * Writes `repositories.json` in a run folder, before the daemon that reads
  * it: one repository, the folder `repo`, holding the work items given with
- * nothing set on them but the request a place names. A case makes a work
+ * nothing set on them but the request a place names, and no ports, as a
+ * build before ports were kept wrote them. A case makes a work
  * item with no branch, one on a branch Owlery did not make, or work items
  * one creation handed over together, this way.
  */
 export function writeStore(runDir: string, repo: string, workItems: readonly StoredPlace[]): void {
-  const items = workItems.map((place): StoredWorkItem => ({ ...place, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null, request: place.request ?? null, routeChange: null }));
+  const items = workItems.map((place): Omit<StoredWorkItem, "ports"> => ({ ...place, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null, request: place.request ?? null, routeChange: null }));
   const repository = { id: 1, folder: repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems: items, accountId: null };
   writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: Math.max(0, ...workItems.map(({ id }) => id)) + 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }), { mode: 0o600 });
 }

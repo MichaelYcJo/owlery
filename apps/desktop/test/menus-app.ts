@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { BuiltApp, STOP_MS, atRestAfterFailure, formPlanOf } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { RECEIVER } from "./korean-pane";
 import { temporaryClone, temporaryRepository } from "./repositories";
 
@@ -72,33 +73,27 @@ export async function middleOf(expression: string): Promise<{ x: number; y: numb
 
 /** A press of the right button in the middle of the element a selector finds, as a person's press arrives. */
 export async function rightPress(selector: string): Promise<void> {
-  const at = await middleOf(`document.querySelector(${JSON.stringify(selector)})`);
-  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+  await app.click(selector, { button: "right" });
 }
 
-/** A click on the item of the open menu that says `label`, which nothing of the window stands over: a press in its middle is the item's. */
+/** A click on the item of the open menu that says `label`, once nothing of the window stands over its middle: the press waits for that and names what stands there where it never does. */
 export async function pressItem(label: string): Promise<void> {
-  const item = `[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === ${JSON.stringify(label)})`;
-  const at = await middleOf(item);
-  expect(await value<string>(`(() => { const top = document.elementFromPoint(${at.x}, ${at.y}); return top === (${item}) ? "the item" : (top?.className || top?.id || top?.tagName || "nothing"); })()`), `what stands at the middle of the item ${label}`).toBe("the item");
-  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+  await app.until(`(() => { const items = [...document.querySelectorAll('${MENU} [role="menuitem"]')]; for (const item of items) item.toggleAttribute("data-pressed-here", item.textContent === ${JSON.stringify(label)}); return items.some((item) => item.hasAttribute("data-pressed-here")); })()`, `the item ${label} of the open menu`);
+  await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
 }
 
-/** A key pressed and let go, with the Shift key held where `shift` says so. It types nothing. */
-export async function press(code: string, virtualKey: number, shift = false): Promise<void> {
-  const key = { code, key: code.startsWith("Key") ? code.slice(3).toLowerCase() : code === "Space" ? " " : code, windowsVirtualKeyCode: virtualKey, modifiers: shift ? 8 : 0 };
-  await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
-  await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+/** A key pressed and let go, once the element `holder` finds holds the keyboard, with the Shift key held where `shift` says so. It types nothing. */
+export async function press(holder: string, code: string, virtualKey: number, shift = false): Promise<void> {
+  await app.key(holder, { code, key: code.startsWith("Key") ? code.slice(3).toLowerCase() : code === "Space" ? " " : code, windowsVirtualKeyCode: virtualKey, modifiers: shift ? 8 : 0 });
 }
-export const escape = (): Promise<void> => press("Escape", 27);
+/** Escape in the open menu, or in the menu `holder` finds, such as the submenu, where it holds the keyboard. */
+export const escape = (holder = MENU): Promise<void> => press(holder, "Escape", 27);
 
 /** Types a text over what a field holds, as a person who selected it all does. */
 export async function typeOver(id: string, text: string): Promise<void> {
   await app.click(`#${id}`);
   await app.evaluate(`document.getElementById(${JSON.stringify(id)}).select()`);
-  await app.cdp("Input.insertText", { text });
+  await app.type(`#${id}`, text);
 }
 
 /** Waits until a dialog is open, and says what the window shows instead where it never is. */
@@ -126,16 +121,19 @@ export async function create(name: string, repo?: string, unbranched = false): P
     // Typed over the folder the form last held.
     await app.click("#work-item-repo");
     await app.evaluate(`document.getElementById("work-item-repo").select()`);
-    await app.cdp("Input.insertText", { text: repo });
+    await app.type("#work-item-repo", repo);
   }
   await app.click("#work-item-title");
-  await app.cdp("Input.insertText", { text: name });
+  await app.type("#work-item-title", name);
   await app.evaluate(`document.getElementById("work-item-kind").value = "shell"`);
   // Create creates nothing before the form shows the plan of its folder. The press waits for the plan of the name typed (`built-app.ts#formPlanOf`).
   await app.until(formPlanOf(name), `the plan of the folder for ${name}`);
   await app.click("#work-item-create");
   await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(name)}`, `the view of ${name}`);
-  const id = await value<number>(`Number([...document.querySelectorAll('${SIDEBAR} button[data-work-item]')].find((each) => each.querySelector(".title")?.textContent === ${JSON.stringify(name)})?.dataset.workItem)`);
+  // The view opens at the daemon's answer, and the sidebar draws the line from the inbox that comes after it (src/renderer/renderer.ts, `workItemCreated`), so the id is read once the line stands (#661).
+  const lineOf = `[...document.querySelectorAll('${SIDEBAR} button[data-work-item]')].find((each) => each.querySelector(".title")?.textContent === ${JSON.stringify(name)})`;
+  await app.until(lineOf, `the line of ${name} in the sidebar`);
+  const id = await value<number>(`Number(${lineOf}.dataset.workItem)`);
   if (unbranched) return id;
   const branch = `owlery/${slugFor(name)}`;
   await renameTo(id, name);
@@ -156,11 +154,10 @@ export async function renameTo(id: number, name: string): Promise<void> {
   await app.evaluate(`document.getElementById("rename-title").select()`);
   if (name === "") {
     // The name is emptied with a key, as a person empties it.
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 8, code: "Backspace", key: "Backspace" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 8, code: "Backspace", key: "Backspace" });
+    await app.key("#rename-title", { ...KEYS.Backspace, down: "keyDown" });
     return;
   }
-  await app.cdp("Input.insertText", { text: name });
+  await app.type("#rename-title", name);
 }
 
 /**

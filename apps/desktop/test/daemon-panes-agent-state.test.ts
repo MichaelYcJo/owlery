@@ -5,7 +5,8 @@
 // session log tells. Every daemon runs on the fake adapter, on a temporary
 // repository, and no case starts an agent. The other cases of the group
 // "the inbox" stand in `daemon-inbox.test.ts` and
-// `daemon-reads-branches.test.ts`.
+// `daemon-reads-branches.test.ts`, and the cut of a state's text, by a call,
+// in `daemon-text.test.ts`.
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -13,7 +14,8 @@ import { lines, REPLY_ESC, replay, SECOND_PROMPT, sessionLog, TOOL_ESC } from ".
 import { type ServerMessage } from "../src/shared/protocol";
 import { NO_STATE, NO_MARKS, cleanups, daemon, client, daemonWithWorkItem, logged, paneWorkWorld } from "./daemon-run";
 import { world } from "./worlds";
-import { START, pause, repository, inboxes, stateOf } from "./daemon-inbox-cases";
+import { START, repository, inboxes, stateOf } from "./daemon-inbox-cases";
+import { pause } from "./waits";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
 const paneWork = world(paneWorkWorld);
@@ -145,7 +147,7 @@ describe("the inbox", () => {
     d.agentEvent(session.id, "UserPromptSubmit", {});
     d.agentEvent(session.id, "StopFailure", { agent_id: "a1b2", error: "rate_limit", last_assistant_message: "API Error: Rate limit reached" });
     // A wait that measures time on purpose: a `turn-failed` for an event that names a subagent would have been told within it.
-    await pause(100);
+    await pause(100, "no turn-failed for a subagent");
     expect(c.messages.filter((m) => m.type === "agent" && m.event === "turn-failed")).toEqual([]);
     expect((await (await client(url)).message("ready")).sessions[0]).toMatchObject({ state: "working", stateText: null });
   });
@@ -160,34 +162,13 @@ describe("the inbox", () => {
     writeFileSync(log, lines(0, SECOND_PROMPT));
     d.agentEvent(session.id, "UserPromptSubmit", { transcript_path: log });
     // A wait that measures time on purpose: the watch is given time to begin within it, as in the case of an interrupted reply, so an entry it read would be told.
-    await pause(60);
+    await pause(60, "the watch's start");
     d.agentEvent(session.id, "StopFailure", { transcript_path: log, last_assistant_message: "API Error: Rate limit reached" });
     appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));
     // A wait that measures time on purpose: an interruption read from the log would have been told within it.
-    await pause(300);
+    await pause(300, "no interruption told");
     expect(interruptions(c)).toEqual([]);
     expect((await (await client(url)).message("ready")).sessions[0]).toMatchObject({ state: "waiting", stateText: "API Error: Rate limit reached" });
-  });
-
-  it("keeps 2000 characters of a state's text, and cuts inside no character", async () => {
-    const { daemon: d, url } = await daemonWithWorkItem(paneWork);
-    const c = await client(url);
-    await c.message("ready");
-    c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
-    const { session } = await c.message("started");
-    const text = async () => (await (await client(url)).message("ready")).sessions[0]?.stateText;
-    d.agentEvent(session.id, "Stop", { last_assistant_message: "x".repeat(2000) });
-    expect(await text()).toBe("x".repeat(2000));
-    d.agentEvent(session.id, "UserPromptSubmit", {});
-    d.agentEvent(session.id, "Stop", { last_assistant_message: `${"x".repeat(2000)}y` });
-    expect(await text()).toBe("x".repeat(2000));
-    d.agentEvent(session.id, "UserPromptSubmit", {});
-    // An owl is two characters of a text, and the cut would fall between them.
-    d.agentEvent(session.id, "Stop", { last_assistant_message: `${"x".repeat(1999)}\u{1F989} and more` });
-    expect(await text()).toBe("x".repeat(1999));
-    d.agentEvent(session.id, "UserPromptSubmit", {});
-    d.agentEvent(session.id, "Stop", { last_assistant_message: `${"x".repeat(1998)}\u{1F989} and more` });
-    expect(await text()).toBe(`${"x".repeat(1998)}\u{1F989}`);
   });
 
   it("keeps what the event that began a state said: a later event that leaves the state as it was changes neither its time, its text nor its tool", async () => {
@@ -275,7 +256,7 @@ describe("the inbox", () => {
     const waiting = { ...session, state: "waiting", stateSince: 700, stateText: null, stateTool: null };
     for (const each of [c, bystander]) expect((await each.message("inbox", (m) => stateOf(m, session.id) === "waiting")).sessions).toEqual([waiting]);
     // A wait that measures time on purpose: a second inbox for the silence would have come within it.
-    await pause(200);
+    await pause(200, "no second inbox for the silence");
     // One inbox for the pane's start and one for the silence.
     for (const each of [c, bystander]) expect(inboxes(each).map((m) => stateOf(m, session.id))).toEqual([null, "waiting"]);
     expect((await (await client(url)).message("ready")).sessions).toEqual([waiting]);
@@ -289,7 +270,7 @@ describe("the inbox", () => {
     const { session } = await c.message("started");
     d.agentEvent(session.id, hook, {});
     // A wait that measures time on purpose: the silent start passes within it, and a pane that had an event is never called waiting.
-    await pause(450);
+    await pause(450, "the silent start");
     expect((await (await client(url)).message("ready")).sessions).toEqual([session]);
     // The one inbox is the pane's start.
     expect(inboxes(c).map((m) => stateOf(m, session.id))).toEqual([null]);
@@ -311,7 +292,7 @@ describe("the inbox", () => {
     d.agentEvent(session.id, "UserPromptSubmit", { prompt: "Go on." });
     expect(await listed()).toEqual({ ...session, state: "working", stateSince: 300, stateText: null, stateTool: null });
     // A wait that measures time on purpose: an inbox beyond these four would have come within it.
-    await pause(200);
+    await pause(200, "no fifth inbox");
     expect(inboxes(c).map((m) => stateOf(m, session.id))).toEqual([null, "waiting", null, "working"]);
   });
 
@@ -336,7 +317,7 @@ describe("the inbox", () => {
     c.send({ ...START, kind: "shell", requestId: 1, workItemId: 1 });
     const { session } = await c.message("started");
     // A wait that measures time on purpose: the silent start passes within it, and a pane of a kind that reports no state stays at none.
-    await pause(300);
+    await pause(300, "the silent start");
     expect((await (await client(url)).message("ready")).sessions).toEqual([{ ...session, ...NO_STATE }]);
     expect(inboxes(c).map((m) => stateOf(m, session.id))).toEqual([null]);
   });
@@ -349,7 +330,7 @@ describe("the inbox", () => {
     const { session } = await c.message("started");
     await c.message("exit");
     // A wait that measures time on purpose: the silent start passes within it, and a pane whose process exited is never called waiting.
-    await pause(550);
+    await pause(550, "the silent start");
     expect((await (await client(url)).message("ready")).sessions).toEqual([{ ...session, alive: false }]);
     // One inbox for the pane's start and one for its end.
     expect(inboxes(c).map((m) => stateOf(m, session.id))).toEqual([null, null]);
@@ -365,7 +346,7 @@ describe("the inbox", () => {
     c.send({ type: "close", id: session.id });
     await c.message("inbox", (m) => m.sessions.length === 0);
     // A wait that measures time on purpose: an inbox for the silence of the closed pane would have come within it.
-    await pause(450);
+    await pause(450, "no inbox for the closed pane's silence");
     // One inbox for the pane's start and one for its close, which lists no pane.
     expect(inboxes(c).map((m) => m.sessions.map((s) => s.state))).toEqual([[null], []]);
     expect((await (await client(url)).message("ready")).sessions).toEqual([]);
@@ -382,7 +363,7 @@ describe("the inbox", () => {
     await d.close();
     const before = read;
     // A wait that measures time on purpose: a silence called after the close would have read the clock within it.
-    await pause(400);
+    await pause(400, "no silence after the close");
     // A silence that is called reads the clock for the state's time.
     expect(read).toBe(before);
   });
@@ -417,7 +398,7 @@ describe("the inbox", () => {
     // The session waits now, so its log is no longer read: the same entry again tells nobody of a second interruption.
     appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));
     // A wait that measures time on purpose: the same entry again, within it, tells nobody of a second interruption.
-    await pause(200);
+    await pause(200, "no second interruption told");
     expect(interruptions(c)).toHaveLength(1);
     expect(inboxes(c).map((m) => stateOf(m, session.id))).toEqual([null, "working", "waiting"]);
   });
@@ -476,18 +457,18 @@ describe("the inbox", () => {
     const missing = sessionLog(cleanups);
     d.agentEvent(never.id, "UserPromptSubmit", { transcript_path: missing });
     // A wait that measures time on purpose: the watch looks within it for a log that does not stand.
-    await pause(300);
+    await pause(300, "the watch's look for a missing log");
     d.agentEvent(never.id, "PreToolUse", { tool_name: "Bash", transcript_path: missing });
     // A wait that measures time on purpose: the watch looks within it for the log again, at the next working event.
-    await pause(300);
+    await pause(300, "the watch's second look");
     const log = sessionLog(cleanups);
     writeFileSync(log, lines(0, SECOND_PROMPT));
     d.agentEvent(removed.id, "UserPromptSubmit", { transcript_path: log });
     // A wait that measures time on purpose: the watch is armed within it, at the next turn of the loop, so the removal that follows comes after it is armed: a removal before it is reported to nobody.
-    await pause(60);
+    await pause(60, "the watch armed");
     rmSync(log);
     // A wait that measures time on purpose: the watch meets the removed log within it.
-    await pause(300);
+    await pause(300, "the watch's meeting of the removed log");
     const listed = (await (await client(url)).message("ready")).sessions;
     expect(listed.map(({ state }) => state)).toEqual(["working", "working"]);
     expect(said.filter((line) => line.includes("session log"))).toEqual([`the session log of pane ${String(never.id)} is not read, so its state is what its hook events say: ${missing} did not stand within 100 ms`, expect.stringMatching(new RegExp(`^the session log of pane ${String(removed.id)} is not read, so its state is what its hook events say: ENOENT`))]);
@@ -506,11 +487,11 @@ describe("the inbox", () => {
     const log = sessionLog(cleanups);
     d.agentEvent(session.id, "UserPromptSubmit", { transcript_path: log });
     // A wait that measures time on purpose: the watch looks for the log within it, before the log stands.
-    await pause(300);
+    await pause(300, "the watch's look before the log stands");
     writeFileSync(log, lines(0, SECOND_PROMPT));
     d.agentEvent(session.id, "PreToolUse", { tool_name: "Bash", transcript_path: log });
     // A wait that measures time on purpose: the watch reads the log's first entries within it, before the interruption is written.
-    await pause(60);
+    await pause(60, "the watch's read of the first entries");
     appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));
     expect((await c.message("inbox", (m) => stateOf(m, session.id) === "waiting")).sessions).toEqual([{ ...session, ...INTERRUPTED, stateSince: expect.any(Number) }]);
   });
@@ -536,7 +517,7 @@ describe("the inbox", () => {
     await c.message("exit", (m) => m.id === exited.id);
     for (const { log } of panes) appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));
     // A wait that measures time on purpose: an interruption read from the log of a pane that is not working would have been told within it.
-    await pause(300);
+    await pause(300, "no interruption told for an idle pane");
     expect(interruptions(c)).toEqual([]);
     expect((await (await client(url)).message("ready")).sessions.map(({ id, state }) => [id, state])).toEqual([
       [finished.id, "finished"],
@@ -556,12 +537,12 @@ describe("the inbox", () => {
     writeFileSync(log, lines(0, SECOND_PROMPT));
     d.agentEvent(session.id, "UserPromptSubmit", { transcript_path: log });
     // A wait that measures time on purpose: the watch is armed within it, before the daemon closes.
-    await pause(60);
+    await pause(60, "the watch armed before the close");
     await d.close();
     const before = read;
     appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));
     // A wait that measures time on purpose: an interruption read after the close would have read the clock within it.
-    await pause(300);
+    await pause(300, "no interruption after the close");
     // An interruption that is read reads the clock for the state's time.
     expect(read).toBe(before);
   });

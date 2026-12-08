@@ -9,14 +9,15 @@
 // made from its fixture (`stand-ins.ts#standInFrom`), so a press of "Add an
 // account" opens no browser and reads no login of the person's. The last case
 // presses an account's Rename button
-// and holds it while a second client of the daemon adds an account, and then
-// releases on the same point.
+// and holds it while a second client of the daemon adds an account and the
+// window loses the focus, and then releases on the same point.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { GROUNDS } from "../src/main/appearance";
 import { REFRESH_SAYS } from "../src/renderer/view/accounts";
 import { atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS } from "./built-app";
+import { within } from "./waits";
 import { RECEIVER } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 import { standInFrom } from "./stand-ins";
@@ -41,7 +42,7 @@ interface Shown {
   terminal: string | null;
 }
 
-describe("the theme and the appearance in the built app", { timeout: 60_000 }, () => {
+describe("the theme and the appearance in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   // The folder of the stand-in for the CLI, where a case holds its login.
@@ -57,12 +58,12 @@ describe("the theme and the appearance in the built app", { timeout: 60_000 }, (
   const file = (): string => join(app.userData, "appearance.json");
   /** What the file holds once it holds `wanted`. The main process writes it after the page changed. */
   const saved = async (wanted: { theme: string; appearance: string }): Promise<unknown> => {
-    const deadline = Date.now() + 5_000;
-    for (;;) {
-      const held: unknown = existsSync(file()) ? JSON.parse(readFileSync(file(), "utf8")) : undefined;
-      if (JSON.stringify(held) === JSON.stringify(wanted) || Date.now() >= deadline) return held;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+    let held: unknown;
+    await within(() => {
+      held = existsSync(file()) ? JSON.parse(readFileSync(file(), "utf8")) : undefined;
+      return JSON.stringify(held) === JSON.stringify(wanted) ? true : undefined;
+    });
+    return held;
   };
   /** The system's appearance as the page reads it, set through the debugging port. */
   const system = (appearance: "dark" | "light"): Promise<unknown> => app.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: appearance }] });
@@ -77,9 +78,9 @@ describe("the theme and the appearance in the built app", { timeout: 60_000 }, (
     await app.click("#new-work-item");
     await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
     await app.evaluate(`document.getElementById("work-item-repo").select()`);
-    await app.cdp("Input.insertText", { text: made.repo });
+    await app.type("#work-item-repo", made.repo);
     await app.click("#work-item-title");
-    await app.cdp("Input.insertText", { text: "Alpha" });
+    await app.type("#work-item-title", "Alpha");
     await app.evaluate(`document.getElementById("work-item-kind").value = "shell"`);
     // Create creates nothing before the form shows the plan of its folder. The press waits for the plan of the name typed (`built-app.ts#formPlanOf`).
     await app.until(formPlanOf("Alpha"), "the plan of the folder for Alpha");
@@ -434,7 +435,7 @@ describe("the theme and the appearance in the built app", { timeout: 60_000 }, (
     await app.until(`!document.getElementById("accounts-dialog").open`, "the Accounts dialog closed");
   });
 
-  it("opens the rename field of an account whose Rename button is pressed while another client adds an account, and draws the added account after the release", async () => {
+  it("opens the rename field of an account whose Rename button is pressed while another client adds an account and the window loses the focus, and draws the added account after the release (A23)", async () => {
     await app.click("#accounts-button");
     await app.until(`document.getElementById("accounts-dialog").open && document.querySelector('#accounts-list li[data-account="1"]') !== null`, "the Accounts dialog with the account the login named");
     // The window's own socket is found from outside, as in inspection-sheet-view.test.ts, and notes the `accounts` message that lists the account Home.
@@ -465,13 +466,16 @@ describe("the theme and the appearance in the built app", { timeout: 60_000 }, (
       });
     });
     try {
-      await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+      // The press and its release are sent as the page stands, apart: the case's fact is what the window draws while the button is down.
+      await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
       // A folder handed over that holds no login is named by its last name.
       other.send(JSON.stringify({ type: "addAccount", requestId: 1, folder: home }));
       await app.until("window.tookHome", "the window's socket taking the accounts message that lists Home");
-      // The window took the accounts, and holds the dialog's drawing while the button is down.
+      // The window loses the focus with the button down, as to a notification or another window under a loaded gate (#626), and the release comes within the second the hold keeps after a blur (`src/renderer/press.ts#BLUR_HOLD_MS`).
+      await app.evaluate(`window.dispatchEvent(new Event("blur"))`);
+      // The window took the accounts, and holds the dialog's drawing while the button is down, across the blur.
       const drawnWhilePressed = await app.evaluate<boolean>(homeDrawn);
-      await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+      await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
       await app.until(`document.querySelector('#accounts-list li[data-account="1"] input') !== null`, "the rename field of the account the login named");
       expect(drawnWhilePressed).toBe(false);
       await app.until(homeDrawn, "the account Home in the dialog after the release");

@@ -1,0 +1,150 @@
+// layer: logic
+// The Changes tab apart from the page (`src/renderer/view/diff.ts`): its
+// source's choices, the sentence of its bar, a file's head and the words of a
+// file it does not draw, the key that reads it again, and what a finding's
+// place opens with the words of the finding's file and of the fix beside it.
+import { describe, expect, it } from "vitest";
+import { changesKey, fileHead, fileNotDrawnSays, filesSays, findingFileNotDrawnSays, findingFileSays, findingOpening, fixElsewhereSays, fixHeadSays, fixSays, placeLines, sourceChoices, sourceKey, sourceSays } from "../src/renderer/view/diff";
+import type { BackFinding, BackRecords } from "../src/shared/protocol-back-records";
+import type { DiffFileEntry, TurnInfo } from "../src/shared/protocol-diff";
+import { LOGIN, session } from "./view-fixtures";
+
+const BASE = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const SHARED = "2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const HEAD = "3333333ccccccccccccccccccccccccccccccccc";
+const TARGET = "4444444ddddddddddddddddddddddddddddddddd";
+const FIX = "5555555eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+const NOW = 10 * 60_000;
+
+describe("the Changes tab's source and bar", () => {
+  it("offers the branch, the staged and the unstaged changes and the last turn, and the commit opened from the view's commits after them, each told apart by its key", () => {
+    expect(sourceChoices(null).map(({ value, label }) => [value, label])).toEqual([
+      ["branch", "Branch"],
+      ["staged", "Staged"],
+      ["unstaged", "Not staged"],
+      ["turn", "Last turn"],
+    ]);
+    expect(sourceChoices(HEAD).at(-1)).toEqual({ value: `commit ${HEAD}`, label: "Commit 3333333", source: { kind: "commit", commit: HEAD } });
+    expect(sourceKey({ kind: "commit", commit: "abc" })).not.toBe(sourceKey({ kind: "commit", commit: "abd" }));
+  });
+
+  it("says which commit the branch is read from: the base commit where no base branch is recorded, the commit it started from, or the one it last shares with its base branch", () => {
+    const sides = (from: string) => ({ from: { commit: from }, to: { commit: HEAD } });
+    expect(sourceSays({ source: { kind: "branch" }, sides: sides(BASE), turn: null }, { baseCommit: BASE, baseBranch: null }, NOW)).toBe("The branch's changes since its base commit `1111111`. No base branch is recorded.");
+    expect(sourceSays({ source: { kind: "branch" }, sides: sides(BASE), turn: null }, { baseCommit: BASE, baseBranch: "main" }, NOW)).toBe("The branch's changes since `1111111`, the commit it started from.");
+    expect(sourceSays({ source: { kind: "branch" }, sides: sides(SHARED), turn: null }, { baseCommit: BASE, baseBranch: "main" }, NOW)).toBe("The branch's changes since `2222222`, the commit it last shares with `main`.");
+  });
+
+  it("says what the staged, the unstaged and a commit's source are read between, a root commit against an empty tree", () => {
+    expect(sourceSays({ source: { kind: "staged" }, sides: { from: { commit: HEAD }, to: "index" }, turn: null }, LOGIN, NOW)).toBe("The changes staged in the index, against `HEAD` at `3333333`.");
+    expect(sourceSays({ source: { kind: "unstaged" }, sides: { from: "index", to: "worktree" }, turn: null }, LOGIN, NOW)).toBe("The changes not staged, against the index, with each untracked file as added.");
+    expect(sourceSays({ source: { kind: "commit", commit: "3333" }, sides: { from: { commit: SHARED }, to: { commit: HEAD } }, turn: null }, LOGIN, NOW)).toBe("Commit `3333333` against its first parent `2222222`.");
+    expect(sourceSays({ source: { kind: "commit", commit: "3333" }, sides: { from: { tree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904" }, to: { commit: HEAD } }, turn: null }, LOGIN, NOW)).toBe("Commit `3333333`, the first of its history, against an empty tree.");
+  });
+
+  it("says of the last turn which pane's it is, whether it runs or what ended it, a start read late and a turn beside it, and that none was seen", () => {
+    const ended: TurnInfo = { paneId: 2, pane: "Claude Code", startedAt: 0, endedAt: 5 * 60_000, endedBy: "stop", lateStart: false, beside: false };
+    const turn = (fields: Partial<TurnInfo>) => sourceSays({ source: { kind: "turn" }, sides: { from: { tree: "a" }, to: { tree: "b" } }, turn: { ...ended, ...fields } }, LOGIN, NOW);
+    expect(turn({})).toBe("The last turn, of Claude Code, ended 5 min ago at its agent's stop.");
+    expect(turn({ endedBy: "failure" })).toBe("The last turn, of Claude Code, ended 5 min ago at a failure its agent reported.");
+    expect(turn({ endedBy: "interrupt" })).toBe("The last turn, of Claude Code, ended 5 min ago at an interruption its session log names.");
+    expect(turn({ endedBy: "pane-ended" })).toBe("The last turn, of Claude Code, ended 5 min ago at the end of the pane's process.");
+    expect(turn({ endedAt: null, endedBy: null })).toBe("The turn of Claude Code is still running, started 10 min ago: the worktree as it stands now against the turn's start.");
+    expect(turn({ lateStart: true, beside: true })).toBe("The last turn, of Claude Code, ended 5 min ago at its agent's stop. Its start was read late, so a change made in its first moments may stand outside it. Another pane's turn ran beside it, so that pane's changes are in it too.");
+    expect(sourceSays({ source: { kind: "turn" }, sides: { from: "worktree", to: "worktree" }, turn: null }, LOGIN, NOW)).toBe("No turn of an agent was seen since the daemon started. A pane whose agent reports no hooks gives none.");
+  });
+
+  it("counts a source's files and sums their lines, a binary file's none, and says where it changed none", () => {
+    const files: DiffFileEntry[] = [
+      { path: "a.ts", status: "modified", binary: false, added: 3, removed: 1 },
+      { path: "b.png", status: "added", binary: true, added: null, removed: null },
+    ];
+    expect(filesSays(files)).toBe("2 files, +3 −1");
+    expect(filesSays(files.slice(0, 1))).toBe("1 file, +3 −1");
+    expect(filesSays([])).toBe("No file changed.");
+  });
+
+  it("heads a file with its path, its status and its counts, a binary file's as Binary, and says why a file draws no lines", () => {
+    expect(fileHead({ path: "src/한국어.ts", status: "deleted", binary: false, added: 0, removed: 4 })).toEqual({ path: "src/한국어.ts", status: "Deleted", counts: "+0 −4" });
+    expect(fileHead({ path: "logo.png", status: "added", binary: true, added: null, removed: null })).toEqual({ path: "logo.png", status: "Added", counts: "Binary" });
+    expect(fileNotDrawnSays({ kind: "binary" })).toBe("This file is binary, so the tab draws no lines of it.");
+    expect(fileNotDrawnSays({ kind: "too-large", added: 22_000, removed: 0 })).toBe("This file's diff is too large to draw here (+22000 −0).");
+    expect(fileNotDrawnSays({ kind: "too-large", added: null, removed: null })).toBe("This file's diff is too large to draw here.");
+    expect(fileNotDrawnSays({ kind: "gone" })).toBe("The source no longer changes this file. Refresh to read it again.");
+  });
+
+  it("moves its key where the head, the changes or the state of one of the work item's panes moves, and not for another work item's pane", () => {
+    const item = { ...LOGIN, commits: [{ hash: HEAD, subject: "s", at: 0, added: null, removed: null }] };
+    const before = changesKey(item, [session(1, { state: "working", stateSince: 1 })]);
+    expect(changesKey(item, [session(1, { state: "working", stateSince: 1 }), session(9, { workItemId: 2, state: "finished" })])).toBe(before);
+    expect(changesKey(item, [session(1, { state: "finished", stateSince: 2 })])).not.toBe(before);
+    // A pane whose turn ended and whose next turn started between two lists stands in the same state, since a later time.
+    expect(changesKey(item, [session(1, { state: "working", stateSince: 3 })])).not.toBe(before);
+    expect(changesKey({ ...item, commits: [{ hash: SHARED, subject: "s", at: 0, added: null, removed: null }] }, [session(1, { state: "working", stateSince: 1 })])).not.toBe(before);
+    expect(changesKey({ ...item, changes: { files: 1, added: 1, removed: 0, list: [] } }, [session(1, { state: "working", stateSince: 1 })])).not.toBe(before);
+  });
+});
+
+/** A finding of round 1 at `TARGET`, fixed in `FIX`, with the places given. */
+function finding(fields: Partial<BackFinding> = {}): BackFinding {
+  return { number: 1, says: "The greeting misses its full stop", severity: "must", places: [{ path: "feature.txt", lines: "2" }, { path: "other.txt", lines: "3-5" }, { path: "plain.txt", lines: null }], close: { verdict: "fixed", commit: FIX, home: null, answer: null }, reopens: null, regression: null, ...fields };
+}
+
+/** The records of a work item whose round 1 holds that finding, read at `HEAD`. */
+function records(target: string | null, found: BackFinding = finding()): BackRecords {
+  return { head: HEAD, record: null, lapsedBy: null, rounds: [{ round: 1, target, findings: [found], confirms: [], unread: 0 }], refusals: [], unreadRefusals: 0, left: [] };
+}
+
+describe("a finding's place on the inspection sheet", () => {
+  it("reads a line, a span and no line from what the record writes after the colon, and opens at the top for anything else", () => {
+    expect(placeLines("12")).toEqual({ first: 12, last: 12 });
+    expect(placeLines("3-9")).toEqual({ first: 3, last: 9 });
+    expect(placeLines(null)).toBeNull();
+    expect(placeLines("9-3")).toBeNull();
+    expect(placeLines("0")).toBeNull();
+    expect(placeLines("12:4")).toBeNull();
+  });
+
+  it("opens the file at the commit its round's target names, at the lines of the place pressed, with the commit that fixed it", () => {
+    expect(findingOpening(records(TARGET), 1, 1, 1)).toEqual({ round: 1, finding: 1, path: "other.txt", lines: { first: 3, last: 5 }, commit: TARGET, atHead: false, close: "fixed", fixedIn: FIX });
+    expect(findingOpening(records(TARGET), 1, 1, 2)).toMatchObject({ path: "plain.txt", lines: null });
+    expect(findingFileSays(findingOpening(records(TARGET), 1, 1, 0)!)).toBe("Finding 1 of round 1: `feature.txt`, line 2, as round 1 read it at `4444444`.");
+    expect(findingFileSays(findingOpening(records(TARGET), 1, 1, 1)!)).toBe("Finding 1 of round 1: `other.txt`, lines 3 to 5, as round 1 read it at `4444444`.");
+    expect(findingFileSays(findingOpening(records(TARGET), 1, 1, 2)!)).toBe("Finding 1 of round 1: `plain.txt`, as round 1 read it at `4444444`.");
+  });
+
+  it("opens a round that names no target at the records' head and says so, and opens nothing the records do not hold", () => {
+    const opening = findingOpening(records(null), 1, 1, 0)!;
+    expect(opening).toMatchObject({ commit: HEAD, atHead: true });
+    expect(findingFileSays(opening)).toBe("Finding 1 of round 1: `feature.txt`, line 2, at the records' head `3333333`, since round 1's record names no commit it read.");
+    expect(findingOpening(records(TARGET), 2, 1, 0)).toBeNull();
+    expect(findingOpening(records(TARGET), 1, 2, 0)).toBeNull();
+    expect(findingOpening(records(TARGET), 1, 1, 3)).toBeNull();
+  });
+
+  it("says where the commit holds no such file, and where it holds one binary or too large", () => {
+    const opening = findingOpening(records(TARGET), 1, 1, 0)!;
+    expect(findingFileNotDrawnSays(opening, { text: null, binary: false, tooLarge: false })).toBe("`4444444` holds no file `feature.txt`.");
+    expect(findingFileNotDrawnSays(opening, { text: null, binary: true, tooLarge: false })).toBe("`feature.txt` is binary at `4444444`, so the tab draws no lines of it.");
+    expect(findingFileNotDrawnSays(opening, { text: null, binary: false, tooLarge: true })).toBe("`feature.txt` is too large to draw here at `4444444`.");
+    expect(findingFileNotDrawnSays(opening, { text: "", binary: false, tooLarge: false })).toBeNull();
+  });
+
+  it("stands the fix's diff beside a finding fixed in a commit, and for every other close says the finding was not fixed", () => {
+    const close = (verdict: "fixed" | "rejected" | "deferred" | null, commit: string | null = null) => findingOpening(records(TARGET, finding({ close: verdict === null ? null : { verdict, commit, home: null, answer: null } })), 1, 1, 0)!;
+    expect(close("fixed", FIX)).toMatchObject({ close: "fixed", fixedIn: FIX });
+    expect(fixSays(close("fixed", FIX))).toBeNull();
+    expect(fixSays(close("fixed"))).toBe("The finding was closed as fixed, and its close names no commit, so no fix stands beside it.");
+    expect(fixSays(close(null))).toBe("The finding is open, so it was not fixed and no fix stands beside it.");
+    expect(fixSays(close("rejected"))).toBe("The finding was rejected, so it was not fixed and no fix stands beside it.");
+    expect(fixSays(close("deferred"))).toBe("The finding was deferred, so it was not fixed and no fix stands beside it.");
+    expect(close("rejected", FIX).fixedIn).toBeNull();
+  });
+
+  it("heads the fix's diff with its commit, and where the fix did not change the file says so and lists the files it changed", () => {
+    const opening = findingOpening(records(TARGET), 1, 1, 0)!;
+    expect(fixHeadSays(FIX)).toBe("The fix, `5555555`, as it changed this file.");
+    expect(fixElsewhereSays(opening, FIX, [{ path: "a.ts", status: "modified", binary: false, added: 1, removed: 1 }, { path: "b.ts", status: "added", binary: false, added: 2, removed: 0 }])).toBe("The fix, `5555555`, did not change `feature.txt`. It changed `a.ts`, `b.ts`.");
+    expect(fixElsewhereSays(opening, FIX, [])).toBe("The fix, `5555555`, did not change `feature.txt`. It changed no file.");
+  });
+});

@@ -15,9 +15,12 @@ import type { ModelChoice, StageName } from "../src/shared/stage-models";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git } from "./repositories";
 import { dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "../src/daemon/chain/routing";
-import { client, withWorkItems, settled, withDirectory, recordIn, bytesIn, itemOf, parkedByHand, handedOver } from "./daemon-run";
+import { client, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, bytesIn, itemOf, parkedByHand, handedOver, listedAfter } from "./daemon-run";
 import { ownPath } from "./own-repository";
 import { writeAlone } from "./chain-command-run";
+
+/** The work items each case starts from, in a world this file builds once for each list of titles, with no pane: no case reads one. */
+const stored = storedWorlds(["Parked", "Another"], ["Parked", "Never parked", "Answered", "No directory"], ["Archived"], ["Routed", "Asked twice", "Framing"], ["Judged direct"], ["Recommended"]);
 
 describe("the questions an earlier build parked a work item with", () => {
   const BASE = { asks: "Which base does the branch start from?", grounds: "No document names the base of a hotfix.", options: [{ label: "main", implies: "The release's fixes are not in it." }, { label: "release/v0.0.2", implies: "It merges after the release." }], default: "main" };
@@ -32,7 +35,8 @@ describe("the questions an earlier build parked a work item with", () => {
 
   it("ends the park at an `answerQuestions`: each open block reads `answered` with its answer as typed, cut as every text is, the answer comes before the inbox that carries it, and the answered blocks stay in the record beside the questions of a later park", async () => {
     let clock = 1000;
-    const { c, url, workItems } = await withWorkItems(["Parked", "Another"], { now: () => clock });
+    // The daemon reads the branches at the hello and at a `readLists` alone, and at no interval within the case: a commit the answer makes reaches no list among the messages the case counts, as a read at the interval could: the `readLists` of `parkedByHand` leaves the next read of the interval where it stood, so it can come at any step after the helper.
+    const { c, url, workItems } = await withStoredWorkItems(stored(["Parked", "Another"]), { now: () => clock, commitPollMs: 60_000 });
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
     withDirectory(b);
@@ -42,9 +46,7 @@ describe("the questions an earlier build parked a work item with", () => {
     c.messages.length = 0;
     clock = 2000;
     c.send({ type: "answerQuestions", requestId: 1, workItemId: a.id, answers: [{ questionId: 2, answer: `  ${TYPED}\n` }, { questionId: 1, answer: "main" }] });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
-    expect(c.messages[0]).toEqual({ type: "done", requestId: 1 });
+    const inbox = await listedAfter(c, 1);
     const answered = [{ ...open(1000)[0]!, answer: "main", since: 2000 }, { ...open(1000)[1]!, answer: TYPED, since: 2000 }];
     expect([itemOf(inbox, a.id)?.questions, itemOf(inbox, b.id)?.questions]).toEqual([answered, []]);
     expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "main" }, { is: "answered", answer: TYPED }]);
@@ -64,7 +66,8 @@ describe("the questions an earlier build parked a work item with", () => {
 
   it("refuses an `answerQuestions` that leaves an open question out, answers an id that is no open question of the record or one question twice, gives an empty answer, names a work item with no open question, one with no directory or one it does not keep, or is of another shape, with the file byte for byte as it stood and no inbox after", async () => {
     let clock = 1000;
-    const { d, c, url, workItems } = await withWorkItems(["Parked", "Never parked", "Answered", "No directory"], { now: () => clock });
+    // The daemon reads the branches 30 ms apart, so the lists that carry the answer's commit come at once and not up to 3 s after it: the case asserts no interval of that read.
+    const { d, c, url, workItems } = await withStoredWorkItems(stored(["Parked", "Never parked", "Answered", "No directory"]), { now: () => clock, commitPollMs: 30 });
     const [a, b, answered, none] = workItems as [(typeof workItems)[0], (typeof workItems)[0], (typeof workItems)[0], (typeof workItems)[0]];
     const directories = [withDirectory(a), withDirectory(b), withDirectory(answered)];
     d.decided(a.id, { kind: "default", says: "Start from main.", grounds: "The default base." });
@@ -72,6 +75,9 @@ describe("the questions an earlier build parked a work item with", () => {
     await parkedByHand(c, answered.id, directories[2]!, { by: "proofer", questions: [FREE] });
     c.send({ type: "answerQuestions", requestId: 1, workItemId: answered.id, answers: [{ questionId: 1, answer: "Yes." }] });
     await c.message("inbox", (m) => itemOf(m, answered.id)?.questions[0]?.answer === "Yes.");
+    // The answer's commit reaches the lists at the daemon's next read of the branches, so the case waits for those lists before it clears its messages:
+    // a run slowed past that read met them among the refusals (#627).
+    await c.message("inbox", (m) => itemOf(m, answered.id)?.commits?.some(({ subject }) => subject === "chore: record the person's answers") === true);
     const bytes = directories.map(bytesIn);
     c.messages.length = 0;
     clock = 2000;
@@ -100,7 +106,8 @@ describe("the questions an earlier build parked a work item with", () => {
       expect(await c.message("error", (m) => m.requestId === requestId)).toEqual({ type: "error", requestId, message });
     }
     await settled(c);
-    expect(c.messages.map((m) => m.type)).toEqual(refusals.map(() => "error").concat("error"));
+    // Each message but a refusal is named whole, so a failure says what came.
+    expect(c.messages.map((m) => (m.type === "error" ? m.type : m))).toEqual(refusals.map(() => "error").concat("error"));
     expect(directories.map(bytesIn)).toEqual(bytes);
     const ready = await (await client(url)).message("ready");
     expect([itemOf(ready, a.id)?.questions, itemOf(ready, b.id)?.questions]).toEqual([open(1000, 2), []]);
@@ -110,11 +117,11 @@ describe("the questions an earlier build parked a work item with", () => {
   });
 
   it("takes an answer for an archived work item, lists it under `archived` with its questions as answered, and reads its record again at its restore, in the inbox that lists it as restored", async () => {
-    const { d, c, workItems, sessions } = await withWorkItems(["Archived"], { now: () => 9 });
+    const { d, c, workItems } = await withStoredWorkItems(stored(["Archived"]), { now: () => 9 });
     const archived = workItems[0]!;
     const directory = withDirectory(archived);
     await parkedByHand(c, archived.id, directory, ASKING);
-    c.send({ type: "archiveWorkItem", requestId: 1, id: archived.id, running: { panes: [sessions[0]!.id], headless: [] } });
+    c.send({ type: "archiveWorkItem", requestId: 1, id: archived.id, running: { panes: [], headless: [] } });
     expect((await c.message("inbox", (m) => m.archived.length === 1)).archived[0]?.questions).toEqual(open(9));
     c.send({ type: "answerQuestions", requestId: 2, workItemId: archived.id, answers: [{ questionId: 1, answer: "main" }, { questionId: 2, answer: TYPED }] });
     await c.message("done", (m) => m.requestId === 2);
@@ -146,7 +153,7 @@ describe("the batch of a request", () => {
 
   /** Two work items handed over in request 1 with the records given, and a third in request 2 whose record holds no batch yet, each with its directory. */
   const handed = async (first: string, second: string) => {
-    const given = await withWorkItems(["Routed", "Asked twice", "Framing"], { now: () => CLOCK });
+    const given = await withStoredWorkItems(stored(["Routed", "Asked twice", "Framing"]), { now: () => CLOCK });
     const [a, b, framing] = given.workItems as [WorkItem, WorkItem, WorkItem];
     const directories = [withDirectory(a, "1-routed"), withDirectory(b, "2-asked"), withDirectory(framing, "3-framing")] as const;
     writeFileSync(join(directories[0], RECORD_FILE), first);
@@ -173,9 +180,7 @@ describe("the batch of a request", () => {
         { workItemId: b.id, questionId: 1, answer: "No." },
       ],
     });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
-    expect(c.messages[0]).toEqual({ type: "done", requestId: 1 });
+    const inbox = await listedAfter(c, 1);
     expect(recordIn(directories[0])?.questions.map(({ id, asked, state }) => [id, asked, state])).toEqual([
       [1, "batch", { is: "answered", answer: ALONE.label }],
       [2, "batch", { is: "answered", answer: TYPED }],
@@ -244,7 +249,7 @@ describe("the batch of a request", () => {
   });
 
   it("leaves the routing of a judged direct under a destination that opens the pull request as it stands, its `route` block among it, where its route question is answered with its default, so its judgment made with nothing built stands to be made again on a build (scenario 6)", async () => {
-    const given = await withWorkItems(["Judged direct"], { now: () => CLOCK });
+    const given = await withStoredWorkItems(stored(["Judged direct"]), { now: () => CLOCK });
     const [a] = given.workItems as [WorkItem];
     const directory = withDirectory(a, "1-judged-direct");
     const left = routingText("1-judged-direct", branchOf(a), dayOf(CLOCK), null, { route: "left", destination: "pull-request", answered: dayOf(CLOCK) });
@@ -265,7 +270,7 @@ describe("the batch of a request", () => {
 
   it("writes the `Models` row from the answers to the questions of a model, a stage on the answer's model where it differs from its default and none where it is its default, refuses an answer that names none of the options with nothing written, and writes no row where every answer keeps the default (scenario 12)", async () => {
     const recommended = async (answer: string, own: ReadonlyMap<StageName, ModelChoice>, refuses = false, ranges: object | null = null) => {
-      const given = await withWorkItems(["Recommended"], { now: () => CLOCK });
+      const given = await withStoredWorkItems(stored(["Recommended"]), { now: () => CLOCK });
       if (ranges !== null) writeFileSync(join(given.runDir, STAGE_RANGES_FILE), JSON.stringify(ranges));
       const [a] = given.workItems as [WorkItem];
       const directory = withDirectory(a, "1-recommended");
@@ -305,7 +310,7 @@ describe("the batch of a request", () => {
   });
 
   it("compares the answer to a question of a model with the stage's model in the work item's workflow, read at the worktree's head, so an answer of that model writes no row where the Owl Chain's model would be written, and keeps the routing's `Workflow` row through the orchestrator's judgment and the answers' rewrite (acceptance rows 10 and 12 of #347)", async () => {
-    const given = await withWorkItems(["Recommended"], { now: () => CLOCK });
+    const given = await withStoredWorkItems(stored(["Recommended"]), { now: () => CLOCK });
     const [a] = given.workItems as [WorkItem];
     const bundle = ownPath("apps/desktop/role-bundle", __filename);
     const owlChain = JSON.parse(readFileSync(join(bundle, "workflows", "owl-chain.json"), "utf8")) as Record<string, unknown> & { stages: Record<string, Record<string, unknown>> };
@@ -332,7 +337,7 @@ describe("the batch of a request", () => {
   });
 
   it("answers a question of a model for a stage the work item's skeleton does not run, which only a hand writes into a routing under `inspection-alone`, by writing the stage into the `Models` row as an entry that changes no launch, and refuses nothing (acceptance row 7)", async () => {
-    const given = await withWorkItems(["Recommended"], { now: () => CLOCK });
+    const given = await withStoredWorkItems(stored(["Recommended"]), { now: () => CLOCK });
     const [a] = given.workItems as [WorkItem];
     mkdirSync(join(a.worktree, "agentory"), { recursive: true });
     writeFileSync(join(a.worktree, "agentory", "config.json"), "{}");
@@ -353,7 +358,7 @@ describe("the batch of a request", () => {
   });
 
   it("compares the answer to a question of the inspection's model with the model of the inspector module the work item's workflow names, read at the worktree's head, so an answer of that model writes no row where the Owl Chain's module's model would be written (acceptance row 11 of #348)", async () => {
-    const given = await withWorkItems(["Recommended"], { now: () => CLOCK });
+    const given = await withStoredWorkItems(stored(["Recommended"]), { now: () => CLOCK });
     const [a] = given.workItems as [WorkItem];
     const bundle = ownPath("apps/desktop/role-bundle", __filename);
     const owlChain = JSON.parse(readFileSync(join(bundle, "workflows", "owl-chain.json"), "utf8")) as object;

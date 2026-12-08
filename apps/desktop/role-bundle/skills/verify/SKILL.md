@@ -38,10 +38,11 @@ Show the check CAN go red. For a bug fix: the reproduction failed before the
 change (or fails when the change is reverted). For a new test: it was
 observed failing against the pre-change code, except that a new test
 asserting that something is not named, counted, read or let through, where
-it passes there, is shown red the way contract rule 15 states. A check that
-has never been seen red is a counterfeit pass. This is the condition
-generic gates skip, and the one that catches assertion-free tests,
-mocked-away behavior, and wrong-file test runs.
+it passes there, is shown red the way contract rule 15 states. A run against
+the code before the change, or with the change reverted, reaches that code
+as contract rule 22 states. A check that has never been seen red is a
+counterfeit pass. This is the condition generic gates skip, and the one that
+catches assertion-free tests, mocked-away behavior, and wrong-file test runs.
 
 #### An absence claim is only as good as the search behind it
 
@@ -296,7 +297,8 @@ the change merges and answers no deferral made before that.
 
 An answerer that exists still answers nothing if nobody returns to the row.
 Close an item by opening its row with the word `closed` and saying what
-closed it; the row stays.
+closed it, as `skills/implement/SKILL.md` *The second cell of a closed row
+names exactly what closed the item* states; the row stays.
 
 A row or a memo deleted rather than closed is the proofer's to read, in the
 closing memo's diff (`skills/implement/SKILL.md` *4. The closing memo — only

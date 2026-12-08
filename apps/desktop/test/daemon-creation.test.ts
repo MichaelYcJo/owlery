@@ -15,7 +15,8 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { generateName } from "../src/shared/names";
 import { commitFile, git, runs, temporaryRepository, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
-import { ASLEEP, TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, heldGit, standingIn, clone, branchedByRename, daemonWithWorkItem, withDirectory, paneWorkWorld, parkedByHand } from "./daemon-run";
+import { ASLEEP, TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, FIRST_BLOCK, cleanups, daemon, client, heldGit, standingIn, clone, branchedByRename, daemonWithWorkItem, withDirectory, paneWorkWorld, parkedByHand } from "./daemon-run";
+import { STATE_MS, until } from "./waits";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
@@ -43,7 +44,7 @@ describe("work items", () => {
     const worktree = join(root, "project", "fix-the-login-bug");
     const baseCommit = git(repo, "rev-parse", "HEAD").trim();
     // The repository's HEAD is on `main`, and its folder is named `project`. No branch was picked, so the creation made none.
-    expect(created.workItem).toEqual({ id: 1, title: "Fix the login bug", repoId: 1, repo, repoName: "project", ...UNSET, accountId: null, machineWait: null, wordOwed: null, routeOwed: null, paneStage: null, ...NO_RECORD, recorded: NOTHING_RECORDED, inspection: null, took: null, roles: null, skeleton: null, buildCommits: 0, branch: null, ownsBranch: false, worktree, createdAt: 1234, baseCommit, baseBranch: "main", ...NOTHING_NEW });
+    expect(created.workItem).toEqual({ id: 1, title: "Fix the login bug", repoId: 1, repo, repoName: "project", ...UNSET, folderRemoved: null, accountId: null, machineWait: null, wordOwed: null, routeOwed: null, paneStage: null, lineComments: 0, ...NO_RECORD, recorded: NOTHING_RECORDED, inspection: null, took: null, roles: null, skeleton: null, buildCommits: 0, hotfix: null, branch: null, ownsBranch: false, worktree, createdAt: 1234, baseCommit, baseBranch: "main", ports: FIRST_BLOCK, ...NOTHING_NEW });
     expect(created.session).toEqual({ id: created.session.id, kind: "claude", alive: true, workItemId: 1, accountId: 0, signsIn: null, ...NO_MARKS, ...NO_STATE });
     expect(git(repo, "worktree", "list", "--porcelain")).toContain(`worktree ${worktree}\nHEAD ${baseCommit}\ndetached\n`);
     expect([branches(), git(worktree, "branch", "--show-current").trim()]).toEqual([before, ""]);
@@ -91,7 +92,7 @@ describe("work items", () => {
     const ready = await (await client(url)).message("ready");
     expect(Object.keys(ready).sort()).toEqual(["accounts", "agentNotice", "answersUnknown", "archived", "defaultAccountId", "headless", "lastLook", "paneKinds", "refreshesUsage", "repositories", "sessions", "stageModels", "type", "workItems"]);
     expect(Object.keys(ready.repositories[0]!).sort()).toEqual(["accountId", "chain", "customName", "defaultBase", "folder", "groups", "hidden", "icon", "id", "name", "personMerges", "records"]);
-    expect(Object.keys(ready.repositories[0]!.records).sort()).toEqual(["broadGate", "check", "earlier", "inspectors", "olderCheck", "root"]);
+    expect(Object.keys(ready.repositories[0]!.records).sort()).toEqual(["broadGate", "check", "earlier", "hotfix", "inspectors", "olderCheck", "root"]);
     expect(Object.keys(ready.repositories[0]!.chain).sort()).toEqual(["owl"]);
     expect(Object.keys(ready.lastLook!).sort()).toEqual(["at", "sessions", "workItems"]);
     expect(Object.keys(ready.paneKinds[0]!).sort()).toEqual(["accounts", "continues", "kind", "label", "reportsState"]);
@@ -100,8 +101,8 @@ describe("work items", () => {
       // The look keeps no account a pane was launched under, as it keeps none set on a work item, nor the name and the colour of a pane's tab.
       expect(Object.keys(lists.sessions[0]!).sort()).toEqual(lists === ready.lastLook ? SESSION_FIELDS.filter((key) => key !== "accountId" && key !== "signsIn" && key !== "name" && key !== "colour") : SESSION_FIELDS);
       const workItem = lists.workItems[0]!;
-      // The look keeps nothing of what the records say of the chain, of the issue the work item was picked from or of the steps left for the person, nor the account set on the work item, nor what a heavy command or a word of the person's waits for, nor whether Owlery made its branch, nor the stage a pane's session runs, nor the work its branch took from another work item's branch, nor who plans and who builds it, nor how many of its commits are not the records' alone, and keeps the inspection reading the lists carried.
-      expect(Object.keys(workItem).sort()).toEqual(lists === ready.lastLook ? WORK_ITEM_FIELDS.filter((key) => key !== "recorded" && key !== "issue" && key !== "steps" && key !== "accountId" && key !== "machineWait" && key !== "wordOwed" && key !== "routeOwed" && key !== "ownsBranch" && key !== "paneStage" && key !== "took" && key !== "roles" && key !== "skeleton" && key !== "buildCommits") : WORK_ITEM_FIELDS);
+      // The look keeps nothing of what the records say of the chain, of the issue the work item was picked from or of the steps left for the person, nor the account set on the work item, nor what a heavy command or a word of the person's waits for, nor whether Owlery made its branch, nor the stage a pane's session runs, nor the work its branch took from another work item's branch, nor who plans and who builds it, nor how many of its commits are not the records' alone, nor when an archive removed its folder, nor the ports it holds, and keeps the inspection reading the lists carried.
+      expect(Object.keys(workItem).sort()).toEqual(lists === ready.lastLook ? WORK_ITEM_FIELDS.filter((key) => key !== "recorded" && key !== "issue" && key !== "steps" && key !== "accountId" && key !== "machineWait" && key !== "wordOwed" && key !== "routeOwed" && key !== "ownsBranch" && key !== "paneStage" && key !== "lineComments" && key !== "hotfix" && key !== "took" && key !== "roles" && key !== "skeleton" && key !== "buildCommits" && key !== "folderRemoved" && key !== "ports") : WORK_ITEM_FIELDS);
       if (lists !== ready.lastLook) {
         expect(Object.keys(workItem.recorded!).sort()).toEqual(["framed", "gate", "rounds", "verdict"]);
         expect(Object.keys(workItem.recorded!.verdict!).sort()).toEqual(["commit", "is", "says"]);
@@ -477,8 +478,8 @@ describe("work items", () => {
     const { session } = await c.message("started", (m) => m.requestId === 2);
     // The pane a work item is created with is asked nothing, and the continuing pane is the one asked.
     expect(asked).toEqual([
-      ["shell", first.id, { continueLatest: false, folder: workItem.worktree, base: "main", route: null, accountDir: null }],
-      ["claude", session.id, { continueLatest: true, folder: workItem.worktree, base: "main", route: null, accountDir: null }],
+      ["shell", first.id, { continueLatest: false, folder: workItem.worktree, base: "main", route: null, accountDir: null, ports: FIRST_BLOCK }],
+      ["claude", session.id, { continueLatest: true, folder: workItem.worktree, base: "main", route: null, accountDir: null, ports: FIRST_BLOCK }],
     ]);
     expect(session).toEqual({ id: session.id, kind: "claude", alive: true, workItemId: workItem.id, accountId: 0, signsIn: null, ...NO_MARKS, ...NO_STATE });
     await c.until(() => (c.messages.some((m) => m.type === "output" && m.id === session.id && m.data.includes(`cwd=${workItem.worktree}\r`)) ? true : undefined));
@@ -499,7 +500,7 @@ describe("work items", () => {
     await c.message("ready");
     c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
     const { session } = await c.message("started");
-    expect(asked).toEqual([["claude", session.id, { continueLatest: false, folder: workItem.worktree, base: workItem.baseBranch, route: null, accountDir: null }]]);
+    expect(asked).toEqual([["claude", session.id, { continueLatest: false, folder: workItem.worktree, base: workItem.baseBranch, route: null, accountDir: null, ports: FIRST_BLOCK }]]);
   });
 
   it("answers a start that asks a kind that does not continue to continue with an error, and starts nothing", async () => {
@@ -542,15 +543,8 @@ describe("work items", () => {
 });
 
 describe("the fetch of a base", () => {
-  /** Waits until no process of these ids runs, and says whether that came within two seconds. */
-  async function ended(pids: number[]): Promise<boolean> {
-    const end = Date.now() + 2000;
-    while (pids.some(runs)) {
-      if (Date.now() > end) return false;
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    return true;
-  }
+  /** Waits until no process of these ids runs. */
+  const ended = (pids: number[]): Promise<true> => until(() => (pids.some(runs) ? undefined : true), "the end of the stand-in's processes", { read: () => pids.filter(runs) });
 
   it("answers a fetch of a remote's branch with the remote's commit, a local base with no fetch, and a folder or a base that names none with an error", async () => {
     const { base, origin, repo, root } = clone();
@@ -617,8 +611,8 @@ describe("the fetch of a base", () => {
       await c.message("ready");
       c.send({ type: "fetchBase", requestId: 1, repo: made.repo, base: "origin/main" });
       c.send({ type: "createWorkItem", requestId: 2, repo: made.repo, title: "Joined", base: "origin/main", kind: "shell", cols: 80, rows: 24 });
-      // The answer comes after the wait, which can be longer than the client's own give-up.
-      await c.until(() => (c.messages.some((m) => m.type === "baseFetched") ? true : undefined), 2 * waitMs);
+      // The answer comes after the wait, so the bound is twice the wait where that is longer than the one bound, as in the last attempt.
+      await c.until(() => (c.messages.some((m) => m.type === "baseFetched") ? true : undefined), Math.max(STATE_MS, 2 * waitMs));
       const created = await c.message("workItemCreated", (m) => m.requestId === 2);
       expect(created.workItem.baseCommit).toBe(held);
       const order = c.messages.filter((m) => m.type === "baseFetched" || m.type === "workItemCreated").map((m) => m.type);
@@ -629,9 +623,9 @@ describe("the fetch of a base", () => {
     }
     // Where no attempt started the stand-in, this fails: the case has not seen the end it guards.
     expect(started).toHaveLength(1);
-    expect(await ended(started)).toBe(true);
-    // The limit is past the three waits and the time each attempt is allowed, twice its wait.
-  }, 60_000);
+    await ended(started);
+    // The layer's case limit, `CASE_MS` of `scripts/state-bound.mjs`, is past the three waits and the bound of the last attempt's wait for the answer, since a wait that runs out fails the case where it stands.
+  });
 
   it("leaves no fetch under way once the daemon has closed, and resolves its close once the fetch's git has exited", async () => {
     const made = clone();
@@ -655,7 +649,7 @@ describe("the fetch of a base", () => {
     expect(remote.started().every(runs)).toBe(true);
     await d.close();
     expect(existsSync(exited)).toBe(true);
-    expect(await ended(remote.started())).toBe(true);
+    await ended(remote.started());
   });
 
   it("asks no remote for a plan", async () => {

@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { claudeAdapter } from "./adapters/claude";
-import { HookServer, paneCommands, setupPaneCommand, writeHookSettings } from "./hooks";
+import { eventsTo, HookServer, paneCommands, setupPaneCommand, writeHookSettings } from "./hooks";
 import { carriedIn, writePaneChain, writeRunner } from "./pane-chain";
 import { Daemon } from "./daemon";
 import { buildOf, readDiscovery, readyOf, writeDiscovery } from "./discovery";
@@ -94,8 +94,8 @@ async function main(): Promise<void> {
     paneKinds: PANE_KINDS,
     // A Claude Code pane carries the owl chain where the folder it opens in holds Owlery's workflow, read at each launch.
     commandFor: paneCommands(process.env, hookSettingsFile, hooks.socketPath, carriedIn(carried), runner),
-    // A setup pane's environment names the runner too, so a repository's setup can wait its turn.
-    setupCommandFor: (text, id) => setupPaneCommand(process.env, text, id, runner),
+    // A setup pane's environment names the runner too, so a repository's setup can wait its turn, and the work item's ports.
+    setupCommandFor: (text, id, ports) => setupPaneCommand(process.env, text, id, runner, ports),
     // Every headless session is the user's own CLI, found once through their login shell. A role session loads the
     // role bundle the build put beside this script, and its rules file is written into the run folder.
     roleAdapter: claudeAdapter(process.env, { bundleDir: beside === undefined ? undefined : join(beside, "bundle"), rulesDir: join(runDir, "roles") }),
@@ -108,11 +108,8 @@ async function main(): Promise<void> {
   recordErrors(process, record);
   // Each command a session runs through the runner, and each gate a pane's chain runs, asks the daemon's keeper for its turn on this socket, and a pane's chain command tells the daemon there the stage its session runs and when that stage ended, and asks there the route its work item stores or has the daemon keep the route the person answered in the pane.
   turns = await TurnServer.listen(join(runDir, TURN_SOCKET), daemon.turnGiver(), (line) => daemon.stageTold(line), { asked: (folder) => daemon.routeAsked(folder), kept: (line) => daemon.routeKept(line) });
-  hooks.onEvent(({ paneId, name, payload }) => {
-    // Event and field names only: a hook's values carry the person's prompts.
-    if (process.env.OWLERY_DEBUG_HOOKS === "1") console.log(`hook pane=${paneId} ${name} ${Object.keys(payload).sort().join(",")}`);
-    daemon.agentEvent(paneId, name, payload);
-  });
+  // The prompt's event is held until the daemon has written the start snapshot of its turn; with OWLERY_DEBUG_HOOKS, each event's names are logged, and none of its values.
+  hooks.onEvent(eventsTo(daemon, process.env.OWLERY_DEBUG_HOOKS === "1" ? (line) => console.log(line) : undefined));
 
   const port = await daemon.listen(0);
   // A `daemon.json` that still stands names a daemon that did not remove it: one that was killed, crashed or lost its Mac's power, where no daemon answers at its address with its token.

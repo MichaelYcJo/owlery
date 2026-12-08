@@ -3,7 +3,7 @@
 // for, what the dialog of the records place says, and the buttons of a
 // repository's row that open that dialog. Like every module of this folder,
 // it draws nothing.
-import { type AcceptedInspectors, type RecordsPlan, type Repository, ROOT } from "../../shared/protocol-repository";
+import { type AcceptedInspectors, type HotfixShown, type RecordsPlan, type Repository, ROOT } from "../../shared/protocol-repository";
 import { recordsOf } from "./repository";
 
 /** Whether a repository lacks a part of the records place a setup would write: its root or its check's workflow. A registration of such a repository opens the dialog of the records place. */
@@ -73,6 +73,29 @@ function acceptedLine(inspectors: AcceptedInspectors, path: string): string {
   return `Accepted inspectors: ${inspectors.names.map((name) => `\`${name}\``).join(", ")}, kept in \`${path}\` under \`${ACCEPTED_KEY}\``;
 }
 
+const HOTFIX_KEY = "Hotfix prefix";
+
+/** How many pull requests opened from Owlery on a hotfix branch without a cleared inspection, as a sentence. */
+function hotfixOpened(count: number): string {
+  if (count === 0) return "No pull request has opened from Owlery on a hotfix branch without a cleared inspection.";
+  return `${count === 1 ? "1 pull request has" : `${String(count)} pull requests have`} opened from Owlery on a hotfix branch without a cleared inspection.`;
+}
+
+/** How many pull requests merged from Owlery on a hotfix branch without a cleared inspection (H5 of #67), as a line of its own after the prefix's. */
+function hotfixMerged(count: number): string {
+  if (count === 0) return "No pull request has merged from Owlery on a hotfix branch without a cleared inspection.";
+  return `${count === 1 ? "1 pull request has" : `${String(count)} pull requests have`} merged from Owlery on a hotfix branch without a cleared inspection.`;
+}
+
+/** What the dialog says of a repository's hotfix prefix, as `config.json` at `path` holds it, with how many pull requests opened from Owlery under it (H3 and H6 of #64): the default where no key stands, the prefix it writes, none for null, or the sentence of a value that does not read. */
+function hotfixLine(hotfix: HotfixShown, path: string, count: number): string {
+  const opened = hotfixOpened(count);
+  if (hotfix.is === "unread") return `Hotfix prefix does not read: ${hotfix.says}. No branch is a hotfix branch until it reads. ${opened}`;
+  if (hotfix.is === "none") return `Hotfix prefix: none, as \`${path}\` holds null under \`${HOTFIX_KEY}\`, so no branch opens a pull request without a cleared inspection. ${opened}`;
+  if (hotfix.is === "unset") return `Hotfix prefix: \`${hotfix.prefix}\`, since \`${path}\` holds no \`${HOTFIX_KEY}\` key. ${opened}`;
+  return `Hotfix prefix: \`${hotfix.prefix}\`, kept in \`${path}\` under \`${HOTFIX_KEY}\`. ${opened}`;
+}
+
 /**
  * What the dialog of the records place says of a repository, given the plan
  * the daemon answered with, or null until it answers, the command the field
@@ -82,8 +105,9 @@ function acceptedLine(inspectors: AcceptedInspectors, path: string): string {
  * where the plan is of the command the field holds, is not blocked, and
  * writes no `config.json` with an empty command. A plan that writes none
  * and is not blocked is a repository that holds every part: the dialog
- * shows what it holds, the list of inspector modules it accepts among it
- * where the daemon sends one, and no button to commit. One that writes none and is
+ * shows what it holds, the list of inspector modules it accepts and the
+ * hotfix prefix with how many pull requests opened under it among it where
+ * the daemon sends them, and no button to commit. One that writes none and is
  * blocked is shown as a plan that writes a file is, with the refusal: the
  * repository has no folder for a root, git ignores where a work item's
  * records go below its root, something other than a folder stands there,
@@ -93,7 +117,8 @@ function acceptedLine(inspectors: AcceptedInspectors, path: string): string {
  * the check says the version the workflow fetches the check at and the one
  * the commit moves it to, and that the check at the first does not read the
  * list of accepted inspectors where the repository declares one and the
- * daemon reads that check as older than the first that reads it, shows the workflow alone with the text written
+ * daemon reads that check as older than the first that reads it, and so of
+ * the hotfix prefix where one stands, shows the workflow alone with the text written
  * over the committed file, names each work item whose records the daemon's
  * readers refuse or did not read and what those readers read, hides the
  * field, and offers
@@ -145,7 +170,7 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
       ...unplanned,
       blocked: "",
       required,
-      holds: [`Records: \`${readme?.path.replace(/README\.md$/, "") ?? ""}\``, `Check: \`${workflow?.path ?? ""}\``, gate, ...(held?.inspectors == null || config === undefined ? [] : [acceptedLine(held.inspectors, config.path)])],
+      holds: [`Records: \`${readme?.path.replace(/README\.md$/, "") ?? ""}\``, `Check: \`${workflow?.path ?? ""}\``, gate, ...(held?.inspectors == null || config === undefined ? [] : [acceptedLine(held.inspectors, config.path)]), ...(held?.hotfix == null || config === undefined ? [] : [hotfixLine(held.hotfix, config.path, repository.hotfixPullRequests ?? 0), hotfixMerged(repository.hotfixMerges ?? 0)])],
       submit: { ...off, shown: false },
       cancel: "Close",
     };
@@ -162,7 +187,7 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
     const readBut = `Owlery read the round records, the broad gate's run and the inspection at its branch's head of each work item of this repository but those named here as not read, ${readers}`;
     return {
       ...unplanned,
-      move: `\`${moved[0]?.path ?? ""}\` fetches the pull request check of Owlery ${move.from}, older than this app. The commit moves it to Owlery ${move.to}.${move.readsList === false && held?.inspectors != null && held.inspectors.is !== "unset" ? ` The check of Owlery ${move.from} does not read \`${ACCEPTED_KEY}\`, so every inspector module clears a pull request there until the move.` : ""}`,
+      move: `\`${moved[0]?.path ?? ""}\` fetches the pull request check of Owlery ${move.from}, older than this app. The commit moves it to Owlery ${move.to}.${move.readsList === false && held?.inspectors != null && held.inspectors.is !== "unset" ? ` The check of Owlery ${move.from} does not read \`${ACCEPTED_KEY}\`, so every inspector module clears a pull request there until the move.` : ""}${move.readsPrefix === false && (held?.hotfix?.is === "unset" || held?.hotfix?.is === "set") ? ` The check of Owlery ${move.from} does not read \`${HOTFIX_KEY}\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.` : ""}`,
       commit,
       blocked: plan.blocked ?? "",
       files: moved.map((file) => ({ ...file, says: `The commit writes this text over the committed \`${file.path}\`, whole.` })),

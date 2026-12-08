@@ -6,9 +6,10 @@
 // A work item that no case's options change at its build stands in a world
 // the file builds once (`paneWorkWorld`, `noBranchWorld`), and a case starts
 // its daemon on a copy of it (`worlds.ts#world`).
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach } from "vitest";
+import { afterEach, expect } from "vitest";
 import WebSocket from "ws";
 import type { RoleStart } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -24,6 +25,8 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { removeFolder } from "./remove-folder";
 import { branchedWorktree, branchOf, commitFile, git, temporaryClone, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
+import { described, STATE_MS, until } from "./waits";
+import { world } from "./worlds";
 
 export const TOKEN = "t".repeat(64);
 /** A session whose agent has sent no event and whose silent start is not over, whose session just started, or whose kind reports no state. */
@@ -35,7 +38,7 @@ export const NO_MARKS = { name: null, colour: null };
 /** What a work item just made holds since its base. */
 export const NOTHING_NEW = { aheadOfBase: 0, behindBase: 0, newCommits: 0, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] } };
 export const SESSION_FIELDS = ["accountId", "alive", "colour", "id", "kind", "name", "signsIn", "state", "stateQuestions", "stateSince", "stateText", "stateTool", "workItemId"];
-export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "buildCommits", "chain", "changes", "commits", "createdAt", "decisions", "groupId", "id", "inspection", "issue", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "roles", "routeOwed", "setup", "skeleton", "state", "steps", "title", "took", "unread", "wordOwed", "worktree"];
+export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "buildCommits", "chain", "changes", "commits", "createdAt", "decisions", "folderRemoved", "groupId", "hotfix", "id", "inspection", "issue", "lineComments", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "ports", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "roles", "routeOwed", "setup", "skeleton", "state", "steps", "title", "took", "unread", "wordOwed", "worktree"];
 export const SETUP_FIELDS = ["command", "copied", "copiedCount", "endedAt", "exitCode", "failedCopies", "failure", "paneId", "startedAt", "state"];
 /** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain or by its pull request stage, before any is set. */
 export const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null };
@@ -45,7 +48,7 @@ export const NO_RECORD = { decisions: [], questions: [], steps: [], unread: [], 
 export const NOTHING_RECORDED = { framed: false, rounds: 0, gate: null, verdict: null };
 /** What a repository holds of the fields a person sets, before any is set. */
 /** What a repository holds of the records place where its checkout holds none. */
-export const NO_RECORDS = { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null };
+export const NO_RECORDS = { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null, hotfix: null };
 /** Which chain a repository's Claude Code panes run where its checkout holds no workflow of Owlery's and no person answered. */
 export const NO_CHAIN = { owl: false };
 export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null, personMerges: null };
@@ -62,6 +65,18 @@ afterEach(async () => {
  */
 export const NO_GH: readonly [string, ...string[]] = ["/bin/sh", "-c", 'echo "the daemon cases\' stand-in for gh answers no call: gh $*" >&2; exit 97', "gh"];
 
+/**
+ * The ports of a daemon whose case names none: the pool's blocks, with a
+ * probe that refuses no port, so a work item's block follows from the blocks
+ * the daemon's work items hold alone, and no case's block moves with a port
+ * another file's daemon or a program of the machine listens on. The probe
+ * itself is the case of `worktree-ports.test.ts`.
+ */
+export const PORTS_FREE = { refused: async (): Promise<boolean> => false };
+/** The block the first work item of a daemon on `PORTS_FREE` holds, and the next block after it. */
+export const FIRST_BLOCK = { first: 41000, count: 10 };
+export const SECOND_BLOCK = { first: 41010, count: 10 };
+
 export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ daemon: Daemon; url: string }> {
   const d = new Daemon({
     token: TOKEN,
@@ -70,6 +85,7 @@ export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ da
     // The fake command of a pane: prints, waits, prints again, and stays alive.
     commandFor: () => ({ command: "/bin/sh", args: ["-c", "echo first; sleep 0.3; echo second; sleep 30"], env: {} }),
     gh: NO_GH,
+    ports: PORTS_FREE,
     ...options,
   });
   const port = await d.listen(0);
@@ -93,26 +109,19 @@ export async function client(url: string, token: string | null = TOKEN) {
   });
   if (token !== null) socket.send(JSON.stringify({ type: "hello", token }));
   cleanups.push(() => socket.close());
-  // The 5 seconds is a give-up, not a wait: the poll returns as soon as what it looks for is there. On 2026-11-27, in
-  // three runs of the account-change group beside eight `yes` loops on a 12-core Mac (load average up to 15), the
-  // longest of the group's polls took 278 ms.
-  const until = async <T>(find: () => T | undefined, ms = 5000): Promise<T> => {
-    const end = Date.now() + ms;
-    for (;;) {
-      const found = find();
-      if (found !== undefined) return found;
-      if (Date.now() > end) throw new Error(`timed out; got ${JSON.stringify(messages)}`);
-      await new Promise((r) => setTimeout(r, 20));
-    }
-  };
+  // Each wait of the client is a wait of `waits.ts` for a state, under the bound its caller names, `STATE_MS` where it names
+  // none, and its message names the messages the client held. Before issue #977 the client gave up after 5 s, and cases
+  // gave up under load with time left to them (#627, #642).
+  const waited = <T>(find: () => T | undefined, what: string, ms = STATE_MS): Promise<T> => until(find, what, { ms, read: () => messages });
   return {
     socket,
     messages,
     send: (message: object) => socket.send(JSON.stringify(message)),
     closed: () => closed,
-    until,
+    /** Waits until the find gives something, and names the find's source where it never does. */
+    until: <T>(find: () => T | undefined, ms = STATE_MS): Promise<T> => waited(find, described(find), ms),
     message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true) =>
-      until(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>))),
+      waited(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), `a message \`${type}\` that ${described(where)} takes`),
   };
 }
 
@@ -151,9 +160,10 @@ export const READ_OF_THE_BRANCHES = '[ "$1" = for-each-ref ] && case "$2" in *ah
  * `release`, and every other command runs at once, the commands that
  * read a folder's repository among them. `when` names another command
  * to hold, as a test of the shell over git's arguments. `waiting` says
- * whether a held command has arrived.
+ * whether a held command has arrived, and `running` whether a command of
+ * the stand-in still runs, as `pgrep -f` lists the processes at the call.
  */
-export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = add ]'): { release: () => void; waiting: () => boolean } {
+export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = add ]'): { release: () => void; waiting: () => boolean; running: () => boolean } {
   const bin = join(base, "held-bin");
   const released = join(base, "git-released");
   const arrived = join(base, "git-arrived");
@@ -162,12 +172,21 @@ export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = ad
   // A held command also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
   standIn(join(bin, "git"), `if ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"`);
   process.env.PATH = `${bin}:${path}`;
+  // A folder a case of another file's cleanups removed first holds no command left to release.
   const release = (): void => {
-    writeFileSync(released, "");
+    if (existsSync(base)) writeFileSync(released, "");
     process.env.PATH = path;
   };
   cleanups.push(release);
-  return { release, waiting: () => existsSync(arrived) };
+  const running = (): boolean => {
+    try {
+      return execFileSync("pgrep", ["-f", join(bin, "git")], { encoding: "utf8" }).trim() !== "";
+    } catch {
+      // `pgrep` exits 1 where no process matches.
+      return false;
+    }
+  };
+  return { release, waiting: () => existsSync(arrived), running };
 }
 
 /**
@@ -343,14 +362,70 @@ export async function withWorkItems(titles: readonly string[], options: Partial<
 }
 
 /**
- * Closes the daemon `withWorkItems` started and starts another on its run
+ * The world `withStoredWorkItems` starts its daemon on: a temporary repository
+ * and a run folder whose store lists a work item under each title, numbered
+ * from 1 in that order, each on the branch a rename of its own name gives it
+ * (`branchedWorktree`), as `withWorkItems` leaves them, and with no pane.
+ */
+export async function storedWorkItemsWorld(titles: readonly string[]) {
+  const made = temporaryRepository();
+  const runDir = join(made.base, "run");
+  mkdirSync(runDir);
+  const places = [];
+  for (const [index, title] of titles.entries()) {
+    const { repo: _repo, ...place } = await branchedWorktree({ folder: made.repo, title, root: made.root });
+    places.push({ id: index + 1, title, createdAt: 1, ...place });
+  }
+  writeStore(runDir, made.repo, places);
+  return { base: made.base, repo: made.repo, root: made.root, runDir };
+}
+
+/**
+ * The worlds of `storedWorkItemsWorld` a file builds once, one for each list
+ * of titles given, in the file's body. Gives the world of a list, and throws
+ * for a list the file named no world for.
+ */
+export function storedWorlds(...titleLists: (readonly string[])[]): (titles: readonly string[]) => World<Awaited<ReturnType<typeof storedWorkItemsWorld>>> {
+  const built = new Map(titleLists.map((titles) => [JSON.stringify(titles), world(() => storedWorkItemsWorld(titles))]));
+  return (titles) => {
+    const found = built.get(JSON.stringify(titles));
+    if (found === undefined) throw new Error(`The file names no world of the work items ${JSON.stringify(titles)}.`);
+    return found;
+  };
+}
+
+/**
+ * A daemon on a copy of a world of `storedWorkItemsWorld`, a client of it, and
+ * the work items its store lists, as `withWorkItems` gives them but with no
+ * pane started and no request sent for them. A `readLists` waits for the
+ * hello's read of git, so its lists have come before the case's messages are
+ * cleared.
+ */
+export async function withStoredWorkItems(from: World<Awaited<ReturnType<typeof storedWorkItemsWorld>>>, options: Partial<DaemonOptions> = {}) {
+  const { base, repo, root, runDir } = await from.copy(cleanups);
+  const made = { base, repo, root, remove: () => removeFolder(base) };
+  const { daemon: d, url } = await daemon({ runDir, worktreesRoot: root, commandFor: silent, ...options });
+  const c = await client(url);
+  await c.message("ready");
+  c.send({ type: "readLists", requestId: STORED_READ });
+  await c.message("done", (m) => m.requestId === STORED_READ);
+  const lists = c.messages.filter((m): m is Extract<ServerMessage, { type: "inbox" }> => m.type === "inbox").at(-1)!;
+  c.messages.length = 0;
+  return { d, url, c, made, runDir, workItems: [...lists.workItems].sort((a, b) => a.id - b.id) };
+}
+
+/** The `requestId` of the `readLists` that `withStoredWorkItems` waits for. */
+const STORED_READ = 881;
+
+/**
+ * Closes the daemon `withWorkItems` or `withStoredWorkItems` started and starts another on its run
  * folder, whose store holds the work items of each list given as handed over
  * in one request, the first list's in request 1 and each next one's in the
  * next, as a creation of several issues hands them over: the records each
  * worktree holds then are read at the new daemon's start. Gives the new
  * daemon and a client of it that was sent `ready`.
  */
-export async function handedOver(given: Awaited<ReturnType<typeof withWorkItems>>, requests: readonly (readonly number[])[], options: Partial<DaemonOptions> = {}) {
+export async function handedOver(given: Pick<Awaited<ReturnType<typeof withWorkItems>>, "d" | "runDir" | "made">, requests: readonly (readonly number[])[], options: Partial<DaemonOptions> = {}) {
   await given.d.close();
   const file = join(given.runDir, "repositories.json");
   const stored = JSON.parse(readFileSync(file, "utf8")) as { nextRequestId?: number; repositories: { workItems: { id: number; request?: number | null }[] }[] };
@@ -360,9 +435,15 @@ export async function handedOver(given: Awaited<ReturnType<typeof withWorkItems>
   const { daemon: d, url } = await daemon({ runDir: given.runDir, worktreesRoot: given.made.root, commandFor: silent, ...options });
   const c = await client(url);
   await c.message("ready");
+  // The hello's read of git can outlast the wait before `ready` (`readyWaitMs`), and its result then follows `ready` in an inbox. A `readLists` waits for that read first and answers `done` after it, so the lists it changed have arrived before the case clears its messages (a run past that wait met them among a case's refusals).
+  c.send({ type: "readLists", requestId: HANDED_READ });
+  await c.message("done", (m) => m.requestId === HANDED_READ);
   c.messages.length = 0;
   return { d, c, url };
 }
+
+/** The `requestId` of the `readLists` that `handedOver` waits for. */
+const HANDED_READ = 880;
 
 /** Sends a start the daemon refuses, and waits for the refusal: every message the daemon sent for what was asked before has then arrived. */
 let refused = 900;
@@ -370,6 +451,20 @@ export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<vo
   const requestId = refused++;
   c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId, workItemId: 999 });
   await c.message("error", (m) => m.requestId === requestId);
+}
+
+/**
+ * Waits for the answer `done` to the request `requestId`, and gives the first
+ * lists the daemon sent after it, which carry what the request changed: the
+ * daemon answers a request before those lists. Lists it sent for something
+ * else before the answer, such as its read of the branches, are passed over:
+ * on the hosted runner such lists reached a case before the answer, and the
+ * case that read the first lists it held failed (#832).
+ */
+export async function listedAfter(c: Awaited<ReturnType<typeof client>>, requestId: number): Promise<Extract<ServerMessage, { type: "inbox" }>> {
+  const done = await c.message("done", (m) => m.requestId === requestId);
+  expect(done).toEqual({ type: "done", requestId });
+  return c.until(() => c.messages.slice(c.messages.indexOf(done) + 1).find((m): m is Extract<ServerMessage, { type: "inbox" }> => m.type === "inbox"));
 }
 
 /** Makes a work item's directory in its worktree, uncommitted: the records root with its marker, and a `routing.md` under `threads/<name>` that names the work item's branch. Gives the directory. */
@@ -404,10 +499,21 @@ export function logged(): string[] {
 export type Lists = { workItems: WorkItem[]; archived: WorkItem[] };
 export const itemOf = (lists: Lists, id: number): WorkItem | undefined => [...lists.workItems, ...lists.archived].find((w) => w.id === id);
 
-/** Writes questions into a work item's record by hand, open and with no `asked:` line, as a park of an earlier build left them, and waits for the inbox that lists the last of them. No stage of this build parks a work item (#55). */
+/**
+ * Writes questions into a work item's record by hand, open and with no `asked:` line, as a park of an earlier build left them, and waits for the inbox that lists the last of them. No stage of this build parks a work item (#55).
+ * The daemon reads a record at its read of the records, `commitPollMs` apart, 3 s by default, and a `readLists` asks for that read now, so no case waits out the interval for its park.
+ * The helper waits for the request's `done` first: every message that read sends has then come, the inbox that lists the questions among them.
+ * The `readLists` leaves the next read of the interval where it stood, so that read can come at any step after the helper: a case that counts the lists after a commit holds the interval off (`commitPollMs: 60_000`) or waits for the lists that carry its commit.
+ */
 export async function parkedByHand(c: Awaited<ReturnType<typeof client>>, id: number, directory: string, asking: { by?: string; questions: { asks: string; grounds: string; options?: { label: string; implies: string }[]; default?: string | null }[] }): Promise<void> {
   const file = join(directory, RECORD_FILE);
   writeFileSync(file, asking.questions.reduce((text, question) => withQuestion(text, { ...question, by: asking.by ?? null }), existsSync(file) ? readFileSync(file, "utf8") : ""));
   const last = asking.questions.at(-1)?.asks;
+  const requestId = parkedRead++;
+  c.send({ type: "readLists", requestId });
+  await c.message("done", (m) => m.requestId === requestId);
   await c.message("inbox", (m) => itemOf(m, id)?.questions.some((question) => question.asks === last && question.answer === null) === true);
 }
+
+/** The `requestId` of the next `readLists` that `parkedByHand` sends, counted from 700: above the ids `withWorkItems` sends, and below `HANDED_READ` and the ids of `settled`. */
+let parkedRead = 700;

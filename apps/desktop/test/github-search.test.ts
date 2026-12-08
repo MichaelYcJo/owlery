@@ -6,10 +6,11 @@
 // why it failed in one sentence: `gh` not logged in, a search refused at
 // GitHub's limit, its time limit, the caller's signal, and `gh`'s first line
 // otherwise (acceptance rows 2, 3 and 8 of #793). No case reaches GitHub.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { bucketOf, callGh, clockOf, limitSays } from "../src/daemon/github-search";
 import { githubStandIn, rateLimitText } from "./github-stand-in";
 import { temporaryRepository } from "./repositories";
+import { until } from "./waits";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -111,7 +112,7 @@ describe("a call of gh", () => {
     gh.answer("search code", { hold: true });
     const ending = new AbortController();
     const calling = refusal(callGh(gh.cli(20_000, ending.signal), ["search", "code", "x"], COUNT));
-    await vi.waitFor(() => expect(gh.held()).toHaveLength(1), { timeout: 5000, interval: 20 });
+    await until(() => (gh.held().length === 1 ? true : undefined), "the held call of gh", { read: () => gh.held() });
     ending.abort();
     expect(await calling).toBe("the signal SIGTERM ended gh search code");
     expect(await refusal(callGh(gh.cli(20_000, ending.signal), ["search", "code", "x"], COUNT))).toBe("gh search code did not start: it was ended before it started");

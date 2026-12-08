@@ -1,4 +1,4 @@
-// layer: pty
+// layer: process
 // The pull request check's count of a small last fix pass
 // (`pr-check/lib/small_change.py`, read by `chain_check.py#records`): the
 // commits after the last round record's `target:` are small by count where
@@ -22,8 +22,7 @@ const OWED = "the inspector's confirmation is owed";
 const MORE = "a verifying round is owed; the commits after it change";
 const PASS: FixPass = { commits: [{ x: manyLines(3) }], findings: [{ at: "x", close: "fixed" }], confirms: ["round-1#1"] };
 
-// Each run of the check starts Python and its git, which takes seconds while the rest of the suite runs beside it.
-describe("the pull request check's count of a small last fix pass", { timeout: 30_000 }, () => {
+describe("the pull request check's count of a small last fix pass", () => {
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });

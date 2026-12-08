@@ -12,11 +12,13 @@
 // every finding, one `## Findings` section, a `### <n>. <symptom>` section in
 // it for each finding, with one finding block and at most one close block,
 // and no two findings of one number. Each refusal's sentence is the check's
-// own, word for word.
+// own, word for word. A batch of the person's line comments keeps the same
+// findings with a block of its own in the round block's place, and is read
+// through `readFindings` too (`comment-batch.ts`), which no check reads.
 //
 // It reads no file, so a test and the daemon read alike.
 import { fenceCloses, fenceOpener, gfmLines, stripped } from "./markdown-walk";
-import { CLOSE_BLOCK, FINDING_BLOCK, ROUND_BLOCK, ROUND_RECORD, UNCLOSED, UNSURE, COMMENT_LINE, type Block, type FindingKind, field, read } from "./record-blocks";
+import { CLOSE_BLOCK, FINDING_BLOCK, ROUND_BLOCK, ROUND_RECORD, UNCLOSED, UNSURE, COMMENT_LINE, type Block, type FindingKind, type Kind, field, read } from "./record-blocks";
 
 /** A reference to an earlier round's record, and to one of its findings where it names one, at its 1-based line. */
 export interface Reference {
@@ -160,8 +162,8 @@ function findingNumber(heading: string): string | null {
  * its section ends before, the next finding's heading or the end of the
  * findings section, as the reader places a block (`readRoundRecord`). A
  * number two headings hold is left out, and so is every finding of a record
- * with no findings section or with two. A close block a writer appends
- * stands before that end (`chain/settlement.ts#withSettlementCloses`).
+ * with no findings section or with two. A close block the writer of close
+ * blocks places stands before that end (`record-closes.ts#withCloses`).
  */
 export function findingSections(text: string): Map<number, { first: number; stop: number }> {
   const lines = readable(text);
@@ -224,8 +226,35 @@ function closeOf(block: Block): Close {
 
 /** What a round record's text holds. A finding with a refusal is not returned: its refusal names it at its line, and the findings around it are returned. */
 export function readRoundRecord(text: string): RoundRecord {
+  const got = readFindings(text, ROUND_RECORD);
+  const rounds = got.outside.filter((block) => block.kind === ROUND_BLOCK);
+  const confirmations = got.outside.flatMap((block) => {
+    if (block.kind === ROUND_BLOCK) return [];
+    const confirms = field(block, "confirms:");
+    return confirms?.groups.round === undefined ? [] : [reference(confirms)];
+  });
+  const [round] = rounds;
+  // A record of an older shape, or one written past the template: it is refused with this sentence alone and read no further.
+  if (round === undefined && got.placed.length === 0) return { target: null, findings: [], held: got.held, confirmations: [], refusals: [{ line: 0, why: NO_ROUND_BLOCK }], notices: got.notices };
+  const refusals = [...got.placed, ...rounds.slice(1).map((extra) => ({ line: extra.line, why: SECOND_ROUND })), ...got.read];
+  refusals.sort((a, b) => a.line - b.line);
+  return { target: round === undefined ? null : targetOf(round), findings: got.findings, held: got.held, confirmations, refusals, notices: got.notices };
+}
+
+/**
+ * What a record of findings holds, whatever blocks of `kinds` stand outside
+ * its findings: a round record's (`readRoundRecord`) and a batch of the
+ * person's line comments (`comment-batch.ts#readBatchRecord`). `outside` is
+ * each block of a kind other than a finding's and a close's that stands
+ * outside every finding, above a line that hides the blocks below it, in
+ * the file's order. `placed` holds the refusals of the blocks and of where
+ * they stand, and `read` those of the findings section and of each finding,
+ * each in the order the reader found it. A finding with a refusal is not
+ * returned.
+ */
+export function readFindings(text: string, kinds: readonly Kind[]): { outside: Block[]; findings: Finding[]; held: number[]; placed: { line: number; why: string }[]; read: { line: number; why: string }[]; notices: { line: number; why: string }[] } {
   const lines = readable(text);
-  const got = read(text, ROUND_RECORD);
+  const got = read(text, kinds);
   const { spans, refusal } = findingSpans(lines);
   const headings = spans.map(([first]) => stripped(lines[first] ?? ""));
   const numbers = headings.map(findingNumber);
@@ -247,8 +276,7 @@ export function readRoundRecord(text: string): RoundRecord {
   // Below a fence that never closes, which a renderer runs to the end of the file, or one the walk could not place, no block is read.
   const blind = got.refusals.find(({ why }) => HIDING.includes(why))?.line ?? null;
   const inside = spans.map((): Block[] => []);
-  const rounds: Block[] = [];
-  const confirmations: Reference[] = [];
+  const outside: Block[] = [];
   for (const block of got.blocks) {
     if (blind !== null && block.line > blind) continue;
     const at = spanOf(block.line);
@@ -258,16 +286,9 @@ export function readRoundRecord(text: string): RoundRecord {
       spoilt.add(at);
       refusals.push({ line: block.line, why: led(at, `a ${block.kind.name} block inside a finding: it stands outside every finding`) });
     } else if (at !== -1) inside[at]?.push(block);
-    else if (block.kind === ROUND_BLOCK) rounds.push(block);
-    else {
-      const confirms = field(block, "confirms:");
-      if (confirms?.groups.round !== undefined) confirmations.push(reference(confirms));
-    }
+    else outside.push(block);
   }
-  const [round] = rounds;
-  // A record of an older shape, or one written past the template: it is refused with this sentence alone and read no further.
-  if (round === undefined && refusals.length === 0) return { target: null, findings: [], held, confirmations: [], refusals: [{ line: 0, why: NO_ROUND_BLOCK }], notices: got.notices };
-  for (const extra of rounds.slice(1)) refusals.push({ line: extra.line, why: SECOND_ROUND });
+  const placed = refusals.splice(0);
   if (refusal !== null) refusals.push(refusal);
 
   const findings: Finding[] = [];
@@ -308,6 +329,5 @@ export function readRoundRecord(text: string): RoundRecord {
       close: close === undefined ? null : closeOf(close),
     });
   }
-  refusals.sort((a, b) => a.line - b.line);
-  return { target: round === undefined ? null : targetOf(round), findings, held, confirmations, refusals, notices: got.notices };
+  return { outside, findings, held, placed, read: refusals, notices: got.notices };
 }

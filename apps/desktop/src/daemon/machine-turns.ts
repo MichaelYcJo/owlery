@@ -28,10 +28,7 @@ export const BROAD_GATE_NAME = "Broad gate";
 /** The limit of a daemon given no reading of the machine. */
 export const NO_READING_LIMIT = 1;
 
-/** How long a second run of a check waits, at most, for the load average to come to the cores or under. */
-export const CALM_WAIT_MS = 10 * 60_000;
-
-/** How often that wait reads the load, and how often the daemon reads it during each turn. */
+/** How often the daemon reads the load during each turn. */
 export const LOAD_EVERY_MS = 5_000;
 
 /**
@@ -52,16 +49,13 @@ export interface TurnAsk {
  * A turn that was given: the load the keeper read as it was given, the
  * highest load it read while the turn was held, how many other commands
  * held a turn during any part of it, what ends it, once however often it is
- * called, and what starts its highest load again from a load given. The two
- * counts stop at the turn's end.
+ * called. The two counts stop at the turn's end.
  */
 export interface Turn {
   load: number | null;
   highest(): number | null;
   beside(): number;
   end(): void;
-  /** Starts the turn's highest load again from the load given, as a second run does once its wait for the load ends (`turn-socket.ts#turnGiver`). */
-  restart(load: number | null): void;
 }
 
 /** One ask as the queue lists it: what it asked with, when it asked, and whether it holds a turn. */
@@ -207,7 +201,7 @@ export class MachineTurns {
       this.running.push(next);
       const load = this.options.load?.() ?? null;
       next.highest = load;
-      next.settle({ load, highest: () => next.highest, beside: () => next.beside.size, end: () => this.leave(next), restart: (start) => void (next.highest = start) });
+      next.settle({ load, highest: () => next.highest, beside: () => next.beside.size, end: () => this.leave(next) });
     }
   }
 
@@ -230,31 +224,7 @@ export class MachineTurns {
   }
 }
 
-/** Whether the machine was over its load during a turn: another command held a turn during any part of it, or the turn's `load`, read as it was given or, for a second run, as its wait ended, was above the cores. */
+/** Whether the machine was over its load during a turn: another command held a turn during any part of it, or the turn's `load`, read as it was given, was above the cores. */
 export function overLoad(turn: Pick<Turn, "load" | "beside">, cores: number | null): boolean {
   return turn.beside() > 0 || (turn.load !== null && cores !== null && turn.load > cores);
-}
-
-/**
- * Settles once the load is at the cores or under, read every `pollMs`, and
- * at the latest `waitMs` after the call, whatever the load: at once where
- * there is no reading of the load or of the cores, and once `gone` aborts.
- */
-export function untilCalm(load: () => number | null, cores: number | null, calm: { waitMs: number; pollMs: number }, gone?: AbortSignal): Promise<void> {
-  const calmNow = (): boolean => {
-    const read = load();
-    return read === null || cores === null || read <= cores;
-  };
-  if (calmNow() || gone?.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    const done = (): void => {
-      clearInterval(poll);
-      clearTimeout(limit);
-      gone?.removeEventListener("abort", done);
-      resolve();
-    };
-    const poll = setInterval(() => calmNow() && done(), calm.pollMs);
-    const limit = setTimeout(done, calm.waitMs);
-    gone?.addEventListener("abort", done, { once: true });
-  });
 }

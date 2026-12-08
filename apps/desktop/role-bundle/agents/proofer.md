@@ -62,7 +62,8 @@ its runs stand in a scratch folder.** below.
    and `evidence:` lines, the `kind:` value taken as
    `skills/code-review/SKILL.md` *The record* states, each line spelt as
    `docs/forms/the-round-record.md` gives it. Write no
-   close block: the fix pass appends it. A field stands inside an `iadd`
+   close block: the fix pass hands it back in its answer, and Owlery
+   places it. A field stands inside an `iadd`
    block and nowhere else. A prose line that opens with `<` and a letter,
    such as a placeholder left in place, starts an HTML block for the reader,
    which then refuses every fence below it, so replace each placeholder

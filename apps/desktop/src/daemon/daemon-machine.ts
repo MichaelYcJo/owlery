@@ -35,14 +35,14 @@ export interface MachineOptions {
   load?: () => number | null;
   loadEveryMs?: number;
   cores?: number;
-  calm?: { waitMs: number; pollMs: number };
   now?: () => number;
 }
 
 /** What the machine reads of a pane: whether it lives and of which kind, the process its memory is read by, and the buffer the scrollback sizes. */
 export interface MachinePane {
   info: Pick<SessionInfo, "id" | "alive" | "kind">;
-  terminal: { readonly pid: number };
+  /** The pane's process, or null for a pane listed again from its record, which has had none under this daemon. */
+  terminal: { readonly pid: number } | null;
   output: { setLimit(limit: number): void };
 }
 
@@ -149,7 +149,7 @@ export class MachineSubject {
       this.broadcastInbox();
       this.broadcastMachine();
     });
-    this.giver = turnGiver(this.turns, { cores: options.cores ?? null, load: options.load ?? (() => null), calm: options.calm, now: options.now, folderOf: (folder) => this.worktreeNamed(folder), kept: (run) => this.keepHeavyRun(run), started: () => this.keepAwake.get() !== "never" && this.options.wakeDisplay?.() });
+    this.giver = turnGiver(this.turns, { cores: options.cores ?? null, now: options.now, folderOf: (folder) => this.worktreeNamed(folder), kept: (run) => this.keepHeavyRun(run), started: () => this.keepAwake.get() !== "never" && this.options.wakeDisplay?.() });
   }
 
   /** Whether the daemon closed (`MachineUses.isClosed`). */
@@ -379,7 +379,7 @@ export class MachineSubject {
     if (!reader || !memory) return;
     const reports = (kind: string): boolean => this.options.paneKinds.some((offered) => offered.kind === kind && offered.reportsState);
     const agents = new Map<number, string>();
-    for (const { info, terminal } of this.sessions.values()) if (info.alive && reports(info.kind)) agents.set(terminal.pid, `pane-${String(info.id)}`);
+    for (const { info, terminal } of this.sessions.values()) if (info.alive && terminal !== null && reports(info.kind)) agents.set(terminal.pid, `pane-${String(info.id)}`);
     for (const { info, run } of this.headless.values()) if (info.state === "working" && run?.pid !== undefined) agents.set(run.pid, `headless-${String(info.id)}`);
     // The agents that no longer live are forgotten before the early return, so the last one is forgotten once none lives.
     memory.keepLiving(new Set(agents.values()));

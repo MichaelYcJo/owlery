@@ -2,7 +2,9 @@
 // Keeping the Mac awake (`src/daemon/daemon-machine.ts`): the choice and the
 // file that keeps it, the hold while a pane's agent works or a heavy command
 // holds a turn, and the hold's end and loss. Every daemon runs on the fake
-// adapter, on a temporary repository, and no case starts an agent.
+// adapter, on a temporary repository, and no case starts an agent. The read of
+// a file that holds no choice, by a call, stands in
+// `keep-awake-store.test.ts`.
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +18,7 @@ import type { KeepAwake } from "../src/shared/protocol-machine";
 import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
 import { cleanups, daemon, client, daemonWithWorkItem, PROOFER, paneWorkWorld } from "./daemon-run";
+import { pause } from "./waits";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
@@ -23,7 +26,6 @@ const paneWork = world(paneWorkWorld);
 
 describe("keeping the Mac awake", () => {
   const START = { type: "start", cols: 80, rows: 24 };
-  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const told = (c: { messages: ServerMessage[] }): KeepAwake[] => c.messages.flatMap((m) => (m.type === "keepAwake" ? [m.keepAwake] : []));
   const stateOf = (m: Extract<ServerMessage, { type: "inbox" }>, id: number) => m.sessions.find((s) => s.id === id)?.state;
 
@@ -146,7 +148,7 @@ describe("keeping the Mac awake", () => {
     c.socket.close();
     bystander.socket.close();
     // A wait that measures time on purpose: the idle limit passes within it once both clients left, and a second call of `onIdle` would have come in it too.
-    await pause(400);
+    await pause(400, "the idle limit and a second onIdle");
     expect(idle).toBe(1);
     expect(seen).toMatchObject({ held: 1, released: 0 });
     await d.close();
@@ -189,18 +191,6 @@ describe("keeping the Mac awake", () => {
     const { url } = await daemon({ runDir, holdAwake });
     expect(seen).toMatchObject({ held: 1, released: 0 });
     expect((await (await client(url)).message("ready")).keepAwake).toEqual({ choice: "always", held: true });
-  });
-
-  it.each([
-    ["a choice that is none of the three", '{"choice":"sometimes"}'],
-    ["text that is no JSON", "always"],
-    ["JSON that is no record", "null"],
-  ])("reads a file that holds %s as the choice `working`", async (_, text) => {
-    const runDir = runFolder();
-    writeFileSync(join(runDir, "keep-awake.json"), text);
-    const { ready, seen } = await held({ runDir });
-    expect(ready.keepAwake).toEqual({ choice: "working", held: false });
-    expect(seen.held).toBe(0);
   });
 
   it("tells no client and writes no file for a choice that is none of the three, and for the choice that already stands", async () => {
@@ -284,10 +274,10 @@ describe("keeping the Mac awake", () => {
     await c.message("keepAwake", (m) => m.keepAwake.choice === "never");
     const fourth = await ask("fourth").turn;
     // A wait that measures time on purpose: the heavy command holds its turn within it, and under `never` nothing is held.
-    await pause(100);
+    await pause(100, "the heavy command's turn");
     fourth?.end();
     // A wait that measures time on purpose: a hold or a wake at the turn's end would have come within it.
-    await pause(100);
+    await pause(100, "no hold at the turn's end");
     expect(seen).toMatchObject({ held: 4, released: 4, displays: [true, false, true, false], wakes: 3 });
   });
 
@@ -298,7 +288,7 @@ describe("keeping the Mac awake", () => {
     await c.message("keepAwake", (m) => m.keepAwake.held);
     await d.close();
     // A wait that measures time on purpose: a hold after the close, at the pane's end, would have come within it.
-    await pause(300);
+    await pause(300, "no hold after the close");
     expect(seen).toMatchObject({ held: 1, released: 1 });
   });
 

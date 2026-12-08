@@ -1,7 +1,9 @@
 // The work items, one subject of the daemon: what a person sets on one, its
-// rename, archive, restore and deletion, the end of its sessions, why nothing
-// runs in it, the stage a pane told of it, and a work item as the lists
-// carry it. Its creation stands in `daemon-creation.ts`. The root
+// rename and deletion, the end of its sessions, why nothing runs in it, the
+// stage a pane told of it, and a work item as the lists carry it. Its
+// creation stands in `daemon-creation.ts`, and its archive and restore in
+// `daemon-archive.ts`, through which a delete reads and removes the store of
+// an archive that removed the work item's folder. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`WorkItemsUses`). What it alone reads and writes stands here.
@@ -30,9 +32,11 @@ import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { withBranch } from "./routing-declaration";
 import type { Ledger } from "./ledger";
+import type { LineCommentStore } from "./line-comments";
 import { type HeldStage, entryOfHeld, heldAfter } from "./pane-stage-entries";
 import type { StageLine } from "./turn-socket";
-import { readLoss, removeBranch, removeWorktree } from "./worktree-loss";
+import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
+import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./worktree-loss";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
 import { makeBranch, planBranchMaking, planBranchRename, renameBranch } from "./worktrees";
 
@@ -60,6 +64,8 @@ export interface BranchReading {
   took: TakenWork | null;
   /** How many of the commits at `head` are not the records' alone, as `WorkItem.buildCommits` carries it. */
   buildCommits: number | null;
+  /** The hotfix prefix as the work item's base branch held it at this read (`hotfix-prefix.ts#basePrefix`), which `WorkItem.hotfix` reads the branch's name under. */
+  prefix: HotfixPrefix;
 }
 
 /** The options of the daemon the work items read, each as `daemon.ts#DaemonOptions` states it. */
@@ -78,7 +84,7 @@ export interface WorkItemsUses {
   sessions: Map<number, Session>;
   /** The headless sessions, by their ids. */
   headless: Map<number, HeadlessSession>;
-  /** The work items an archive is ending the sessions of, by their ids. */
+  /** The work items an archive is under way for, by their ids. */
   archiving: Set<number>;
   /** The work items a delete is under way for, by their ids. */
   deleting: Set<number>;
@@ -119,10 +125,20 @@ export interface WorkItemsUses {
   readBranchNow: (workItemId: number) => void;
   /** Removes what is kept of a work item's broad gate. */
   dropGateOutput: (workItemId: number) => void;
+  /** The store of the pending line comments, which a delete drops a work item's comments from and the lists count. */
+  comments: Pick<LineCommentStore, "count" | "drop">;
   /** Ends the command of a work item's broad gate, where one runs, and gives the promise of its end. */
   stopGate: (workItemId: number, by: "limit" | "request" | "daemon", why: string) => Promise<void> | undefined;
   /** The bounds of every commit the daemon makes. */
   commitBounds: () => CommitBounds;
+  /** Takes out the pane records of the work items given (`daemon-resume.ts#ResumeSubject.dropWorkItems`). */
+  dropPaneRecords: (ids: ReadonlySet<number>) => void;
+  /** When an archive removed the work item's folder, or null where none did (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
+  folderRemovedOf: (workItemId: number) => number | null;
+  /** What the store of an archive that removed the work item's folder keeps, as a loss names it, or null where none did (`daemon-archive.ts#ArchiveSubject.storedWorkOf`). */
+  storedWorkOf: (workItemId: number) => StoredWork | null;
+  /** Removes the store of an archive that removed the work item's folder, its manifest first, and frees the folder's path for a creation (`daemon-archive.ts#ArchiveSubject.removeStoreOf`). */
+  removeStoreOf: (workItemId: number) => Promise<void>;
 }
 
 export class WorkItemsSubject {
@@ -155,8 +171,13 @@ export class WorkItemsSubject {
   private readonly queueChange: WorkItemsUses["queueChange"];
   private readonly readBranchNow: WorkItemsUses["readBranchNow"];
   private readonly dropGateOutput: WorkItemsUses["dropGateOutput"];
+  private readonly comments: WorkItemsUses["comments"];
   private readonly stopGate: WorkItemsUses["stopGate"];
   private readonly commitBounds: WorkItemsUses["commitBounds"];
+  private readonly dropPaneRecords: WorkItemsUses["dropPaneRecords"];
+  private readonly folderRemovedOf: WorkItemsUses["folderRemovedOf"];
+  private readonly storedWorkOf: WorkItemsUses["storedWorkOf"];
+  private readonly removeStoreOf: WorkItemsUses["removeStoreOf"];
 
   constructor(private readonly options: WorkItemsOptions, uses: WorkItemsUses) {
     this.store = uses.store;
@@ -186,8 +207,13 @@ export class WorkItemsSubject {
     this.queueChange = uses.queueChange;
     this.readBranchNow = uses.readBranchNow;
     this.dropGateOutput = uses.dropGateOutput;
+    this.comments = uses.comments;
     this.stopGate = uses.stopGate;
     this.commitBounds = uses.commitBounds;
+    this.dropPaneRecords = uses.dropPaneRecords;
+    this.folderRemovedOf = uses.folderRemovedOf;
+    this.storedWorkOf = uses.storedWorkOf;
+    this.removeStoreOf = uses.removeStoreOf;
   }
 
   /** Whether the daemon closed (`WorkItemsUses.isClosed`). */
@@ -285,72 +311,13 @@ export class WorkItemsSubject {
     else void rename();
   }
 
-  /** Archives a work item at a client's `archiveWorkItem`, and answers it. */
-  archiveWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "archiveWorkItem" }>): void {
-    const archive = async (): Promise<void> => {
-      try {
-        const { id } = message;
-        const { running } = message as { running: unknown };
-        if (!isRunning(running)) throw new Error("an archive names the work item's running sessions");
-        const held = this.store.workItem(id);
-        if (!held) throw new Error(`no work item ${String(id)}`);
-        // A delete that is under way ends the work item's sessions itself, and an archive beside it would end them a second time under words of its own.
-        if (this.deleting.has(id)) throw new Error(`work item ${String(id)} is being deleted`);
-        // A work item that is archived, or that another archive is ending the sessions of, is archived by this one no second time.
-        if (held.item.archivedAt === null && !this.archiving.has(id)) {
-          this.archiving.add(id);
-          try {
-            // Nothing on disk is touched, so a pane that outlives the wait holds nothing back: the work item is archived, and the pane is listed as exited once its process ends.
-            await this.endSessions(new Set([id]), running, "ended when the work item was archived", null);
-          } finally {
-            this.archiving.delete(id);
-          }
-          // A removal of its repository can take the work item out of the store while the archive waits.
-          if (this.store.setWorkItem(id, { archivedAt: (this.options.now ?? Date.now)() }) === undefined) throw new Error(`no work item ${String(id)}`);
-          // No pass reads an archived work item, so its record is read here, as it stands at the archive.
-          this.record.readRecord(held);
-          this.record.flushTimes();
-          // The answer first, so the client that asked knows its request was carried out when the inbox carries the archive.
-          this.send(socket, { type: "done", requestId: message.requestId });
-          this.broadcastInbox();
-          return;
-        }
-        this.send(socket, { type: "done", requestId: message.requestId });
-      } catch (error) {
-        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-      }
-    };
-    // An archive takes and gives up no branch, so it does not wait behind the creations.
-    void archive();
-  }
-
-  /** Restores an archived work item at a client's `restoreWorkItem`, and answers it. */
-  restoreWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "restoreWorkItem" }>): void {
-    try {
-      const changed = this.store.setWorkItem(message.id, { archivedAt: null });
-      if (changed === undefined) throw new Error(`no work item ${String(message.id)}`);
-      this.send(socket, { type: "done", requestId: message.requestId });
-      if (!changed) return;
-      // Neither git nor the record was read for the work item while it was archived, so its record is read now, and its branch, and not at the next read of them all.
-      const held = this.store.workItem(message.id);
-      if (held) {
-        this.record.readRecord(held);
-        this.record.flushTimes();
-      }
-      this.broadcastInbox();
-      if (held) this.readBranchNow(held.item.id);
-    } catch (error) {
-      this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-    }
-  }
-
   /** Answers a client's `readLoss` with what a delete of the work item would lose. */
   readLoss(socket: WebSocket, message: Extract<ClientMessage, { type: "readLoss" }>): void {
     const read = async (): Promise<void> => {
       try {
         const held = this.store.workItem(message.id);
         if (!held) throw new Error(`no work item ${String(message.id)}`);
-        this.send(socket, { type: "workItemLoss", requestId: message.requestId, id: held.item.id, loss: await readLoss(held.repository.folder, removedBranch(held.item), held.item.worktree) });
+        this.send(socket, { type: "workItemLoss", requestId: message.requestId, id: held.item.id, loss: await readLoss(held.repository.folder, removedBranch(held.item), held.item.worktree, this.storedWorkOf(held.item.id)) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -388,7 +355,7 @@ export class WorkItemsSubject {
   whyNoRun(workItemId: number): string | null {
     const workItem = this.store.workItem(workItemId)?.item;
     if (!workItem) return `no work item ${String(workItemId)}`;
-    // Nothing runs in an archived work item, nor in one an archive is ending the sessions of.
+    // Nothing runs in an archived work item, nor in one an archive is under way for: it ends the sessions, and one that removes the folder keeps the work and removes the folder after.
     if (workItem.archivedAt !== null || this.archiving.has(workItem.id)) return `work item ${workItem.id} is archived, restore it first`;
     // Nor in one a delete is under way for: git is about to remove its folder.
     if (this.deleting.has(workItem.id)) return `work item ${workItem.id} is being deleted`;
@@ -417,13 +384,14 @@ export class WorkItemsSubject {
     return `An archive of work item ${String(id)} is ending its sessions. Try again.`;
   }
 
-  /** Takes off the daemon's lists what it holds of the work items given: their panes, the exited among them, their headless sessions, what was read of each branch and of each record, what each one's newest gate printed, with its file of the run folder, and the times of each record's blocks, which leave `record-times.json` with them. A delete and a repository's removal call it. The record itself goes with the worktree. The ledger keeps their entries: it is published after its work items are merged and deleted (docs/roadmap.md, "Done criteria"). What the times hold under an id that is given to a new work item is dropped where the id is given, in `daemon-creation.ts#CreationSubject.createWorkItem`. The store of the repositories is not touched. */
+  /** Takes off the daemon's lists what it holds of the work items given: their panes, the exited among them, with their records (`pane-records.ts`), their headless sessions, what was read of each branch and of each record, what each one's newest gate printed, with its file of the run folder, and the times of each record's blocks, which leave `record-times.json` with them. A delete and a repository's removal call it. The record itself goes with the worktree. The ledger keeps their entries: it is published after its work items are merged and deleted (docs/roadmap.md, "Done criteria"). What the times hold under an id that is given to a new work item is dropped where the id is given, in `daemon-creation.ts#CreationSubject.createWorkItem`. The store of the repositories is not touched. */
   dropWorkItems(ids: ReadonlySet<number>): void {
     for (const [id, session] of this.sessions) {
       if (session.info.workItemId === null || !ids.has(session.info.workItemId)) continue;
       clearTimeout(session.silentStart);
       this.sessions.delete(id);
     }
+    this.dropPaneRecords(ids);
     for (const [id, session] of this.headless) {
       if (!ids.has(session.info.workItemId)) continue;
       this.headless.delete(id);
@@ -438,6 +406,7 @@ export class WorkItemsSubject {
     }
     this.times.drop(ids);
     this.record.flushTimes();
+    this.comments.drop(ids);
   }
 
   /**
@@ -461,8 +430,10 @@ export class WorkItemsSubject {
    * - It has git remove the worktree, with `--force` only for a forced
    *   delete, and then the branch where Owlery made it (`removedBranch`): a
    *   work item with no branch removes none, and a branch Owlery did not
-   *   make stays. Where git reads nothing in the
-   *   repository's folder, nothing on disk is removed.
+   *   make stays. Then it removes the store of an archive that removed the
+   *   work item's folder, whose kept files and commits the loss named, which
+   *   frees the folder's path for a creation. Where git reads nothing in the
+   *   repository's folder, nothing on disk is removed, the store neither.
    * - It takes the work item, its panes and its headless sessions off the
    *   lists and out of the store.
    */
@@ -473,8 +444,9 @@ export class WorkItemsSubject {
     const { folder } = held.repository;
     const { worktree } = held.item;
     const branch = removedBranch(held.item);
+    const stored = this.storedWorkOf(id);
     const read = async (): Promise<boolean> => {
-      const loss = await readLoss(folder, branch, worktree);
+      const loss = await readLoss(folder, branch, worktree, stored);
       if (loss.stamp !== stamp) throw new Error("What the delete would remove has changed. Read it again.");
       if (loss.blocked !== null) throw new Error(loss.blocked);
       if (losesWork(loss) && !force) throw new Error("The work item holds work a delete would lose. Check Force delete to delete it anyway.");
@@ -485,6 +457,7 @@ export class WorkItemsSubject {
     if (!(await read())) {
       await removeWorktree(folder, worktree, force);
       if (branch !== null) await removeBranch(folder, branch);
+      if (stored !== null) await this.removeStoreOf(id);
     }
     this.dropWorkItems(new Set([id]));
     this.store.removeWorkItem(id);
@@ -522,7 +495,7 @@ export class WorkItemsSubject {
     let dropped = false;
     for (const session of panes) {
       session.ended = true;
-      session.terminal.kill();
+      session.terminal?.kill();
       dropped = this.dropStageOf(session.info.id) || dropped;
     }
     if (dropped) this.broadcastInbox();
@@ -542,7 +515,7 @@ export class WorkItemsSubject {
     return this.store.workItems().find(({ item }) => realPathOf(item.worktree) === real)?.item.worktree ?? folder;
   }
 
-  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `took`, no `roles`, no `skeleton` and no `buildCommits`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
+  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `took`, no `roles`, no `skeleton`, no `buildCommits` and no `hotfix`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
   workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
     // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
@@ -560,16 +533,18 @@ export class WorkItemsSubject {
       newCommits: this.commitCounts.get(item.id) ?? null,
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
-      ...(read === undefined ? {} : { inspection: read.inspection, took: read.took, roles: read.roles, skeleton: read.skeleton, buildCommits: read.buildCommits }),
+      ...(read === undefined ? {} : { inspection: read.inspection, took: read.took, roles: read.roles, skeleton: read.skeleton, buildCommits: read.buildCommits, hotfix: hotfixBranch(read.prefix, item.branch) }),
       ...(read === undefined || read.marks.length === 0 ? {} : { commitMarks: read.marks }),
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
       ...(this.recordsRead.get(item.id) ?? NO_RECORD),
+      folderRemoved: this.folderRemovedOf(item.id),
       machineWait: this.machine.turns.waitOf(item.worktree),
       wordOwed: this.word.wordOwedOf(item),
       routeOwed: this.route.routeOwedOf(item),
       paneStage: this.paneStageOf(item),
+      lineComments: this.comments.count(item.id),
     };
   }
 

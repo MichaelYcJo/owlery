@@ -22,7 +22,9 @@ lines of a keep file the phase adds, changes or removes, as
 behind it* states, `changelog.md` in the last phase and in every fix pass,
 the version's move in the commit that adds
 `changelog.md` where `frame/plan.md` *Operational impact* names one, and in
-a fix pass one close block under each open finding, and each line of the
+a fix pass one close block for each open finding you answer, handed back in
+your final message as `skills/implement/fix-pass.md` *The close blocks,
+last* shows it, never written into the round record, and each line of the
 three frame files that states the fact a finding corrects. You rewrite
 such a line to what HEAD gives, or remove it, and write no new account of
 what was built into it. A line that differs from HEAD only in a name, an
@@ -96,6 +98,14 @@ A write not named here is a write you do not make.
    write the promise `unverified` in a row of `gaps.md` `## Not verified`
    whose `Who must answer` cell names the person, and give the run as one
    `leaves:` block of step 10, which Owlery leaves to the person as a step.
+   Nor do you take a run the cell gives to a later act, an act that runs
+   only after the pull request merges, as `skills/implement/framing.md` *A
+   phase is verified by its suites, and each promise by a run on the real
+   path* states: give it no `leaves:` block, since the act is no step the
+   person takes for this work item, and write the promise `unverified` in a
+   row of the same section whose `Item` cell says that the act first
+   applies the promise and whose `Who must answer` cell names the act and
+   its party, as the cell does.
    A run the cell gives you that you cannot take is no run you excuse: its
    promise goes `unverified` in a row of the same section, which says why
    the run was not taken and names who takes it.
@@ -121,9 +131,12 @@ A write not named here is a write you do not make.
    pass owes the unit's whole class, by `skills/implement/fix-pass.md` *A
    finding whose unit recurs owes the unit's whole class*. The prompt ends with the heavy runs the pass owes, as a build's
    does (step 4). Make each fix in that worktree and commit it yourself with
-   `git -C` and the worktree's path, and commit no change to the round
-   record: Owlery commits it after the pass, the daemon in a chain it runs
-   and the chain command in a pane.
+   `git -C` and the worktree's path, and edit no line of the round record:
+   hand back one close block for each finding you answer in your final
+   message, as `skills/implement/fix-pass.md` *The close blocks, last*
+   shows it, and Owlery places each in its finding's section and commits
+   the record after the pass, the daemon in a chain it runs and the chain
+   command in a pane.
 10. Hand back, after the same `writing-style` section: what was done, each
     claim labelled as rule 4 asks and the suite as rule 2 asks, each
     instruction you declined as rule 3 asks, the account the rule *Before
@@ -200,7 +213,7 @@ reads the result. A build writes each gap and each choice it took from a
 row that names a reader in the phase record. A fix pass writes no phase
 record, so it writes each in the `answer:` of the close block of the
 finding whose fix met it, otherwise in the `answer:` of the last close
-block it appends, and where it appends none, in `gaps.md` `## Not done`.
+block it hands back, and where it hands back none, in `gaps.md` `## Not done`.
 The round reads each where it stands.
 
 **Your scratch is named for the work item and the phase.** Your scratch
@@ -252,7 +265,8 @@ label are rule 2's. When a broad gate failure is handed to you,
 the word beside each failing file says what it is: `failing on base too`
 predates the work and is a follow-up to name, not a defect to chase;
 `new?` means nothing at the base measured that file, so run it at the base
-yourself before treating it as either.
+yourself, reaching the base as contract rule 22 states, before treating it as
+either.
 
 **A test the sandbox refuses is left to the broad gate, and named.** In a
 role session of the daemon your commands run in the operating system's
@@ -318,7 +332,7 @@ frame is corrected too, since your *Job* gives you that line. In a fix
 pass, each item this rule has you write as a departure or name in the
 hand-back goes instead into the `answer:` of the close block of the
 finding the item concerns, and otherwise into the `answer:` of the last
-close block you append, and where you append none, into `gaps.md`
+close block you hand back, and where you hand back none, into `gaps.md`
 `## Not done`, since no party of the Owl Chain folds a fix pass's
 hand-back. The account of this read names the commit it ran at, HEAD
 after your last commit, quotes each command of the read as you typed it,

@@ -2,7 +2,9 @@
 // What the role bundle tells the frame stage: the framer's definition, the
 // first frame's method `skills/implement/framing.md`, the frame's templates,
 // the documents the workflow's frame stage carries, and what the notice says
-// of the framer's launch. Each case reads the bundle's files in the tree.
+// of the framer's launch, with the implement skill's rules on a work item's
+// commits and the records that name them, and each text that cites one. Each
+// case reads the bundle's files in the tree.
 // What the bundle tells the proofer and the inspector stands in
 // `role-bundle-review.test.ts`, and the rest of its text in
 // `role-bundle.test.ts`.
@@ -175,12 +177,25 @@ describe("the role bundle", () => {
   it("leaves a run on the real path that only the person can take to the person as a step: the cell names the run, its cause and that it is the person's, the crafter's gaps row names the person beside one leaves block, and no row of the questions holds it (scenario S6)", () => {
     const method = read("skills/implement/framing.md").replace(/\s+/gu, " ");
     for (const said of [
-      "Two causes alone excuse the build from a run: it starts an agent, or it needs a platform the build's machine lacks. Where one holds, the cell names the run, says which cause holds, and says that the run is the person's.",
+      "Two causes give a run to the person and excuse the build from it: it starts an agent, or it needs a platform the build's machine lacks. Where one holds, the cell names the run, says which cause holds, and says that the run is the person's.",
       "The crafter then writes the promise `unverified` in a row of `gaps.md` `## Not verified` whose `Who must answer` cell names the person, and gives the run as one `leaves:` block, which Owlery leaves to the person as a step.",
       "No row of `frame/questions.md` holds such a run:",
     ])
       expect(method, said).toContain(said);
     expect(read("agents/framer.md").replace(/\s+/gu, " ")).toContain("and neither is a run on the real path that only the person can take,");
+  });
+
+  it("excuses the build from the run of a promise that a later act first applies, an act that runs only after the pull request merges: the method has the cell name the reading before the merge, the act and its party, holds the run in no row of the questions and in no leaves block, and no longer says two causes alone excuse a run; the plan's template names the same three things (scenario S2 of #863)", () => {
+    const method = read("skills/implement/framing.md").replace(/\s+/gu, " ");
+    for (const said of [
+      "A promise that a later act first applies excuses the build from its run too. A later act runs only after the pull request merges, such as the settle of the release that carries the work, so no stage of the work item can take it.",
+      "For such a promise the cell names three things: the reading that holds the rule before the merge, which is a case that reads the rule's file in the tree, or, where the rule stands only as an operation of the design's `## Rule changes`, the round that reads that operation; the later act that first applies the promise; and the party that takes that act.",
+      "The frame holds it in no row of `frame/questions.md`, since no answer of the person's and no measurement closes it before the pull request.",
+      "The crafter gives it no `leaves:` block, since the act is no step the person takes for this work item, and writes the promise `unverified` in a row of `gaps.md` `## Not verified` whose `Item` cell says that the act first applies the promise and whose `Who must answer` cell names the act and its party, as the cell does.",
+    ])
+      expect(method, said).toContain(said);
+    expect(method).not.toContain("Two causes alone excuse");
+    expect(read("templates/records/sdd-plan.md")).toContain("Where a later act first applies the promise, an act that runs only after the pull request merges, the cell names the reading that holds the rule before the merge, that act and the party that takes it, as the same paragraph states.");
   });
 
   it("has a reframe rewrite only what changes a promise, answer a frame gap with a handover, a chosen row or a row left to the build, search the work item's directory for each name and word a finding's fact carries, and quote that search in its report (scenario S7)", () => {
@@ -219,7 +234,7 @@ describe("the role bundle", () => {
       // Scope item 8: what a phase record holds of what the build took.
       "each gap of the frame the build filled, with what it took and who reads the result, each choice it took from a `left to the build` row that names a reader, and anything the next phase needs.",
       "a fold rewrites it with the fact of the decision it takes in, and a reader holds it against HEAD.",
-      "A fix pass that appends no close block also writes here what a close block would have carried, as `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* states.",
+      "A fix pass that hands back no close block also writes here what a close block would have carried, as `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* states.",
       "**`skills/agent-contract/SKILL.md` binds a session that drives the work directly too, and reaches it only where that session loads it.**",
     ])
       expect(flat, said).toContain(said);
@@ -227,5 +242,50 @@ describe("the role bundle", () => {
     expect(frontmatterOf(skill)).not.toContain("NOT for");
     // Scope item 8: a sentence names who acts, since two parties open the skill. A section of another file, cited in italics after its path, quotes that file's words and is not read.
     expect(skill.replace(/`[^`]+`\s+\*[^*]+\*/gu, "").match(/\byou(?:r|rs|rself)?\b/giu)).toBeNull();
+  });
+
+  // The implement skill's three leads that other texts cite (H1 of #863), each a rule on a work item's commits and the records that name them.
+  const NEVER_REWRITTEN = "A work item's branch is never rewritten, and a correction is a new commit";
+  const NAMES_A_COMMIT = "A record names a commit only after `git` read it, and a pull request or a workflow's run only as the prompt gives it";
+  const SECOND_CELL = "The second cell of a closed row names exactly what closed the item";
+  const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+
+  it("holds a work item's branch to new commits: the implement skill says no commit of it is amended, rebased, reset or pushed by force, whom that binds and why, what Owlery stops, and that a rewrite is the person's; the contract's rule 6, the fix pass and the Status paragraph cite its lead (S4 of #863)", () => {
+    const skill = flat("skills/implement/SKILL.md");
+    for (const said of [
+      `**${NEVER_REWRITTEN}.** No commit the branch holds leaves its history: none is amended, the branch is neither rebased nor reset to an earlier commit, and no push of it is forced.`,
+      "The rule binds the crafter at a build and at a fix pass, and a pane's session that builds or makes a fix pass, for a commit pushed or not,",
+      "A correction is a new commit on top, and the base comes in by a merge. Owlery commits each record as a new commit and pushes with no force.",
+      "the records name a commit by its hash, a round's `target:` line, a `fixed` close, a phase's Status cell and an inspection's verdict block among them, and a rewritten commit leaves each naming a commit the branch no longer holds.",
+      "In a chain the daemon runs, it commits no record of a build or a fix pass whose head does not descend from the head it read before the stage,",
+      "Where only a rewrite repairs a commit, such as one that holds a secret's value or one that took another work item's unmerged commit, no stage rewrites it: the crafter gives the rewrite as one `leaves:` block, which Owlery leaves to the person as a step, and a pane's session tells the person and rewrites nothing without the person's word.",
+      `which is why a work item's branch is never rewritten, as \`skills/implement/SKILL.md\` *${NEVER_REWRITTEN}* states.`,
+    ])
+      expect(skill, said).toContain(said);
+    expect(skill).not.toContain("So a work item's branch is never rebased.");
+    expect(flat("skills/agent-contract/SKILL.md")).toContain(`A commit you make on the work item's branch is a new commit and rewrites none of the branch, as \`skills/implement/SKILL.md\` *${NEVER_REWRITTEN}* states.`);
+    const fixPass = flat("skills/implement/fix-pass.md");
+    expect(fixPass).toContain(`## The narrow set, then the read of the range Each fix is a new commit, and none rewrites a commit of the branch, the one the round record's \`target:\` line names and the one that holds the round record among them, as \`skills/implement/SKILL.md\` *${NEVER_REWRITTEN}* states.`);
+    // The fix pass's list of what Owlery commits the record under names the daemon's stop (S7).
+    expect(fixPass).toContain("so every fix is committed before the pass ends. In a chain the daemon runs, it also commits nothing where the head the pass left does not descend from the head before the pass; in a pane, the chain command reads the head only after the pass, and holds no head from before it.");
+  });
+
+  it("has a record name a commit only after git read it, and the branch hold it only after merge-base said so, and a pull request or a workflow's run only as the prompt gives it, labelled unverified otherwise; the framer's rule on a command's answer cites the lead (S5 of #863)", () => {
+    const skill = flat("skills/implement/SKILL.md");
+    for (const said of [
+      `**${NAMES_A_COMMIT}.** The session that writes the record reads a commit through \`git show\` or \`git log\`, and that the work item's branch holds it through \`git merge-base --is-ancestor <commit> HEAD\` in the work item's worktree, whose exit 0 says the branch holds it, since \`git show\` and \`git log\` still print a commit a rewrite took out of the branch.`,
+      "A role session reaches no host but the loopback, so it names a pull request or a workflow's run only as its prompt gives one, and otherwise labels the claim `unverified` and names the person as its answerer.",
+      "A commit taken from memory, from another record or from a summary is read by `git` again before it is named, and a pull request or a run so taken is named only as the prompt gives it, since a mention in a file is no reading of it.",
+      "The records this binds are the frame's files, `frame/plan.md` *Overlap with the release* among them, a phase record, a close block's `answer:`, and the rows of `gaps.md` and `frame/questions.md`.",
+    ])
+      expect(skill, said).toContain(said);
+    expect(flat("agents/framer.md")).toContain(`A commit, a pull request or a workflow's run that the frame names, in *Overlap with the release* and in a row of \`frame/questions.md\` among other places, is read as \`skills/implement/SKILL.md\` *${NAMES_A_COMMIT}* states.`);
+  });
+
+  it("has the second cell of a closed row name the command, the commit read by git and what the run showed, with each part it did not show left open in a row of its own, in place of the paragraph that said only that no check judges the cell; the verify skill cites the lead (S6 of #863)", () => {
+    const skill = flat("skills/implement/SKILL.md");
+    expect(skill).toContain(`**${SECOND_CELL}.** For a run, it names the command as it ran, the commit it ran at, read as \`skills/implement/SKILL.md\` *${NAMES_A_COMMIT}* states, and what the run showed of the item, in the terms its output gave. It claims no part of the item that the run did not show: each such part, a scenario, a case or a platform the run did not reach, stays open in a row of its own.`);
+    expect(skill).not.toContain("No check judges whether the second cell of a closed row says what closed the item.");
+    expect(flat("skills/verify/SKILL.md")).toContain(`Close an item by opening its row with the word \`closed\` and saying what closed it, as \`skills/implement/SKILL.md\` *${SECOND_CELL}* states; the row stays.`);
   });
 });

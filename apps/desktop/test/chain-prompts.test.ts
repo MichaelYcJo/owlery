@@ -5,11 +5,12 @@
 // from. The orchestrator's prompts stand in `chain-orchestrator.test.ts`.
 import { describe, expect, it } from "vitest";
 import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, NOTE_RULE_LEAD, NOTES_ABOVE_LINE, RECORDS_ONLY_LINE, TAKES_NO_UNMERGED_WORK, UNREAD_LINE } from "../src/daemon/chain/prompts";
-import { isRecordSubject } from "../src/daemon/chain/record-names";
+import { commentsPassSubject, commentsSubject, isRecordSubject } from "../src/daemon/chain/record-names";
 import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
 import { rulingPrompt } from "../src/daemon/chain/judgments";
 import { takenWorkSays } from "../src/daemon/chain/standing";
 import { undecidedAsk } from "../src/daemon/chain/answers";
+import { commentsPrompt } from "../src/daemon/chain/comments-prompt";
 import { givenInspection, givenQuestions } from "./chain-roles";
 import { A, B, DIRECTORY, HEADING, NAME } from "./chain-work-item";
 
@@ -26,6 +27,9 @@ const WORKFLOW_CHANGED_LINES = [
 ];
 
 const REVERSAL = { id: 3, decided: "Start from main.", message: "Start from the release branch." };
+
+/** The line of a pass's prompt that says its stage wrote the committed record back, for the record and the item it closes (#869 S13). */
+const REWRITTEN = (record: string, item: string): string => `- The worktree did not hold ${record} as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each ${item} you answer.`;
 
 /** The line of a fix pass's prompt that names the section holding each fix to its class, which stands where the round leaves a finding open (S5 of #700's first work item). */
 const FIX_CLASS_LINE = "- For each fix you make, the pass owes, by `skills/implement/fix-pass.md` *A fix covers the class, not the coordinate*, the list of what a replaced mechanism handled, the case that opens a race's window, and the close of each surviving mutant, each where you judge that the fix replaces a mechanism, fixes a race or leaves a mutant that survives";
@@ -93,6 +97,36 @@ describe("a stage's prompt", () => {
     expect(roundPrompt({ ...given, merges, changed }).shown.endsWith(`whose resolution changed \`src/a.ts\`\n\n${WORKFLOW_CHANGED_LINES.join("\n")}`)).toBe(true);
     expect(roundPrompt({ ...given, changed: null }).shown).toBe(roundPrompt(given).shown);
     expect(roundPrompt(given).shown).not.toContain("workflow");
+  });
+
+  it("names in the prompt of a round that follows a lapsed inspection the run that cleared, its commit and each commit after it that changed more than the closing records, with its subject, after the earlier records, and no such line where none lapsed (acceptance row 1 of #66, Scope item 5)", () => {
+    const given = { round: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], decisions: true, paths: ["src/a.ts"], diff: "" };
+    const lapsed = { run: 1, commit: A, commits: [{ commit: B, subject: "feat: say more" }, { commit: HEAD, subject: "fix: say it better" }] };
+    const lines = roundPrompt({ ...given, lapsed }).shown.split("\n");
+    expect(lines.slice(5, 10)).toEqual([
+      `- Earlier round records: \`${DIRECTORY}/trail/rounds/round-1.md\``,
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+      `- The inspection this round follows: run 1 of \`${DIRECTORY}/inspection.md\` cleared \`${A}\`, and these commits after it changed more than the work item's closing records, which lapsed that inspection:`,
+      `  - \`${B}\` feat: say more`,
+      `  - \`${HEAD}\` fix: say it better`,
+    ]);
+    expect(lines[10]).toBe("");
+    expect(roundPrompt({ ...given, lapsed: null }).shown).toBe(roundPrompt(given).shown);
+    expect(roundPrompt(given).shown).not.toContain("inspection");
+  });
+
+  it("names in a round's prompt, after the inspection it follows, each batch of the person's line comments it reads by its path, and says that each comment is the person's finding and each close the crafter's answer, read as the closes of a round record are; and no such line where it is given none (acceptance row 3 of #66, Scope item 5)", () => {
+    const given = { round: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], decisions: false, paths: ["src/a.ts"], diff: "" };
+    const lapsed = { run: 1, commit: A, commits: [{ commit: B, subject: "fix: say it better" }] };
+    const batches = [`${DIRECTORY}/trail/comments/batch-1.md`, `${DIRECTORY}/trail/comments/batch-2.md`];
+    const lines = roundPrompt({ ...given, lapsed, batches }).shown.split("\n");
+    expect(lines.slice(7, 10)).toEqual([
+      `  - \`${B}\` fix: say it better`,
+      `- The person's line comments no round has read, in \`${DIRECTORY}/trail/comments/batch-1.md\`, \`${DIRECTORY}/trail/comments/batch-2.md\`: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment as you read the closes of a round record, and raise a finding of your own where one does not hold.`,
+      "",
+    ]);
+    expect(roundPrompt({ ...given, batches: [] }).shown).toBe(roundPrompt(given).shown);
+    expect(roundPrompt(given).shown).not.toContain("line comments");
   });
 
   it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, the ask for every kind a sorting rule sorts, the ask that each new subject stands in a module of its own, each draft an earlier stage left, and each other work item with the work item's base branch, then the rule that no other work item's branch is merged before its squash merge, where it names none too, and no diff (scenario 2 of #52, scenario 7 of #457, scenario S5 of #499, scenario S16 of #532)", () => {
@@ -225,7 +259,10 @@ describe("a stage's prompt", () => {
       "chore: record issue #54, which the work item is made from",
       "chore: declare the routing of the work item made from issue #54, and record the issue",
       "chore: record the person's change of the work item's route",
+      commentsSubject(3),
+      commentsPassSubject(3),
     ];
+    expect([commentsSubject(3), commentsPassSubject(3)]).toEqual(["chore: record the person's line comments, batch 3", "chore: record the fix pass of line comments, batch 3"]);
     for (const subject of own) expect(isRecordSubject(subject), subject).toBe(true);
     for (const subject of ["feat: build part 1", "chore: skip the rounds", "chore: record phase 2 of the build by hand", "chore: record review round", "Chore: record the person's answers"]) expect(isRecordSubject(subject), subject).toBe(false);
   });
@@ -243,7 +280,7 @@ describe("a stage's prompt", () => {
     expect(roundPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD} against main`, earlier: [], decisions: false, paths: ["a"], diff: "x".repeat(PROMPT_DIFF_CHARS) }).diff).toBe(`Their diff:\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
   });
 
-  it("gives a fix pass the round record's path, the numbers of its open findings, where it has any the section of the fix pass's document that holds each fix to its class with the three lists it owes, each reversed decision with the person's message, the path of the record of decisions, and after the sentence on the commit the rule that no other work item's branch is merged before its squash merge, then the typecheck contract rule 2 owes it, over each commit's files or once over each project before it appends a close block (scenario 7 of #457, scenarios C6 and C7 of #500, S5 of #700's first work item)", () => {
+  it("gives a fix pass the round record's path, the numbers of its open findings, where it has any the section of the fix pass's document that holds each fix to its class with the three lists it owes, each reversed decision with the person's message, the path of the record of decisions, and after the sentence on the commit the rule that no other work item's branch is merged before its squash merge, then the typecheck contract rule 2 owes it, over each commit's files or once over each project before it hands back its answer, then that it hands back one `closes:` block for each finding it answers in the form the prompt shows and edits no line of the record (scenario 7 of #457, scenarios C6 and C7 of #500, S5 of #700's first work item, #869 Scope item 8)", () => {
     const prompt = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 3, 4], reversals: [REVERSAL], drafts: [], runs: NO_RUNS });
     expect(prompt.shown.split("\n")).toEqual([
       `The fix pass of review round 2 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
@@ -255,7 +292,16 @@ describe("a stage's prompt", () => {
       '  - decision 3, "Start from main.": the person says "Start from the release branch."',
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
-      `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you append a close block, over each project a file you changed belongs to. Fix what it finds in this pass. Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
+      `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one \`closes:\` block for each finding you answer, in this form, whose \`answer:\` and \`location:\` lines a block may leave out, and none for a finding the record closes already:`,
+      "",
+      "```iadd",
+      "closes: <the finding's number>",
+      "verdict: <`fixed <commit>`, `rejected` or `deferred <home>`>",
+      "answer: <what the pass did, or why it made no change, on one line>",
+      "location: <each place a fix changed beyond the finding's own, as a `location:` line of the record names places>",
+      "```",
+      "",
+      "Edit no line of the round record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its finding's section, and commits the record after the pass. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.",
       "",
       ...NO_RUNS_LINES,
     ]);
@@ -267,9 +313,44 @@ describe("a stage's prompt", () => {
     // A fix pass the daemon's end cut left its edit, which the next pass is given as a draft before the heavy runs.
     const drafted = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: ["src/a.ts", `${DIRECTORY}/trail/rounds/round-1.md`], runs: NO_RUNS }).shown;
     expect(drafted.split("\n").slice(-(NO_RUNS_LINES.length + 4), -NO_RUNS_LINES.length)).toEqual(["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", "- `src/a.ts`", `- \`${DIRECTORY}/trail/rounds/round-1.md\``, ""]);
+    // The sentence the chain's last pass stopped with stands among the list's lines, after the record of decisions (#869 S10).
+    const stopped = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: [], stopped: "its answer closes finding 1 twice: a pass hands back one `closes:` block", runs: NO_RUNS }).shown.split("\n");
+    expect(stopped.slice(5, 7)).toEqual([`- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``, "- The chain's last pass stopped: its answer closes finding 1 twice: a pass hands back one `closes:` block. Read why before you hand back your answer."]);
+    expect(alone).not.toContain("last pass stopped");
+    // Where the pass's stage wrote the committed record back, a line of the list says so and that what the worktree held of it was never committed (#869 S13).
+    const rewritten = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: [], rewritten: true, runs: NO_RUNS }).shown.split("\n");
+    expect(rewritten.slice(5, 7)).toEqual([`- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``, REWRITTEN("the round record", "finding")]);
+    expect(alone).not.toContain("wrote it back");
     // A path with a space and a quote stays one word of the command a shell reads.
     const spaced = fixPassPrompt({ round: 1, worktree: "/repos/my repo's wt", directory: DIRECTORY, open: [1], reversals: [], drafts: [], runs: NO_RUNS }).shown;
     expect(spaced).toContain("commit it yourself there with `git -C '/repos/my repo'\\''s wt'`. Merge no other work item's branch");
+  });
+
+  it("gives the pass of a batch of line comments the form of a `closes:` block for every comment, says that it edits no line of the batch's record, and names the sentence the chain's last pass stopped with where one is given (#869 Scope items 6 and 8)", () => {
+    const comment = { number: 1, heading: "### 1. End the greeting", path: "feature.txt", first: 1, last: 1, side: "new" as const, body: "The person's words: End it.", close: null };
+    const given = { batch: 1, worktree: WORKTREE, directory: DIRECTORY, comments: [comment], drafts: [], runs: NO_RUNS };
+    const lines = commentsPrompt(given).shown.split("\n");
+    const at = lines.findIndex((line) => line.startsWith("Make each fix in that worktree"));
+    expect(lines[at]).toContain("once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one `closes:` block for every comment of the record, in this form: `verdict: fixed <commit>` with the commit that made the change, or `verdict: rejected` with an `answer:` line that says why, where you do not make the change the person asked. A block may leave out its `location:` line, and the `answer:` line of a fix.");
+    expect(lines.slice(at + 1, at + 11)).toEqual([
+      "",
+      "```iadd",
+      "closes: <the comment's number>",
+      "verdict: <`fixed <commit>` or `rejected`>",
+      "answer: <what the pass did, or why it made no change, on one line>",
+      "location: <each place a fix changed beyond the comment's own, as a `location:` line of the record names places>",
+      "```",
+      "",
+      "Edit no line of the batch's record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its comment's section, and commits the record after the pass, only once every comment holds a close block. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one comment, and where a block closes a comment the record does not hold open.",
+      "",
+    ]);
+    expect(commentsPrompt(given).shown).not.toMatch(/append/u);
+    expect(commentsPrompt({ ...given, stopped: "the pass of the person's line comments, batch 1, handed back no `closes:` block for comment 1" }).shown).toContain(
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\`\n- The chain's last pass stopped: the pass of the person's line comments, batch 1, handed back no \`closes:\` block for comment 1. Read why before you hand back your answer.\n`,
+    );
+    expect(commentsPrompt(given).shown).not.toContain("last pass stopped");
+    expect(commentsPrompt({ ...given, rewritten: true }).shown).toContain(`- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\`\n${REWRITTEN("the batch's record", "comment")}\n`);
+    expect(commentsPrompt(given).shown).not.toContain("wrote it back");
   });
 
   it("gives a fix pass after the orchestrator's settlement each open finding it left to fix with the settlement's grounds and its decision, and none it rejected or deferred or that the record holds closed (#538 scenario 6)", () => {
@@ -332,6 +413,7 @@ describe("a stage's prompt", () => {
       "",
     ]);
     expect(heavyRunsLines({ ...given, since: { commit: A, stage: { phase: 2 } } })[0]).toBe(`Heavy runs since \`${A.slice(0, 8)}\`, where the build of phase 2 was recorded:`);
+    expect(heavyRunsLines({ ...given, since: { commit: A, stage: { batch: 3 } } })[0]).toBe(`Heavy runs since \`${A.slice(0, 8)}\`, where the fix pass of line comments, batch 3, was recorded:`);
     // Each list names as many as its bound, and counts the rest. The bound is the default of `frame/questions.md` Q1.
     expect(HEAVY_RUNS_NAMED).toBe(20);
     const many = Array.from({ length: HEAVY_RUNS_NAMED + 3 }, (_, index) => `src/renderer/view-${String(index).padStart(2, "0")}.ts`);
@@ -419,6 +501,17 @@ describe("the inspection's prompt", () => {
     expect(inspectionPrompt({ ...given, lastRound: { target: B, recordsOnly: [], unread: [A] } }).shown).not.toContain(RECORDS_ONLY_LINE);
     // A record written before this prompt named them gives the prompt it gave.
     expect(inspectionPrompt({ ...given, lastRound: { target: B, recordsOnly: [], unread: [] } }).shown).toBe(inspectionPrompt(given).shown);
+  });
+
+  it("names, under a route with no review round, after the inspection the run follows, each batch of the person's line comments the run reads by its path, and says that each comment is the person's finding and each close the crafter's answer; and no such line where it is given none (Scope item 5 of #66)", () => {
+    const alone = { ...given, rounds: [], earlier: { run: 1, commit: B } };
+    const batches = [`${DIRECTORY}/trail/comments/batch-2.md`];
+    const lines = inspectionPrompt({ ...alone, batches }).shown.split("\n");
+    const at = lines.indexOf(`- The inspection this run follows: run 1 of \`${DIRECTORY}/inspection.md\` cleared \`${B}\`, and a commit after it lapsed that inspection`);
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at + 1]).toBe(`- The person's line comments no review round and no cleared inspection has read, in \`${DIRECTORY}/trail/comments/batch-2.md\`: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment.`);
+    expect(inspectionPrompt({ ...alone, batches: [] }).shown).toBe(inspectionPrompt(alone).shown);
+    expect(inspectionPrompt(alone).shown).not.toContain("line comments");
   });
 
   it("names the record of the issue the work item was picked from where it stands, in place of the line that the work item names none", () => {

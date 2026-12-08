@@ -22,7 +22,8 @@ import { temporaryRepository } from "./repositories";
 import { ASLEEP, TOKEN, NO_MARKS, UNSET, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, runFolderWithWorkItem, branchedByRename, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
 import { stageWorld, standing } from "./chain-run";
 import { world } from "./worlds";
-import { type Inbox, START, pause, repository, commit, inboxes, stateOf } from "./daemon-inbox-cases";
+import { type Inbox, START, repository, commit, inboxes, stateOf } from "./daemon-inbox-cases";
+import { pause } from "./waits";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
 const paneWork = world(paneWorkWorld);
@@ -110,7 +111,7 @@ describe("the inbox", () => {
     });
     expect((await (await client(url)).message("ready")).sessions).toEqual([kept]);
     // A wait that measures time on purpose: the pane is gone from the lists, so nothing says later that it ended: no `exit` within it, and no exit line in its output.
-    await pause(200);
+    await pause(200, "no exit of a pane gone from the lists");
     expect(c.messages.filter((m) => m.type === "exit")).toEqual([]);
     expect(c.messages.filter((m) => m.type === "output" && m.data.includes("process exited"))).toEqual([]);
     expect(inboxes(c).at(-1)?.sessions).toEqual([kept]);
@@ -223,7 +224,7 @@ describe("the inbox", () => {
     commit(workItem.worktree, "one.txt");
     expect(watched.calls("commit")).toBe(1);
     // A wait that measures time on purpose: it holds ten intervals and more with nobody connected, and the pane still alive.
-    await pause(200);
+    await pause(200, "ten intervals with nobody connected");
     expect(watched.calls("rev-list")).toBe(0);
     const second = await client(url);
     expect((await second.message("ready")).workItems[0]?.newCommits).toBe(1);
@@ -240,14 +241,14 @@ describe("the inbox", () => {
     first.messages.length = 0;
     commit(workItem.worktree, "one.txt");
     // A wait that measures time on purpose: the interval is not over within it, so nothing reads the commit.
-    await pause(300);
+    await pause(300, "a span inside the interval");
     // No inbox: the interval is not over, so nothing read the commit.
     expect(inboxes(first)).toEqual([]);
     const second = await client(url);
     expect((await second.message("ready")).workItems[0]?.newCommits).toBe(1);
     await first.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
     // A wait that measures time on purpose: an inbox for the count would have come within it.
-    await pause(100);
+    await pause(100, "no inbox for the count");
     // The client that said hello has the count in its `ready`, and is sent no inbox for it, before or after.
     expect(second.messages.map((m) => m.type)).toEqual(["ready"]);
   });
@@ -286,7 +287,7 @@ describe("the inbox", () => {
     await c.message("done", (m) => m.requestId === 1);
     expect(c.messages.slice(from)).toEqual([{ type: "inbox", ...lists }, { type: "done", requestId: 1 }]);
     // A wait that measures time on purpose: an inbox for the other client would have come within it.
-    await pause(100);
+    await pause(100, "no inbox for the other client");
     expect(other.messages.slice(otherFrom)).toEqual([]);
   });
 
@@ -299,12 +300,10 @@ describe("the inbox", () => {
     const c = await client(url);
     expect((await c.message("ready")).workItems[0]?.newCommits).toBeNull();
     await c.until(() => (held.waiting() ? true : undefined));
-    // A wait that measures time on purpose: the held read waits within it, so the commit is made while it runs.
-    await pause(100);
     commit(workItem.worktree, "two.txt");
     c.send({ type: "readLists", requestId: 1 });
     // A wait that measures time on purpose: the `readLists` arrives within it, while the read is held.
-    await pause(100);
+    await pause(100, "the readLists's arrival while the read is held");
     held.release();
     await c.message("done", (m) => m.requestId === 1);
     const answer = c.messages.at(-2) as Inbox;
@@ -324,7 +323,7 @@ describe("the inbox", () => {
       closed = true;
     });
     // A wait that measures time on purpose: a close that does not wait for the read resolves well within it.
-    await pause(300);
+    await pause(300, "a close that waits for no read");
     expect(closed).toBe(false);
     held.release();
     await closing;
@@ -347,7 +346,7 @@ describe("the inbox", () => {
     c.send({ type: "readLists", requestId: 1 });
     expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: "The work items were not read again: the clock cannot be read." });
     // A wait that measures time on purpose: a message beyond the error would have come within it.
-    await pause(100);
+    await pause(100, "no message beyond the error");
     expect(c.messages.slice(from).map((m) => m.type)).toEqual(["error"]);
   });
 
@@ -396,8 +395,8 @@ describe("the last look", () => {
   const lookNow = async (url: string) => (await (await client(url)).message("ready")).lastLook;
   /** The state of the line of a work item whose one pane works since 1234, as the lists carried it at the look, which the look keeps. */
   const PANE_WORKS = { is: "working", why: "pane", since: 1234 } as const;
-  /** A work item as the look keeps it: without what its records say of the chain, of the issue it was picked from or of the steps left for the person, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch, without the stage a pane's session runs, without the work its branch took from another work item's branch, without who plans and who builds it and without how many of its commits are not the records' alone, which the look does not keep, and with its inspection reading. */
-  const asLooked = ({ recorded: _recorded, issue: _issue, steps: _steps, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, routeOwed: _routeOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, took: _took, roles: _roles, skeleton: _skeleton, buildCommits: _built, ...kept }: WorkItem): WorkItem => kept;
+  /** A work item as the look keeps it: without what its records say of the chain, of the issue it was picked from or of the steps left for the person, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch, without the stage a pane's session runs, without the work its branch took from another work item's branch, without who plans and who builds it, without how many of its commits are not the records' alone, without its hotfix reading, without when an archive removed its folder and without the ports it holds, which the look does not keep, and with its inspection reading. */
+  const asLooked = ({ recorded: _recorded, issue: _issue, steps: _steps, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, routeOwed: _routeOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, lineComments: _lineComments, took: _took, roles: _roles, skeleton: _skeleton, buildCommits: _built, hotfix: _hotfix, folderRemoved: _folderRemoved, ports: _ports, ...kept }: WorkItem): WorkItem => kept;
 
   it("gives a client no look where no client ever sent `looked`", async () => {
     const { url } = await daemon();
@@ -512,7 +511,7 @@ describe("the last look", () => {
 /** The world of a work item whose branch is built and whose chain has not run (`chain-run.ts#stageWorld`), built once for this file. */
 const builtWork = world(() => stageWorld("built"));
 
-describe("a work item's line state", { timeout: 60_000 }, () => {
+describe("a work item's line state", () => {
   /**
    * A pane's command that reports its agent's events to the daemon through
    * the hook command Claude Code runs (`hooks.ts#hookSettings`), at a hook

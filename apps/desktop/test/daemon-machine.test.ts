@@ -64,14 +64,8 @@ describe("the caps on the machine", () => {
     expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"worktrees":40}');
   });
 
-  it.each([
-    ["no whole number", { agents: 2.5 }, "The cap on agents at once is a whole number from 1."],
-    ["a number under 1", { worktrees: 0 }, "The cap on worktrees is a whole number from 1."],
-    ["a number given as text", { agents: "3" }, "The cap on agents at once is a whole number from 1."],
-    ["a cap on panes over 16, beside a value it would take", { agents: 3, panes: 17 }, "The cap on panes side by side is a whole number from 1 to 16."],
-    ["a scrollback under 1,000 lines", { scrollback: 999 }, "The scrollback is a whole number from 1,000 to 50,000."],
-    ["a scrollback over 50,000 lines", { scrollback: 50_001 }, "The scrollback is a whole number from 1,000 to 50,000."],
-  ])("refuses %s with a sentence, and changes, writes and tells nothing", async (_, caps, sentence) => {
+  // One refusal alone: `machine.test.ts` holds each refusal of a cap, with `shared/machine.ts#capRefusal`.
+  it.each([["a cap on panes over 16, beside a value it would take", { agents: 3, panes: 17 }, "The cap on panes side by side is a whole number from 1 to 16."]])("refuses %s with a sentence, and changes, writes and tells nothing", async (_, caps, sentence) => {
     const { runDir, c, both } = await machined();
     c.send({ type: "setCaps", requestId: 7, ...caps });
     expect((await c.message("error", (m) => m.requestId === 7)).message).toBe(sentence);
@@ -183,14 +177,14 @@ describe("the caps on the machine", () => {
   /** Has the pane print `count` characters and a `!`, and waits until the client has its `!` number `printed`. */
   const print = async (c: Awaited<ReturnType<typeof client>>, id: number, count: number, printed: number): Promise<void> => {
     c.send({ type: "input", id, data: `${String(count)}\r` });
-    await c.until(() => (c.messages.reduce((marks, m) => marks + (m.type === "output" && m.id === id ? m.data.split("!").length - 1 : 0), 0) >= printed ? true : undefined), 20_000);
+    await c.until(() => (c.messages.reduce((marks, m) => marks + (m.type === "output" && m.id === id ? m.data.split("!").length - 1 : 0), 0) >= printed ? true : undefined));
   };
   /** What the daemon replays of a pane to a client that attaches it now. */
   const replayOf = async (c: Awaited<ReturnType<typeof client>>, id: number): Promise<string> => {
     const replays = () => c.messages.filter((m): m is Extract<ServerMessage, { type: "replay" }> => m.type === "replay" && m.id === id);
     const before = replays().length;
     c.send({ type: "attach", id });
-    return (await c.until(() => replays()[before], 20_000)).data;
+    return (await c.until(() => replays()[before])).data;
   };
 
   it("keeps 256 characters of each pane's output for each line of the scrollback, 1,280,000 at its default of 5,000 lines (scenario B1)", async () => {

@@ -1,5 +1,6 @@
 // What the daemon reads from GitHub through the person's `gh`: an issue,
-// and a work item's pull request with its checks.
+// and a work item's pull request with its checks and what GitHub says of its
+// merge.
 
 /** One check of a pull request, as GitHub last listed it: its name, its state read into one of three, and its address, or null where GitHub gave none. */
 export interface PullRequestCheck {
@@ -32,7 +33,7 @@ export interface PullRequest {
   state: "open" | "merged" | "closed";
   /** The commit GitHub held as the pull request's head at the last read. */
   head: string;
-  /** The commit the pull request stage last pushed, or, for a pull request the watch found open for a work item that owes a merge and the daemon pushed none of, its head when it was found. */
+  /** The commit the pull request stage or a person's press last pushed; for a pull request the watch found open for a work item that owes a merge and the daemon pushed none of, its head when it was found; and for a cleared head the person pushed, whose body the watch rewrote (`daemon-pull-request.ts#PullRequestSubject.followHead`), that head. */
   pushed: string;
   /** The result of its checks: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
   checks: "none" | "pending" | "passed" | "failed";
@@ -50,4 +51,12 @@ export interface PullRequest {
   draft?: boolean;
   /** Why Owlery did not merge a pull request whose work item delegated the merge to it (`daemon/chain/pull-request.ts#mergeOwed`), or why GitHub refused the merge, as a sentence the work item's view shows under the pull request. It stands only where it holds a sentence, and a client reads its absence as none. */
   held?: string | null;
+  /** What GitHub said of whether the pull request can merge, at the last read that gave it. A daemon of an earlier build, a store it wrote, and a read whose `gh` did not send both fields hold none, which a client reads as nothing said. */
+  mergeState?: MergeState;
+}
+
+/** What `gh pr view` gives of whether a pull request can merge: its `mergeable` and its `mergeStateStatus`, each value GitHub sends that is none of these read as `UNKNOWN`. The window says it beside the merge button, and no merge reads it. */
+export interface MergeState {
+  mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
+  status: "DIRTY" | "UNKNOWN" | "BLOCKED" | "BEHIND" | "UNSTABLE" | "HAS_HOOKS" | "CLEAN";
 }

@@ -168,13 +168,20 @@ export function modelsFact(route: WorkItemRoute | null | undefined): string | nu
     .join(" ");
 }
 
-/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), its models where its routing names any (`modelsFact`), "Questions" where its batch held none for the person, with the grounds of its `batch: none` block, and its worktree. */
+/** What the fact "Ports" of a work item's view says, as "41000 to 41009", or null where the work item holds no block or a daemon of an earlier build sent none. */
+function portsFact(workItem: WorkItem): string | null {
+  const ports = workItem.ports ?? null;
+  return ports === null ? null : `${String(ports.first)} to ${String(ports.first + ports.count - 1)}`;
+}
+
+/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), its models where its routing names any (`modelsFact`), "Questions" where its batch held none for the person, with the grounds of its `batch: none` block, its worktree, and the first and the last of its ports where it holds a block (`portsFact`). */
 export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string; link?: { url: string; says: string } }[] {
   const kind = paneKinds.find((offered) => offered.kind === entry.session?.kind);
   const { issue } = entry.workItem;
   const mark = issueMark(entry.workItem);
   const route = routeFact(entry.workItem.route);
   const models = modelsFact(entry.workItem.route);
+  const ports = portsFact(entry.workItem);
   return [
     ...(issue && mark ? [{ label: "Issue", value: `${mark.text} ${issue.title}`, link: { url: mark.url, says: mark.says } }] : []),
     { label: "Agent", value: kind ? kind.label : "None" },
@@ -185,6 +192,7 @@ export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now:
     ...(models === null ? [] : [{ label: "Models", value: models }]),
     ...((entry.workItem.noBatch ?? null) === null ? [] : [{ label: "Questions", value: `None needed you. ${entry.workItem.noBatch ?? ""}` }]),
     { label: "Worktree", value: entry.workItem.worktree },
+    ...(ports === null ? [] : [{ label: "Ports", value: ports }]),
   ];
 }
 
@@ -241,8 +249,9 @@ export function pullRequestFacts(workItem: WorkItem): PullRequestFacts | null {
  * The sentence of a work item's chain, which stands at its view's foot under
  * the inspection's words: where the chain of the daemon stands. It is empty where
  * no chain ran for the work item, and for a daemon of an earlier build,
- * which sends no chain. Nothing in the window starts a chain, so the foot
- * holds nothing to press. While the session of the stage a running chain
+ * which sends no chain. The window starts a chain only through the control
+ * of the way back, which stands after the inspection's words where the work
+ * item offers a new or a first inspection (./new-inspection). While the session of the stage a running chain
  * begins waits for the machine, `ahead` counts the sessions before it
  * (`stageAhead`), and the foot says so; a waiting session of the work item
  * that no stage of its chain names leaves the stage's sentence.

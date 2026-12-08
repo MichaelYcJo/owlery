@@ -1,0 +1,208 @@
+// The Changes tab of a work item's view, apart from the page that draws it:
+// the choices of its source, the sentence of its bar, the head of a file,
+// the words of a file it does not draw, the key whose change reads the tab
+// again, and the place a finding on the inspection sheet opens, with the
+// words of the finding's file and of the fix beside it. Like every module of
+// this folder, it draws nothing.
+import type { BackRecords } from "../../shared/protocol-back-records";
+import type { DiffFileEntry, DiffSide, DiffSource, TurnInfo } from "../../shared/protocol-diff";
+import type { SessionInfo } from "../../shared/protocol-sessions";
+import type { WorkItem } from "../../shared/protocol-work-item";
+import { lineCounts } from "./facts";
+import { ageOf, counted, shortCommit } from "./words";
+
+/** The label of the Changes tab, which stands after the inspection sheet's tab and before the panes' tabs. */
+export const CHANGES_TAB = "Changes";
+
+/** What the tab says until the daemon answers its source's list. */
+export const CHANGES_READING = "Reading the changes.";
+
+/** What a file's place says until the daemon answers its hunks. */
+export const FILE_READING = "Reading the file's changes.";
+
+/** The words of the button that opens a file in the person's editor. */
+export const OPEN_IN_EDITOR = "Open in editor";
+
+/** The words of the bar's button that reads the source again. */
+export const REFRESH = "Refresh";
+
+/** One choice of the bar's chooser: its value, its words, and the source it shows. */
+export interface SourceChoice {
+  value: string;
+  label: string;
+  source: DiffSource;
+}
+
+/** A source as one text, which tells two sources apart and is the chooser's value. */
+export function sourceKey(source: DiffSource): string {
+  return source.kind === "commit" ? `commit ${source.commit}` : source.kind;
+}
+
+/** The chooser's choices, in its order: the branch, the staged changes, the changes not staged, the last turn, and the commit opened from the view's commits where one was. */
+export function sourceChoices(commit: string | null): SourceChoice[] {
+  const sources: [DiffSource, string][] = [
+    [{ kind: "branch" }, "Branch"],
+    [{ kind: "staged" }, "Staged"],
+    [{ kind: "unstaged" }, "Not staged"],
+    [{ kind: "turn" }, "Last turn"],
+    ...(commit === null ? [] : [[{ kind: "commit", commit }, `Commit ${shortCommit(commit)}`] as [DiffSource, string]]),
+  ];
+  return sources.map(([source, label]) => ({ value: sourceKey(source), label, source }));
+}
+
+/** What ended a turn, as the bar says it. */
+const ENDED_BY: Record<NonNullable<TurnInfo["endedBy"]>, string> = {
+  stop: "its agent's stop",
+  failure: "a failure its agent reported",
+  interrupt: "an interruption its session log names",
+  "pane-ended": "the end of the pane's process",
+};
+
+/** The commit or the tree a side names, in short and in backticks, or null for the index and the worktree. */
+function sideCommit(side: DiffSide): string | null {
+  if (typeof side === "string") return null;
+  return `\`${shortCommit("commit" in side ? side.commit : side.tree)}\``;
+}
+
+/**
+ * The sentence of the tab's bar for a source's answer: what the source is
+ * read between, and for the last turn, which pane's turn it is, whether it
+ * runs or what ended it, and whether its start was read late or another
+ * pane's turn ran beside it. The branch's says whether it is read from the
+ * commit the head last shares with the base branch or from the work item's
+ * base commit, and that no base branch is recorded where none is.
+ */
+export function sourceSays(answer: { source: DiffSource; sides: { from: DiffSide; to: DiffSide }; turn: TurnInfo | null }, workItem: Pick<WorkItem, "baseCommit" | "baseBranch">, now: number): string {
+  const { source, sides, turn } = answer;
+  const from = sideCommit(sides.from) ?? "";
+  switch (source.kind) {
+    case "branch":
+      if (workItem.baseBranch === null) return `The branch's changes since its base commit ${from}. No base branch is recorded.`;
+      if (typeof sides.from !== "string" && "commit" in sides.from && workItem.baseCommit !== null && sides.from.commit === workItem.baseCommit) return `The branch's changes since ${from}, the commit it started from.`;
+      return `The branch's changes since ${from}, the commit it last shares with \`${workItem.baseBranch}\`.`;
+    case "staged":
+      return `The changes staged in the index, against \`HEAD\` at ${from}.`;
+    case "unstaged":
+      return "The changes not staged, against the index, with each untracked file as added.";
+    case "commit":
+      return typeof sides.from !== "string" && "tree" in sides.from ? `Commit ${sideCommit(sides.to) ?? ""}, the first of its history, against an empty tree.` : `Commit ${sideCommit(sides.to) ?? ""} against its first parent ${from}.`;
+    case "turn":
+      return turnSays(turn, now);
+  }
+}
+
+/** The bar's sentence for the source `turn`. */
+function turnSays(turn: TurnInfo | null, now: number): string {
+  if (turn === null) return "No turn of an agent was seen since the daemon started. A pane whose agent reports no hooks gives none.";
+  const head = turn.endedAt === null || turn.endedBy === null ? `The turn of ${turn.pane} is still running, started ${ageOf(turn.startedAt, now)} ago: the worktree as it stands now against the turn's start.` : `The last turn, of ${turn.pane}, ended ${ageOf(turn.endedAt, now)} ago at ${ENDED_BY[turn.endedBy]}.`;
+  const late = turn.lateStart ? " Its start was read late, so a change made in its first moments may stand outside it." : "";
+  const beside = turn.beside ? " Another pane's turn ran beside it, so that pane's changes are in it too." : "";
+  return `${head}${late}${beside}`;
+}
+
+/** The count of a source's files and the sums of their lines, or that it changed none. */
+export function filesSays(files: readonly DiffFileEntry[]): string {
+  if (files.length === 0) return "No file changed.";
+  const added = files.reduce((sum, file) => sum + (file.added ?? 0), 0);
+  const removed = files.reduce((sum, file) => sum + (file.removed ?? 0), 0);
+  return `${counted(files.length, "file", "files")}, ${lineCounts(added, removed)}`;
+}
+
+/** The words of a file's status in its head. */
+const STATUS_WORDS: Record<DiffFileEntry["status"], string> = { added: "Added", deleted: "Deleted", modified: "Modified" };
+
+/** A file's head: its path, its status, and its counts, or that it is binary. */
+export function fileHead(file: DiffFileEntry): { path: string; status: string; counts: string } {
+  return { path: file.path, status: STATUS_WORDS[file.status], counts: file.binary ? "Binary" : lineCounts(file.added, file.removed) };
+}
+
+/** What a file's place says where the tab draws no lines of it: binary, too large with its counts, or no longer changed by the source. */
+export function fileNotDrawnSays(body: { kind: "binary" } | { kind: "too-large"; added: number | null; removed: number | null } | { kind: "gone" }): string {
+  if (body.kind === "binary") return "This file is binary, so the tab draws no lines of it.";
+  if (body.kind === "gone") return "The source no longer changes this file. Refresh to read it again.";
+  const counts = lineCounts(body.added, body.removed);
+  return `This file's diff is too large to draw here${counts === "" ? "" : ` (${counts})`}.`;
+}
+
+/**
+ * The key of what the tab shows that the lists can move: the branch's head
+ * and its changes, and the state of each pane of the work item, whose end of
+ * a turn changes it. The tab reads its source again where the key moves.
+ */
+export function changesKey(workItem: WorkItem, sessions: readonly SessionInfo[]): string {
+  return JSON.stringify({ head: workItem.commits?.[0]?.hash ?? null, changes: workItem.changes ?? null, panes: sessions.filter((session) => session.workItemId === workItem.id).map((session) => [session.id, session.state, session.stateSince]) });
+}
+
+/** The lines a finding's place names, first and last, from the line or the span its record writes after the colon, or null for a place with no line or one the window cannot read as lines. */
+export function placeLines(lines: string | null): { first: number; last: number } | null {
+  const read = lines === null ? null : /^(\d+)(?:-(\d+))?$/.exec(lines.trim());
+  if (read === null) return null;
+  const first = Number(read[1]);
+  const last = read[2] === undefined ? first : Number(read[2]);
+  return first < 1 || last < first ? null : { first, last };
+}
+
+/** What a press of a finding's place opens: the file, the lines it names, the commit the file is read at and whether that is the records' head for a round that names no target, and the finding's close with the commit that fixed it. */
+export interface FindingOpening {
+  round: number;
+  finding: number;
+  path: string;
+  lines: { first: number; last: number } | null;
+  commit: string;
+  atHead: boolean;
+  close: "open" | "fixed" | "rejected" | "deferred";
+  fixedIn: string | null;
+}
+
+/** What a press of a finding's place opens, read from the records the sheet holds: the round's finding of that number and its place at that index, or null where the records hold none. */
+export function findingOpening(records: BackRecords, round: number, finding: number, place: number): FindingOpening | null {
+  const held = records.rounds.find((each) => each.round === round);
+  const found = held?.findings.find((each) => each.number === finding);
+  const at = found?.places[place];
+  if (held === undefined || found === undefined || at === undefined) return null;
+  const close = found.close;
+  return {
+    round,
+    finding,
+    path: at.path,
+    lines: placeLines(at.lines),
+    commit: held.target ?? records.head,
+    atHead: held.target === null,
+    close: close === null ? "open" : close.verdict,
+    fixedIn: close?.verdict === "fixed" ? close.commit : null,
+  };
+}
+
+/** The head of the finding's file: the path, the round and finding, and the commit it is read at, or the records' head for a round that names no commit it read. */
+export function findingFileSays(opening: FindingOpening): string {
+  const where = opening.atHead ? `at the records' head \`${shortCommit(opening.commit)}\`, since round ${String(opening.round)}'s record names no commit it read` : `as round ${String(opening.round)} read it at \`${shortCommit(opening.commit)}\``;
+  const lines = opening.lines === null ? "" : opening.lines.first === opening.lines.last ? `, line ${String(opening.lines.first)}` : `, lines ${String(opening.lines.first)} to ${String(opening.lines.last)}`;
+  return `Finding ${String(opening.finding)} of round ${String(opening.round)}: \`${opening.path}\`${lines}, ${where}.`;
+}
+
+/** What the finding's file says where the commit gives no text of it: no such file, binary, or too large. */
+export function findingFileNotDrawnSays(opening: FindingOpening, file: { text: string | null; binary: boolean; tooLarge: boolean }): string | null {
+  if (file.binary) return `\`${opening.path}\` is binary at \`${shortCommit(opening.commit)}\`, so the tab draws no lines of it.`;
+  if (file.tooLarge) return `\`${opening.path}\` is too large to draw here at \`${shortCommit(opening.commit)}\`.`;
+  if (file.text === null) return `\`${shortCommit(opening.commit)}\` holds no file \`${opening.path}\`.`;
+  return null;
+}
+
+/** What stands beside the finding's file where no fix's diff does: why, by the finding's close. Null where the finding was fixed in a commit, whose diff stands there. */
+export function fixSays(opening: FindingOpening): string | null {
+  if (opening.close === "fixed") return opening.fixedIn === null ? "The finding was closed as fixed, and its close names no commit, so no fix stands beside it." : null;
+  if (opening.close === "open") return "The finding is open, so it was not fixed and no fix stands beside it.";
+  if (opening.close === "rejected") return "The finding was rejected, so it was not fixed and no fix stands beside it.";
+  return "The finding was deferred, so it was not fixed and no fix stands beside it.";
+}
+
+/** The head of the fix's diff beside the finding's file. */
+export function fixHeadSays(commit: string): string {
+  return `The fix, \`${shortCommit(commit)}\`, as it changed this file.`;
+}
+
+/** What stands beside the finding's file where the commit that fixed it did not change the file: that it did not, and the files it changed. */
+export function fixElsewhereSays(opening: FindingOpening, commit: string, files: readonly DiffFileEntry[]): string {
+  const changed = files.length === 0 ? "It changed no file." : `It changed ${files.map((file) => `\`${file.path}\``).join(", ")}.`;
+  return `The fix, \`${shortCommit(commit)}\`, did not change \`${opening.path}\`. ${changed}`;
+}
