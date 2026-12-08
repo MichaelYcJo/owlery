@@ -37,6 +37,11 @@ apps/desktop/test/chain-pull-request.test.ts line 566, the comment's last clause
 ..., and the merge it holds across the watch's reads stands end to end in the first reads of the case that sends no merge while the person's change of the route to the merge is stored.
 ```
 
+```iadd
+verdict: fixed 662f212f
+answer: The comment of "commits at once the person's change" (now `apps/desktop/test/chain-pull-request.test.ts:570`) and the Grounds cell of the H1 row "makes no merge where a commit" at `trail/phases/phase-2.md:51` take the round's paste-ready text, read first against the case it names: "sends no merge while the person's change of the route to the merge is stored" reads the watch three times at a cleared head into release/x with every check passed, the routing at the head answering `Merge | Owlery`, the stored route `pull-request` and no change stored, so only the person's choice holds the merge there, and the round's `const chosen = true;` mutant fails it at `:628` of the round's target. `frame/design.md:99` and `:100` were folded by the framer at `fccc643e`, so this pass wrote neither. The phase record's sentence was false of its own commit, so the pass corrected it. The finding's `git grep -n -F "merges nothing from the person" -- agentory/threads/1796737153-the-daemons-decisions-on-the-pull-request-are-tested-through-a-running-daemon apps/desktop/test`, run again at `662f212f`, prints `frame/design.md:81` (G6's row, which states what stays), `frame/design.md:100` (which now names the case only as holding the merge while the change's commit is held), `trail/phases/phase-2.md:50` (the case's own H1 row), `trail/phases/phase-2.md:90` (its H2 time), `trail/rounds/round-1.md` (this finding) and the case's title at `chain-pull-request.test.ts:483`; none names the case as the hold of a merge the person did not choose, so each stands.
+```
+
 ### 2. No case holds the watch handing its last read of the record to the count of what the person has still to read
 
 ```iadd
@@ -63,6 +68,12 @@ The case could not catch it, because the person's look and the mark follow the v
 ```
 
 The `views` declaration moves above the look, and its later declaration at `:396` goes. Phase 2's H2 then times the case again only where the fix pass reruns the file, which is the fix pass's call.
+
+```iadd
+verdict: fixed 662f212f
+answer: "merges nothing the person delegated" now waits for two reads of the watch at the cleared head before the person's look and asserts no merge, with no sentence of the hold, as G6's sort keeps it, and `views` is declared above that wait (`chain-pull-request.test.ts:394-398`). Before the commit the case was shown red on the round's mutant alone: `agentic mutate src/daemon/daemon-pull-request.ts --replace "read: this.recordsRead.get(item.id)," "read: undefined," --tests "node scripts/test-in-electron.mjs test/chain-pull-request.test.ts --testNamePattern=merges.nothing.the.person.delegated"` in `apps/desktop` printed `red: the cases failed against the mutation (exit 1)`, failing at `chain-pull-request.test.ts:398`, the new assertion, on `expected [ [ 'pr', 'merge', … ] ] to deeply equal []`; no mutant survived the pass. `trail/phases/phase-2.md:76` was false of its own commit and now says the phase ran no mutant of the subject's wiring, that round 1's probes turned each read's mutant red but `recordsRead`'s, and that this pass adds its case; `:78` drops `recordsRead` from the wiring the end-to-end merge holds. Two sentences of the phase record stay as they read at `4b744d88` and HEAD no longer holds them: the H1 row of "holds the merge the person delegated" (`phase-2.md:47`, "drops the two waits for the hold's sentence"), where the case now waits for two reads with no sentence, and `phase-2.md:78`'s "no case … holds a delegated merge end to end while a heavy decision stands unread, or while a step stands left before the person marks it", which the new wait now holds before the look. At `662f212f`: `node scripts/test-in-electron.mjs test/chain-pull-request.test.ts test/citations.test.ts test/file-sizes.test.ts`, the files `tests-reading.mjs` lists for the pass's paths, exit 0, 3 files and 47 tests (the case 7995 ms, the file 94.8 s under a 1-minute load of 3.10, past the daemon layer's budget of 60 s); `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs test/chain-pull-request.test.ts` exit 0, 23 tests in 222.0 s; `pnpm run typecheck` exit 0. The read of the range: `agentic range agentory/threads/1796737153-the-daemons-decisions-on-the-pull-request-are-tested-through-a-running-daemon --from 619e9809 --out <scratch>/fix-1/range.txt --fix-pass` at `662f212f`, read to its last line, 389.
+location: `agentory/threads/1796737153-the-daemons-decisions-on-the-pull-request-are-tested-through-a-running-daemon/trail/phases/phase-2.md:76`
+```
 
 ## Confirmations
 
