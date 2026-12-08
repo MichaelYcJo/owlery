@@ -39,6 +39,7 @@ import type { LineCommentStore } from "./line-comments";
 import { type HeldStage, entryOfHeld, heldAfter } from "./pane-stage-entries";
 import type { StageLine } from "./turn-socket";
 import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
+import { whyNothingStarts } from "./work-item-start";
 import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./worktree-loss";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
 import { type RenamePlan, makeBranch, planBranchMaking, planBranchRename, renameBranch } from "./worktrees";
@@ -349,17 +350,9 @@ export class WorkItemsSubject {
     void this.queueChange(remove);
   }
 
-  /** Why nothing starts in a work item now, a pane, a headless session and a stage of a chain alike, or null where one can. */
+  /** Why nothing starts in a work item now, a pane, a headless session and a stage of a chain alike, or null where one can (`work-item-start.ts#whyNothingStarts`, which reads the folder last). */
   whyNoRun(workItemId: number): string | null {
-    const workItem = this.store.workItem(workItemId)?.item;
-    if (!workItem) return `no work item ${String(workItemId)}`;
-    // Nothing runs in an archived work item, nor in one an archive is under way for: it ends the sessions, and one that removes the folder keeps the work and removes the folder after.
-    if (workItem.archivedAt !== null || this.archiving.has(workItem.id)) return `work item ${workItem.id} is archived, restore it first`;
-    // Nor in one a delete is under way for: git is about to remove its folder.
-    if (this.deleting.has(workItem.id)) return `work item ${workItem.id} is being deleted`;
-    // A person can remove a worktree's folder by hand, and a process cannot start in it.
-    if (!existsSync(workItem.worktree)) return `the folder of work item ${workItem.id} is gone: ${workItem.worktree}`;
-    return null;
+    return whyNothingStarts(workItemId, this.store.workItem(workItemId)?.item, { archiving: this.archiving, deleting: this.deleting, folderStands: existsSync });
   }
 
   /** The running sessions of the work items given: the panes whose process is alive, and the headless sessions that are working or wait for the machine. */

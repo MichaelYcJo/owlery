@@ -33,6 +33,7 @@ import { TerminalSession } from "./pty";
 import type { RepositoryStore } from "./repositories";
 import { SessionLogWatch } from "./session-log";
 import type { TurnBounds } from "./turn-bounds";
+import { type StartTaken, startAsked } from "./work-item-start";
 import { INCLUDE_FILE, PANE_ENDED, SETUP_FILE, beginSetup, endedSetup, signalEnded } from "./worktree-setup";
 
 /** The text of a session's state where the person interrupted its turn. */
@@ -218,27 +219,18 @@ export class PanesSubject {
 
   /** Opens a pane in a work item's worktree at a client's request, its `start`, and answers it. */
   start(socket: WebSocket, message: Extract<ClientMessage, { type: "start" }>): void {
-    // A pane runs in a work item's worktree and nowhere else: the daemon has no folder of its own to open one in.
-    if (typeof message.workItemId !== "number") {
-      this.send(socket, { type: "error", requestId: message.requestId, message: "a pane opens in a work item" });
-      return;
-    }
-    const continueLatest = message.continueLatest === true;
-    if (continueLatest && !this.continues(message.kind)) {
-      this.send(socket, { type: "error", requestId: message.requestId, message: `a pane of kind ${message.kind} continues no conversation` });
-      return;
-    }
-    let own: number | null;
+    let asked: StartTaken;
     try {
-      // The pane's own account, where it names one, System default among them.
-      own = this.accountsSubject.accountSetting(message.accountId) ?? null;
+      // The work item, the kind that continues, the pane's own account where it names one, System default among them, and why nothing starts, read in that order (`work-item-start.ts#startAsked`).
+      asked = startAsked(message, { continues: (kind) => this.continues(kind), accountSetting: (value) => this.accountsSubject.accountSetting(value), whyNoRun: this.whyNoRun });
     } catch (error) {
       this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       return;
     }
-    const worktree = this.worktreeFor(socket, message.requestId, message.workItemId);
+    const { workItemId, continueLatest, own } = asked;
+    const worktree = this.store.workItem(workItemId)?.item.worktree;
     if (worktree === undefined) return;
-    const info = this.startSession(socket, message, worktree, message.workItemId, continueLatest, own);
+    const info = this.startSession(socket, message, worktree, workItemId, continueLatest, own);
     // The answer first, so the client that asked knows the pane as its own when the inbox lists it.
     this.send(socket, { type: "started", requestId: message.requestId, session: info });
     this.broadcastInbox();

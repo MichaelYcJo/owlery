@@ -8,7 +8,11 @@
 // starts an agent or a pane: a creation names no kind of pane, so it opens
 // none (`daemon-creation-no-pane.test.ts`), and a hand-over opens none
 // whatever kind it names. The start of each pane of such a work item stands
-// in `daemon-creation-panes.test.ts`.
+// in `daemon-creation-panes.test.ts`. Each refusal of the issues a creation
+// names, of a hand-over, of the direct route with an issue and of a folder
+// that is no whole path is a call of `src/daemon/creation-checks.ts` in
+// `creation-checks.test.ts`, and so is the sentence of a base that holds no
+// records place.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -255,24 +259,8 @@ describe("a work item made from an issue", () => {
 
   it("refuses an issue that is no whole number from 1, and a number gh answers with a pull request, before anything is made, and a read or a list that names no whole number or no whole folder", async () => {
     const { repo, root, gh, c } = await picking();
-    for (const [requestId, issue] of [[1, 0], [2, 1.5], [3, "7"]] as const) {
-      c.send(create(repo, requestId, { issues: [issue] }));
-      expect((await c.message("error", (m) => m.requestId === requestId)).message).toBe(`a work item starts from an issue by its number, and ${JSON.stringify(issue)} is none`);
-    }
-    // The issues are a list, each named once.
-    c.send(create(repo, 10, { issues: 7 }));
-    expect((await c.message("error", (m) => m.requestId === 10)).message).toBe("a work item starts from issues named by their numbers, and 7 names none");
-    c.send(create(repo, 11, { issues: [7, 8, 7] }));
-    expect((await c.message("error", (m) => m.requestId === 11)).message).toBe("issue #7 is named twice, so no work item was created");
-    c.send(create(repo, 12, { issues: [7, 8], route: { route: "direct", destination: null } }));
-    expect((await c.message("error", (m) => m.requestId === 12)).message).toBe("the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the issues.");
-    // A hand-over hands over the issues it names, and says so with true alone (#55, Scope item 1).
-    c.send(create(repo, 13, { issues: [], handOver: true }));
-    expect((await c.message("error", (m) => m.requestId === 13)).message).toBe("a hand-over hands over the issues a creation names, and this one names none, so no work item was created");
-    c.send(create(repo, 14, { handOver: "yes" }));
-    expect((await c.message("error", (m) => m.requestId === 14)).message).toBe('a creation hands its issues over with true, and "yes" is not it, so no work item was created');
-    c.send(create(repo, 15, { handOver: true, route: { route: "direct", destination: null } }));
-    expect((await c.message("error", (m) => m.requestId === 15)).message).toBe("the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the issue.");
+    c.send(create(repo, 1, { issues: [0] }));
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe("a work item starts from an issue by its number, and 0 is none");
     expect(gh.calls().filter((call) => call.startsWith("issue view"))).toEqual([]);
     gh.answer("view", { out: JSON.stringify({ ...VIEWED, number: 7, url: "https://github.com/owner/project/pull/7", state: "MERGED" }) });
     c.send(create(repo, 4));
