@@ -309,7 +309,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const crafter = (cwd: string, prompt: string): string | undefined | Promise<void> => (prompt.includes(holds) ? finished : builds(cwd, prompt));
     const setupCommandFor = (command: string, id: number) => ({ command: "/bin/sh", args: ["-c", command], env: { OWLERY_PANE_ID: String(id) } });
     const { adapter, started } = noted(handed({ frame: () => ({ held }), crafter }));
-    // The read of new commits is put past the case, as in the case above, so the session's own changes are what ask the wait.
+    // The read of new commits, which sends the lists where the frame's commit is new to it, is put past the case, so the session's own changes are what ask the wait.
     const { c, d, hand, made } = await handing(adapter, { setupCommandFor, commitPollMs: 600_000 });
     const id = await hand("inspection");
     await c.until(() => (started.length === 1 ? true : undefined));
