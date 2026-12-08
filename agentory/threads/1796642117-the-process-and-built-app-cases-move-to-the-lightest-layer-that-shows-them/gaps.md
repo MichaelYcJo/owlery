@@ -1,0 +1,13 @@
+# Closing memo: 1796642117-the-process-and-built-app-cases-move-to-the-lightest-layer-that-shows-them
+
+## Not verified
+
+| Item | Who must answer |
+|---|---|
+| The whole suite at the head of phase 1. `node apps/desktop/scripts/tests-reading.mjs` names all 341 test files for the phase's change: every test file reaches `scripts/suite-reads.mjs` through `apps/desktop/test/own-repository.ts`, and `apps/desktop/test/running-case.ts` is a setup file of every project. The phase ran 31 of those files and no whole run; `trail/phases/phase-1.md` *What this phase found* names them. | The orchestrator's broad gate at the head the inspection reads, as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* places it; the orchestrator closes this row from that run. |
+| Acceptance row 5 on the real path: `korean:typed`, `measure:memory` and `measure:launch` of `apps/desktop/package.json` run the cases their variables run, after the cases with no window left their files. The phase read each script against the file it names and ran each file without its variable; `frame/design.md` *User scenarios & acceptance* row 5 gives these runs to no agent, because each needs a person or a machine left idle. | The owner, at the next run of `korean:typed`, which `docs/roadmap.md` *The Korean input regression test runs two ways* has a person take at each release, and at the next run of each measurement; a promise that a later act first applies. |
+| The rule changes of `frame/design.md` `## Rule changes`, to the `check:` line of `docs/architecture.md` *Overall layout* and of `docs/architecture.ko.md` *전체 구성*, stand in no document until a settle writes them. | The settle of release 0.5.0, which writes them; a promise that a later act first applies. |
+
+## Not done
+
+- **The 55 `process` files left were not read whole.** *Scope* item 1 asks for each case to be sorted by its body. The phase read the built-app files and the `process` files it changed case by case. It read the files left by each case's title and by what each body and its groups' hooks start, through a scan of the parsed files, and read the bodies of the four files work item (1) rewrote by their groups. The grounds: `frame/design.md` G3 measured that, outside the two files the phase changed, the cases that start nothing took 2.3 s of the layer's 693.7 s, so no move of such a case saves a second. What a whole read could still find is a case that starts a process for a fact that is a decision from values, as G7 found in `tests-reading.test.ts` and `launcher-list.test.ts`. That read covers about 16,500 lines and 738 cases. Work item (6), whose measured run reads each file's time, or a later round, takes it where a file's time calls for it.
