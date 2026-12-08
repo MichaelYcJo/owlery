@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase started from `1d840fd0`, whose `apps`, `docs` and `scripts` match the base `174d592f` (`git diff --stat 174d592f 1d840fd0 -- apps docs scripts` printed nothing). Its build commits are `ebe47010`, `9d971116`, `d59b371f` and `9b345786`.
+The phase started from `1d840fd0`, whose `apps`, `docs` and `scripts` match the base `174d592f` (`git diff --stat 174d592f 1d840fd0 -- apps docs scripts` printed nothing). Its build commits are `ebe47010`, `9d971116`, `d59b371f` and `9b345786`. The closing read of the range found that four case titles of `route-change.test.ts` named a `#393` scenario (31 in two of them, 20 and 25) that no record ties to the case, against the reasoning on titles below; `2733665e` takes those tags out, and the file passed at it, 27 tests.
 
 **The frame holds, with the departures below (read).** *Scope* items 1 to 6, A1 to A6, H1 and H2 hold for what the phase built. Every chosen row of `frame/plan.md` *Alternatives considered* is built as stated. The departures are three sorts of G5 that the bodies overturn and two sentences of the frame that the bodies contradict. Each is in *Departures from the frame* below.
 
