@@ -115,8 +115,8 @@ The phase started from `bf180a45`, which merged `origin/release/v0.6.0` at `fdd4
 | refuses a send where the work item's | after a split | daemon | `apps/desktop/src/daemon/daemon-line-comments.ts#LineCommentsSubject.sendLineComments` | The decision stands in the function this row names, and the case reads it through the daemon's socket; it starts no pane, and passed under the guard of `daemon`. |
 | takes a send and an edit of | running system | daemon | - | It reads the daemon's answers and what it writes, over its socket; it starts no pane, and passed under the guard of `daemon`. |
 | keeps an archived work item's comments through | running system | daemon | - | It reads the daemon's answers and what it writes, over its socket; it starts no pane, and passed under the guard of `daemon`. |
-| takes each drawn line from the span's | function now | daemon | `apps/desktop/src/daemon/daemon-line-comments.ts#spanLines` | The decision stands in the function this row names, and the case reads it through the daemon's socket; it starts no pane, and passed under the guard of `daemon`. |
-| addresses a span on the new side, | function now | daemon | `apps/desktop/src/daemon/daemon-line-comments.ts#spanLines` | The decision stands in the function this row names, and the case reads it through the daemon's socket; it starts no pane, and passed under the guard of `daemon`. |
+| takes each drawn line from the span's | function now | logic | `apps/desktop/src/daemon/daemon-line-comments.ts#spanLines` | It calls `spanLines` with no daemon and no process, and stands in `line-comment-spans.test.ts` now, moved by round 1's fix pass (`trail/rounds/round-1.md`, finding 2). |
+| addresses a span on the new side, | function now | logic | `apps/desktop/src/daemon/daemon-line-comments.ts#spanAddress` | It calls `spanAddress` with no daemon and no process, and stands in `line-comment-spans.test.ts` now, moved by round 1's fix pass (`trail/rounds/round-1.md`, finding 2). |
 
 ### `apps/desktop/test/daemon-machine.test.ts`
 
