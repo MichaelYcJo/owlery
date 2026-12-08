@@ -86,4 +86,5 @@ Read on 2026-12-08: #1020's frame at `ca559c08` on its branch, #1029's branch at
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-08 | What did the reading of the frame against #1026 propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject | The frame at `cbdbca1d`, read against the issue's three *Done when* items: the classification of phase 2 holds the first, the fifth operation of `## Rule changes` the second, and A8 holds the third's instances, the cases #1025's attempts failed, on both machines | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, AgenticSeal 0.52.0 |
+| 2026-12-08 | Is phase 1 cut into a pull request of its own that merges first, as `frame/plan.md` *Alternatives considered* weighs? No: the work stays one pull request | A pull request of phase 1 alone would merge before #1020, against the order the owner set on 2026-12-08, "1020 나누고 다 끝난후에 1026을 하면되지않을까?"; the build starts once both of #1020's work items have merged | the plugin's `skills/implement/orchestration.md` *Under agentic*, the paragraph opening **An issue's parts may be routed as separate work items**, AgenticSeal 0.52.0 |
