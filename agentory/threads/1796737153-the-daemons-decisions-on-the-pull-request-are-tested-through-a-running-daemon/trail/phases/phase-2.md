@@ -87,7 +87,7 @@ Each file ran alone with `node scripts/test-in-electron.mjs test/<file>` in `app
 | `daemon-open-pull-request.test.ts` | 2.72 | 18.9 | 15.96 | 22.7 | 12, 11 |
 | `pull-request-watch.test.ts` (new) | - | - | 14.78 | 0.1 | -, 23 |
 
-The case of the four cut cases, before and after, in ms: "holds the merge the person delegated" 6465 and 6249; "says on the pull request why" 3374 and 4130; "merges nothing from the person's change" 3552 and 4578; "makes no merge where a commit" 3701 and 4430. The cases the phase did not touch took about twice their time before, as "pushes nothing more and calls gh" did, 5015 and 10140.
+The time of each of the four cut cases, before and after, in ms: "holds the merge the person delegated" 6465 and 6249; "says on the pull request why" 3374 and 4130; "merges nothing from the person's change" 3552 and 4578; "makes no merge where a commit" 3701 and 4430. The cases the phase did not touch took about twice their time before, as "pushes nothing more and calls gh" did, 5015 and 10140.
 
 | Source file | Lines at `d66a2576` | Lines at `4b744d88` |
 |---|---|---|
