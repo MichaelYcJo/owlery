@@ -6,10 +6,12 @@
 // Each work item is created with no kind of pane, so no case starts one: the
 // cases whose archive or delete meets a running pane stand in
 // `daemon-work-items-archive-panes.test.ts`. The archive that removes the
-// folder stands in `daemon-archive.test.ts`. Every daemon runs on the fake
-// adapter, on a temporary repository, and no case starts an agent. The other
-// cases of the group "what a person sets on a work item" stand in
-// `daemon-work-items.test.ts`.
+// folder stands in `daemon-archive.test.ts`, and the refusals the archive,
+// the restore and the delete decide from what they read
+// (`src/daemon/archive-delete.ts`) are called in `archive-delete.test.ts`.
+// Every daemon runs on the fake adapter, on a temporary repository, and no
+// case starts an agent. The other cases of the group "what a person sets on a
+// work item" stand in `daemon-work-items.test.ts`.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -87,20 +89,6 @@ describe("what a person sets on a work item", () => {
     expect(closed).toBe(false);
     held.release();
     await closing;
-  });
-
-  it("answers an archive and a restore that name no work item it holds, and an archive that names no running sessions, with an error, and archives nothing", async () => {
-    const { c, url, workItem } = await withWorkItem(repository(), {}, null);
-    c.send({ type: "archiveWorkItem", requestId: 1, id: 9, running: NONE_RUNNING });
-    expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: "no work item 9" });
-    c.send({ type: "restoreWorkItem", requestId: 2, id: 9 });
-    expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "no work item 9" });
-    for (const [requestId, running] of [[3, undefined], [4, null], [5, { panes: [1] }], [6, { panes: "all", headless: [] }]] as const) {
-      c.send({ type: "archiveWorkItem", requestId, id: workItem.id, running });
-      expect(await c.message("error", (m) => m.requestId === requestId)).toEqual({ type: "error", requestId, message: "an archive names the work item's running sessions" });
-    }
-    const ready = await (await client(url)).message("ready");
-    expect([ready.workItems.map((w) => w.id), ready.archived, ready.sessions]).toEqual([[workItem.id], [], []]);
   });
 
   it("reads git for no archived work item, at a hello among them, and reads a restored work item's branch at once", async () => {

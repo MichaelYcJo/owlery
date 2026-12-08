@@ -1,0 +1,75 @@
+# Review round 1: 1796737157-the-daemons-decisions-on-a-work-items-creation-and-its-repository-are-tested-through-a-running-daemon
+
+```iadd
+target: ac79412e against origin/release/v0.6.0
+```
+
+The round reviews the whole range `61631b94..ac79412e`. `ac79412e` merges `origin/release/v0.6.0` at `b458d483`, and that merge is clean: its parents are `ebd0a3da` and `b458d483`, and `git diff ebd0a3da ac79412e --stat` prints `CLAUDE.md` and six records of #1072's work item alone. So the code the round reviews is the branch's own commits, `236d086b`, `a9521fb8`, `ae5116d9`, `f815e144`, `753e9561` and `7ef6d5f2`, and their records. The merged-in text was read for what it says of this work item. Its one new rule in `CLAUDE.md`, that a framer names the limits outside the repository bounding a number set from runs, meets no number in this frame, and #1072's records name none of this work item's files. This is the work item's first round, so no earlier record carries a coordinate or a fact, and every fact below was established in this round. The round read `routing.md`, `frame/design.md`, `frame/plan.md`, `frame/questions.md`, `gaps.md`, `changelog.md` and `trail/phases/phase-1.md` to `phase-3.md`, each whole at the target, and issue #1052's *Done when* through `gh issue view 1052`.
+
+## How the round read the split
+
+The round set each method the frame splits at `61631b94` beside the same method and its new module at the target. For each read, write, commit and message of the old body, it asked whether the new code still makes it, at the same point between the awaits, and under the same condition.
+
+- **`CreationSubject.createWorkItem`** (`daemon-creation.ts:226` before, `daemon-creation.ts:183` now). The old body's checks, in order, were the issues, the hand-over, the folder or the naming, the base, the branch, the route and the direct route with issues. `creation-checks.ts:106#creationAsked` makes the same checks in the same order with the same sentences, and the subject calls it as the first statement of the same `try` inside the queued closure, before `mergeBase`. `several` survives only inside the direct route's sentence, as before. No await moved.
+- **`checkNaming`, `checkFolder` and the whole-folder check.** The old `checkNaming` ran its type check first, so its call of `checkFolder` reached only that function's `isAbsolute` arm. The new `checkNaming` calls `wholeFolder` after the same type check, which gives the same sentence. The old `checkFolder` kept its own type sentence, "a work item needs a repository folder", and so does the new one (`creation-checks.ts:41`). `fetchBase` (`daemon-creation.ts:312`) and `issuesRepository` (`daemon-creation.ts:361`) now call `wholeFolder`. Each throws inside an async body as before, so the refusal still arrives as a rejected promise and is sent by the same `catch`. `planWorkItem` still calls `checkNaming` before `planWorktree` (`daemon-creation.ts:291`).
+- **`recordPicked`.** `rootOf` is still read after the branch is made, inside the `try` whose `catch` undoes the creation. Only the sentence moved, to `creation-checks.ts:126#noRecordsPlaceSays`, whose three arms are the old ternary's (`daemon-creation.ts:401` now, `daemon-creation.ts:461` before).
+- **`RepositoriesSubject.setRepository`** (`daemon-repositories.ts:151` before, `daemon-repositories.ts:132` now). The old body checked the types, trimmed the icon, counted its characters, read the account, then the patterns, and then wrote the store. `repository-settings.ts:76#repositorySettings` keeps that order, and the account is read through the handed function at `repository-settings.ts:83`, after the icon's check. The trim of the name, which the old body made inside the store's call, now runs at the return. It reads nothing and writes nothing, so moving it changes no effect. The store's write, `done` and the lists keep their place.
+- **`RepositoriesSubject.mergeBase`** (`daemon-repositories.ts:322` before, `daemon-repositories.ts:291` now). The old body awaited `planWorktree`, computed the base and `remote`, awaited `repositoryOf`, read the patterns, and only then threw where the base is null. The new body awaits the same two reads and reads the patterns, then calls `mergeIntoBase`. The base and `remote` are now computed after the second await, and neither is an effect. Every sentence of `merge-into-base.ts:34#mergeIntoBase` matches the old one. `naming === null` becomes `creation === false`, and the callers pass `{ title: "" }` or the message for a creation and `null` for the view (`daemon-creation.ts:185`, `daemon-route.ts:271`).
+- **`WorkItemsSubject.whyNoRun`** (`daemon-work-items.ts:355` before, `daemon-work-items.ts:357` now). The store's read happens first, as before, and is handed as a value. The archive's and the delete's arms read the same sets, and the folder is read last through `existsSync`, only where the arms before it leave the work item runnable (`work-item-start.ts:45`). The name and the signature are unchanged, and `daemon.ts` still hands every subject an arrow to it.
+- **`PanesSubject.start`** (`daemon-panes.ts:220`, before and now). The old body refused a work item that is no number, then a kind that does not continue, then read the account in a `try`, then called `worktreeFor`, which asked `whyNoRun` and read the store. `work-item-start.ts:83#startAsked` makes the first three in the same order and asks `whyNoRun` last (`work-item-start.ts:89`), and the subject then reads the store's worktree itself (`daemon-panes.ts:231`), as `worktreeFor` did. Each refusal is sent with the same `requestId` and message from the one `catch`. That `catch` now also wraps the calls of `continues` and `whyNoRun`, which it did not before. Neither throws: `continues` reads the options' kinds (`daemon-panes.ts:838`), and `whyNoRun` reads the store, two sets and `existsSync`. `accountSetting` throws only its refusals (`daemon-accounts.ts:166`). So the change opens no new failure path. The `this.whyNoRun` handed to `startAsked` is the arrow `daemon.ts` builds, so it carries no lost `this`.
+
+The diff introduces no new failure path, by this count across the seven methods above.
+
+## How the round read the cases that left a daemon file
+
+Each case the diff removed or cut was read for where its fact stands at the target.
+
+- **The creation's refusals of the message**, cut from `daemon-creation.test.ts` and `daemon-creation-issues.test.ts`, stand as calls in `creation-checks.test.ts`, one case for each arm and each sentence. The daemon keeps a refused title with nothing made, the issue `0` with no `gh issue view`, the pull request's number, the read's number, the list's relative folder with no `gh issue list`, and the plan's `"."` refused before git while the daemon stands in a repository.
+- **The settings' refusals and readings**, cut from `daemon-repositories.test.ts` and `daemon-route-work-item.test.ts`, stand as calls in `repository-settings.test.ts`, each case noting the reads of the account. The fact the cut "keeps the patterns" step held after `[]`, that a stored null reads as the default pattern, is still held through a daemon: `daemon-creation.test.ts:187` plans in a stored repository with no patterns and reads `["~DEFAULT_BRANCH"]`. The store's write of a null is held by `repositories.test.ts:416`.
+- **The merge's sentences**, cut from `daemon-route-work-item.test.ts`, stand as calls in `merge-into-base.test.ts`. The view's ending is still held end to end by `daemon-route-work-item.test.ts:201`, which a mutant of `naming !== null` to `true` would turn red. The default branch that is null is read by `worktrees.test.ts` "gives in a plan the default branch" (`worktrees.test.ts:176`). The default base that is null still stands end to end in the repository with no commit.
+- **The start's refusals and `whyNoRun`'s folder**, removed or cut from `daemon-creation.test.ts`, stand as calls in `work-item-start.test.ts`. The daemon keeps the kinds' refusal, now on a daemon that holds no work item. That case also pins the order of the kinds before the work item, since the reverse order would answer "no work item 1". The daemon also keeps `whyNoRun`'s sentence for a work item it does not hold. The account's wiring is held by `daemon-accounts-panes.test.ts:60`, and `existsSync`'s by `daemon-hand-git.test.ts`, as phase 3's executed mutant shows.
+
+## Findings
+
+None. The round found no defect in the code, the tests or the records a later step acts on, on any axis below.
+
+## Confirmations
+
+What matched: each method of the split keeps each read, write, commit and message at its place and under its condition, as *How the round read the split* gives, read at the coordinates there.
+
+What matched: each case that left a daemon file has its fact in a `logic` call, or in a daemon case that stays, as *How the round read the cases that left a daemon file* gives (read). The cases of *Scope* item 6 stand at the target with bodies the diff does not change. Each of them was found by its title with `grep -rlF` (executed), and the diff of their files touches only the cases H1 sorts.
+
+What matched: the four new files open `// layer: logic`, and they ran under that layer with the changed `daemon` and `pty` files, 9 files and 114 tests passed (executed, *Probes*).
+
+What matched: the survivor of `creation-checks.ts` is equivalent. The clause `typeof number === "number" && ` at `creation-checks.ts:55` guards `Number.isSafeInteger`, which returns false for every value that is no number without coercing it. The round ran `Number.isSafeInteger` over `"7"`, `true`, `null`, `undefined`, `7n`, `[7]` and `{}`, and each gave false (executed). Phase 1's record limits the call to `creation-checks.test.ts`, the one file its mutants ran, and the changelog states no reach wider than that.
+
+What matched: the survivor of `merge-into-base.ts` is equivalent. Where the base is null, the clause `base !== null && ` at `merge-into-base.ts:36` gives the same false, since `includes(null)` over a list of texts is false (executed). The next statement throws before `remote` is read either way (read). The clause stood in `mergeBase` at `61631b94` unchanged.
+
+What matched: each statement of a case's reach in the phase records names the run behind it. Phase 3's two wiring mutants of `daemon-panes.ts` and its one of `daemon-work-items.ts` are labelled executed with their commands. Phase 3 gives the account's wiring to `daemon-accounts-panes.test.ts`, which reads `No account 9 is kept.` at line 61 (read), and labels it outside the mutants. Phase 2's claim that no case read a plan with no default base before `ae5116d9` rests on the `grep` commands it names. Phase 3's claim that no other case refuses the daemon's own kinds is labelled "by that search". Phase 1 says that only the `"."` case shows the plan calls `checkNaming` before git. The case shows a naming refusal before git, which a call of `wholeFolder` alone would give as well. That sentence stands in a record no later step acts on, so it grounds no finding.
+
+What matched: the mutant counts the changelog sums, 97 mutants and 95 red, are the sums of the phase records' four printed lines, 37 and 36, 27 and 27, 13 and 12, and 20 and 20 (read). The round did not run the mutants again.
+
+What matched: H2 claims no saving in any phase. In each phase, each difference between a run before and a run after stands inside the spread between two runs of one tree that the same record gives: phase 1's 0.4 s and 0.1 s against 0.6 s and 8.5 s, phase 2's 0.1 s and 0.2 s against 4.2 s and 2.9 s, and phase 3's 0.3 s and 0.8 s against 3.9 s (read). The changelog's sentence on the times states that and no more.
+
+What matched: the records a later step acts on agree with the target. G5's rows and count line give 2 moved, 11 cut and 8 kept, as the three H1 tables sort them. The first row of `## Removes` keeps `fetchBase`'s check that the base is a text in its method, and so does `daemon-creation.ts:313`. The *Phases* Status cells name the build commits. `## Not verified` gives the built-app files and the broad gate to the orchestrator, and the rule changes to the settle, as each phase's *Verified by* cell does. *Operational impact* reads none, and the repository holds no pull request template or contribution guide for it to be read against. The two threads the merge of the base brought in hold no `## Rule changes`, so G9's run of `rule_changes.py` over the pending operations still describes the merged tree (executed: `awk` over each thread's `frame/design.md`).
+
+What matched: `node apps/desktop/scripts/citations.mjs` exited 0, "Each citation of a unit names a file that declares it." (executed). `git grep` of `checkNaming`, `issuesOf`, `handsOver(`, `personMergesSetting`, `checkFolder`, `isTextOrNull` and `worktreeFor` over `apps/desktop/src`, `apps/desktop/test` and `docs` printed no citation of a moved unit outside its new module (executed). It printed `issues.ts#issuesOf`, other modules' own `isTextOrNull`, the call at `daemon-creation.ts:291`, and `worktreeFor`, which `runSetup` still calls.
+
+What matched: `node scripts/file-sizes-notice.mjs --grew origin/release/v0.6.0` named no file. It printed that no file under `apps/desktop/src` or `apps/desktop/test` grew past the guide of 800 lines since the merge base (executed), so no file is judged for one subject.
+
+## Not judged
+
+| What | Location | Who answers |
+|---|---|---|
+| The 44 built-app files that `tests-reading.mjs` lists for each phase's paths, the whole suite and the typecheck across the repository at HEAD | `gaps.md` `## Not verified`, rows 1 to 4 | the orchestrator, at the broad gate |
+| The `check:` lines `## Rule changes` adds, applied to `docs/product.md`, `docs/architecture.md` and `docs/iadd.md` with their `.ko.md` editions | `frame/design.md` `## Rule changes` | the settle after the release that carries this work item |
+| The mutant runs of the three phase records, which the round weighed by reading and did not run again | `trail/phases/phase-1.md`, `phase-2.md`, `phase-3.md`, *Seen red and mutation* | the inspector, where it reads the counts as claims |
+
+## Probes
+
+| Command | Result |
+|---|---|
+| `node scripts/test-in-electron.mjs test/creation-checks.test.ts test/repository-settings.test.ts test/merge-into-base.test.ts test/work-item-start.test.ts test/daemon-creation.test.ts test/daemon-creation-issues.test.ts test/daemon-route-work-item.test.ts test/daemon-repositories.test.ts test/daemon-creation-panes.test.ts`, in `apps/desktop` at `ac79412e` | exit 0: 9 files and 114 tests passed; `logic` 4 files in 0.5 s, `daemon` 4 files in 29.0 s, `pty` 1 file in 3.6 s |
+| `node -e` over `Number.isSafeInteger` of `"7"`, `true`, `null`, `undefined`, `7n`, `[7]` and `{}`, and `["origin/main"].includes(null)` | each false |
+| `node apps/desktop/scripts/citations.mjs`, from the repository's top | exit 0 |
+| `node scripts/file-sizes-notice.mjs --grew origin/release/v0.6.0`, from the repository's top | exit 0, no file named |
