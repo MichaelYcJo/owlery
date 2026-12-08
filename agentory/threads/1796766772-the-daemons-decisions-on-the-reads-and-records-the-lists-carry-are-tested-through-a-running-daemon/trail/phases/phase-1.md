@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase started from `607d2542`. Its build commit is `d6b42ee9`. Every run below ran at `d6b42ee9` unless the line names another commit.
+The phase started from `607d2542`. Its build commit is `d6b42ee9`. Every run below ran at `d6b42ee9` unless the line names another commit. The closing read of the range found a comment of the fence case in `daemon-record-reads.test.ts` that still spoke of two unread lines after the cut kept one. `584cfc6e` corrects that comment alone, and the file passed at it, 14 tests (executed).
 
 **The frame holds, with the departures below (read).** *Scope* items 1, 2 and 4, item 5 for the phase's rows, item 7, A1 to A4, H1 to H4 and *Removes* rows 1 and 2 hold for what the phase built. Every `chosen` row of `frame/plan.md` *Alternatives considered* that phase 1 meets is built as stated. The departures are in *Departures from the frame* below.
 
