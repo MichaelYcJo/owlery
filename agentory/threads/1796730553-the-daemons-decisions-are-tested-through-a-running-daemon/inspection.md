@@ -66,3 +66,31 @@ The commits since the block above, `5f6243e6` (this file) and `c5ebe7ea`, touch 
 target: c5ebe7ea against 174d592f
 Verdict: withheld reason: the repair at c5ebe7ea says the clause `question.state.is === "open"` of apps/desktop/src/daemon/route-change.ts:125 fails no case where taken out and failed none before the move (changelog.md:6, the build's; trail/phases/phase-1.md:68; gaps.md Not done, its first item, the orchestrator's, and the comment on #1050), which does not hold: with that clause removed, daemon-route-commit-panes.test.ts "commits the change over the routing a batch's answer rewrote whose word waits" fails at c5ebe7ea and, with it removed from daemon-route.ts:312, at 174d592f, the change getting "The work item's batch asks its route. Answer it there." in place of done; the first inspection's block ran route-change.test.ts alone and its "neither mutant fails a case" said more than that run showed; the sentences say the clause is pinned by that kept case and not by route-change.test.ts, and only the destination clause at route-change.ts:138 stands unpinned in the files run
 ```
+
+## Claims re-run at `d6bcc80b`
+
+The commits since the block above, `0f06cf1e` (this file) and `d6bcc80b`, touch `changelog.md`, `gaps.md` and `trail/phases/phase-1.md` alone, so this run reads the sentences `d6bcc80b` rewrote against the runs of the two runs above, and reads the parties again.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad run at `80dab3b0` is followed only by paths under the work item's directory | `trail/gate.md` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 80dab3b0..HEAD ^174d592f`; `git log --merges 174d592f..HEAD` | holds (executed): each commit after `80dab3b0`, `d6bcc80b` among them, touches the work item's records alone; no merge |
+| The body file is `pr.md` and the records' copy at HEAD | the body file `agentic pr-body` wrote again at HEAD | `agentic pr-body <item> --body <file> --base 174d592f --check` | holds (executed): exit 0, "matches"; the copy holds the new `changelog.md:6` |
+| `:125`, the open question's state, fails no case of `route-change.test.ts`, and the kept `pty` case "commits the change over the routing a batch's answer rewrote whose word waits" pins it, as at `174d592f` | `changelog.md:6`; `trail/phases/phase-1.md:68`; `gaps.md` *Not done*, first item; the comment on #1050 | the runs of the two blocks above: `route-change.test.ts` with the clause taken out at `b8479161`; `route-change.test.ts` and `daemon-route-commit-panes.test.ts` at `c5ebe7ea`, and the 14 files at `174d592f` with the clause taken out of `daemon-route.ts:312` | holds (executed): 27 of 27 pass in `route-change.test.ts`; that case fails at `c5ebe7ea` and at `174d592f`, and no other file of the 14 fails |
+| `:138`, the destination in the stored route's sameness, no case pins | `changelog.md:6`; `trail/phases/phase-1.md:68`; `gaps.md` *Not done*, which names the run's scope; the comment on #1050 | the run of the block above (15 files at `c5ebe7ea`, 187 passed); the class built from what produces the read: `git grep -n -e changeRoute -e changeRouteAtRequest -e changeTaken -- apps/desktop/test` and `git grep -n route-submit -- apps/desktop/test`, the clause being read only inside `changeTaken`, which only a `changeRoute` message reaches (`daemon-handlers.ts:109`) | holds (executed and read): every test file that sends `changeRoute` (`chain-pane`, `chain-pull-request`, `chain-route-change`, `daemon-new-inspection`, `daemon-route-commit`, `daemon-route-work-item`, `daemon-route-work-item-panes`, with the helper `daemon-route-commit-cases.ts`) was in the run that passed; the one built-app file that presses Change in the route dialog, `work-item-menu.test.ts` at lines 573 and 586, sends empty grounds, refused before the clause, and then a change of a work item that stores no route, where `item.route !== null` stops the read before it; `screenshots-views.ts` opens the dialog and sends nothing |
+| The rewritten sentences say no more than the runs showed | `changelog.md:6`, `trail/phases/phase-1.md:68`, `gaps.md` *Not done*, the comment on #1050 | read each against the rows above; `gh issue view 1050 --comments` | holds (read): the four places state the two clauses in the same scope; `gaps.md` names the `:138` run's files and that the rest of the suite and the base were not run |
+| No close is owed the inspector's confirmation | `chain_check.py` records arm | `python3 .../chain_check.py --baseline 174d592f --root <root> --inspecting` | holds (executed): exit 0; it names no finding owed a confirmation, and names only the inspection behind HEAD, which this block answers |
+
+## The parties at `d6bcc80b`
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | unchanged since the first run | as the first run's row | none |
+| the build | `trail/phases/phase-1.md:68`: 33 guards taken out, each red at HEAD's cases; `:125` pinned by the kept `pty` case and by no case of `route-change.test.ts`; `:138` pinned by no case | the diff; the 33 mutants; the runs of the three blocks; the enumeration of the files that send `changeRoute` | none |
+| the last round | unchanged: three clauses of moved code have no case that fails without them, read in `route-change.test.ts` | the build and the changelog for the scope of `route-change.test.ts`; its round is not a record a later step acts on, and the build's and the changelog's sentences now carry the scope | none |
+| the changelog | `changelog.md:6`: as the build's row, in the same words | the build; the runs | none |
+| the orchestrator's part of the pull request body | unchanged: `Closes #1044`, `Part of #1011`, the prefix, Q1 and Q2 | as the first run's row; `gaps.md` *Not done* and the comment on #1050 give a `logic` case for each clause to #1050, in the scope the runs showed | none |
+
+```iadd
+target: d6bcc80b against 174d592f
+Verdict: cleared
+```
