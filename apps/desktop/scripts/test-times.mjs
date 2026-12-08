@@ -20,7 +20,7 @@ import { BUDGET_MS, countsAtOnce, LAYERS } from "./layers.mjs";
 import { measuresAlone, SLOT_WAIT } from "./suite-turn.mjs";
 import { accountLines, accountTable, groupsOf, seconds } from "./wall-time.mjs";
 
-/** @typedef {{ moduleId: string, project: { name: string, config?: { maxWorkers?: unknown, sequence?: { groupOrder?: unknown } } }, diagnostic: () => { environmentSetupDuration: number, prepareDuration: number, collectDuration: number, setupDuration: number, duration: number } }} Module */
+/** @typedef {{ moduleId: string, project: { name: string, config: { maxWorkers: number, sequence: { groupOrder: number } } }, diagnostic: () => { environmentSetupDuration: number, prepareDuration: number, collectDuration: number, setupDuration: number, duration: number } }} Module */
 
 /** The slot wait the launcher gave vitest in `env`, in milliseconds, or null where it gave none. */
 function slotWaitOf(/** @type {Record<string, string | undefined>} */ env) {
@@ -53,7 +53,7 @@ export default class TestTimes {
 
   /** @param {{ moduleId: string }} testModule */
   onTestModuleQueued(testModule) {
-    if (!this.queued.has(testModule.moduleId)) this.queued.set(testModule.moduleId, this.now());
+    this.queued.set(testModule.moduleId, this.now());
   }
 
   /** @param {{ moduleId: string }} testModule */
@@ -83,11 +83,9 @@ export default class TestTimes {
         const budgetMs = /** @type {Record<string, number | undefined>} */ (BUDGET_MS)[layer] ?? null;
         const endAt = this.ended.get(testModule.moduleId) ?? endOfRun;
         const startAt = this.queued.get(testModule.moduleId) ?? endAt - ms;
-        // The project's group and count at once, as vitest resolved them, and the counts this run's configuration took where it gives none.
-        const { maxWorkers, sequence } = testModule.project.config ?? {};
-        const groupOrder = typeof sequence?.groupOrder === "number" ? sequence.groupOrder : 0;
-        const projectAtOnce = typeof maxWorkers === "number" ? maxWorkers : groupOrder === 0 ? atOnce.before : atOnce.app;
-        return { file: relative(this.root, testModule.moduleId), moduleId: testModule.moduleId, layer, ms, budgetMs, over: budgetMs !== null && ms > budgetMs, startMs: Math.round(startAt - this.start), endMs: Math.round(endAt - this.start), groupOrder, atOnce: projectAtOnce };
+        // The project's group and count at once, as vitest resolved them from the configuration.
+        const { maxWorkers, sequence } = testModule.project.config;
+        return { file: relative(this.root, testModule.moduleId), moduleId: testModule.moduleId, layer, ms, budgetMs, over: budgetMs !== null && ms > budgetMs, startMs: Math.round(startAt - this.start), endMs: Math.round(endAt - this.start), groupOrder: sequence.groupOrder, atOnce: maxWorkers };
       })
       .sort((a, b) => b.ms - a.ms);
     const account = { wallMs, slotWaitMs: slotWaitOf(this.env), groups: groupsOf(files) };

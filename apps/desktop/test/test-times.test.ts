@@ -129,10 +129,10 @@ describe("the report of a run's times", () => {
     });
   });
 
-  it("records the counts a run that measures names, no slot wait where none was given, a run that did not measure, and a file never queued as starting its time before its end (A1, A5)", async () => {
+  it("records the counts a run that measures names, no slot wait where the launcher gave no number of milliseconds, a run that did not measure, and a file never queued as starting its time before its end (A1, A5)", async () => {
     const file = join(folder(), "times.json");
     const printed: string[] = [];
-    const { reporter, at } = reporterOf({ OWLERY_TEST_TIMES: file, OWLERY_TEST_AT_ONCE: "5,2", OWLERY_TEST_ALONE: "0" }, printed);
+    const { reporter, at } = reporterOf({ OWLERY_TEST_TIMES: file, OWLERY_TEST_AT_ONCE: "5,2", OWLERY_TEST_ALONE: "0", OWLERY_TEST_SLOT_WAIT_MS: "soon" }, printed);
     const queued = module("test/a.test.ts", "logic", 3_000, 500, 5);
     // A file that failed as it was loaded, whose queue no event gave.
     const unqueued = module("test/b.test.ts", "logic", 1_000, 0, 5);
