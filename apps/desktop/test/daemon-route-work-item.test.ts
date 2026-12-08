@@ -14,8 +14,9 @@
 // `src/daemon/creation-checks.ts`, whose cases are calls in
 // `merge-into-base.test.ts`, `repository-settings.test.ts` and
 // `creation-checks.test.ts`; the cases here keep one refused merge with
-// nothing made, the patterns a setting stores read at the next creation and
-// plan, and the merges taken. Each creation the daemon makes names no kind of
+// nothing made, the merge refused where git's plan of a repository with no
+// commit gives no base, the patterns a setting stores read at the next
+// creation and plan, and the merges taken. Each creation the daemon makes names no kind of
 // pane, so no case starts one: the cases that read the route a pane is
 // started with, or the route sent while the commit of the person's change
 // waits for a working pane, stand in `daemon-route-work-item-panes.test.ts`.
@@ -81,6 +82,20 @@ describe("the route of a work item", () => {
     await c.message("done", (m) => m.requestId === 40);
     expect(await create(41, { base: "release/v1", route: { route: "whole", destination: "merge" } })).toMatchObject({ type: "error", message: `release/v1 matches the branches you merge (release/*) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.` });
     expect(await create(44, { base: "feature/y", route: { route: "whole", destination: "merge" } })).toMatchObject({ type: "workItemCreated" });
+  });
+
+  it("refuses a merge where the work item would start from no branch, as in a repository with no commit, naming the form's \"Open the pull request\" (scenario 6)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const empty = join(made.base, "empty");
+    mkdirSync(empty);
+    git(empty, "init", "--quiet");
+    const { url } = await daemon({ worktreesRoot: made.root });
+    const c = await client(url);
+    await c.message("ready");
+    // The plan of a repository with no commit names no default base, which only git's answer gives.
+    c.send({ type: "createWorkItem", requestId: 1, repo: empty, title: "Work 1", cols: 80, rows: 24, route: { route: "whole", destination: "merge" } });
+    expect(await c.until(() => c.messages.find((m) => (m.type === "error" || m.type === "workItemCreated") && m.requestId === 1))).toEqual({ type: "error", requestId: 1, message: 'The work item would start from no branch, so Owlery has no base to merge its pull request into. Choose "Open the pull request" or a base.' });
   });
 
   it("keeps the patterns of the branches the person merges a setting sets, and sends them on the repository and in a plan (scenario 6)", async () => {
