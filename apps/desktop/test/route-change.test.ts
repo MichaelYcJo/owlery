@@ -14,8 +14,8 @@ import { describe, expect, it } from "vitest";
 import { changedInView, dayOf, routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withBatchQuestion } from "../src/daemon/decision-record-text";
 import type { RouteChange, StoredRoute } from "../src/daemon/repositories";
-import { withRouteJudgment } from "../src/daemon/routing-declaration";
-import { type ChangeReads, type ChangedHeld, type RoutedItem, type TurnReads, changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed } from "../src/daemon/route-change";
+import { routeRows, withRouteJudgment } from "../src/daemon/routing-declaration";
+import { type ChangeReads, type ChangedHeld, type RoutedItem, type TurnReads, changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, sameRoute } from "../src/daemon/route-change";
 import type { WhatRuns, WordTries } from "../src/daemon/word-tries";
 
 const NOW = Date.UTC(2026, 10, 30, 12);
@@ -119,6 +119,8 @@ describe("whether the person's change of the route in the work item's view is ta
     // A judged block is never the same as the one the change writes, which asks the judgment again.
     const judged = withRouteJudgment(left, { review: "through the review chain", inspection: "the inspector" }, { day: DAY, read: "0123456789abcdef0123456789abcdef01234567", by: "orchestrator", grounds: "One heading's words change." });
     expect(changeTaken(message({ route: "left", destination: "pull-request" }), changeReads([], { text: judged }))).toMatchObject({ route: { route: "left" } });
+    // The view's writer never writes a judged block, so only two readings that each hold one show that such a block is never the same.
+    expect([sameRoute(routeRows(judged), routeRows(judged)), sameRoute(routeRows(left), routeRows(left)), sameRoute(null, routeRows(left))]).toEqual([false, true, false]);
     // The merge reads the stored answer alone: the same rows are a change where the stored route does not grant what the choice grants.
     const merging = changedInView(ROUTED, { route: "whole", destination: "merge" }, "Merge once it clears.", DAY);
     const toMerge = message({ route: "whole", destination: "merge" });
