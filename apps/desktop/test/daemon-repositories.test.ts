@@ -7,7 +7,10 @@
 // from disk, stand in `daemon-repositories-panes.test.ts`. Every daemon runs
 // on the fake adapter, on a temporary repository, and no case starts an
 // agent. The records place of a repository stands in
-// `daemon-repositories-records-place.test.ts`.
+// `daemon-repositories-records-place.test.ts`. The settings a `setRepository`
+// takes, the icon's trim and count among them, are decided in
+// `src/daemon/repository-settings.ts`, whose cases are calls in
+// `repository-settings.test.ts`.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -355,7 +358,7 @@ describe("repositories", () => {
     expect((await c.message("inbox", (m) => m.repositories[0]?.defaultBase === null && c.messages.some((d) => d.type === "done" && d.requestId === 8))).repositories[0]?.defaultBase).toBeNull();
   });
 
-  it("stores an icon of one character, an emoji of several code points among them, takes it away for an empty one, and refuses one of two characters", async () => {
+  it("stores an icon of one character, and refuses one of two characters with the icon it holds kept", async () => {
     const { repo, root } = repository();
     const { url } = await daemon({ worktreesRoot: root });
     const c = await client(url);
@@ -367,19 +370,12 @@ describe("repositories", () => {
       await c.message("done", (m) => m.requestId === requestId);
       return (await (await client(url)).message("ready")).repositories[0]?.icon;
     };
-    expect(await icon(2, "P")).toBe("P");
-    expect(await icon(3, " 🦉 ")).toBe("🦉");
     // A family of three people is seven code points and one character.
     const family = "\u{1F469}\u200D\u{1F469}\u200D\u{1F467}";
     expect(await icon(4, family)).toBe(family);
-    for (const [requestId, two] of [[5, "ab"], [6, "🦉🦉"], [7, "a b"]] as const) {
-      c.send({ type: "setRepository", requestId, id: 1, icon: two });
-      expect(await c.message("error", (m) => m.requestId === requestId)).toEqual({ type: "error", requestId, message: "An icon is one character." });
-    }
+    c.send({ type: "setRepository", requestId: 5, id: 1, icon: "ab" });
+    expect(await c.message("error", (m) => m.requestId === 5)).toEqual({ type: "error", requestId: 5, message: "An icon is one character." });
     expect((await (await client(url)).message("ready")).repositories[0]?.icon).toBe(family);
-    expect(await icon(8, "  ")).toBeNull();
-    expect(await icon(9, "한")).toBe("한");
-    expect(await icon(10, null)).toBeNull();
   });
 
   it("hides a repository and shows it again: it stays in `repositories`, hidden, and its work items stay in `workItems`", async () => {
