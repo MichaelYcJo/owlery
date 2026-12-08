@@ -41,6 +41,7 @@ describe("a round's answer", () => {
   it("is refused where the reader refuses a line of it, with the line and the reader's reason", () => {
     const record = roundRecord(HEADING(1), TARGET, [1]).replace("severity: must", "severity: must\nseverity: should");
     expect(refused(record)).toMatch(/^the reader refuses line 13 of its record: .*a second `severity:` line: a finding block holds one$/u);
+    expect(refused(roundRecord(HEADING(1), TARGET, [1]).replace("location: `feature.txt:1`", "location: feature.txt"))).toMatch(/^the reader refuses line 13 of its record: .*a location is one or more of `path`, `path:line` or `path:first-last`, each backticked, joined by `, `$/u);
     expect(refused(`${HEADING(1)}\n\nNo block stands here.\n`)).toMatch(/^the reader refuses its record: no round block: /u);
   });
 

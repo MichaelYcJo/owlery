@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { PARKED_SAYS, reviewedSays } from "../src/daemon/chain/says";
+import { PARKED_SAYS } from "../src/daemon/chain/says";
 import type { RouteAnswer } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withAnswer } from "../src/daemon/decision-record-text";
 import type { MachineReader } from "../src/daemon/machine";
@@ -200,15 +200,6 @@ describe("a hand-over runs the route its rows say (#55, Scope items 3 and 5, sce
     const chain = await c.chain(id, "rested");
     expect([kinds(chain), chain.atEnd]).toEqual([["frame", "build", "gate", "inspection"], true]);
     expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "inspector"]);
-  });
-
-  it("runs the frame, the build of its one phase and round 1 under the review alone, and rests at reviewed with no gate and no inspection", async () => {
-    const { adapter, started } = noted(handed());
-    const { c, hand } = await handing(adapter);
-    const id = await hand("review");
-    const chain = await c.chain(id, "rested");
-    expect([kinds(chain), chain.says, chain.atEnd]).toEqual([["frame", "build", "round"], reviewedSays(1), true]);
-    expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "proofer"]);
   });
 
   it("runs the judgment of a route left to the orchestrator and the frame with no rest between them; the frame's batch asks the route judged, and its answer starts the chain, which builds, judges the route again on the build and clears with no round", async () => {
@@ -404,19 +395,6 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     expect(record.questions.filter((question) => question.asked !== "batch")).toEqual([]);
     expect(record.decisions.at(-1)).toMatchObject({ kind: "chosen", decided: "The ledger keeps the new field as an optional key.", heavy: "A record format that a later build reads.", by: "orchestrator", state: { is: "decided" } });
     expect(c.workItem(id)?.decisions.at(-1)).toMatchObject({ kind: "chosen", heavy: "A record format that a later build reads." });
-  });
-
-  it("fails the ruling where the orchestrator answers a park, as on any answer it refuses, and writes no question (scenario 8)", async () => {
-    const orchestrator = (prompt: string): string => (givenQuestions(prompt) > 0 ? "```iadd\nrules: 1 park\ngrounds: Only the person knows the format.\n```\n" : judges(prompt));
-    const { adapter } = noted(handed({ orchestrator, crafterSays: () => `The phase is built.\n\n${ASK}` }));
-    const { c, hand } = await handing(adapter);
-    const id = await hand("inspection");
-    const chain = await c.chain(id, "stopped");
-    expect(kinds(chain)).toEqual(["frame", "build", "ruling"]);
-    expect(chain.says).toBe(
-      "The ruling during the build failed: the reader refuses line 2 of its ruling: `rules: 1 park` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen`, `step` and `defer`.",
-    );
-    expect(committed(c, id).questions.filter((question) => question.asked !== "batch")).toEqual([]);
   });
 
   it("leaves each action a build's answer prepares as a step in the build's commit, goes on to its pull request, and opens the body with the step under Read before merging (scenario 10)", async () => {

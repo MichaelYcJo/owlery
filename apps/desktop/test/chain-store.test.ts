@@ -4,7 +4,7 @@
 // says of its stages and of what it waits for. Each case calls the reader or
 // the sentence with the value it is given.
 import { describe, expect, it } from "vitest";
-import { heavyUnreadSays, ignoredSentSays, cutNotResumedSays, paneWorksSays, pullRequestCarriesSays, pullRequestOpenSays, runningSays, clearedSays, stoppedSays, withheldSays } from "../src/daemon/chain/says";
+import { heavyUnreadSays, ignoredSentSays, cutNotResumedSays, notRestartedSays, paneWorksSays, pullRequestCarriesSays, pullRequestOpenSays, runningSays, clearedSays, stoppedSays, withheldSays } from "../src/daemon/chain/says";
 import { chainRead, cutStageRuns, isChain, type WrittenChain } from "../src/daemon/chain/store";
 import { refusalsText } from "../src/daemon/chain/answers";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
@@ -152,6 +152,11 @@ describe("a chain as the store reads it", () => {
     const opening = stage({ kind: "pull-request", round: 2, state: "working", endedAt: null, headlessId: null });
     expect(isChain(chain({ stages: [opening] }))).toBe(true);
     expect(chainRead(chain({ state: "running", says: "The pull request stage is running.", stages: [opening] }), 9)).toMatchObject({ state: "stopped", says: "The daemon ended while the pull request stage ran.", stages: [{ ...opening, state: "failed", failure: "the daemon ended while the stage ran" }] });
+  });
+
+  it("says why the chain did not start again after the change, from a reason of either case and with or without its stop, ending on one stop (#393 scenario 12)", () => {
+    expect(notRestartedSays("the work item is being deleted")).toBe("The chain did not start again after the change of its route. The work item is being deleted.");
+    expect(notRestartedSays("The worktree holds a change no commit holds, at notes.txt.")).toBe("The chain did not start again after the change of its route. The worktree holds a change no commit holds, at notes.txt.");
   });
 
   it("reads a chain that an earlier build stored as reviewed, with the commit it settled at or without, or as sealed as no chain, and takes it as a chain of the file", () => {

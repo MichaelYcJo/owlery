@@ -245,7 +245,7 @@ describe("RepositoryStore", () => {
     expect(store.workItem(2)?.item.setup).toEqual({ ...SETUP, paneId: null });
   });
 
-  it("keeps a work item's chain: a second store reads it with each stage naming no headless session, reads a work item a build before the chain wrote with none, reads a chain that was running when the daemon ended as stopped, and reads a chain an earlier build stored as reviewed or as sealed as none, with every repository and work item of the file kept", () => {
+  it("keeps a work item's chain: a second store reads it with each stage naming no headless session, reads a work item a build before the chain wrote with none, reads a chain that was running when the daemon ended as stopped, and reads a chain an earlier build stored as reviewed or as sealed as none, with every repository and work item of the file kept and the pull request beside a sealed chain read as it was stored", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);
     const { item } = store.addWorkItem(PLACE);
@@ -271,6 +271,10 @@ describe("RepositoryStore", () => {
       const read = new RepositoryStore(dir);
       expect([read.repositories().map(({ folder }) => folder), read.workItem(1)?.item], JSON.stringify(reviewed)).toEqual([["/r/project"], { ...before, chain: null }]);
     }
+    // The pull request a chain stored sealed had opened stands beside it in the file, and is read as it was stored.
+    const opened: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 5, failure: null };
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, chain: { state: "sealed", says: "The sealer sealed ccccccc, after round 1.", since: 3, stages: [stage] }, pullRequest: opened }));
+    expect(new RepositoryStore(dir).workItem(1)?.item).toEqual({ ...before, chain: null, pullRequest: opened });
     // A chain a build before the time of its state wrote is read as in its state since its newest stage ended.
     const { since: _since, ...written } = chain;
     writeFileSync(join(dir, "repositories.json"), file({ ...before, chain: written }));
