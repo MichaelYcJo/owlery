@@ -1,7 +1,9 @@
 // layer: process
 // The role bundle's hook, the one file of its folder `hooks/`: the case runs
 // the hook's command in a shell. The rest of the bundle's text, which the
-// cases read in the tree, stands in `role-bundle-texts.test.ts`.
+// cases read in the tree, stands in `role-bundle-texts.test.ts`, but for what
+// it tells the parties that review the work and answer a review, which stands
+// in `role-bundle-review.test.ts`.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
