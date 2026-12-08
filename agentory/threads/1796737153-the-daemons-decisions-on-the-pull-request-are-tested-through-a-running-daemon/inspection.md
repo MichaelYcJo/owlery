@@ -72,3 +72,32 @@ confirms: round-1#1
 confirms: round-1#2
 Verdict: withheld reason: the orchestrator's closed rows gaps.md:7, gaps.md:8, gaps.md:10 and gaps.md:11 each say that at ace0b45d every test file passed but five built-app files, though the gate's run also skipped pane-memory.test.ts and pane-first-start.test.ts of the layer pty whole (its suite output's 7 skipped, which the cells cite and account for only five of); each runs only where OWLERY_PANE_MEMORY or OWLERY_PANE_FIRST_START reads 1, and the listing names neither for this work's paths, so each cell should name all seven skipped files with why, and claim no pass for the two
 ```
+
+## Third run, at `6e9de4e4`
+
+Since the second block's target, `4b5f1e36`, two commits landed. `398fd505` commits the second block, which matches what the inspector wrote (`diff` against the working file printed nothing, executed). `6e9de4e4` rewrites the second cell of `gaps.md:7`, `:8`, `:10` and `:11`. `git diff --stat 75ab5514 HEAD -- apps docs scripts` prints nothing (executed), so the code, tests and documents are the ones the first run re-ran. The broad gate's run is still `ace0b45d`, and only `trail/gate.md`, `gaps.md` and `inspection.md` follow it (executed). `agentic pr-body … --base b458d483 --check` on the body file written again exited 0. `chain_check.py --inspecting` exited 0 and names no confirmation owed beyond `round-1#1` and `round-1#2` (both executed).
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Every test file passed but seven, which the gate's run skipped whole: five built-app files and `pane-memory.test.ts` and `pane-first-start.test.ts` of `pty`, with `Test Files 384 passed \| 7 skipped (391)` | `gaps.md:7`, `:8`, `:10`, `:11` | the gate's kept `suite.txt`, its summary and `↓` lines | holds (read): the summary reads so, and the seven `↓` lines are exactly the seven files the cells name |
+| The listing for this work's paths names neither `pty` file, and neither ran in any run of this work | the same rows | `grep -c` over the `tests-reading.mjs` listings of phase 1's and phase 2's paths; the files each phase's, the round's and the fix pass's runs name | holds. Each grep prints 0 (executed). Each phase ran its listing's 107 files with `layers.test.ts` and `reach-guard.test.ts`. The round ran the eight files of G3 and the two new files, and the fix pass ran `chain-pull-request`, `citations` and `file-sizes` (read). No cell claims either file passed |
+| Neither `pty` file sends a message of the press or the watch | the same rows | `grep -c -E "openPullRequest\|mergePullRequest\|pullRequest"` over both | holds (executed): 0 and 0 |
+| Each `pty` file runs only where its variable reads `1`, "with a signed-in `OWLERY_PANE_ACCOUNT`" | the same rows | read each file's guards | holds for the file's `describe.skipIf(!RUN)` (`pane-memory.test.ts:47,62`, `pane-first-start.test.ts:48,107`). The account condition is narrower than the cell says. It gates only the cases at `pane-memory.test.ts:249,258` and `pane-first-start.test.ts:177`, and the first case of each file (`:70`, `:115`) runs on its variable alone against a stand-in model (read). This is no reason to withhold. The cell claims no run of either file, and with neither variable set, as in every run of this work, every case of both skips |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the orchestrator's account in `gaps.md` `## Not verified` | The four closed rows name the seven files the gate skipped, with why. They claim a pass only for the 384 files that ran, and they cite the gate's kept output for the counts | the gate's kept output; the files' guards; the listings of this work's paths; the phases', the round's and the fix pass's runs | none that gives a verdict. The words "with a signed-in `OWLERY_PANE_ACCOUNT`" are narrower than the two files' guards, as the claims table reads |
+| the design, the build, the last round, the changelog, the orchestrator's part of the pull request body, `routing.md` | unchanged since the first run | as the first run's table gives | none: no commit since `75ab5514` touched them |
+
+Every claim the first run sampled stands at HEAD, since the code and the records it read are unchanged. The broad run was read at a commit that only records follow. Each party was compared again, and each close of round 1 was confirmed by its mutant in place of a verifying round.
+
+```iadd
+target: 6e9de4e4 against b458d483
+confirms: round-1#1
+confirms: round-1#2
+Verdict: cleared
+```
