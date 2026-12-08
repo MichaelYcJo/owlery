@@ -44,3 +44,39 @@ The base's `pr.md` failed the same way at the first inspection of #863 (`7d064ef
 target: 0df5dee9 against 1d049cea
 Verdict: withheld reason: (1) The orchestrator's pr.md does not hold what skills/code-review/orchestration.md *Orchestrator: the pull request opens once the work item is cleared* lists for it. It lacks the Question and Default until answered cells of frame/questions.md Q1 and Q2, whose Who can answer cells read "a person" and whose Status cells read "open". It also holds a quote that no line of that list names: the Judgment cell of the frame/plan.md *Judgments of the run* row "Does the pull request wait on the owner's runs of Q1 and Q2 ...". (2) round-2#1, closed fixed 5d4f861d, carries recurs: round-1#2. Its close's answer: names no path into and out of namedOptions with the case that holds it, which skills/implement/fix-pass.md *A fix covers the class, not the coordinate*, the paragraph on a recurs: line, owes. So the close does not hold as written, and it is not confirmed. The counted clause and both judged clauses of *A small change* hold. Each path read at HEAD has a case in frame-batch.test.ts or decision-record-text.test.ts, so the record lacks the list and the code does not. (3) changelog.md's opening line "Part of issue #1029." says the work does not finish #1029. pr.md reads Closes #1029, the prefix row says "closing #1029", and both of the issue's Done when items hold at HEAD, so the issue contradicts the changelog. (4) routing.md *Why this way*, the Order bullet, says the work changes "not the suite's files". The diff changes six test files under apps/desktop/test (frame-batch, decision-record-text, question-screen, role-bundle-frame, role-bundle-review, role-bundle-shared-skills), and frame/plan.md *Overlap with the release* names #1026's overlap on frame-batch.test.ts and the bundle's test files.
 ```
+
+## Second run, at `5ebf6a97`
+
+This run audits HEAD `5ebf6a97` against the same base, `origin/release/v0.6.0` at `1d049cea`, read again after `git fetch`. Three commits stand since the first block's `target:`. `a3290efb` commits that block. `b0f9ee07` changes `pr.md`, `changelog.md` and `routing.md`. `5ebf6a97` changes `trail/rounds/round-2.md`. None of them changes a path outside this work item's directory, so this run re-runs the claims whose coordinates those commits touched and reads the parties again. The claims of the first run's table on code and the other records stand as re-run there.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The newest broad run is still followed only by the work item's records | `trail/gate.md`, `run: be09f670 against 1d049cea` | `git log --ignore-submodules=none --no-merges --name-only be09f670..HEAD ^1d049cea`; `git log --merges be09f670..HEAD` | holds: `0df5dee9`, `a3290efb`, `b0f9ee07` and `5ebf6a97` change only files under this work item's directory, and no merge stands |
+| No code changed since the first run audited it | the first block's `target:` | `git diff --stat 0df5dee9 HEAD -- . ':!agentory/threads/<item>'` | holds: it prints nothing, so the first run's case runs at `0df5dee9` stand for HEAD's code |
+| The body's copy of the records is what the records and `pr.md` give | the body file `agentic pr-body` wrote again at `5ebf6a97` | `agentic pr-body <item> --body <file> --base 1d049cea --check` | holds: exit 0, "matches" |
+| `pr.md` holds the lines the list owes and no other quote | `pr.md` at `5ebf6a97` | read against the list of `skills/code-review/orchestration.md` *Orchestrator: the pull request opens once the work item is cleared*, and each quote against its cell | holds: `Closes #1029`; the prefix row's Judgment and Grounds cells, each whole; Q1's and Q2's `Question` and `Default until answered` cells, each whole, since both rows read `open`; the attribution line. The merge-row quote is gone. No *Alternatives considered* row stands against the orchestrator, and both language keys read English |
+| `round-2#1`'s close names each path into and out of `namedOptions` with the case that holds it | `trail/rounds/round-2.md`, finding 1's close, `answer:` at `5ebf6a97` | read against `frame-questions.ts#namedOptions` at HEAD, lines 107 to 126, and the cases it names | holds: it names (a) to (h) into the unit and the null and the two named results out of it. The paths are an empty name, a backtick, a duplicate name, an options cell with no name, a default cell with no name, one opening with a name that is no option, one with words before its name, and the named row with and without the words around its options. These are the paths the first run read from the code. Each case it names stands. `decision-record-text.test.ts:408` is the case "writes a question of the batch for each open row a person answers, by the framer, with one option `Default` ... where the row names no options in bold" |
+| The cases the close names pass at HEAD | the close's list; the crafter did not run them again | the first run's runs at `0df5dee9`, whose code HEAD holds unchanged: `frame-batch.test.ts` (13 cases) and the 8-file run with `decision-record-text.test.ts` (159 cases) | holds: exit 0 for both |
+| `changelog.md` no longer says the work does not finish #1029 | `changelog.md:3` | read; `git grep -n -i -e "part of issue" -e "part of #1029"` over the work item | holds: it opens "Issue #1029.", as #863's fragment opened "Issue #863", and no record still says "Part of" |
+| `routing.md`'s Order item describes the diff | `routing.md` *Why this way*, the Order bullet | read against `git diff --stat 1d049cea HEAD` and `frame/plan.md` *Overlap with the release* | holds: it names `apps/desktop/role-bundle/`, the daemon and the test files that read them, and points to the overlap with #1026 that the plan states. `git grep -n "not the suite's files"` over the work item prints nothing |
+| The check owes the inspector's confirmation of `round-2#1` and nothing else | `chain_check.py` | `chain_check.py --baseline 1d049cea --root <worktree> --inspecting` | holds: exit 0. It names `round-2#1` as owed a `confirms:` line, and the inspection as behind HEAD and withheld, which this block answers |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as at the first run, unchanged since | the build at HEAD | none |
+| the build | as at the first run. No code commit since `0df5dee9` | the design | none |
+| the last round | `round-2.md`: finding 1 closed `fixed 5d4f861d`, with its class listed | the code and the cases at HEAD. The counted clause and both judged clauses of *A small change* hold, as the first run re-ran them | none |
+| the changelog | opens "Issue #1029." and goes on as before | `pr.md`'s `Closes #1029`, the prefix row and the issue's two *Done when* items, which hold at HEAD | none |
+| the orchestrator's part of the pull request body | `pr.md`, read above | the list it is owed, and the issue | none |
+| the orchestrator's account in `routing.md` | the rows' grounds, and an Order item that names the test files and the overlap | the diff and `frame/plan.md` *Overlap with the release* | none |
+| the orchestrator's rows of `gaps.md` and *Judgments of the run* | as at the first run, unchanged since | as at the first run | none |
+
+```iadd
+target: 5ebf6a97 against 1d049cea
+confirms: round-2#1
+Verdict: cleared
+```
