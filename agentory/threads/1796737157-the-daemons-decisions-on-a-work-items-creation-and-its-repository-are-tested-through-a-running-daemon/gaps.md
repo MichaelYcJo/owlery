@@ -12,4 +12,5 @@
 
 ## Not done
 
+- **No case reads that a work item's plan checks its title and name before git reads.** The inspection at `583cc002` replaced `CreationSubject.planWorkItem`'s `checkNaming(message)` with `wholeFolder(message.repo)`, and every case of `daemon-creation.test.ts` passed; `creation-checks.test.ts` calls `checkNaming` itself, but nothing pins that the plan calls it. The split moved the call unchanged, and at `61631b94` the naming refusals the plan reached were the cases G5 cut, so this work leaves the call unpinned where those cases pinned it. A daemon case of a plan refused for its name closes it.
 nothing
