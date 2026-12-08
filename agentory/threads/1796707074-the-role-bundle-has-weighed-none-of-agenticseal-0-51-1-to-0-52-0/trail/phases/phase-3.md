@@ -19,7 +19,7 @@
 - `pnpm --filter @owlery/desktop run typecheck` exited 0 at `ef9b5050`.
 - No case was seen red: the phase adds no case, and the cases it reads (`role-bundle-taken.test.ts`, `agenticseal-changes.test.ts`, `records-place-workflow.test.ts`) read a fixture's or a tree's shape, which the move leaves as it stood. That the move was read, and no more, is the claim.
 
-**S14 on the real path.** `node scripts/agenticseal-changes.mjs --repo /Users/michael/Documents/GitHub/AgenticSeal --to 0.52.0`, run in the worktree at `ef9b5050`, exited 0. Its output opens "# The AgenticSeal changes up to 0.52.0 that the role bundle's taken texts have not weighed", holds for each of the 22 texts a section whose last line is "Nothing to weigh up to 0.52.0.", for example:
+**S14 on the real path.** `node scripts/agenticseal-changes.mjs --repo <AgenticSeal clone> --to 0.52.0`, run in the worktree at `ef9b5050`, exited 0. Its output opens "# The AgenticSeal changes up to 0.52.0 that the role bundle's taken texts have not weighed", holds for each of the 22 texts a section whose last line is "Nothing to weigh up to 0.52.0.", for example:
 
 ```
 ## skills/implement/framing.md
