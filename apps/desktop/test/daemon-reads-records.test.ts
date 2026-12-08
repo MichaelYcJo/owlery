@@ -2,9 +2,9 @@
 // What the daemon reads of a work item's records at its branch's head
 // (`src/daemon/daemon-reads.ts`): the inspection the head holds and the
 // commit that lapsed it, the work the branch took from another work item's
-// branch, the records of the back of an inspection, its earlier
-// inspections among them, and the inspection a second daemon on the same run
-// folder reads again after a restart. Every daemon runs
+// branch, the records of the back of an inspection, and the inspection a
+// second daemon on the same run folder reads again after a restart. Every
+// daemon runs
 // on the fake adapter, on a temporary repository, and no case starts an
 // agent. The head a route that takes no inspection gives as reviewed stands,
 // by a call, in `inspection-state.test.ts`, the inspection of a head
