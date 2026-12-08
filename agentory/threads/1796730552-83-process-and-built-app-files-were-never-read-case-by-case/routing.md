@@ -18,6 +18,7 @@ The owner's words that delegate the work, in this session on 2026-12-08, when #1
 
 - **The issue:** #1043, the 83 `process` and built-app files of #1011's work item (5) that #1020's phase 7 did not read case by case, and the `process` cases that need only `logic`. Its pull request carries `Closes #1043` and `Part of #1011` where every *Done when* item is met.
 - **Implementation: a crafter**; **Review: the review chain**: it moves cases between files and layers, where a wrong move drops what a case pins.
+- **The issue, narrowed on 2026-12-08:** #1043's body, section *The cut of the built-app files (2026-12-08)*, narrows it to the 52 `process` files and the cases that need only `logic`; the 31 built-app files are #1061.
 - **Planning: a framer**, on Opus: the class and its cut are design choices the issue leaves open.
 - **Destination: a pull request into the release branch**; **Automation: yes**; **Merge: the orchestrator**.
 - **Order:** it starts once #1020's work item merged (`174d592f`), beside #1030's phases 1 to 3 and the other of #1043 and #1044. Its frame names the test files it shares with that other work item, and the one that merges second merges the base. `CLAUDE.md` *Work items across sessions and machines* keeps each unit to what one pull request finishes.
