@@ -26,7 +26,7 @@ import { delegated, onOwlChain, viewAt } from "./chain-delegated";
 import { PULL_REQUEST_URL, client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
 
@@ -35,14 +35,14 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` as `standing` builds it, built once for the file. */
-const builtWork = world(() => stageWorld("built"));
+/** The work item `Cleared work` as `standing` builds it, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
+const builtWork = sharedWorld("chain-run.ts", stageWorld, "built");
 /** The same work item once its chain was cleared, so a chain started on it runs the pull request stage alone. */
-const clearedWork = world(() => stageWorld("cleared"));
+const clearedWork = sharedWorld("chain-run.ts", stageWorld, "cleared");
 /** The same work item once its broad gate passed, so a chain started on it runs the inspection first. */
-const gatedWork = world(() => stageWorld("gated"));
+const gatedWork = sharedWorld("chain-run.ts", stageWorld, "gated");
 /** The work item cleared under a broad gate that fails once its worktree holds a file `fails`. */
-const clearedFailingLater = world(() => stageWorld("cleared", ["Cleared work"], { gate: "if [ -e fails ]; then exit 1; fi" }));
+const clearedFailingLater = sharedWorld("chain-run.ts", stageWorld, "cleared", ["Cleared work"], { gate: "if [ -e fails ]; then exit 1; fi" });
 
 describe("the pull request stage of a work item's chain", () => {
   const INSPECTION = `${DIRECTORY}/inspection.md`;

@@ -13,12 +13,12 @@ import { describe, expect, it } from "vitest";
 import { lines, REPLY_ESC, replay, SECOND_PROMPT, sessionLog, TOOL_ESC } from "./interrupted-turn";
 import { type ServerMessage } from "../src/shared/protocol";
 import { NO_STATE, NO_MARKS, cleanups, daemon, client, daemonWithWorkItem, logged, paneWorkWorld } from "./daemon-run";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 import { START, repository, inboxes, stateOf } from "./daemon-inbox-cases";
 import { pause } from "./waits";
 
-/** The world of `daemonWithWorkItem`, built once for this file. */
-const paneWork = world(paneWorkWorld);
+/** The world of `daemonWithWorkItem`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
+const paneWork = sharedWorld("daemon-run.ts", paneWorkWorld);
 
 describe("the inbox", () => {
   it("offers in `ready` the kinds of pane it was given, each with its label, whether it reports state and whether it continues", async () => {

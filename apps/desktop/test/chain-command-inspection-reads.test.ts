@@ -13,12 +13,12 @@ import { clean, closesBlock, commitFix, givenFix, givenRound, roundRecord } from
 import { commitAll, head, write } from "./chain-work-item";
 import { MODULE_M, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
 import { DIRECTORY, cleanups, read, recordOf } from "./chain-command-cases";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 import { git } from "./repositories";
 
 const NOTE = "The gate passed over test/a.test.ts after it failed once and passed alone.";
 /** The repository on `BRANCH` whose broad gate leaves a note above its run block and whose records root sets no `Small change`, so a one-line fix pass is small by the key's defaults. */
-const noting = world(() => commandWorld(`echo "${NOTE}" > "$OWLERY_GATE_NOTES"`, null));
+const noting = sharedWorld("chain-command-run.ts", commandWorld, `echo "${NOTE}" > "$OWLERY_GATE_NOTES"`, null);
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });

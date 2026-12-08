@@ -2,7 +2,10 @@
 // suite loads node-pty as the daemon does. Its git is the real binary where
 // the `git` on PATH is Apple's shim, and it reads no person's configuration.
 // It writes and runs once the wrapper each stand-in of the cases links to
-// (`test/stand-ins.ts`). A run takes the machine's slots for the files of the
+// (`test/stand-ins.ts`), and makes the run's world store, in which the first
+// file that asks for a shared world builds it for every file of the run
+// (`test/world-store.ts`), and removes each world it holds once vitest has
+// exited. A run takes the machine's slots for the files of the
 // layers `process`, `daemon`, `pty` and `app` it runs at once after that and
 // before vitest starts (`suite-turn.mjs`).
 // Before anything else it checks the installed Electron
@@ -15,11 +18,11 @@
 // `test/launcher-list.test.ts`). The installed Electron is checked before that
 // refusal: a missing binary is a broken install, which fails every run
 // whatever its words, and the check reads two files and loads no package.
-import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { electronProblem } from "./installed-electron.mjs";
 import { suiteTurn, TURN_HELD } from "./suite-turn.mjs";
@@ -54,7 +57,8 @@ function xcrunGit() {
  * The environment vitest starts with: `env`, run as Node, with the git
  * configuration `writeGitHome` writes in `home`, no system configuration, the
  * template folder it makes there, the wrapper `writeStandIn` writes there
- * as `OWLERY_TEST_STAND_IN`, and the mark of a held turn, `TURN_HELD` of
+ * as `OWLERY_TEST_STAND_IN`, the run's world store there (`worldStore`) as
+ * `OWLERY_TEST_WORLDS`, and the mark of a held turn, `TURN_HELD` of
  * `suite-turn.mjs`, so a launcher a case of the run starts takes no slot.
  * On macOS, where the first git on PATH is /usr/bin/git, since every start of the shim costs about 10 ms more, it
  * makes the folder `git/bin` in `home`, holding one symbolic link, `git`, to
@@ -85,8 +89,26 @@ export function suiteEnvironment(/** @type {NodeJS.ProcessEnv} */ env, /** @type
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_TEMPLATE_DIR: join(home, "template"),
     OWLERY_TEST_STAND_IN: join(home, "stand-in"),
+    OWLERY_TEST_WORLDS: worldStore(home),
     ...TURN_HELD,
   };
+}
+
+/** The run's world store in the run's own folder `home` (`test/world-store.ts`), which `main` makes and empties. */
+export const worldStore = (/** @type {string} */ home) => join(home, "worlds");
+
+/**
+ * Removes each world the world store `store` holds: the folder that each of
+ * its files whose name ends with `.base` names, where that is an absolute
+ * path (`test/world-store.ts#BASE`). A store that is not there holds none.
+ */
+export function removeWorlds(/** @type {string} */ store) {
+  if (!existsSync(store)) return;
+  for (const name of readdirSync(store)) {
+    if (!name.endsWith(".base")) continue;
+    const base = readFileSync(join(store, name), "utf8");
+    if (isAbsolute(base)) rmSync(base, { recursive: true, force: true });
+  }
 }
 
 /**
@@ -203,12 +225,18 @@ async function main() {
   try {
     writeGitHome(home);
     writeStandIn(home);
+    mkdirSync(worldStore(home));
     const env = suiteEnvironment(process.env, process.platform, xcrunGit, home);
     release = await suiteTurn({ env: process.env, words, root, folder: process.cwd(), say: (line) => process.stderr.write(`${line}\n`) });
     for (const stop of leaving) stop();
     status = await runVitest(electron, [vitest, "run", ...words], env);
   } finally {
-    rmSync(home, { recursive: true, force: true });
+    // The worlds stand beside the folder, and the store names each, so they go before it, whether vitest ended by itself or after a signal sent on to it.
+    try {
+      removeWorlds(worldStore(home));
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   }
   release();
   process.exit(status);

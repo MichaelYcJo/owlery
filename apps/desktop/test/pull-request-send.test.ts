@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { clean, roles } from "./chain-roles";
 import { standing, stageWorld } from "./chain-run";
 import type { Cleanups } from "./chain-work-item";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 
 /** The work item `Cleared work` once its chain was cleared, so a chain started on it runs the pull request stage alone. */
-const clearedWork = world(() => stageWorld("cleared"));
+const clearedWork = sharedWorld("chain-run.ts", stageWorld, "cleared");
 
 describe("the sending of a work item's head and its pull request", () => {
   it("sends one cleared head with the same body, title, base and gh environment whether the chain's pull request stage or a person's press sends it (acceptance row 2)", async () => {

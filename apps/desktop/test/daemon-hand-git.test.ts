@@ -18,7 +18,7 @@ import { client, daemonWithoutBranch, heldGit, noBranchWorld, withStoredWorkItem
 import { asked, changed, committed, hunksOf, inIndex, nextRequestId, pushed, stored, withTwoHunks } from "./hand-git-cases";
 import { git } from "./repositories";
 import { pause } from "./waits";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 
 /** The cleanups of the cases that build a world through `chain-run.ts`, run after each case. */
 const cleanupsAfter: (() => Promise<void> | void)[][] = [];
@@ -27,10 +27,10 @@ afterEach(async () => {
 });
 
 /** The world of a work item with no branch yet. */
-const noBranch = world(() => noBranchWorld());
+const noBranch = sharedWorld("daemon-run.ts", noBranchWorld);
 
 /** The world of a work item whose chain cleared it, with a bare remote `origin`. */
-const clearedWork = world(() => stageWorld("cleared"));
+const clearedWork = sharedWorld("chain-run.ts", stageWorld, "cleared");
 
 describe("the index acts over the daemon's socket", () => {
   it("stages one hunk of two and answers `indexChanged`, so the source `unstaged` read again holds the other alone, and unstages it from the source `staged` (scenarios 1 and 3)", async () => {

@@ -296,8 +296,8 @@ export function bareRemote(base: string, repo: string, name = "origin"): string 
  * Owlery makes at a first commit or a rename (`branchedWorktree`), made
  * before the commit.
  *
- * `world` names a world of `standingWorld` or `stageWorld` that the case's
- * file or group built once (`worlds.ts#world`): the daemon then starts on a
+ * `world` names a world of `standingWorld` or `stageWorld` built once for
+ * the run (`worlds.ts#sharedWorld`): the daemon then starts on a
  * copy of it, which the titles name, and no option of the build is given.
  *
  * `readyMs` bounds the wait for the daemon's `ready`, `state-bound.mjs#STATE_MS`

@@ -64,8 +64,9 @@ export interface CommandWorld {
  * `main`, whose `config.json` names `gate` as the broad gate command and
  * sets the bound of `Small change` to `bound` lines (`chain-work-item.ts#WORLD_BOUND`
  * where none is given), or sets no key where `bound` is null, and a run
- * folder beside it. A file builds it once as a world (`worlds.ts#world`)
- * and `commandOn` takes a copy for each case.
+ * folder beside it. It is built once for a run as a world the files that
+ * name it share (`worlds.ts#sharedWorld`), and `commandOn` takes a copy for
+ * each case.
  */
 export function commandWorld(gate = "true", bound: number | null = WORLD_BOUND): CommandWorld {
   const { base, repo } = temporaryRepository();
@@ -82,7 +83,7 @@ export function commandWorld(gate = "true", bound: number | null = WORLD_BOUND):
 
 /**
  * The command in a repository of `commandWorld`: a copy of the world
- * `world` names, which the case's file built once, or, where it names
+ * `world` names, which was built once for the run, or, where it names
  * none, one built for the case, whose `config.json` names `gate` as the
  * broad gate command, `true` where none is given. A case that takes a copy
  * gives no `gate`, which its type holds. The pane's environment names

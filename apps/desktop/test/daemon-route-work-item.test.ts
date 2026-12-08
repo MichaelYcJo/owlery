@@ -24,7 +24,7 @@ import { TODAY } from "./chain-work-item";
 import { cleanups, daemon, client, clone, withStoredWorkItems, storedWorlds } from "./daemon-run";
 import { BUNDLE, writeAlone } from "./chain-command-run";
 
-/** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
+/** The work items a case starts from, in a world built once for each list of titles for a run and shared by its files (`worlds.ts#sharedWorld`), with no pane: a case that reads a pane starts its own. */
 const stored = storedWorlds(["Waiting"], ["Handed", "Pane", "Unrouted"], ["Alone", "Chain", "Unrouted", "Missing", "Reviewed", "Reviewed alone"]);
 
 /** Who plans and who builds as the routing a hand-over writes says. */

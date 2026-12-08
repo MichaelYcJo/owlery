@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git } from "./repositories";
-import { world } from "./worlds";
+import { sharedWorld, world } from "./worlds";
 import { bodySection, cleanups, clearedBuild, commitAll, declaredBuild, fixPassBuild, gated, manyLines, reviewedBuild, run, runsTheCheck, write } from "./pr-check-cases";
 
 
@@ -21,9 +21,9 @@ describe("the pull request check", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  // The worlds of the file's cases, each built once (`worlds.ts#world`). A case takes a copy of the one it starts from, removed when it ends.
-  const reviewedWork = world(() => reviewedBuild());
-  const clearedWork = world(() => clearedBuild());
+  // The worlds of the file's cases: two of shared builds, each built once for a run and shared by its files (`worlds.ts#sharedWorld`), and one of the file's own, built once for the file (`worlds.ts#world`). A case takes a copy of the one it starts from, removed when it ends.
+  const reviewedWork = sharedWorld("pr-check-cases.ts", reviewedBuild);
+  const clearedWork = sharedWorld("pr-check-cases.ts", clearedBuild);
   // A branch whose last round holds two findings closed `fixed` by one small commit, and whose inspection confirms both, which the records arm reads (#579); `block` is the newest verdict block's lines.
   const confirmedWork = world(() => {
     const made = declaredBuild();

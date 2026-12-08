@@ -15,10 +15,10 @@ import { clean, roles } from "./chain-roles";
 import { client as chainClient, standing } from "./chain-run";
 import { cleanups, daemon, client, daemonWithWorkItem, PROOFER, proofersAnswer, withScratch, paneWorkWorld } from "./daemon-run";
 import { pause, until } from "./waits";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 
-/** The world of `daemonWithWorkItem`, built once for this file. */
-const paneWork = world(paneWorkWorld);
+/** The world of `daemonWithWorkItem`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
+const paneWork = sharedWorld("daemon-run.ts", paneWorkWorld);
 
 describe("the daemon's local server", () => {
   it("listens on the loopback address only", async () => {

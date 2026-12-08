@@ -20,15 +20,15 @@ import { clean, commitFix, givenInspection, givenRound, runSection } from "./cha
 import { TODAY, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { type Owed, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
 import { DIRECTORY, cleanups, read, recordOf, stagesTold } from "./chain-command-cases";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 import { git } from "./repositories";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The repository on the cases' branch, built once, whose broad gate is `true`. */
-const greetWork = world(() => commandWorld());
+/** The repository on the cases' branch, built once for a run and shared by its files (`worlds.ts#sharedWorld`), whose broad gate is `true`. */
+const greetWork = sharedWorld("chain-command-run.ts", commandWorld);
 
 const RECORD = `${DIRECTORY}/trail/comments/batch-1.md`;
 
@@ -42,7 +42,7 @@ function twoComments(main: string): BatchComment[] {
 }
 
 /** The repository of `greetWork` whose `Small change` bound is 50 lines, so a one-line fix is small. */
-const smallWork = world(() => commandWorld("true", 50));
+const smallWork = sharedWorld("chain-command-run.ts", commandWorld, "true", 50);
 
 /** Declares the routing, commits a second file, then batch 1 as the person's send commits it, and gives the batch's record. */
 async function sent(on: Awaited<ReturnType<typeof commandOn>>, start: string[] = []): Promise<string> {

@@ -20,10 +20,10 @@ import { cleanups, client, daemon, heldGit, paneWorkWorld } from "./daemon-run";
 import { START } from "./daemon-inbox-cases";
 import { git } from "./repositories";
 import { pause } from "./waits";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 
 /** The world of the real path: a run folder that lists one work item, number 1, with its worktree (`daemon-run.ts#paneWorkWorld`). */
-const paneWork = world(paneWorkWorld);
+const paneWork = sharedWorld("daemon-run.ts", paneWorkWorld);
 
 type Answer<K extends ServerMessage["type"]> = Extract<ServerMessage, { type: K }>;
 

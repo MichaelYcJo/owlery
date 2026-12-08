@@ -34,13 +34,13 @@ import { TODAY, VERSION, commitAll, commitsAfterMain, head, refuseOnce, status, 
 import { pause, until } from "./waits";
 import { BRANCH, BUNDLE, type Owed, commandOn, commandWorld, inspectThrough, writeAlone } from "./chain-command-run";
 import { DIRECTORY, cleanups, closesFixed, findingTo, finds, read, recordOf, stagesTold } from "./chain-command-cases";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 import { git } from "./repositories";
 
-/** The repository on `BRANCH` every case starts from, built once, whose broad gate is `true`. A case that names a gate of its own builds its repository. */
-const greetWork = world(() => commandWorld());
+/** The repository on `BRANCH` every case starts from, built once for a run and shared by its files (`worlds.ts#sharedWorld`), whose broad gate is `true`. A case that names a gate of its own builds its repository. */
+const greetWork = sharedWorld("chain-command-run.ts", commandWorld);
 /** The same work item in a world whose records root sets no `Small change`, so a one-line fix pass is small by the key's defaults. */
-const smallGreetWork = world(() => commandWorld("true", null));
+const smallGreetWork = sharedWorld("chain-command-run.ts", commandWorld, "true", null);
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });

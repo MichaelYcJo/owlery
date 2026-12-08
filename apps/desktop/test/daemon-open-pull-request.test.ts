@@ -15,7 +15,7 @@ import { gateText } from "../src/daemon/inspection-records";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, NOW, commitAll, head, write } from "./chain-work-item";
 import { git } from "./repositories";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -23,9 +23,9 @@ afterEach(async () => {
 });
 
 /** The work item `Cleared work` with its branch's code alone: no routing, no record, so its head holds no inspection. */
-const builtWork = world(() => stageWorld("built"));
+const builtWork = sharedWorld("chain-run.ts", stageWorld, "built");
 /** The same work item once its chain was cleared, so its head holds a cleared inspection. */
-const clearedWork = world(() => stageWorld("cleared"));
+const clearedWork = sharedWorld("chain-run.ts", stageWorld, "cleared");
 
 /** The prefix that makes the worlds' branch, `owlery/cleared-work`, a hotfix branch. */
 const PREFIX = "owlery/";

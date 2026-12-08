@@ -24,12 +24,12 @@ import { clean, givenRound, proofs } from "./chain-roles";
 import { TODAY, commitAll, commitsAfterMain, head, status } from "./chain-work-item";
 import { BRANCH, commandOn, commandWorld, writeAlone } from "./chain-command-run";
 import { DIRECTORY, cleanups, read, routesKept, stagesTold } from "./chain-command-cases";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 import { git } from "./repositories";
 import { pause } from "./waits";
 
-/** The repository on `BRANCH` every case starts from, built once, whose broad gate is `true`. A case that names a gate of its own builds its repository. */
-const greetWork = world(() => commandWorld());
+/** The repository on `BRANCH` every case starts from, built once for a run and shared by its files (`worlds.ts#sharedWorld`), whose broad gate is `true`. A case that names a gate of its own builds its repository. */
+const greetWork = sharedWorld("chain-command-run.ts", commandWorld);
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });

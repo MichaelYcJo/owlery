@@ -28,7 +28,7 @@ import { type Cleanups, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -36,10 +36,10 @@ afterEach(async () => {
 });
 
 /** A world with the records root, a broad gate that passes, and one work item, which a case's pane runs in. */
-const otherWork = world(() => standingWorld(["Other work"]));
+const otherWork = sharedWorld("chain-run.ts", standingWorld, ["Other work"]);
 
 /** The same world with a `config.json` that names no `Broad gate` command. */
-const noGate = world(() => standingWorld(["Other work"], { gate: null }));
+const noGate = sharedWorld("chain-run.ts", standingWorld, ["Other work"], { gate: null });
 
 /** The issue the cases hand over, as `gh issue view` prints it. Its title names the directory the daemon makes, `1795388700-cleared-work` at the cases' clock. */
 const ISSUE = {

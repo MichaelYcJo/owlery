@@ -13,12 +13,12 @@ import { describe, expect, it } from "vitest";
 import { createWorktree } from "../src/daemon/worktrees";
 import { branchOf, commitFile, git, temporaryClone, writeStore } from "./repositories";
 import { cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, clone, daemonWithoutBranch, NONE_RUNNING, noBranchWorld, listedAfter } from "./daemon-run";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 import { repository, withWorkItem, settled } from "./daemon-work-items-cases";
 import { pause } from "./waits";
 
-/** The world of `daemonWithoutBranch`, built once for this file. */
-const noBranch = world(() => noBranchWorld());
+/** The world of `daemonWithoutBranch`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
+const noBranch = sharedWorld("daemon-run.ts", noBranchWorld);
 
 describe("what a person sets on a work item", () => {
   it("pins and mutes a work item at a `setWorkItem`, answers before the inbox that carries it, and keeps both after the daemon starts again", async () => {

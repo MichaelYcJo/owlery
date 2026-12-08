@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 import { check, cleanups, commitAll, declaredBuild, fixPassBuild, type FixPass, manyLines, mergeMain, runsTheCheck, write } from "./pr-check-cases";
 
 runsTheCheck(__filename);
@@ -27,8 +27,8 @@ describe("the pull request check's count of a small last fix pass", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  // The world of the file's cases, built once (`worlds.ts#world`). A case takes a copy of it, removed when it ends.
-  const declaredWork = world(() => declaredBuild());
+  // The world of the file's cases, built once for a run and shared by its files (`worlds.ts#sharedWorld`). A case takes a copy of it, removed when it ends.
+  const declaredWork = sharedWorld("pr-check-cases.ts", declaredBuild);
 
   /** The check's answer on a copy of the declared branch after `pass`, with `before` run on the branch first, as a ready pull request with no body. */
   const answer = async (pass: FixPass, before?: (repo: string) => void): Promise<{ exit: number | null; output: string }> => {

@@ -15,7 +15,7 @@ import { issueRecordText } from "../src/daemon/issue-record";
 import { NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, branchedByRename, NONE_RUNNING, PROOFER, silent, withWorkItems, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, bytesIn, logged, itemOf, parkedByHand, listedAfter } from "./daemon-run";
 import { pause } from "./waits";
 
-/** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
+/** The work items a case starts from, in a world built once for each list of titles for a run and shared by its files (`worlds.ts#sharedWorld`), with no pane: a case that reads a pane starts its own. */
 const stored = storedWorlds(["Decided for"], ["Decided for", "No directory", "Two directories"], ["Recorded"], ["Noticed"], ["Routed by hand"], ["Decided for", "Another", "No directory"], ["Taken in"], ["Timed"], ["Archived", "Deleted", "Removed"], ["Unreadable", "Times unwritten"], ["Linked"], ["No directory"], ["Recorded", "Another"], ["Picked", "Another"]);
 
 describe("the decisions made without asking", () => {

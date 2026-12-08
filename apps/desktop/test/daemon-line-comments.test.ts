@@ -27,17 +27,17 @@ import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfter
 import { BUNDLE } from "./daemon-role-sessions-cases";
 import { branchOf, git } from "./repositories";
 import { pause } from "./waits";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` built, with no record of its own, built once for the file. */
-const builtWork = world(() => stageWorld("built"));
-/** The work item `Cleared work` whose head the inspector cleared, built once for the file. */
-const clearedWork = world(() => stageWorld("cleared"));
+/** The work item `Cleared work` built, with no record of its own, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
+const builtWork = sharedWorld("chain-run.ts", stageWorld, "built");
+/** The work item `Cleared work` whose head the inspector cleared, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
+const clearedWork = sharedWorld("chain-run.ts", stageWorld, "cleared");
 
 const BRANCH: DiffSource = { kind: "branch" };
 const RECORD = `${DIRECTORY}/trail/comments/batch-1.md`;

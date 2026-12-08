@@ -22,7 +22,7 @@ import { cleanups, client, PROOFER, withStoredWorkItems, storedWorlds, logged, h
 import { standIn } from "./stand-ins";
 import { pause } from "./waits";
 
-/** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
+/** The work items a case starts from, in a world built once for each list of titles for a run and shared by its files (`worlds.ts#sharedWorld`), with no pane: a case that reads a pane starts its own. */
 const stored = storedWorlds(["Routed"], ["Declared", "Direct"], ["Worked in"], ["Staged"], ["First name"], ["Batched", "Asked later"], ["Hooked"], ["Broken", "Rebased"], ["Doubled"], ["Declared first"], ["Twice"], ["Shelved", "Deleted"], ["Undeclared"], ["Under way"]);
 
 describe("the commit of the person's change of the route in the work item's view", () => {

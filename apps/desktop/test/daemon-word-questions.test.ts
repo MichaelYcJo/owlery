@@ -19,7 +19,7 @@ import { client, withStoredWorkItems, storedWorlds, settled, withDirectory, reco
 import { ownPath } from "./own-repository";
 import { writeAlone } from "./chain-command-run";
 
-/** The work items each case starts from, in a world this file builds once for each list of titles, with no pane: no case reads one. */
+/** The work items each case starts from, in a world built once for each list of titles for a run and shared by its files (`worlds.ts#sharedWorld`), with no pane: no case reads one. */
 const stored = storedWorlds(["Parked", "Another"], ["Parked", "Never parked", "Answered", "No directory"], ["Archived"], ["Routed", "Asked twice", "Framing"], ["Judged direct"], ["Recommended"]);
 
 describe("the questions an earlier build parked a work item with", () => {

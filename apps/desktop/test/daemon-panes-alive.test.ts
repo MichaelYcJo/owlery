@@ -11,10 +11,10 @@ import { runsNothing } from "../src/main/daemon-client";
 import { temporaryRepository } from "./repositories";
 import { cleanups, daemon, client, daemonWithWorkItem, PROOFER, withScratch, paneWorkWorld } from "./daemon-run";
 import { pause } from "./waits";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 
-/** The world of `daemonWithWorkItem`, built once for this file. */
-const paneWork = world(paneWorkWorld);
+/** The world of `daemonWithWorkItem`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
+const paneWork = sharedWorld("daemon-run.ts", paneWorkWorld);
 
 describe("idle exit while a pane is alive", () => {
   it("stays while a session is alive, though no client is connected", async () => {

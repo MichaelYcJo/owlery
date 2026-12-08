@@ -17,7 +17,7 @@ import { clean, givenInspection, givenRound, noted, roles, roundRecord } from ".
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
 import { git } from "./repositories";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -25,11 +25,11 @@ afterEach(async () => {
 });
 
 /** The work item `Cleared work` once its chain cleared it, in a records root whose `Small change` makes no commit small, so a hand commit owes a round. */
-const clearedWork = world(() => stageWorld("cleared"));
+const clearedWork = sharedWorld("chain-run.ts", stageWorld, "cleared");
 /** The same, in a records root that sets no `Small change`, so a commit of one line is small by the defaults. */
-const clearedSmall = world(() => stageWorld("cleared", ["Cleared work"], { bound: null }));
+const clearedSmall = sharedWorld("chain-run.ts", stageWorld, "cleared", ["Cleared work"], { bound: null });
 /** The work item `Cleared work` with its one commit and no records. */
-const builtWork = world(() => stageWorld("built"));
+const builtWork = sharedWorld("chain-run.ts", stageWorld, "built");
 
 describe("the press of the way back to a cleared inspection", () => {
   type Client = Awaited<ReturnType<typeof client>>;

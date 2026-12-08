@@ -17,16 +17,16 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, commitFile, git, runs } from "./repositories";
 import { heldGit } from "./chain-run";
 import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 import { standIn } from "./stand-ins";
 import { leastSpan } from "./timer-bounds";
 import { pause, until } from "./waits";
 
-/** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
+/** The work items a case starts from, in a world built once for each list of titles for a run and shared by its files (`worlds.ts#sharedWorld`), with no pane: a case that reads a pane starts its own. */
 const stored = storedWorlds(["Reversed"], ["Looked at"], ["First name"], ["Elsewhere"], ["Left"], ["In order"], ["Closing"], ["Worked in", "Quiet"], ["Chained"], ["Carried"], ["Both"], ["Interrupted", "Quiet"], ["Thrice"], ["Ignored"], ["Hooked"], ["Routed", "Unrouted"], ["Under way"], ["Exited"], ["Hung"], ["Closing on a hook"], ["Restarted"], ["A stage's blocks"]);
 
-/** The world of `daemonWithoutBranch`, built once for this file. */
-const noBranch = world(() => noBranchWorld());
+/** The world of `daemonWithoutBranch`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
+const noBranch = sharedWorld("daemon-run.ts", noBranchWorld);
 
 describe("the commit of a person's word", () => {
   const DEFAULT = { kind: "default", says: "Start from main.", grounds: "The default base." } as const;

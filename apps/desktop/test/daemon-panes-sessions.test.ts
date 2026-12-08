@@ -7,10 +7,10 @@ import { describe, expect, it } from "vitest";
 import { type ServerMessage } from "../src/shared/protocol";
 import { NO_STATE, NO_MARKS, daemon, client, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
 import { pause } from "./waits";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 
-/** The world of `daemonWithWorkItem`, built once for this file. */
-const paneWork = world(paneWorkWorld);
+/** The world of `daemonWithWorkItem`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
+const paneWork = sharedWorld("daemon-run.ts", paneWorkWorld);
 
 describe("sessions", () => {
   it("starts a session and streams its output", async () => {

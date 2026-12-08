@@ -19,17 +19,17 @@ import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { BUNDLE, MODULE_M } from "./chain-command-run";
 import { pause, until } from "./waits";
-import { world } from "./worlds";
+import { sharedWorld } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` as `standing` builds it, built once for the file. */
-const builtWork = world(() => stageWorld("built"));
+/** The work item `Cleared work` as `standing` builds it, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
+const builtWork = sharedWorld("chain-run.ts", stageWorld, "built");
 /** The same work item once its rounds settled, so a chain started on it runs the broad gate first. */
-const settledWork = world(() => stageWorld("settled"));
+const settledWork = sharedWorld("chain-run.ts", stageWorld, "settled");
 
 // Each gate is a stand-in command the case names, never a repository's own check.
 describe("the broad gate of a work item's chain", () => {
