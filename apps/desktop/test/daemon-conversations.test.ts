@@ -168,7 +168,7 @@ describe("bringing a conversation into a work item", () => {
     expect((await staying.launches(id, 3))[2]).toContain(`--resume '${MAIN}'`);
   });
 
-  it("refuses, with a sentence and nothing started, a conversation no kept account's folder keeps and one a live pane runs before it asks the live listing, one the live listing names, an archived work item and a work item whose branch is gone, and what changed while the listing ran, and of two bring-ins of one conversation sent at once starts one (S12, S7, S8)", async () => {
+  it("refuses, with a sentence and nothing started, a conversation no kept account's folder keeps and one a live pane runs before it asks the live listing, one the live listing names, a listing that cannot be read, an archived work item and a work item whose branch is gone, and what changed while the listing ran, and of two bring-ins of one conversation sent at once starts one (S12, S7, S8)", async () => {
     const at = place([]);
     const staying = stayingShell();
     let listingOf: (folder: string) => readonly RunningConversation[] | Promise<readonly RunningConversation[]> = () => [];
@@ -200,6 +200,8 @@ describe("bringing a conversation into a work item", () => {
     expect(asked).toBe(0);
     listingOf = (folder) => (folder === at.config ? [{ conversation: WORK, pid: 4242 }] : []);
     await refused(6, WORK, `Another process (4242) runs the conversation under ${at.config}, so it is not brought in a second. End that session first.`);
+    listingOf = () => Promise.reject(new Error("claude agents --json printed no JSON, so it cannot say which conversations run."));
+    await refused(7, WORK, "Owlery cannot tell whether another process runs the conversation, so it does not start a second on it: claude agents --json printed no JSON, so it cannot say which conversations run.");
     // Two bring-ins at once: the second is refused while the first waits on the live listing, and one process starts.
     let release: () => void = () => {};
     listingOf = () => new Promise((resolve) => (release = () => resolve([])));
