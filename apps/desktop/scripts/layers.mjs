@@ -35,7 +35,7 @@ export const BUDGET_MS = { logic: 5_000, process: 60_000, daemon: 60_000, pty: 6
  * 2026-12-08, on the owner's Mac of 12 cores, runs alone of those layers
  * spanned 234.1 s at 6 files at once, 204.6 s and 206.2 s at 8, and 194.3 s
  * at 10. The run at 10 left a 1-minute load of 14.6, above the cores, its
- * files took 18% longer in all, and eight of them ran past their budget
+ * files took 18.5% longer in all, and eight of them ran past their budget
  * against three at 8, so the share stays two thirds (issue #1030). On the
  * hosted runner's 3 cores it gives 2, the count the case limit of
  * `state-bound.mjs` stands on there. The count reads no load and no variable,
@@ -56,7 +56,7 @@ export function filesAtOnce(/** @type {number} */ cores = availableParallelism()
  * `dist/`, two of them beside eight busy processes at loads up to 9.5 (issue
  * #376). On 2026-12-08, on the owner's Mac of 12 cores, the built-app files
  * spanned 190.3 s and 174.8 s at 3 at once in whole runs, and alone 133.1 s
- * at 4 and 93.9 s at 6, where the run passed, its files took 5.5% longer in
+ * at 4 and 93.9 s at 6, where the run passed, its files took 5.9% longer in
  * all and the 1-minute load after it stood at 5.6 (issue #1030). Three is
  * the count the case limit of `state-bound.mjs` stands on, on the hosted
  * runner, and no run measured another count on fewer than 12 cores.
