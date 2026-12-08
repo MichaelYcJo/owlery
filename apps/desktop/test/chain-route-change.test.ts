@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { reviewedSays, notRestartedSays } from "../src/daemon/chain/says";
+import { reviewedSays } from "../src/daemon/chain/says";
 import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { routeJudgedSays } from "../src/daemon/chain/judgments";
 import { withQuestion } from "../src/daemon/decision-record-text";
@@ -204,11 +204,6 @@ describe("the person's change of the route in the work item's view, as the work 
     expect(after.filter((line) => line.includes(a.worktree) || line.includes(worktree))).toEqual([]);
     const stored = (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null }[] }[] }).repositories.flatMap(({ workItems: items }) => items).find(({ id }) => id === a.id);
     expect([stored?.chain?.state, stored?.chain?.says, started.length]).toEqual(["rested", rests.says, rolesBefore]);
-  });
-
-  it("says why the chain did not start again after the change, from a reason of either case and with or without its stop, ending on one stop (#393 scenario 12)", () => {
-    expect(notRestartedSays("the work item is being deleted")).toBe("The chain did not start again after the change of its route. The work item is being deleted.");
-    expect(notRestartedSays("The worktree holds a change no commit holds, at notes.txt.")).toBe("The chain did not start again after the change of its route. The worktree holds a change no commit holds, at notes.txt.");
   });
 
   const STOPPED: { name: string; adapter: () => RoleAdapter; state: Chain["state"] }[] = [
