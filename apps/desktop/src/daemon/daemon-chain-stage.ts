@@ -160,10 +160,10 @@ export class ChainStageSubject {
    * of the record of decisions alone, before the throw, since the next
    * stage's hash before it already holds the edit; a commit that fails is
    * logged. Each of these is decided from what the stage read
-   * (`stage-outcome.ts`), and listed under the bound on a chain's stages
-   * (`chain/store.ts#withNewestStage`). A stage the daemon's end cut leaves its edit unmarked: its
-   * hashes end with the daemon. A daemon that closed meanwhile throws too, and stores
-   * nothing. A role that writes the frame, where the worktree holds no
+   * (`stage-outcome.ts`), and the stage is listed under the bound on a
+   * chain's stages (`chain/store.ts#withNewestStage`). A stage the daemon's
+   * end cut leaves its edit unmarked: its hashes end with the daemon. A
+   * daemon that closed meanwhile throws too, and stores nothing. A role that writes the frame, where the worktree holds no
    * directory for the branch, starts no session: it throws a `ChainStop`
    * with `NO_FRAME_FOLDER`, and the chain lists no stage. Where the work
    * item's `Models` row or its workflow does not read, it starts no session
