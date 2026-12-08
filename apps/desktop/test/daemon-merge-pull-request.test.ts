@@ -1,29 +1,20 @@
-// layer: pty
+// layer: daemon
 // The press of "Merge" in a work item's view
 // (`src/daemon/daemon-merge-pull-request.ts`): the person's own merge of the
 // work item's open pull request, asked of a `Daemon` over its socket. Every
 // daemon runs on the fake adapter, on a world of real git whose work item's
 // chain was cleared, with a stand-in for `gh` the case gives, so no case
-// reaches GitHub and no case starts an agent.
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import type { DaemonOptions } from "../src/daemon/daemon";
+// reaches GitHub and no case starts an agent or a pane. The press refused
+// while a pane's stage stands is `daemon-merge-pull-request-pane.test.ts`'s.
+import { readFileSync, renameSync } from "node:fs";
+import { describe, expect, it } from "vitest";
 import { DRAFT_SAYS } from "../src/shared/merge-offer";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
-import { type Cleanups, NOW, commitAll, head, write } from "./chain-work-item";
-import { git, writeStore } from "./repositories";
-import { world } from "./worlds";
-
-const cleanups: Cleanups = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
-/** The work item `Cleared work` once its chain was cleared, built once for the file. */
-const clearedWork = world(() => stageWorld("cleared"));
+import { PULL_REQUEST_URL } from "./chain-run";
+import { NOW, commitAll, write } from "./chain-work-item";
+import { pressing } from "./merge-pull-request-cases";
+import { git } from "./repositories";
 
 /** What `gh pr view` answers for the pull request at the head given, open into `main` and no draft, with the fields given. */
 const viewed = (at: string, more: Record<string, unknown> = {}) => ({ out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [], ...more }) });
@@ -39,40 +30,6 @@ const hotfixKept = (file: string): { hotfixMerges?: unknown; hotfixPullRequests?
 
 /** The calls of `gh pr merge` the stand-in noted. */
 const merges = (calls: string[][]): string[][] => calls.filter(([group, call]) => group === "pr" && call === "merge");
-
-/**
- * The cleared work item, stored by a daemon with an open pull request at
- * its branch's head into `main`, the repository's default branch, with the
- * fields `stored` gives and the work item's fields `item` gives, after
- * `before` changed its worktree, and a client connected to that daemon once the
- * watch's read at the client's hello has called `gh`. The watch reads again
- * after a minute alone.
- */
-async function pressing(stored: (at: string) => Partial<PullRequest> = () => ({}), more: Partial<DaemonOptions> = {}, item: Record<string, unknown> = {}, before: (worktree: string) => void = () => undefined) {
-  // The watch reads no pull request of an archived work item, nor reaches a gh where none stands.
-  const watched = item.archivedAt === undefined && !("gh" in more);
-  const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
-  await stood.d.close();
-  const a = stood.workItems[0]!;
-  const at = head(a.worktree);
-  const file = join(stood.runDir, "repositories.json");
-  // A daemon that changed nothing wrote no store of its own, and reads the work items `standing` listed.
-  if (!existsSync(file)) writeStore(stood.runDir, stood.made.repo, stood.workItems);
-  const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-  const pullRequest: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false, ...stored(at) };
-  const [repository] = store.repositories;
-  repository!.workItems[0] = { ...repository!.workItems[0], pullRequest, ...item };
-  writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
-  before(a.worktree);
-  const started = await stood.start({ prPollMs: 60_000, prRestPollMs: 60_000, ...more });
-  const c = await client(started, cleanups);
-  await c.message("ready");
-  const { gh } = stood;
-  if (watched) await c.until(() => (gh.calls().length > 0 ? true : undefined));
-  /** Sends a press of "Merge", and gives the daemon's answer. */
-  const press = (requestId: number, workItemId = a.id) => c.asked({ type: "mergePullRequest", requestId, workItemId });
-  return { ...stood, ...started, a, at, c, gh, press, file };
-}
 
 describe("the press of Merge", () => {
   it("merges at a cleared head into the default branch: it reads the branch's head, the inspection there and the pull request again, merges through gh with the default method and --match-head-commit at that head, stores the merged pull request before the lists that carry it, and the line says Merged (scenario 2)", async () => {
@@ -198,17 +155,6 @@ describe("the press of Merge", () => {
     expect(await archived.press(1)).toEqual({ type: "error", requestId: 1, message: `Owlery does not merge the pull request: work item ${String(archived.a.id)} is archived, restore it first.` });
     const bare = await pressing(() => ({}), { gh: undefined, gateEnv: { PATH: "/bin" } });
     expect(await bare.press(1)).toEqual({ type: "error", requestId: 1, message: "No gh stands on the PATH of the login shell, so Owlery cannot merge the pull request; GitHub's CLI is at https://cli.github.com." });
-  });
-
-  it("refuses, with the daemon's sentence and no gh, a work item for which a pane's stage stands (scenario 8)", async () => {
-    const p = await pressing(() => ({}), { commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
-    p.c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 50, workItemId: p.a.id });
-    const pane = (await p.c.message("started", (m) => m.requestId === 50)).session.id;
-    p.d.stageTold({ is: "stage", folder: p.a.worktree, pane, kind: "round", round: 1, model: null });
-    await p.c.until(() => (p.c.workItem(p.a.id)?.paneStage ? true : undefined));
-    const from = p.gh.calls().length;
-    expect(await p.press(1)).toEqual({ type: "error", requestId: 1, message: `A pane of work item ${String(p.a.id)} runs a stage, so Owlery does not merge its pull request until the stage ends.` });
-    expect(p.gh.calls().slice(from)).toEqual([]);
   });
 
   it("refuses, with the daemon's sentence and no gh, a work item with no branch (scenario 8)", async () => {

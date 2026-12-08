@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The daemon's handling of a repository's shared workflows and inspector
 // modules (`src/daemon/daemon-adoptions.ts`): the listing of a source by its
 // address, with the note of each entry whose module the repository's list of

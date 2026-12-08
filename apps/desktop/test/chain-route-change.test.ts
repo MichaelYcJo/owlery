@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The person's change of the route in the work item's view, as the work
 // item's chain meets it: when the daemon commits the change, and whether the
 // chain starts again. Each case calls the daemon through its client. Every
@@ -16,6 +16,7 @@ import { withQuestion } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { DestinationChoice, RouteName } from "../src/shared/protocol-route";
 import { askBlock, clean, judges, noted, roles, rulingBlock, runSection } from "./chain-roles";
+import { onOwlChain } from "./chain-delegated";
 import { heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
@@ -32,11 +33,6 @@ afterEach(async () => {
 const builtWork = world(() => stageWorld("built"));
 
 describe("the person's change of the route in the work item's view, as the work item's chain meets it", () => {
-  /** Puts the repository whose main checkout is `repo` on the Owl Chain, as the view reads it at a change of a work item's route. */
-  const onOwlChain = (repo: string): void => {
-    mkdirSync(join(repo, ".github", "workflows"), { recursive: true });
-    writeFileSync(join(repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
-  };
   const CHANGED = "chore: record the person's change of the work item's route";
   const ROUTING = "chore: declare the work item's routing";
   const ROUND_1 = "chore: record review round 1";
@@ -184,9 +180,9 @@ describe("the person's change of the route in the work item's view, as the work 
     cleanups.push(() => {
       process.env.PATH = path;
     });
-    // A creation of another work item takes the queue and is held at its checkout.
+    // A creation of another work item takes the queue and is held at its checkout. It names no kind of pane, so it opens none once the checkout is let go.
     const held = heldGit(cleanups, made.base, '[ "$1" = worktree ] && [ "$2" = add ]');
-    c.send({ type: "createWorkItem", requestId: 2, repo: made.repo, title: "Other work", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 2, repo: made.repo, title: "Other work", cols: 80, rows: 24 });
     await c.until(() => (held.waiting() ? true : undefined));
     const daemon = d as unknown as { changing: Promise<void>; branchReads: Set<Promise<void>> };
     const behind = daemon.changing;

@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The screenshots' links in the bodies the pull request stage sends
 // (`src/daemon/daemon-pull-request.ts`): a new pull request's body and an
 // open one's the stage rewrites carry the section of the links

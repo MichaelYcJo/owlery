@@ -1,17 +1,18 @@
 // layer: process
-// The case's own process slowed for a run of the layers `process` and `pty`
-// (`slowed-process.ts`; issue #977). The cases run the configuration's own
-// projects, through `vitest.config.mts#projectsOf`, over a folder holding a
-// fixture file of each of the four layers, in a vitest of their own: once
-// with `OWLERY_TEST_SLOW=1`, once without it and once with another value.
-// The `app` project runs with no global setup, since its setup builds the
-// app and no fixture case starts it. Each fixture file's first case reads its
-// own process for 600 ms at least, and in a slowed process until its blocks have come: the mark the slowing leaves, each gap between
+// The case's own process slowed for a run of the layers `process`, `daemon`
+// and `pty` (`slowed-process.ts`; issue #977). The cases run the
+// configuration's own projects, through `vitest.config.mts#projectsOf`, over
+// a folder holding a fixture file of each of the five layers, in a vitest of
+// their own: once with `OWLERY_TEST_SLOW=1`, once without it and once with
+// another value. The `app` project runs with no global setup, since its setup
+// builds the app and no fixture case starts it. Each fixture file's first
+// case reads its own process for 600 ms at least, and in a slowed process
+// until its blocks have come: the mark the slowing leaves, each gap between
 // timers of 1 ms it awaits, and the CPU its process used. Its second case
 // reads the same process under Vitest's fake timers: the blocks that came in
-// a span of real time that lasts until they have come, the fake timers that stand, and the real time an
-// advance of the fake clock took. Each writes what it read to a file of the
-// run.
+// a span of real time that lasts until they have come, the fake timers that
+// stand, and the real time an advance of the fake clock took. Each writes
+// what it read to a file of the run.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -185,9 +186,9 @@ describe("a run of each layer's file (A1)", () => {
     // Each run took about 3 s on the owner's Mac on 2026-12-06; the bound leaves the rest to a busy machine and to a run of this file slowed.
   }, 120_000);
 
-  it("blocks the process of a process or a pty file for 30 ms after each 10 ms it runs, from before its first case, with a wait that uses no CPU, where OWLERY_TEST_SLOW holds 1", () => {
+  it("blocks the process of a process, a daemon or a pty file for 30 ms after each 10 ms it runs, from before its first case, with a wait that uses no CPU, where OWLERY_TEST_SLOW holds 1", () => {
     expect(SLOWED_PROCESS).toEqual({ blockMs: 30, runMs: 10 });
-    for (const layer of ["process", "pty"]) {
+    for (const layer of ["process", "daemon", "pty"]) {
       const seen = ran.slowed.seen[layer];
       expect(seen, `the slowed run printed:\n${ran.slowed.printed}`).toBeDefined();
       if (seen === undefined) continue;
@@ -203,8 +204,8 @@ describe("a run of each layer's file (A1)", () => {
     }
   });
 
-  it("blocks a process or a pty file by real time alone under Vitest's fake timers: the blocks go on while real time passes, no fake timer stands for them, and an advance of the fake clock blocks nothing", () => {
-    for (const layer of ["process", "pty"]) {
+  it("blocks a process, a daemon or a pty file by real time alone under Vitest's fake timers: the blocks go on while real time passes, no fake timer stands for them, and an advance of the fake clock blocks nothing", () => {
+    for (const layer of ["process", "daemon", "pty"]) {
       const faked = ran.slowed.faked[layer];
       expect(faked, `the slowed run printed:\n${ran.slowed.printed}`).toBeDefined();
       if (faked === undefined) continue;
@@ -216,7 +217,7 @@ describe("a run of each layer's file (A1)", () => {
   it("blocks nothing in a file of the layer logic or app, nor in any layer where OWLERY_TEST_SLOW is absent or holds another value", () => {
     for (const run of Object.keys(RUNS) as Run[]) {
       for (const layer of LAYERS) {
-        if (run === "slowed" && (layer === "process" || layer === "pty")) continue;
+        if (run === "slowed" && (layer === "process" || layer === "daemon" || layer === "pty")) continue;
         const seen = ran[run].seen[layer];
         expect(seen, `the ${run} run printed:\n${ran[run].printed}`).toBeDefined();
         expect([seen?.layer, seen?.markedAtStart, seen?.again, seen?.mark], `${run} ${layer}`).toEqual([layer, false, null, null]);

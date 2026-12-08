@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The models the judgment of a route chooses for a hand-over (#699, Scope
 // item 5): applied inside the person's range of a stage with no question,
 // brought to the range's nearest end, asked in the batch for a stage with no

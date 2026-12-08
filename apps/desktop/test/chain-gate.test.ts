@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The broad gate of a work item's chain, which the daemon runs once the
 // rounds settle. Every session runs on the fake adapter, on a temporary
 // repository, and no case starts an agent.

@@ -1,19 +1,19 @@
-// The case's own process slowed for a run of the layers `process` and `pty`.
-// The configuration loads this module as a setup file of those two projects
-// (`vitest.config.mts`), so it runs in the process of each of their test
-// files before the file's first case. Where `OWLERY_TEST_SLOW` holds `1` in
-// the environment of the suite's run, the process blocks its main thread for
-// `SLOWED_PROCESS.blockMs` after each `SLOWED_PROCESS.runMs` it runs, from
-// then to its end, by `Atomics.wait`, which uses no CPU. The daemon a case
-// starts runs in that process, so its timers and its reading of what its
-// children print come later, as on a slower machine, and no other process of
-// the machine is loaded. Where the variable is absent or holds anything else,
-// nothing is blocked. The layers `logic` and `app` do not load it: a `logic`
-// case starts no process, so a block slows every act of it alike, and the
-// built app's page is slowed by `slowed-page.ts`. A phase that adds or
-// changes a case of those layers runs its file slowed with the variable once,
-// by hand, and the broad gate sets it for no run. The cases stand in
-// `apps/desktop/test/slowed-process.test.ts` (issue #977).
+// The case's own process slowed for a run of the layers `process`, `daemon`
+// and `pty`. The configuration loads this module as a setup file of those
+// three projects (`vitest.config.mts`), so it runs in the process of each of
+// their test files before the file's first case. Where `OWLERY_TEST_SLOW`
+// holds `1` in the environment of the suite's run, the process blocks its
+// main thread for `SLOWED_PROCESS.blockMs` after each `SLOWED_PROCESS.runMs`
+// it runs, from then to its end, by `Atomics.wait`, which uses no CPU. The
+// daemon a case starts runs in that process, so its timers and its reading of
+// what its children print come later, as on a slower machine, and no other
+// process of the machine is loaded. Where the variable is absent or holds
+// anything else, nothing is blocked. The layers `logic` and `app` do not load
+// it: a `logic` case starts no process, so a block slows every act of it
+// alike, and the built app's page is slowed by `slowed-page.ts`. A phase that
+// adds or changes a case of those layers runs its file slowed with the
+// variable once, by hand, and the broad gate sets it for no run. The cases
+// stand in `apps/desktop/test/slowed-process.test.ts` (issue #977).
 import { SLOW_VARIABLE } from "./slowed-page";
 
 /**

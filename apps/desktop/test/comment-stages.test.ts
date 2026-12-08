@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The pass of a batch of the person's line comments as the daemon's chain
 // runs it from `Daemon#startChain` (`src/daemon/comment-stages.ts`): one
 // crafter's session handed every open comment of the batch in one prompt, the

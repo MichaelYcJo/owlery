@@ -81,10 +81,10 @@ describe("the judgment of a path", () => {
 });
 
 describe("the configuration", () => {
-  it("loads the guard as a setup file of the project of each of the four layers", () => {
-    const root = folder({ "test/a.test.ts": "// layer: logic\n", "test/b.test.ts": "// layer: process\n", "test/c.test.ts": "// layer: pty\n", "test/d.test.ts": "// layer: app\n" });
+  it("loads the guard as a setup file of the project of each of the five layers", () => {
+    const root = folder({ "test/a.test.ts": "// layer: logic\n", "test/b.test.ts": "// layer: process\n", "test/e.test.ts": "// layer: daemon\n", "test/c.test.ts": "// layer: pty\n", "test/d.test.ts": "// layer: app\n" });
     const projects = projectsOf(root);
-    expect(projects.map(({ test }) => test?.name)).toEqual(["logic", "process", "pty", "app"]);
+    expect(projects.map(({ test }) => test?.name)).toEqual(["logic", "process", "daemon", "pty", "app"]);
     for (const { test } of projects) expect(test?.setupFiles, String(test?.name)).toContain(GUARD);
   });
 });

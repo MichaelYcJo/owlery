@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The answers a `Daemon` sends over its socket to the reads of a work item's
 // Changes tab (`src/daemon/daemon-diffs.ts`): a source's files with their
 // sides, one file's hunks, a file as a commit holds it, and the refusal of

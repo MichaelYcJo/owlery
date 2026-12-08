@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The record of the work items that cleared (`src/daemon/model-outcomes.ts`),
 // as the daemon writes it where it reads a work item's inspection as cleared
 // (`src/daemon/daemon-reads.ts`) and as the chain command's `models` reads it

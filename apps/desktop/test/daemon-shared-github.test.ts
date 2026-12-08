@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The daemon's handling of the calls of GitHub the dialog of a repository's
 // shared workflows asks for (`src/daemon/daemon-shared-github.ts`): the
 // search by the mark with the repository's own left out, the count of a

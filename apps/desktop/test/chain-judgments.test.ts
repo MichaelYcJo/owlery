@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // A work item's chain where its rounds and fix passes are judged: a round whose
 // record the check would refuse, a fix pass held to its record, and the
 // orchestrator's judgments. What `recordRound` and `recordFixPass` refuse

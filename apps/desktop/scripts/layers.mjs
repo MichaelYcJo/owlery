@@ -13,25 +13,25 @@ import { readdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 
-/** The four layers, from the one whose cases may do least. */
-export const LAYERS = /** @type {const} */ (["logic", "process", "pty", "app"]);
+/** The five layers, from the one whose cases may do least. */
+export const LAYERS = /** @type {const} */ (["logic", "process", "daemon", "pty", "app"]);
 
 /** Each layer's budget for one file, in milliseconds. */
-export const BUDGET_MS = { logic: 5_000, process: 60_000, pty: 60_000, app: 100_000 };
+export const BUDGET_MS = { logic: 5_000, process: 60_000, daemon: 60_000, pty: 60_000, app: 100_000 };
 
 /**
- * How many files of the layers `logic`, `process` and `pty` run at once on a
- * machine of `cores` cores, the machine's own where none is given: two thirds
- * of them, rounded to the nearest whole number, which is 1 on one core and 8
- * on 12 cores. The three layers take one count, since Vitest refuses projects
- * that run together with different counts. A file of `process` or `pty`
- * starts git, scripts and a daemon beside its own process, so one file asks
- * for more than one core, and at Vitest's own count, one fewer than the
- * cores, the load after a whole run stood near twice the cores (issue
- * #1011). The owner set two thirds on 2026-12-07 as the share until runs of
- * those layers alone on the machine choose one; no measured run chose it.
- * The count reads no load and no variable, so two runs of one tree on one
- * machine take one count.
+ * How many files of the layers `logic`, `process`, `daemon` and `pty` run at
+ * once on a machine of `cores` cores, the machine's own where none is given:
+ * two thirds of them, rounded to the nearest whole number, which is 1 on one
+ * core and 8 on 12 cores. The four layers take one count, since Vitest
+ * refuses projects that run together with different counts. A file of
+ * `process`, `daemon` or `pty` starts git, scripts and a daemon beside its
+ * own process, so one file asks for more than one core, and at Vitest's own
+ * count, one fewer than the cores, the load after a whole run stood near
+ * twice the cores (issue #1011). The owner set two thirds on 2026-12-07 as
+ * the share until runs of those layers alone on the machine choose one; no
+ * measured run chose it. The count reads no load and no variable, so two runs
+ * of one tree on one machine take one count.
  */
 export function filesAtOnce(/** @type {number} */ cores = availableParallelism()) {
   return Math.round((cores * 2) / 3);
@@ -49,18 +49,18 @@ export const APP_AT_ONCE = 3;
 
 /** The layer a test file's first line names, or null where the line is no layer line. */
 export function layerOf(/** @type {string} */ firstLine) {
-  const named = /^\/\/ layer: (logic|process|pty|app)$/.exec(firstLine);
+  const named = /^\/\/ layer: (logic|process|daemon|pty|app)$/.exec(firstLine);
   return named === null ? null : /** @type {(typeof LAYERS)[number]} */ (named[1]);
 }
 
 /**
  * The test files under the folder `test` of `root`, by the layer each one's
  * first line names, as paths from `root`. It throws, naming each test file
- * whose first line is no layer line, and the four lines it reads.
+ * whose first line is no layer line, and the five lines it reads.
  */
 export function filesByLayer(/** @type {string} */ root) {
   /** @type {Record<(typeof LAYERS)[number], string[]>} */
-  const files = { logic: [], process: [], pty: [], app: [] };
+  const files = { logic: [], process: [], daemon: [], pty: [], app: [] };
   const unnamed = [];
   const names = /** @type {string[]} */ (readdirSync(join(root, "test"), { recursive: true, encoding: "utf8" }));
   for (const name of names.filter((path) => path.endsWith(".test.ts")).sort()) {

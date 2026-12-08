@@ -36,7 +36,7 @@ describe("the launcher's words", () => {
       const at = command.indexOf(LAUNCHED);
       return at === -1 ? [] : [{ name, words: command.slice(at + LAUNCHED.length).split(" ").filter((word) => word !== "") }];
     });
-    const whole: Record<string, string[]> = { test: [], "test:unit": ["--project", "logic", "--project", "process", "--project", "pty"], "test:app": ["--project", "app"] };
+    const whole: Record<string, string[]> = { test: [], "test:unit": ["--project", "logic", "--project", "process", "--project", "daemon", "--project", "pty"], "test:app": ["--project", "app"] };
     expect(started.map(({ name }) => name)).toEqual(expect.arrayContaining(Object.keys(whole)));
     for (const { name, words } of started) {
       const given = await launcherWords(words);

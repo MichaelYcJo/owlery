@@ -1,19 +1,20 @@
-// layer: pty
+// layer: daemon
 // The accounts as the daemon keeps them (`src/daemon/daemon-accounts.ts`): the account
-// each session launches under, and a refresh of an account's usage. Each case
-// starts a daemon.
+// each session launches under, an account handed over by its folder, and a
+// refresh of an account's usage. Each case starts a daemon and no pane: its
+// work item's creation names no kind of pane (`daemon-creation-no-pane.test.ts`).
+// The cases that read a pane stand in `daemon-accounts-panes.test.ts`, and
+// those of an account Owlery makes, which signs in in a pane, in
+// `daemon-made-accounts.test.ts`.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AccountLogins, RoleAdapter } from "../src/daemon/adapters/adapter";
+import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { AccountStore } from "../src/daemon/accounts";
 import { REFRESH_PROMPT } from "../src/daemon/daemon-accounts";
-import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import type { ServerMessage } from "../src/shared/protocol";
-import { type Account, SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
-import { added, cleanups, client, type Client, contents, daemon, ended, folder, handedFolder, PROOFER, SYSTEM_DEFAULT, workItemIn } from "./accounts-cases";
-import { pause } from "./waits";
+import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
+import { accountsAfter, authStandIn, cleanups, client, contents, daemon, ended, firstListing, folder, handedFolder, loginsOf, noted, ownFolder, PROOFER, SYSTEM_DEFAULT, workItemIn } from "./accounts-cases";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -21,12 +22,6 @@ afterEach(async () => {
 
 /** The fake's answer to a proofer, with the paragraph the daemon appends to its prompt to name the scratch folder taken off the quoted prompt: what a case of accounts reads is the config folder after it. */
 const withoutScratch = (answer: string): string => answer.replace(/\n\nYour scratch folder is [^"]*"/u, '"');
-
-/** An adapter that notes the options of each start, and starts the fake adapter's session. */
-function noted(inner: RoleAdapter = fakeAdapter()): { adapter: RoleAdapter; started: object[] } {
-  const started: object[] = [];
-  return { adapter: { ...inner, start: (options, listener) => (started.push(options), inner.start(options, listener)) }, started };
-}
 
 describe("the daemon's accounts", () => {
   it("launches each work item's session with the folder of its repository's account, and the session and its entry of the ledger name that account (scenario 1)", async () => {
@@ -194,68 +189,6 @@ describe("the daemon's accounts", () => {
     expect((await c.message("ledger", (m) => m.workItemId === workItemId)).entries.map((entry) => entry.account)).toEqual([{ id: 1, name: "Work" }]);
   });
 
-  it("launches a pane under the session's own account, then the work item's, then the repository's, then the default, names that account on the pane, gives the pane's command that account's folder, and under System default no folder of an account, and refuses a start that names an account it keeps none of, starting nothing (the pane's half of scenarios 2 and 4)", async () => {
-    const asked: { kind: string; accountDir: string | null }[] = [];
-    const { c } = await daemon({
-      roleAdapter: fakeAdapter({ defaultLoginFolder: "/Users/person/.claude" }),
-      commandFor: (kind, _id, start) => {
-        asked.push({ kind, accountDir: start.accountDir });
-        return { command: "/bin/sh", args: ["-c", "sleep 30"], env: {} };
-      },
-    });
-    const work = handedFolder("Work");
-    const home = handedFolder("Home");
-    await c.request({ type: "addAccount", folder: work });
-    await c.request({ type: "addAccount", folder: home });
-    const { workItemId, repositoryId } = await workItemIn(c);
-    const started = async (kind: "shell" | "claude", accountId?: number) => {
-      const requestId = 500 + asked.length;
-      c.send({ type: "start", kind, cols: 80, rows: 24, requestId, workItemId, ...(accountId === undefined ? {} : { accountId }) });
-      return (await c.message("started", (m) => m.requestId === requestId)).session;
-    };
-    await c.request({ type: "setRepository", id: repositoryId, accountId: 1 });
-    expect((await started("claude")).accountId).toBe(1);
-    await c.request({ type: "setWorkItem", id: workItemId, accountId: 2 });
-    expect((await started("shell")).accountId).toBe(2);
-    expect((await started("claude", SYSTEM_DEFAULT_ID)).accountId).toBe(SYSTEM_DEFAULT_ID);
-    expect((await started("claude", 1)).accountId).toBe(1);
-    expect(asked).toEqual([
-      // The pane the work item was created with, under the default.
-      { kind: "shell", accountDir: null },
-      { kind: "claude", accountDir: work },
-      { kind: "shell", accountDir: home },
-      { kind: "claude", accountDir: null },
-      { kind: "claude", accountDir: work },
-    ]);
-    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 900, workItemId, accountId: 9 });
-    expect(await c.message("error", (m) => m.requestId === 900)).toMatchObject({ message: "No account 9 is kept." });
-    expect(asked).toHaveLength(5);
-  });
-
-  it("launches a pane of a kind that declares no accounts under none, whatever the nearest setting names, and names no account on it", async () => {
-    const asked: { kind: string; accountDir: string | null }[] = [];
-    const { c } = await daemon({
-      paneKinds: [{ ...PANE_KINDS[0]!, accounts: false }, PANE_KINDS[1]!],
-      roleAdapter: fakeAdapter({ defaultLoginFolder: "/Users/person/.claude" }),
-      commandFor: (kind, _id, start) => {
-        asked.push({ kind, accountDir: start.accountDir });
-        return { command: "/bin/sh", args: ["-c", "sleep 30"], env: {} };
-      },
-    });
-    const work = handedFolder("Work");
-    await c.request({ type: "addAccount", folder: work });
-    const { workItemId, repositoryId } = await workItemIn(c);
-    await c.request({ type: "setRepository", id: repositoryId, accountId: 1 });
-    for (const [requestId, kind] of [[601, "shell"], [602, "claude"]] as const) c.send({ type: "start", kind, cols: 80, rows: 24, requestId, workItemId });
-    const shell = (await c.message("started", (m) => m.requestId === 601)).session;
-    const claude = (await c.message("started", (m) => m.requestId === 602)).session;
-    expect([shell.accountId, claude.accountId]).toEqual([null, 1]);
-    expect(asked.slice(-2)).toEqual([
-      { kind: "shell", accountDir: null },
-      { kind: "claude", accountDir: work },
-    ]);
-  });
-
   it("clears at its start a repository's and a work item's setting that names an account it keeps none of, so an account added later under a freed id takes no setting, and keeps a setting that names one it keeps", async () => {
     const first = await daemon();
     await first.c.request({ type: "addAccount", folder: handedFolder("Work") });
@@ -278,12 +211,52 @@ describe("the daemon's accounts", () => {
     expect(stored.map((repository: { accountId: unknown }) => repository.accountId)).toEqual([null, 2]);
     expect(stored[0].workItems[0].accountId).toBeNull();
   });
+
+  it("removes an account handed over by its folder without signing it out, and leaves the folder and every file in it (the removing half of scenario 7)", async () => {
+    const { cli, calls } = authStandIn();
+    const { d, c } = await daemon({ roleAdapter: fakeAdapter({ logins: loginsOf(cli, () => ownFolder()) }) });
+    const handed = handedFolder();
+    mkdirSync(join(handed, "projects"));
+    writeFileSync(join(handed, "projects", "a.jsonl"), "{}\n");
+    const before = contents(handed);
+    await c.request({ type: "addAccount", folder: handed });
+    const { workItemId } = await workItemIn(c);
+    await ended(d, c, workItemId, 1);
+    expect(await c.request({ type: "removeAccount", id: 1 })).toMatchObject({ type: "done" });
+    expect((await c.message("accounts", (m) => m.accounts.length === 1)).accounts).toEqual([{ ...SYSTEM_DEFAULT, conversations: null }]);
+    expect(contents(handed)).toEqual(before);
+    // The add asked the CLI of the folder's login, and nothing signed it out.
+    expect(calls()).toEqual([`auth status|${handed}`]);
+  });
+
+  it("names an account handed over by the email of the login its folder holds and keeps it signed in, and one whose folder holds none, or whose login the CLI could not say of, by the folder's last name, changing nothing in the folder (scenario G and scope item 6)", async () => {
+    const { cli, calls } = authStandIn();
+    const stand = loginsOf(cli, () => null);
+    const unsaid = handedFolder("Unsaid");
+    const { c } = await daemon({ roleAdapter: fakeAdapter({ logins: { ...stand, status: (at) => (at === unsaid ? Promise.reject(new Error("claude auth status did not finish.")) : stand.status(at)) } }) });
+    const signed = handedFolder("Signed");
+    writeFileSync(join(signed, ".stand-in-login"), "");
+    const bare = handedFolder("Bare");
+    const before = [contents(signed), contents(bare), contents(unsaid)];
+    for (const at of [signed, bare, unsaid]) expect(await c.request({ type: "addAccount", folder: at })).toMatchObject({ type: "done" });
+    expect(firstListing(c, 1)?.accounts[1]).toEqual({ id: 1, name: "stand-in@example.com", made: false, folder: signed, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, conversations: null });
+    expect(firstListing(c, 2)?.accounts[2]).toMatchObject({ id: 2, name: "Bare", made: false, signedIn: false, loginEndsAt: null });
+    expect(firstListing(c, 3)?.accounts[3]).toMatchObject({ id: 3, name: "Unsaid", made: false, signedIn: null, loginEndsAt: null });
+    expect([contents(signed), contents(bare), contents(unsaid)]).toEqual(before);
+    // A folder the store refuses is refused before the CLI is asked of it, and one named with a slash at its end is asked of, and kept, without the slash.
+    for (const at of ["Signed", join(bare, "missing"), signed]) expect(await c.request({ type: "addAccount", folder: at })).toMatchObject({ type: "error" });
+    const slashed = handedFolder("Slashed");
+    expect(await c.request({ type: "addAccount", folder: `${slashed}/` })).toMatchObject({ type: "done" });
+    expect(firstListing(c, 4)?.accounts[4]).toMatchObject({ id: 4, name: "Slashed", folder: slashed });
+    expect(calls()).toEqual([`auth status|${signed}`, `auth status|${bare}`, `auth status|${slashed}`]);
+    // An adapter that signs no account in asks nothing, and names the account by its folder with its sign-in not read.
+    const plain = await daemon();
+    expect(await plain.c.request({ type: "addAccount", folder: handedFolder("Plain") })).toMatchObject({ type: "done" });
+    expect(firstListing(plain.c, 1)?.accounts[1]).toMatchObject({ name: "Plain", signedIn: null });
+  });
 });
 
 describe("a refresh of an account's usage", () => {
-  /** The accounts message after `from` in which `where` holds of the account `id`. */
-  const accountsAfter = (c: Client, from: number, id: number, where: (account: Account) => boolean) => c.until(() => c.messages.slice(from).find((m): m is Extract<ServerMessage, { type: "accounts" }> => m.type === "accounts" && m.accounts.some((account) => account.id === id && where(account))));
-
   it("starts on the press one session under the account's folder, with no role, as a refresh, in the daemon's empty folder, keeps the values it hands over with their time in accounts.json, says the refresh ran and then how it ended with its cost, and writes nothing of it in the ledger or the account's folder; System default's runs under the folder the adapter finds (scenario 15)", async () => {
     let now = 1_000_000;
     const limits = [{ status: "near", used: 0.42, resetsAt: 2_000_000, window: "five_hour" }] as const;
@@ -330,69 +303,6 @@ describe("a refresh of an account's usage", () => {
       expect(await failing.c.request({ type: "refreshUsage", id: SYSTEM_DEFAULT_ID })).toMatchObject({ type: "done" });
       expect((await accountsAfter(failing.c, at, SYSTEM_DEFAULT_ID, (account) => account.refresh?.state === "ended")).accounts[0]?.refresh).toMatchObject({ handed: 0, error });
     }
-  });
-
-  it("gives a folder Owlery made its missing names before the refresh starts, refuses through an adapter that declares no accounts a refresh of a named account and runs one of System default with no folder, and stops a refresh that runs at the daemon's close (scope item 13)", async () => {
-    const furnished: string[] = [];
-    const logins: AccountLogins = { furnish: (at) => void furnished.push(at), signIn: () => Promise.resolve({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), status: () => Promise.resolve({ signedIn: true, loginEndsAt: null, name: "made@example.com" }), signOut: () => Promise.resolve() };
-    const { adapter, started } = noted(fakeAdapter({ logins }));
-    const { c, runDir } = await daemon({ roleAdapter: adapter });
-    expect((await added(c)).ended).toMatchObject({ accountId: 1 });
-    furnished.length = 0;
-    const from = c.messages.length;
-    await c.request({ type: "refreshUsage", id: 1 });
-    await accountsAfter(c, from, 1, (account) => account.refresh?.state === "ended");
-    expect(furnished).toEqual([join(runDir, "accounts", "1")]);
-    expect(started).toEqual([expect.objectContaining({ refresh: true, accountDir: join(runDir, "accounts", "1") })]);
-    const bare = noted(fakeAdapter({ features: ["limit-refresh"] }));
-    const plain = await daemon({ roleAdapter: bare.adapter });
-    await plain.c.request({ type: "addAccount", folder: handedFolder("Work") });
-    expect(await plain.c.request({ type: "refreshUsage", id: 1 })).toMatchObject({ type: "error", message: "The fake adapter launches no session under an account's folder, so it refreshes the usage of System default alone." });
-    const at = plain.c.messages.length;
-    await plain.c.request({ type: "refreshUsage", id: SYSTEM_DEFAULT_ID });
-    await accountsAfter(plain.c, at, SYSTEM_DEFAULT_ID, (account) => account.refresh?.state === "ended");
-    expect(bare.started).toEqual([{ prompt: REFRESH_PROMPT, cwd: join(plain.runDir, "accounts", "refresh"), refresh: true }]);
-    let [starts, stops] = [0, 0];
-    const slow = fakeAdapter({ delayMs: 5000 });
-    const held = await daemon({ roleAdapter: { ...slow, start: async (options, listener) => {
-      const run = await slow.start(options, listener);
-      starts += 1;
-      return { ...run, stop: () => ((stops += 1), run.stop()) };
-    } } });
-    await held.c.request({ type: "refreshUsage", id: SYSTEM_DEFAULT_ID });
-    await held.c.until(() => (starts === 1 && stops === 0 ? true : undefined));
-    await held.d.close();
-    expect(stops).toBe(1);
-  });
-
-  it("refuses with its reason, and starts nothing, a refresh while a pane or a working session runs under the account or a refresh of it runs, for an id it keeps none of, and through an adapter that declares no refresh; and starts none at the daemon's start, at a client's hello, or as the daemon's clock passes an hour with no press (scenario 15)", async () => {
-    let now = 1_000_000;
-    const { adapter, started } = noted(fakeAdapter({ delayMs: 300 }));
-    const { d, c, url } = await daemon({ roleAdapter: adapter, now: () => now });
-    await c.request({ type: "addAccount", folder: handedFolder("Work") });
-    const { workItemId } = await workItemIn(c);
-    await client(url).then((other) => other.message("ready"));
-    now += 60 * 60_000;
-    // A wait that measures time on purpose: a refresh the clock's passing hour started would have started within it.
-    await pause(300, "a refresh the clock's hour started");
-    expect(started).toEqual([]);
-    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 910, workItemId, accountId: 1 });
-    const pane = (await c.message("started", (m) => m.requestId === 910)).session;
-    expect(await c.request({ type: "refreshUsage", id: 1 })).toMatchObject({ type: "error", message: 'The usage of "Work" is not refreshed while something runs under it, which hands over its values itself: the Claude Code pane in "A work item".' });
-    c.send({ type: "close", id: pane.id });
-    await c.message("inbox", (m) => !m.sessions.some((session) => session.id === pane.id));
-    const session = await d.startRoleSession(workItemId, "Who am I?", PROOFER, 1);
-    expect(await c.request({ type: "refreshUsage", id: 1 })).toMatchObject({ type: "error", message: `The usage of "Work" is not refreshed while something runs under it, which hands over its values itself: the proofer's session in "A work item".` });
-    await c.message("headless", (m) => m.headless.id === session.id && m.headless.state !== "working");
-    expect(await c.request({ type: "refreshUsage", id: 1 })).toMatchObject({ type: "done" });
-    expect(await c.request({ type: "refreshUsage", id: 1 })).toMatchObject({ type: "error", message: 'The usage of "Work" is being refreshed already.' });
-    // A refresh runs under its account, so the account is not removed meanwhile.
-    expect(await c.request({ type: "removeAccount", id: 1 })).toMatchObject({ type: "error", message: '"Work" is not removed while something runs under it: a refresh of its usage.' });
-    expect(await c.request({ type: "refreshUsage", id: 9 })).toMatchObject({ type: "error", message: "No account 9 is kept." });
-    expect(started.filter((options) => "refresh" in options)).toHaveLength(1);
-    const plain = await daemon({ roleAdapter: fakeAdapter({ features: ["role-tools", "permission-requests", "accounts"] }) });
-    expect(plain.ready).toMatchObject({ refreshesUsage: false });
-    expect(await plain.c.request({ type: "refreshUsage", id: SYSTEM_DEFAULT_ID })).toMatchObject({ type: "error", message: "The fake adapter does not refresh an account's usage." });
   });
 
   it("keeps the values every headless session of an account hands over, so the account shows them with no refresh, and keeps them for the account the session started under (scope item 13)", async () => {
