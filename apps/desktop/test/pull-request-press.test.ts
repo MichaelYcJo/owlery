@@ -115,11 +115,11 @@ describe("whether the press sends, and what, once it was taken", () => {
     }
   });
 
-  it("takes the inspection it read at the press over the one the daemon lists, and the commits the daemon's last reading of the branch names only where that reading stands at the head it read (H5, acceptance row 3)", async () => {
+  it("takes the inspection and the hotfix reading it read at the press over those the daemon lists, and the commits the daemon's last reading of the branch names only where that reading stands at the head it read (H5, acceptance row 3)", async () => {
     const marks = [{ commit: LAPSED_BY, by: "lapse" as const }];
     const lapsed = `The inspection cleared at \`ccccccc\` lapsed at \`ddddddd\`, so the pull request does not open. ${LAPSED.why ?? ""}`;
-    // The daemon still lists the head as cleared, and the head the press read holds the lapsed inspection.
-    const listed = { inspection: CLEARED };
+    // The daemon still lists the head as cleared, on a hotfix branch, with a lapse at another commit; the head the press read holds the lapsed inspection, and its base names no prefix.
+    const listed: Partial<WorkItem> = { inspection: CLEARED, hotfix: { prefix: "owlery/" }, commitMarks: [{ commit: "f".repeat(40), by: "lapse" }] };
     expect(await pressPlan(ITEM, BRANCH, planReads([], { inspection: LAPSED, listed, reading: { head: HEAD, marks } }))).toEqual({ refused: lapsed });
     expect(await pressPlan(ITEM, BRANCH, planReads([], { inspection: LAPSED, listed, reading: { head: "e".repeat(40), marks } }))).toEqual({ refused: `The inspection cleared at \`ccccccc\` lapsed, so the pull request does not open. ${LAPSED.why ?? ""}` });
     expect(await pressPlan(ITEM, BRANCH, planReads([], { inspection: LAPSED, listed }))).toEqual({ refused: `The inspection cleared at \`ccccccc\` lapsed, so the pull request does not open. ${LAPSED.why ?? ""}` });
