@@ -33,6 +33,7 @@ describe("what a chain's stage decides", () => {
       by: "owlery",
     });
     expect(envDecision(new Map(), new Map([[".env", "a"]]), "build", 1, "owlery")).toEqual(LOCAL);
+    expect(envDecision(new Map(), new Map([[".env", "a"]]), "build", 1, "someone")?.by).toBe("someone");
     expect(envDecision(before, before, "build", 1, "owlery")).toBeNull();
     expect(envDecision(null, after, "build", 1, "owlery")).toBeNull();
     expect(envDecision(before, null, "build", 1, "owlery")).toBeNull();
