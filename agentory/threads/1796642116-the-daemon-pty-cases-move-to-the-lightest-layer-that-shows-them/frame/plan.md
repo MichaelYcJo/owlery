@@ -31,7 +31,7 @@ Work item (1) merged into the release branch as #1018, and this branch took it b
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | The cases that a function call shows leave the daemon: each is a call in a `logic` or `process` file, a case a light file already holds goes, and the cases that start no daemon leave `pty`. Scope items 1, 2, 3, 7, 9 and 10, over the files of G7 but the three Scope's *Out* gives to #1020. Delivers H1 and H2. R1, R7, R9, R10. | Each file the phase changes or adds, run alone through the launcher, with H2's table; the typecheck. || built at `7b237d2b`, record `trail/phases/phase-1.md` |
+| 1 | nothing | The cases that a function call shows leave the daemon: each is a call in a `logic` or `process` file, a case a light file already holds goes, and the cases that start no daemon leave `pty`. Scope items 1, 2, 3, 7, 9 and 10, over the files of G7 but the three Scope's *Out* gives to #1020. Delivers H1 and H2. R1, R7, R9, R10. | Each file the phase changes or adds, run alone through the launcher, with H2's table; the typecheck. | built at `7b237d2b`, record `trail/phases/phase-1.md` |
 | 2 | H1 | The daemon cases that stay stop waiting on timers they do not test and stop opening panes they do not read. Scope items 4, 5, 9 and 10 over the same files. Delivers H2. R8, R10. | Each file the phase changes, and each file that calls `parkedByHand` (G14), run alone before and after, with H2's table. | |
 
 Phases 3 and 4 moved to #1020 (`frame/design.md` *Scope* *Out*): the layer `daemon`, and the three files #869 and #67 also changed. They stand in this file at `f55e7318`.
