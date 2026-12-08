@@ -217,7 +217,7 @@ describe("what the commit of a change that is due writes", () => {
     expect(read).toEqual([]);
   });
 
-  it("writes nothing for the direct route, which makes no records, where a directory stands and where none does (#393 scenario 31)", () => {
+  it("writes nothing for the direct route, which makes no records, where a directory stands and where none does", () => {
     const read: string[] = [];
     const direct = { ...DUE, route: { route: "direct", destination: null } as const };
     expect([commitPlan(direct, CHANGE, DIRECTORY, null, planReads(read)), commitPlan(direct, CHANGE, null, null, planReads(read))]).toEqual([{ is: "none" }, { is: "none" }]);
@@ -244,7 +244,7 @@ describe("what the commit of a change that is due writes", () => {
     expect([text.includes(WRITTEN), text.includes(`Changed ${dayOf(NOW + 86_400_000)} by the person, in the work item's view: "Inspection only" and "Open the pull request". Grounds: One file of copy.\n`)]).toEqual([true, true]);
   });
 
-  it("fails where the writer cannot rewrite the routing the worktree holds, and where its read throws, with the writer's or the read's reason (#393 scenario 20)", () => {
+  it("fails where the writer cannot rewrite the routing the worktree holds, and where its read throws, with the writer's or the read's reason", () => {
     const twice = ROUTED.replace("| Merge | the person |\n", "| Merge | the person |\n| Merge | the person |\n");
     expect(commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], twice))).toEqual({ is: "failed", said: `${PLACE}/routing.md cannot take the change: the routing's rows cannot be rewritten to the route: a row is written twice, or stands where a renderer hides it.` });
     expect(commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], new Error("the file is a link.\n")))).toEqual({ is: "failed", said: `${PLACE}/routing.md cannot take the change: the file is a link.` });
@@ -256,7 +256,7 @@ describe("what the commit of a change that is due writes", () => {
     expect(read).toEqual(["directories"]);
   });
 
-  it("declares the directory where none names the branch, with the new answer given in the view on the change's day and its grounds (#393 scenario 25)", () => {
+  it("declares the directory where none names the branch, with the new answer given in the view on the change's day and its grounds", () => {
     const read: string[] = [];
     expect(commitPlan(DUE, CHANGE, null, null, planReads(read))).toEqual({ is: "declare", answer: { route: "inspection", destination: "pull-request", answered: DAY, in: "view" }, grounds: "One file of copy." });
     expect(read).toEqual(["directories"]);
@@ -271,7 +271,7 @@ describe("whether a pane's answer is kept as the work item's route", () => {
     expect(noRouteKeptSays({ route: "whole", destination: "stop" })).toBe('{"route":"whole","destination":"stop"} names no route of a work item, so no route is kept.');
   });
 
-  it("refuses where a route stands, naming it by its label and the menu's \"Route…\" (scenario 5; #393 scenario 31)", () => {
+  it("refuses where a route stands, naming it by its label and the menu's \"Route…\" (scenario 5)", () => {
     expect(paneAnswerTaken({ route: "review", destination: "stop", answeredAt: 0, in: "pane" }, { route: "whole", destination: "pull-request" })).toEqual({ refused: 'The work item\'s route stands: "Review only". The person changes it with "Route…" in the work item\'s menu.' });
     expect(paneAnswerTaken({ route: "direct", destination: null, answeredAt: 0 }, { route: "inspection", destination: "stop" })).toEqual({ refused: 'The work item\'s route stands: "Direct, no records". The person changes it with "Route…" in the work item\'s menu.' });
   });
