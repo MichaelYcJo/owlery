@@ -96,7 +96,7 @@ Each ran in the launcher's turn, in `apps/desktop`, unless the line names the re
 ### Departures from the frame, and a gap
 
 - **`frame/plan.md` phase 1's *Verified by* cell gives `node scripts/citations.mjs` in `apps/desktop`; the check reads the tree from the repository's root.** From `apps/desktop` it exits 1 on three citations of files it does not read there, as above. The phase took it as `node apps/desktop/scripts/citations.mjs` from the root, the form the spawn named.
-- **A gap of the frame: two more `check:` lines name the file whose case this phase moved, and G9 reads neither.** `git grep -n "daemon-open-pull-request" -- docs` lists, beside line 469 of `docs/architecture.md` and its `.ko.md` line, three more lines on each edition:
+- **A gap of the frame: other `check:` lines name the file whose case this phase moved, and G9 reads none of them.** `git grep -n "daemon-open-pull-request" -- docs` lists these lines beside line 469 of `docs/architecture.md` and its `.ko.md` line:
   - `docs/product.md` *The inspection*, the rule opening **A person opens a work item's pull request from its view only at a cleared head, or on a hotfix branch**, with its line under *검수* in `docs/product.ko.md`. The rule says "Where the head is not cleared, the press opens nothing, says why".
   - `docs/iadd.md` rule 7, opening **No pull request without a cleared inspection but on a hotfix branch, and the verdict is a check**, with its `.ko.md` line.
   - `docs/architecture.md`'s line 360, under the rule on the check's verdict and the body's inspection section, with its `.ko.md` line.
