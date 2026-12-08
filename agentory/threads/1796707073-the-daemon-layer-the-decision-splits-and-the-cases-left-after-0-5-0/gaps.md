@@ -15,7 +15,5 @@
 
 ## Not done
 
-- **The push of the phase's commits.** The spawn asked for `git push origin HEAD` after each commit. The crafter did not push, because the agent contract's rule 6 and the plugin's `skills/implement/SKILL.md` leave the push to the orchestrator.
 - **`docs/testing.md` and `docs/testing.ko.md` still name three layers in the places `frame/design.md` `## Rule changes` lists.** They are policy, and the settle writes them from those operations (`frame/plan.md`, the paragraph after *Phases*).
 - **`apps/desktop/test/fixtures/rerun-unstarted/github.json` keeps the step name "the three layers, shard N of 3".** It records GitHub's payloads of earlier runs, and its case reads only the step `install`.
-- **The frame's fold for three `check:` lines whose rules now stand on cases of two files.** `docs/architecture.md` lines 439 and 619 and `docs/iadd.md` line 63, with the same lines of their `.ko.md` files, name files that phase 3 parted, and the cases those rules stand on now stand in `chain-pane.test.ts` too. *Scope* item 3 of `frame/design.md` asks for an operation of `## Rule changes`, which is the framer's or the orchestrator's to write; `trail/phases/phase-3.md` *Departures from the frame* names each line and case.
