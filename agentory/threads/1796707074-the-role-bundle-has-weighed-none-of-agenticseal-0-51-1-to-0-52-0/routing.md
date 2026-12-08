@@ -20,7 +20,7 @@ The owner's words that delegate the work, in this session on 2026-12-08: "0.6.0 
 - **Planning: a framer**, on Opus: which change is worth taking, and whether a take lands in a role's text or in the daemon's code and window, is a design choice the issue leaves open (`docs/roadmap.md` *Releases and the tracker*, the bullet on a defect of the review chain: the bundle takes a change only as a work item weighs it for the daemon).
 - **Implementation: a crafter**; **Review: the review chain**: it rewrites texts the daemon's role sessions read, and may change daemon code.
 - **Destination: a pull request into the release branch**; **Automation: yes**; **Merge: the orchestrator**.
-- **Order:** beside #1020, #1026 and #1011's work item (6) with #1030, by the owner's words above; it changes `apps/desktop/role-bundle/` and the daemon, not the suite's files.
+- **Order:** beside #1020, #1026 and #1011's work item (6) with #1030, by the owner's words above; it changes `apps/desktop/role-bundle/`, the daemon and the test files that read them, among them files #1026 also reads (`frame/plan.md` *Overlap with the release*).
 - **Branch:** cut from `origin/release/v0.6.0` at `1d049cea` on 2026-12-08.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.52.0.

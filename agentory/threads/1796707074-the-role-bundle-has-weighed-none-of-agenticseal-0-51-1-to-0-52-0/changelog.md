@@ -1,6 +1,6 @@
 # Changelog: the role bundle weighs AgenticSeal's changes from 0.51.1 to 0.52.0, and the app moves to 0.6.0
 
-Part of issue #1029. The role bundle's texts, which the daemon's role sessions read, had weighed AgenticSeal's changes only up to 0.51.0. This work item weighed each change from 0.51.1 to 0.52.0 for Owlery's daemon and took into the bundle, in Owlery's words, those that serve a role session here.
+Issue #1029. The role bundle's texts, which the daemon's role sessions read, had weighed AgenticSeal's changes only up to 0.51.0. This work item weighed each change from 0.51.1 to 0.52.0 for Owlery's daemon and took into the bundle, in Owlery's words, those that serve a role session here.
 
 - **A proofer raises a frame sentence that the code contradicts.** A sentence of the frame that the tree or the code at the target contradicts is a finding for the proofer, as the inspector already withholds on such a sentence. The round record's form says which sentence owes a finding, and that a record no later step acts on owes none on its wording.
 - **A framer's checklist names degenerate input, and holds a *Done when* item that names an instance to a scenario.** An input that is empty or unreadable is a case the checklist names, and an item that names an instance, a figure or a form is held to a scenario or a cell before the frame is written.
