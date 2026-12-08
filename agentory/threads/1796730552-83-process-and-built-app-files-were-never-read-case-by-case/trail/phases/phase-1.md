@@ -32,12 +32,12 @@ The last run's case statuses equal those of the run with no end, case for case (
 **How the moves were made, and that each body is what it was (executed).** Each split took line ranges of a file at `c22fec71`, through a script that asserted the first and the last line of each range before it wrote anything. A count of lines then checked that each line of the six files at `c22fec71`, apart from comments and imports, stands in the split files at least as often: the only lines it missed are the helpers now written with `export` in `installed-electron-package.ts` and `pull-request-cases.ts`, and `role-bundle.test.ts`'s `APP_DIR`, which no case read. One line of a moved body changed: the comment of the case of the scripts `chain_check.py` loads said "the cases above", and in `pr-check-folder.test.ts` it names the cases of `pr-check-records.test.ts`. `pnpm exec tsc --noEmit --noUnusedLocals` names no unused name in a file the phase changed; it dropped `fenced` and `judged` from `record-blocks-text.test.ts`, `MARKER` and the group's `read` from `pr-check-records.test.ts`, and `APP_DIR`.
 
 **The choices of the row *left to the build* (read).** Readers: the framer's fold, which writes H2's lines from the file in each row's `Grounds`, and the proofer.
-- New `logic` files: `claude-accounts-calls`, `installed-electron-check`, `pull-request-owed`, `pull-request-sections`, `pull-request-checks`, `record-blocks-text`, `role-bundle-texts` and `pr-check-folder`, each `apps/desktop/test/<name>.test.ts`. No `logic` file of each subject stood, so each case joined a new one.
+- New `logic` files: `claude-accounts-calls`, `installed-electron-check`, `pull-request-owed`, `pull-request-sections`, `pull-request-checks`, `record-blocks-text`, `role-bundle-texts` and `pr-check-folder`, each `apps/desktop/test/<name>.test.ts`. Each case joined a new one, and for all but two a new one was right, since no `logic` file of their subject stood. For two cases of `role-bundle.test.ts`, the fix pass's read of its range and the proofer's `recurs:` line, `role-bundle-review.test.ts` stood, whose subject is what the bundle tells the parties that review the work and answer a review. The phase put them in `role-bundle-texts.test.ts`, and round 1's fix pass moved them to `role-bundle-review.test.ts` at `ac0b2cef` (`trail/rounds/round-1.md`, finding 1).
 - The cases of the inspection sheet in a body did not join `inspection-sheet.test.ts`. They call `github.ts#backSection` over `composeBack`, assert the body's text, and use helpers whose names `inspection-sheet.test.ts` already holds (`entry`, `records`, `round`). They joined `pull-request-sections.test.ts` with the sections of an edited body, whose subject is the same module's writing of a body.
 - Shared helpers: `apps/desktop/test/installed-electron-package.ts` holds the package and the cleanups both installed-electron files use, and `apps/desktop/test/pull-request-cases.ts` the records, the ledger and the back that `pull-request.test.ts` and `pull-request-sections.test.ts` both read. `filesOf`, `frontmatterOf` and `read` are copied into `role-bundle-texts.test.ts`, as each role bundle file keeps its own.
-- `scripts/suite-reads.mjs` names `role-bundle-texts.test.ts` among the readers of `apps/desktop/role-bundle` and `pr-check-folder.test.ts` among those of `pr-check`. The header comments of `role-bundle-frame`, `role-bundle-review`, `role-bundle-shared-skills` and `role-bundle-app`, and of each parted file, name where the cases now stand.
+- `scripts/suite-reads.mjs` names `role-bundle-texts.test.ts` among the readers of `apps/desktop/role-bundle` and `pr-check-folder.test.ts` among those of `pr-check`. The header comments of `role-bundle-frame`, `role-bundle-review`, `role-bundle-shared-skills` and `role-bundle-app`, and of each parted file, name where the cases now stand. Round 1's fix pass changed two of them at `ac0b2cef`: `role-bundle-texts.test.ts` names `role-bundle-review.test.ts` for what the bundle tells the parties that review the work and answer a review, the fix pass among them, and `role-bundle-review.test.ts` names the crafter's definition where it binds a fix pass.
 
-**File sizes (read).** `role-bundle-texts.test.ts` holds 834 lines, past the 800 that `scripts/file-sizes.mjs` names for review and under its 1,000; `role-bundle.test.ts` held 862 at `2918c077`. The other changed files hold under 700.
+**File sizes (read).** `role-bundle-texts.test.ts` held 834 lines at `816de37d`, past the 800 that `scripts/file-sizes.mjs` names for review and under its 1,000. After round 1's fix pass moved its two cases of the fix pass's texts at `ac0b2cef`, it holds 786 lines and `role-bundle-review.test.ts` 416; `role-bundle.test.ts` held 862 at `2918c077`. The other changed files hold under 700.
 
 **The duplicates this read met (read).** None. The cases of the sheet in `pull-request-sections.test.ts` assert the body's text of `backSection`, and `inspection-sheet.test.ts`'s assert `composeBack`'s values; no case was compared against every other case of the suite, which is #1045's method.
 
@@ -148,8 +148,8 @@ The last run's case statuses equal those of the run with no end, case for case (
 | tells a pane's session what the step | function now | logic | - | It joined `apps/desktop/test/role-bundle-texts.test.ts`: it reads the bundle's files in this repository's tree and starts nothing, and it passed under the guard of `logic` with the case's end. |
 | tells a pane's session to recommend at | function now | logic | - | It joined `apps/desktop/test/role-bundle-texts.test.ts`: it reads the bundle's files in this repository's tree and starts nothing, and it passed under the guard of `logic` with the case's end. |
 | tells a pane's session to run `choose-route` | function now | logic | - | It joined `apps/desktop/test/role-bundle-texts.test.ts`: it reads the bundle's files in this repository's tree and starts nothing, and it passed under the guard of `logic` with the case's end. |
-| binds whoever makes a fix pass to | function now | logic | - | It joined `apps/desktop/test/role-bundle-texts.test.ts`: it reads the bundle's files in this repository's tree and starts nothing, and it passed under the guard of `logic` with the case's end. |
-| asks the proofer for a recurs line | function now | logic | - | It joined `apps/desktop/test/role-bundle-texts.test.ts`: it reads the bundle's files in this repository's tree and starts nothing, and it passed under the guard of `logic` with the case's end. |
+| binds whoever makes a fix pass to | function now | logic | - | It joined `apps/desktop/test/role-bundle-review.test.ts`: the phase put it in `role-bundle-texts.test.ts`, and round 1's fix pass moved it to `role-bundle-review.test.ts` at `ac0b2cef`; it reads the bundle's files in this repository's tree and starts nothing, and it passed under the guard of `logic` with the case's end. |
+| asks the proofer for a recurs line | function now | logic | - | It joined `apps/desktop/test/role-bundle-review.test.ts`: the phase put it in `role-bundle-texts.test.ts`, and round 1's fix pass moved it to `role-bundle-review.test.ts` at `ac0b2cef`; it reads the bundle's files in this repository's tree and starts nothing, and it passed under the guard of `logic` with the case's end. |
 | holds the Owl Chain's workflow file and | function now | logic | - | It joined `apps/desktop/test/role-bundle-texts.test.ts`: it reads the bundle's files in this repository's tree and starts nothing, and it passed under the guard of `logic` with the case's end. |
 | leaves the rules to a role's rules | function now | logic | - | It joined `apps/desktop/test/role-bundle-texts.test.ts`: it reads the bundle's files in this repository's tree and starts nothing, and it passed under the guard of `logic` with the case's end. |
 | holds the orchestrator's definition for its five | function now | logic | - | It joined `apps/desktop/test/role-bundle-texts.test.ts`: it reads the bundle's files in this repository's tree and starts nothing, and it passed under the guard of `logic` with the case's end. |
@@ -279,25 +279,25 @@ The last run's case statuses equal those of the run with no end, case for case (
   ```
 
 - **Each text of the role bundle stands where the party that acts on it receives it, so a role session carries only what its stage acts on.** (`docs/architecture.md` line 214)
-  Each case of where a text of the bundle stands left `role-bundle.test.ts`, and the case of the hook states nothing of it.
+  Each case of where a text of the bundle stands left `role-bundle.test.ts`, and the case of the hook states nothing of it. Those of the texts the fix pass acts on stand in `role-bundle-review.test.ts` since round 1's fix pass at `ac0b2cef`, the rest in `role-bundle-texts.test.ts`, so the line names both, as the framer's fold for round 1 at `9a612572` writes it.
 
   ```
   change
   file: docs/architecture.md
   section: What each session loads
   from: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle.test.ts
-  to: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle-texts.test.ts
+  to: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/role-bundle-review.test.ts
   ```
 
 - **역할 묶음의 글은 그 글대로 움직이는 쪽이 받는 자리에 두고, 그래서 역할 세션은 자기 단계가 따르는 것만 싣습니다.** (`docs/architecture.ko.md` line 214)
-  Each case of where a text of the bundle stands left `role-bundle.test.ts`, and the case of the hook states nothing of it.
+  Each case of where a text of the bundle stands left `role-bundle.test.ts`, and the case of the hook states nothing of it. Those of the texts the fix pass acts on stand in `role-bundle-review.test.ts` since round 1's fix pass at `ac0b2cef`, the rest in `role-bundle-texts.test.ts`, so the line names both, as the framer's fold for round 1 at `9a612572` writes it.
 
   ```
   change
   file: docs/architecture.ko.md
   section: 세션마다 싣는 것
   from: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle.test.ts
-  to: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle-texts.test.ts
+  to: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/role-bundle-review.test.ts
   ```
 
 - **This repository's own records moved to IADD's forms with issue #354.** (`docs/architecture.md` line 250)
@@ -561,47 +561,47 @@ The last run's case statuses equal those of the run with no end, case for case (
   ```
 
 - **A fix pass's prompt names each open finding whose `recurs:` line says it stands in a unit an earlier finding of the work item named, with each earlier finding of that unit, and says the pass owes the unit's whole class.** (`docs/architecture.md` line 454)
-  The case of the proofer's `recurs:` line and the fix pass's whole class left `role-bundle.test.ts`, and the hook's case states nothing of it.
+  The case of the proofer's `recurs:` line and the fix pass's whole class left `role-bundle.test.ts`, and the hook's case states nothing of it. That case stands in `role-bundle-review.test.ts` since round 1's fix pass at `ac0b2cef`, as the framer's fold for round 1 at `9a612572` writes the line.
 
   ```
   change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle.test.ts
-  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle-texts.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle-review.test.ts
   ```
 
 - **수정 패스의 프롬프트는 `recurs:` 줄이 작업의 앞선 발견이 짚은 단위에 선다고 말하는 열린 발견마다 그 단위의 앞선 발견을 모두 짚고, 그 패스가 단위의 부류 전체를 빚진다고 말합니다.** (`docs/architecture.ko.md` line 454)
-  The case of the proofer's `recurs:` line and the fix pass's whole class left `role-bundle.test.ts`, and the hook's case states nothing of it.
+  The case of the proofer's `recurs:` line and the fix pass's whole class left `role-bundle.test.ts`, and the hook's case states nothing of it. That case stands in `role-bundle-review.test.ts` since round 1's fix pass at `ac0b2cef`, as the framer's fold for round 1 at `9a612572` writes the line.
 
   ```
   change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle.test.ts
-  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle-texts.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle-review.test.ts
   ```
 
 - **A chain of findings that reaches its third finding means the rounds are not converging, and a first reopen is fixed as any finding is.** (`docs/architecture.md` line 457)
-  The case of the orchestrator's definition, which names a chain's third finding, left `role-bundle.test.ts`, and the hook's case states nothing of it.
+  The case of the orchestrator's definition, which names a chain's third finding, left `role-bundle.test.ts`, and the hook's case states nothing of it. The rule's sentence that a first reopen is fixed as any finding is stands on the fix pass's texts, whose cases stand in `role-bundle-review.test.ts` since round 1's fix pass at `ac0b2cef`, so the line names both files, as the framer's fold for round 1 at `9a612572` writes it.
 
   ```
   change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle.test.ts
-  to: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle-texts.test.ts
+  to: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/role-bundle-review.test.ts
   ```
 
 - **지적의 사슬이 세 번째 지적에 이르면 회차는 수렴하지 않습니다. 처음 다시 열린 지적은 다른 지적처럼 고칩니다.** (`docs/architecture.ko.md` line 457)
-  The case of the orchestrator's definition, which names a chain's third finding, left `role-bundle.test.ts`, and the hook's case states nothing of it.
+  The case of the orchestrator's definition, which names a chain's third finding, left `role-bundle.test.ts`, and the hook's case states nothing of it. The rule's sentence that a first reopen is fixed as any finding is stands on the fix pass's texts, whose cases stand in `role-bundle-review.test.ts` since round 1's fix pass at `ac0b2cef`, so the line names both files, as the framer's fold for round 1 at `9a612572` writes it.
 
   ```
   change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle.test.ts
-  to: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle-texts.test.ts
+  to: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/role-bundle-review.test.ts
   ```
 
 - **A person's press of "Merge" in a work item's view merges its pull request outside the chain, through the person's `gh`.** (`docs/architecture.md` line 472)
