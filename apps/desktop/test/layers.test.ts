@@ -209,6 +209,8 @@ describe("the guards of the layers", () => {
     expect(ran.get("process: git")?.status, printed).toBe("passed");
     expect(ran.get("daemon: a daemon and its client")?.status, printed).toBe("passed");
     for (const layer of ["logic", "process", "daemon"]) expect(failure(`${layer}: a pty`)).toBe(`Error: A case of a \`${layer}\` file started a pty. A file whose cases start a pane or a pty opens with \`// layer: pty\`.`);
+    // A throw the case did not catch fails it once, and the guard's end of the case adds no second failure of the same sentence.
+    for (const layer of ["logic", "process", "daemon"]) expect(ran.get(`${layer}: a pty`)?.failureMessages.length, layer).toBe(1);
   });
 
   it("fails a case of a `logic`, a `process` or a `daemon` file whose pty's start threw where the case's code or the daemon caught the throw, as the daemon catches the setup pane's start of a creation, naming the sentence once (A2)", () => {
