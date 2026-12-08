@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase started from `bf180a45`, which merged `origin/release/v0.6.0` at `fdd48cd3`, #1029's squash. Its build commit is `9de1212b`. The phase is part built. Ten of the nineteen files of its class take the layer `daemon` whole or in part, and nine are left whole under `pty` for a later spawn (*The files left* below). No path under `apps/desktop/src` changed: `git diff --stat bf180a45 9de1212b -- apps/desktop/src` printed nothing.
+The phase started from `bf180a45`, which merged `origin/release/v0.6.0` at `fdd48cd3`, #1029's squash. Its build commit is `9de1212b`. A later commit, `cb4cdec7`, changed only the header comments of `daemon-machine.test.ts` and `daemon-machine-panes.test.ts` and a blank line of `daemon-merge-pull-request-pane.test.ts`; those three files and `citations.test.ts` ran again at it under a load of 11.20, and their 30 cases passed (executed). The phase is part built. Ten of the nineteen files of its class take the layer `daemon` whole or in part, and nine are left whole under `pty` for a later spawn (*The files left* below). No path under `apps/desktop/src` changed: `git diff --stat bf180a45 9de1212b -- apps/desktop/src` printed nothing.
 
 **The frame holds (read).** `frame/design.md` H2 to H4 and *Scope* items 3, 4, 6 and 7 hold for the ten files built. The build met no case whose body H3's sorts do not cover.
 
@@ -77,7 +77,7 @@ The phase started from `bf180a45`, which merged `origin/release/v0.6.0` at `fdd4
 | runs the command in the work item's | running system | daemon | - | It reads the daemon's answers and what it writes, over its socket; it starts no pane, and passed under the guard of `daemon`. |
 | runs the command with the path the | running system | daemon | - | It reads the daemon's answers and what it writes, over its socket; it starts no pane, and passed under the guard of `daemon`. |
 | starts no command in a daemon that | running system | daemon | - | It reads the daemon's answers and what it writes, over its socket; it starts no pane, and passed under the guard of `daemon`. |
-| keeps nothing an earlier work item's gate | running system | daemon | - | It reads the daemon's answers and what it writes, over its socket; it starts no pane, and passed under the guard of `daemon`. |
+| keeps nothing an earlier work item's gate | running system | daemon | - | Its creation is its fact, and named the kind `shell`; it now names no kind and opens no pane (H2), and passed under the guard of `daemon`. |
 | keeps what the command printed in memory | running system | daemon | - | The daemon is given no run folder, so no stored world can hold its work item; the creation names no kind and opens no pane (H2), and the delete names no pane running. It passed under the guard of `daemon`. |
 
 ### `apps/desktop/test/daemon-hand-git.test.ts`
@@ -186,7 +186,7 @@ The phase started from `bf180a45`, which merged `origin/release/v0.6.0` at `fdd4
 | sends in `ready` lists that a load | running system | pty | - | It reads the work item's pane listed as not alive once its process exited, the pane's exit. It stands in `daemon-panes-alive.test.ts` now. |
 | counts the panes that are alive, and | running system | pty | - | It reads the count of live panes and of a pane whose agent works, which the daemon keeps only while those panes run. It stands in `daemon-panes-alive.test.ts` now. |
 
-**H4 (executed).** Each file ran alone at `bf180a45` before the change and at `9de1212b` after it, with `node scripts/test-in-electron.mjs <file>` in `apps/desktop`. The load is `sysctl -n vm.loadavg`'s five-minute figure read just before each run, a figure only, and no run waited on it. A group's row sums its parts after the change. The group of `daemon-hand-git.test.ts` ran 1.42 times as long, under a load of 19.20 and 16.78 against 12.72 before. Each part now builds its own world of the stored work item, so a part file pays that build once more. One run of each tree was taken, so the spread A11 measures against is not known (`gaps.md`).
+**H4 (executed).** Each file ran alone at `bf180a45` before the change and at `9de1212b` after it, with `node scripts/test-in-electron.mjs <file>` in `apps/desktop`. The load is `sysctl -n vm.loadavg`'s one-minute figure read just before each run, a figure only, and no run waited on it. A group's row sums its parts after the change. The group of `daemon-hand-git.test.ts` ran 1.42 times as long, under a load of 19.20 and 16.78 against 12.72 before. Each part now builds its own world of the stored work item, so a part file pays that build once more. One run of each tree was taken, so the spread A11 measures against is not known (`gaps.md`).
 
 | File | Load before | Before, s | Load after | After, s | Ratio |
 |---|---|---|---|---|---|
