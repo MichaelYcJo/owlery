@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase started from `e9e80b17`, whose `apps`, `docs` and `scripts` are those of `ada186cf`, the commit the frame read. Its build commits are `2816c7c4` and `5b0f74fd`.
+The phase started from `e9e80b17`, whose `apps`, `docs` and `scripts` are those of `ada186cf`, the commit the frame read. Its build commits are `2816c7c4` and `5b0f74fd`. The closing read of the range found two lines of `runStage`'s docstring that the split's edit left past the width of the rest, and `90adf846` wraps them. At `90adf846` `pnpm run typecheck` exited 0, `citations.test.ts` passed 15 tests and `node apps/desktop/scripts/citations.mjs` exited 0. Every other run below ran at `5b0f74fd`, whose code `90adf846` changes in a comment alone.
 
 **The frame holds, with the departures below (read).** *Scope* items 1, 2 and 7, A1 to A4, H1 to H3 and the chosen rows of `frame/plan.md` *Alternatives considered* hold for what the phase built. `daemon.ts` and `daemon-chain-run.ts` change by no line. The departures are three sorts of G5 that the bodies overturn, in *Departures from the frame* below.
 
