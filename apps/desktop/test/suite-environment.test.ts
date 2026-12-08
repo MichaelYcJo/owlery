@@ -128,7 +128,7 @@ describe("the suite's git", () => {
   it("is given a global configuration of the run's own, no system configuration, and a template folder of the run's own, beside the caller's environment", () => {
     const home = folder();
     const env = suiteEnvironment({ PATH: "/bin", HOME: "/Users/someone", GIT_CONFIG_GLOBAL: "/Users/someone/.gitconfig" }, "linux", () => null, home);
-    expect(env).toEqual({ PATH: "/bin", HOME: "/Users/someone", ELECTRON_RUN_AS_NODE: "1", GIT_CONFIG_GLOBAL: join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1", GIT_TEMPLATE_DIR: join(home, "template"), OWLERY_TEST_STAND_IN: join(home, "stand-in"), OWLERY_TEST_WORLDS: join(home, "worlds"), OWLERY_TEST_TURN: "held" });
+    expect(env).toEqual({ PATH: "/bin", HOME: "/Users/someone", ELECTRON_RUN_AS_NODE: "1", GIT_CONFIG_GLOBAL: join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1", GIT_TEMPLATE_DIR: join(home, "template"), OWLERY_TEST_STAND_IN: join(home, "stand-in"), OWLERY_TEST_TURN: "held" });
   });
 
   it("reads from that configuration the identity, no signing, `main` for a new repository and no maintenance", () => {

@@ -21,10 +21,10 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { git, temporaryRepository } from "./repositories";
 import { ASLEEP, TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, FIRST_BLOCK, cleanups, daemon, client, branchedByRename, daemonWithWorkItem, withDirectory, paneWorkWorld, parkedByHand } from "./daemon-run";
 import { NOW, create, picking } from "./creation-issues-cases";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
-/** The world of `daemonWithWorkItem`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const paneWork = sharedWorld("daemon-run.ts", paneWorkWorld);
+/** The world of `daemonWithWorkItem`, built once for this file. */
+const paneWork = world(paneWorkWorld);
 
 describe("work items", () => {
   // A pane that prints the folder its process runs in, and stays alive.

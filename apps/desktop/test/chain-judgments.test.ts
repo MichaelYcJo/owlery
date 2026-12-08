@@ -17,16 +17,16 @@ import { builds, framedForBuild, planOf, askBlock, closesBlock, type CrafterWork
 import { stageWorld, standing } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TRAILER, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
 import { git } from "./repositories";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` as `standing` builds it, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const builtWork = sharedWorld("chain-run.ts", stageWorld, "built");
-const gatedWork = sharedWorld("chain-run.ts", stageWorld, "gated");
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
+const gatedWork = world(() => stageWorld("gated"));
 
 describe("a work item's chain", () => {
   const recordAt = (worktree: string, round: number): string => join(worktree, DIRECTORY, "trail", "rounds", `round-${String(round)}.md`);

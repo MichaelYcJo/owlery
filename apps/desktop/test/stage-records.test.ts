@@ -24,17 +24,17 @@ import { closeFinding, commitFix, commitGateRun, commitInspection, gateRecord, r
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, VERSION, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { git } from "./repositories";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** A repository on the branch `BRANCH` whose one commit after `main` is the build, with the records root on `main`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const builtWork = sharedWorld("chain-command-run.ts", commandWorld);
+/** A repository on the branch `BRANCH` whose one commit after `main` is the build, with the records root on `main`, built once for the file. */
+const builtWork = world(() => commandWorld());
 /** The same repository whose records root sets no `Small change`, so a fix of one line is small by the defaults. */
-const smallWork = sharedWorld("chain-command-run.ts", commandWorld, "true", null);
+const smallWork = world(() => commandWorld("true", null));
 
 const INSPECTION = `${DIRECTORY}/inspection.md`;
 const INSPECTION_COMMIT = { subject: "chore: record the inspector's verdict", body: TRAILER, paths: [INSPECTION] };

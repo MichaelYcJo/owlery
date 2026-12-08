@@ -16,10 +16,10 @@ import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { cleanups, client, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
 import { holder, told } from "./keep-awake-cases";
 import { pause } from "./waits";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
-/** The world of `daemonWithWorkItem`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const paneWork = sharedWorld("daemon-run.ts", paneWorkWorld);
+/** The world of `daemonWithWorkItem`, built once for this file. */
+const paneWork = world(paneWorkWorld);
 
 describe("keeping the Mac awake", () => {
   const START = { type: "start", cols: 80, rows: 24 };

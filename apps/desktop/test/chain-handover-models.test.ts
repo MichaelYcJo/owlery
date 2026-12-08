@@ -22,7 +22,7 @@ import { client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -30,7 +30,7 @@ afterEach(async () => {
 });
 
 /** A world with the records root, a broad gate that passes, and one work item. */
-const otherWork = sharedWorld("chain-run.ts", standingWorld, ["Other work"]);
+const otherWork = world(() => standingWorld(["Other work"]));
 
 /** The issue the case hands over, as `gh issue view` prints it. Its title names the directory the daemon makes, `1795388700-cleared-work` at the cases' clock. */
 const ISSUE = {

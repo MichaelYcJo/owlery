@@ -18,10 +18,10 @@ import { commitAll, TODAY, write } from "./chain-work-item";
 import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { takenWorkSays } from "../src/daemon/chain/standing";
 import { cleanups, watchedGit, daemonWithoutBranch, noBranchWorld } from "./daemon-run";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
-/** The world of `daemonWithoutBranch`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const noBranch = sharedWorld("daemon-run.ts", noBranchWorld);
+/** The world of `daemonWithoutBranch`, built once for this file. */
+const noBranch = world(() => noBranchWorld());
 
 describe("the inspection a work item's head holds", () => {
   const NAME = "1795396351-cleared-work";

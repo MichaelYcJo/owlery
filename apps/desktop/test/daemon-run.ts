@@ -4,9 +4,8 @@
 // and the work items a case starts from. A file of the daemon's cases
 // imports this module, so its `afterEach` stands in that file.
 // A work item that no case's options change at its build stands in a world
-// built once for a run and shared by the files that name it
-// (`paneWorkWorld`, `noBranchWorld`, `storedWorlds`), and a case starts its
-// daemon on a copy of it (`worlds.ts#sharedWorld`).
+// the file builds once (`paneWorkWorld`, `noBranchWorld`), and a case starts
+// its daemon on a copy of it (`worlds.ts#world`).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,7 +27,7 @@ import { removeFolder } from "./remove-folder";
 import { branchedWorktree, branchOf, commitFile, git, temporaryClone, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { described, STATE_MS, until } from "./waits";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
 export const TOKEN = "t".repeat(64);
 /** A session whose agent has sent no event and whose silent start is not over, whose session just started, or whose kind reports no state. */
@@ -232,7 +231,7 @@ export async function runFolderWithWorkItem(made: { repo: string; root: string; 
   return { runDir, workItem };
 }
 
-/** A world built once and a case takes a copy of (`worlds.ts#world`, `worlds.ts#sharedWorld`). */
+/** A world a file builds once and a case takes a copy of (`worlds.ts#world`). */
 export interface World<T> {
   copy(cleanups: (() => Promise<void> | void)[]): Promise<T>;
 }
@@ -392,13 +391,12 @@ export async function storedWorkItemsWorld(titles: readonly string[]) {
 }
 
 /**
- * The worlds of `storedWorkItemsWorld` a file names, one for each list of
- * titles given, in the file's body, each built once for a run and shared by
- * every file of the run that names it (`worlds.ts#sharedWorld`). Gives the
- * world of a list, and throws for a list the file named no world for.
+ * The worlds of `storedWorkItemsWorld` a file builds once, one for each list
+ * of titles given, in the file's body. Gives the world of a list, and throws
+ * for a list the file named no world for.
  */
 export function storedWorlds(...titleLists: (readonly string[])[]): (titles: readonly string[]) => World<Awaited<ReturnType<typeof storedWorkItemsWorld>>> {
-  const built = new Map(titleLists.map((titles) => [JSON.stringify(titles), sharedWorld("daemon-run.ts", storedWorkItemsWorld, titles)]));
+  const built = new Map(titleLists.map((titles) => [JSON.stringify(titles), world(() => storedWorkItemsWorld(titles))]));
   return (titles) => {
     const found = built.get(JSON.stringify(titles));
     if (found === undefined) throw new Error(`The file names no world of the work items ${JSON.stringify(titles)}.`);

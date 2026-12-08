@@ -9,7 +9,7 @@
 // a temporary repository and the pull request's payload.
 import { afterEach, describe, expect, it } from "vitest";
 import { git } from "./repositories";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 import { bodySection, cleanups, clearedBuild, commitAll, gated, posting, reviewedBuild, rootedBuild, routing, run, runsTheCheck, type Sent, server, write } from "./pr-check-cases";
 
 runsTheCheck(__filename);
@@ -49,11 +49,11 @@ describe("the pull request check's count of the screenshots' links", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  // The worlds of the file's cases, each built once for a run and shared by its files (`worlds.ts#sharedWorld`). A case takes a copy of the one it starts from, removed when it ends.
-  const shotWork = sharedWorld("pr-check-cases.ts", clearedBuild, SHOTS);
-  const reviewedShotWork = sharedWorld("pr-check-cases.ts", reviewedBuild, SHOTS);
-  const clearedWork = sharedWorld("pr-check-cases.ts", clearedBuild);
-  const rootedWork = sharedWorld("pr-check-cases.ts", rootedBuild);
+  // The worlds of the file's cases, each built once (`worlds.ts#world`). A case takes a copy of the one it starts from, removed when it ends.
+  const shotWork = world(() => clearedBuild(SHOTS));
+  const reviewedShotWork = world(() => reviewedBuild(SHOTS));
+  const clearedWork = world(() => clearedBuild());
+  const rootedWork = world(rootedBuild);
 
   /** A copy of the branch `clearedBuild` builds with the screenshots in the work item's commit, and the commit that added them. */
   const shotBranch = async (): Promise<{ base: string; repo: string; gate: string; block: string[]; shots: string }> => {

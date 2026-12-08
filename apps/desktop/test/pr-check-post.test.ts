@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BRANCH, BUNDLE, commandOn, inspectThrough, moduleOnMain } from "./chain-command-run";
 import { ownFile } from "./own-repository";
 import { git } from "./repositories";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 import { bodySection, cleanups, clearedBuild, commitAll, configOnMain, DAEMONS_LINES, gated, inspected, mergeMain, moduleLines, posting, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, type Sent, server, write } from "./pr-check-cases";
 import { configWith } from "./accepted-inspectors-cases";
 
@@ -24,10 +24,10 @@ describe("the pull request check", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  // The worlds of the file's cases, each built once for a run and shared by its files (`worlds.ts#sharedWorld`). A case takes a copy of the one it starts from, removed when it ends.
-  const rootedWork = sharedWorld("pr-check-cases.ts", rootedBuild);
-  const reviewedWork = sharedWorld("pr-check-cases.ts", reviewedBuild);
-  const clearedWork = sharedWorld("pr-check-cases.ts", clearedBuild);
+  // The worlds of the file's cases, each built once (`worlds.ts#world`). A case takes a copy of the one it starts from, removed when it ends.
+  const rootedWork = world(rootedBuild);
+  const reviewedWork = world(() => reviewedBuild());
+  const clearedWork = world(() => clearedBuild());
 
   /** A copy of the repository `rootedBuild` builds. */
   const rootedRepository = (): Promise<{ base: string; repo: string }> => rootedWork.copy(cleanups);

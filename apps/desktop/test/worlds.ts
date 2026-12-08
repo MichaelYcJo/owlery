@@ -1,10 +1,7 @@
-// A world built once and copied for each case: the repositories, worktrees,
-// remotes and run folders a case starts from, under one temporary folder.
-// Building a world starts git some tens of times, and copying it starts
-// nothing. A world whose build is a function another module of the suite
-// exports is built once for a run of the launcher, by the first file that
-// asks, and every file of the run copies that build (`world-store.ts`); a
-// world whose build is its file's own body is built once in its file. A
+// A world built once in a file and copied for each case: the repositories,
+// worktrees, remotes and run folders a case starts from, under one temporary
+// folder. Building a world starts git some tens of times, and copying it
+// starts nothing, so a file that builds each world once pays for it once. A
 // stand-in of a world (`test/stand-ins.ts`) stays a hard link to the run's
 // wrapper in each copy, so a copy holds no newly written executable.
 import { chmodSync, copyFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -12,7 +9,6 @@ import { basename, dirname, join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { afterAll, beforeAll } from "vitest";
 import { removeFolder } from "./remove-folder";
-import { exportedBy, storedWorld, WORLDS, worldKey } from "./world-store";
 
 /** What a case does at its end, in the reverse of the order it was pushed. */
 type Cleanups = (() => Promise<void> | void)[];
@@ -121,11 +117,10 @@ export function copyWorld<T extends { base: string }>(read: WorldRead<T>, cleanu
 }
 
 /**
- * A world of the file or the group whose body calls it alone: built by
- * `build` in a `beforeAll`, so no case's time holds the build, read there by
- * `readWorld`, and removed in an `afterAll`. `copy` gives a case a copy of it
- * (`copyWorld`). A world whose build is a function another module exports is
- * `sharedWorld`'s.
+ * A world for the cases of the file or the group whose body calls it: built
+ * by `build` in a `beforeAll`, so no case's time holds the build, read there
+ * by `readWorld`, and removed in an `afterAll`. `copy` gives a case a copy of
+ * it (`copyWorld`).
  */
 export function world<T extends { base: string }>(build: () => T | Promise<T>): { copy(cleanups: Cleanups): Promise<T> } {
   let read: WorldRead<T> | undefined;
@@ -134,39 +129,6 @@ export function world<T extends { base: string }>(build: () => T | Promise<T>): 
   });
   afterAll(() => {
     if (read !== undefined) removeFolder(read.value.base);
-  });
-  return {
-    copy: async (cleanups) => {
-      if (read === undefined) throw new Error("A world is built in a beforeAll of the file or the group that names it, so a copy is taken in a case.");
-      return copyWorld(read, cleanups);
-    },
-  };
-}
-
-/**
- * A world whose build is `build`, a function `module`, a path from
- * `apps/desktop/test`, exports, given `args`, for the cases of the file or
- * the group whose body calls it. In a run that names a world store
- * (`world-store.ts#WORLDS`), it is built once for the run, in a `beforeAll`
- * of the first file that asks for it, and every other file of the run waits
- * there for that build; no file removes it, and the launcher does. In a run
- * that names none, it is built and removed in the file as `world` builds
- * one. It throws where it is called where `args` hold a value JSON cannot
- * write (`world-store.ts#worldKey`), and in its `beforeAll` where `module`
- * exports no `build` under the build's name.
- */
-export function sharedWorld<A extends unknown[], T extends { base: string }>(module: string, build: (...args: A) => T | Promise<T>, ...args: A): { copy(cleanups: Cleanups): Promise<T> } {
-  const key = worldKey(module, build.name, args);
-  const store = process.env[WORLDS] ?? "";
-  if (store === "")
-    return world(async () => {
-      await exportedBy(module, build);
-      return build(...args);
-    });
-  let read: WorldRead<T> | undefined;
-  beforeAll(async () => {
-    await exportedBy(module, build);
-    read = await storedWorld(store, key, () => build(...args), (value) => readWorld(value));
   });
   return {
     copy: async (cleanups) => {

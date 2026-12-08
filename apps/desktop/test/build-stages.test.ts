@@ -29,7 +29,7 @@ import { branchOf, git, temporaryRepository } from "./repositories";
 import { type Lists, buildStage, fixPassCommitted, fixPassStage, recordBuild, recordFixPass, recordRound, runsSince } from "../src/daemon/build-stages";
 import { runListing } from "../src/daemon/gate";
 import { shellQuote } from "../src/daemon/hooks";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 import { standIn } from "./stand-ins";
 
 const cleanups: Cleanups = [];
@@ -37,8 +37,8 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` as `standing` builds it, built once for a run and shared by its files (`worlds.ts#sharedWorld`), with no daemon. */
-const builtWork = sharedWorld("chain-run.ts", stageWorld, "built");
+/** The work item `Cleared work` as `standing` builds it, built once for the file, with no daemon. */
+const builtWork = world(() => stageWorld("built"));
 
 const HEAD = "c".repeat(40);
 
@@ -366,8 +366,8 @@ describe("the heavy runs a crafter's prompt names (#472)", () => {
 });
 
 describe("the fix pass's record (#54)", () => {
-  /** A repository on `BRANCH` whose one commit after `main` is the build, built once for a run and shared by its files (`worlds.ts#sharedWorld`); each case commits the routing and round 1 on its copy. */
-  const reviewedWork = sharedWorld("chain-command-run.ts", commandWorld);
+  /** A repository on `BRANCH` whose one commit after `main` is the build, built once for the group; each case commits the routing and round 1 on its copy. */
+  const reviewedWork = world(() => commandWorld());
 
   it("commits the record of a fix pass whose session named an id a verdict block cannot name with the routing's trailer alone, and one with an id with `IADD-Built-By:`", async () => {
     for (const [by, body] of [["two words", TRAILER], ["s-1", `${TRAILER}\nIADD-Built-By: s-1`]] as const) {
@@ -389,8 +389,8 @@ describe("the fix pass's record (#54)", () => {
 });
 
 describe("a round and a fix pass held to the round record (#869)", () => {
-  /** A repository on `BRANCH` whose one commit after `main` is the build, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-  const reviewedWork = sharedWorld("chain-command-run.ts", commandWorld);
+  /** A repository on `BRANCH` whose one commit after `main` is the build, built once for the group. */
+  const reviewedWork = world(() => commandWorld());
   const RECORD = `${DIRECTORY}/trail/rounds/round-1.md`;
   const RULE = "a pass hands back one `closes:` block for each open finding it answers and none for a closed one, and it edits no line of the round record";
   const WHY = "Why it matters: finding 1 leaves a sentence with no end.\n";

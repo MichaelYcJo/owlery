@@ -21,15 +21,15 @@ import { REVIEW_ALONE, clean, commitFix, noted, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { branchOf, git, writeStore } from "./repositories";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` as `standing` builds it, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const builtWork = sharedWorld("chain-run.ts", stageWorld, "built");
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
 
 const RECORD = `${DIRECTORY}/trail/comments/batch-1.md`;
 

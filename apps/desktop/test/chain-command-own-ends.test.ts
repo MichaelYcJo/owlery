@@ -11,11 +11,11 @@ import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
 import { head, status, write } from "./chain-work-item";
 import { BRANCH, commandOn, commandWorld } from "./chain-command-run";
 import { DIRECTORY, cleanups, read, routesKept } from "./chain-command-cases";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 import { git } from "./repositories";
 
-/** The repository on `BRANCH` every case starts from, built once for a run and shared by its files (`worlds.ts#sharedWorld`), whose broad gate is `true`. A case that names a gate of its own builds its repository. */
-const greetWork = sharedWorld("chain-command-run.ts", commandWorld);
+/** The repository on `BRANCH` every case starts from, built once, whose broad gate is `true`. A case that names a gate of its own builds its repository. */
+const greetWork = world(() => commandWorld());
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });

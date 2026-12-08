@@ -25,13 +25,13 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { temporaryRepository } from "./repositories";
 import { ASLEEP, TOKEN, NO_MARKS, cleanups, daemon, client, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
 import { stageWorld, standing } from "./chain-run";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 import { type Inbox, START, repository, inboxes, stateOf, looked, lookNow } from "./daemon-inbox-cases";
 import { pause } from "./waits";
 
 
-/** The world of `daemonWithWorkItem`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const paneWork = sharedWorld("daemon-run.ts", paneWorkWorld);
+/** The world of `daemonWithWorkItem`, built once for this file. */
+const paneWork = world(paneWorkWorld);
 
 describe("the inbox", () => {
   it("tells every client of a work item one of them creates, of a pane one starts, and of a state that changes", async () => {
@@ -288,8 +288,8 @@ describe("the last look", () => {
 });
 
 
-/** The world of a work item whose branch is built and whose chain has not run (`chain-run.ts#stageWorld`), built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const builtWork = sharedWorld("chain-run.ts", stageWorld, "built");
+/** The world of a work item whose branch is built and whose chain has not run (`chain-run.ts#stageWorld`), built once for this file. */
+const builtWork = world(() => stageWorld("built"));
 
 describe("a work item's line state", () => {
   /**

@@ -16,7 +16,7 @@ import { gateText } from "../src/daemon/inspection-records";
 import { commitInspection, inspectionWith, roundRecord } from "./chain-roles";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 import { check, cleanups, commitAll, DAEMONS_LINES, featureBuild, gated, inspected, mergeMain, nine, REFUSED_CALLS, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
 
 runsTheCheck(__filename);
@@ -26,9 +26,9 @@ describe("the pull request check", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  // The worlds of the file's cases, each built once for a run and shared by its files (`worlds.ts#sharedWorld`). A case takes a copy of the one it starts from, removed when it ends.
-  const rootedWork = sharedWorld("pr-check-cases.ts", rootedBuild);
-  const featureWork = sharedWorld("pr-check-cases.ts", featureBuild);
+  // The worlds of the file's cases, each built once (`worlds.ts#world`). A case takes a copy of the one it starts from, removed when it ends.
+  const rootedWork = world(rootedBuild);
+  const featureWork = world(() => featureBuild());
 
   /** A copy of the repository `rootedBuild` builds. */
   const rootedRepository = (): Promise<{ base: string; repo: string }> => rootedWork.copy(cleanups);

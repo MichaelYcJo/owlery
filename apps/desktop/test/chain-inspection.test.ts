@@ -20,7 +20,7 @@ import { client, standing, stageWorld } from "./chain-run";
 import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write, VERSION } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
 import { pause } from "./waits";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 /** The same work item once its broad gate passed, so a chain started on it runs the inspection first, and the inspector is the case's first session. */
-const gatedWork = sharedWorld("chain-run.ts", stageWorld, "gated");
+const gatedWork = world(() => stageWorld("gated"));
 
 // A chain that starts from the gated world runs the inspection first, and one that starts from the built world runs a round and a gate's command before it, beside the rest of the suite.
 describe("the inspection of a work item's chain", () => {

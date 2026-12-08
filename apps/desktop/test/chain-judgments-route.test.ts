@@ -18,15 +18,15 @@ import { judges, noted, roles } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` as `standing` builds it, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const builtWork = sharedWorld("chain-run.ts", stageWorld, "built");
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
 
 describe("a work item's chain", () => {
   describe("a chain whose route is left to the orchestrator", () => {

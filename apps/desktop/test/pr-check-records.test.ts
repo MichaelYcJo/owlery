@@ -24,7 +24,7 @@ import { givenInspection, runSection } from "./chain-roles";
 import { commandOn, inspectThrough, moduleOnMain, writeAlone } from "./chain-command-run";
 import { ownPath } from "./own-repository";
 import { git } from "./repositories";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 import { bare, bytecode, check, cleanups, clearedBuild, commitAll, configOnMain, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, MARKER, moduleLines, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
 import { configWith, LIST_INPUTS, type ListUnread } from "./accepted-inspectors-cases";
 
@@ -62,12 +62,12 @@ describe("the pull request check", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  // The worlds of the file's cases, each built once for a run and shared by its files (`worlds.ts#sharedWorld`). A case takes a copy of the one it starts from, removed when it ends.
-  const bareWork = sharedWorld("pr-check-cases.ts", bare);
-  const rootedWork = sharedWorld("pr-check-cases.ts", rootedBuild);
-  const declaredWork = sharedWorld("pr-check-cases.ts", declaredBuild);
-  const reviewedWork = sharedWorld("pr-check-cases.ts", reviewedBuild);
-  const clearedWork = sharedWorld("pr-check-cases.ts", clearedBuild);
+  // The worlds of the file's cases, each built once (`worlds.ts#world`). A case takes a copy of the one it starts from, removed when it ends.
+  const bareWork = world(bare);
+  const rootedWork = world(rootedBuild);
+  const declaredWork = world(() => declaredBuild());
+  const reviewedWork = world(() => reviewedBuild());
+  const clearedWork = world(() => clearedBuild());
 
   /** A copy of a temporary repository with one commit on `main`. */
   const repository = (): Promise<{ base: string; repo: string }> => bareWork.copy(cleanups);
@@ -468,8 +468,8 @@ describe("the pull request check", () => {
       name: "which is no module's name: a name is lowercase letters and digits, in parts joined by `-`",
     };
     // The branches of row 7, whose work item's commit writes a list of the branch's own.
-    const addedWork = sharedWorld("pr-check-cases.ts", reviewedBuild, { "agentory/config.json": configWith({ [KEY]: ["owl-chain", "m"] }) });
-    const writtenWork = sharedWorld("pr-check-cases.ts", reviewedBuild, { "agentory/config.json": configWith({ [KEY]: ["owl-chain"] }) });
+    const addedWork = world(() => reviewedBuild({ "agentory/config.json": configWith({ [KEY]: ["owl-chain", "m"] }) }));
+    const writtenWork = world(() => reviewedBuild({ "agentory/config.json": configWith({ [KEY]: ["owl-chain"] }) }));
 
     it("reads each input of the list as the daemon's reader reads it: no list, the names in their order each once, an empty array, and each case of a list that does not read, by its sentence, which names the JSON type the daemon's names (rows 1, 2, 6 and 14)", () => {
       /** The JSON type a sentence of a list that does not read names, as `holds a JSON <type>`, or null where it names none. */

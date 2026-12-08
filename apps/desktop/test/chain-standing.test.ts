@@ -27,7 +27,7 @@ import { REVIEW_ALONE, closeFinding, commitFixPass, commitGateRun, commitInspect
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { A, type Cleanups, DIRECTORY, HEADING, TODAY, NAME, commitAll, head, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -139,10 +139,10 @@ describe("the inspection the head holds", () => {
   });
 });
 
-/** A repository on the branch `BRANCH` whose one commit after `main` is the build, with the records root on `main`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const builtWork = sharedWorld("chain-command-run.ts", commandWorld);
+/** A repository on the branch `BRANCH` whose one commit after `main` is the build, with the records root on `main`, built once for the file. */
+const builtWork = world(() => commandWorld());
 /** The same repository whose records root sets no `Small change`, so a fix of one line is small by the defaults. */
-const smallWork = sharedWorld("chain-command-run.ts", commandWorld, "true", null);
+const smallWork = world(() => commandWorld("true", null));
 /** The standing at the head of a copy of a world. */
 const read = (repo: string) => standingOf(repo, join(repo, DIRECTORY), head(repo), "main", "worktree");
 const DAEMON = { settles: true };

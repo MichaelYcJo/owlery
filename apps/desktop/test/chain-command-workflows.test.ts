@@ -22,13 +22,13 @@ import { clean, givenRound, givenInspection, proofs, runSection } from "./chain-
 import { VERSION, commitAll, head, write } from "./chain-work-item";
 import { BRANCH, BUNDLE, MODULE_M, bundleCopy, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
 import { DIRECTORY, cleanups, read } from "./chain-command-cases";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 import { git } from "./repositories";
 
-/** The repository on `BRANCH` every case starts from, built once for a run and shared by its files (`worlds.ts#sharedWorld`), whose broad gate is `true`. */
-const greetWork = sharedWorld("chain-command-run.ts", commandWorld);
+/** The repository on `BRANCH` every case starts from, built once, whose broad gate is `true`. */
+const greetWork = world(() => commandWorld());
 /** The same work item in a world whose records root sets no `Small change`, so a one-line change is small by the key's defaults. */
-const smallGreetWork = sharedWorld("chain-command-run.ts", commandWorld, "true", null);
+const smallGreetWork = world(() => commandWorld("true", null));
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });

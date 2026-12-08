@@ -20,7 +20,7 @@ import { onOwlChain } from "./chain-delegated";
 import { heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 import { standIn } from "./stand-ins";
 import { pause } from "./waits";
 
@@ -29,8 +29,8 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` as `standing` builds it, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const builtWork = sharedWorld("chain-run.ts", stageWorld, "built");
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
 
 describe("the person's change of the route in the work item's view, as the work item's chain meets it", () => {
   const CHANGED = "chore: record the person's change of the work item's route";

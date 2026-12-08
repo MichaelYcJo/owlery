@@ -20,12 +20,12 @@ import type { MachineReading } from "../src/shared/protocol-machine";
 import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
 import { cleanups, daemon, client, runFolderWithWorkItem, daemonWithWorkItem, PROOFER, paneWorkWorld } from "./daemon-run";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 import { MEASURED_KB, START, READING, machined, newest, noting, reader } from "./daemon-machine-cases";
 import { pause, until } from "./waits";
 
-/** The world of `daemonWithWorkItem`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const paneWork = sharedWorld("daemon-run.ts", paneWorkWorld);
+/** The world of `daemonWithWorkItem`, built once for this file. */
+const paneWork = world(paneWorkWorld);
 
 describe("the caps on the machine", () => {
 

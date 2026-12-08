@@ -11,15 +11,15 @@ import type { PullRequest } from "../src/shared/protocol-github";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
 import { writeStore } from "./repositories";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
 export const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` once its chain was cleared, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const clearedWork = sharedWorld("chain-run.ts", stageWorld, "cleared");
+/** The work item `Cleared work` once its chain was cleared, built once for the file that imports this module. */
+const clearedWork = world(() => stageWorld("cleared"));
 
 /**
  * The cleared work item, stored by a daemon with an open pull request at

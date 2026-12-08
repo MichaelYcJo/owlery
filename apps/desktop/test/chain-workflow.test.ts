@@ -39,15 +39,15 @@ import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, write } from "./chain
 import { BUNDLE } from "./daemon-role-sessions-cases";
 import { removeFolder } from "./remove-folder";
 import { branchOf, git } from "./repositories";
-import { sharedWorld, world } from "./worlds";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` as `standing` builds it, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const builtWork = sharedWorld("chain-run.ts", stageWorld, "built");
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
 
 const PROOFER: RoleStage = { role: "proofer", stage: "round" };
 const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };

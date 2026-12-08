@@ -16,10 +16,10 @@ import { commitFile, git, runs, temporaryRepository, unansweringOrigin } from ".
 import { standIn } from "./stand-ins";
 import { cleanups, daemon, client, heldGit, standingIn, clone, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
 import { STATE_MS, until } from "./waits";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 
-/** The world of `daemonWithWorkItem`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const paneWork = sharedWorld("daemon-run.ts", paneWorkWorld);
+/** The world of `daemonWithWorkItem`, built once for this file. */
+const paneWork = world(paneWorkWorld);
 
 describe("work items", () => {
   // A pane that prints the folder its process runs in, and stays alive.

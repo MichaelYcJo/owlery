@@ -12,14 +12,14 @@ import { describe, expect, it } from "vitest";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchedWorktree, branchOf, commitFile, git } from "./repositories";
 import { ASLEEP, NOTHING_NEW, daemon, client, watchedGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld } from "./daemon-run";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 import { type Inbox, repository, commit, inboxes } from "./daemon-inbox-cases";
 import { pause } from "./waits";
 
-/** The world of `daemonWithoutBranch`, built once for a run and shared by its files (`worlds.ts#sharedWorld`). */
-const noBranch = sharedWorld("daemon-run.ts", noBranchWorld);
+/** The world of `daemonWithoutBranch`, built once for this file. */
+const noBranch = world(() => noBranchWorld());
 /** The world of `daemonWithoutBranch` for the case whose work item's name holds no letter. */
-const oddTitle = sharedWorld("daemon-run.ts", noBranchWorld, "?!");
+const oddTitle = world(() => noBranchWorld("?!"));
 
 describe("the inbox", () => {
   it("shows a commit made in a work item's worktree as one new commit, with its hash, its subject, its time, its lines and the file it changed, on the branch the read makes at it, and no agent state for its shell pane", async () => {

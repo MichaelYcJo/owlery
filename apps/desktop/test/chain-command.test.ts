@@ -20,11 +20,11 @@ import { clean, closesBlock, commitFix, givenFix, givenRound, proofs } from "./c
 import { commitAll, head, write } from "./chain-work-item";
 import { BRANCH, type Owed, commandOn, commandWorld } from "./chain-command-run";
 import { DIRECTORY, cleanups, closesFixed, findingTo, finds, read } from "./chain-command-cases";
-import { sharedWorld } from "./worlds";
+import { world } from "./worlds";
 import { git, traced } from "./repositories";
 
-/** The repository on `BRANCH` every case starts from, built once for a run and shared by its files (`worlds.ts#sharedWorld`), whose broad gate is `true`. A case that names a gate of its own builds its repository. */
-const greetWork = sharedWorld("chain-command-run.ts", commandWorld);
+/** The repository on `BRANCH` every case starts from, built once, whose broad gate is `true`. A case that names a gate of its own builds its repository. */
+const greetWork = world(() => commandWorld());
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
