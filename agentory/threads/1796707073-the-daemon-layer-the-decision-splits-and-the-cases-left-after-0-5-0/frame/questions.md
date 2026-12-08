@@ -8,9 +8,7 @@ What the issue left open and the tree answered, so that nobody reopens it:
 - Whether a case whose creation is its fact can leave its pane out today: G2, and the rows of *Alternatives considered* on the creation.
 - Which `process` and built-app files work item (5)'s phase 2 left: G6, and *Scope* item 5.
 - Whether the split fits this pull request: G7, and the first rows of *Alternatives considered*.
-- Where a world that several files name is built once, and how two runs at once and an interrupted run each keep their own: G12, and the rows of *Alternatives considered* on the world store.
-- Which worlds take the world store: G13, and *Scope* item 9.
-- How the shared build's saving is measured: G14.
+- Whether a world that several files name is built once for a run, and what its second build costs: G12 to G14, *Scope* item 9, and the rows of *Alternatives considered* on the world store.
 
 | # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|---|
