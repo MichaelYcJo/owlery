@@ -5,6 +5,7 @@ The tree answered these judgments the issue left open, and none of them is a row
 - Which rows the class holds, and why it holds 14 where #1056's body counts 11: `frame/design.md` G1.
 - What ties each decision to the running daemon: `frame/design.md` G2.
 - Whether the body's "write nothing but the record's times" holds, which orders of effects the split points meet, and which case pins each: `frame/design.md` G3, whose probes showed O1 to O4 pinned and O5 unpinned at the base.
+- Which handing of a split decision's value each moved or cut case alone reads, and so keeps in the part that stays: `frame/design.md` G9 and G5.
 - Which decisions pay as functions and which rows stay with their case: `frame/design.md` G4 and G5, and `frame/plan.md` *Alternatives considered*, the row on splitting every row.
 - Where each set of decisions stands: `frame/plan.md` *Alternatives considered*, the rows on `daemon-record.ts`, `inspection-sheet-records.ts`, `records-sent.ts`, `decision-record-text.ts` and `diff-reads.ts`.
 - Which names keep their place, so that `daemon.ts` changes by no line: `frame/plan.md` *Alternatives considered*, the row on the names other modules read.
