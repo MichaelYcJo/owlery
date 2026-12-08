@@ -44,3 +44,31 @@ confirms: round-1#1
 confirms: round-1#2
 Verdict: withheld reason: the orchestrator's closed rows gaps.md:7 and gaps.md:10 say the broad gate at ace0b45d ran and passed every built-app file, though role-session, screenshots, pane-session, launch and memory, each .test.ts, are among the 44 the rows name and the gate's run skipped each whole (its suite output: 384 passed, 7 skipped of 391 files), since each runs only under its own script's variable; gaps.md:8 and gaps.md:11 carry the same words, so each cell should name the 39 files that ran and either leave the five open in a row of their own or close them with what was read of them
 ```
+
+## Second run, at `4b5f1e36`
+
+Since the first block's target, `75ab5514`, two commits landed. `bae1be45` commits the first block, unchanged from what the inspector wrote (`diff` against the working file printed nothing, executed). `4b5f1e36` rewrites the second cell of `gaps.md:7`, `:8`, `:10` and `:11`. `git diff --stat 75ab5514 HEAD` names `gaps.md` and `inspection.md` alone (executed), so no code, test or other record changed. The first run's re-runs stand at HEAD. The broad gate's run is still `ace0b45d`, and `git log --ignore-submodules=none --no-merges --name-only ace0b45d..HEAD ^b458d483` names `trail/gate.md`, `gaps.md` and `inspection.md` alone (executed). `agentic pr-body … --base b458d483 --check` on the body file written again exited 0 (executed).
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| 39 of the 44 built-app files the listing names ran and passed at `ace0b45d` | `gaps.md:7`, `:8`, `:10`, `:11` | the gate's `suite.txt`, its `✓ \|app\|` and `↓ \|app\|` lines, compared with `comm` against the `tests-reading.mjs` listing of phase 1's paths | holds (executed): 39 files of `app` passed and 5 were skipped, and the 44 are the listing's 44 |
+| The five run only under their own script's variable | the same rows | read each file's guard | holds (read), as the first run read them |
+| None of the five sends a message of this work's subjects | the same rows | `grep -c -E "openPullRequest\|mergePullRequest"` over the five files and the three `screenshots-*.ts` helpers | holds as worded (executed): every count is 0. The screenshot run does reach the watch, though, without any message. `screenshots.test.ts:135-137` and `:277-279` have the daemon read the stored open pull request again through a stand-in `gh` and assert that every `gh` call was a read (read). The row does not rest the screenshot file on the grep alone. It also rests it on the plan's judgment that no screenshot run is owed, and that judgment holds by `CLAUDE.md`'s rule opening **A heavy check runs where its input changed** (first run). So this is no reason to withhold |
+| At `ace0b45d` "the typecheck and every test file passed, the built-app files among them but five" | `gaps.md:7`, `:8`, `:10`, `:11` | the gate's `suite.txt`, its `↓` lines; the guards of the two `pty` files | does not hold. The run skipped seven files whole: the five built-app files and `pane-memory.test.ts` and `pane-first-start.test.ts` of the layer `pty` (read). Those two run only where `OWLERY_PANE_MEMORY` and `OWLERY_PANE_FIRST_START` read `1` (`pane-memory.test.ts:47,62`, `pane-first-start.test.ts:48,107`, read). The listing names neither for this work's paths (executed: `grep -c` over the listing of phase 1's paths, and over the listing of phase 2's paths, prints 0 each time). Each cell says every test file passed but five built-app files, and then cites the `7 skipped` it accounts for only five of. That counts two skipped files as passed |
+| `round-1#1` and `round-1#2` closes | `trail/rounds/round-1.md:42`, `:74` | the first run's mutants of `662f212f` | hold. The code they ran is HEAD's code, since `git diff --stat 75ab5514 HEAD` touches no file under `apps/` (executed). `chain_check.py --inspecting` exits 0 and names no confirmation owed beyond them (executed) |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the orchestrator's account in `gaps.md` `## Not verified` | The four closed rows now name the 39 built-app files that ran, the five skipped with why, and the grep of their messages | the gate's output for the layer `app`; the five files' guards; the plan's screenshot judgment | `gaps.md:7`, `:8`, `:10` and `:11` each say "every test file passed, the built-app files among them but five", but the gate's run also skipped `pane-memory.test.ts` and `pane-first-start.test.ts` of `pty` whole |
+| the design, the build, the last round, the changelog, the orchestrator's part of the pull request body, `routing.md` | unchanged since the first run | as the first run's table gives | none new: no commit since `75ab5514` touched them |
+
+```iadd
+target: 4b5f1e36 against b458d483
+confirms: round-1#1
+confirms: round-1#2
+Verdict: withheld reason: the orchestrator's closed rows gaps.md:7, gaps.md:8, gaps.md:10 and gaps.md:11 each say that at ace0b45d every test file passed but five built-app files, though the gate's run also skipped pane-memory.test.ts and pane-first-start.test.ts of the layer pty whole (its suite output's 7 skipped, which the cells cite and account for only five of); each runs only where OWLERY_PANE_MEMORY or OWLERY_PANE_FIRST_START reads 1, and the listing names neither for this work's paths, so each cell should name all seven skipped files with why, and claim no pass for the two
+```
