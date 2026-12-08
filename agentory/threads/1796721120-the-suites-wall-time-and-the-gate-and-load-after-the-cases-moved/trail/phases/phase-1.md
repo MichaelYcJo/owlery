@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase was built on `ad19e63f` in the commits `40724f7a`, `ae5996c9` and `9820c065`. The second drops two branches of the reporter that no run of vitest reaches. The third widens one case of the reporter so that a mutation run can see two of its units.
+The phase was built on `ad19e63f` in the commits `40724f7a`, `ae5996c9`, `9820c065` and `a6403711`. The second drops two branches of the reporter that no run of vitest reaches. The third widens one case of the reporter so that a mutation run can see two of its units. The fourth corrects what the read of the phase's range found in comments and one docstring, and changes no code.
 
 **The frame holds, and the phase was built to it.** H1 to H4 were read against `apps/desktop/scripts/test-times.mjs`, `layers.mjs`, `suite-turn.mjs`, `test-in-electron.mjs` and `apps/desktop/vitest.config.mts` at `ad19e63f`, which holds #1020's work item. G5's structural assumption held in a run: the reporter received `onTestModuleQueued` and `onTestModuleEnd` for each file in the launcher runs on the real path below. G11's count of 712 lines in `apps/desktop/test/suite-turn.test.ts` is a statement of `58eb4eb0`. The file held 719 lines at `ad19e63f` and holds 774 after this phase, under the guide of 800 that `scripts/file-sizes.mjs` names. Phase 2 changes cases of this file, so it has 26 lines before the notice. Judged against `skills/implement/SKILL.md` *The frame is judged before it is built to*.
 
