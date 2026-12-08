@@ -4,7 +4,9 @@
 # decides from the changed paths whether the suite runs, by the rule of the
 # broad gate (`scripts/gate.mjs`): a change of documents the suite does not
 # read runs no suite. For any other change, the layers before the built app
-# run in the shards of `unit` and the built-app files in `app`.
+# run in the shards of `unit` and the built-app files in `app`, each of which
+# keeps its times record as an artifact of the run, and `changes` deals the
+# shards' files by the times of the newest earlier run that kept them.
 # The job `changes` also names each file past the guide that the change grew
 # (`scripts/file-sizes-notice.mjs`), which decides nothing.
 # The suite runs in Electron's Node, the Node the daemon ships on, and the
@@ -33,8 +35,13 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # The deal reads the artifacts of earlier runs of this workflow.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       decision: ${{ steps.decide.outputs.decision }}
+      shards: ${{ steps.deal.outputs.shards }}
     steps:
       # The whole history, so the merge base with the pull request's base branch stands.
       - uses: actions/checkout@v4
@@ -65,11 +72,30 @@ jobs:
           BASE: ${{ github.base_ref }}
         run: node scripts/file-sizes-notice.mjs --grew "origin/$BASE"
 
-  # The layers before the built app, in three shards. vitest gives each
-  # shard one slice of their files in the order of the SHA-1 of each file's
-  # path, so each file runs in one shard, and no file of the repository
-  # stores a duration for them. The count is the one figure a later change
-  # moves.
+      # Where the suite runs, the test files of the layers before the built
+      # app are dealt into the matrix's shards of `unit` by their times in the
+      # newest earlier run of `check` that kept a times record for each of its
+      # shards, longest first into the shard whose times sum least
+      # (`apps/desktop/scripts/shards.mjs`). Its log names the run and each
+      # shard's sum for the matrix's count, one fewer and one more. Where no
+      # run's records can be read it says so and deals none, and each shard
+      # runs vitest's slice. Its count is the matrix's.
+      - name: deal the shards by the times of an earlier run
+        id: deal
+        if: steps.decide.outputs.decision == 'suite'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: node apps/desktop/scripts/shards.mjs --deal --count=3 --records="$RUNNER_TEMP/times-records" --out="$GITHUB_OUTPUT" --root=apps/desktop --repo="$REPO" --run="$RUN"
+
+  # The layers before the built app, in three shards. Each shard runs the
+  # files `changes` dealt to it, and a rerun of a shard runs the same files,
+  # since its run keeps the output of `changes`. Where `changes` dealt none,
+  # vitest gives each shard one slice of the files in the order of the SHA-1
+  # of each file's path. Each file runs in one shard, and no file of the
+  # repository stores a duration. The count is the one figure a later change
+  # moves, and the deal reads it from its step above.
   unit:
     needs: changes
     if: needs.changes.outputs.decision == 'suite'
@@ -107,7 +133,30 @@ jobs:
         run: pnpm --filter @owlery/desktop run typecheck
 
       - name: the layers before the built app, shard ${{ matrix.shard }} of 3
-        run: pnpm --filter @owlery/desktop run test:unit --shard=${{ matrix.shard }}/3
+        env:
+          SHARDS: ${{ needs.changes.outputs.shards }}
+          OWLERY_TEST_TIMES: ${{ runner.temp }}/test-times.json
+        run: |
+          if [ -z "$SHARDS" ]; then
+            pnpm --filter @owlery/desktop run test:unit --shard=${{ matrix.shard }}/3
+            exit
+          fi
+          node apps/desktop/scripts/shards.mjs --pick=${{ matrix.shard }} --root=apps/desktop > "$RUNNER_TEMP/shard-files"
+          if [ ! -s "$RUNNER_TEMP/shard-files" ]; then
+            echo "The deal gave shard ${{ matrix.shard }} no file."
+            exit 0
+          fi
+          pnpm --filter @owlery/desktop run test:unit $(cat "$RUNNER_TEMP/shard-files")
+
+      # The shard's times record, whether its step passed or failed, which a
+      # later run's `changes` deals by.
+      - name: keep the times record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-times-unit-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-times.json
+          if-no-files-found: ignore
 
   app:
     needs: changes
@@ -132,7 +181,18 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: the built-app files
+        env:
+          OWLERY_TEST_TIMES: ${{ runner.temp }}/test-times.json
         run: pnpm --filter @owlery/desktop run test:app
+
+      # The job's times record, whether its step passed or failed.
+      - name: keep the times record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-times-app-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-times.json
+          if-no-files-found: ignore
 
   # The one result. GitHub gives a matrix job one result, `success` only
   # where each of its jobs succeeded. A documents-only change skips `unit`

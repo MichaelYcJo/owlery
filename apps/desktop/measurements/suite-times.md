@@ -1,6 +1,6 @@
-# The suite's times, from before issue #200 to issue #376
+# The suite's times, from before issue #200 to issue #1030
 
-**One whole run of the desktop app's suite on the owner's Mac took 789 s before issue #200 and 283 s at whole run M3, after its phases 1 to 4 and 7, and the three layers before the built app ended at 576 s and at 96 s.** The sum of those layers' file times fell from 1,707 s to 712 s, and the built-app layer, which the work did not cut, from 210 s to 185 s. On GitHub's runner the step `pnpm -r run check` of `check`'s one job took 826 s before the work. The runner's times after it come from the pull request's own `check` run, which no commit of the branch can hold, and the orchestrator writes them on issue #200. Issue #377 cut the git processes of the daemon's reads, and whole run W1 after it took 279 s, against 293 s at W0 before it, with the three layers ending at 90 s against 101 s. Issue #376 ran the built-app files three at a time and cut the waits of their longest file, and the layer run alone took 189.1 s and 186.4 s before it and 56.2 s and 56.4 s after it. The targets these runs are read against stand in [docs/testing.md *The budget*](../../../docs/testing.md#the-budget).
+**One whole run of the desktop app's suite on the owner's Mac took 789 s before issue #200 and 283 s at whole run M3, after its phases 1 to 4 and 7, and the three layers before the built app ended at 576 s and at 96 s.** The sum of those layers' file times fell from 1,707 s to 712 s, and the built-app layer, which the work did not cut, from 210 s to 185 s. On GitHub's runner the step `pnpm -r run check` of `check`'s one job took 826 s before the work. The runner's times after it come from the pull request's own `check` run, which no commit of the branch can hold, and the orchestrator writes them on issue #200. Issue #377 cut the git processes of the daemon's reads, and whole run W1 after it took 279 s, against 293 s at W0 before it, with the three layers ending at 90 s against 101 s. Issue #376 ran the built-app files three at a time and cut the waits of their longest file, and the layer run alone took 189.1 s and 186.4 s before it and 56.2 s and 56.4 s after it. The targets these runs are read against stand in [docs/testing.md *The budget*](../../../docs/testing.md#the-budget). On 2026-12-08 issue #1030 ran the built-app files six at once on the owner's Mac of 12 cores, where they had run three at once, and two whole runs took 296.1 s and 306.9 s against 396.0 s and 389.2 s before; *What set the wall time, before and after issue #1030* holds those runs, what set each one's wall time, and the runs that chose the counts.
 
 ## What was measured
 
@@ -167,3 +167,66 @@ Read from GitHub on 2026-11-28, before release 0.2.2.
 | Run 46122967493, its steps | the install 11 s, `pnpm -r run check` 826 s, each other step under 10 s |
 | Run 46122967493, vitest | 79 files, 77 passed and 2 skipped, 2,654 cases. The wall time 812.9 s, with the files' times summed at 1,334.9 s: the `unit` project's files 1,056 s and the `app` project's 279 s, so about 1.6 files ran at once |
 | Its ten slowest files | `chain` 391.1 s, `daemon` 282.8 s, `pr-check` 98.8 s, `terminal-basics` 91.4 s, `worktrees` 70.6 s, `chain-command` 52.1 s, `daemon-restart` 42.2 s, `records-place` 32.9 s, `work-item-menu` 28.9 s, `inspection-state` 20.4 s |
+
+## What set the wall time, before and after issue #1030
+
+**The two whole runs after issue #1030's counts took 296.1 s and 306.9 s, against 396.0 s and 389.2 s before, while the files' summed time rose from 2,118.5 s and 2,136.3 s to 2,131.1 s and 2,149.6 s.** Each run's wall time is held by each group's summed file time over the files it runs at once (issue #1030), and the change moved the count of the built-app group, whose span fell from 190.3 s and 174.8 s to 91.3 s and 92.2 s. The layers before the built app kept their count and their span, 204.6 s and 206.2 s before and 203.6 s and 204.6 s after.
+
+The runs were made on 2026-12-08 on the owner's Mac of 12 cores, as each record's `cores` reads, one after another and each alone: from the repository's top under `OWLERY_TEST_ALONE=1` and `/usr/bin/time -p`, with `OWLERY_TEST_TIMES` set and no `OWLERY_CASE_TIMES`, and `sysctl -n vm.loadavg` read before and after, as [docs/testing.md *How a run is measured*](../../../docs/testing.md#how-a-run-is-measured) gives. The runs before stand at `2c764c42`, which counts 8 files at once of the layers before the built app and 3 built-app files. The runs after stand at `53eb8d69`, whose code is `5a02c5ad`'s, and which counts 8 and 6. Both commits' base, by `git log --first-parent`, is release 0.5.0's merge `1d049cea` followed by `fdd48cd3` (#1042), `f775876c` (#1048) and `174d592f` (#1049), so the two sets differ by issue #1030's phases 1 and 2 alone. `real` includes the launcher's wait for the machine's slots, which the account names apart.
+
+### The runs
+
+| Run | Commit | Command | At once | `real`, s | `user`, s | `sys`, s | The account's wall time, s | Slot wait, s | Load before | Load after | Files |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Before, whole 1 | `2c764c42` | `pnpm --filter @owlery/desktop run test` | 8, 3 | 395.98 | 909.45 | 815.79 | 395.3 | 0.0 | 2.52 | 5.48 | 382 passed, 7 skipped |
+| Before, whole 2 | `2c764c42` | the same | 8, 3 | 389.20 | 921.20 | 829.64 | 381.4 | 5.4 | 5.48 | 5.51 | 382 passed, 7 skipped |
+| Counts, first group at 6 | `2c764c42` | `OWLERY_TEST_AT_ONCE=6,3 pnpm --filter @owlery/desktop run test:unit` | 6, 3 | 245.54 | 667.02 | 598.61 | 234.2 | 10.5 | 5.51 | 8.18 | 343 passed, 2 skipped |
+| Counts, first group at 10 | `2c764c42` | `OWLERY_TEST_AT_ONCE=10,3 pnpm --filter @owlery/desktop run test:unit` | 10, 3 | 200.62 | 816.14 | 906.09 | 194.5 | 5.5 | 8.18 | 14.62 | 343 passed, 2 skipped |
+| Counts, built-app files at 4 | `2c764c42` | `OWLERY_TEST_AT_ONCE=8,4 pnpm --filter @owlery/desktop run test:app` | 8, 4 | 135.45 | 171.52 | 76.30 | 133.6 | 1.2 | 14.62 | 5.83 | 39 passed, 5 skipped |
+| Counts, built-app files at 6 | `2c764c42` | `OWLERY_TEST_AT_ONCE=8,6 pnpm --filter @owlery/desktop run test:app` | 8, 6 | 104.70 | 188.17 | 86.27 | 94.2 | 9.9 | 5.83 | 5.62 | 39 passed, 5 skipped |
+| After, whole 1 | `53eb8d69` | `pnpm --filter @owlery/desktop run test` | 8, 6 | 296.05 | 918.68 | 827.26 | 295.3 | 0.0 | 2.80 | 6.78 | 382 passed, 7 skipped |
+| After, whole 2 | `53eb8d69` | the same | 8, 6 | 306.91 | 924.91 | 827.82 | 297.2 | 9.0 | 6.78 | 8.26 | 382 passed, 7 skipped |
+
+The load is the 1-minute load average. Each whole run passed 4,838 cases and skipped 16.
+
+### What set each run's wall time
+
+Each row is one group of one run, as the reporter's account gives it (`apps/desktop/scripts/wall-time.mjs`), in seconds. The bound is the group's summed file time over its count at once, and the gap is the time its span stood above the bound. Each whole run spent 0.3 s or 0.4 s before its first file.
+
+| Run | Group | At once | Span | Files' sum | Bound | Gap | Last to start | Longest | Past its budget |
+|---|---|---|---|---|---|---|---|---|---|
+| Before, whole 1 | `logic`, `process`, `daemon`, `pty` | 8 | 204.6 | 1,594.5 | 199.3 | 5.3 | `daemon-role-sessions-panes.test.ts` at 202.1 | `chain-judgments.test.ts`, 86.4 | 3 files |
+| Before, whole 1 | `app` | 3 | 190.3 | 524.0 | 174.7 | 15.6 | `memory.test.ts` at 373.0 | `line-comments-view.test.ts`, 41.3 | none |
+| Before, whole 2 | `logic`, `process`, `daemon`, `pty` | 8 | 206.2 | 1,615.7 | 202.0 | 4.2 | `pane-memory.test.ts` at 206.2 | `chain-judgments.test.ts`, 89.1 | 3 files |
+| Before, whole 2 | `app` | 3 | 174.8 | 520.6 | 173.5 | 1.2 | `screenshots.test.ts` at 381.1 | `line-comments-view.test.ts`, 41.6 | none |
+| Counts, first group at 6 | `logic`, `process`, `daemon`, `pty` | 6 | 234.1 | 1,374.6 | 229.1 | 5.0 | `pane-memory.test.ts` at 233.9 | `chain-judgments.test.ts`, 72.2 | 2 files |
+| Counts, first group at 10 | `logic`, `process`, `daemon`, `pty` | 10 | 194.3 | 1,902.6 | 190.3 | 4.0 | `pane-memory.test.ts` at 194.0 | `chain-judgments.test.ts`, 105.5 | 8 files |
+| Counts, built-app files at 4 | `app` | 4 | 133.1 | 528.0 | 132.0 | 1.1 | `role-session.test.ts` at 133.1 | `line-comments-view.test.ts`, 41.7 | none |
+| Counts, built-app files at 6 | `app` | 6 | 93.9 | 552.9 | 92.1 | 1.7 | `screenshots.test.ts` at 92.5 | `line-comments-view.test.ts`, 42.0 | none |
+| After, whole 1 | `logic`, `process`, `daemon`, `pty` | 8 | 203.6 | 1,594.2 | 199.3 | 4.3 | `pane-memory.test.ts` at 203.5 | `chain-judgments.test.ts`, 87.9 | 3 files |
+| After, whole 1 | `app` | 6 | 91.3 | 536.9 | 89.5 | 1.8 | `screenshots.test.ts` at 293.5 | `line-comments-view.test.ts`, 41.9 | none |
+| After, whole 2 | `logic`, `process`, `daemon`, `pty` | 8 | 204.6 | 1,603.0 | 200.4 | 4.2 | `pane-memory.test.ts` at 204.7 | `chain-judgments.test.ts`, 86.9 | 3 files |
+| After, whole 2 | `app` | 6 | 92.2 | 546.6 | 91.1 | 1.1 | `screenshots.test.ts` at 296.3 | `line-comments-view.test.ts`, 42.2 | none |
+
+The files past their budget in each whole run and in the run at 6 were among `chain-judgments.test.ts`, `chain-pull-request.test.ts` and `pr-check-gate.test.ts`. The run at 10 added `chain-start.test.ts`, `chain-gate.test.ts`, `chain-command-stages.test.ts`, `chain-handover.test.ts` and `chain-workflow.test.ts`. Every group's span stood within 16 s of its bound, so each was held by its sum over its count, and in the runs after, the built-app group's gap was under 2 s.
+
+### The counts the runs chose
+
+`apps/desktop/scripts/layers.mjs` gives each count from the machine's cores. On the owner's Mac each is the count whose run gave its group the shortest span among the counts whose runs meet four tests against the two whole runs before, and the count of those runs where none meets them:
+- (a) the group's span stands under the shorter whole run's by more than the two whole runs differ;
+- (b) the run passed;
+- (c) the 1-minute load after it stands at or under the cores;
+- (d) it names no new file past its budget, and its files' summed time rises over the whole runs' mean by a smaller share than its span falls.
+
+Tests (c) and (d) stand on [docs/testing.md *The runs of a work item*](../../../docs/testing.md#the-runs-of-a-work-item), which grounds the share of two thirds in a count whose load outran the cores and lengthened every case (issue #1011).
+
+| Group | Count | (a) span against 204.6 s, spread 1.6 s, or 174.8 s, spread 15.5 s | (b) | (c) load after | (d) sum against the mean, span against the shorter | Taken |
+|---|---|---|---|---|---|---|
+| `logic`, `process`, `daemon`, `pty` | 6 | 234.1 s, longer | passed | 8.18 | 14.4% under; 14.4% longer | no: (a) |
+| `logic`, `process`, `daemon`, `pty` | 8, the tree's | 204.6 s and 206.2 s | passed | | | yes, where no other count meets the tests |
+| `logic`, `process`, `daemon`, `pty` | 10 | 194.3 s, 10.3 s shorter | passed | 14.62, above 12 | 18.5% over, five files newly past their budget; 5.0% shorter | no: (c) and (d) |
+| `app` | 3, the tree's | 190.3 s and 174.8 s | passed | | | |
+| `app` | 4 | 133.1 s, 41.7 s shorter | passed | 5.83 | 1.1% over; 23.9% shorter | meets them |
+| `app` | 6 | 93.9 s, 80.9 s shorter | passed | 5.62 | 5.9% over; 46.3% shorter | yes, the shortest |
+
+So `filesAtOnce(12)` stays 8, two thirds of the cores, and `appFilesAtOnce(12)` is 6, half of them and never under three. On the hosted runner's 3 cores they give 2 and 3, the counts it took before. After the change, the whole runs' wall time fell by 91.1 s by `real` and by 92.1 s by the account, while the files' summed time rose by 13.0 s, so what shortened the runs is the count of built-app files at once, and not a cut in the files' times.
