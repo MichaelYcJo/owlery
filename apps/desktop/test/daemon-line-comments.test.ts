@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The line comments as a `Daemon` answers them over its socket
 // (`src/daemon/daemon-line-comments.ts`): the add, which reads a comment's
 // lines again from git, the edit and the removal, the comments a second

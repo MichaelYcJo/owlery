@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The broad gate as the daemon runs it: a `Daemon` on a temporary repository
 // whose gate is a stand-in command the case names, the login shell it asks
 // for its path, and the output it keeps. The run of a gate's command alone
@@ -122,7 +122,7 @@ describe("the broad gate as the daemon runs it", () => {
     cleanups.push(() => d.close());
     const c = await client({ url: `ws://127.0.0.1:${String(port)}`, d }, cleanups);
     await c.message("ready");
-    const created = await c.asked({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Given the id", kind: "shell", cols: 80, rows: 24 });
+    const created = await c.asked({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Given the id", cols: 80, rows: 24 });
     expect(created).toMatchObject({ type: "workItemCreated", workItem: { id: 1 } });
     expect(await output(c, 1, 2)).toBe("error: Owlery keeps no output of a broad gate of work item 1.");
     expect(existsSync(join(runDir, "gate-output", "1.txt"))).toBe(false);
@@ -139,8 +139,9 @@ describe("the broad gate as the daemon runs it", () => {
     cleanups.push(() => d.close());
     const c = await client({ url: `ws://127.0.0.1:${String(port)}`, d }, cleanups);
     await c.message("ready");
-    const created = await c.asked({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Kept in memory", kind: "shell", cols: 80, rows: 24 });
-    if (created.type !== "workItemCreated" || created.session === null) throw new Error(`the work item was not created with its pane: ${JSON.stringify(created)}`);
+    const created = await c.asked({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Kept in memory", cols: 80, rows: 24 });
+    // A creation with no kind opens no pane, so the delete names none running.
+    if (created.type !== "workItemCreated" || created.session !== null) throw new Error(`the work item was not created with no pane: ${JSON.stringify(created)}`);
     const { id, worktree } = created.workItem;
     // A rename gives the work item its branch, which the chain commits its records on.
     expect((await c.asked({ type: "renameWorkItem", requestId: 2, id, title: "Kept in memory", branch: true })).type).toBe("done");
@@ -151,7 +152,7 @@ describe("the broad gate as the daemon runs it", () => {
     expect(await output(c, id, 3)).toBe("kept\n");
     const loss = await c.asked({ type: "readLoss", requestId: 4, id });
     const stamp = loss.type === "workItemLoss" ? loss.loss.stamp : "";
-    expect((await c.asked({ type: "deleteWorkItem", requestId: 5, id, stamp, force: true, running: { panes: [created.session.id], headless: [] } })).type).toBe("done");
+    expect((await c.asked({ type: "deleteWorkItem", requestId: 5, id, stamp, force: true, running: { panes: [], headless: [] } })).type).toBe("done");
     expect(await output(c, id, 6)).toBe(`error: no work item ${String(id)}`);
   });
 });
