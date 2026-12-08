@@ -6,17 +6,18 @@
 // an archive that removed the work item's folder. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
-// (`WorkItemsUses`). What it alone reads and writes stands here.
+// (`WorkItemsUses`). What it alone reads and writes stands here. What it
+// decides of a setting and a rename from what it read stands in
+// `work-item-setting.ts`, which it calls where it read before.
 import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { Running } from "../shared/protocol-sessions";
 import { type Changes, type CommitInfo, type CommitMark, type PaneStage, type WorkItem, type WorkItemRoles, losesWork } from "../shared/protocol-work-item";
-import { ROUTING_TRAILER } from "./chain/record-names";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
 import type { MachineSubject } from "./daemon-machine";
@@ -38,7 +39,13 @@ import type { StageLine } from "./turn-socket";
 import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
 import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./worktree-loss";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
-import { makeBranch, planBranchMaking, planBranchRename, renameBranch } from "./worktrees";
+import { type RenamePlan, makeBranch, planBranchMaking, planBranchRename, renameBranch } from "./worktrees";
+import { type PlanAsked, branchPlanned, planRenameTaken, renameTaken, routingCommitTurn, settingStored, settingTaken } from "./work-item-setting";
+
+/** Asks git for the plan a rename asks for (`work-item-setting.ts#planAsked`). */
+function planOf(asked: PlanAsked): Promise<RenamePlan> {
+  return asked.making ? planBranchMaking(asked.repo, asked.worktree, asked.title) : planBranchRename(asked.repo, asked.branch, asked.title, asked.owned);
+}
 
 /** The branch a delete of the work item removes: its branch where Owlery made it, and none where it has none or its branch is one Owlery did not make, which stays. */
 function removedBranch(item: Pick<StoredWorkItem, "branch" | "ownsBranch">): string | null {
@@ -221,36 +228,28 @@ export class WorkItemsSubject {
     return this.isClosed();
   }
 
-  /** Sets a work item's pin, mute, group and account at a client's `setWorkItem`, and answers it. */
+  /** Sets a work item's pin, mute, group and account at a client's `setWorkItem`, and answers it. Whether the setting is taken, and what the store's answer gives, are `work-item-setting.ts#settingTaken`'s and `#settingStored`'s. */
   setWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "setWorkItem" }>): void {
     try {
-      const { pinned, muted, groupId } = message;
-      if ((pinned !== undefined && typeof pinned !== "boolean") || (muted !== undefined && typeof muted !== "boolean")) throw new Error("a work item's pin and its mute are each true or false");
-      if (groupId !== undefined && groupId !== null && typeof groupId !== "number") throw new Error("a work item's group is a group's id, or null for none");
-      // A work item stands in a group of its own repository, and in no other's.
-      const held = this.store.workItem(message.id);
-      if (typeof groupId === "number" && held && !held.repository.groups.some((group) => group.id === groupId)) throw new Error(`Group ${String(groupId)} is no group of the work item's repository.`);
-      const accountId = this.accountsSubject.accountSetting(message.accountId);
-      const changed = this.store.setWorkItem(message.id, { pinned, muted, groupId, accountId });
-      if (changed === undefined) throw new Error(`no work item ${String(message.id)}`);
+      const taken = settingTaken(message, { workItem: (id) => this.store.workItem(id), accountSetting: (value) => this.accountsSubject.accountSetting(value) });
+      if ("refused" in taken) throw new Error(taken.refused);
+      const stored = settingStored(message.id, this.store.setWorkItem(message.id, taken.fields));
+      if ("refused" in stored) throw new Error(stored.refused);
       // The answer first, so the client that asked knows its request was carried out when the inbox carries the change.
       this.send(socket, { type: "done", requestId: message.requestId });
-      if (changed) this.broadcastInbox();
+      if (stored.changed) this.broadcastInbox();
     } catch (error) {
       this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
     }
   }
 
-  /** Answers a client's `planRename` with what a rename of the work item would make of its branch. */
+  /** Answers a client's `planRename` with what a rename of the work item would make of its branch. Whether it is taken, and which of git's plans it asks for, are `work-item-setting.ts#planRenameTaken`'s. */
   planRename(socket: WebSocket, message: Extract<ClientMessage, { type: "planRename" }>): void {
     const plan = async (): Promise<void> => {
       try {
-        if (typeof message.title !== "string") throw new Error("a rename's plan needs the work item's new name");
-        const held = this.store.workItem(message.id);
-        if (!held) throw new Error(`no work item ${String(message.id)}`);
-        const { branch, ownsBranch, worktree } = held.item;
-        // A work item with no branch yet is planned the branch a rename makes.
-        this.send(socket, { type: "renamePlan", requestId: message.requestId, ...(branch === null ? await planBranchMaking(held.repository.folder, worktree, message.title) : await planBranchRename(held.repository.folder, branch, message.title, ownsBranch)) });
+        const taken = planRenameTaken(message, (id) => this.store.workItem(id));
+        if ("refused" in taken) throw new Error(taken.refused);
+        this.send(socket, { type: "renamePlan", requestId: message.requestId, ...(await planOf(taken.asked)) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -259,45 +258,40 @@ export class WorkItemsSubject {
     void plan();
   }
 
-  /** Renames a work item, and its branch where asked, at a client's `renameWorkItem`, and answers it. */
+  /** Renames a work item, and its branch where asked, at a client's `renameWorkItem`, and answers it. Whether it is taken before git is asked, which plan it asks for and what git's plan gives it are `work-item-setting.ts#renameTaken`'s and `#branchPlanned`'s. */
   renameWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "renameWorkItem" }>): void {
     const rename = async (): Promise<void> => {
       // Whether this rename is the one that holds the work item's reads off. A rename of the name alone holds none, and ends no other rename's hold.
       let holds = false;
       try {
-        if (typeof message.title !== "string" || typeof message.branch !== "boolean") throw new Error("a rename needs the work item's new name, and whether its branch is renamed too");
-        const title = message.title.trim();
-        if (title === "") throw new Error("Give the work item a name.");
-        const held = this.store.workItem(message.id);
-        if (!held) throw new Error(`no work item ${String(message.id)}`);
+        // The chain is read at the rename's turn in the queue of changes.
+        const taken = renameTaken(message, { workItem: (id) => this.store.workItem(id), chainRuns: (id) => this.chains.has(id) });
+        if ("refused" in taken) throw new Error(taken.refused);
+        const { held, title, asked } = taken;
         let { branch, ownsBranch } = held.item;
         // The work item's directory, where the rename wrote the new branch into its routing.
         let routed: string | null = null;
-        if (message.branch) {
-          // A chain finds the work item's directory by the branch its routing names, at each stage.
-          if (this.chains.has(message.id)) throw new Error("The work item's chain is running, and it finds the work item's records by the branch's name. Rename the branch once the chain rests.");
+        if (asked !== null) {
           // The conditions the person's dialog read are read again here, at the rename, and nothing is changed where one no longer holds or git refuses.
-          if (branch === null) {
+          const planned = branchPlanned(await planOf(asked));
+          if ("refused" in planned) throw new Error(planned.refused);
+          if (asked.making) {
             // A work item with no branch yet gets its branch, at the commit its worktree's HEAD stands at, committed or not. No routing names a work item with no branch, so none is rewritten.
-            const plan = await planBranchMaking(held.repository.folder, held.item.worktree, title);
-            if (plan.blocked !== null || plan.branch === null) throw new Error(plan.blocked ?? "The name names no branch.");
-            await makeBranch(held.item.worktree, plan.branch);
-            branch = plan.branch;
+            await makeBranch(held.item.worktree, planned.branch);
+            branch = planned.branch;
             ownsBranch = true;
           } else {
-            const plan = await planBranchRename(held.repository.folder, branch, title, ownsBranch);
-            if (plan.blocked !== null || plan.branch === null) throw new Error(plan.blocked ?? "The name names no branch.");
             this.renaming.add(message.id);
             holds = true;
-            await renameBranch(held.repository.folder, branch, plan.branch);
+            await renameBranch(held.repository.folder, asked.branch, planned.branch);
             // The work item's directory is found by the branch its routing names, so the row follows the branch while the reads are still held off.
-            routed = this.routeRenamed(held.item.worktree, branch, plan.branch);
-            branch = plan.branch;
+            routed = this.routeRenamed(held.item.worktree, asked.branch, planned.branch);
+            branch = planned.branch;
           }
         }
         // What was read of the branch is kept by the work item's id, and its head did not move, so the counts and the commits stand.
         const changed = this.store.setWorkItem(message.id, { title, branch, ownsBranch });
-        if (routed !== null) this.commitWord(held, routed, "chore: name the renamed branch in the work item's routing");
+        if (routed !== null) this.commitWord(held, routed);
         this.send(socket, { type: "done", requestId: message.requestId });
         if (changed) this.broadcastInbox();
       } catch (error) {
@@ -627,29 +621,26 @@ export class WorkItemsSubject {
   /**
    * Commits the `routing.md` of a work item's directory, and that file
    * alone, on the work item's branch in its worktree, after a rename of the
-   * branch wrote the new name into it: with the subject given and the
-   * trailer `IADD-Routing:` that names the work item's directory, which the
-   * pull request check reads, under the daemon's bounds of a commit
-   * (`daemon.ts#Daemon.commitBounds`). It returns at once, and the commit is made after every
-   * earlier one of the same worktree has ended. Where a live pane of the
-   * work item says it is working, a headless session of it is working or
-   * its chain is running, when the commit's turn comes, nothing is
-   * committed: the file stands written, and a commit a session makes of it
-   * carries it, or the next commit of a person's word (`daemon-word.ts#WordSubject.commitOwed`), which
-   * holds the routing where the worktree's differs from HEAD's
-   * (`daemon-word.ts#WordSubject.routingOwed`). A commit that fails or is ended leaves the
-   * file written and says git's words in the log, and nothing tries it
-   * again.
+   * branch wrote the new name into it, under the daemon's bounds of a commit
+   * (`daemon.ts#Daemon.commitBounds`). It returns at once, and the commit's
+   * turn comes after every earlier commit of the same worktree has ended.
+   * What the turn does, held or due with its path, its subject and its
+   * trailer, is `work-item-setting.ts#routingCommitTurn`'s, from the chain
+   * and the sessions as they stand at the turn. A held commit leaves the file
+   * written, and a commit a session makes of it carries it, or the next
+   * commit of a person's word (`daemon-word.ts#WordSubject.commitOwed`),
+   * which holds the routing where the worktree's differs from HEAD's
+   * (`daemon-word.ts#WordSubject.routingOwed`). A commit that fails or is
+   * ended leaves the file written and says git's words in the log, and
+   * nothing tries it again.
    */
-  private commitWord(held: Held, directory: string, subject: string): void {
+  private commitWord(held: Held, directory: string): void {
     const { id, worktree, branch } = held.item;
     const commit = async (): Promise<void> => {
-      // A running chain is at work in the worktree between two stages too, so nothing is committed while it runs.
-      const working = this.chains.has(id) || this.works(id);
-      // No routing names a directory of a work item with no branch, so a rename that makes its branch writes no routing to commit.
-      if (working || branch === null) return;
+      const turn = routingCommitTurn({ worktree, branch }, directory, { chainRuns: () => this.chains.has(id), works: () => this.works(id) });
+      if (turn.is === "held") return;
       try {
-        await commitPaths(worktree, branch, [relative(worktree, join(directory, ROUTING_FILE))], subject, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds());
+        await commitPaths(worktree, turn.branch, turn.paths, turn.subject, turn.trailers, this.commitBounds());
       } catch (error) {
         console.error(`the renamed branch's routing was not committed: ${error instanceof Error ? error.message : String(error)}`);
       }
