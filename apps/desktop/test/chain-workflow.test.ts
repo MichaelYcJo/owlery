@@ -119,36 +119,17 @@ describe("a work item's chain under a repository's own workflow", () => {
     expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/inspection.md`)).toMatch(/\nrules: owlery \S+\nworkflow: mine\ninspector: owl-chain\n```\n/u);
   });
 
-  it("stops before a stage, with no session started and the refusal's sentence, where the row does not read, where the key names a workflow whose file the head commit does not hold, where that file does not hold to the form, and where the commit holds the file of the name `owl-chain`, which also refuses a role session the view starts (acceptance rows 5 and 7 of #347)", async () => {
+  it("stops before a stage, with no session started and the refusal's sentence, where the choice of a workflow is refused, as where the commit holds the file of the name `owl-chain`, which also refuses a role session the view starts (acceptance rows 5 and 7 of #347)", async () => {
     const adapter = roles({ proofer: clean }) as FakeAdapter;
     const { c, d, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
     const a = workItems[0]!;
-    const stopsWith = async (says: string): Promise<void> => {
-      expect(await c.startChain(a.id)).toBe("done");
-      expect((await c.chain(a.id, "stopped")).says).toBe(says);
-      expect(adapter.starts).toEqual([]);
-    };
-    const nameSays = "It holds one workflow's name, lower-case letters and digits in parts joined by single hyphens, as `owl-chain` or the name of a file of agentory/workflows/.";
     writeMine(a.worktree);
-    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, REVIEW, "Mine"));
-    commitAll(a.worktree, "chore: name a workflow by no name");
-    await stopsWith(`The row \`Workflow\` of ${DIRECTORY}/routing.md does not read: \`Mine\` is no workflow's name. ${nameSays}`);
-
-    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, REVIEW));
-    keyed(a.worktree, "gone");
-    commitAll(a.worktree, "chore: name a workflow with no file");
-    await stopsWith("The workflow gone that the key `Workflow` of agentory/config.json names has no file: the work item's commit holds no agentory/workflows/gone.json.");
-
-    keyed(a.worktree, "mine");
-    write(a.worktree, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", skeleton: "rounds-alone" }));
-    commitAll(a.worktree, "chore: name a workflow the loader refuses");
-    await stopsWith('The workflow file agentory/workflows/mine.json is refused at `skeleton`: it names "rounds-alone", and the skeletons of this version are rounds-then-inspection and inspection-alone.');
-
-    writeMine(a.worktree);
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, REVIEW, "mine"));
     write(a.worktree, "agentory/workflows/owl-chain.json", JSON.stringify(owlChain));
     commitAll(a.worktree, "chore: hold a file of the name owl-chain");
     const held = "The work item's commit holds agentory/workflows/owl-chain.json, and the name owl-chain is the Owl Chain's, which Owlery ships, so Owlery starts no stage of the work item while that file stands. Rename the file or remove it, and commit the change.";
-    await stopsWith(held);
+    expect(await c.startChain(a.id)).toBe("done");
+    expect((await c.chain(a.id, "stopped")).says).toBe(held);
     await expect(d.startRoleSession(a.id, "Which workflow?", PROOFER)).rejects.toThrow(held);
     expect(adapter.starts).toEqual([]);
   });
@@ -352,53 +333,6 @@ describe("a work item's chain under a repository's own workflow", () => {
       expect(lines["inspected-by"]).toMatch(/^fake-\d+$/u);
       expect(lines["built-by"]).toMatch(/fake-\d+/u);
       expect(lines["built-by"]?.split(", ")).not.toContain(lines["inspected-by"]);
-    });
-
-    it("stops before any session starts, with the skeleton's sentence, where the routing names the review chain, and the view's sentence names the routing, the row, the skeleton and the routes it holds (acceptance row 4)", async () => {
-      const { adapter, started } = aloneRoles();
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
-      const a = workItems[0]!;
-      writeAlone(a.worktree);
-      write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, WHOLE));
-      commitAll(a.worktree, "chore: run the work item under the workflow alone");
-      expect(await c.startChain(a.id)).toBe("done");
-      expect((await c.chain(a.id, "stopped")).says).toBe(chainStoppedSays(refusedSays));
-      expect(started).toEqual([]);
-    });
-
-    /** The routing of a work item whose route is left to the orchestrator, which the chain's first stage then judges. */
-    const leftRouting = (item: { branch: string | null }): string => routingText(NAME, branchOf(item), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
-    /** The work item `Cleared work` under the workflow `alone` with its route left to the orchestrator, whose answers to a judgment of the route name `route`. */
-    const judged = async (route: string) => {
-      const answer = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`iadd\nroute: ${route}\ngrounds: One file's greeting changes.\n\`\`\`\n` : judges(prompt));
-      const noting = noted(roles({ orchestrator: answer }));
-      const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter, bundleDir: BUNDLE });
-      const a = stood.workItems[0]!;
-      writeAlone(a.worktree);
-      write(a.worktree, `${DIRECTORY}/routing.md`, leftRouting(a));
-      commitAll(a.worktree, "chore: leave the route to the orchestrator under the workflow alone");
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      return { ...stood, a, started: noting.started };
-    };
-
-    it("offers the judgment of a route left to the orchestrator the inspection alone and direct, and stops the stage on an answer that names the whole Owl Chain or the review alone, with the routing as it stood (acceptance row 5)", async () => {
-      for (const route of ["whole", "review"]) {
-        const { c, a, started } = await judged(route);
-        const chain = await c.chain(a.id, "stopped");
-        expect(chain.stages.map(({ kind, state }) => [kind, state]), route).toEqual([["route", "failed"]]);
-        expect(chain.says, route).toContain(`the orchestrator chooses the inspection alone or direct under the skeleton inspection-alone, and the answer named \`${route}\``);
-        const [prompt] = started;
-        expect(prompt?.prompt, route).toContain("Choose one, by the rule of your definition: `inspection`, the broad gate and the inspection, with no review round; `direct`,");
-        expect(prompt?.prompt, route).toContain("\nroute: <inspection or direct>\n");
-        expect(readFileSync(join(a.worktree, DIRECTORY, "routing.md"), "utf8"), route).toBe(leftRouting(a));
-      }
-    });
-
-    it("writes a judgment of the inspection alone into the routing of a work item left to the orchestrator under the skeleton, which then runs the broad gate and the inspection with no round (acceptance row 5)", async () => {
-      const { c, a } = await judged("inspection");
-      const chain = await c.chain(a.id, "rested");
-      expect(chain.stages.map(({ kind, state }) => [kind, state])).toEqual([["route", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-      expect(routeRows(readFileSync(join(a.worktree, DIRECTORY, "routing.md"), "utf8"))).toMatchObject({ review: "straight to the PR", inspection: "the inspector" });
     });
 
     it("writes where nobody chose a route, at the chain's first start under the skeleton, a routing of the inspection alone, and the chain runs under it with no refusal of the routing (acceptance row 5)", async () => {

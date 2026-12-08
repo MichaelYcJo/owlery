@@ -3,10 +3,12 @@
 // no daemon on a repository: what a build left that Owlery refuses or
 // commits (`recordBuild`), the prompt of a phase's build and of a fix pass
 // (`buildStage`, `fixPassStage`), and the heavy runs those prompts name
-// (`runsSince`, #472). Each case calls the function on a repository of its
-// own or on a copy of the file's world, and starts no daemon. The build
-// stage the daemon runs from `Daemon#startChain` stands in
-// `chain-build.test.ts`.
+// (`runsSince`, #472); and what a round and a fix pass left that Owlery
+// refuses or commits (`recordRound`, `recordFixPass`). Each case calls the
+// function on a repository of its own or on a copy of the file's world, and
+// starts no daemon. The build stage the daemon runs from `Daemon#startChain`
+// stands in `chain-build.test.ts`, and its rounds and fix passes in
+// `chain-judgments.test.ts`.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,12 +19,14 @@ import { ROUTE_CHANGE_SUBJECT } from "../src/daemon/chain/record-names";
 import { changedInView, routingText } from "../src/daemon/chain/routing";
 import { standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
-import { askBlock, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, phaseRecord, planOf, roundRecord } from "./chain-roles";
+import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
+import { withDecision } from "../src/daemon/decision-record-text";
+import { askBlock, closeBlock, closeFinding, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, phaseRecord, planOf, roundRecord } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { stageWorld } from "./chain-run";
-import { type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { A, type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
-import { type Lists, buildStage, fixPassCommitted, fixPassStage, recordBuild, recordFixPass, runsSince } from "../src/daemon/build-stages";
+import { type Lists, buildStage, fixPassCommitted, fixPassStage, recordBuild, recordFixPass, recordRound, runsSince } from "../src/daemon/build-stages";
 import { runListing } from "../src/daemon/gate";
 import { shellQuote } from "../src/daemon/hooks";
 import { world } from "./worlds";
@@ -381,5 +385,176 @@ describe("the fix pass's record (#54)", () => {
       await recordFixPass(place, standing, step, { committed, answer: closesBlock(1, `fixed ${fix}`), builtBy: by });
       expect(commitsAfterMain(repo).at(-1), by).toMatchObject({ subject: "chore: record the fix pass of round 1", body });
     }
+  });
+});
+
+describe("a round and a fix pass held to the round record (#869)", () => {
+  /** A repository on `BRANCH` whose one commit after `main` is the build, built once for the group. */
+  const reviewedWork = world(() => commandWorld());
+  const RECORD = `${DIRECTORY}/trail/rounds/round-1.md`;
+  const RULE = "a pass hands back one `closes:` block for each open finding it answers and none for a closed one, and it edits no line of the round record";
+  const WHY = "Why it matters: finding 1 leaves a sentence with no end.\n";
+  const REWRITTEN = "- The worktree did not hold the round record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each finding you answer.";
+  type Place = { worktree: string; branch: string; directory: string };
+
+  /** A copy of the world whose branch holds the routing, committed: the place, the base's commit and the routing's commit, which round 1 targets. */
+  const routed = async () => {
+    const { repo, main } = await reviewedWork.copy(cleanups);
+    write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY));
+    const target = commitAll(repo, "chore: declare the work item's routing");
+    const place: Place = { worktree: repo, branch: BRANCH, directory: join(repo, DIRECTORY) };
+    return { repo, main, target, place };
+  };
+  /** The same, with round 1's record committed as `record` writes it on the target, finding 1 at `feature.txt:1` where none is given. */
+  const reviewed = async (record = (target: string): string => roundRecord(HEADING(1), `${target} against main`, [1])) => {
+    const on = await routed();
+    write(on.repo, RECORD, record(on.target));
+    return { ...on, at: commitAll(on.repo, "chore: record review round 1") };
+  };
+  /** The fix pass the records owe at the worktree's head, as the daemon reads them before a pass. */
+  const owed = async (place: Place) => {
+    const standing = await standingOf(place.worktree, place.directory, head(place.worktree), "main", "worktree");
+    const step = stepOwed(standing);
+    if (step.is !== "fix-pass") throw new Error(`the records owe ${step.is}, where the case reads a fix pass`);
+    return { standing, step };
+  };
+  /** Records a fix pass whose answer is `answer`, on a standing read at `read` where one is given, and at the worktree's head otherwise. */
+  const pass = async (place: Place, answer: string, read?: Awaited<ReturnType<typeof owed>>) => {
+    const { standing, step } = read ?? (await owed(place));
+    return recordFixPass(place, standing, step, { committed: await fixPassCommitted(place, standing, step), answer, builtBy: null });
+  };
+  const lastSubject = (repo: string): string | undefined => commitsAfterMain(repo).at(-1)?.subject;
+
+  it("writes no round record where the worktree's head moved during the round, and where the round left a change outside the work item's directory", async () => {
+    for (const leave of [(repo: string) => void commitFix(repo), (repo: string) => write(repo, "notes.txt", "notes\n")]) {
+      const { repo, place } = await routed();
+      const standing = await standingOf(repo, place.directory, head(repo), "main", "worktree");
+      const step = stepOwed(standing);
+      if (step.is !== "round") throw new Error(`the records owe ${step.is}, where the case reads a round`);
+      leave(repo);
+      const refused = recordRound(place, standing, step, roundRecord(HEADING(1), step.target));
+      await (head(repo) === standing.head ? expect(refused).rejects.toThrow(new ChainStop("the worktree holds a change no commit holds outside the work item's directory, at notes.txt")) : expect(refused).rejects.toThrow(new ChainStop(`the worktree's head moved during the round, from ${standing.head.slice(0, 7)} to ${head(repo).slice(0, 7)}, so the round read another tree than its target`)));
+      expect(existsSync(join(repo, RECORD))).toBe(false);
+    }
+  });
+
+  it("commits nothing where the pass amended the commit that holds the record, left a change no commit holds outside the directory, edited the proofer's block or appended a close block by hand, or closed a finding with a commit the branch does not hold or one the round's target held (#869 S4, S7 of #863)", async () => {
+    const amended = await reviewed();
+    const read = await owed(amended.place);
+    git(amended.repo, "commit", "--amend", "--quiet", "-m", "chore: record review round 1", "-m", "Amended by the crafter.");
+    const fix = commitFix(amended.repo);
+    await expect(pass(amended.place, closesBlock(1, `fixed ${fix}`), read)).rejects.toThrow(new ChainStop(`the worktree's head ${fix.slice(0, 7)} does not descend from ${amended.at.slice(0, 7)}, the head the chain read before the pass`));
+    expect([lastSubject(amended.repo), status(amended.repo)]).toEqual(["fix: end the greeting", []]);
+
+    const outside = await reviewed();
+    const fixed = commitFix(outside.repo);
+    writeFileSync(join(outside.repo, "feature.txt"), "A greeting, changed again\n");
+    await expect(pass(outside.place, closesBlock(1, `fixed ${fixed}`))).rejects.toThrow(new ChainStop("the worktree holds a change no commit holds outside the work item's directory, at feature.txt"));
+    expect(lastSubject(outside.repo)).toBe("fix: end the greeting");
+
+    const edited = await reviewed();
+    const editedFix = commitFix(edited.repo);
+    writeFileSync(join(edited.repo, RECORD), readFileSync(join(edited.repo, RECORD), "utf8").replace("severity: must", "severity: should"));
+    await expect(pass(edited.place, closesBlock(1, `fixed ${editedFix}`))).rejects.toThrow(`the round record at ${RECORD} differs from the committed one at line 12: ${RULE}`);
+    expect([lastSubject(edited.repo), status(edited.repo)]).toEqual(["fix: end the greeting", [` M ${RECORD}`]]);
+
+    const appended = await reviewed();
+    const appendedFix = commitFix(appended.repo);
+    closeFinding(appended.repo, RECORD, 1, `fixed ${appendedFix}`);
+    await expect(pass(appended.place, closesBlock(1, `fixed ${appendedFix}`))).rejects.toThrow(`the round record at ${RECORD} differs from the committed one at line 18: ${RULE}`);
+    expect(lastSubject(appended.repo)).toBe("fix: end the greeting");
+
+    const unheld = await reviewed();
+    await expect(pass(unheld.place, closesBlock(1, `fixed ${A}`))).rejects.toThrow(`finding 1 is closed \`fixed ${A}\`, and the branch holds no such commit`);
+    const early = await reviewed();
+    await expect(pass(early.place, closesBlock(1, `fixed ${early.target}`))).rejects.toThrow(`finding 1 is closed \`fixed ${early.target}\`, and the round's target already held that commit`);
+    expect([lastSubject(unheld.repo), lastSubject(early.repo), status(early.repo)]).toEqual(["chore: record review round 1", "chore: record review round 1", []]);
+  });
+
+  it("commits nothing where a fixed names a commit that changed no path its finding's location names, as the record writes the place, a `\\` naming no path git prints with a `/`, and takes one whose close block names a folder the fix went to", async () => {
+    /** A commit that changes a file the finding does not name. */
+    const elsewhere = (repo: string): string => {
+      write(repo, "notes/greeting.md", "The greeting ends with a full stop.\n");
+      return commitAll(repo, "docs: note the greeting");
+    };
+    const went = /^finding 1 is closed `fixed [0-9a-f]{40}`, and that commit changed no path its `location:` lines name: a fix that went elsewhere names its path on a `location:` line of the close block$/u;
+    const untouched = await reviewed();
+    await expect(pass(untouched.place, closesBlock(1, `fixed ${elsewhere(untouched.repo)}`))).rejects.toThrow(went);
+    expect([lastSubject(untouched.repo), status(untouched.repo)]).toEqual(["docs: note the greeting", []]);
+    const backslashed = await reviewed((target) => roundRecord(HEADING(1), `${target} against main`, [1]).replace("location: `feature.txt:1`", "location: `notes\\greeting.md`"));
+    await expect(pass(backslashed.place, closesBlock(1, `fixed ${elsewhere(backslashed.repo)}`))).rejects.toThrow(went);
+    // The folder is written with its trailing `/`, which the comparison drops as the check's does.
+    const located = await reviewed();
+    const noted = elsewhere(located.repo);
+    await pass(located.place, closesBlock(1, `fixed ${noted}\nlocation: \`notes/\``));
+    expect([lastSubject(located.repo), git(located.repo, "show", `HEAD:${RECORD}`)]).toEqual(["chore: record the fix pass of round 1", expect.stringContaining(`verdict: fixed ${noted}\n`)]);
+  });
+
+  it("writes the round record back as committed before the pass where the worktree holds another text of it, a change of the proofer's text, a close block no commit holds, or Owlery's text a cut left staged, reads the finding open as the head holds it, says so in the pass's prompt and names no draft, and records the pass's closes on the record as committed, its fix's commit carrying none of the cut's text (#869 S13)", async () => {
+    const leaves: [string, (repo: string) => string | null][] = [
+      ["an edit of the proofer's text", (repo) => (writeFileSync(join(repo, RECORD), readFileSync(join(repo, RECORD), "utf8").replace("severity: must", "severity: should")), null)],
+      ["a close block an earlier build appended", (repo) => (closeFinding(repo, RECORD, 1, `fixed ${A}`), null)],
+      [
+        "Owlery's text staged and not committed",
+        (repo) => {
+          const cut = commitFix(repo);
+          closeFinding(repo, RECORD, 1, `fixed ${cut}`);
+          git(repo, "add", "--", RECORD);
+          return cut;
+        },
+      ],
+    ];
+    for (const [name, leave] of leaves) {
+      const on = await reviewed();
+      const committed = readFileSync(join(on.repo, RECORD), "utf8");
+      const cut = leave(on.repo);
+      const read = await owed(on.place);
+      expect(read.step, name).toMatchObject({ round: 1, open: [1] });
+      const { prompt } = await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING);
+      expect(prompt.shown, name).toContain(`\n${REWRITTEN}\n`);
+      expect(prompt.shown, name).not.toContain("An earlier stage left these paths uncommitted.");
+      expect([readFileSync(join(on.repo, RECORD), "utf8"), status(on.repo)], name).toEqual([committed, []]);
+      const fix = commitFix(on.repo);
+      expect(git(on.repo, "show", "--name-only", "--format=", fix).trim(), name).toBe("feature.txt");
+      await pass(on.place, closesBlock(1, `fixed ${fix}`), read);
+      const recorded = git(on.repo, "show", `HEAD:${RECORD}`);
+      expect(recorded, name).toBe(committed.replace(WHY, `${WHY}${closeBlock(`fixed ${fix}`)}`));
+      if (cut !== null) expect(recorded, name).not.toContain(cut);
+    }
+    // A worktree that holds the record as committed is written nothing, and its prompt says nothing of it.
+    const kept = await reviewed();
+    const read = await owed(kept.place);
+    expect((await fixPassStage(kept.place, read.standing, read.step, baseAt(kept.main), NO_LISTING)).prompt.shown).not.toContain(REWRITTEN);
+  });
+
+  it("takes a fixed that names a commit made after the round's target and before the pass", async () => {
+    const on = await reviewed();
+    const fix = commitFix(on.repo);
+    await pass(on.place, closesBlock(1, `fixed ${fix}`));
+    expect(git(on.repo, "show", `HEAD:${RECORD}`)).toContain(`verdict: fixed ${fix}\n`);
+  });
+
+  it("gives the fix pass the findings at a chain's second finding where no settlement stands, and none once the orchestrator's settlement of the round stands (scenario 22)", async () => {
+    const on = await reviewed();
+    const fix = commitFix(on.repo);
+    closeFinding(on.repo, RECORD, 1, `fixed ${fix}`);
+    const at = commitAll(on.repo, "chore: record the fix pass of round 1");
+    const second = `${DIRECTORY}/trail/rounds/round-2.md`;
+    const text = linedRecord(HEADING(2), `${at}, fixes ${on.target}..${at}`, [1], { lines: { 1: "reopens: round-1#1" } });
+    write(on.repo, second, text);
+    commitAll(on.repo, "chore: record review round 2");
+    const shown = async (): Promise<string> => {
+      const read = await owed(on.place);
+      expect(read.step).toMatchObject({ round: 2, open: [1] });
+      return (await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING)).prompt.shown;
+    };
+    expect(await shown()).toContain("\n- The open findings at a chain's second finding,");
+    const settled = [{ finding: 1, settles: "fix" as const, grounds: "The code shows where the stop goes." }];
+    write(on.repo, `${DIRECTORY}/decisions.md`, withDecision("", { kind: "route", decided: settlementDecided(2, settled), grounds: settlementGrounds(2, settled), by: "orchestrator" }));
+    write(on.repo, second, withSettlementCloses(text, settled)(1));
+    commitAll(on.repo, "chore: record the orchestrator's judgment after round 2");
+    const after = await shown();
+    expect(after).toContain("\n- The orchestrator's settlement, decision 1, left these to fix, each with its grounds:\n  - finding 1: The code shows where the stop goes.\n");
+    expect(after).not.toContain("second finding");
   });
 });

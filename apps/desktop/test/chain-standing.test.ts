@@ -2,25 +2,30 @@
 // The standing of a work item's chain as `src/daemon/chain/standing.ts#standingOf`
 // reads it from a repository, and the step `chain/step.ts#stepOwed` owes on
 // it: the records, the plan, the verdicts and the rulings at a head, the
-// ruling an inspection owes first (`chain/step.ts#inspectionBefore`), and why a
+// ruling an inspection owes first (`chain/step.ts#inspectionBefore`), the
+// base round 1's record names (`baseOf`, `recordedBase`), and why a
 // branch has no base to be read against (`whyNoBase`, `whyTookUnmerged`). Each case calls the
 // two on a repository of its own or on a copy of the file's world, and
 // starts no daemon. The step on a standing given as a value stands in
 // `chain.test.ts`, and the chain the daemon runs on a step in the
 // `chain-*.test.ts` files of the layer `pty`.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
-import { BASE_NAMED_IN_A_PANE, type ChainBase, standingOf, takenWorkSays, whyNoBase, whyTookUnmerged } from "../src/daemon/chain/standing";
+import { BASE_NAMED_IN_A_PANE, type ChainBase, baseOf, recordedBase, standingOf, takenWorkSays, whyNoBase, whyTookUnmerged } from "../src/daemon/chain/standing";
+import { INSPECTION_RULING_SUBJECT, VERDICT_SUBJECT } from "../src/daemon/chain/record-names";
+import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
+import { withDecision } from "../src/daemon/decision-record-text";
+import { MARKER } from "../src/shared/protocol-repository";
 import { routingText } from "../src/daemon/chain/routing";
 import { readsAt } from "../src/daemon/commit-reads";
 import { UNDECIDED_CEILING, inspectionBefore, stepOwed } from "../src/daemon/chain/step";
 import { carriedDecided } from "../src/daemon/chain/carried";
-import { commitFixPass, commitGateRun, commitInspection, commitRuling, commitVerdict, crafterRouting, planOf, roundRecord } from "./chain-roles";
+import { REVIEW_ALONE, closeFinding, commitFixPass, commitGateRun, commitInspection, commitRuling, commitVerdict, crafterRouting, gateRecord, inspectionWith, linedRecord, planOf, roundRecord } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
-import { type Cleanups, DIRECTORY, HEADING, TODAY, NAME, commitAll, head, status, write } from "./chain-work-item";
+import { A, type Cleanups, DIRECTORY, HEADING, TODAY, NAME, commitAll, head, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 import { world } from "./worlds";
 
@@ -244,5 +249,159 @@ describe("the confirmation a small fix pass owes (#562)", () => {
     commitAll(repo, "chore: record review round 2");
     commitGateRun(repo, { workItem: NAME, base: main });
     expect(stepOwed(await read(repo))).toMatchObject({ is: "inspection", run: 2, owed: [] });
+  });
+});
+
+describe("the broad gate's record as the standing reads it", () => {
+  const GATE = `${DIRECTORY}/trail/gate.md`;
+
+  it("counts no run but one a commit holds: a run block the worktree holds and no commit does leaves the gate owed", async () => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY));
+    const routed = commitAll(repo, "chore: declare the work item's routing");
+    write(repo, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${routed} against main`));
+    const at = commitAll(repo, "chore: record review round 1");
+    write(repo, GATE, gateRecord(NAME, [[at, main]]));
+    expect(stepOwed(await read(repo)).is).toBe("gate");
+    commitAll(repo, "chore: record the broad gate's run");
+    expect(stepOwed(await read(repo)).is).toBe("inspection");
+  });
+
+  it("refuses a line of the gate's record the head holds, with the file and the line, and leaves the file as it is; owes the gate again where the newest run names a commit the repository does not hold, and no inspection after that run, since only the closing records changed since the cleared commit", async () => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
+    expect(stepOwed(await read(repo)).is).toBe("cleared");
+    const file = join(repo, GATE);
+    const unread = `${readFileSync(file, "utf8")}\n<!-- a note of the person's -->\n`;
+    writeFileSync(file, unread);
+    commitAll(repo, "docs: note the gate");
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line 7 of ${DIRECTORY}/trail/gate\\.md: the line begins with \`<!--\``, "u"));
+    expect([readFileSync(file, "utf8"), status(repo)]).toEqual([unread, []]);
+
+    writeFileSync(file, gateRecord(NAME, [["f".repeat(40), main]]));
+    const rewritten = commitAll(repo, "docs: name a run no commit bears");
+    expect(stepOwed(await read(repo)).is).toBe("gate");
+    writeFileSync(file, gateRecord(NAME, [["f".repeat(40), main], [rewritten, main]]));
+    commitAll(repo, "chore: record the broad gate's run");
+    expect(stepOwed(await read(repo)).is).toBe("cleared");
+  });
+});
+
+describe("the round records as the standing reads them", () => {
+  it("reads the rounds in the order of their numbers, round 10 after round 2 though git lists it first, and refuses a round record the reader refuses and a last record whose target names a commit the repository does not hold", async () => {
+    const { repo } = await builtWork.copy(cleanups);
+    const record = (number: number): string => `${DIRECTORY}/trail/rounds/round-${String(number)}.md`;
+    write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY));
+    const target = commitAll(repo, "chore: declare the work item's routing");
+    write(repo, record(1), roundRecord(HEADING(1), `${target} against main`));
+    const at = commitAll(repo, "chore: record review round 1");
+    write(repo, record(2), roundRecord(HEADING(2), `${at}, fixes ${target}..${at}`));
+    write(repo, record(10), roundRecord(HEADING(10), `${at}, fixes ${target}..${at}`, [1]));
+    commitAll(repo, "chore: record two more rounds");
+    expect(stepOwed(await read(repo))).toMatchObject({ is: "fix-pass", round: 10, open: [1] });
+
+    write(repo, record(2), `${HEADING(2)}\n\nA record with no block.\n`);
+    commitAll(repo, "chore: break round 2's record");
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses ${DIRECTORY}/trail/rounds/round-2\\.md: no round block: `, "u"));
+    write(repo, record(2), roundRecord(HEADING(2), `${at}, fixes ${target}..${at}`));
+    write(repo, record(10), roundRecord(HEADING(10), `${A}, fixes ${target}..${A}`));
+    commitAll(repo, "chore: name a target no commit bears");
+    await expect(read(repo)).rejects.toThrow(new ChainStop(`${DIRECTORY}/trail/rounds/round-10.md names the target ${A}, and the repository holds no such commit`));
+  });
+});
+
+describe("the base round 1's record names", () => {
+  it("is the base the chain reads the branch against, whatever base the work item stores, and a branch a pull request is opened against; before that record, the stored base", async () => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    git(repo, "branch", "release/x", "main");
+    write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY));
+    const routed = commitAll(repo, "chore: declare the work item's routing");
+    const stated: ChainBase = { named: "main", commit: main, reads: "main", branch: "main" };
+    const baseAt = async (at: string): Promise<ChainBase> => baseOf(readsAt(repo), at, await recordedBase(repo, join(repo, DIRECTORY), at), stated);
+    expect(await baseAt(routed)).toEqual(stated);
+    write(repo, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${routed} against release/x`));
+    const at = commitAll(repo, "chore: record review round 1");
+    expect(await baseAt(at)).toEqual({ named: "release/x", commit: main, reads: "release/x", branch: "release/x" });
+  });
+});
+
+describe("a settlement as the standing reads it", () => {
+  it("stands only once the head's round record closes what it rejects and defers, so a chain cut between the decision's write and the commit asks the settlement again (#538 scenario 9)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    write(made.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+    commitAll(made.repo, "chore: add the place for work records");
+    git(made.repo, "checkout", "--quiet", "-b", "feature");
+    write(made.repo, "feature.txt", "A greeting\n");
+    commitAll(made.repo, "feat: greet");
+    const at = head(made.repo);
+    write(made.repo, `${DIRECTORY}/routing.md`, routingText(NAME, "feature", TODAY, null, REVIEW_ALONE));
+    const recordPath = `${DIRECTORY}/trail/rounds/round-1.md`;
+    const text = roundRecord(HEADING(1), `${at} against main`, [1, 2]);
+    write(made.repo, recordPath, text);
+    commitAll(made.repo, "chore: record review round 1");
+    const settled = [
+      { finding: 1, settles: "reject" as const, grounds: "The greeting needs no full stop." },
+      { finding: 2, settles: "fix" as const, grounds: "The code shows where the stop goes." },
+    ];
+    write(made.repo, `${DIRECTORY}/decisions.md`, withDecision("", { kind: "route", decided: settlementDecided(1, settled), grounds: settlementGrounds(1, settled), by: "orchestrator" }));
+    const read = () => standingOf(made.repo, join(made.repo, DIRECTORY), head(made.repo), "main", "worktree");
+    const cut = await read();
+    expect(cut.settlements).toEqual([]);
+    expect(stepOwed(cut)).toMatchObject({ is: "fix-pass", round: 1, open: [1, 2] });
+    write(made.repo, recordPath, withSettlementCloses(text, settled)(1));
+    commitAll(made.repo, "chore: record the orchestrator's judgment after round 1");
+    const committed = await read();
+    expect(committed.settlements).toEqual([{ id: 1, round: 1, settled }]);
+    expect(stepOwed(committed)).toMatchObject({ is: "fix-pass", round: 1, open: [2] });
+  });
+});
+
+describe("the chains as the standing reads them (#801)", () => {
+  it("counts the chains of the last round's open findings alone, so a finding the record closes stands at no chain's third finding", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    write(made.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+    commitAll(made.repo, "chore: add the place for work records");
+    git(made.repo, "checkout", "--quiet", "-b", "feature");
+    write(made.repo, "feature.txt", "A greeting\n");
+    commitAll(made.repo, "feat: greet");
+    write(made.repo, `${DIRECTORY}/routing.md`, routingText(NAME, "feature", TODAY));
+    const at = head(made.repo);
+    const records = [linedRecord(HEADING(1), `${at} against main`, [1]), linedRecord(HEADING(2), `${at} against main`, [1], { lines: { 1: "reopens: round-1#1" } }), linedRecord(HEADING(3), `${at} against main`, [1, 2], { lines: { 1: "reopens: round-2#1" } })];
+    for (const [index, text] of records.entries()) write(made.repo, `${DIRECTORY}/trail/rounds/round-${String(index + 1)}.md`, text);
+    commitAll(made.repo, "chore: record review rounds 1 to 3");
+    const read = () => standingOf(made.repo, join(made.repo, DIRECTORY), head(made.repo), "main", "worktree");
+    expect((await read()).atThird.map(({ finding, findings }) => [finding, findings])).toEqual([[1, ["round-1#1", "round-2#1", "round-3#1"]]]);
+    closeFinding(made.repo, `${DIRECTORY}/trail/rounds/round-3.md`, 1, "rejected");
+    commitAll(made.repo, "chore: close round 3's finding 1");
+    expect((await read()).atThird).toEqual([]);
+  });
+});
+
+describe("an inspector's verdict as the standing reads whether it is ruled on", () => {
+  it("owes the newest `undecided` verdict its ruling where the branch's own newest commit of the two is the verdict's, and owes none where the ruling's commit follows it or the verdict was committed under no verdict subject (#538 scenario 16)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    write(made.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+    commitAll(made.repo, "chore: add the place for work records");
+    git(made.repo, "checkout", "--quiet", "-b", "feature");
+    write(made.repo, "feature.txt", "A greeting\n");
+    commitAll(made.repo, "feat: greet");
+    write(made.repo, `${DIRECTORY}/routing.md`, routingText(NAME, "feature", TODAY, null, REVIEW_ALONE));
+    const file = `${DIRECTORY}/inspection.md`;
+    const read = async () => {
+      const got = await standingOf(made.repo, join(made.repo, DIRECTORY), head(made.repo), "main", "worktree");
+      return [got.verdicts.map(({ is }) => is), got.unruled, inspectionBefore(got, 2, { settles: true }).is] as const;
+    };
+    write(made.repo, file, inspectionWith(null, NAME, 1, `${head(made.repo)} against main`, "undecided question: May the greeting stand?"));
+    commitAll(made.repo, "chore: record something else");
+    expect(await read()).toEqual([["undecided"], false, "inspect"]);
+    write(made.repo, "notes.txt", "a\n");
+    commitAll(made.repo, VERDICT_SUBJECT);
+    expect(await read()).toEqual([["undecided"], true, "ruling"]);
+    write(made.repo, `${DIRECTORY}/decisions.md`, withDecision("", { kind: "answered", decided: "It may.", grounds: "The frame says so.", by: "orchestrator" }));
+    commitAll(made.repo, INSPECTION_RULING_SUBJECT);
+    expect(await read()).toEqual([["undecided"], false, "inspect"]);
   });
 });

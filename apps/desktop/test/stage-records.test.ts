@@ -1,12 +1,14 @@
 // layer: process
-// The inspection's stage functions of `src/daemon/stage-records.ts`, called
-// with no daemon on a repository whose records owe the inspection: the
-// verdict Owlery writes or refuses (`recordVerdict`) and the inspector's
+// The stage functions of `src/daemon/stage-records.ts`, called with no
+// daemon on a repository whose records owe the broad gate or the
+// inspection: the run of the gate Owlery commits or refuses (`recordGate`),
+// the verdict Owlery writes or refuses (`recordVerdict`) and the inspector's
 // prompt (`inspectionStage`), and the part of the branch that prompt hands the
 // inspector after an inspection a later commit lapsed. Each case gates a copy of the file's world
-// with the records a chain commits, and starts no daemon. The inspection the
-// daemon runs from `Daemon#startChain` stands in `chain-inspection.test.ts`,
-// and the text of an inspection in `inspection-records.test.ts`.
+// with the records a chain commits, and starts no daemon. The gate and the
+// inspection the daemon runs from `Daemon#startChain` stand in
+// `chain-gate.test.ts` and `chain-inspection.test.ts`, and the text of an
+// inspection in `inspection-records.test.ts`.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -16,8 +18,9 @@ import { ChainStop } from "../src/daemon/chain/says";
 import { type ChainBase, standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
 import { gateText } from "../src/daemon/inspection-records";
-import { inspectionStage, recordVerdict } from "../src/daemon/stage-records";
-import { closeFinding, commitFix, commitGateRun, commitInspection, roundRecord, runSection, withOwleryLines } from "./chain-roles";
+import { inspectionStage, recordGate, recordVerdict } from "../src/daemon/stage-records";
+import { BROAD_GATE } from "../src/shared/protocol-chain";
+import { closeFinding, commitFix, commitGateRun, commitInspection, gateRecord, roundRecord, runSection, withOwleryLines } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, VERSION, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { git } from "./repositories";
@@ -69,6 +72,43 @@ const passWith = (repo: string, file: string, subject: string, trailers: string)
   git(repo, "add", "--all");
   git(repo, "commit", "--quiet", "-m", subject, "-m", trailers);
 };
+
+describe("the run of the broad gate Owlery commits (#54)", () => {
+  const GATE = `${DIRECTORY}/trail/gate.md`;
+  /** A copy of the built world whose branch holds the routing and round 1's record, as a chain commits them before its gate: the place, the base and the head the gate's command runs on. */
+  const reviewed = async () => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY));
+    const routed = commitAll(repo, "chore: declare the work item's routing");
+    write(repo, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${routed} against main`));
+    const at = commitAll(repo, "chore: record review round 1");
+    const place = { worktree: repo, branch: BRANCH, directory: join(repo, DIRECTORY) };
+    return { repo, main, at, place, record: () => recordGate(place, { head: at, base: main, check: BROAD_GATE }) };
+  };
+
+  it("commits no run where the tree moved under a command that exited with 0: one that edited a tracked file, one that left an untracked file, and one during which a commit landed on the branch, each with a sentence that names the path or the two commits", async () => {
+    const outside = "after the run the worktree holds a change no commit holds outside the work item's directory, at";
+    for (const [move, path] of [[(repo: string) => writeFileSync(join(repo, "feature.txt"), "A greeting\nA parting\n"), "feature.txt"], [(repo: string) => write(repo, "left-behind.txt", ""), "left-behind.txt"]] as const) {
+      const on = await reviewed();
+      move(on.repo);
+      await expect(on.record(), path).rejects.toThrow(new ChainStop(`${outside} ${path}`));
+      expect([head(on.repo), existsSync(join(on.repo, GATE))], path).toEqual([on.at, false]);
+    }
+    const landed = await reviewed();
+    git(landed.repo, "commit", "--quiet", "--allow-empty", "-m", "chore: land during the gate");
+    const after = head(landed.repo);
+    await expect(landed.record()).rejects.toThrow(new ChainStop(`the worktree's head moved during the run, from ${landed.at.slice(0, 7)} to ${after.slice(0, 7)}, so the command did not run on one commit`));
+    expect([head(landed.repo), existsSync(join(landed.repo, GATE))]).toEqual([after, false]);
+  });
+
+  it("builds the run's record on the file as the head holds it, so a run block the worktree holds and no commit does is not committed with Owlery's", async () => {
+    const on = await reviewed();
+    write(on.repo, GATE, `${gateRecord(NAME, [[on.at, on.main]])}\nA run the person wrote by hand.\n`);
+    await on.record();
+    expect(commitsAfterMain(on.repo).at(-1)?.subject).toBe("chore: record the broad gate's run");
+    expect([git(on.repo, "show", `HEAD:${GATE}`), readFileSync(join(on.repo, GATE), "utf8"), status(on.repo)]).toEqual([gateRecord(NAME, [[on.at, on.main]]), gateRecord(NAME, [[on.at, on.main]]), []]);
+  });
+});
 
 describe("the verdict Owlery writes (#54, #55)", () => {
   it("writes no verdict where the inspecting session built the work: an inspector whose session names the id a fix pass's commit carries is given no verdict block and no commit, and an inspector of another id is named beside the builders", async () => {

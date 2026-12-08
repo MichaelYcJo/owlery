@@ -3,23 +3,24 @@
 // branch and opens its pull request, and the watch's merge of a pull request
 // whose work item delegated it. Every session runs on the fake adapter,
 // on a temporary repository, with a bare remote and a stand-in for `gh`, and
-// no case starts an agent.
+// no case starts an agent. What `sendHead` refuses of a push and of each
+// answer of `gh` stands in `pull-request-send-head.test.ts`.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { heavyUnreadSays, ignoredSentSays, reviewedSays, stoppedSays } from "../src/daemon/chain/says";
+import { heavyUnreadSays, reviewedSays } from "../src/daemon/chain/says";
 import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
 import { routeRows } from "../src/daemon/routing-declaration";
 import type { DaemonOptions } from "../src/daemon/daemon";
-import { BACK_CLOSE, BACK_OPEN, backSection, createPullRequest, ghEnvironment, viewPullRequest } from "../src/daemon/github";
+import { BACK_CLOSE, BACK_OPEN, backSection } from "../src/daemon/github";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
-import { clean, deferBlock, givenSettlement, judges, noted, roles, roundRecord, runSection, settlementBlock } from "./chain-roles";
-import { PULL_REQUEST_URL, bareRemote, client, ghStandIn, heldGit, standing, stageWorld } from "./chain-run";
+import { clean, judges, noted, roles, runSection } from "./chain-roles";
+import { PULL_REQUEST_URL, client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, writeStore } from "./repositories";
 import { world } from "./worlds";
@@ -98,25 +99,6 @@ describe("the pull request stage of a work item's chain", () => {
     const checked = git(a.worktree, "rev-parse", "HEAD~1").trim();
     expect(branchesOf(remote)).toEqual([`${a.branch} ${checked}`]);
     expect(c.workItem(a.id)?.pullRequest?.pushed).toBe(checked);
-  });
-
-  it("follows the base round 1's record names, whatever base the work item stores: the inspector's target names it, and the pull request is opened against it", async () => {
-    const targets: string[] = [];
-    const { c, workItems, made, gh } = await standing(cleanups, ["Rebased work"], { roleAdapter: roles({ inspector: (given) => (targets.push(given.target), runSection(given)) }) });
-    const a = workItems[0]!;
-    expect(a.baseBranch).toBe("main");
-    // The records of a first round that a pane's chain ran against another base: the routing, and round 1 with no finding, whose target names `release/x`.
-    git(made.repo, "branch", "release/x", "main");
-    const directory = "agentory/threads/1795388700-rebased-work";
-    write(a.worktree, `${directory}/routing.md`, routingText("1795388700-rebased-work", branchOf(a), TODAY));
-    const routed = commitAll(a.worktree, "chore: declare the work item's routing");
-    write(a.worktree, `${directory}/trail/rounds/round-1.md`, roundRecord("# Review round 1: 1795388700-rebased-work", `${routed} against release/x`));
-    const gate = commitAll(a.worktree, "chore: record review round 1");
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    expect(targets).toEqual([`${gate} against release/x`]);
-    const create = gh.calls().find((call) => call[1] === "create") ?? [];
-    expect(create.slice(create.indexOf("--base"))).toEqual(["--base", "release/x"]);
   });
 
   it("pushes the cleared branch to its remote and opens its pull request through gh: a list, a create with the branch, the base, the title and a body that opens with the inspection section, then a view; the work item carries the pull request, the stage commits nothing, and the chain rests with the pull request's number", async () => {
@@ -296,92 +278,12 @@ describe("the pull request stage of a work item's chain", () => {
     expect(branchesOf(noGh.remote)).toEqual([]);
   });
 
-  it("stops the chain where gh fails at the list and at the create, with a sentence that names the stage and gives what gh said, commits nothing and keeps the pull request as it was, and runs the stage alone at the next start once gh answers", async () => {
+  it("stops the chain where gh refuses its list, with a sentence that names the stage and gives what gh said, commits nothing and keeps the pull request as it was: the arm of an answer of gh refused end to end, whose other answers `pull-request-send-head.test.ts` reads", async () => {
     await failing({}, ({ gh }) => gh.answer("list", { err: "To get started with GitHub CLI, please run:  gh auth login\nmore\n", exit: 4 }), /^The pull request stage failed: gh pr list exited with code 4: To get started with GitHub CLI, please run: {2}gh auth login\.$/u);
-    const create = await failing({}, ({ gh }) => gh.answer("create", { err: "\npull request create failed: GraphQL: Head sha can't be blank\n", exit: 1 }), /^The pull request stage failed: gh pr create exited with code 1: pull request create failed: GraphQL: Head sha can't be blank\.$/u);
-    // Once gh answers, a start runs the stage again, and no round, no gate and no inspection.
-    create.gh.answer("create", {});
-    const a = create.workItems[0]!;
-    const chain = await again(create.c, a.id, "rested");
-    expect(kinds(chain)).toEqual([["pull-request", "failed"], ["pull-request", "finished"]]);
-    expect(chain.says).toBe("Pull request #1 is open.");
-    expect(create.c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", pushed: head(a.worktree) });
-    expect(create.gh.calls().map((call) => call[1])).toEqual(["list", "create", "list", "create", "view"]);
-  });
-
-  it("stops the chain where the push fails, with a sentence that names the stage and says why, commits nothing, keeps the pull request as it was and calls no gh: a push the remote refuses, a branch of the remote another clone moved, and a clone whose remotes name none to push to", async () => {
-    const refused = await failing({}, ({ remote }) => standIn(join(remote, "hooks", "pre-receive"), "echo 'the branch is refused here'\nexit 1"), /^The pull request stage failed: git push to origin failed: remote: the branch is refused here\.$/u);
-    expect(branchesOf(refused.remote)).toEqual([]);
-    expect(refused.gh.calls()).toEqual([]);
-    // A second clone moved the remote's branch: git prints its `To <address>` line first, and the sentence holds the line that says why.
-    let moved = "";
-    const behind = await failing(
-      {},
-      ({ made, workItems }) => {
-        moved = git(made.repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "feat: pushed from another clone").trim();
-        git(made.repo, "push", "--quiet", "origin", `${moved}:refs/heads/${workItems[0]!.branch}`);
-      },
-      /^The pull request stage failed: git push to origin failed: ! \[rejected\] .*\((?:fetch first|non-fast-forward)\)\.$/u,
-    );
-    expect(branchesOf(behind.remote)).toEqual([`${behind.workItems[0]!.branch} ${moved}`]);
-    expect(behind.gh.calls()).toEqual([]);
-    const remotes = await failing(
-      {},
-      ({ made }) => {
-        git(made.repo, "remote", "rename", "origin", "upstream");
-        bareRemote(made.base, made.repo, "fork");
-      },
-      /^The pull request stage failed: the clone has the remotes fork and upstream, none of them named origin, and the work item's base branch main is on none of them, so Owlery cannot tell which to push to\.$/u,
-    );
-    expect(remotes.gh.calls()).toEqual([]);
-  });
-
-  it("stops the chain where gh lists what the stage does not take, with a sentence that names the stage and says why, commits nothing, keeps the pull request as it was and calls gh no more after the list: two open pull requests of the branch, and a listed body with two inspection sections and one with two sections of the back", async () => {
-    const several = await failing({}, ({ gh }) => gh.answer("list", { out: JSON.stringify([3, 5].map((number) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefOid: "a".repeat(40), body: "" }))) }), /^The pull request stage failed: the branch has the open pull requests #3, #5, and Owlery opens or updates one\.$/u);
-    expect(several.gh.calls().map((call) => call[1])).toEqual(["list"]);
-    const twice = await failing({}, ({ gh }) => gh.answer("list", { out: JSON.stringify([{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: "a".repeat(40), body: "<!-- owlery:inspection -->\nx\n<!-- owlery:inspection -->\n<!-- /owlery:inspection -->\n" }]) }), /^The pull request stage failed: the body of pull request #4 holds 2 `<!-- owlery:inspection -->` lines, and Owlery replaces one inspection section\.$/u);
-    expect(twice.gh.calls().map((call) => call[1])).toEqual(["list"]);
-    const twiceBack = await failing({}, ({ gh }) => gh.answer("list", { out: JSON.stringify([{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: "a".repeat(40), body: "<!-- owlery:inspection -->\nx\n<!-- /owlery:inspection -->\n<!-- owlery:back -->\n<!-- owlery:back -->\n<!-- /owlery:back -->\n" }]) }), /^The pull request stage failed: the body of pull request #4 holds 2 `<!-- owlery:back -->` lines, and Owlery replaces one section of the inspection sheet\.$/u);
-    expect(twiceBack.gh.calls().map((call) => call[1])).toEqual(["list"]);
-  });
-
-  it("stops the chain where an answer of gh does not read, with a sentence that names the stage and the call, commits nothing and keeps the pull request as it was: at the list, at the create and at the view", async () => {
-    // The list's answer stops the stage end to end: nothing is committed, and the work item holds no pull request.
-    await failing({}, ({ gh }) => gh.answer("list", { out: "Showing 0 of 0 pull requests\n" }), /^The pull request stage failed: gh pr list printed no list Owlery reads\.$/u);
-    // The create's and the view's answers are read by the calls the stage makes (`github.ts#createPullRequest`, `#viewPullRequest`), of the stand-in for gh, with the sentence the stage stops with.
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-gh-call-")));
-    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
-    const gh = ghStandIn(cleanups, folder);
-    const cli = { gh: gh.gh, env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: folder, limitMs: 10_000 };
-    const stops = async (call: () => Promise<unknown>): Promise<string> => {
-      try {
-        await call();
-      } catch (error) {
-        return stoppedSays("pull-request", 1, error instanceof Error ? error.message : String(error));
-      }
-      return "read";
-    };
-    const bodyFile = join(folder, "body.md");
-    writeFileSync(bodyFile, "A body.\n");
-    gh.answer("create", { out: "Creating pull request\n" });
-    expect(await stops(() => createPullRequest(cli, { branch: "owlery/cleared-work", base: "main", title: "Cleared work", bodyFile }))).toBe("The pull request stage failed: gh pr create printed no address of a pull request.");
-    gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "QUEUED", headRefOid: "a".repeat(40) }) });
-    expect(await stops(() => viewPullRequest(cli, PULL_REQUEST_URL))).toBe("The pull request stage failed: gh pr view printed no pull request Owlery reads.");
-    expect(gh.calls().map((call) => call[1])).toEqual(["create", "view"]);
-  });
-
-  it("stops the chain where gh never ends, with a sentence that names the stage and the bound, commits nothing and keeps the pull request as it was: gh that ends at the signal, and gh that ignores it", async () => {
-    // The stand-in sleeps 30 seconds, so a stage that ends sooner ended it: by the signal, and by the kill 2 seconds after it where the signal is ignored. The limit leaves a busy machine the time to start the stand-in's shell.
-    for (const answer of [{ hangs: true }, { stubborn: true }]) {
-      const began = Date.now();
-      const hangs = await failing({ githubLimitMs: 2000 }, ({ gh }) => gh.answer("list", answer), /^The pull request stage failed: gh pr list did not end within 2 seconds and was stopped\.$/u);
-      expect(Date.now() - began, JSON.stringify(answer)).toBeLessThan(25_000);
-      expect(hangs.gh.calls().map((call) => call[1])).toEqual(["list"]);
-    }
   });
 
   it("stops the stage, pushes nothing and calls no gh where the worktree's head moved after the records were read", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     const a = stood.workItems[0]!;
     // The order reads routing.md at each step, and at the commit that holds the verdict it reads it first for the step `cleared` and the pull request stage second: that second read waits until the case has committed.
     const seen = join(stood.made.base, "routing-read");
@@ -394,23 +296,6 @@ describe("the pull request stage of a work item's chain", () => {
     const moved = commitAll(a.worktree, "feat: land late");
     const chain = await stood.c.chain(a.id, "stopped");
     expect(chain.says).toBe(`The pull request stage failed: the worktree's head moved from ${cleared.slice(0, 7)} to ${moved.slice(0, 7)} while Owlery read the records.`);
-    expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
-  });
-
-  it("pushes nothing and calls no gh where a commit of the branch carries a path the repository's ignore rules ignore, as a `.env` added with --force, though a later commit removes it, and stops the stage naming the path (#55, Scope item 12, scenario 11)", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
-    const a = stood.workItems[0]!;
-    write(a.worktree, ".gitignore", ".env\n");
-    write(a.worktree, ".env", "TOKEN=secret\n");
-    git(a.worktree, "add", "--force", ".gitignore", ".env");
-    git(a.worktree, "commit", "--quiet", "-m", "chore: keep the token");
-    // The branch's net change holds no `.env`, and a push still sends the commit that does.
-    git(a.worktree, "rm", "--quiet", "--cached", ".env");
-    git(a.worktree, "commit", "--quiet", "-m", "chore: untrack the token");
-    expect(await stood.c.startChain(a.id)).toBe("done");
-    const chain = await stood.c.chain(a.id, "stopped");
-    expect(chain.says).toBe(`The pull request stage failed: ${ignoredSentSays(".env").replace(/^The/u, "the")}`);
-    expect(chain.stages.at(-1)).toMatchObject({ kind: "pull-request", state: "failed" });
     expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
   });
 
@@ -533,56 +418,6 @@ describe("the pull request stage of a work item's chain", () => {
     stood.gh.answer("view", viewAt(cleared));
     await c.until(() => (merges(stood.gh).length === 1 ? true : undefined));
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", cleared]]);
-  });
-
-  it("opens the pull request of a chain whose settlement deferred a finding with that decision under Read before merging, and holds the merge the person delegated with the heavy decisions' sentence until the person's look holds it (#538 scenario 7)", async () => {
-    const grounds = "No policy says whether the greeting ends with a full stop.";
-    const orchestrator = (prompt: string): string => (givenSettlement(prompt) === null ? judges(prompt) : settlementBlock(1, "defer", grounds));
-    const stood = await delegated({ roleAdapter: roles({ orchestrator }), roundsCeiling: 1 });
-    const a = stood.workItems[0]!;
-    const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
-    const c = await client({ url, d }, cleanups);
-    await c.message("ready");
-    expect(await c.startChain(a.id)).toBe("done");
-    const chain = await c.chain(a.id, "rested");
-    expect(chain.says).toBe("Pull request #1 is open.");
-    expect(kinds(chain).slice(-5)).toEqual([["round", "finished"], ["judgment", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    const body = stood.gh.bodies().find((each) => each?.startsWith("## Read before merging") === true) ?? "";
-    expect(body.split("\n").slice(0, 7)).toEqual(["## Read before merging", "", "### Heavy decisions", "", "- Round 1's open findings are settled: round-1#1 defer.", "  Heavy: Finding round-1#1 stands open in the merged code unless the person acts on it: neither the code nor a policy settles it.", `  Grounds: round-1#1: ${grounds}`]);
-    const at = head(a.worktree);
-    stood.gh.answer("view", viewAt(at));
-    const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
-    expect(await c.until(() => (held() === heavyUnreadSays ? held() : undefined))).toBe(heavyUnreadSays);
-    expect(merges(stood.gh)).toEqual([]);
-    c.send({ type: "looked" });
-    await c.until(() => (merges(stood.gh).length === 1 ? true : undefined));
-    expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", at]]);
-  });
-
-  it("opens the pull request of a chain whose inspector's question the orchestrator carried to the person past the ceiling of rulings with that decision under Read before merging, and holds the merge the person delegated with the heavy decisions' sentence until the person's look holds it (#538 scenario 14)", async () => {
-    const question = "May the pull request keep both readings of the greeting?";
-    const grounds = "No policy says which reading of the greeting the pull request keeps.";
-    const inspector = (given: { run: number; heading: string; target: string }): string => runSection(given, given.run === 1 ? `undecided question: ${question}` : "cleared");
-    const orchestrator = (prompt: string): string => (prompt.includes("step or defer>") ? deferBlock(1, grounds) : judges(prompt));
-    const stood = await delegated({ roleAdapter: roles({ proofer: clean, inspector, orchestrator }), undecidedCeiling: 0 });
-    const a = stood.workItems[0]!;
-    const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
-    const c = await client({ url, d }, cleanups);
-    await c.message("ready");
-    expect(await c.startChain(a.id)).toBe("done");
-    const chain = await c.chain(a.id, "rested");
-    expect(chain.says).toBe("Pull request #1 is open.");
-    expect(kinds(chain).slice(-4)).toEqual([["inspection", "finished"], ["ruling", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    const body = stood.gh.bodies().find((each) => each?.startsWith("## Read before merging") === true) ?? "";
-    expect(body.split("\n").slice(0, 7)).toEqual(["## Read before merging", "", "### Heavy decisions", "", `- The inspector's question is carried to the person: ${question}`, "  Heavy: The question stands unanswered in the merged code unless the person acts on it: neither the code nor a policy settles it.", `  Grounds: ${grounds}`]);
-    const at = head(a.worktree);
-    stood.gh.answer("view", viewAt(at));
-    const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
-    expect(await c.until(() => (held() === heavyUnreadSays ? held() : undefined))).toBe(heavyUnreadSays);
-    expect(merges(stood.gh)).toEqual([]);
-    c.send({ type: "looked" });
-    await c.until(() => (merges(stood.gh).length === 1 ? true : undefined));
-    expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", at]]);
   });
 
   it("makes no merge where git cannot name the base the person chose as GitHub names it, as in a clone whose remote was removed, and keeps the pull request it found with no sentence of a hold (scenario 9)", async () => {

@@ -1,5 +1,6 @@
 // layer: process
 // The units of `src/daemon/stages-before-build.ts` that read a repository:
+// the directory a chain's first start declares (`declaredDirectory`),
 // the orchestrator's judgment of a route left to it as it is written into
 // the records (`recordRouteJudgment`, `routeStage`), and the frame's
 // commit, prompt and reframe (`recordFrame`, `frameStage`, `reframeStage`).
@@ -19,7 +20,7 @@ import { standingOf } from "../src/daemon/chain/standing";
 import { type Standing, stepOwed } from "../src/daemon/chain/step";
 import { readDecisionRecord, withAnswer, withDecision, withReversal } from "../src/daemon/decision-record-text";
 import { routeRows } from "../src/daemon/routing-declaration";
-import { recordFrame, recordRouteJudgment, reframeStage, routeStage } from "../src/daemon/stages-before-build";
+import { declaredDirectory, recordFrame, recordRouteJudgment, reframeStage, routeStage } from "../src/daemon/stages-before-build";
 import { MARKER } from "../src/shared/protocol-repository";
 import { OWL_CHAIN_SKELETON } from "../src/shared/protocol-skeletons";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
@@ -28,6 +29,30 @@ import { git, temporaryRepository } from "./repositories";
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+describe("the directory a chain's first start declares", () => {
+  const BRANCH = "owlery/cleared-work";
+  /** A repository whose `main` holds the records root, on the work item's branch, whose commit after `main` holds the routing of each directory `routings` names, by its name and the branch it names. */
+  const declared = (routings: [string, string][]) => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    write(made.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+    commitAll(made.repo, "chore: add the place for work records");
+    git(made.repo, "checkout", "--quiet", "-b", BRANCH);
+    for (const [name, branch] of routings) write(made.repo, `agentory/threads/${name}/routing.md`, routingText(name, branch, TODAY));
+    return { repo: made.repo, at: commitAll(made.repo, "chore: declare the routing") };
+  };
+
+  it("declares none, and writes nothing, where two directories of the worktree's records name the branch, and where the directory of its name stands already under another branch's routing", async () => {
+    const twice = declared([[NAME, BRANCH], ["2-second", BRANCH]]);
+    await expect(declaredDirectory(twice.repo, BRANCH, NOW)).rejects.toThrow(new ChainStop(`two directories of the worktree's records name the branch ${BRANCH}`));
+    expect([head(twice.repo), status(twice.repo)]).toEqual([twice.at, []]);
+    const taken = declared([[NAME, "owlery/another-branch"]]);
+    const other = readFileSync(join(taken.repo, DIRECTORY, "routing.md"), "utf8");
+    await expect(declaredDirectory(taken.repo, BRANCH, NOW)).rejects.toThrow(new ChainStop(`${DIRECTORY} stands already, and its routing names another branch`));
+    expect([readFileSync(join(taken.repo, DIRECTORY, "routing.md"), "utf8"), head(taken.repo), status(taken.repo)]).toEqual([other, taken.at, []]);
+  });
 });
 
 describe("the orchestrator's judgment of a route left to it", () => {
