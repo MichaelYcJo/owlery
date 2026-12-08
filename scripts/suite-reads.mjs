@@ -83,6 +83,7 @@ export const PATH_READERS = {
     "apps/desktop/test/role-bundle-review.test.ts",
     "apps/desktop/test/role-bundle-shared-skills.test.ts",
     "apps/desktop/test/role-bundle-taken.test.ts",
+    "apps/desktop/test/role-bundle-texts.test.ts",
     "apps/desktop/test/screenshots-scene.ts",
     "apps/desktop/test/stage-models.test.ts",
     "apps/desktop/test/workflow.test.ts",
@@ -108,12 +109,13 @@ export const PATH_READERS = {
   "pr-check/lib/small_change.py": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],
-  // The check's modules load each other by path strings (`pr-check/lib/sibling.py#load`), so a case that runs the check or puts its library on Python's path reaches the folder whole.
+  // The check's modules load each other by path strings (`pr-check/lib/sibling.py#load`), so a case that runs the check or puts its library on Python's path reaches the folder whole, and a case reads the licence and the notice beside them.
   "pr-check": [
     "apps/desktop/test/hotfix-prefix.test.ts",
     "apps/desktop/test/pr-check.test.ts",
     "apps/desktop/test/pr-check-body.test.ts",
     "apps/desktop/test/pr-check-body-section.test.ts",
+    "apps/desktop/test/pr-check-folder.test.ts",
     "apps/desktop/test/pr-check-gate.test.ts",
     "apps/desktop/test/pr-check-hotfix.test.ts",
     "apps/desktop/test/pr-check-post.test.ts",

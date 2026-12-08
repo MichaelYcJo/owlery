@@ -11,7 +11,8 @@
 // inspection, the base's list of accepted inspectors the inspection's module
 // is judged against, and what it says where one is missing or not cleared;
 // and the folder `pr-check/` itself. The records a daemon's chain left, read
-// by the check, stand in `pr-check.test.ts`.
+// by the check, stand in `pr-check.test.ts`, and the licence and the notice
+// beside the check's scripts in `pr-check-folder.test.ts`.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -645,15 +646,6 @@ describe("the pr-check folder", () => {
     expect(gone.filter((script) => existsSync(join(PR_CHECK, script)))).toEqual([]);
     // The marker the cases above write is the one the taken check tells a records root by.
     expect(read("lib/optin.py")).toContain(`\nMARKER = ${JSON.stringify(MARKER)}\n`);
-  });
-
-  it("keeps AgenticSeal's licence text beside the scripts, and its notice names where they started, the release and the licence", () => {
-    const licence = read("LICENSE");
-    expect(licence.startsWith("MIT License\n")).toBe(true);
-    expect(licence).toContain("\nCopyright (c) 2026 AgenticSeal contributors\n");
-    expect(licence).toContain("The above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.");
-    const notice = read("README.md");
-    for (const named of ["AgenticSeal", "https://github.com/MichaelYcJo/AgenticSeal", "0.38.4", "MIT License", "`LICENSE`"]) expect(notice, named).toContain(named);
   });
 
   it("reads each example block of the role bundle's form of `## Rule changes` with the reader the check parses a design's section with, and refuses none: the framer writes the section from that form (scenario 12 of #52)", () => {
