@@ -39,6 +39,7 @@ describe("what a `setWorkItem` stores", () => {
     expect(settingTaken({ id: 7, pinned: true, muted: false, groupId: 2, accountId: 3 }, settingReads(read))).toEqual({ fields: { pinned: true, muted: false, groupId: 2, accountId: 3 } });
     expect(read).toEqual(["workItem 7", "accountSetting"]);
     expect(settingTaken({ id: 7, groupId: null }, settingReads([]))).toEqual({ fields: { pinned: undefined, muted: undefined, groupId: null, accountId: undefined } });
+    expect(settingTaken({ id: 7, pinned: true }, settingReads([]))).toEqual({ fields: { pinned: true, muted: undefined, groupId: undefined, accountId: undefined } });
   });
 
   it("refuses a pin or a mute that is no boolean, and a group that is neither a number nor null, before it reads anything", () => {
