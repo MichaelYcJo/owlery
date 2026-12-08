@@ -70,4 +70,4 @@ A role session the updated app launches loads the rewritten texts. A `frame/ques
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-08 | What did the reading of the frame against #1029 propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject | The frame at `1fd381da`, read against the issue's two *Done when* items and its comment of 2026-12-08T05:14, which widens it to 0.52.0: *The changes weighed* holds every commit of the range, S14 holds the command's output that the second item names, and *Scope* items 2 to 9 bring the role texts and the daemon's batch up to date | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, AgenticSeal 0.52.0 |
