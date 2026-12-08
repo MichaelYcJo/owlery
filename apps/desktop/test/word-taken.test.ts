@@ -248,6 +248,8 @@ describe("the answers of a request's batch", () => {
       expect(routeRows(routing)).toMatchObject({ review: "straight to the PR", inspection: "the inspector", destination: "open the pull request" });
       expect(routing).toContain(`\n\nChanged ${DAY} by the person, in the batch: Inspection only.\n`);
       expect(routeRewrite("Review only", () => LEFT, DAY)).toEqual({ refused: "the review alone stops at the branch, and the routing's destination is `open the pull request`" });
+      // A routing whose rows do not read holds no route, so the answer owes the rewrite, which the writer refuses.
+      expect(routeRewrite("Inspection only", () => "# Routing\n", DAY)).toEqual({ refused: "the routing declares no branch" });
     });
   });
 
