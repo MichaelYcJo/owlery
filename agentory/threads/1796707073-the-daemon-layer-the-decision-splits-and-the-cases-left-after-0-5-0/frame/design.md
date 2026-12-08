@@ -59,6 +59,7 @@ This work changes the first two (*Scope* items 1 and 2). The third is the split,
 - *The lines.* `git grep -n -E '^check:' 38bd6ff6 -- 'docs/*.md' ':!docs/*.ko.md'`, kept to the lines that name one of those files. Each line's rule, from the line above its check line to the check line, was read against each case that left a file the line names for a file the line does not name. A line takes the file a case joined where a sentence of its rule states what that case asserts, and drops a file where no case of the file stands under its rule. The other statement of a sentence takes the file with it, as G11 gives.
 - *What the read gives.* `## Rule changes` writes each line that changes, on each edition: the `.ko.md` holds each English line once, by `grep -xF`. The read differs from the phase records at one line. `docs/architecture.md` *Memory design*, the rule opening **The daemon reads the machine at its start and proposes each cap**, keeps its line: its caps are the cap on agents and the cap on worktrees, the case "takes a cap a person sets, … keeps it in `limits.json` for the daemon started next" holds its last sentence in `daemon-machine.test.ts`, and the scrollback that moved to `daemon-machine-panes.test.ts` is no cap the daemon proposes from the machine. `trail/phases/phase-4.md` names that line as a departure. Every other line the phase records name as a departure changes, and so do the lines on `chain-pane.test.ts` of G11.
 - *No change.* The other lines the command lists hold no rule a case that left states. Among them, the rule opening **The inspection sheet is composed from the committed records** names `daemon-reads-records.test.ts`, and the case that left it for `daemon-reads-records-pane.test.ts`, a pane that prints `Verdict: cleared`, stands under the rule opening **Whether an inspection is cleared is read from the branch's head commit alone**, whose sentence "a pane's output … decide nothing" it asserts and whose line takes the file. The queue's rule in *Memory design* takes `daemon-machine.test.ts` for the queued session ended at an archive, and not `daemon-machine-panes.test.ts`, whose count of agents as a pane opens was in `daemon-machine.test.ts` before, which the line did not name.
+- *The fix pass of round 1 (executed and read, at `7a9a7b76`).* `8c2ca805` moved the two cases of `spanLines` and `spanAddress` out of `daemon-line-comments.test.ts` into the `logic` file `line-comment-spans.test.ts`. `grep -rn 'daemon-line-comments' docs/` lists three check lines on each edition: `docs/product.md` *File explorer and editor*, and two in `docs/architecture.md`. The rule of *File explorer and editor* opening **Line comments wait as pending until the person sends them** states that a person "comments on one line or a span of lines", which the two cases assert of a span's lines and its address, so its line takes the new file on each edition. The rule of `docs/architecture.md` opening **The daemon keeps each work item's pending line comments in `line-comments.json`** states where the comments are kept, and the rule opening **A batch of line comments reaches the crafter through the order** states how a send reaches the crafter. Neither states what the two cases assert, so neither line changes.
 
 ## Scope
 
@@ -586,6 +587,16 @@ Out:
   section: 파일 탐색기와 편집기
   from: check: apps/desktop/test/daemon-hand-git.test.ts apps/desktop/test/index-acts.test.ts apps/desktop/test/hand-git-view.test.ts
   to: check: apps/desktop/test/daemon-hand-git.test.ts apps/desktop/test/index-acts.test.ts apps/desktop/test/hand-git-view.test.ts apps/desktop/test/daemon-hand-git-pane.test.ts
+- change
+  file: docs/product.md
+  section: File explorer and editor
+  from: check: apps/desktop/test/daemon-line-comments.test.ts apps/desktop/test/comment-stages.test.ts apps/desktop/test/line-comments-view.test.ts
+  to: check: apps/desktop/test/daemon-line-comments.test.ts apps/desktop/test/comment-stages.test.ts apps/desktop/test/line-comments-view.test.ts apps/desktop/test/line-comment-spans.test.ts
+- change
+  file: docs/product.ko.md
+  section: 파일 탐색기와 편집기
+  from: check: apps/desktop/test/daemon-line-comments.test.ts apps/desktop/test/comment-stages.test.ts apps/desktop/test/line-comments-view.test.ts
+  to: check: apps/desktop/test/daemon-line-comments.test.ts apps/desktop/test/comment-stages.test.ts apps/desktop/test/line-comments-view.test.ts apps/desktop/test/line-comment-spans.test.ts
 - change
   file: docs/product.md
   section: What we deliberately don't do
