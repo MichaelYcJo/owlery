@@ -35,7 +35,7 @@ The tree as read at `ea53547d`.
 | The layer of a moved case whose unit turns out to start a process or to load past its layer's budget, such as a call of `launcherWords`, which loads vitest's reader (`frame/design.md` G10) | | left to the build: the proofer and the inspector stand on what the build takes, and read it in `trail/phases/phase-N.md` under `## What this phase found`, the record H1 states. The case stands at the lightest layer whose guard lets it run, and starts no launcher and no app either way. |
 | How many runs of its command `tests-reading.test.ts` makes, and which paths each holds | | left to the build: no other person, program or later phase breaks on either way. Acceptance rows 2 and 3 hold the cases, and H2 gives the time. |
 | The sort of a case whose body overturns its row of `frame/design.md` G6, G7 or G8 | | left to the build: the proofer and the inspector stand on what the build takes, and read it in `trail/phases/phase-N.md` under `## What this phase found`, the record H1 states. |
-| A helper or an import of a file that no case reads once the cases move | | left to the build: no other person, program or later phase breaks on either way; the lint refuses an unused name. |
+| A helper or an import of a file that no case reads once the cases move | | left to the build: no other person, program or later phase breaks on either way. |
 
 ## Phases
 

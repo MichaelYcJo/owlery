@@ -839,6 +839,6 @@ Out:
 |---|---|---|
 | The starts of the command for one path each | `apps/desktop/test/tests-reading.test.ts` | The runs the file makes once, and the calls of `readersReached` (*Scope* item 2). |
 | The starts of the launcher for each list of words and each script | `apps/desktop/test/launcher-list.test.ts` | `apps/desktop/test/launcher-words.test.ts` (*Scope* item 3). |
-| The cases with no window, from their built-app files | `apps/desktop/test/launch.test.ts`, `memory.test.ts`, `korean-input.test.ts`, `slowed-page.test.ts` and `keep-awake.test.ts`, each under `apps/desktop/test/` | The file each row of H1 names. Each removal is confirmed against that row. |
+| The cases with no window, from their built-app files | `apps/desktop/test/launch.test.ts`, `memory.test.ts`, `korean-input.test.ts`, `slowed-page.test.ts`, `keep-awake.test.ts` and `running-case.test.ts`, each under `apps/desktop/test/` | The file each row of H1 names. Each removal is confirmed against that row. |
 
 Framed 2026-12-07 by framer, before the build.
