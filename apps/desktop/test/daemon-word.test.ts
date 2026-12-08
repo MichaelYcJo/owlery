@@ -16,11 +16,14 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, commitFile, git, runs } from "./repositories";
 import { heldGit } from "./chain-run";
-import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
+import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
 import { leastSpan } from "./timer-bounds";
 import { pause, until } from "./waits";
+
+/** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
+const stored = storedWorlds(["Reversed"], ["Looked at"], ["First name"], ["Elsewhere"], ["Left"], ["In order"], ["Closing"], ["Worked in", "Quiet"], ["Chained"], ["Carried"], ["Both"], ["Interrupted", "Quiet"], ["Thrice"], ["Ignored"], ["Hooked"], ["Routed", "Unrouted"], ["Under way"], ["Exited"], ["Hung"], ["Closing on a hook"], ["Restarted"], ["A stage's blocks"]);
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
@@ -86,7 +89,7 @@ describe("the commit of a person's word", () => {
   const locked = (worktree: string): boolean => existsSync(join(git(worktree, "rev-parse", "--absolute-git-dir").trim(), "index.lock"));
 
   it("commits a reversal where no session of the work item is working: one new commit whose only path is `decisions.md`, under the person's identity, with the subject that names the decision and the trailer that names the work item's directory, and a change staged beside it and one not staged stand as they stood; an `answerQuestions` gives a commit of its own, which the daemon's close waits for", async () => {
-    const { d, c, workItems } = await withWorkItems(["Reversed"]);
+    const { d, c, workItems } = await withStoredWorkItems(stored(["Reversed"]));
     const a = workItems[0]!;
     const directory = withDirectory(a, "1795330500-reversed");
     const record = "agentory/threads/1795330500-reversed/decisions.md";
@@ -120,7 +123,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("commits a step the person marked taken as their word: `markStepTaken` is answered `done`, the record's step reads `taken` in a commit of the record alone whose subject names the step, and the inbox carries it; a step taken already and an id that names no step are refused in the window's words, with the record as it stood", async () => {
-    const { c, workItems } = await withWorkItems(["Looked at"]);
+    const { c, workItems } = await withStoredWorkItems(stored(["Looked at"]));
     const a = workItems[0]!;
     const directory = withDirectory(a, "1795946049-looked-at");
     const record = "agentory/threads/1795946049-looked-at/decisions.md";
@@ -147,7 +150,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("rewrites the `Branch` row of the work item's `routing.md` at a rename of its branch, in a commit of that file alone with the trailer that names the directory, so the work item still carries its decision at the reads after it; a rename of the name alone writes and commits nothing", async () => {
-    const { d, c, url, workItems } = await withWorkItems(["First name"], { commitPollMs: 30 });
+    const { d, c, url, workItems } = await withStoredWorkItems(stored(["First name"]), { commitPollMs: 30 });
     const a = workItems[0]!;
     const directory = withDirectory(a, "1795388700-renamed");
     const routing = "agentory/threads/1795388700-renamed/routing.md";
@@ -175,7 +178,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("waits at its close for a rename of the branch under way, a step of the queue of what takes a folder or a branch: the close resolves once the rename's git has ended, the branch stands renamed, and a rename queued behind it starts nothing", async () => {
-    const { d, c, made, workItems } = await withWorkItems(["First name"]);
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["First name"]));
     const a = workItems[0]!;
     // The rename is held at git's own rename of the branch.
     const held = heldGit(cleanups, made.base, '[ "$1" = branch ] && [ "$2" = -m ] && [ "$3" = owlery/first-name ]');
@@ -198,7 +201,7 @@ describe("the commit of a person's word", () => {
 
   it("refuses a rename of the branch while the work item's chain is running, with the branch, the routing and the name as they were, takes a rename of the name alone meanwhile, and renames the branch once the chain rests", async () => {
     // The fake proofer's answer holds no round record, so the chain stops when round 1's session ends.
-    const { c, d, workItems } = await withWorkItems(["First name"], { roleAdapter: fakeAdapter({ delayMs: 250 }) });
+    const { c, d, workItems } = await withStoredWorkItems(stored(["First name"]), { roleAdapter: fakeAdapter({ delayMs: 250 }) });
     const a = workItems[0]!;
     const directory = withDirectory(a, "1795388700-renamed");
     // A chain starts only on a branch whose records name a broad gate command.
@@ -238,7 +241,8 @@ describe("the commit of a person's word", () => {
   const refusal = (why: string): string => `Nothing was written: ${why}. Send it again once the worktree is on its branch and nothing is under way in it.`;
 
   it.each(NOT_COMMITTED)("refuses a reversal and an answer where the worktree is $name: each is answered with an `error` that says why, the record stands byte for byte as it stood, no inbox follows, no branch and no HEAD moves, the index stands as it stood, and the log holds nothing", async ({ bring, says }) => {
-    const { d, c, workItems } = await withWorkItems(["Elsewhere"]);
+    // The daemon reads the branches at the hello and at a `readLists` alone, and at no interval within the case: a commit the case makes reaches no list among the messages the case counts, as a read at the interval could: the `readLists` of `parkedByHand` leaves the next read of the interval where it stood, so it can come at any step after the helper.
+    const { d, c, workItems } = await withStoredWorkItems(stored(["Elsewhere"]), { commitPollMs: 60_000 });
     const a = workItems[0]!;
     const directory = withDirectory(a);
     d.decided(a.id, DEFAULT);
@@ -280,7 +284,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("commits nothing where the worktree leaves its branch after a word was written: a HEAD detached while an earlier commit is held leaves the later word written and answered `done`, moves the work item's branch nowhere, and the log says why", async () => {
-    const { d, c, made: repository, workItems } = await withWorkItems(["Left"]);
+    const { d, c, made: repository, workItems } = await withStoredWorkItems(stored(["Left"]));
     const a = workItems[0]!;
     const directory = withDirectory(a);
     for (const says of ["One.", "Two."]) d.decided(a.id, { ...DEFAULT, says });
@@ -308,7 +312,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("takes the words of one worktree in the order they came: twelve reversals sent one behind another are each answered `done` in that order, though git is asked where the worktree stands for each", async () => {
-    const { d, c, workItems } = await withWorkItems(["In order"]);
+    const { d, c, workItems } = await withStoredWorkItems(stored(["In order"]));
     const a = workItems[0]!;
     const directory = withDirectory(a);
     const ids = Array.from({ length: 12 }, (_, index) => index + 1);
@@ -323,7 +327,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("waits at its close for a word whose worktree is still being read: a reversal sent just before the close is written and committed when the close has ended", async () => {
-    const { d, c, workItems } = await withWorkItems(["Closing"]);
+    const { d, c, workItems } = await withStoredWorkItems(stored(["Closing"]));
     const a = workItems[0]!;
     const directory = withDirectory(a);
     d.decided(a.id, DEFAULT);
@@ -338,7 +342,8 @@ describe("the commit of a person's word", () => {
   });
 
   it("leaves the record written and not committed while a headless session of the work item is working, and while a pane of it is, with `wordOwed` saying so, and commits it within a turn of the pass once the session has stopped working, with no word sent after: a commit of the record alone with the subject and the trailer of the reversal, and `wordOwed` null; the other work item's word is committed meanwhile", async () => {
-    const { d, c, workItems } = await withWorkItems(["Worked in", "Quiet"], { ...QUICK, roleAdapter: fakeAdapter({ delayMs: 400 }) });
+    // The daemon reads the branches 30 ms apart, so the lists that say no word is owed after each commit come at once and not up to 3 s after it: the case asserts no interval of that read.
+    const { d, c, workItems } = await withStoredWorkItems(stored(["Worked in", "Quiet"]), { ...QUICK, roleAdapter: fakeAdapter({ delayMs: 400 }), commitPollMs: 30 });
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
     withDirectory(b);
@@ -376,7 +381,7 @@ describe("the commit of a person's word", () => {
 
   it("leaves the record written and not committed while the work item's chain is running, with `wordOwed` naming the chain, and commits it within a turn of the pass once the chain has stopped", async () => {
     // The fake proofer's answer holds no round record, so the chain stops when round 1's session ends.
-    const { c, d, workItems } = await withWorkItems(["Chained"], { ...QUICK, roleAdapter: fakeAdapter({ delayMs: 400 }) });
+    const { c, d, workItems } = await withStoredWorkItems(stored(["Chained"]), { ...QUICK, roleAdapter: fakeAdapter({ delayMs: 400 }) });
     const a = workItems[0]!;
     withDirectory(a);
     d.decided(a.id, DEFAULT);
@@ -397,7 +402,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("makes no commit of a word left for a working pane where a commit made in the worktree meanwhile carried it: once the pane has stopped working, `wordOwed` is null, no `git add` of a path runs at the turns of the pass, and the branch holds the worktree's commit alone", async () => {
-    const { d, c, made, workItems } = await withWorkItems(["Carried"], QUICK);
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["Carried"]), QUICK);
     const a = workItems[0]!;
     withDirectory(a);
     d.decided(a.id, DEFAULT);
@@ -421,7 +426,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("names the commit of a reversal and an answer owed together the person's word: a pane works while a decision is reversed and a question is answered, and once its turn has ended one commit carries both", async () => {
-    const { d, c, workItems } = await withWorkItems(["Both"], QUICK);
+    const { d, c, workItems } = await withStoredWorkItems(stored(["Both"]), QUICK);
     const a = workItems[0]!;
     const directory = withDirectory(a);
     d.decided(a.id, DEFAULT);
@@ -440,7 +445,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("commits a word left while the work item's pane worked once the person interrupted the pane's turn, read from its session log, within a turn of the pass and with no word sent after", async () => {
-    const { d, c, workItems } = await withWorkItems(["Interrupted", "Quiet"], QUICK);
+    const { d, c, workItems } = await withStoredWorkItems(stored(["Interrupted", "Quiet"]), QUICK);
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
     withDirectory(b);
@@ -463,7 +468,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("makes the commits of one worktree one after another, each of the file as it stands at its turn: two reversals written while a commit is under way wait for it, the first of their turns commits both under the subject of the person's word, the second's turn commits nothing, and the log holds nothing", async () => {
-    const { d, c, made: repository, workItems } = await withWorkItems(["Thrice"]);
+    const { d, c, made: repository, workItems } = await withStoredWorkItems(stored(["Thrice"]));
     const a = workItems[0]!;
     const directory = withDirectory(a);
     for (const says of ["One.", "Two.", "Three."]) d.decided(a.id, { ...DEFAULT, says });
@@ -487,7 +492,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("says in the log why a record that git ignores was not committed, and answers `done`", async () => {
-    const { c, made: repository, workItems } = await withWorkItems(["Ignored"]);
+    const { c, made: repository, workItems } = await withStoredWorkItems(stored(["Ignored"]));
     const a = workItems[0]!;
     const directory = withDirectory(a);
     writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
@@ -503,7 +508,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("answers `done` and keeps the record written where the commit fails, says so in the lists and tries again: a `pre-commit` hook that prints a line and exits 1 leaves the branch with no new commit and the record not staged, `wordOwed` carries the retry with the hook's line, the log holds git's words once, the hook's among them, and once the hook is gone a later try commits the record and `wordOwed` is null", async () => {
-    const { c, made: repository, workItems } = await withWorkItems(["Hooked"], QUICK);
+    const { c, made: repository, workItems } = await withStoredWorkItems(stored(["Hooked"]), QUICK);
     const a = workItems[0]!;
     const directory = withDirectory(a);
     // A worktree runs the hooks of its repository.
@@ -536,7 +541,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("commits the routing a batch's answer rewrote with the record, as one commit of the two files under the subject that says so, and tries both again after a failed commit; a routing no commit holds stays out of the commit of a word", async () => {
-    const given = await withWorkItems(["Routed", "Unrouted"], QUICK);
+    const given = await withStoredWorkItems(stored(["Routed", "Unrouted"]), QUICK);
     const [a, b] = given.workItems as [WorkItem, WorkItem];
     const directory = withDirectory(a, "1-routed");
     const routing = "agentory/threads/1-routed/routing.md";
@@ -574,7 +579,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("says a word waits for nothing while its first try is under way: an inbox sent while the try's `git commit` is held carries `wordOwed` null, and the commit is made once it is let go", async () => {
-    const { c, made, workItems } = await withWorkItems(["Under way"], QUICK);
+    const { c, made, workItems } = await withStoredWorkItems(stored(["Under way"]), QUICK);
     const a = workItems[0]!;
     const directory = withDirectory(a);
     writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
@@ -594,7 +599,7 @@ describe("the commit of a person's word", () => {
   it("commits a word left for a working pane once the pane's process exits while the pane still says it is working, within a turn of the pass: a pane that is not alive holds no word", async () => {
     // A pane of the kind that reports its state ends by itself after a second and a half, and every other pane stays.
     const commandFor = (kind: string) => (kind === "claude" ? { command: "/bin/sh", args: ["-c", "sleep 1.5"], env: {} } : silent());
-    const { d, c, workItems } = await withWorkItems(["Exited"], { ...QUICK, commandFor });
+    const { d, c, workItems } = await withStoredWorkItems(stored(["Exited"]), { ...QUICK, commandFor });
     const a = workItems[0]!;
     withDirectory(a);
     d.decided(a.id, DEFAULT);
@@ -611,7 +616,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("ends a commit whose `pre-commit` hook never ends at the daemon's limit, so the worktree's later commits and the close are not held: two reversals are each answered `done`, the log holds the sentence of the limit once, the second word's try runs the hook again once the first was ended, and the close resolves with no commit made and no `index.lock` left", async () => {
-    const { d, c, made, workItems } = await withWorkItems(["Hung"], { commitLimitMs: LIMIT_MS, commitCloseWaitMs: 200 });
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["Hung"]), { commitLimitMs: LIMIT_MS, commitCloseWaitMs: 200 });
     const a = workItems[0]!;
     withDirectory(a);
     for (const says of ["One.", "Two."]) d.decided(a.id, { ...DEFAULT, says });
@@ -630,7 +635,7 @@ describe("the commit of a person's word", () => {
 
   it("ends at its close a commit under way whose `pre-commit` hook never ends, after the close's wait and under the default limit: the close resolves within the wait and the grace, the record holds the reversal and is not staged, no `index.lock` stands, the hook's process is gone, and the log holds nothing", async () => {
     const WAIT_MS = 500;
-    const { d, c, made, workItems } = await withWorkItems(["Closing on a hook"], { commitCloseWaitMs: WAIT_MS });
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["Closing on a hook"]), { commitCloseWaitMs: WAIT_MS });
     const a = workItems[0]!;
     const directory = withDirectory(a);
     d.decided(a.id, DEFAULT);
@@ -654,7 +659,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("commits at a daemon's start a word whose commit failed before the last daemon closed: once the hook is gone, a new daemon on the same run folder commits it when a client connects, with the subject of what is owed", async () => {
-    const { d, c, made, runDir, workItems } = await withWorkItems(["Restarted"]);
+    const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Restarted"]));
     const a = workItems[0]!;
     withDirectory(a);
     d.decided(a.id, DEFAULT);
@@ -674,7 +679,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("commits nothing for the blocks a stage wrote: a record no commit holds, with a decision that stands `decided` and a question that stands `open`, is read at each interval, git is never asked for its committed text, no `git add` runs, no commit is made and `wordOwed` is null", async () => {
-    const { d, c, made, workItems } = await withWorkItems(["A stage's blocks"], { ...QUICK, commitPollMs: 30 });
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["A stage's blocks"]), { ...QUICK, commitPollMs: 30 });
     const a = workItems[0]!;
     const directory = withDirectory(a);
     const watched = watchedGit(made.base);

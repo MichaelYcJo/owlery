@@ -16,10 +16,13 @@ import type { Daemon } from "../src/daemon/daemon";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { DiffHunk } from "../src/shared/protocol-diff";
 import { bareRemote, stageWorld, standing } from "./chain-run";
-import { type Client, client, daemonWithoutBranch, heldGit, noBranchWorld, PROOFER, withWorkItems } from "./daemon-run";
+import { type Client, client, daemonWithoutBranch, heldGit, noBranchWorld, PROOFER, withStoredWorkItems, storedWorlds } from "./daemon-run";
 import { git } from "./repositories";
 import { pause } from "./waits";
 import { world } from "./worlds";
+
+/** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
+const stored = storedWorlds(["Staged by hand"], ["Folder gone"]);
 
 /** Twelve lines, so a change of the second and of the eleventh are two hunks of three lines of context. */
 const LINES = Array.from({ length: 12 }, (_, at) => `line ${String(at + 1)}`);
@@ -60,8 +63,8 @@ const changed = (c: Pick<Client, "send" | "until" | "messages">, workItemId: num
 const inIndex = (worktree: string, ...paths: string[]): string => git(worktree, "diff", "--cached", "--unified=0", "--no-color", "--", ...paths);
 
 /** A work item with two unstaged hunks of `two.txt`, on a daemon of its own, and the first hunk as the daemon sends it. */
-async function withTwoHunks(options: Parameters<typeof withWorkItems>[1] = {}) {
-  const given = await withWorkItems(["Staged by hand"], options);
+async function withTwoHunks(options: Parameters<typeof withStoredWorkItems>[1] = {}) {
+  const given = await withStoredWorkItems(stored(["Staged by hand"]), options);
   const a = given.workItems[0]!;
   twoHunks(a.worktree);
   const [first, second] = await hunksOf(given.c, a.id, "unstaged", "two.txt");
@@ -168,7 +171,7 @@ describe("the index acts over the daemon's socket", () => {
   });
 
   it("refuses staging in a work item whose folder is gone, that is archived or has no branch, staging where the worktree is not on the branch, and unstaging where a merge is under way, with the sentence why (scenario 8)", async () => {
-    const { c, a, first, sessions } = await withTwoHunks();
+    const { c, a, first } = await withTwoHunks();
     git(a.worktree, "checkout", "--quiet", "-b", "elsewhere");
     expect(await changed(c, a.id, "stage", "two.txt", first)).toBe(`Nothing was staged: the worktree is not on the branch ${a.branch ?? ""}.`);
     git(a.worktree, "checkout", "--quiet", "-");
@@ -176,11 +179,11 @@ describe("the index acts over the daemon's socket", () => {
     writeFileSync(resolve(a.worktree, marker), `${git(a.worktree, "rev-parse", "HEAD").trim()}\n`);
     expect(await changed(c, a.id, "unstage", "two.txt", null)).toBe("Nothing was unstaged: a merge is under way in the worktree.");
     rmSync(resolve(a.worktree, marker));
-    expect(await asked(c, "done", { type: "archiveWorkItem", id: a.id, running: { panes: sessions.map(({ id }) => id), headless: [] } })).toMatchObject({ type: "done" });
+    expect(await asked(c, "done", { type: "archiveWorkItem", id: a.id, running: { panes: [], headless: [] } })).toMatchObject({ type: "done" });
     expect(await changed(c, a.id, "stage", "two.txt", first)).toBe(`Nothing was staged: work item ${String(a.id)} is archived, restore it first.`);
     expect(inIndex(a.worktree)).toBe("");
 
-    const other = await withWorkItems(["Folder gone"]);
+    const other = await withStoredWorkItems(stored(["Folder gone"]));
     const b = other.workItems[0]!;
     rmSync(b.worktree, { recursive: true, force: true });
     expect(await changed(other.c, b.id, "stage", "two.txt", null)).toBe(`Nothing was staged: the folder of work item ${String(b.id)} is gone: ${b.worktree}.`);
@@ -311,14 +314,14 @@ describe("the commit and the push over the daemon's socket", () => {
   });
 
   it("refuses a commit of an empty message and of nothing staged, a commit where the worktree is not on the branch, both acts in a work item that is archived or has no branch, and a commit of no message at all, with the sentence why (rows 8 and 9)", async () => {
-    const { c, a, sessions } = await withTwoHunks();
+    const { c, a } = await withTwoHunks();
     expect(await committed(c, a.id, " \n")).toBe("Nothing was committed: the message is empty.");
     expect(await committed(c, a.id, "Nothing staged")).toBe("Nothing was committed: nothing is staged.");
     expect(await committed(c, a.id, 7)).toBe("Nothing was committed: the request carries no message.");
     git(a.worktree, "checkout", "--quiet", "-b", "elsewhere");
     expect(await committed(c, a.id, "Elsewhere")).toBe(`Nothing was committed: the worktree is not on the branch ${a.branch ?? ""}.`);
     git(a.worktree, "checkout", "--quiet", "-");
-    expect(await asked(c, "done", { type: "archiveWorkItem", id: a.id, running: { panes: sessions.map(({ id }) => id), headless: [] } })).toMatchObject({ type: "done" });
+    expect(await asked(c, "done", { type: "archiveWorkItem", id: a.id, running: { panes: [], headless: [] } })).toMatchObject({ type: "done" });
     expect(await committed(c, a.id, "Archived")).toBe(`Nothing was committed: work item ${String(a.id)} is archived, restore it first.`);
     expect(await pushed(c, a.id)).toBe(`Nothing was pushed: work item ${String(a.id)} is archived, restore it first.`);
     expect(await pushed(c, 42)).toBe("no work item 42");
@@ -328,7 +331,8 @@ describe("the commit and the push over the daemon's socket", () => {
   });
 
   it("ends git where the daemon closes during a held hook, so nothing is committed, the index keeps what was staged and no answer is sent (row 16)", async () => {
-    const { d, c, a, made, first } = await withTwoHunks();
+    // The close waits 200 ms for the commit under way before it ends it, and not the 3 s of `COMMIT_CLOSE_WAIT_MS`: the case asserts that the commit is ended, and no length of the wait.
+    const { d, c, a, made, first } = await withTwoHunks({ commitCloseWaitMs: 200 });
     const holding = join(made.base, "holding");
     hook(a.worktree, "pre-commit", `touch "${holding}"; sleep 30`);
     expect(await changed(c, a.id, "stage", "two.txt", first)).toMatchObject({ type: "indexChanged" });

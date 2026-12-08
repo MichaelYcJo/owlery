@@ -12,8 +12,11 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withApplied, withCarried, withDecision, withReversal } from "../src/daemon/decision-record-text";
 import { git, temporaryRepository } from "./repositories";
 import { issueRecordText } from "../src/daemon/issue-record";
-import { NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, branchedByRename, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, parkedByHand, listedAfter } from "./daemon-run";
+import { NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, branchedByRename, NONE_RUNNING, PROOFER, silent, withWorkItems, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, bytesIn, logged, itemOf, parkedByHand, listedAfter } from "./daemon-run";
 import { pause } from "./waits";
+
+/** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
+const stored = storedWorlds(["Decided for"], ["Decided for", "No directory", "Two directories"], ["Recorded"], ["Noticed"], ["Routed by hand"], ["Decided for", "Another", "No directory"], ["Taken in"], ["Timed"], ["Archived", "Deleted", "Removed"], ["Unreadable", "Times unwritten"], ["Linked"], ["No directory"], ["Recorded", "Another"], ["Picked", "Another"]);
 
 describe("the decisions made without asking", () => {
   const DEFAULT = { kind: "default", says: "Start from main.", grounds: "frame/questions.md Q1 states main as its default." } as const;
@@ -51,7 +54,7 @@ describe("the decisions made without asking", () => {
   });
 
   it("writes what was decided, its grounds and who decided without the white space at their ends, 2000 characters of each at most and each on one line, and takes each of the four kinds", async () => {
-    const { d, workItems } = await withWorkItems(["Decided for"], { now: () => 5 });
+    const { d, workItems } = await withStoredWorkItems(stored(["Decided for"]), { now: () => 5 });
     const id = workItems[0]!.id;
     withDirectory(workItems[0]!);
     expect(d.decided(id, { kind: "scope", says: `  ${"가".repeat(2001)}\n`, grounds: `\t${"g".repeat(1999)}😀 `, by: ` ${"b".repeat(2001)}\n` })).toEqual({ ...made(1, { kind: "scope", says: "가".repeat(2000), grounds: "g".repeat(1999) }, 5), by: "b".repeat(2000) });
@@ -60,7 +63,7 @@ describe("the decisions made without asking", () => {
   });
 
   it("writes nothing and tells no client for a work item it does not keep, one whose worktree holds no directory, one whose worktree holds two directories that name its branch, a kind that is none of the four, what was decided or grounds that are empty or no text, and who decided that is empty or no text", async () => {
-    const { d, c, url, runDir, workItems } = await withWorkItems(["Decided for", "No directory", "Two directories"]);
+    const { d, c, url, runDir, workItems } = await withStoredWorkItems(stored(["Decided for", "No directory", "Two directories"]));
     const [a, none, two] = workItems as [(typeof workItems)[0], (typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
     const twice = [withDirectory(two, "1-first"), withDirectory(two, "2-second")];
@@ -87,7 +90,7 @@ describe("the decisions made without asking", () => {
   });
 
   it("reads the record as the store: a second daemon on the run folder lists two decisions, one reversed, and an open question as the file holds them, and the run folder holds neither `decisions.json` nor `asked.json`; a block written into the file by hand, uncommitted, arrives in an inbox after the next pass; and a block the reader refuses is sent as unread with its line and the reader's reason, the blocks around it listed", async () => {
-    const { d, c, made: repository, runDir, workItems } = await withWorkItems(["Recorded"], { now: () => 1000 });
+    const { d, c, made: repository, runDir, workItems } = await withStoredWorkItems(stored(["Recorded"]), { now: () => 1000 });
     const a = workItems[0]!;
     const directory = withDirectory(a);
     const file = join(directory, RECORD_FILE);
@@ -132,7 +135,7 @@ describe("the decisions made without asking", () => {
   });
 
   it("sends a fence that opens like an `iadd` block and is not one as unread, at its line, beside the refusals in the order of the file", async () => {
-    const { d, c, workItems } = await withWorkItems(["Noticed"], { now: () => 1, commitPollMs: 30 });
+    const { d, c, workItems } = await withStoredWorkItems(stored(["Noticed"]), { now: () => 1, commitPollMs: 30 });
     const a = workItems[0]!;
     const directory = withDirectory(a);
     const fence = "```";
@@ -145,7 +148,7 @@ describe("the decisions made without asking", () => {
   });
 
   it("sends a `route` block of the routing that the reader refuses as unread, with `file` naming `routing.md`, beside the record's refusals", async () => {
-    const { c, workItems } = await withWorkItems(["Routed by hand"], { now: () => 1, commitPollMs: 30 });
+    const { c, workItems } = await withStoredWorkItems(stored(["Routed by hand"]), { now: () => 1, commitPollMs: 30 });
     const a = workItems[0]!;
     const directory = withDirectory(a);
     const fence = "```";
@@ -160,7 +163,8 @@ describe("the decisions made without asking", () => {
 
   it("reverses a decision at a `reverseDecision`: the block reads `reversed` with the message as typed, the answer comes before the inbox that carries it with a new time, and a second reversal, an id that is a question's, an id the record does not hold, a message of white space, a work item it does not keep and one with no directory are each refused with the file byte for byte as it stood and no inbox after", async () => {
     let clock = 1000;
-    const { d, c, url, workItems } = await withWorkItems(["Decided for", "Another", "No directory"], { now: () => clock });
+    // The daemon reads the branches at the hello and at a `readLists` alone, and at no interval within the case: a commit the reversal makes reaches no list among the messages the case counts, as a read at the interval could: the `readLists` of `parkedByHand` leaves the next read of the interval where it stood, so it can come at any step after the helper.
+    const { d, c, url, workItems } = await withStoredWorkItems(stored(["Decided for", "Another", "No directory"]), { now: () => clock, commitPollMs: 60_000 });
     const [a, b, none] = workItems as [(typeof workItems)[0], (typeof workItems)[0], (typeof workItems)[0]];
     const directories = [withDirectory(a), withDirectory(b)] as const;
     const first = d.decided(a.id, DEFAULT)!;
@@ -210,7 +214,7 @@ describe("the decisions made without asking", () => {
   });
 
   it("sends each decision as its block stands: an applied one with its commit and a carried one with its home, each with the person's message", async () => {
-    const { c, workItems } = await withWorkItems(["Taken in"], { now: () => 1, commitPollMs: 30 });
+    const { c, workItems } = await withStoredWorkItems(stored(["Taken in"]), { now: () => 1, commitPollMs: 30 });
     const a = workItems[0]!;
     const directory = withDirectory(a);
     let text = withDecision(withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base.", by: "orchestrator" }), { kind: "scope", decided: "Leave the phone out.", grounds: "docs/roadmap.md." });
@@ -225,7 +229,7 @@ describe("the decisions made without asking", () => {
 
   it("keeps each block's time as its own: a later pass and a second daemon send the time of the first read, a reversal gives the decision the time of that read and leaves the question's, a block that leaves the file leaves `record-times.json`, and a daemon that starts with the file removed gives every block its start's time", async () => {
     let clock = 1000;
-    const { d, c, made: repository, runDir, workItems } = await withWorkItems(["Timed"], { now: () => clock, commitPollMs: 30 });
+    const { d, c, made: repository, runDir, workItems } = await withStoredWorkItems(stored(["Timed"]), { now: () => clock, commitPollMs: 30 });
     const a = workItems[0]!;
     const directory = withDirectory(a);
     const file = join(directory, RECORD_FILE);
@@ -270,7 +274,7 @@ describe("the decisions made without asking", () => {
   });
 
   it("lists an archived work item under `archived` with what its record holds, the blocks written since the last pass among them, reads it again at its own start, and takes a work item's times out of `record-times.json` at its delete and at its repository's removal", async () => {
-    const { d, c, made: repository, runDir, workItems, sessions } = await withWorkItems(["Archived", "Deleted", "Removed"], { now: () => 9 });
+    const { d, c, made: repository, runDir, workItems } = await withStoredWorkItems(stored(["Archived", "Deleted", "Removed"]), { now: () => 9 });
     const [archived, deleted, removed] = workItems as [(typeof workItems)[0], (typeof workItems)[0], (typeof workItems)[0]];
     const times = (): { workItems: Record<string, unknown> } => JSON.parse(readFileSync(join(runDir, "record-times.json"), "utf8")) as { workItems: Record<string, unknown> };
     const directory = withDirectory(archived);
@@ -283,7 +287,7 @@ describe("the decisions made without asking", () => {
     // A block a stage wrote after the daemon's last read is read at the archive, since no pass reads an archived work item.
     const file = join(directory, RECORD_FILE);
     writeFileSync(file, withDecision(readFileSync(file, "utf8"), { kind: "scope", decided: "Leave the phone out.", grounds: "docs/roadmap.md." }));
-    c.send({ type: "archiveWorkItem", requestId: 1, id: archived.id, running: { panes: [sessions[0]!.id], headless: [] } });
+    c.send({ type: "archiveWorkItem", requestId: 1, id: archived.id, running: { panes: [], headless: [] } });
     const inbox = await c.message("inbox", (m) => m.archived.length === 1);
     const late = made(3, { kind: "scope", says: "Leave the phone out.", grounds: "docs/roadmap.md." }, 9);
     expect(inbox.archived[0]).toMatchObject({ id: archived.id, decisions: [kept, late], questions: [question] });
@@ -292,7 +296,7 @@ describe("the decisions made without asking", () => {
 
     c.send({ type: "readLoss", requestId: 2, id: deleted.id });
     const { loss } = await c.message("workItemLoss", (m) => m.requestId === 2);
-    c.send({ type: "deleteWorkItem", requestId: 3, id: deleted.id, stamp: loss.stamp, force: true, running: { panes: [sessions[1]!.id], headless: [] } });
+    c.send({ type: "deleteWorkItem", requestId: 3, id: deleted.id, stamp: loss.stamp, force: true, running: { panes: [], headless: [] } });
     await c.message("done", (m) => m.requestId === 3);
     expect(Object.keys(times().workItems)).toEqual([String(archived.id), String(removed.id)]);
     expect(d.decided(deleted.id, DEFAULT)).toBeUndefined();
@@ -334,7 +338,7 @@ describe("the decisions made without asking", () => {
   });
 
   it("stays up where a record cannot be read or written: the work item is sent with one unread line that says why, a decision returns nothing, a reversal is refused with what refused it, and its log says so; and holds the times in memory where `record-times.json` cannot be written", async () => {
-    const { d, c, runDir, workItems } = await withWorkItems(["Unreadable", "Times unwritten"], { now: () => 7, commitPollMs: 30 });
+    const { d, c, runDir, workItems } = await withStoredWorkItems(stored(["Unreadable", "Times unwritten"]), { now: () => 7, commitPollMs: 30 });
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
     withDirectory(b);
@@ -355,7 +359,7 @@ describe("the decisions made without asking", () => {
   });
 
   it("reads a record that is a link as one unread line that says so, and lists nothing of the file the link leads to; a reversal of it is refused with the same words, and the link stays a link to a file that reads as it did", async () => {
-    const { c, made: repository, workItems } = await withWorkItems(["Linked"], { commitPollMs: 30 });
+    const { c, made: repository, workItems } = await withStoredWorkItems(stored(["Linked"]), { commitPollMs: 30 });
     const a = workItems[0]!;
     const directory = withDirectory(a);
     // A file outside the worktree that reads as a record with one decision.
@@ -385,7 +389,7 @@ describe("what a work item's records say of its chain", () => {
   };
 
   it("sends a work item whose worktree holds no directory of its own with no frame, no round, no gate and no verdict, at its creation, in `ready` and in an `inbox`", async () => {
-    const { c, url, workItems } = await withWorkItems(["No directory"], { commitPollMs: 30 });
+    const { c, url, workItems } = await withStoredWorkItems(stored(["No directory"]), { commitPollMs: 30 });
     const a = workItems[0]!;
     expect(a.recorded).toEqual(NOTHING_RECORDED);
     expect(itemOf(await (await client(url)).message("ready"), a.id)?.recorded).toEqual(NOTHING_RECORDED);
@@ -394,7 +398,7 @@ describe("what a work item's records say of its chain", () => {
   });
 
   it("reads the records of a work item's directory at every pass, uncommitted and once committed alike, the last block of the gate's record and of the inspection, and a reason of 2000 characters at most, and sends every client the lists where they read otherwise and nothing where they read the same", async () => {
-    const { c, url, workItems } = await withWorkItems(["Recorded", "Another"], { commitPollMs: 30 });
+    const { c, url, workItems } = await withStoredWorkItems(stored(["Recorded", "Another"]), { commitPollMs: 30 });
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
     const other = await client(url);
@@ -434,7 +438,7 @@ describe("the issue a work item was picked from", () => {
   const RECORD = issueRecordText({ number: 7, title: "Start from an issue", url: URL, state: "open", labels: [], assignees: [], updatedAt: "", author: "owner", createdAt: "2026-11-20T09:00:00Z", body: "Do it.", comments: [] }, Date.UTC(2026, 10, 29));
 
   it("reads the issue from issue.md of a work item's directory at every pass, uncommitted and once committed alike, sends every client the lists where it reads otherwise, and sends none for a record the reader refuses, which the log names", async () => {
-    const { c, url, workItems } = await withWorkItems(["Picked", "Another"], { commitPollMs: 30 });
+    const { c, url, workItems } = await withStoredWorkItems(stored(["Picked", "Another"]), { commitPollMs: 30 });
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     expect([a.issue, b.issue]).toEqual([null, null]);
     const directory = withDirectory(a);
