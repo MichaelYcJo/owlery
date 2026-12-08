@@ -140,7 +140,7 @@ describe("the broad gate as the daemon runs it", () => {
     const c = await client({ url: `ws://127.0.0.1:${String(port)}`, d }, cleanups);
     await c.message("ready");
     const created = await c.asked({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Kept in memory", kind: "shell", cols: 80, rows: 24 });
-    if (created.type !== "workItemCreated") throw new Error(`the work item was not created: ${JSON.stringify(created)}`);
+    if (created.type !== "workItemCreated" || created.session === null) throw new Error(`the work item was not created with its pane: ${JSON.stringify(created)}`);
     const { id, worktree } = created.workItem;
     // A rename gives the work item its branch, which the chain commits its records on.
     expect((await c.asked({ type: "renameWorkItem", requestId: 2, id, title: "Kept in memory", branch: true })).type).toBe("done");

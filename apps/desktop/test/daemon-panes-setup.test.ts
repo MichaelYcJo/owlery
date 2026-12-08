@@ -62,6 +62,22 @@ describe("the setup of a new worktree", () => {
     expect(readFileSync(join(answer.workItem.worktree, ".env"), "utf8")).toBe("KEY=main\n");
   });
 
+  it("starts the setup pane of a creation that names no kind of pane, and no other, and answers it with no pane", async () => {
+    const made = repositoryNaming({ command: "echo setting-up" });
+    const { url } = await daemon({ worktreesRoot: made.root, setupCommandFor, now: () => 1234 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", cols: 80, rows: 24, setupCommand: (await readSetup(made.repo)).command });
+    const answer = await c.until(() => c.messages.find((m): m is Extract<typeof m, { type: "workItemCreated" }> => m.type === "workItemCreated" && m.requestId === 1));
+    expect(answer.session).toBeNull();
+    const paneId = answer.workItem.setup?.paneId ?? null;
+    expect(paneId).toEqual(expect.any(Number));
+    expect(answer.workItem.setup).toMatchObject({ command: "echo setting-up", state: "running" });
+    const ended = await setupEnded(c, paneId ?? undefined);
+    expect(ended.sessions.map(({ id, kind, workItemId }) => [id, kind, workItemId])).toEqual([[paneId, "shell", answer.workItem.id]]);
+    expect(c.messages.some((m) => m.type === "output" && m.id === paneId && m.data.includes("setting-up"))).toBe(true);
+  });
+
   it("records a command that exits with another code than 0 as failed, and leaves the work item listed, the pane the creation named alive, and a new pane able to start", async () => {
     const { c, answer } = await createdIn(repositoryNaming({ command: "exit 3" }));
     const ended = await setupEnded(c);

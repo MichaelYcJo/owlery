@@ -21,6 +21,7 @@ import { type DecisionRecord, readDecisionRecord, withQuestion } from "../src/da
 import { MARKER } from "../src/shared/protocol-repository";
 import { createWorktree } from "../src/daemon/worktrees";
 import type { ServerMessage } from "../src/shared/protocol";
+import type { SessionInfo } from "../src/shared/protocol-sessions";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { removeFolder } from "./remove-folder";
 import { branchedWorktree, branchOf, commitFile, git, temporaryClone, temporaryRepository, writeStore } from "./repositories";
@@ -93,6 +94,15 @@ export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ da
   return { daemon: d, url: `ws://127.0.0.1:${port}` };
 }
 
+/**
+ * What `client(...).message` gives for a message of `type`: the message, and for
+ * `workItemCreated` the answer to a creation that names a kind of pane, whose
+ * `session` is that pane's info, as every creation of the cases sends one. The
+ * answer to a creation that names none carries `session: null`
+ * (`daemon-creation-no-pane.test.ts`), and a case reads it from `messages`.
+ */
+type Answered<K extends ServerMessage["type"]> = K extends "workItemCreated" ? Omit<Extract<ServerMessage, { type: K }>, "session"> & { session: SessionInfo } : Extract<ServerMessage, { type: K }>;
+
 /** A client that keeps every message it receives. */
 /** `null` sends no hello at all. */
 export async function client(url: string, token: string | null = TOKEN) {
@@ -120,8 +130,8 @@ export async function client(url: string, token: string | null = TOKEN) {
     closed: () => closed,
     /** Waits until the find gives something, and names the find's source where it never does. */
     until: <T>(find: () => T | undefined, ms = STATE_MS): Promise<T> => waited(find, described(find), ms),
-    message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true) =>
-      waited(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), `a message \`${type}\` that ${described(where)} takes`),
+    message: <K extends ServerMessage["type"]>(type: K, where: (m: Answered<K>) => boolean = () => true) =>
+      waited(() => messages.find((m): m is Answered<K> & ServerMessage => m.type === type && where(m as Answered<K>)) as Answered<K> | undefined, `a message \`${type}\` that ${described(where)} takes`),
   };
 }
 
