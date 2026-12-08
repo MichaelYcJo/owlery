@@ -115,7 +115,7 @@ describe("the decisions made without asking", () => {
     const inbox = await c.message("inbox", (m) => (itemOf(m, a.id)?.unread.length ?? 0) > 0);
     expect(itemOf(inbox, a.id)?.unread.map(({ line, why }) => [line, why.slice(0, 22)])).toEqual([[1, "not read: ````iadd x` "]]);
     expect(itemOf(inbox, a.id)?.decisions).toEqual([]);
-    // Nothing is decided on either: the next decision is written, and both lines stay named.
+    // Nothing is decided on it: the next decision is written.
     expect(d.decided(a.id, DEFAULT)).toMatchObject({ id: 1 });
   });
 
