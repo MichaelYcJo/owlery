@@ -363,6 +363,7 @@ describe("what a change of account asks before the pane's process ends", () => {
     expect(taken).toEqual({ pane: listed, from: 1, to: 2 });
     expect((taken as { pane: unknown }).pane).toBe(listed);
     expect(read).toEqual(["pane 7", "work item 4", "account 2"]);
+    expect(changed({ id: 7, accountId: 0 }, pane({ info: { alive: true, signsIn: undefined } })).taken).toEqual({ pane: expect.objectContaining({ info: expect.objectContaining({ id: 7 }) }), from: 1, to: 0 });
   });
 
   it("refuses a message that names no pane or no account, before a headless session, and reads nothing", () => {
