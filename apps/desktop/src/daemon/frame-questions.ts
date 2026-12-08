@@ -28,7 +28,6 @@ const BOLD = /\*\*(.*?)\*\*/gu;
 
 /** An open row a person answers: its cells the batch reads, the `Summary` cell empty where the table's head holds no such column. */
 interface OpenRow {
-  line: number;
   summary: string;
   question: string;
   options: string;
@@ -78,7 +77,7 @@ function openRows(questions: string): OpenRow[] {
       if (!(ANSWERERS as readonly string[]).includes(answerer)) throw new Error(`line ${String(row + 1)} answers \`Who can answer\` with ${answerer === "" ? "nothing" : `\`${answerer}\``}, and the cell takes \`a person\`, \`a measurement\` or \`the work\``);
       // A head with no `Summary` column gives the index -1, at which a row holds no cell.
       if (answerer !== "a person" || cells[status] !== "open") continue;
-      const open: OpenRow = { line: row + 1, summary: cells[summary] ?? "", question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" };
+      const open: OpenRow = { summary: cells[summary] ?? "", question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" };
       if (open.question === "" && open.summary === "") throw new Error(`line ${String(row + 1)} holds no question: its \`Question\` cell is empty, and so is its \`Summary\` cell or the table's head has no such column`);
       rows.push(open);
     }
@@ -120,7 +119,7 @@ function namedOptions(options: string, fallback: string): (Pick<NewBatchQuestion
     return oneLine(oneLine(after).replace(/^:/u, ""));
   };
   const tail = first === undefined ? "" : oneLine(oneLine(fallback.slice(first.index + first[0].length)).replace(/^:/u, ""));
-  const implies = (at: number): string => (labels[at] === taken ? [implied(at), tail].filter((part) => part !== "").join(" ") : implied(at));
+  const implies = (at: number): string => (labels[at] === taken ? oneLine(`${implied(at)} ${tail}`) : implied(at));
   return { options: labels.map((label, at) => ({ label, implies: implies(at) })), default: taken, before: oneLine(options.slice(0, spans[0]?.index ?? 0)) };
 }
 
@@ -146,6 +145,6 @@ export function framerQuestions(questions: string): NewBatchQuestion[] {
     if (named === null) return { asks: question, grounds: row.options === "" ? question : row.options, by: "framer", options: [{ label: "Default", implies: row.fallback }], default: "Default" };
     const { before, ...chosen } = named;
     const summarised = row.summary !== "" && row.question !== "";
-    return { asks: summarised ? row.summary : question, grounds: summarised ? [row.question, before].filter((part) => part !== "").join(" ") : row.options, by: "framer", ...chosen };
+    return { asks: summarised ? row.summary : question, grounds: summarised ? oneLine(`${row.question} ${before}`) : row.options, by: "framer", ...chosen };
   });
 }
