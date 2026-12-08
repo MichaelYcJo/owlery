@@ -159,8 +159,9 @@ export function main(/** @type {readonly string[]} */ words, /** @type {{ env: R
     const found = newestRecords({ gh, repo: option(words, "repo") ?? "", runId: Number(option(words, "run")), dir: option(words, "records") ?? "" });
     const files = filesByLayer(root);
     const times = timesOf(found?.records ?? []);
-    const shards = found === null ? null : deal(files, times, count);
-    if (found === null || shards === null) write(`No completed run of check among the newest ${RUNS_READ} kept a times record for each of its shards, ${SLICES}`);
+    const shards = deal(files, times, count);
+    if (found === null) write(`No completed run of check among the newest ${RUNS_READ} kept a times record for each of its shards, ${SLICES}`);
+    else if (shards === null) write(`The times records of run ${found.run} of check hold no file of the layers before the built app, ${SLICES}`);
     else {
       for (const line of dealtLines(files, times, count, found.run)) write(line);
       lists = JSON.stringify(Object.fromEntries(shards.map(({ files: dealt }, at) => [at + 1, dealt])));

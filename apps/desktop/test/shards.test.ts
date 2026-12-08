@@ -159,16 +159,20 @@ describe("the command", () => {
     expect(printed).toEqual(dealtLines(FILES, timesOf(RECORDS), 2, 600));
   });
 
-  it("writes an empty `shards` and says why where no run kept its records or the records cannot be read, and still ends with 0 (A8)", () => {
+  it("writes an empty `shards` and says why where no run kept its records, where their records hold no file of the layers, or where the records cannot be read, and still ends with 0 (A8)", () => {
     const [root, out] = [tree(), join(folder(), "output")];
     const printed: string[] = [];
     const none = ghOf({ [RUNS]: "[]" });
     const failing = { gh: (): string => { throw new Error("HTTP 403: Resource not accessible by integration"); } };
-    const words = ["--deal", "--count=3", `--records=${folder()}`, `--out=${out}`, `--root=${root}`, "--repo=o/r", "--run=900"];
-    expect([main(words, { env: {}, gh: none.gh, write: (line: string) => printed.push(line) }), main(words, { env: {}, gh: failing.gh, write: (line: string) => printed.push(line) })]).toEqual([0, 0]);
-    expect(readFileSync(out, "utf8")).toBe("shards=\nshards=\n");
+    // A run whose shards kept records of built-app files alone.
+    const builtApp = ghOf(ANSWERS, { "test-times-unit-1-1": record([["a1", "app", 90_000]]), "test-times-unit-2-2": record([]) });
+    const words = (): string[] => ["--deal", "--count=3", `--records=${folder()}`, `--out=${out}`, `--root=${root}`, "--repo=o/r", "--run=900"];
+    const write = (line: string): number => printed.push(line);
+    expect([main(words(), { env: {}, gh: none.gh, write }), main(words(), { env: {}, gh: builtApp.gh, write }), main(words(), { env: {}, gh: failing.gh, write })]).toEqual([0, 0, 0]);
+    expect(readFileSync(out, "utf8")).toBe("shards=\nshards=\nshards=\n");
     expect(printed).toEqual([
       "No completed run of check among the newest 20 kept a times record for each of its shards, so each unit job runs vitest's slice of the files.",
+      "The times records of run 600 of check hold no file of the layers before the built app, so each unit job runs vitest's slice of the files.",
       "The shards could not be dealt by an earlier run's times (HTTP 403: Resource not accessible by integration), so each unit job runs vitest's slice of the files.",
     ]);
   });
