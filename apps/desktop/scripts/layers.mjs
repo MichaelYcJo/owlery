@@ -37,9 +37,8 @@ export const BUDGET_MS = { logic: 5_000, process: 60_000, daemon: 60_000, pty: 6
  * at 10. The run at 10 left a 1-minute load of 14.6, above the cores, its
  * files took 18.5% longer in all, and eight of them ran past their budget
  * against three at 8, so the share stays two thirds (issue #1030). On the
- * hosted runner's 3 cores it gives 2, the count the case limit of
- * `state-bound.mjs` stands on there. The count reads no load and no variable,
- * so two runs of one tree on one machine take one count.
+ * hosted runner's 3 cores it gives 2. The count reads no load and no
+ * variable, so two runs of one tree on one machine take one count.
  */
 export function filesAtOnce(/** @type {number} */ cores = availableParallelism()) {
   return Math.round((cores * 2) / 3);
@@ -57,9 +56,9 @@ export function filesAtOnce(/** @type {number} */ cores = availableParallelism()
  * #376). On 2026-12-08, on the owner's Mac of 12 cores, the built-app files
  * spanned 190.3 s and 174.8 s at 3 at once in whole runs, and alone 133.1 s
  * at 4 and 93.9 s at 6, where the run passed, its files took 5.9% longer in
- * all and the 1-minute load after it stood at 5.6 (issue #1030). Three is
- * the count the case limit of `state-bound.mjs` stands on, on the hosted
- * runner, and no run measured another count on fewer than 12 cores.
+ * all and the 1-minute load after it stood at 5.6 (issue #1030). On the
+ * hosted runner's 3 cores it stays 3, the count its `app` job ran before,
+ * and no run measured another count on fewer than 12 cores.
  */
 export function appFilesAtOnce(/** @type {number} */ cores = availableParallelism()) {
   return Math.max(3, Math.round(cores / 2));

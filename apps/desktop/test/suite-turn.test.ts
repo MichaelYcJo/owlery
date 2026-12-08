@@ -2,7 +2,8 @@
 // The machine's slots a run of the launcher `scripts/test-in-electron.mjs`
 // takes before it starts vitest, one for each file of the layers `process`,
 // `daemon`, `pty` and `app` it runs at once, and every slot for a run that
-// measures (`scripts/suite-turn.mjs`). The count a run asks and the slots' own arms are calls in the case's process.
+// measures (`scripts/suite-turn.mjs`). The count a run asks and the slots'
+// own arms are calls in the case's process.
 // Each case that starts the launcher starts it in a process of its own, with
 // a turn's port of the case's own and the slots after it, an environment that
 // holds no variable of Owlery's but the ones the case names, and a stand-in
