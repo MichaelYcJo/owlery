@@ -39,6 +39,12 @@ for the read of those bodies. gaps.md's Not done then names that issue in
 place of "Work item (6) ... or a later round".
 ```
 
+```iadd
+verdict: fixed 3336791f
+location: `agentory/threads/1796642117-the-process-and-built-app-cases-move-to-the-lightest-layer-that-shows-them/frame/design.md`, `agentory/threads/1796642117-the-process-and-built-app-cases-move-to-the-lightest-layer-that-shows-them/frame/plan.md`, `agentory/threads/1796642117-the-process-and-built-app-cases-move-to-the-lightest-layer-that-shows-them/routing.md`, `agentory/threads/1796642117-the-process-and-built-app-cases-move-to-the-lightest-layer-that-shows-them/gaps.md`
+answer: The second way of the paste-ready fix, taken by the owner's decision of 2026-12-08 and folded at 3336791f: `frame/design.md` G3, G6, *Scope* item 1 and *Scope*, Out, acceptance row 1 and H1, `frame/plan.md` (the chosen row on the weighing by time, the rows on the sort by method and on a fix pass reading the bodies, the phase 1 Delivers cell, the judgment of 2026-12-08) and `routing.md`'s issue bullet now say that phase 1 sorts the `process` files of G6's table by each case's title and by what each body and its groups' hooks start, one row each naming how far the file was read, and that the read of their bodies is #1020's. The build's table of the files left at `trail/phases/phase-1.md` states exactly that read, so it stands as written. The fix pass repaired the one statement HEAD still contradicted in a file it writes: the row of `gaps.md` *Not done* on the 55 files, which gave the read to "Work item (6) ... or a later round", names #1020 as the home (`frame/design.md` *Scope*, Out, and `frame/plan.md` *Judgments of the run*, 2026-12-08), drops the counts of lines and cases the sentence gave, and states *Scope* item 1 as folded; committed at 9e903924. The finding's `evidence:` names no command that lists places, so none is run again. The class of the statement, a sentence that gives the read of the bodies to work item (6) or a later round, was listed by `git grep -n -e 'Work item (6), whose measured run reads each' -e 'or a later round' -- agentory/threads/1796642117-the-process-and-built-app-cases-move-to-the-lightest-layer-that-shows-them` after the fix and prints only `round-1.md`, the finding's own text.
+```
+
 ### 2. `tests-reading.test.ts` says no path of its shared run reaches a reader that a case expects for another path, and says two assertions show the fixture's and the workflow's readers end to end; both are false, because `heavy-runs.ts` in the same run reaches both readers
 
 ```iadd
@@ -91,6 +97,11 @@ At line 150, and the same at line 158 with `citations.test.ts`:
 ```ts
     // The command prints a reader of `WALK_READERS` end to end: `heavy-runs.ts`, under `apps/desktop/src`, reaches it in the shared run.
     expect(sharedListing()).toContain("apps/desktop/test/file-sizes.test.ts");
+```
+
+```iadd
+verdict: fixed 9e903924
+answer: The paste-ready fix is applied as written after the reading it is owed: the unit is `sharedListing` and the comments of two cases of `apps/desktop/test/tests-reading.test.ts`, the frame holds the file (*Scope* item 2), and the fix adds no unit and no count, since it names the members (`themes.test.ts` by `docs/design.md`, `repository-gate.test.ts` by `scripts/gate.mjs`, the importers of `record-texts.ts` by `pr-check/lib/small_change.py`). The shared run drops `.github/workflows/check.yml` and `test/fixtures/claude-stream.jsonl`, whose readers each stay held by the calls of `readersOf` of cases 3 and 4, and `heavy-runs.ts`, under `apps/desktop/src`, a folder `WALK_READERS` walks, keeps the end to end reach of `file-sizes.test.ts` and `citations.test.ts`. No case is new and no behaviour is added, so no mutation run applies and no case is shown red; the file ran green alone after the fix with `node scripts/test-in-electron.mjs test/tests-reading.test.ts` (10 tests, exit 0). The search the finding names, `git grep -n -e 'No path of the run reaches' -e 'only the case of a file' -e 'in the shared run' -e 'claude-stream.jsonl' -- apps agentory/threads/1796642117-the-process-and-built-app-cases-move-to-the-lightest-layer-that-shows-them`, run again after the fix, prints in the test file only line 90, 153, 155 and 163: the fixture's path in `REACHED` and in the case that reads it through `readersOf`, and the two rewritten comments that say `heavy-runs.ts` reaches the reader in the shared run, all true of HEAD. It prints in `trail/phases/phase-1.md` line 13, whose list of the shared run's paths still names `.github/workflows/check.yml` and `test/fixtures/claude-stream.jsonl`; that sentence states what phase 1 built at its commit and stays as it reads, and what HEAD holds is the four paths of `sharedListing`. The other lines it prints stand in `round-1.md`, the finding's own text.
 ```
 
 ## Confirmations
