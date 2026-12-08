@@ -79,3 +79,44 @@ confirms: round-1#1
 confirms: round-1#2
 Verdict: cleared
 ```
+
+## The run at `47727f66`
+
+The audit read HEAD `47727f66` against the base `origin/release/v0.6.0`, which resolves to `3b132ab8`. Three commits follow the block above:
+- `c664d67a` commits that block.
+- `9f796434` merges `3b132ab8`, which is #1075, #1052's work item.
+- `47727f66` records the broad gate at `9f796434`.
+
+No commit of the branch's own touches code or a test. The merge brings in #1075's code, and `daemon-work-items.ts` among it. So this run re-ran the claims whose coordinates the merge reached, and read the parties again.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The merge's resolution changed no path by hand, so it owes no round | `skills/code-review/orchestration.md`, the paragraph opening **What a merge owes a round** | `git show --remerge-diff --ignore-submodules=none --format= --name-only 9f796434` | Holds (executed): it printed nothing. |
+| The broad gate ran at a commit that only this work item's records follow | `trail/gate.md`, the last block: `run: 9f796434 against 3b132ab8` | `git log --ignore-submodules=none --no-merges --name-only 9f796434..HEAD ^3b132ab8` | Holds (executed). `9f796434` is an ancestor of HEAD, and only `47727f66` follows it. That commit touches `trail/gate.md` alone. |
+| The gate's run at `9f796434` failed once in `pane-links.test.ts` and passed when that file ran again | `trail/gate.md`, the two sentences above its last block | `grep` of the kept `suite.txt` under `agentic-gate-dz44j_2i` | Holds (executed). The first run printed `1 failed \| 149 passed \| 5 skipped (155)`. The one failure is `pane-links.test.ts:284`, "shows a card under a link the pointer rests on…", an `expected false to be true` at load 52.56. The second run printed `1 passed`, 9 of 9 tests. The five skipped files are `launch`, `memory`, `pane-session`, `role-session` and `screenshots`. |
+| The diff does not reach `pane-links.test.ts`, the file that failed in one run of two | `trail/gate.md`, read as `skills/verify/one-run-of-two.md` says. The record does not use those words, but it names a file that failed and then passed | `git diff --name-only 3b132ab8...HEAD` outside the records; `grep` of `pane-links.test.ts` for this work's messages; its header | Holds (executed and read). The diff changes the three subjects, the three new modules, `chain/record-names.ts` and their test files. The listing names `pane-links.test.ts` only because the built app's bundle reaches the daemon. The file sends none of `setWorkItem`, `renameWorkItem`, `planRename`, `archiveWorkItem`, `restoreWorkItem`, `deleteWorkItem`, `planAdoption`, `adopt` or `readAdoptions`. What it reads is the cards and clicks of a pane's links. So the failure is no reason to withhold. |
+| Issue *Done when* item 2 and "what a person sees does not change", at the merged tree | #1053; `pr.md` | In `at-head/` at `47727f66`, the six daemon test files as `b458d483` holds them, checked out over HEAD's source: `node scripts/test-in-electron.mjs <the six files>` | Holds (executed): 6 files, 75 tests passed. |
+| `round-1#1` and `round-1#2` closes, confirmed in the blocks above | `trail/rounds/round-1.md` | `git diff --name-only a8b8108e 9f796434 -- apps`; `grep` of the two mutant sites in `daemon-work-items.ts` at HEAD | Hold. The merge touched neither `daemon-word.test.ts` nor `daemon-work-items.test.ts`. Both mutant sites stand unchanged at HEAD (read). The two cases passed in the run above (executed). |
+| `## Rule changes` applies after #1075's operations on the same `check:` line | `frame/design.md` `## Rule changes`; `frame/plan.md` *Overlap with the release*, the row of #1052 | In `at-head/` at `47727f66`, `agentic settle --root <clone> --released-at HEAD --draft`; the clone's documents were restored afterwards | Holds (executed): "placed 116 of 116 operations in docs/". The *Foundation* line ends with `creation-checks.test.ts` and then `work-item-setting.test.ts`, and *What we deliberately don't do* names `archive-delete.test.ts`. |
+| The body file is `pr.md` above the line, and the records' text below it, both gate runs' `run:` lines among them | the body file, written again at HEAD | `agentic pr-body <item> --body <file> --base 3b132ab8… --check` | Holds (executed): exit 0, "matches". The body carries `run: 05643ef9 against b458d483` and `run: 9f796434 against 3b132ab8`. |
+| The chain's arms at HEAD | `skills/code-review/scripts/chain_check.py` | `python3 chain_check.py --baseline 3b132ab8… --root <worktree> --inspecting` | Holds (executed): exit 0. It names no confirmation owed and no refusal. |
+| The closed `gaps.md` rows claim nothing beyond the run they name | `gaps.md` *Not verified*, the closed rows of phases 1 to 3 | Each sentence read against the kept output of the run at `05643ef9` and of the run at `9f796434` | Holds (read). Each row names its run, the gate at `05643ef9`, and that run's figures: `384 passed \| 7 skipped (391)`, 39 of the 44 built-app files, and the seven skipped files. Each figure is a claim about that named commit, and its kept output still bears it out. No row speaks of the run at `9f796434`. No row says that run passed whole, or ran a file it did not run. `trail/gate.md` and the body's copy hold that run's own figures, its failure among them. |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| The design | Unchanged since the blocks above. | The issue. The merged tree: the six daemon test files of `b458d483` pass over HEAD's source. `## Rule changes` places after #1075's operations. | None found. |
+| The build | Unchanged since `a8b8108e`. | The tree, as above. | None found. |
+| The last round (round 1) | Unchanged. | As the block above reads it. | As the block above reads it, the round's dated account. |
+| The changelog | Unchanged. | The merged tree, by the run above. | None found. |
+| The orchestrator's part of the pull request body | `pr.md` and `gaps.md` are unchanged. `trail/gate.md` adds the run at `9f796434`, with its one failure and the passing second run. | The gate's kept output. The merge's empty remerge listing. The body check at HEAD. | None found. |
+
+```iadd
+target: 47727f66 against 3b132ab8
+confirms: round-1#1
+confirms: round-1#2
+Verdict: cleared
+```
