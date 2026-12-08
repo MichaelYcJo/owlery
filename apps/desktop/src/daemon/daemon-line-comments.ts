@@ -5,30 +5,30 @@
 // starts the daemon's chain for it, or leaves the batch at the head for the
 // next `owed` a session of the work item runs, typing nothing into any pane.
 // The pass the batch owes is the order's (`chain/step.ts#stepOwed`), run in
-// both chains by `comment-stages.ts`. The root (`daemon.ts#Daemon`) builds it
-// once, and passes it by name the state it reads that other subjects share
-// and the acts of other subjects it calls (`LineCommentsUses`).
+// both chains by `comment-stages.ts`. Whether a send is refused, its
+// sentences and its batch's number are decided from what this subject reads
+// (`comment-send.ts`); the subject keeps each read, the worktree's turn, the
+// record's write, its commit and its take back, and every message, and their
+// order. The root (`daemon.ts#Daemon`) builds it once, and passes it by name
+// the state it reads that other subjects share and the acts of other
+// subjects it calls (`LineCommentsUses`).
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffLine } from "../shared/protocol-diff";
 import { LINE_COMMENT_CHARS, type SpanEnd } from "../shared/protocol-line-comments";
-import { SKELETONS } from "../shared/protocol-skeletons";
 import type { PaneStage } from "../shared/protocol-work-item";
-import { COMMENTS_FOLDER, ROUTING_TRAILER, batchNumber, commentsSubject } from "./chain/record-names";
+import { COMMENTS_FOLDER, ROUTING_TRAILER, commentsSubject } from "./chain/record-names";
 import { dayOf } from "./chain/routing";
-import { ChainStop } from "./chain/says";
-import { skeletonOf } from "./chain/skeletons";
 import { batchesOwed } from "./chain/standing";
-import { inFolder } from "./chain/step";
 import { batchRecordText, lineWritten, locatable } from "./comment-batch";
+import { NO_RECORDS, type RunsReads, type SendReads, nextBatch, runsSays, sendRefused } from "./comment-send";
 import { filesAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import type { DiffsSubject } from "./daemon-diffs";
 import { workItemDirectory } from "./decision-record";
 import type { LineCommentStore } from "./line-comments";
 import type { Held, RepositoryStore } from "./repositories";
-import { WorkflowRefusal } from "./workflow";
 import type { WorkflowReader } from "./workflow-choice";
 import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
 
@@ -85,21 +85,6 @@ export const LINES_GONE = "Those lines are no longer in the diff. Read the file 
 /** The sentence an add whose span holds a line with a carriage return before its end is refused with. */
 export const CARRIAGE_RETURN = "A line of that span holds a carriage return before its end, which the comment's record cannot keep as written.";
 
-/** The sentence a send with no pending comment is refused with. */
-export const NOTHING_PENDING = "The work item holds no pending comment to send.";
-
-/** The sentence a send is refused with while the work item's chain runs or waits before a stage. */
-export const CHAIN_RUNS = "The work item's chain is running, or waits before a stage. Send the comments once it rests.";
-
-/** The sentence a send is refused with while a session of the work item works. */
-export const SESSION_WORKS = "A session of the work item is working. Send the comments once it has finished.";
-
-/** The sentence a send is refused with for a work item that keeps no records. */
-export const NO_RECORDS = "The work item keeps no records in its worktree, so a batch of comments has nowhere to stand. Set up the records in the repository, and bring them onto this branch.";
-
-/** The sentence a send is refused with for a work item on the direct route. */
-export const DIRECT_ROUTE = "The work item is on the direct route, which keeps no records for a batch of comments to stand in.";
-
 /** The sentence an add or an edit of words past `LINE_COMMENT_CHARS` is refused with. */
 export function tooManyChars(count: number): string {
   return `A comment holds ${String(LINE_COMMENT_CHARS)} characters at most, and this one holds ${String(count)}.`;
@@ -113,26 +98,6 @@ export function unlocatableSays(path: string): string {
 /** The sentence an edit or a removal of a comment the work item no longer holds pending is refused with. */
 export function notPendingSays(commentId: unknown): string {
   return `Comment ${String(commentId)} is no longer pending: it was sent or removed.`;
-}
-
-/** The sentence a send is refused with while a pane of the work item runs a stage of its chain, or its worktree's broad gate runs or waits for its turn. */
-export function paneStageSays(stage: PaneStage): string {
-  return stage.kind === "gate" ? "The worktree's broad gate is running, or waits for its turn. Send the comments once it has ended." : "A pane of the work item is running a stage of its chain. Send the comments once the stage has ended.";
-}
-
-/** The sentence a send is refused with where the worktree holds a change or an untracked file outside the work item's directory. */
-export function looseSays(paths: readonly string[]): string {
-  return `The worktree holds a change no commit holds, at ${paths[0] ?? ""}${paths.length > 1 ? ` and ${String(paths.length - 1)} more` : ""}. Commit it or remove it before you send, so the crafter's pass starts from a committed tree.`;
-}
-
-/** The sentence a send is refused with where the work item's workflow runs a skeleton that holds no fix pass. */
-export function noFixPassSays(skeleton: string): string {
-  return `The work item's workflow runs the skeleton ${skeleton}, which holds no fix pass to run the comments' pass as.`;
-}
-
-/** The sentence a send is refused with while a batch of the work item stands open. */
-export function batchOpenSays(batch: number): string {
-  return `Batch ${String(batch)} of the work item's comments stands open: its pass has not closed every comment. Send the next batch once it has.`;
 }
 
 /** The person's words as a comment keeps them: each line end written as `\n`, and the white space at both ends taken off. It throws the sentence words that are no text, hold nothing else, or hold more than `LINE_COMMENT_CHARS` characters are refused with. */
@@ -289,11 +254,12 @@ export class LineCommentsSubject {
 
   /**
    * Sends a work item's pending comments as one batch at a client's
-   * `sendLineComments`: where `whyNoSend` gives no reason against it, and
-   * `whyRunsNow` none in the worktree's turn, after every commit of the
+   * `sendLineComments`: where `comment-send.ts#sendRefused` gives no reason
+   * against it, and `comment-send.ts#runsSays` none from what runs, read
+   * again in the worktree's turn, after every commit of the
    * person's words under way there, it writes them as the record
    * `trail/comments/batch-<N>.md` of the work item's directory, `<N>` one
-   * past the highest batch the head holds, and commits that record alone,
+   * past the highest batch the head holds (`comment-send.ts#nextBatch`), and commits that record alone,
    * with the send's subject and the routing's trailer.
    * Then the store lets the sent comments go, the branch is read again, so the
    * lists carry the inspection the batch lapsed, and where the daemon ran a
@@ -305,18 +271,17 @@ export class LineCommentsSubject {
     this.answer(socket, message.requestId, message.workItemId, async (held) => {
       const { id, worktree, branch } = held.item;
       const comments = this.uses.comments.list(id);
-      if (comments.length === 0) throw new Error(NOTHING_PENDING);
-      const why = await this.whyNoSend(held);
+      const why = await sendRefused(held.item, comments.length, this.sendReads(held));
       if (why !== null) throw new Error(why);
       const directory = workItemDirectory(worktree, branch);
       if (directory === null || branch === null) throw new Error(NO_RECORDS);
       const folder = join(directory, COMMENTS_FOLDER);
       const { batch, commit } = await this.uses.inWorktree(worktree, async () => {
         // What runs is read again in the worktree's turn, as `daemon-word.ts#WordSubject.commitOwed` reads it, so a chain stored running while the send read git refuses the send.
-        const runs = this.whyRunsNow(held);
+        const runs = runsSays(this.runsReads(held));
         if (runs !== null) throw new Error(runs);
         const head = await worktreeHead(worktree);
-        const batch = Math.max(0, ...(await filesAt(worktree, head, relative(worktree, folder))).map((path) => batchNumber(basename(path)) ?? 0)) + 1;
+        const batch = nextBatch(await filesAt(worktree, head, relative(worktree, folder)));
         const file = join(folder, `batch-${String(batch)}.md`);
         mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, batchRecordText({ workItem: basename(directory), batch, sent: dayOf(this.uses.now()), head, comments }));
@@ -338,51 +303,28 @@ export class LineCommentsSubject {
   }
 
   /**
-   * Why a send of the work item's comments is refused now, as a sentence the
-   * window shows, or null where nothing refuses it, read in this order: an
-   * archive or a delete under way; the work item's chain running or waiting
-   * before a stage; a session of it working; a pane of it running a stage of
-   * its chain, or its worktree's broad gate running or waiting for its turn;
-   * no branch or no directory of its own, the direct route among them; a
-   * worktree not on its branch or one a rebase, a merge, a cherry-pick, a
-   * revert or a `git am` is under way in; a change or an untracked file
-   * outside the work item's directory; a workflow whose skeleton holds no
-   * fix pass at the head, or which does not read; and a batch at the head
-   * that holds a comment with no close block, or that the order's reader
-   * refuses.
+   * What a send reads before the worktree's turn, each where
+   * `comment-send.ts#sendRefused` asks for it: what runs (`runsReads`), the
+   * work item's directory, where the worktree stands, the paths no commit
+   * holds, the head, the workflow at the head and the batches the head holds
+   * open.
    */
-  private async whyNoSend(held: Held): Promise<string | null> {
-    const runs = this.whyRunsNow(held);
-    if (runs !== null) return runs;
-    const { item } = held;
-    const directory = workItemDirectory(item.worktree, item.branch);
-    if (directory === null || item.branch === null) return item.route?.route === "direct" ? DIRECT_ROUTE : NO_RECORDS;
-    const why = await whyNoCommit(item.worktree, item.branch);
-    if (why !== null) return `Owlery cannot commit the batch in the worktree now: ${why}.`;
-    const inside = relative(item.worktree, directory);
-    const loose = (await uncommittedPaths(item.worktree)).filter((path) => !inFolder(path, inside));
-    if (loose.length > 0) return looseSays(loose);
-    const head = await worktreeHead(item.worktree);
-    try {
-      const skeleton = skeletonOf(await this.uses.workflowOf(item.worktree, directory, head));
-      if (!SKELETONS[skeleton].stages.some(({ stage: kind }) => kind === "fix-pass")) return noFixPassSays(skeleton);
-      const open = await batchesOwed(item.worktree, head, inside);
-      if (open !== null) return batchOpenSays(open.batch);
-    } catch (error) {
-      if (error instanceof WorkflowRefusal || error instanceof ChainStop) return error.message;
-      throw error;
-    }
-    return null;
+  private sendReads(held: Held): SendReads {
+    const { worktree, branch } = held.item;
+    return {
+      ...this.runsReads(held),
+      directory: () => workItemDirectory(worktree, branch),
+      whyNoCommit: (named) => whyNoCommit(worktree, named),
+      uncommittedPaths: () => uncommittedPaths(worktree),
+      head: () => worktreeHead(worktree),
+      workflow: (directory, head) => this.uses.workflowOf(worktree, directory, head),
+      batchesOwed: (head, inside) => batchesOwed(worktree, head, inside),
+    };
   }
 
-  /** The causes of `whyNoSend` that the daemon holds without git, read in its order: an archive or a delete under way, the chain running or waiting before a stage, a session of the work item working, and a pane of it running a stage or its worktree's broad gate. */
-  private whyRunsNow({ item }: Held): string | null {
-    const gone = this.uses.whyNoRun(item.id);
-    if (gone !== null) return gone;
-    if (this.uses.chains.has(item.id)) return CHAIN_RUNS;
-    if (this.uses.works(item.id)) return SESSION_WORKS;
-    const stage = this.uses.paneStageOf(item);
-    return stage === null ? null : paneStageSays(stage);
+  /** What runs in the work item as the daemon holds it without git, each where `comment-send.ts#runsSays` asks for it: an archive or a delete under way, the chain running or waiting before a stage, a session of the work item working, and a pane of it running a stage or its worktree's broad gate. */
+  private runsReads({ item }: Held): RunsReads {
+    return { whyNoRun: () => this.uses.whyNoRun(item.id), chainRuns: () => this.uses.chains.has(item.id), works: () => this.uses.works(item.id), paneStage: () => this.uses.paneStageOf(item) };
   }
 
   /** Each message of the comments under way, which the daemon's close waits for. */
