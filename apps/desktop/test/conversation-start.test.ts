@@ -137,8 +137,8 @@ describe("what a bring-in asks before its place is read", () => {
     for (const field of ["workItemId", "cols", "rows"]) expect(asked({ ...message, [field]: "4", conversation: "no id" }), field).toBe("A bring-in names the work item and the size of its pane.");
   });
 
-  it("refuses a text that is no conversation's id, a path that holds one among them, before a daemon with no kind that starts on a conversation", () => {
-    for (const conversation of [`../${CONVERSATION}`, `${CONVERSATION} `, CONVERSATION.slice(1), 7, undefined]) expect(asked({ ...message, conversation }, [], [CONVERSATION]), String(conversation)).toBe("A conversation is named by its id.");
+  it("refuses a text that is no conversation's id, a path that holds one among them, and a value that is no text, a list that holds an id among them, before a daemon with no kind that starts on a conversation", () => {
+    for (const conversation of [`../${CONVERSATION}`, `${CONVERSATION} `, CONVERSATION.slice(1), 7, undefined, [CONVERSATION]]) expect(asked({ ...message, conversation }, [], [CONVERSATION]), String(conversation)).toBe("A conversation is named by its id.");
   });
 
   it("refuses a daemon with no kind of pane that starts on a conversation, before a bring-in that waits", () => {
