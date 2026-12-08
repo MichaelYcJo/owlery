@@ -253,12 +253,12 @@ Out:
   file: docs/architecture.md
   section: What each session loads
   from: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle.test.ts
-  to: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle-texts.test.ts
+  to: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/role-bundle-review.test.ts
 - change
   file: docs/architecture.ko.md
   section: 세션마다 싣는 것
   from: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle.test.ts
-  to: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle-texts.test.ts
+  to: check: apps/desktop/test/claude-roles.test.ts apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/role-bundle-review.test.ts
 - change
   file: docs/architecture.md
   section: Where Owlery started
@@ -427,22 +427,22 @@ Out:
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle.test.ts
-  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle-texts.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle-review.test.ts
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle.test.ts
-  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle-texts.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/role-bundle-review.test.ts
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle.test.ts
-  to: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle-texts.test.ts
+  to: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/role-bundle-review.test.ts
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle.test.ts
-  to: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle-texts.test.ts
+  to: check: apps/desktop/test/chain-finding-chains.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-settlement.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/role-bundle-texts.test.ts apps/desktop/test/role-bundle-review.test.ts
 - change
   file: docs/architecture.md
   section: Options for launching Claude Code
