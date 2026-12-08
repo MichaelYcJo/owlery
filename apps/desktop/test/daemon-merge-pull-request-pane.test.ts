@@ -11,7 +11,6 @@ import { describe, expect, it } from "vitest";
 import { pressing } from "./merge-pull-request-cases";
 
 describe("the press of Merge while a pane's stage stands", () => {
-
   it("refuses, with the daemon's sentence and no gh, a work item for which a pane's stage stands (scenario 8)", async () => {
     const p = await pressing(() => ({}), { commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
     p.c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 50, workItemId: p.a.id });

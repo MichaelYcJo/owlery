@@ -1,10 +1,10 @@
 // layer: pty
-// The caps on the machine that a pane's own process reads
+// The caps on the machine where a case reads a pane
 // (`src/daemon/daemon-machine.ts`): the scrollback each pane's buffer keeps,
-// which the case reads from what the pane printed, and the count of the
-// agents that run as a pane of a kind that reports its state opens and its
-// process ends. Each case starts a pane and reads its output or its exit, so
-// it needs this layer; the caps a case reads with no pane stand in
+// read from what the pane printed, and the count of the agents that run as a
+// pane of a kind that reports its state opens and as its process ends. Each
+// case starts a pane and reads its output or its exit, so it needs this
+// layer; the cases of the caps that read no pane stand in
 // `daemon-machine.test.ts`. Every daemon runs on the fake adapter, on a
 // temporary repository, and no case starts an agent.
 import { readFileSync } from "node:fs";

@@ -2,8 +2,8 @@
 // The caps on the machine (`src/daemon/daemon-machine.ts`): the reading of the
 // machine, each cap's proposal and the cap a person sets, the turns of the
 // heavy commands, the runs of those commands, and a daemon given no reader.
-// What a pane reads of the caps, its scrollback and the agents a pane counts
-// as, stands in `daemon-machine-panes.test.ts`. Every daemon runs on the fake
+// The scrollback a pane keeps and the count of agents as a pane opens and
+// exits stand in `daemon-machine-panes.test.ts`. Every daemon runs on the fake
 // adapter, on a temporary repository, and no case starts an agent or a pane.
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
