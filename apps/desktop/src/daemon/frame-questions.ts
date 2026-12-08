@@ -6,8 +6,9 @@
 // option of the options cell opened by its name in bold, and a default cell
 // that opens with the bold name of the option the work goes on with. A table
 // with no `Summary` column, and a row whose names cannot stand as options, are
-// asked in the older form, so no form of a row stops the frame; only a table
-// the batch cannot read at all is refused.
+// asked in the older form, and a row whose `Question` cell is empty is asked
+// by its `Summary` cell; the batch is refused only for a table it cannot read
+// and for a row that holds a question in neither cell.
 //
 // The module reads the text it is given, and writes nothing.
 import { type NewBatchQuestion, oneLine } from "./decision-record-text";
@@ -27,6 +28,7 @@ const BOLD = /\*\*(.*?)\*\*/gu;
 
 /** An open row a person answers: its cells the batch reads, the `Summary` cell empty where the table's head holds no such column. */
 interface OpenRow {
+  line: number;
   summary: string;
   question: string;
   options: string;
@@ -46,8 +48,10 @@ function cellsOf(line: string): string[] {
  * after its delimiter line, and each table is read by its own head. It
  * throws, naming the 1-based line, where such a head lacks a column of
  * `QUESTION_COLUMNS`, where a row holds another count of cells than its head,
- * and where a row's `Who can answer` cell holds none of the form's three
- * values.
+ * where a row's `Who can answer` cell holds none of the form's three
+ * values, and where an open row a person answers holds a question in neither
+ * its `Question` cell nor a `Summary` cell (a table with no `Summary` column
+ * holds none).
  */
 function openRows(questions: string): OpenRow[] {
   const lines = gfmLines(questions);
@@ -73,7 +77,10 @@ function openRows(questions: string): OpenRow[] {
       const answerer = cells[who] ?? "";
       if (!(ANSWERERS as readonly string[]).includes(answerer)) throw new Error(`line ${String(row + 1)} answers \`Who can answer\` with ${answerer === "" ? "nothing" : `\`${answerer}\``}, and the cell takes \`a person\`, \`a measurement\` or \`the work\``);
       // A head with no `Summary` column gives the index -1, at which a row holds no cell.
-      if (answerer === "a person" && cells[status] === "open") rows.push({ summary: cells[summary] ?? "", question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" });
+      if (answerer !== "a person" || cells[status] !== "open") continue;
+      const open: OpenRow = { line: row + 1, summary: cells[summary] ?? "", question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" };
+      if (open.question === "" && open.summary === "") throw new Error(`line ${String(row + 1)} holds no question: its \`Question\` cell is empty, and so is its \`Summary\` cell or the table's head has no such column`);
+      rows.push(open);
     }
     at = row - 1;
   }
@@ -92,14 +99,18 @@ function openRows(questions: string): OpenRow[] {
  * A cell is one line of its table, so no span holds a line's end. Each option
  * is labelled by its span's text, in the cell's order, and implies the text
  * after its span up to the next span, its ends' white space taken off and a
- * `:` that opens it removed.
+ * `:` that opens it removed; the default option's text goes on with the text
+ * of the default cell after its first span, trimmed and with a `:` that opens
+ * it removed, after one space. `before` is the text of the options cell
+ * before its first span, trimmed.
  */
-function namedOptions(options: string, fallback: string): Pick<NewBatchQuestion, "options" | "default"> | null {
+function namedOptions(options: string, fallback: string): (Pick<NewBatchQuestion, "options" | "default"> & { before: string }) | null {
   const spans = [...options.matchAll(BOLD)];
   const labels = spans.map(([, text]) => oneLine(text ?? ""));
   if (labels.some((label) => label === "" || label.includes("`"))) return null;
   if (new Set(labels).size !== labels.length) return null;
-  const [, named] = [...fallback.matchAll(BOLD)][0] ?? [];
+  const first = fallback.matchAll(BOLD).next().value;
+  const named = first?.[1];
   // A cell with no span names no label, so an options cell with none, or a default cell with none, names no options.
   const taken = oneLine(named ?? "");
   if (!labels.includes(taken)) return null;
@@ -108,27 +119,33 @@ function namedOptions(options: string, fallback: string): Pick<NewBatchQuestion,
     const after = span === undefined ? "" : options.slice(span.index + span[0].length, spans[at + 1]?.index ?? options.length);
     return oneLine(oneLine(after).replace(/^:/u, ""));
   };
-  return { options: labels.map((label, at) => ({ label, implies: implied(at) })), default: taken };
+  const tail = first === undefined ? "" : oneLine(oneLine(fallback.slice(first.index + first[0].length)).replace(/^:/u, ""));
+  const implies = (at: number): string => (labels[at] === taken ? [implied(at), tail].filter((part) => part !== "").join(" ") : implied(at));
+  return { options: labels.map((label, at) => ({ label, implies: implies(at) })), default: taken, before: oneLine(options.slice(0, spans[0]?.index ?? 0)) };
 }
 
 /**
  * The batch's questions of the open rows a person answers in the tables of a
- * `frame/questions.md`, in the file's order, each by `framer`. A row whose
- * options cell names its options (`namedOptions`) asks its `Summary` cell
- * where that cell is not empty, with the `Question` cell as its grounds, and
- * otherwise the `Question` cell, with the options cell as its grounds; it
- * offers one option for each name, and the option its default cell names is
- * the default. Every other row is asked in the older form, its `Summary` cell
- * passed over: it asks the `Question` cell, with the options cell as its
- * grounds, or the `Question` cell where that one is empty, and offers one
- * option, `Default`, which implies the `Default until answered` cell and is
- * the default. It throws what `openRows` throws.
+ * `frame/questions.md`, in the file's order, each by `framer`. A row's
+ * question is its `Question` cell, or its `Summary` cell where the `Question`
+ * cell is empty. A row whose options cell names its options (`namedOptions`)
+ * asks its `Summary` cell where neither it nor the `Question` cell is empty,
+ * with the `Question` cell as its grounds, followed by the options cell's
+ * text before its first name, after one space; otherwise it asks the row's
+ * question, with the options cell as its grounds. It offers one option for
+ * each name, and the option its default cell names is the default. Every
+ * other row is asked in the older form: it asks the row's question, with the
+ * options cell as its grounds, or the row's question where that cell is empty,
+ * and offers one option, `Default`, which implies the `Default until
+ * answered` cell and is the default. It throws what `openRows` throws.
  */
 export function framerQuestions(questions: string): NewBatchQuestion[] {
   return openRows(questions).map((row): NewBatchQuestion => {
+    const question = row.question === "" ? row.summary : row.question;
     const named = namedOptions(row.options, row.fallback);
-    if (named === null) return { asks: row.question, grounds: row.options === "" ? row.question : row.options, by: "framer", options: [{ label: "Default", implies: row.fallback }], default: "Default" };
-    const summarised = row.summary !== "";
-    return { asks: summarised ? row.summary : row.question, grounds: summarised ? row.question : row.options, by: "framer", ...named };
+    if (named === null) return { asks: question, grounds: row.options === "" ? question : row.options, by: "framer", options: [{ label: "Default", implies: row.fallback }], default: "Default" };
+    const { before, ...chosen } = named;
+    const summarised = row.summary !== "" && row.question !== "";
+    return { asks: summarised ? row.summary : question, grounds: summarised ? [row.question, before].filter((part) => part !== "").join(" ") : row.options, by: "framer", ...chosen };
   });
 }

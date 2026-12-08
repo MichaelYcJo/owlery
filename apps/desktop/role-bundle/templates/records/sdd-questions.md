@@ -2,4 +2,6 @@
 
 | # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|---|
-| Q1 | <the question as one phrase on one line> | | | **<option name>**: <what it implies>. Each option opens with its name in bold, and the cell holds no other bold text | **<option name>**: the option the work goes on with, named exactly as in the options cell | open, then `answered <date> by <who>: **<option name>**`, the name exactly an option's; an answer that is no option of the row is added to the options cell with its name in bold, then named |
+| Q1 | <the question as one phrase on one line> | | | **<option name>**: <what it implies>. Each option opens with its name in bold, and the cell holds no other bold text | **<option name>**: the option the work goes on with, named exactly as in the options cell | open |
+
+A row's `Status` reads `open` until it is answered, then `answered <date> by <who>: **<option name>**`, the name exactly an option's; an answer that is no option of the row is added to the options cell with its name in bold, then named.

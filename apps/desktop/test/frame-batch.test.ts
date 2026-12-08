@@ -72,15 +72,15 @@ describe("the framer's questions the batch asks", () => {
   const older = (question: string, options: string, fallback: string) => ({ asks: question, grounds: options, by: "framer", options: [{ label: "Default", implies: fallback }], default: "Default" });
 
   it("asks a row by its summary, with its question as the grounds, one option for each name in bold with the text after it, and the option the default cell names as the default (S8)", () => {
-    const row = "| Q1 | Real-login run | Do the roles act on the texts? | a person | **Run before the merge**: the owner runs the roles. **Leave unrun** the cases hold the texts | **Leave unrun**: an issue is filed | open |";
+    const row = "| Q1 | Real-login run | Do the roles act on the texts? | a person | Two ways stand. **Run before the merge**: the owner runs the roles. **Leave unrun** the cases hold the texts | **Leave unrun**: an issue is filed in the milestone. | open |";
     expect(asked(file(table(HEAD, row)))).toEqual([
       {
         asks: "Real-login run",
-        grounds: "Do the roles act on the texts?",
+        grounds: "Do the roles act on the texts? Two ways stand.",
         by: "framer",
         options: [
           { label: "Run before the merge", implies: "the owner runs the roles." },
-          { label: "Leave unrun", implies: "the cases hold the texts" },
+          { label: "Leave unrun", implies: "the cases hold the texts an issue is filed in the milestone." },
         ],
         default: "Leave unrun",
       },
@@ -115,6 +115,31 @@ describe("the framer's questions the batch asks", () => {
       },
       older("Which theme?", "(a) Dark. (b) Light.", "(a)"),
     ]);
+  });
+
+  it("asks a row whose `Question` cell is empty by its `Summary` cell, named or in the older form, and refuses a row that holds a question in neither cell, naming its line (S11)", () => {
+    const named = `| Q1 | Which pass? | | a person | ${OPTIONS} | **Slow** | open |`;
+    const unnamed = "| Q2 | Which theme? | | a person | (a) Dark. (b) Light. | (a) | open |";
+    const bare = "| Q3 | Which colour? | | a person | | (a) | open |";
+    expect(asked(file(table(HEAD, named, unnamed, bare)))).toEqual([
+      {
+        asks: "Which pass?",
+        grounds: OPTIONS,
+        by: "framer",
+        options: [
+          { label: "Fast", implies: "one pass." },
+          { label: "Slow", implies: "two passes." },
+        ],
+        default: "Slow",
+      },
+      older("Which theme?", "(a) Dark. (b) Light.", "(a)"),
+      older("Which colour?", "Which colour?", "(a)"),
+    ]);
+    const neither = "| Q1 | | | a person | **Fast**: one pass. | **Fast** | open |";
+    expect(() => batchAtFrame("", file(table(HEAD, neither)), "")).toThrow("line 5 holds no question");
+    const closed = "| Q0 | | | the work | | | answered |";
+    expect(asked(file(table(HEAD, closed)))).toEqual([]);
+    expect(() => batchAtFrame("", file(table(OLDER_HEAD, "| Q1 | | a person | (a) Dark. | (a) | open |")), "")).toThrow("line 5 holds no question");
   });
 
   it("reads each table of a file by its own head, one in the older form and one with a `Summary` column (S13)", () => {

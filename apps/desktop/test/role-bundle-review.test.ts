@@ -355,7 +355,7 @@ describe("the role bundle", () => {
 
   it("has the proofer raise a frame sentence the target contradicts as an `acted-on record` finding, since the inspector withholds on it, and has the round record's form say which sentence owes a finding (S2 and S4 of #1029)", () => {
     const proofer = read("agents/proofer.md").replace(/\s+/gu, " ");
-    expect(proofer).toContain("The inspector is the reader of a frame sentence that says what the work does or concludes: step 4 of `agents/inspector.md` *Order of work* withholds the inspection on such a sentence that the audited commit contradicts. So such a sentence that the target contradicts is a finding of the kind `acted-on record`, whatever the frame's other readers would do with it.");
+    expect(proofer).toContain("The inspector is the reader of a frame sentence that says what the work does or concludes: `agents/inspector.md` *Order of work*, the step opening **The parties against each other**, withholds the inspection on such a sentence that the audited commit contradicts. So such a sentence that the target contradicts is a finding of the kind `acted-on record`, whatever the frame's other readers would do with it.");
     const form = read("docs/forms/the-round-record.md").replace(/\s+/gu, " ");
     for (const said of [
       "A wrong sentence an agent reads and acts on is `should`. So is a wrong sentence of a work item's own record that a later step acts on, and a line of any record that a check reads and would refuse; the records a later step acts on are the list of `agents/proofer.md` *Rules*, in the rule that opens **A round reads the records a later step acts on**,",

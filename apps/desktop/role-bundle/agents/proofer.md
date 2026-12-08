@@ -159,9 +159,10 @@ target contradicts is a finding where its reader, acting on it, would do
 something wrong, and the round names it as a finding of the kind
 `acted-on record` located in that record; a difference that changes
 nothing its reader does is no finding. The inspector is the reader of a frame
-sentence that says what the work does or concludes: step 4 of
-`agents/inspector.md` *Order of work* withholds the inspection on such a
-sentence that the audited commit contradicts. So such a sentence that the
+sentence that says what the work does or concludes: `agents/inspector.md`
+*Order of work*, the step opening **The parties against each other**,
+withholds the inspection on such a sentence that the audited commit
+contradicts. So such a sentence that the
 target contradicts is a finding of the kind `acted-on record`, whatever the
 frame's other readers would do with it. The coordinates and statements of
 the tree in a frame section dated to the commit the framer read state that
