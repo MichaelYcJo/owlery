@@ -32,7 +32,7 @@ import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectories, writeRec
 import { ISSUE_FILE, issueRecordText } from "./issue-record";
 import type { RouteModels } from "./stage-models";
 import type { PickedIssue } from "./issues";
-import { gfmLines, stripped, walk } from "./markdown-walk";
+import { framerQuestions } from "./frame-questions";
 import { writeRecordFile } from "./record-writer";
 import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
@@ -81,80 +81,27 @@ export async function recordNoBatch(place: Place, inTurn: InTurn = AT_ONCE): Pro
   await commitRecords(place, [join(place.directory, RECORD_FILE)], BEFORE_BUILD_SUBJECT, { write }, inTurn);
 }
 
-/** The values a `Who can answer` cell of `frame/questions.md` takes, as the framer's form gives them. */
-const ANSWERERS = ["a person", "a measurement", "the work"] as const;
-
-/** The columns of the table of `frame/questions.md` the batch reads, by their heads. */
-const QUESTION_COLUMNS = ["Question", "Who can answer", "Options & what each implies", "Default until answered", "Status"] as const;
-
-/** The cells of a table's row, a line that opens with `|`, split at each `|` not written `\|`, with the white space at each cell's ends removed and each `\|` read as `|`. */
-function cellsOf(line: string): string[] {
-  const inner = stripped(line).replace(/^\|/u, "").replace(/(?<!\\)\|$/u, "");
-  return inner.split(/(?<!\\)\|/u).map((cell) => stripped(cell).replaceAll("\\|", "|"));
-}
-
-/**
- * The open rows a person answers in the tables of a `frame/questions.md`,
- * each with its `Question`, `Options & what each implies` and `Default until
- * answered` cells. A table is one whose head, a line a renderer shows
- * (`markdown-walk.ts#walk`), holds a `Who can answer` cell; its rows are the
- * lines that open with `|` after its delimiter line. It throws, naming the
- * 1-based line, where such a head lacks a column the batch reads, where a
- * row holds another count of cells than its head, and where a row's `Who can
- * answer` cell holds none of the form's three values.
- */
-function personRows(questions: string): { question: string; options: string; fallback: string }[] {
-  const lines = gfmLines(questions);
-  const { kinds } = walk(lines);
-  const rows: { question: string; options: string; fallback: string }[] = [];
-  for (let at = 0; at < lines.length; at += 1) {
-    const line = lines[at] ?? "";
-    if (kinds[at] !== "live" || !stripped(line).startsWith("|")) continue;
-    const head = cellsOf(line);
-    if (!head.includes("Who can answer")) continue;
-    const column = (name: (typeof QUESTION_COLUMNS)[number]): number => {
-      const index = head.indexOf(name);
-      if (index < 0) throw new Error(`line ${String(at + 1)} heads a table of questions with no \`${name}\` column`);
-      return index;
-    };
-    const [question, who, options, fallback, status] = QUESTION_COLUMNS.map(column) as [number, number, number, number, number];
-    // The delimiter line follows the head, and each line after it that opens with `|` is a row.
-    let row = at + 2;
-    for (; row < lines.length && kinds[row] === "live" && stripped(lines[row] ?? "").startsWith("|"); row += 1) {
-      const cells = cellsOf(lines[row] ?? "");
-      if (cells.length !== head.length) throw new Error(`line ${String(row + 1)} holds ${String(cells.length)} cells, and the table's head ${String(head.length)}`);
-      const answerer = cells[who] ?? "";
-      if (!(ANSWERERS as readonly string[]).includes(answerer)) throw new Error(`line ${String(row + 1)} answers \`Who can answer\` with ${answerer === "" ? "nothing" : `\`${answerer}\``}, and the cell takes \`a person\`, \`a measurement\` or \`the work\``);
-      if (answerer === "a person" && cells[status] === "open") rows.push({ question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" });
-    }
-    at = row - 1;
-  }
-  return rows;
-}
-
 /**
  * The record of decisions with the batch a design stage leaves, from the
  * record's text, the text of `frame/questions.md` and the routing the head
  * holds, or null where the record holds its batch already. It appends a
  * question of the batch (`decision-record-text.ts#withBatchQuestion`) for each
- * open row a person answers in the table of `frame/questions.md`
- * (`personRows`): what the `Question` cell asks, the `Options & what each
- * implies` cell as its grounds, or the `Question` cell where that one is
- * empty, by `framer`, with one option, `Default`, which implies the `Default
- * until answered` cell and is the default. It then appends the route
- * question where the routing holds a judgment of a route left to the
- * orchestrator (`chain/routing.ts#routeQuestion`, which offers the routes of
- * `skeleton`, the work item's), and after it a question of a
- * model for each recommendation the judged block holds
- * (`chain/routing.ts#modelQuestions`), and where it appended none of them,
- * the block `batch: none` with `FRAMED_NO_BATCH`. It throws what
- * `personRows` throws, what `chain/routing.ts#modelQuestions` throws for a
- * `recommends:` line that does not read, and what the writers throw.
+ * open row a person answers in the tables of `frame/questions.md`, as
+ * `frame-questions.ts#framerQuestions` reads it, with the framer's named
+ * options where the row names them. It then appends the route question
+ * where the routing holds a judgment of a route left to the orchestrator
+ * (`chain/routing.ts#routeQuestion`, which offers the routes of `skeleton`,
+ * the work item's), and after it a question of a model for each
+ * recommendation the judged block holds (`chain/routing.ts#modelQuestions`),
+ * and where it appended none of them, the block `batch: none` with
+ * `FRAMED_NO_BATCH`. It throws what `frame-questions.ts#framerQuestions`
+ * throws, what `chain/routing.ts#modelQuestions` throws for a `recommends:`
+ * line that does not read, and what the writers throw.
  */
 export function batchAtFrame(record: string, questions: string, routing: string, skeleton: SkeletonName = OWL_CHAIN_SKELETON): string | null {
   if (holdsBatch(readDecisionRecord(record))) return null;
   let next = record;
-  for (const row of personRows(questions)) next = withBatchQuestion(next, { asks: row.question, grounds: row.options === "" ? row.question : row.options, by: "framer", options: [{ label: "Default", implies: row.fallback }], default: "Default" });
+  for (const question of framerQuestions(questions)) next = withBatchQuestion(next, question);
   const route = routeQuestion(routing, skeleton);
   if (route !== null) for (const question of [route, ...modelQuestions(routing)]) next = withBatchQuestion(next, question);
   return next === record ? withNoBatch(record, FRAMED_NO_BATCH) : next;
