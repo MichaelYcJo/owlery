@@ -40,6 +40,11 @@ The orchestrator chooses between two repairs. One keeps A9: raise the count wher
 
 The closing cell of `gaps.md:12` then names the run of the draft at 5 and its sums for 4, 5 and 6, in place of "the count stays 3 (A9)".
 
+```iadd
+verdict: fixed a26c5f9b
+answer: The framer's fold at `eb799a86` rewrote A9 and the rule of *`check` on GitHub* by `## Rule changes`: the count is the smallest whose largest shard runs under the `app` job among the counts whose shards and the `app` job stay within GitHub's five macOS jobs at once, and the matrix's count where none does, so the matrix keeps 3 by the owner's answer of 2026-12-09, and the paste-ready raise to 5 was not applied, since the fold rejects it (`frame/plan.md`, the `rejected` row on dealing into 5 shards). `a26c5f9b` adds to the case of `apps/desktop/test/check-workflow.test.ts` that holds the matrix, `--count=` and the fallback's count equal an assert that one run's macOS jobs, each `unit` shard and the `app` job, make at most 5; with the matrix set to `[1, 2, 3, 4, 5]` by hand it failed at its own line, "the macOS jobs of one run of check: expected 6 to be less than or equal to 5", and with the matrix set back it passes. `git grep -n -E "three shards|--count=3|shard: \[1, 2, 3\]"`, run again after the last fix, prints `.github/workflows/check.yml:95`, `:97` and `:113`, which hold the 3 the fold keeps; `frame/design.md:27` and `frame/plan.md:35`, G2's probe at `58eb4eb0`; `trail/phases/phase-3.md:54` and `trail/rounds/round-1.md:22`, records of their own commits; `apps/desktop/test/shards.test.ts:169`, a case's own count; and `docs/roadmap.md:65`, release 0.2.2's row. The closed row at `gaps.md:12` now ends with the count kept at 3 by the owner's answer (`15bf13a2`), which stands under the folded A9. The narrow set, `check-workflow.test.ts`, `citations.test.ts`, `file-sizes.test.ts` and `tests-reading.test.ts`, passed 40 of 40 at `282182cd`, and `pnpm run typecheck` exited 0.
+```
+
 ### 2. The closed row for A14 lacks each shard's sum and span of the first run, both runs' `check` wall time, and the first run's failed `app` job
 
 ```iadd
@@ -60,6 +65,11 @@ A reader who compares `check`'s wall time as A14 asks finds the dealt run 8 minu
 | closed Phase 3, A7, A8, A9 and A14 on GitHub's runner. ... (the Item cell as it stands) | two runs of `check` on the draft #1066 at `afc0db43`, read by the orchestrator with `gh api` of each run, each job and its log, and with `gh run download` of each record. Run 48066899725 found no earlier record, fell back to vitest's slices and kept a times record for each job (`test-times-unit-1-1` to `-3-1`, `test-times-app-1`). Its shards held 1,301.3 s, 938.3 s and 745.3 s of files across 663.7 s, 480.9 s and 382.9 s, its `unit` jobs took 12 min 23 s, 8 min 44 s and 7 min 0 s, and `check` took 13 min 11 s. Its `app` job, 6 min 29 s, failed two cases of `pane-links.test.ts`, the hosted failure of #879 and #636, which no change of this work touches. Run 48069375180's `changes` dealt by run 48066899725's records into 995.0 s, 994.9 s and 995.0 s of files (2 shards 1492.4 s each, 4 shards 746.2 s each). Its shards held 984.2 s, 966.6 s and 1,046.8 s across 503.2 s, 496.2 s and 535.1 s, and their records together hold each of the 346 files of those layers once. Its `unit` jobs took 9 min 39 s, 8 min 56 s and 9 min 43 s, and its `app` job 6 min 43 s. Its first attempt's `check` took 21 min 35 s, since `unit (1)` and `unit (3)` waited about 11 minutes for a macOS runner and `unit (2)` got none. Run 48069375180's `unit (3)` failed one case, `suite-turn.test.ts` R11, #1062's race, which no change of this work touches |
 ```
 
+```iadd
+verdict: fixed 15bf13a2
+answer: This pass read the row at `gaps.md:12` at HEAD against the finding, and changed none of it; the orchestrator's `15bf13a2` rewrote it. It holds run 48066899725's shards at 1,301.3 s, 938.3 s and 745.3 s of files across 663.7 s, 480.9 s and 382.9 s, its `check` time of 13 min 11 s and its `app` job's two failed cases of `pane-links.test.ts`; run 48069375180's shards at 984.2 s, 966.6 s and 1,046.8 s across 503.2 s, 496.2 s and 535.1 s with each of the 346 files held once; and its first attempt's `check` time of 21 min 35 s with the wait of `unit (1)` and `unit (3)` for a macOS runner, and `unit (2)` getting none, named as its cause. Each figure is the finding's own. The sentence on A9 that the finding's snippet left out now names the count kept at 3 by the owner's answer of 2026-12-09, as the folded A9 gives it.
+```
+
 ### 3. Phase 2's Status cell says H6 as written gives 10, where H6 as folded at `43f86efe` gives 8
 
 ```iadd
@@ -73,6 +83,11 @@ Why it matters: the cell reads "built, `a15e9c18`; 8 kept where H6 as written gi
 
 ```markdown
 | 2 | H4, H5 | ... (the Delivers and Verified by cells as they stand) | built, `a15e9c18`; H6 as folded at `43f86efe` gives 8 and 6 on the owner's Mac (`trail/phases/phase-2.md`) |
+```
+
+```iadd
+verdict: fixed 282182cd
+answer: Phase 2's Status cell in `frame/plan.md` now reads "built, `a15e9c18`; H6 as folded at `43f86efe` gives 8 and 6 on the owner's Mac (`trail/phases/phase-2.md`)", the finding's snippet, read against H6 at HEAD. The run at 10 fails tests (c), a load of 14.62 on 12 cores, and (d), 18.5% over the sum against 5.0% shorter with five files newly past their budget. The run at 6 fails (a). The built-app run at 6 meets all four tests and spans the shortest. So the folded rule gives 8 and 6. `trail/phases/phase-2.md` still holds its paragraph "The layers before the built app: 8, the tree's count, where H6 as written gives 10" and its sentence "This is a departure from H6 as stated". They state phase 2 at `a15e9c18`, before the fold, and stand as they read. At HEAD, H6 holds tests (c) and (d) and gives 8.
 ```
 
 ### 4. A deal that stalls or throws outside its catch fails `changes`, and with it `check`, where H8 has it fall back to vitest's slices
@@ -103,6 +118,11 @@ expect([deal?.values["continue-on-error"], deal?.values["timeout-minutes"]]).toE
 ```
 
 The job's timeout of 5 minutes stays above the step's 2, as the install step's own timeout stands under its job's.
+
+```iadd
+verdict: fixed a26c5f9b
+answer: The deal step of `.github/workflows/check.yml` now carries `continue-on-error: true` and `timeout-minutes: 2`, the finding's snippet, under its job's 5 minutes, with a comment that the output `shards` is written at the deal's end alone. The case of `apps/desktop/test/check-workflow.test.ts` that holds the deal step's keys pins both and the job's 5. Against the workflow before the fix it failed at its own line with "expected [ undefined, undefined, 5 ] to deeply equal [ 'true', '2', 5 ]". What a `unit` job does after a deal that fails or times out was read: `apps/desktop/scripts/shards.mjs#main` appends `shards=` as its last act, so a step killed at its timeout, or thrown out of before that line, writes none; the job's output `shards: ${{ steps.deal.outputs.shards }}` is then empty, the unit step's `if [ -z "$SHARDS" ]` runs `test:unit --shard=<n>/3`, and `continue-on-error` keeps the failed step from failing `changes`, so `unit` and `app` run. A case shows how far: the keys, the fallback's command, and `main` writing an empty `shards=` on a throw it catches (`shards.test.ts`, the case of the empty `shards`). How GitHub treats a timed-out step under `continue-on-error`, and an output no step wrote, is read and not run, and the new row of `gaps.md` "Fix pass of round 1, A8 on GitHub's runner" gives that run to the orchestrator. The changelog's bullet on the deal now says a deal that fails or runs past its 2 minutes fails no job. `trail/phases/phase-3.md` holds "The step never fails the job", which stated phase 3 at `f5a1df98`, where a stall or a throw outside the catch did fail it; at HEAD it holds. The fix adds workflow keys and asserts and no unit of code, and each assert was seen red without its key, so no mutation run was owed.
+```
 
 ## Confirmations
 
