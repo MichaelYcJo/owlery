@@ -1,10 +1,11 @@
-// layer: pty
+// layer: daemon
 // A work item's chain that stops: a stage that fails or is stopped, and a
 // start the daemon refuses, each through `Daemon#startChain`, which the case
 // calls through its client. Every session runs on the fake adapter, on a
-// temporary repository, and no case starts an agent. Why a branch has no
-// base to be read against, which `chain/standing.ts` decides, stands in
-// `chain-standing.test.ts`.
+// temporary repository, and no case starts an agent or a pane. Why a branch
+// has no base to be read against, which `chain/standing.ts` decides, stands
+// in `chain-standing.test.ts`, and a start refused while a pane of the work
+// item works in `chain-pane.test.ts`.
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -15,7 +16,6 @@ import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { builds, planOf, clean, judges, roles } from "./chain-roles";
 import { client, standing } from "./chain-run";
 import { type Cleanups, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
-import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { branchOf, git, writeStore } from "./repositories";
 import { requestBatch } from "../src/shared/batch";
 
@@ -129,44 +129,6 @@ describe("a work item's chain", () => {
       rmSync(b.worktree, { recursive: true });
       await refusedWith(stood, b.id, `the folder of work item ${String(b.id)} is gone: ${b.worktree}`, { status: [], head: "" });
       expect(stood.c.messages.some((m) => m.type === "headless")).toBe(false);
-    });
-
-    it("refuses a second start while the chain runs, and a start while a headless session of the work item is working or a pane of it says it is working", async () => {
-      const stood = await standing(cleanups, ["Busy", "Asked in"], { roleAdapter: roles({}, { delayMs: 200 }) });
-      const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
-      const { c, d } = stood;
-      expect(await c.startChain(a.id)).toBe("done");
-      expect(await c.startChain(a.id)).toBe(`The chain of work item ${String(a.id)} is already running.`);
-
-      const before = stands(b.worktree);
-      await d.startRoleSession(b.id, "Still there?", { role: "proofer", stage: "round" });
-      const working = `A session of work item ${String(b.id)} is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.`;
-      await refusedWith(stood, b.id, working, before);
-      await c.message("headless", (m) => m.headless.workItemId === b.id && m.headless.state === "finished");
-      c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 5, workItemId: b.id });
-      const { session } = await c.message("started");
-      d.agentEvent(session.id, "UserPromptSubmit", {});
-      await c.until(() => (c.messages.some((m) => m.type === "inbox" && m.sessions.some((each) => each.id === session.id && each.state === "working")) ? true : undefined));
-      await refusedWith(stood, b.id, working, before);
-      // Only the session the case started and the first chain's stages ever started.
-      expect(new Set(c.messages.flatMap((m) => (m.type === "headless" && m.headless.workItemId === b.id ? [m.headless.id] : []))).size).toBe(1);
-      expect(c.workItem(b.id)?.chain).toBeNull();
-    });
-
-    it("starts the chain of a work item whose one working pane's turn the person interrupted, read from its session log, where the start was refused while the pane worked", async () => {
-      const stood = await standing(cleanups, ["Interrupted"], { roleAdapter: roles() });
-      const a = stood.workItems[0]!;
-      const { c, d } = stood;
-      c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 1, workItemId: a.id });
-      const { session } = await c.message("started");
-      const paneIs = (state: string) => c.until(() => (c.messages.some((m) => m.type === "inbox" && m.sessions.some((each) => each.id === session.id && each.state === state)) ? true : undefined));
-      d.agentEvent(session.id, "UserPromptSubmit", {});
-      await paneIs("working");
-      await refusedWith(stood, a.id, `A session of work item ${String(a.id)} is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.`, stands(a.worktree));
-      // The person presses Esc during the pane's Bash call, and the pane's process stays.
-      await interruptToolCall(d, session.id, sessionLog(cleanups));
-      await paneIs("waiting");
-      expect(await c.startChain(a.id)).toBe("done");
     });
 
     it("refuses a work item with no branch yet, with what makes one, and writes nothing", async () => {

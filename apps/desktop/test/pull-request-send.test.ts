@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The sending of a work item's head and its pull request
 // (`src/daemon/pull-request-send.ts`), which the chain's pull request stage
 // and a person's press share (acceptance row 2 of #64). Each case starts a

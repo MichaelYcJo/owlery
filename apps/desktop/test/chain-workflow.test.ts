@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // A work item's chain under a repository's own workflow, as the daemon runs
 // it from `Daemon#startChain` (`src/daemon/daemon-chain-stage.ts#ChainStageSubject.launchReads`
 // and `src/daemon/workflow-choice.ts`): each stage launched from the

@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The inspection of a work item's chain, which the daemon runs once the
 // broad gate passed. Every session runs on the fake adapter, on a temporary
 // repository, and no case starts an agent. The verdict Owlery writes or
