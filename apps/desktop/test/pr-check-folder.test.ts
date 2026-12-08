@@ -1,17 +1,34 @@
 // layer: logic
 // The folder `pr-check/` at the top of the repository, read in the tree:
-// AgenticSeal's licence kept beside the scripts it took, and the notice that
-// names where they started. The scripts the check loads, and the check's runs
-// over a work item's records, stand in `pr-check-records.test.ts`.
-import { readFileSync } from "node:fs";
+// every script `chain_check.py` loads, at the path the check reaches it by,
+// and AgenticSeal's licence kept beside the scripts it took, with the notice
+// that names where they started. The check's runs over a work item's
+// records stand in `pr-check-records.test.ts`.
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ownPath } from "./own-repository";
+import { MARKER } from "./pr-check-cases";
 
 const PR_CHECK = ownPath("pr-check", __filename);
 
 describe("the pr-check folder", () => {
   const read = (path: string): string => readFileSync(join(PR_CHECK, path), "utf8");
+
+  it("holds every script chain_check.py loads, each at the path the check reaches it by, and not the body's composer or the two readers only it loaded", () => {
+    const scripts = [
+      ...["sibling", "lines", "blocks", "fields", "gitcmd", "optin", "console", "config", "gate", "routing", "tables", "items", "small_change"].map((name) => `lib/${name}.py`),
+      "skills/code-review/scripts/chain_check.py",
+      "skills/settle/scripts/rule_changes.py",
+      "skills/settle/scripts/passages.py",
+      ".github/scripts/rules.py",
+    ];
+    expect(scripts.filter((script) => !existsSync(join(PR_CHECK, script)))).toEqual([]);
+    const gone = ["skills/code-review/scripts/pr_body.py", ".github/scripts/close_issues_on_release.py", "lib/gaps.py"];
+    expect(gone.filter((script) => existsSync(join(PR_CHECK, script)))).toEqual([]);
+    // The marker the cases of `pr-check-records.test.ts` write is the one the taken check tells a records root by.
+    expect(read("lib/optin.py")).toContain(`\nMARKER = ${JSON.stringify(MARKER)}\n`);
+  });
 
   it("keeps AgenticSeal's licence text beside the scripts, and its notice names where they started, the release and the licence", () => {
     const licence = read("LICENSE");

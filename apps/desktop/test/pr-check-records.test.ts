@@ -10,9 +10,10 @@
 // and its trailer, the rounds, the frame, the gate's record and the
 // inspection, the base's list of accepted inspectors the inspection's module
 // is judged against, and what it says where one is missing or not cleared;
-// and the folder `pr-check/` itself. The records a daemon's chain left, read
-// by the check, stand in `pr-check.test.ts`, and the licence and the notice
-// beside the check's scripts in `pr-check-folder.test.ts`.
+// and the check's reader of a design's rule changes over the role bundle's
+// form. The records a daemon's chain left, read by the check, stand in
+// `pr-check.test.ts`, and the scripts the check loads, with the licence and
+// the notice beside them, in `pr-check-folder.test.ts`.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,7 +27,7 @@ import { commandOn, inspectThrough, moduleOnMain, writeAlone } from "./chain-com
 import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { world } from "./worlds";
-import { bare, bytecode, check, cleanups, clearedBuild, commitAll, configOnMain, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, MARKER, moduleLines, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
+import { bare, bytecode, check, cleanups, clearedBuild, commitAll, configOnMain, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, moduleLines, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
 import { configWith, LIST_INPUTS, type ListUnread } from "./accepted-inspectors-cases";
 
 const PR_CHECK = ownPath("pr-check", __filename);
@@ -631,23 +632,6 @@ describe("the pull request check", () => {
 });
 
 describe("the pr-check folder", () => {
-  const read = (path: string): string => readFileSync(join(PR_CHECK, path), "utf8");
-
-  it("holds every script chain_check.py loads, each at the path the check reaches it by, and not the body's composer or the two readers only it loaded", () => {
-    const scripts = [
-      ...["sibling", "lines", "blocks", "fields", "gitcmd", "optin", "console", "config", "gate", "routing", "tables", "items", "small_change"].map((name) => `lib/${name}.py`),
-      "skills/code-review/scripts/chain_check.py",
-      "skills/settle/scripts/rule_changes.py",
-      "skills/settle/scripts/passages.py",
-      ".github/scripts/rules.py",
-    ];
-    expect(scripts.filter((script) => !existsSync(join(PR_CHECK, script)))).toEqual([]);
-    const gone = ["skills/code-review/scripts/pr_body.py", ".github/scripts/close_issues_on_release.py", "lib/gaps.py"];
-    expect(gone.filter((script) => existsSync(join(PR_CHECK, script)))).toEqual([]);
-    // The marker the cases above write is the one the taken check tells a records root by.
-    expect(read("lib/optin.py")).toContain(`\nMARKER = ${JSON.stringify(MARKER)}\n`);
-  });
-
   it("reads each example block of the role bundle's form of `## Rule changes` with the reader the check parses a design's section with, and refuses none: the framer writes the section from that form (scenario 12 of #52)", () => {
     const form = readFileSync(ownPath("apps/desktop/role-bundle/docs/forms/the-rule-changes.md", __filename), "utf8");
     const section = form.slice(form.indexOf("\n## Rule changes\n"));
