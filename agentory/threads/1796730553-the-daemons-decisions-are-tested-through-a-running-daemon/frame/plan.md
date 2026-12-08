@@ -56,3 +56,4 @@ None. No migration, environment variable or dependency, and the store's file kee
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-12-08 | How does the owner answer `frame/questions.md` Q1 and Q2? **Twelve parts** and **All in 0.6.0**: the orchestrator filed parts 2 to 12 as #1050 to #1060 in the milestone `release: 0.6.0`, each with its row of G2, its order and `Part of #1011`; this work item is part 1 and its pull request carries `Closes #1044` and `Part of #1011` | The owner's answers in this session, 2026-12-08: "12개 (Recommended)" and "모두 0.6.0". `docs/roadmap.md` *Releases and the tracker* gives a release's milestone an issue on the owner's word only, which is why Q2 was asked under `agentic` | `docs/roadmap.md` *Releases and the tracker*, item 1 of the list of where an issue goes |
