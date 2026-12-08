@@ -42,6 +42,12 @@ frame/design.md Scope item 2 and Grounding fact 5: replace
 "`agents/inspector.md` *Order of work*, the step opening **The parties against each other**,"
 ```
 
+```iadd
+verdict: fixed 559503a4
+answer: proofer.md names the inspector's step by its opening words (`agents/inspector.md` *Order of work*, the step opening **The parties against each other**), and the case at role-bundle-review.test.ts:358 pins that sentence. The frame's Scope item 2 and fact 5 were folded at 5581299b, before this pass. Run again after the last fix commit, `git grep -n -F "step 4" -- apps/desktop/role-bundle apps/desktop/test agentory/threads/1796707074-the-role-bundle-has-weighed-none-of-agenticseal-0-51-1-to-0-52-0` prints no line of proofer.md or of the review test. It still prints: agents/crafter.md:133, agents/framer.md:171, agents/inspector.md:145, skills/implement/fix-pass.md:12, templates/records/sdd-design.md:9 and :11, chain-prompts.test.ts:255 and role-bundle.test.ts:171, :192, :214, :215, each a step 4 of the agent or the text that names it, or a test's own words; frame/plan.md:83, the orchestrator's row that quotes the finding; phase-1.md:9, which now states what proofer.md holds; and round-1.md, the record. The new case was seen red: with proofer.md restored from 5581299b by the scratch index of contract rule 22, role-bundle-review.test.ts failed on "expected ... to contain 'The inspector is the reader of a fram...'".
+location: `apps/desktop/role-bundle/agents/proofer.md:161-164`, `apps/desktop/test/role-bundle-review.test.ts:358`
+```
+
 ### 2. H2 says every word of a row but its summary reaches the person, and a row in the named form loses its default's words and the words before its first option
 
 ```iadd
@@ -69,6 +75,12 @@ person. A row whose options are named puts its summary, its `Question` cell
 and each option with the text after its name before the person, and leaves
 out the text of the options cell before its first bold name and the text of
 the `Default until answered` cell after its bold name.
+```
+
+```iadd
+verdict: fixed dc00daa7
+answer: The fold chose to carry both texts, as H2 and S8 of frame/design.md state, and frame-questions.ts does it. For a row whose options are named and whose Summary and Question cells are both not empty, grounds is the Question cell, one space, and the options cell's text before its first bold name, trimmed. The default option implies its own text, one space, and the default cell's text after its first bold name, trimmed, with a leading ':' removed. namedOptions returns that text as before, and the docstrings of namedOptions and framerQuestions say it. The S8 case of frame-batch.test.ts now has "Two ways stand." before the first option and "an issue is filed in the milestone." after the default's name, and expects both in the record; it was seen red against frame-questions.ts at 5581299b by the scratch index of rule 22 (grounds without "Two ways stand."). `agentic mutate` over frame-questions.ts ran 3 mutants of the two joins and the empty-question guard in its last run, all red; an earlier run of 11 left 3 alive, two of them the filters of empty parts that the record's writer already trims, which dc00daa7 replaced by oneLine of the join, and one the unused `line` field of an open row, which dc00daa7 removed. The changelog's bullet on the batch states both texts. phase-2.md's sentence that framerQuestions reads the summary only for a row whose options are named states its commit's code and stays as it reads: HEAD also reads the summary as the question where the Question cell is empty (finding 3).
+location: `apps/desktop/test/frame-batch.test.ts`, `agentory/threads/1796707074-the-role-bundle-has-weighed-none-of-agenticseal-0-51-1-to-0-52-0/changelog.md`
 ```
 
 ### 3. The frame's rule says no form of a row stops the frame, and a row with a summary and an empty `Question` cell stops it
@@ -121,6 +133,12 @@ A row whose `Question` cell is empty is asked by its summary, and only a row tha
 
 The fix pass also owes the module's header comment (`frame-questions.ts:8-10`), the docstring of `framerQuestions` (`:114-126`), S10 and S11 of `frame/design.md` where they say how a row is asked, and a case in `apps/desktop/test/frame-batch.test.ts` for the row with a summary and an empty `Question` cell, in both forms.
 
+```iadd
+verdict: fixed dc00daa7
+answer: openRows asks a row by its Question cell, and by its Summary cell where the Question cell is empty. It throws, naming the row's 1-based line, only for an open row a person answers whose Question cell is empty and whose Summary cell is empty or whose table has no Summary column; the frame stage turns that throw into a refusal of the frame as it does for a table the batch cannot read. The head comment of frame-questions.ts ("so no form of a row stops the frame") is rewritten, and so are the docstrings of openRows, namedOptions and framerQuestions. A new case of frame-batch.test.ts holds each given of S11: a named row and an older-form row with a summary and an empty Question cell, a row with neither (a row with no options cell too gets its summary as grounds), a row with an empty Question cell and no Summary column in the older head, which both throw "line 5 holds no question", and a closed row with both cells empty, which asks nothing. It was seen red against frame-questions.ts at 5581299b by the scratch index of rule 22. The mutants of the guard (`if (false)`, and the guard on the Question cell alone) and of the fallback to the summary (`const question = row.question`) were all red. The changelog's bullet no longer says nothing is refused. design.md's `## Rule changes` text stands as the fold wrote it.
+location: `apps/desktop/test/frame-batch.test.ts`
+```
+
 ### 4. The template's row reads a `Status` that H1 does not allow, and the daemon passes over a row whose `Status` is not exactly `open`
 
 ```iadd
@@ -148,6 +166,12 @@ Fix: the row reads `open`, and the lifecycle moves to a sentence under the table
 A row's `Status` reads `open` until it is answered, then `answered <date> by <who>: **<option name>**`, the name exactly an option's; an answer that is no option of the row is added to the options cell with its name in bold, then named.
 ```
 
+```iadd
+verdict: fixed 559503a4
+answer: The template's row reads `open` in its Status cell, and the lifecycle (`open` until answered, then `answered <date> by <who>: **<option name>**`, the name exactly an option's, an answer that is no option added to the options cell with its name in bold) is a sentence under the table, as the finding gives it. The case at role-bundle-frame.test.ts:307 still finds its text. A line was added to that case, expecting "named exactly as in the options cell | open |" and a line's end, and it was seen red against the template at 5581299b by the scratch index of rule 22, committed at 21cd31f8.
+location: `apps/desktop/test/role-bundle-frame.test.ts`
+```
+
 ### 5. The changelog's bullet on rule 22 says a run takes a clone where its code needs installed dependencies, and the rule says a clone holds none
 
 ```iadd
@@ -163,6 +187,11 @@ Fix:
 
 ```markdown
 - **A run against older code whose code reads git takes a clone.** Rule 22 of the contract says that the git a run calls answers from HEAD and the worktree's own index, so a run whose code reads git's listing, a status or a diff takes the clone, and where that run also needs an installed dependency, which a clone does not hold, its result is labelled `unverified`.
+```
+
+```iadd
+verdict: fixed 559503a4
+answer: The changelog's rule 22 bullet is the text the finding gives: a run whose code reads git's listing, a status or a diff takes the clone, and where it also needs an installed dependency, which a clone does not hold, its result is labelled unverified. Its batch bullet and the sentence "Nothing is refused." are corrected to the folded reading in the same commit. The read of the range and the records ran at dc00daa7, HEAD after the last fix commit: `agentic range agentory/threads/1796707074-the-role-bundle-has-weighed-none-of-agenticseal-0-51-1-to-0-52-0 --from 62ac9858 --out <scratch>/range.md --fix-pass` printed "wrote: <scratch>/range.md, 873 lines" and "bound: 40 lines, printed hunks cut at it: 2". I read lines 1 to 21 (the changelog's hunk), 186 to 200, 410 to 629 (proofer.md, the template, frame-questions.ts, the start of frame-batch.test.ts) and 846 to 873 (gaps.md and changelog.md whole). I did not read lines 22 to 185 and 201 to 409, the fold's hunks of frame/design.md and frame/plan.md and the round record, which are not mine to edit, or lines 630 to 845, the test hunks I wrote; for those I read the files at HEAD in the same commands that ran the cases. The read found no statement HEAD contradicts in a file I write. Statements HEAD contradicts in a record I do not write: none. A sample, not a class: `git grep -n -F "step 4" -- apps/desktop/role-bundle apps/desktop/test agentory/threads/...` (finding 1's list); the class of the claim that no form of a row stops the frame was searched with `git grep -n "Nothing is refused\|stops the frame\|no form of a row" -- apps/desktop agentory/threads/1796707074-the-role-bundle-has-weighed-none-of-agenticseal-0-51-1-to-0-52-0`, whose lines are frame-questions.ts's rewritten comment and the record and frame lines the fold wrote. The runs: tests-reading over the changed paths printed 162 files; `pnpm --filter @owlery/desktop run test` over its 117 files outside the app layer passed at dc00daa7 (117 files, 1628 cases), and `OWLERY_BACKGROUND=1 pnpm --filter @owlery/desktop run test:app` passed all but test/archive-earlier-daemon.test.ts (39 files passed, 5 skipped, 1 failed with "Execution context was destroyed" in a press); that file alone, rerun, passed (1 file, 1 case). `pnpm --filter @owlery/desktop run typecheck` exited 0. The broad gate was not run. Several files of the run past their layers' budgets (test/chain-pull-request.test.ts, test/chain-judgments.test.ts, test/chain-command-stages.test.ts, test/chain-start.test.ts), none changed by this pass.
 ```
 
 ## Confirmations
