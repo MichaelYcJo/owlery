@@ -10,4 +10,4 @@
 
 ## Not done
 
-- **The `check:` line of the press's rule in `docs/product.md` *The inspection* and `docs/product.ko.md` *검수*.** It names `daemon-open-pull-request.test.ts`, whose case of a head with no cleared inspection this phase moved to `pull-request-press.test.ts`. Whether the line takes the new file is a `## Rule changes` operation, which is the framer's to write (`trail/phases/phase-1.md`, *Departures from the frame, and a gap*).
+- **The `check:` lines of the press's rule in `docs/product.md` *The inspection* and of rule 7 in `docs/iadd.md`, with their `.ko.md` lines.** Each names `daemon-open-pull-request.test.ts`, whose case of a head with no cleared inspection this phase moved to `pull-request-press.test.ts`. Each part of both rules still has a case among the files their lines name. Whether the lines take the new file is a `## Rule changes` operation, which is the framer's to write (`trail/phases/phase-1.md`, *Departures from the frame, and a gap*).
