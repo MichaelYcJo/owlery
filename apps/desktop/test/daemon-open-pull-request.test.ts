@@ -79,7 +79,8 @@ describe("a person's press that opens a work item's pull request", () => {
   });
 
   it("opens a ready pull request on a hotfix branch whose head holds no inspection, with the hotfix body and no inspection section, keeps it with the repository and counts it, and the lists carry the branch's hotfix reading from the base (acceptance rows 4 and 5, H3, H6)", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    // The daemon reads the branches 50 ms apart, so the base's move is read at once and not up to 3 s after it: the case asserts no interval of that read.
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 50 });
     const a = stood.workItems[0]!;
     expect(stood.c.workItem(a.id)?.hotfix).toBeNull();
     prefixOnMain(stood, PREFIX);
@@ -260,7 +261,8 @@ describe("a person's press that opens a work item's pull request", () => {
    * was given.
    */
   async function pressedForTheWatch(restMs = 100) {
-    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: restMs });
+    // The daemon reads the branches 50 ms apart, so each commit the case makes is read at once and not up to 3 s after it: no case asserts an interval of that read.
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: restMs, commitPollMs: 50 });
     const { worktree } = stood.workItems[0]!;
     const first = head(worktree);
     const carries = (at: string, body: string): void => {
