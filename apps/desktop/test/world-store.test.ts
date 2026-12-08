@@ -15,6 +15,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { removeWorlds } from "../scripts/test-in-electron.mjs";
 import { ownPath } from "./own-repository";
 import { bare, declaredBuild, rootedBuild } from "./pr-check-cases";
 import { standIn } from "./stand-ins";
@@ -209,6 +210,10 @@ async function storedIn(out: string): Promise<{ store: string; base: string }> {
 }
 
 describe("the launcher's world store", () => {
+  it("holds no world where it was never made, as where the run's own folder could not be written", () => {
+    expect(() => removeWorlds(join(folder("launcher-home"), "worlds"))).not.toThrow();
+  });
+
   it("names to vitest a store inside its own folder, and once vitest has ended by itself, removes each world the store holds and then its folder (A12)", async () => {
     const run = launched(`while [ ! -e "$OUT/go" ]; do sleep 0.05; done`);
     const { store, base } = await storedIn(run.out);
