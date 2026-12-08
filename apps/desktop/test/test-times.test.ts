@@ -139,12 +139,15 @@ describe("the report of a run's times", () => {
     at(500);
     reporter.onTestModuleQueued(queued);
     at(3_500);
-    reporter.onTestModuleEnd(queued);
     reporter.onTestModuleEnd(unqueued);
+    // The queued file ends half a second after its queue and its time, as where its worker's preparation came before the queue.
     at(4_000);
+    reporter.onTestModuleEnd(queued);
+    at(4_500);
     reporter.onTestRunEnd([queued, unqueued]);
     const record = JSON.parse(readFileSync(file, "utf8"));
-    expect([record.atOnce, record.alone, record.slotWaitMs, record.files.map(({ startMs, endMs }: { startMs: number; endMs: number }) => [startMs, endMs])]).toEqual([{ before: 5, app: 2 }, false, null, [[500, 3_500], [2_500, 3_500]]]);
+    expect([record.atOnce, record.alone, record.slotWaitMs, record.files.map(({ startMs, endMs }: { startMs: number; endMs: number }) => [startMs, endMs])]).toEqual([{ before: 5, app: 2 }, false, null, [[500, 4_000], [2_500, 3_500]]]);
+    expect(printed.join("").split("\n").find((line) => line.startsWith("What set"))).toBe("What set the run's 4.5 s (scripts/wall-time.mjs), with no wait for the machine's slots read, since vitest started without the launcher: 0.5 s before its first file, then each group of files that ran together, one after another:");
   });
 
   it("keeps each of two runs at once to its own record (A3)", async () => {
