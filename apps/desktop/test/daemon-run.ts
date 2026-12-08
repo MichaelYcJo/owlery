@@ -96,10 +96,11 @@ export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ da
 
 /**
  * What `client(...).message` gives for a message of `type`: the message, and for
- * `workItemCreated` the answer to a creation that names a kind of pane, whose
- * `session` is that pane's info, as every creation of the cases sends one. The
- * answer to a creation that names none carries `session: null`
- * (`daemon-creation-no-pane.test.ts`), and a case reads it from `messages`.
+ * `workItemCreated` an answer typed as one to a creation that names a kind of
+ * pane, whose `session` is that pane's info. A creation that names no kind is
+ * answered with `session: null` (`daemon-creation-no-pane.test.ts`), which this
+ * type does not show: a case that creates with no kind reads only `requestId`
+ * and `workItem` of the answer, or reads the answer from `messages`.
  */
 type Answered<K extends ServerMessage["type"]> = K extends "workItemCreated" ? Omit<Extract<ServerMessage, { type: K }>, "session"> & { session: SessionInfo } : Extract<ServerMessage, { type: K }>;
 
