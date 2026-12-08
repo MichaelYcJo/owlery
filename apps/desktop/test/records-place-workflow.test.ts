@@ -1,41 +1,24 @@
 // layer: process
 // Owlery's workflow of the pull request check, which a setup of the place for
-// work records writes (`src/daemon/records-place.ts`): the version it pins, a
-// folder on the owl chain, the move of the check to a newer version, and what
-// the workflow fetches and runs. One case holds this repository's own
-// workflow to the one a setup writes.
+// work records writes (`src/daemon/records-place.ts`): the older version a
+// checkout's workflow pins, a folder on the owl chain, and the move of the
+// check to a newer version, each in a temporary repository. What the workflow
+// fetches and runs, the version its text pins and this repository's own
+// workflow stand in `records-place-workflow-text.test.ts`.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { SUBJECT, moveSubject, olderVersion, onOwlChain, pinnedVersion, planRecords, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
-import { MARKER, ROOT } from "../src/shared/protocol-repository";
+import { SUBJECT, moveSubject, onOwlChain, planRecords, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { FIRST_LIST_VERSION } from "../src/daemon/accepted-inspectors";
 import { LIST_INPUTS } from "./accepted-inspectors-cases";
 import { FIRST_PREFIX_VERSION } from "../src/daemon/hotfix-prefix";
 import { PREFIX_INPUTS } from "./hotfix-prefix-cases";
-import { ownFile, ownPath } from "./own-repository";
 import { commitFile, git, temporaryClone } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, commitAll, differs, head, PLUGIN_CHECK, repository, status, tree, VERSION, WORKFLOW, write } from "./records-place-cases";
-
-const PR_CHECK = ownPath("pr-check", __filename);
-/**
- * The first line of the AgenticSeal plugin's records root in the earlier
- * form, `seal/`, written out here rather than read from `MARKER`, which
- * follows Owlery's own root. This repository's root moved to `agentory/` with
- * #354, so its own case reads `MARKER`, and this line is the one a checkout
- * whose root still stands in `seal/` opens with.
- */
-const PLUGIN_ROOT_MARKER = "# What AgenticSeal maintains in seal/";
-/**
- * The version the workflow of a checkout whose records still stand in the
- * plugin's root stays pinned at, since the check of a later release reads
- * IADD's forms alone. This repository moved its root and its workflow with
- * #354, so its own workflow follows the app's version.
- */
-const PIN_HELD_FOR_THE_PLUGIN = "0.1.0";
 
 describe("the records place", () => {
   afterEach(() => {
@@ -254,78 +237,5 @@ describe("the records place", () => {
       writer.kill();
     });
     await expect(setUpRecords(repo, "", VERSION, plan.stamp)).rejects.toThrow(differs(WORKFLOW));
-  });
-
-  it("writes a workflow that fetches the check from Owlery's repository at the version's tag, falls back to the release's branch, runs a script that stands under pr-check/, and lets it post `inspection` with the run's token from a job of another name, `records`", () => {
-    const text = workflowText(VERSION);
-    expect(text).toContain("\nname: inspection\n");
-    expect(text).toContain("\njobs:\n  records:\n");
-    expect(text).not.toContain("\n  inspection:\n");
-    expect(text).toContain("\n# The check posts its verdict as the check `inspection` on the pull request's\n");
-    expect(text).toContain('git clone --quiet --depth 1 --branch v1.2.3 \\\n            https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery" \\\n          || git clone --quiet --depth 1 --branch release/v1.2.3 \\\n            https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery"\n');
-    expect(text).toContain("- name: the check, at Owlery 1.2.3\n");
-    expect(text).not.toContain("<version>");
-    const script = /python3 "\$RUNNER_TEMP\/owlery\/(pr-check\/[^"]+)"/.exec(text)?.[1];
-    expect(script).toBe("pr-check/skills/code-review/scripts/chain_check.py");
-    expect(existsSync(join(PR_CHECK, "..", script ?? "missing"))).toBe(true);
-    expect(text).toContain('--baseline "origin/${{ github.base_ref }}" \\\n            --post\n');
-    expect(text).toContain("fetch-depth: 0");
-    // The job may read the code and write a check, and nothing else; its step is handed the run's token.
-    expect(text).toContain("\npermissions:\n  contents: read\n  checks: write\n\n");
-    expect(text).toContain("        env:\n          GITHUB_TOKEN: ${{ github.token }}\n");
-    // The marker the root's README opens with is the one the taken check tells a root by.
-    expect(readFileSync(join(PR_CHECK, "lib", "optin.py"), "utf8")).toContain(`\nMARKER = ${JSON.stringify(MARKER)}\n`);
-  });
-
-  it("names the root the taken check reads under the name the app writes it at", () => {
-    expect(readFileSync(join(PR_CHECK, "lib", "optin.py"), "utf8")).toContain(`\nHOME = ${JSON.stringify(ROOT)}\n`);
-  });
-
-  it("reads the version the clone step of Owlery's workflow names, in the one spelling workflowText writes, and none where a line of the step is missing, the two lines name different versions, or the text is no such workflow", () => {
-    expect(pinnedVersion(workflowText("0.0.4"))).toBe("0.0.4");
-    expect(pinnedVersion(workflowText("0.1.0-rc.1"))).toBe("0.1.0-rc.1");
-    const apart = workflowText("0.0.4").replace("--branch release/v0.0.4 \\", "--branch release/v0.0.3 \\");
-    expect(apart).toContain("--branch release/v0.0.3 \\");
-    expect(pinnedVersion(apart)).toBeNull();
-    const fallbackless = workflowText("0.0.4").replace(/ {10}\|\| git clone [^\n]*\n[^\n]*\n/u, "");
-    expect(fallbackless).not.toContain("release/v0.0.4");
-    expect(pinnedVersion(fallbackless)).toBeNull();
-    const stepless = workflowText("0.0.4").replace(/ {10}git clone [^\n]*\n[^\n]*\n {10}\|\| git clone [^\n]*\n[^\n]*\n/u, "");
-    expect(stepless).not.toContain("--branch");
-    expect(pinnedVersion(stepless)).toBeNull();
-    expect(pinnedVersion("name: inspection\n")).toBeNull();
-    expect(pinnedVersion(null)).toBeNull();
-  });
-
-  it("tells an older version by its numbers, compared as numbers from the first, a version with a suffix older than the same numbers without one, and no version older or newer than text that does not parse as one", () => {
-    expect(olderVersion("0.0.4", "0.1.0")).toBe(true);
-    expect(olderVersion("0.1.0", "0.0.4")).toBe(false);
-    expect(olderVersion("0.0.9", "0.0.10")).toBe(true);
-    expect(olderVersion("0.0.10", "0.0.9")).toBe(false);
-    expect(olderVersion("1.0.0", "0.9.9")).toBe(false);
-    expect(olderVersion("0.1.0-rc.1", "0.1.0")).toBe(true);
-    expect(olderVersion("0.1.0", "0.1.0-rc.1")).toBe(false);
-    expect(olderVersion("0.1.0", "0.1.0")).toBe(false);
-    expect(olderVersion("0.1.0-rc.1", "0.1.0-rc.2")).toBe(false);
-    expect(olderVersion("0.1.0-rc.2", "0.1.0-rc.1")).toBe(false);
-    expect(olderVersion("main", "0.1.0")).toBe(false);
-    expect(olderVersion("0.1.0", "main")).toBe(false);
-    expect(olderVersion("0.1", "0.1.0")).toBe(false);
-    expect(olderVersion("0.0.4", "0.1")).toBe(false);
-  });
-
-  it("holds Owlery's own workflow to the one a setup writes for the app's version, so the pull request that moves the version rewrites it, and its pin to 0.1.0 while this repository's records stand in the AgenticSeal plugin's root", () => {
-    const { version } = JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { version: string };
-    const top = join(PR_CHECK, "..");
-    const pluginRoot = join(top, "seal", "README.md");
-    const onThePlugin = existsSync(pluginRoot) && readFileSync(pluginRoot, "utf8").startsWith(`${PLUGIN_ROOT_MARKER}\n`);
-    if (onThePlugin) {
-      // The plugin's root and its pinned workflow, which keeps the name the plugin's process reads.
-      expect(pinnedVersion(readFileSync(join(top, ".github/workflows/owlery-seal.yml"), "utf8"))).toBe(PIN_HELD_FOR_THE_PLUGIN);
-    } else {
-      // Once the root has moved, Owlery's own root and the workflow a setup writes, for the app's version.
-      expect(readFileSync(ownFile("agentory/README.md", __filename), "utf8").split("\n")[0]).toBe(MARKER);
-      expect(readFileSync(ownPath(WORKFLOW, __filename), "utf8")).toBe(workflowText(version));
-    }
   });
 });
