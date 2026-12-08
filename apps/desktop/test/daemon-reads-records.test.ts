@@ -2,18 +2,20 @@
 // What the daemon reads of a work item's records at its branch's head
 // (`src/daemon/daemon-reads.ts`): the inspection the head holds and the
 // commit that lapsed it, the work the branch took from another work item's
-// branch, and the records of the back of an inspection, its earlier
-// inspections among them. Every daemon runs
+// branch, the records of the back of an inspection, its earlier
+// inspections among them, and the inspection a second daemon on the same run
+// folder reads again after a restart. Every daemon runs
 // on the fake adapter, on a temporary repository, and no case starts an
 // agent. The head a route that takes no inspection gives as reviewed stands,
 // by a call, in `inspection-state.test.ts`, and the inspection of a head
 // beside which a pane prints a verdict in `daemon-reads-records-pane.test.ts`.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { branchOf, git } from "./repositories";
-import { commitInspection, inspectionWith, roundRecord } from "./chain-roles";
+import { clean, commitInspection, inspectionWith, roles, roundRecord } from "./chain-roles";
+import { STATE_MS } from "./waits";
 import { client as chainClient, standing } from "./chain-run";
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
@@ -263,5 +265,43 @@ describe("the records of the back of an inspection", () => {
     const earlier = answer.type === "backRecords" ? answer.records.earlier : undefined;
     expect(earlier?.map(({ run, commit, lapsedBy: by, wayBack }) => [run, commit, by?.commit, by?.outsideChain, by?.subject.length, wayBack])).toEqual([[1, cleared, lapsedBy, true, 2000, [lapsedBy, headOf(a.worktree)]]]);
     expect(earlier?.[0]?.lapsedBy?.subject).toBe(`fix: ${"가".repeat(1995)}`);
+  });
+});
+
+describe("the inspection after a restart of the daemon", () => {
+  it("sends, from a second daemon started on the same run folder, the inspection of a cleared work item and of a lapsed one as the first daemon read them: the same states, the same commits and the same sentence, and no file of the run folder names either state", async () => {
+    // The titles name neither state, since a work item's title, branch and folder stand in the run folder.
+    const stood = await standing(cleanups, ["First work", "Second work"], { commitPollMs: 50, roleAdapter: roles({ proofer: clean }), readyMs: STATE_MS });
+    const [a, b] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
+    // The first is cleared by its chain, whose routing sends the work to a pull request, so the chain the store keeps rests with the pull request's sentence.
+    expect(await stood.c.startChain(a.id, STATE_MS)).toBe("done");
+    // The wait reads no state of the chain, so the read of the run folder below is what tells a state the store keeps.
+    const rests = await stood.c.until(() => {
+      const chain = stood.c.workItem(a.id)?.chain;
+      return chain !== null && chain !== undefined && chain.state !== "running" && chain.stages.length === 4 ? chain : undefined;
+    }, STATE_MS);
+    expect(rests.says).toBe("Pull request #1 is open.");
+    const clearedAt = git(a.worktree, "rev-parse", "HEAD~2").trim();
+    const lapsedClearedAt = commitInspection(b.worktree, { workItem: "1795396352-second-work", branch: branchOf(b), base: b.baseCommit });
+    writeFileSync(join(b.worktree, "feature.txt"), "A greeting, changed after the inspection\n");
+    git(b.worktree, "commit", "--quiet", "-am", "fix: change the greeting");
+    const inspections = (c: typeof stood.c) => () => {
+      const [one, two] = [c.workItem(a.id)?.inspection, c.workItem(b.id)?.inspection];
+      return one?.state === "cleared" && two?.state === "lapsed" ? [one, two] : undefined;
+    };
+    const before = await stood.c.until(inspections(stood.c), STATE_MS);
+    expect(before).toEqual([
+      { state: "cleared", commit: clearedAt, why: null },
+      { state: "lapsed", commit: lapsedClearedAt, why: `\`feature.txt\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.` },
+    ]);
+    await stood.d.close();
+    // The daemon stores neither state: what the second daemon sends, it read again from the repository.
+    const files = (readdirSync(stood.runDir, { recursive: true, withFileTypes: true }) as { name: string; parentPath: string; isFile(): boolean }[]).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+    expect(files.map((file) => relative(stood.runDir, file))).toContain("repositories.json");
+    expect(files.flatMap((file) => (/\b(?:cleared|lapsed)\b/iu.test(readFileSync(file, "utf8")) ? [relative(stood.runDir, file)] : []))).toEqual([]);
+
+    const c = await chainClient(await stood.start(), cleanups);
+    await c.message("ready", () => true, STATE_MS);
+    expect(await c.until(inspections(c), STATE_MS)).toEqual(before);
   });
 });

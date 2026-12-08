@@ -14,30 +14,23 @@
 // holds of how a daemon ended are read from the built daemon's script,
 // started by the case on a run folder of its own, once with the preload
 // ./fixtures/signal-at-discovery.cjs, which signals the daemon as its
-// daemon.json lands. The inspection a work item's head
-// holds is read again by a daemon that starts on the same run folder, which
-// the describe of the inspection shows with two daemons of the suite's own
-// process and no built app, and so does the last describe, which closes a
-// daemon while the person's change of a work item's route waits for its
-// commit.
+// daemon.json lands. The inspection a daemon started on the same run folder
+// reads again stands in `daemon-reads-records.test.ts`, and the person's
+// change of a work item's route across a close of the daemon in
+// `daemon-route-commit.test.ts`, each with two daemons of the suite's own
+// process and no built app.
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { alive, APP_END_MS, BuiltApp, freePort, STOP_MS, untilGone } from "./built-app";
 import { pause, STATE_MS, until } from "./waits";
 import { ANSWER_WAIT_MS } from "../src/renderer/view/connection";
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
-import { clean, commitInspection, roles } from "./chain-roles";
-import { client, standing } from "./chain-run";
-import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, head, write } from "./chain-work-item";
-import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { routingText } from "../src/daemon/chain/routing";
-import { standIn } from "./stand-ins";
-import { branchOf, git, temporaryRepository } from "./repositories";
+import { temporaryRepository } from "./repositories";
 import { leastSpan } from "./timer-bounds";
 
 /** The title `openReceiverPane` gives the work item it creates. */
@@ -411,104 +404,5 @@ describe("the daemon's log of how a daemon ended", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(new RegExp(`^owlery daemon ${String(child.pid)} stopped at ${TIME}: signal SIGTERM, panes alive 0, agents working 0$`));
     expect(existsSync(join(runDir, "daemon.json"))).toBe(false);
-  });
-});
-
-describe("the inspection after a restart of the daemon", () => {
-  const cleanups: Cleanups = [];
-  afterEach(async () => {
-    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  });
-
-  it("sends, from a second daemon started on the same run folder, the inspection of a cleared work item and of a lapsed one as the first daemon read them: the same states, the same commits and the same sentence, and no file of the run folder names either state", async () => {
-    // The titles name neither state, since a work item's title, branch and folder stand in the run folder.
-    const stood = await standing(cleanups, ["First work", "Second work"], { commitPollMs: 50, roleAdapter: roles({ proofer: clean }), readyMs: STATE_MS });
-    const [a, b] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
-    // The first is cleared by its chain, whose routing sends the work to a pull request, so the chain the store keeps rests with the pull request's sentence.
-    expect(await stood.c.startChain(a.id, STATE_MS)).toBe("done");
-    // The wait reads no state of the chain, so the read of the run folder below is what tells a state the store keeps.
-    const rests = await stood.c.until(() => {
-      const chain = stood.c.workItem(a.id)?.chain;
-      return chain !== null && chain !== undefined && chain.state !== "running" && chain.stages.length === 4 ? chain : undefined;
-    }, STATE_MS);
-    expect(rests.says).toBe("Pull request #1 is open.");
-    const clearedAt = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    const lapsedClearedAt = commitInspection(b.worktree, { workItem: "1795396352-second-work", branch: branchOf(b), base: b.baseCommit });
-    writeFileSync(join(b.worktree, "feature.txt"), "A greeting, changed after the inspection\n");
-    git(b.worktree, "commit", "--quiet", "-am", "fix: change the greeting");
-    const inspections = (c: typeof stood.c) => () => {
-      const [one, two] = [c.workItem(a.id)?.inspection, c.workItem(b.id)?.inspection];
-      return one?.state === "cleared" && two?.state === "lapsed" ? [one, two] : undefined;
-    };
-    const before = await stood.c.until(inspections(stood.c), STATE_MS);
-    expect(before).toEqual([
-      { state: "cleared", commit: clearedAt, why: null },
-      { state: "lapsed", commit: lapsedClearedAt, why: `\`feature.txt\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.` },
-    ]);
-    await stood.d.close();
-    // The daemon stores neither state: what the second daemon sends, it read again from the repository.
-    const files = (readdirSync(stood.runDir, { recursive: true, withFileTypes: true }) as { name: string; parentPath: string; isFile(): boolean }[]).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
-    expect(files.map((file) => relative(stood.runDir, file))).toContain("repositories.json");
-    expect(files.flatMap((file) => (/\b(?:cleared|lapsed)\b/iu.test(readFileSync(file, "utf8")) ? [relative(stood.runDir, file)] : []))).toEqual([]);
-
-    const c = await client(await stood.start(), cleanups);
-    await c.message("ready", () => true, STATE_MS);
-    expect(await c.until(inspections(c), STATE_MS)).toEqual(before);
-  });
-});
-
-describe("the person's change of the route across a close of the daemon", () => {
-  const cleanups: Cleanups = [];
-  afterEach(async () => {
-    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  });
-  const CHANGED = "chore: record the person's change of the work item's route";
-  const subject = (worktree: string): string => git(worktree, "log", "-1", "--format=%s").trim();
-
-  it("keeps the change a working session held at the close, and the next daemon on the same run folder commits it once nothing works; a commit of the change that the close ended leaves `routing.md` as it stood and nothing staged, and the next daemon commits the change (#393 scenario 23)", async () => {
-    const stood = await standing(cleanups, ["Waiting work"], { roleAdapter: fakeAdapter({ delayMs: 3000 }), wordPassMs: 50, wordRetryMs: 200, commitCloseWaitMs: 300, readyMs: STATE_MS });
-    const a = stood.workItems[0]!;
-    mkdirSync(join(stood.made.repo, ".github", "workflows"), { recursive: true });
-    writeFileSync(join(stood.made.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "whole", destination: "pull-request", answered: TODAY }));
-    commitAll(a.worktree, "chore: declare the work item's routing");
-    const routing = join(a.worktree, DIRECTORY, "routing.md");
-    await stood.d.startRoleSession(a.id, "Quick?", { role: "proofer", stage: "round" });
-    expect(await stood.c.asked({ type: "changeRoute", requestId: 1, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "One file of copy." }, STATE_MS)).toEqual({ type: "done", requestId: 1 });
-    await stood.c.until(() => (stood.c.workItem(a.id)?.routeOwed?.waits === "session" ? true : undefined), STATE_MS);
-    const at = head(a.worktree);
-    await stood.d.close();
-    const owed = (): unknown => (JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { routeChange: unknown }[] }[] }).repositories[0]?.workItems[0]?.routeChange;
-    expect(owed()).toMatchObject({ grounds: "One file of copy." });
-    expect(head(a.worktree)).toBe(at);
-    const second = await stood.start({ roleAdapter: fakeAdapter() });
-    const c = await client(second, cleanups);
-    await c.message("ready", () => true, STATE_MS);
-    await c.until(() => (head(a.worktree) !== at ? true : undefined), STATE_MS);
-    expect(subject(a.worktree)).toBe(CHANGED);
-    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/routing.md`)).toContain("| Review | straight to the PR |\n");
-    // The store clears the change once its commit has ended, after git made it; a change sent before that would carry the same time on the cases' clock, and the clearing would take it too.
-    await c.until(() => (owed() === null ? true : undefined), STATE_MS);
-
-    // The next change's commit waits in a hook that does not end until the case says so, and the daemon closes meanwhile.
-    const arrived = join(stood.made.base, "arrived");
-    const ends = join(stood.made.base, "ends");
-    const hook = join(stood.made.repo, ".git", "hooks", "pre-commit");
-    standIn(hook, `touch '${arrived}'\nwhile [ ! -e '${ends}' ] && [ -e "$0" ]; do sleep 0.1; done`);
-    cleanups.push(() => writeFileSync(ends, ""));
-    const text = readFileSync(routing, "utf8");
-    const moved = head(a.worktree);
-    expect(await c.asked({ type: "changeRoute", requestId: 2, workItemId: a.id, route: { route: "review", destination: "stop" }, grounds: "A review is enough." }, STATE_MS)).toEqual({ type: "done", requestId: 2 });
-    await c.until(() => (existsSync(arrived) ? true : undefined), STATE_MS);
-    await second.d.close();
-    expect([readFileSync(routing, "utf8"), head(a.worktree), git(a.worktree, "status", "--porcelain").trim()]).toEqual([text, moved, ""]);
-    writeFileSync(ends, "");
-    rmSync(hook);
-    const third = await stood.start({ roleAdapter: fakeAdapter() });
-    const later = await client(third, cleanups);
-    await later.message("ready", () => true, STATE_MS);
-    await later.until(() => (head(a.worktree) !== moved ? true : undefined), STATE_MS);
-    expect(subject(a.worktree)).toBe(CHANGED);
-    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/routing.md`)).toContain("| Destination | stop before the pull request |\n");
   });
 });

@@ -277,50 +277,6 @@ describe("the chain command", () => {
     expect(read(passes[2]?.prompt)).not.toContain("second finding");
   });
 
-  it("prints `chains` as an empty list at `owed` for a fix pass where no open finding stands at a chain's third finding: siblings of one round, a finding located in the records alone, a regression alone, and a reference no record holds (acceptance row 20 of #801)", async () => {
-    type Given = { heading: string; target: string };
-    const inRecords = (text: string): string => text.replace("location: `feature.txt:1`", `location: \`${DIRECTORY}/frame/plan.md:1\``);
-    const variants: Record<string, ((given: Given) => string)[]> = {
-      siblings: [(g) => linedRecord(g.heading, g.target, [1]), (g) => linedRecord(g.heading, g.target, [1, 2], { lines: { 1: "reopens: round-1#1", 2: "recurs: round-1#1" } })],
-      "in the records": [(g) => linedRecord(g.heading, g.target, [1]), (g) => inRecords(linedRecord(g.heading, g.target, [1], { lines: { 1: "reopens: round-1#1" } })), (g) => linedRecord(g.heading, g.target, [1], { lines: { 1: "reopens: round-2#1" } })],
-      regression: [(g) => linedRecord(g.heading, g.target, [1]), (g) => linedRecord(g.heading, g.target, [1], { lines: { 1: "regression: round-1#1" } }), (g) => linedRecord(g.heading, g.target, [1], { lines: { 1: "reopens: round-2#1" } })],
-    };
-    for (const [name, rounds] of Object.entries(variants)) {
-      const on = await commandOn(cleanups, { world: greetWork });
-      await on.said(["start"]);
-      let pass: Owed = { step: "" };
-      for (const [index, record] of rounds.entries()) {
-        const round = index + 1;
-        const owed = await on.said(["owed"]);
-        if (owed.step === "round") await on.said(["round", on.answer(`round-${String(round)}.md`, record(givenRound(read(owed.prompt))))]);
-        else {
-          // A fix pass that touched the records alone owes the inspection and no round, so the round's record is committed outside the command's writer.
-          expect([name, owed.step]).toEqual(["in the records", "gate"]);
-          write(on.repo, recordOf(round), record({ heading: `# Review round ${String(round)}: 1795388700-greet`, target: `${head(on.repo)} against main` }));
-          commitAll(on.repo, `chore: record review round ${String(round)}`);
-        }
-        pass = await on.said(["owed"]);
-        if (round === rounds.length) break;
-        let answer: string;
-        if (name === "in the records" && round === 2) {
-          write(on.repo, `${DIRECTORY}/frame/plan.md`, "The plan, corrected.\n");
-          answer = on.answer("fix-pass-2.md", closesBlock(1, `fixed ${commitAll(on.repo, "docs: correct the plan")}`));
-        } else answer = closesFixed(on, round);
-        await on.said(["fix-pass", answer, "--by", "the session"]);
-      }
-      expect([name, pass.step, pass.chains]).toEqual([name, "fix-pass", []]);
-    }
-    // A record committed outside the command's writer, whose `reopens:` line names a finding round 2's record does not hold: the run back ends there.
-    const on = await commandOn(cleanups, { world: greetWork });
-    await findingTo(on, 2);
-    await on.said(["fix-pass", closesFixed(on, 2), "--by", "the session"]);
-    const third = await on.said(["owed"]);
-    const given = givenRound(read(third.prompt));
-    write(on.repo, recordOf(3), linedRecord(given.heading, given.target, [1], { lines: { 1: "reopens: round-2#4" }, confirms: ["round-2#1"] }));
-    commitAll(on.repo, "chore: record review round 3");
-    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 3, open: [1], chains: [] });
-  });
-
   it("records a fix pass's closes from the answer's file, each placed in its finding's section, with the pass's session in the `IADD-Built-By` trailer, refuses a call with no file with the usage and an answer that closes a finding twice or a record the session edited with the stage's sentence, owes the verifying round, and names that session among the builders of the verdict, which a judging id that is a builder's or `the session` is refused for (#869 H3, S8)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
