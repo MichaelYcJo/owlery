@@ -135,11 +135,13 @@ describe("an act at its worktree's turn", () => {
     }
   });
 
-  it("refuses each act where nothing runs in the work item, in the act's words with why, and reads nothing after", () => {
+  it("refuses each act where nothing runs in the work item, as where it is archived or its folder is gone, in the act's words with why, and reads nothing after", () => {
     for (const act of ACTS) {
-      const read: string[] = [];
-      expect(actTurn(act, turnReads(read, { why: "work item 7 is archived, restore it first", runs: { ...IDLE, chain: true } })), act).toEqual({ refused: `${NOT_DONE[act]}: work item 7 is archived, restore it first.` });
-      expect(read, act).toEqual(["whyNoRun"]);
+      for (const why of ["work item 7 is archived, restore it first", "the folder of work item 7 is gone: /worktrees/hand"]) {
+        const read: string[] = [];
+        expect(actTurn(act, turnReads(read, { why, runs: { ...IDLE, chain: true } })), `${act} ${why}`).toEqual({ refused: `${NOT_DONE[act]}: ${why}.` });
+        expect(read, act).toEqual(["whyNoRun"]);
+      }
     }
   });
 
