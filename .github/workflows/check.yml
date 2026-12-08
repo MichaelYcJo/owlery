@@ -79,10 +79,15 @@ jobs:
       # (`apps/desktop/scripts/shards.mjs`). Its log names the run and each
       # shard's sum for the matrix's count, one fewer and one more. Where no
       # run's records can be read it says so and deals none, and each shard
-      # runs vitest's slice. Its count is the matrix's.
+      # runs vitest's slice. Its count is the matrix's. The output `shards` is
+      # written at the deal's end alone, so a deal that fails, or stalls on a
+      # call of `gh` past its own timeout, writes no list, and the job goes on
+      # with each shard running vitest's slice.
       - name: deal the shards by the times of an earlier run
         id: deal
         if: steps.decide.outputs.decision == 'suite'
+        continue-on-error: true
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

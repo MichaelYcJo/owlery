@@ -241,12 +241,19 @@ describe("the times records and the deal of the shards", () => {
     ]);
   });
 
-  it("changes deals the files at the matrix's count with read access to the runs' artifacts, and each shard runs the files dealt to it, or vitest's slice at the same count where none were dealt (A8, A9)", () => {
+  it("changes deals the files at the matrix's count with read access to the runs' artifacts, a deal that fails or stalls leaves the job to go on, each shard runs the files dealt to it, or vitest's slice at the same count where none were dealt, and the shards and the job app make at most five macOS jobs (A8, A9)", () => {
+    const jobs = jobsOf(readFileSync(CHECK, "utf8"));
     const [changes, unit] = [jobOf("changes"), jobOf("unit")];
-    const count = (unit.values["strategy.matrix.shard"] ?? "").replace(/[[\]\s]/g, "").split(",").length;
+    const shardsOf = (job: Job): number => (job.values["strategy.matrix.shard"] ?? "").replace(/[[\]\s]/g, "").split(",").length;
+    const count = shardsOf(unit);
     const deal = changes.steps.find((step) => step.values.id === "deal");
     const test = stepOf(unit, "the layers before the built app");
     expect(count).toBeGreaterThan(1);
+    // GitHub runs at most five macOS jobs at once for the repository's plan, and every run of check shares them (issue #1030).
+    const macOS = jobs.filter((job) => job.values["runs-on"] === "macos-latest").reduce((sum, job) => sum + (job.values["strategy.matrix.shard"] === undefined ? 1 : shardsOf(job)), 0);
+    expect(macOS, "the macOS jobs of one run of check").toBeLessThanOrEqual(5);
+    // A deal whose gh stalls ends at its own timeout, under the job's, and a deal that fails or ends there writes no list, so each shard runs vitest's slice.
+    expect([deal?.values["continue-on-error"], deal?.values["timeout-minutes"], changes.timeout]).toEqual(["true", "2", 5]);
     expect([changes.values["permissions.contents"], changes.values["permissions.actions"], changes.values["outputs.shards"], deal?.values.if]).toEqual(["read", "read", "${{ steps.deal.outputs.shards }}", "steps.decide.outputs.decision == 'suite'"]);
     expect(deal?.run).toContain(`node apps/desktop/scripts/shards.mjs --deal --count=${count} `);
     expect(test.values["env.SHARDS"]).toBe("${{ needs.changes.outputs.shards }}");
