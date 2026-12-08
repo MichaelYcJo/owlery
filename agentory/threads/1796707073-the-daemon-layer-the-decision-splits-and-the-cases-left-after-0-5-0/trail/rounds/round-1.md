@@ -39,6 +39,11 @@ Issue #1020, part of issue #1011. A test case of the desktop app that started a 
 - **Left to other issues:** the `process` and built-app files this work item did not sort, with the `process` cases that need only `logic` (#1043), and the split of the daemon's decisions from their effects (#1044).
 ```
 
+```iadd
+verdict: fixed c427ff92
+answer: `changelog.md` is written at `8c3f8f12` and its class sentence corrected at `c427ff92`, from the round's fragment read against the frame at `a56f7ad1`: the fragment claims no time saving and says the move itself makes no run shorter; its sorted class now names the `process` and built-app files the merges after work item (5)'s frame changed, as *Scope* item 5 reads after the fold at `0a4fbc12`, and names the span cases of finding 2 among the moves; "the same guard" reads "the same end of a case", since `logic` and `process` held a pty guard before and phase 1 added the end that fails a case whose code caught the throw; and a `### Process changes` table holds one row for the sentence of `CLAUDE.md` *Work items across sessions and machines* that phase 1 changed at `a7329f69`, as the plugin's `docs/layout/the-record-layout.md` *A change writes fragments, never a shared file* asks of a diff that changes `CLAUDE.md`. `ls` of the work item's directory now prints `changelog.md`.
+```
+
 ### 2. Two cases that call `spanLines` and `spanAddress` stand in a `daemon` file, and their H3 rows say they read the daemon's socket
 
 ```iadd
@@ -73,6 +78,12 @@ import { spanAddress, spanLines } from "../src/daemon/daemon-line-comments";
 
 The new file's name `line-comment-spans.test.ts` is the round's choice and stands in no tree yet: the frame leaves the names of the files a case moves to to the build. `node apps/desktop/scripts/tests-reading.mjs` names, for the new file, `citations.test.ts` and `file-sizes.test.ts`, which the fix pass runs with the two changed test files.
 
+```iadd
+verdict: fixed 8c2ca805
+answer: The `describe` "the lines of a span", with its fixture and helpers, moved whole into the new `logic` file `line-comment-spans.test.ts`, and `spanAddress` and `spanLines` left the import of `daemon-line-comments.test.ts`; both bodies are the text they were. The two rows of `trail/phases/phase-4.md` now read `logic` with `line-comment-spans.test.ts`, and the second names `#spanAddress`: their grounds were false of their own commit, since neither case reads a daemon's socket. Seen able to fail at the new path: `agentic mutate src/daemon/daemon-line-comments.ts` with `if (from.hunk !== to.hunk) return "across";` made `if (false) …` and `spanAddress`'s side made always `new`, under `node scripts/test-in-electron.mjs test/line-comment-spans.test.ts`, gave 2 mutants, 2 red, 0 survived. The class past the round's listing of cases whose body is not `async`: the 60 `daemon` files at `8c3f8f12` ran once under the guard of `logic`, and 13 of 645 cases passed, each in `daemon-accounts`, `daemon-inbox-reads` or `daemon-machine-awake` and each starting a `Daemon` through `daemon(` or `held(` (read), which H1 places in `daemon`; a case that starts git and no daemon fails that run, so that part stays a sample. Of the `check:` lines that name `daemon-line-comments.test.ts`, `docs/architecture.md` lines 329 (the store) and 466 (the batch's way to the crafter) state no span's lines; `docs/product.md` line 146 and the same line of `docs/product.ko.md` state that a person comments on "one line or a span of lines", which the moved cases hold, so each line would take `apps/desktop/test/line-comment-spans.test.ts` by an operation of `## Rule changes`, which this pass names for the framer and does not write.
+location: `apps/desktop/test/line-comment-spans.test.ts`
+```
+
 ### 3. Phase 6's H3 table of `daemon-panes-claude.test.ts` holds no row for its `it.each` case
 
 ```iadd
@@ -90,6 +101,11 @@ Why it matters: H3 states "Every case of every file the phase read has a row". T
 ```
 
 The first line replaces the row at line 180, and the second follows it.
+
+```iadd
+verdict: fixed f3a633dc
+answer: The row of `daemon-panes-claude.test.ts`'s table in `trail/phases/phase-6.md` now opens "launches a Claude Code pane of a work item whose worktree holds Owlery's", and the `it.each` case "launches a Claude Code pane of a work item whose worktree holds %s with the settings alone" has the row after it, `running system` in `pty`, read at its body at `deeaf61c`: it reads the arguments and the variables of the Claude Code pane its creation starts. The table holds 14 rows for the file's 14 cases.
+```
 
 ### 4. Two cells of `frame/plan.md` *Phases* state what HEAD contradicts: phase 5's command and phase 7's status
 
@@ -112,6 +128,12 @@ built, `ec3a25bc`: the files of `frame/design.md` G6 and `daemon-restart.test.ts
 
 The Status cell is the crafter's to write. The *Verified by* cell is the orchestrator's to fold (`skills/implement/SKILL.md` *3. The SDD file set*).
 
+```iadd
+verdict: fixed 8c3f8f12
+answer: Phase 7's Status cell reads "built, `ec3a25bc`, recorded at `0b5506bf` and `38bd6ff6`", with the files it sorted and the files left going to #1043, as its *Delivers* cell reads since the fold at `0a4fbc12`; the *Verified by* cell of phase 5 was the orchestrator's fold at `a56f7ad1`. `trail/phases/phase-7.md`'s sentences "This spawn built part of the phase" and *The files left* state the phase at `ec3a25bc` before the cut, and stand as they read.
+location: `agentory/threads/1796707073-the-daemon-layer-the-decision-splits-and-the-cases-left-after-0-5-0/frame/plan.md:67`
+```
+
 ### 5. `daemon-run.ts` types and documents every creation's answer as carrying a pane, while the cases now create with no kind and read that answer through it
 
 ```iadd
@@ -132,6 +154,11 @@ Why it matters: phase 2 typed `client(...).message("workItemCreated")` as `Answe
  * type does not show: a case that creates with no kind reads only `requestId`
  * and `workItem` of the answer, or reads the answer from `messages`.
  */
+```
+
+```iadd
+verdict: fixed 1a0feec2
+answer: `daemon-run.ts#Answered`'s docstring now says the answer is typed as one to a creation that names a kind, that a creation with no kind is answered with `session: null`, which the type does not show, and that a case which creates with no kind reads only `requestId` and `workItem` of the answer or reads it from `messages`; the type stays, since phase 2 chose it over a null check at each read after a creation with a kind (`trail/phases/phase-2.md`). `git grep -n -F 'as every creation of the cases sends one' -- apps` prints nothing; the two cases that read a null `session` take the answer from `messages` (`daemon-creation-no-pane.test.ts:22`, `daemon-panes-setup.test.ts:73`).
 ```
 
 ## Confirmations
