@@ -9,4 +9,4 @@ Part of issue #1029. The role bundle's texts, which the daemon's role sessions r
 - **A run against older code takes a clone where the code needs installed dependencies.** Rule 22 of the contract says that the git a run calls answers from HEAD and the worktree's own index, so a run whose code reads git takes the clone.
 - **`taken.json` records every taken text as weighed up to AgenticSeal 0.52.0**, and `node scripts/agenticseal-changes.mjs --to 0.52.0` lists nothing to weigh and no added file that no text records.
 - **The app's version is 0.6.0.** `apps/desktop/package.json` and the workflow `.github/workflows/owlery-inspection.yml`, whose check clones Owlery at `v0.6.0` and at `release/v0.6.0` until the tag exists, move together.
-- **Not weighed into a change here, and filed instead:** the window's naming of the stage owed first after a withheld or lapsed inspection, and the independent reading of a frame before the build (#786).
+- **Left to follow-up issues, and changed by no part of this work item:** the window's naming of the stage owed first after a withheld or lapsed inspection, and the independent reading of a frame before the build (#786).

@@ -10,4 +10,4 @@
 
 ## Not done
 
-Nothing of the scope of phases 1 and 2. Phase 3 of `frame/plan.md` *Phases* is a later spawn.
+Nothing of the scope of phases 1 to 3.
