@@ -1,21 +1,22 @@
-// layer: pty
+// layer: daemon
 // What the daemon reads and writes of a work item's record
 // (`src/daemon/daemon-record.ts`): the decisions made without asking and
 // their reversal, what the records say of the chain, and the issue the
-// work item was picked from. Every daemon runs on the fake adapter, on a
-// temporary repository, and no case starts an agent.
+// work item was picked from. No case starts a pane: the decision written
+// while the work items' panes run stands in `daemon-record-reads-pane.test.ts`.
+// Every daemon runs on the fake adapter, on a temporary repository, and no
+// case starts an agent.
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withApplied, withCarried, withDecision, withReversal } from "../src/daemon/decision-record-text";
 import { git, temporaryRepository } from "./repositories";
 import { issueRecordText } from "../src/daemon/issue-record";
-import { NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, branchedByRename, NONE_RUNNING, PROOFER, silent, withWorkItems, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, bytesIn, logged, itemOf, parkedByHand, listedAfter } from "./daemon-run";
+import { NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, branchedByRename, NONE_RUNNING, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, bytesIn, logged, itemOf, parkedByHand, listedAfter } from "./daemon-run";
 import { pause } from "./waits";
 
-/** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
+/** The work items a case starts from, in a world this file builds once for each list of titles. */
 const stored = storedWorlds(["Decided for"], ["Decided for", "No directory", "Two directories"], ["Recorded"], ["Noticed"], ["Routed by hand"], ["Decided for", "Another", "No directory"], ["Taken in"], ["Timed"], ["Archived", "Deleted", "Removed"], ["Unreadable", "Times unwritten"], ["Linked"], ["No directory"], ["Recorded", "Another"], ["Picked", "Another"]);
 
 describe("the decisions made without asking", () => {
@@ -23,35 +24,6 @@ describe("the decisions made without asking", () => {
   const ROUTE = { kind: "route", says: "Build it with no framer.", grounds: "The issue names one file, apps/desktop/src/renderer/view.ts." } as const;
   /** A decision as the daemon sends one that stands as made. */
   const made = (id: number, decision: { kind: string; says: string; grounds: string }, since: number, by: string | null = null) => ({ id, ...decision, by, state: "decided", reversal: null, landed: null, since });
-
-  it("writes a decision into the record of one work item and tells every client: that work item holds it with the id 1, the texts given and the daemon's time, the other holds none, no session changes, and the other's headless session finishes; a second decision takes the id 2", async () => {
-    const { d, url, c, workItems, sessions } = await withWorkItems(["Decided for", "Goes on"], { now: () => 1234, roleAdapter: fakeAdapter({ delayMs: 100 }) });
-    const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
-    const directory = withDirectory(a);
-    withDirectory(b);
-    const other = await client(url);
-    await other.message("ready");
-    const headless = await d.startRoleSession(b.id, "Still there?", PROOFER);
-    await c.message("headless", (m) => m.headless.id === headless.id);
-    c.messages.length = 0;
-    other.messages.length = 0;
-    const decision = d.decided(a.id, DEFAULT);
-    // It returned at once: the session it left alone is still working.
-    expect(decision).toEqual(made(1, DEFAULT, 1234));
-    expect(recordIn(directory)).toMatchObject({ decisions: [{ id: 1, kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds, by: null, state: { is: "decided" } }], questions: [], refusals: [], notices: [] });
-    for (const told of [c, other]) {
-      const inbox = await told.message("inbox");
-      expect(inbox.workItems).toEqual([{ ...a, decisions: [decision] }, b]);
-      expect(inbox.sessions).toEqual(sessions);
-      // Nothing but the lists is sent for it, and no headless session was told as changed by it.
-      expect(told.messages.filter((m) => m.type !== "headless").map((m) => m.type)).toEqual(["inbox"]);
-    }
-    expect((await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state !== "working")).headless).toMatchObject({ workItemId: b.id, state: "finished", stopped: null });
-    expect(d.decided(a.id, { ...ROUTE, by: "orchestrator" })).toEqual(made(2, ROUTE, 1234, "orchestrator"));
-    const later = await (await client(url)).message("ready");
-    expect([itemOf(later, a.id)?.decisions, itemOf(later, b.id)?.decisions, later.sessions]).toEqual([[decision, made(2, ROUTE, 1234, "orchestrator")], [], sessions]);
-    expect(recordIn(directory)?.decisions.map(({ id, by }) => [id, by])).toEqual([[1, null], [2, "orchestrator"]]);
-  });
 
   it("writes what was decided, its grounds and who decided without the white space at their ends, 2000 characters of each at most and each on one line, and takes each of the four kinds", async () => {
     const { d, workItems } = await withStoredWorkItems(stored(["Decided for"]), { now: () => 5 });
@@ -322,11 +294,12 @@ describe("the decisions made without asking", () => {
     // The entries a list of repositories that was lost left behind: under the id the first work item made will take, and under another.
     const stray = JSON.stringify({ workItems: { 1: { 1: { state: "decided", since: 5 } }, 99: { 1: { state: "open", since: 6 } } } });
     writeFileSync(join(runDir, "record-times.json"), stray);
-    const { url } = await daemon({ runDir, worktreesRoot: repository.root, commandFor: silent, now: () => 11, commitPollMs: 30 });
+    const { url } = await daemon({ runDir, worktreesRoot: repository.root, now: () => 11, commitPollMs: 30 });
     const c = await client(url);
     await c.message("ready");
     expect(readFileSync(join(runDir, "record-times.json"), "utf8")).toBe(stray);
-    c.send({ type: "createWorkItem", requestId: 1, repo: repository.repo, title: "Made anew", kind: "shell", cols: 80, rows: 24 });
+    // The creation names no kind of pane, so it opens none: the case reads the id it gives.
+    c.send({ type: "createWorkItem", requestId: 1, repo: repository.repo, title: "Made anew", cols: 80, rows: 24 });
     const next = (await c.message("workItemCreated", (m) => m.requestId === 1)).workItem;
     expect(next).toMatchObject({ id: 1, ...NO_RECORD });
     // A record whose first block has the id and the state of the stray entry: its time is this daemon's, not the entry's. Its routing names the branch a rename gives the work item.

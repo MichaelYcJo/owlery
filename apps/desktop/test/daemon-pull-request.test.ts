@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The daemon's watch of a work item's open pull request
 // (`src/daemon/daemon-pull-request.ts`). Every daemon runs on the fake
 // adapter, on a temporary repository, and no case starts an agent.

@@ -20,8 +20,14 @@ export const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 
 export const told = (c: { messages: ServerMessage[] }): HeadlessInfo[] => c.messages.flatMap((m) => (m.type === "headless" ? [m.headless] : []));
 
-/** A daemon that holds one work item, and the clients connected to it. Where `branch` is given, the work item checks out a branch of that name the repository makes first. */
-export async function withWorkItem(options: Partial<DaemonOptions> = {}, clients = 1, branch?: string) {
+/**
+ * A daemon that holds one work item, and the clients connected to it. Where
+ * `branch` is given, the work item checks out a branch of that name the
+ * repository makes first. The creation names no kind of pane and opens none
+ * (`daemon-creation-no-pane.test.ts`), unless `kind` names `shell`: then it
+ * opens a shell pane.
+ */
+export async function withWorkItem(options: Partial<DaemonOptions> = {}, clients = 1, branch?: string, kind?: "shell") {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   if (branch !== undefined) git(made.repo, "branch", "--quiet", branch);
@@ -33,7 +39,7 @@ export async function withWorkItem(options: Partial<DaemonOptions> = {}, clients
     connected.push(c);
   }
   const c = connected[0]!;
-  c.send({ type: "createWorkItem", requestId: 100, repo: made.repo, title: "Asked in", kind: "shell", cols: 80, rows: 24, ...(branch === undefined ? {} : { branch }) });
+  c.send({ type: "createWorkItem", requestId: 100, repo: made.repo, title: "Asked in", ...(kind === undefined ? {} : { kind }), cols: 80, rows: 24, ...(branch === undefined ? {} : { branch }) });
   const { workItem } = await c.message("workItemCreated");
   return { daemon: d, url, clients: connected, c, workItem, repo: made.repo };
 }

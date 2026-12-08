@@ -318,15 +318,16 @@ describe("the files of a project whose setup file a path reaches (A25)", () => {
     expect(readdirSync(marks)).toEqual([]);
   });
 
-  it("names every file of the layers process and pty, and no built-app file, for this repository's module that slows the process of those two layers, a setup file of their projects", () => {
+  it("names every file of the layers process, daemon and pty, and no built-app file, for this repository's module that slows the process of those three layers, a setup file of their projects", () => {
     const ran = spawnSync(process.execPath, [SCRIPT, "apps/desktop/test/slowed-process.ts"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
     const lines = ran.stdout.split("\n").filter((line) => line !== "");
     const layers = filesByLayer(APP_DIR);
     const fromTop = (files: string[]): string[] => files.map((file) => `apps/desktop/${file}`);
     expect(layers.process).not.toEqual([]);
+    expect(layers.daemon).not.toEqual([]);
     expect(layers.pty).not.toEqual([]);
-    expect(lines).toEqual(expect.arrayContaining([...fromTop(layers.process), ...fromTop(layers.pty)]));
+    expect(lines).toEqual(expect.arrayContaining([...fromTop(layers.process), ...fromTop(layers.daemon), ...fromTop(layers.pty)]));
     expect(fromTop(layers.app).filter((file) => lines.includes(file))).toEqual([]);
   });
 });

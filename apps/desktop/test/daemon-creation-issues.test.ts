@@ -1,104 +1,30 @@
-// layer: pty
+// layer: daemon
 // A work item made from an issue (`src/daemon/daemon-creation.ts`): the
 // issues listed, searched and read through a stand-in for `gh`, the
 // creation that commits its routing and its issue, the hand-over of
 // several issues, the pane records a hand-over takes out under the id it
 // gives, and the judgment of a route right after a creation. Every
 // daemon runs on the fake adapter, on a temporary repository, and no case
-// starts an agent.
+// starts an agent or a pane: a creation names no kind of pane, so it opens
+// none (`daemon-creation-no-pane.test.ts`), and a hand-over opens none
+// whatever kind it names. The start of each pane of such a work item stands
+// in `daemon-creation-panes.test.ts`.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type DaemonOptions } from "../src/daemon/daemon";
 import { dayOf, routingText } from "../src/daemon/chain/routing";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { routingAnswer } from "../src/daemon/routing-declaration";
 import { PANES_FILE } from "../src/daemon/pane-records";
-import { MARKER } from "../src/shared/protocol-repository";
-import type { PaneStart } from "../src/daemon/daemon-panes";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { judges, roles } from "./chain-roles";
 import { FIRST_BLOCK, SECOND_BLOCK, cleanups, daemon, client } from "./daemon-run";
+import { NOW, URL, VIEWED, create, picking } from "./creation-issues-cases";
 import { until } from "./waits";
 
 describe("a work item made from an issue", () => {
-  const NOW = Date.UTC(2026, 10, 29, 10, 0, 0);
-  const URL = "https://github.com/owner/project/issues/7";
-  const LISTED = [{ number: 7, title: "Start from an issue", url: URL, labels: [{ name: "enhancement" }], assignees: [{ login: "owner" }], updatedAt: "2026-11-28T00:00:00Z" }];
-  const VIEWED = {
-    ...LISTED[0],
-    state: "OPEN",
-    author: { login: "owner" },
-    createdAt: "2026-11-20T09:00:00Z",
-    body: "Steps:\r\n```\r\nrun it\r\n```\r\n",
-    comments: [{ author: { login: "reviewer" }, authorAssociation: "MEMBER", createdAt: "2026-11-22T07:19:51Z", body: "Carried.", isMinimized: false }],
-  };
-
-  /**
-   * A stand-in for the person's `gh` in a folder under `base`, which notes
-   * each call's arguments and answers `issue list`, the search among it, and
-   * `issue view` from the files `answer` writes, a read of one number from
-   * the file `view-<number>` names where one stands, `[]` and nothing where
-   * none stands, and exits 97 for every other call. A call whose answer is
-   * `hold` notes its process id in `held` and then stands for a minute, a
-   * `sleep` in its place, until a signal ends it.
-   */
-  function issueGh(base: string): { gh: [string]; calls: () => string[]; held: () => number[]; answer: (call: "list" | "search" | "view" | `view-${number}`, answer: { out?: string; err?: string; exit?: number; hold?: true }) => void } {
-    const folder = join(base, "gh-issues");
-    mkdirSync(folder);
-    standIn(
-      join(folder, "gh"),
-      [
-        `d='${folder}'`,
-        'printf \'%s\\n\' "$*" >> "$d/calls"',
-        'case "$1 $2" in "issue list"|"issue view") ;; *) exit 97 ;; esac',
-        'k=$2; case "$*" in *" --search "*) k=search ;; esac',
-        // A read of one number is answered from its own file where one stands, so two issues can be read apart.
-        'if [ "$2" = view ] && [ -e "$d/view-$3.out" ]; then k="view-$3"; fi',
-        'if [ -e "$d/$k.hold" ]; then echo $$ >> "$d/held"; exec sleep 60; fi',
-        'if [ -e "$d/$k.err" ]; then cat "$d/$k.err" >&2; fi',
-        'if [ -e "$d/$k.out" ]; then cat "$d/$k.out"; elif [ "$2" = list ]; then echo "[]"; fi',
-        'exit "$(cat "$d/$k.exit" 2>/dev/null || echo 0)"',
-      ].join("\n"),
-    );
-    return {
-      gh: [join(folder, "gh")],
-      calls: () => (existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []),
-      held: () => (existsSync(join(folder, "held")) ? readFileSync(join(folder, "held"), "utf8").split("\n").filter((line) => line !== "").map(Number) : []),
-      answer: (call, answer) => {
-        for (const end of ["out", "err", "exit", "hold"] as const) {
-          const value = answer[end];
-          if (value === undefined) rmSync(join(folder, `${call}.${end}`), { force: true });
-          else writeFileSync(join(folder, `${call}.${end}`), String(value));
-        }
-      },
-    };
-  }
-
-  /** A temporary repository whose `main` holds the records place where `place` is true, a stand-in for `gh` that answers issue 7, and a daemon that runs that `gh`, with a client that was told what it holds. */
-  async function picking(place = true, more: Partial<DaemonOptions> = {}, config: Record<string, string> | null = null) {
-    const made = temporaryRepository();
-    cleanups.push(made.remove);
-    mkdirSync(join(made.repo, "agentory"));
-    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
-    if (config !== null) writeFileSync(join(made.repo, "agentory", "config.json"), `${JSON.stringify(config, null, 2)}\n`);
-    if (place) {
-      git(made.repo, "add", "agentory");
-      git(made.repo, "commit", "--quiet", "-m", "chore: the records place");
-    }
-    const gh = issueGh(made.base);
-    gh.answer("list", { out: JSON.stringify(LISTED) });
-    gh.answer("view", { out: JSON.stringify(VIEWED) });
-    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, gh: gh.gh, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, now: () => NOW, commitPollMs: 60_000, ...more });
-    const c = await client(url);
-    await c.message("ready");
-    return { ...made, gh, d, url, c };
-  }
-
-  const create = (repo: string, requestId: number, more: Record<string, unknown> = {}) => ({ type: "createWorkItem", requestId, repo, title: "Start from an issue", kind: "shell", cols: 80, rows: 24, issues: [7], ...more });
-
   it("lists the open issues and reads one, and makes a work item from one: it reads the issue again, makes the branch at once, commits routing.md, issue.md and the record of its batch in one new directory with the routing trailer, and lists the work item with its issue; gh is called for issue list and issue view alone", async () => {
     const { repo, root, gh, c, url } = await picking();
     c.send({ type: "listIssues", requestId: 1, repo });
@@ -167,29 +93,6 @@ describe("a work item made from an issue", () => {
     await c.message("workItemCreated", (m) => m.requestId === 7);
     expect(gh.calls().filter((call) => !call.startsWith("issue list ") && !call.startsWith("issue view "))).toEqual([]);
   });
-
-  it("starts each pane of a work item made from an issue with the issue's number and the path of the issue.md its creation committed, its first pane among them, and names none for a work item made with no issue or once the reader refuses the record (scenario 12, #399)", async () => {
-    const starts: PaneStart[] = [];
-    const { repo, root, c } = await picking(true, { commitPollMs: 100, commandFor: (_kind, _id, start) => (starts.push(start), { command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
-    c.send(create(repo, 1));
-    const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
-    const issueRecord = { number: 7, path: `agentory/threads/${String(Math.floor(NOW / 1000))}-start-from-an-issue/issue.md` };
-    expect(starts.map((start) => start.issueRecord)).toEqual([issueRecord]);
-    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
-    await c.message("started", (m) => m.requestId === 2);
-    expect(starts.at(-1)?.issueRecord).toEqual(issueRecord);
-    // A work item made with no issue names no record, so its starts compare as they did before.
-    c.send(create(repo, 3, { title: "Made with no issue", issues: undefined }));
-    await c.message("workItemCreated", (m) => m.requestId === 3);
-    expect("issueRecord" in (starts.at(-1) ?? {})).toBe(false);
-    // A record the reader refuses names no issue, so a later pane is told of none.
-    writeFileSync(join(root, "project", "start-from-an-issue", issueRecord.path), "# Issue\n");
-    await c.message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && item.issue === null));
-    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 4, workItemId: workItem.id });
-    await c.message("started", (m) => m.requestId === 4);
-    expect("issueRecord" in (starts.at(-1) ?? {})).toBe(false);
-  });
-
   it("judges, right after a creation from an issue whose route is left to the orchestrator, that route alone: the routing's block reads nothing built, no round runs, and the chain rests parked saying that the route is asked in the batch, on the question screen; an answer the stage refuses leaves the work item and the unjudged block, and its line says why (scenario 7)", async () => {
     const answers = ["inspection", "none"];
     const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`iadd\nroute: ${answers.shift() ?? "whole"}\ngrounds: The issue names one heading's words.\n\`\`\`\n` : judges(prompt));
@@ -253,7 +156,7 @@ describe("a work item made from an issue", () => {
     // Each creation from one issue hands its work item over in a request of its own.
     expect([typeof chosen.request, typeof left.request, chosen.request === left.request]).toEqual(["number", "number", false]);
 
-    c.send({ type: "createWorkItem", requestId: 3, repo, title: "No issue", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 3, repo, title: "No issue", cols: 80, rows: 24 });
     const plain = (await c.message("workItemCreated", (m) => m.requestId === 3)).workItem;
     expect([plain.request, plain.noBatch]).toEqual([undefined, undefined]);
   });
@@ -420,7 +323,7 @@ describe("a work item made from an issue", () => {
     expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
     expect((await (await client(url)).message("ready")).workItems).toEqual([]);
     // The block the undone creation chose is held by no work item, so the next creation takes it (S10).
-    c.send({ type: "createWorkItem", requestId: 2, repo, title: "Made after", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 2, repo, title: "Made after", cols: 80, rows: 24 });
     expect((await c.message("workItemCreated", (m) => m.requestId === 2)).workItem.ports).toEqual(FIRST_BLOCK);
   });
 
@@ -440,7 +343,8 @@ describe("a work item made from an issue", () => {
   it("hands over two issues in one creation: two work items under one request, each named by its issue's title, on a branch of its own whose one commit holds its issue.md and a routing that names the framer and the crafter, and no batch, which its frame writes, with no pane, and answers done after the lists that hold them, reading neither the title, the name nor the branch it was sent (scenario 11; #55, Scope item 2)", async () => {
     const { repo, root, gh, c, url } = await picking();
     gh.answer("view-8", { out: JSON.stringify(SECOND) });
-    c.send(create(repo, 1, { title: "Not read", name: "not-read", branch: "not/read", issues: [7, 8], route: { route: "whole", destination: "pull-request" } }));
+    // The creation names the kind `shell`, which a hand-over does not read.
+    c.send(create(repo, 1, { title: "Not read", name: "not-read", branch: "not/read", issues: [7, 8], route: { route: "whole", destination: "pull-request" }, kind: "shell" }));
     await c.message("done", (m) => m.requestId === 1);
     const lists = c.messages.findIndex((m) => m.type === "inbox" && m.workItems.length === 2);
     expect(lists).toBeGreaterThan(-1);
@@ -474,7 +378,8 @@ describe("a work item made from an issue", () => {
   it("hands over one issue where the creation says so: one work item in a request of its own, named by its issue's title, on a branch made from it, with no pane, whose one commit holds its issue.md and a routing that names the framer and the crafter and says the person handed it over, and no batch; it answers done after the lists that hold it, reads neither the title, the name nor the branch it was sent, and starts the work item's chain at its frame (#55, Scope items 1 to 3)", async () => {
     // The broad gate's command stands, so nothing refuses the chain's start.
     const { repo, root, c, url } = await picking(true, {}, { "Broad gate": "true" });
-    c.send(create(repo, 1, { title: "Not read", name: "not-read", branch: "not/read", handOver: true, route: { route: "whole", destination: "pull-request" } }));
+    // The creation names the kind `shell`, which a hand-over does not read.
+    c.send(create(repo, 1, { title: "Not read", name: "not-read", branch: "not/read", handOver: true, route: { route: "whole", destination: "pull-request" }, kind: "shell" }));
     await c.message("done", (m) => m.requestId === 1);
     const lists = c.messages.findIndex((m) => m.type === "inbox" && m.workItems.length === 1);
     expect(lists).toBeGreaterThan(-1);

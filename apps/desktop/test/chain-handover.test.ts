@@ -1,12 +1,14 @@
-// layer: pty
+// layer: daemon
 // A hand-over (#55): a work item made from an issue in the "New work item"
 // form with "Nothing: Owlery builds it", whose chain the daemon starts once
 // the creation's records are committed, with no person's word. Each case
 // starts a daemon on a copy of a world that holds the records root and one
 // other work item, and hands over an issue a stand-in for `gh` reads; every
 // stage runs on the fake adapter, whose framer writes a frame and whose
-// crafter builds each phase, so no case starts an agent or reaches GitHub.
-// The cases of a pane or a session that holds the next stage stand in
+// crafter builds each phase, so no case starts an agent or reaches GitHub,
+// and no case starts a pane. A headless session of the work item that holds
+// the next stage stands here; the cases of a pane or a setup command that
+// holds it, or that holds the one place under the cap on agents, stand in
 // `chain-handover-pane.test.ts`, and those of a chain the daemon's end cut
 // in `chain-handover-cut.test.ts`.
 import { mkdirSync, readFileSync } from "node:fs";
@@ -14,10 +16,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { PARKED_SAYS } from "../src/daemon/chain/says";
+import { PARKED_SAYS, paneWorksSays } from "../src/daemon/chain/says";
 import type { RouteAnswer } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withAnswer } from "../src/daemon/decision-record-text";
-import type { MachineReader } from "../src/daemon/machine";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -26,7 +27,7 @@ import { client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { pause } from "./waits";
+import { pause, until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -215,31 +216,6 @@ describe("a hand-over runs the route its rows say (#55, Scope items 3 and 5, sce
     const chain = await c.chain(id, "rested");
     expect([kinds(chain), chain.atEnd]).toEqual([["route", "frame", "build", "route", "gate", "inspection"], true]);
     expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator", "framer", "crafter", "orchestrator", "inspector"]);
-  });
-});
-
-describe("a hand-over waits for the machine (#55, scenario 4)", () => {
-  it("queues the first stage with its place on the line where a pane that counts holds the one place under the cap on agents, and starts it once the pane ends", async () => {
-    const machine: MachineReader = { read: () => ({ memoryBytes: 36 * 1024 ** 3, cores: 12, performanceCores: 6, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
-    const { adapter, started } = noted(handed());
-    const { c, hand, workItems } = await handing(adapter, { machine });
-    expect(await c.asked({ type: "setCaps", requestId: 1, agents: 1 })).toMatchObject({ type: "done" });
-    // A Claude Code pane of the other work item takes the one place.
-    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: workItems[0]!.id });
-    const pane = await c.message("started", (m) => m.requestId === 2);
-    await c.message("machine", (m) => m.machine.agents.running === 1);
-    const id = await hand("inspection");
-    const queued = await c.until(() => {
-      const newest = c.messages.findLast((m) => m.type === "machine");
-      return newest?.type === "machine" && newest.machine.agents.queue.length === 1 ? newest.machine.agents.queue : undefined;
-    });
-    const waiting = c.messages.flatMap((m) => (m.type === "headless" && m.headless.id === queued[0] ? [m.headless] : [])).at(-1);
-    expect([waiting?.workItemId, waiting?.role, waiting?.state]).toEqual([id, { role: "framer", stage: "frame" }, "queued"]);
-    expect(started).toEqual([]);
-    c.send({ type: "close", id: pane.session.id });
-    const chain = await c.chain(id, "rested");
-    expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
-    expect(started[0]?.role).toEqual({ role: "framer", stage: "frame" });
   });
 });
 
@@ -563,5 +539,60 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
     expect(kinds(chain)).toEqual(["frame", "build", "round", "judgment", "frame", "frame", "fix-pass", "round", "gate", "inspection"]);
     expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "proofer", "orchestrator", "framer", "framer", "crafter", "proofer", "inspector"]);
     expect(foldsAt(c.workItem(id)?.worktree ?? "")).toHaveLength(1);
+  });
+});
+
+describe("a headless session of the work item that works holds the next stage (#55, Scope item 6, scenario 5)", () => {
+  it("ends at the daemon's close a wait that a headless session of the work item alone holds, which the close leaves working", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const holds = "Hold the worktree.";
+    // The role session's work never ends and the fake's stop leaves it working, so no change of a session asks the wait at the close: only the close's own ask ends it.
+    const crafter = (cwd: string, prompt: string): string | undefined | Promise<void> => (prompt.includes(holds) ? new Promise<void>(() => {}) : builds(cwd, prompt));
+    const { adapter, started } = noted(handed({ frame: () => ({ held }), crafter }));
+    const { c, d, hand, runDir } = await handing(adapter);
+    const id = await hand("inspection");
+    await c.until(() => (started.length === 1 ? true : undefined));
+    await d.startRoleSession(id, holds, { role: "crafter", stage: "build" });
+    release();
+    await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays() ? true : undefined));
+    const closing = d.close();
+    let closed = false;
+    void closing.then(
+      () => (closed = true),
+      () => (closed = true),
+    );
+    await until(() => (closed ? true : undefined), "the close's end, which only its own ask of the wait gives");
+    await closing;
+    const stored = (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null }[] }[] }).repositories.flatMap(({ workItems }) => workItems).find((item) => item.id === id)?.chain;
+    expect([stored?.state, stored?.says, stored && kinds(stored), started.map(({ role }) => role?.role)]).toEqual(["running", paneWorksSays(), ["frame"], ["framer", "crafter"]]);
+  });
+
+  it("starts the next stage at once when a headless session of the work item that alone holds the wait ends", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let finish = (): void => {};
+    const finished = new Promise<void>((resolve) => (finish = resolve));
+    const holds = "Hold the worktree.";
+    // The role session works until the case finishes it, and no pane or setup holds the chain, so its end is the change that must ask the wait.
+    const crafter = (cwd: string, prompt: string): string | undefined | Promise<void> => (prompt.includes(holds) ? finished : builds(cwd, prompt));
+    const { adapter, started } = noted(handed({ frame: () => ({ held }), crafter }));
+    // The read of new commits, which sends the lists where the frame's commit is new to it, is put past the case, so no other change of the lists asks the wait after the session's end.
+    const { c, d, hand } = await handing(adapter, { commitPollMs: 600_000 });
+    const id = await hand("inspection");
+    await c.until(() => (started.length === 1 ? true : undefined));
+    const session = await d.startRoleSession(id, holds, { role: "crafter", stage: "build" });
+    release();
+    await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays() ? true : undefined));
+    finish();
+    await c.message("headless", (m) => m.headless.id === session.id && m.headless.state === "finished");
+    // The build is bounded under the case's own wait, so a stage that starts only at a later change of the lists, or never, fails here.
+    const building = await c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain !== null && chain !== undefined && kinds(chain).includes("build") ? chain : undefined;
+    });
+    expect([building.state, kinds(building)]).toEqual(["running", ["frame", "build"]]);
+    const chain = await c.chain(id, "rested");
+    expect([kinds(chain), started.map(({ role }) => role?.role)]).toEqual([["frame", "build", "gate", "inspection"], ["framer", "crafter", "crafter", "inspector"]]);
   });
 });

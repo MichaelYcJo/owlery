@@ -1,10 +1,12 @@
-// layer: pty
+// layer: daemon
 // A role session, which the daemon runs headless
 // (`src/daemon/daemon-role-sessions.ts`): its start in the work item's
 // worktree, the places it may write and its scratch folder, the pair and the
 // model it is launched as, and what every client is told of its run and its
-// failure. Every daemon runs on the fake adapter, on a temporary repository,
-// and no case starts an agent.
+// failure. Each work item is created with no kind of pane, so no case starts
+// one: the ids counted apart from a pane's stand in
+// `daemon-role-sessions-panes.test.ts`. Every daemon runs on the fake
+// adapter, on a temporary repository, and no case starts an agent.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -466,16 +468,6 @@ describe("headless sessions", () => {
     const later = await client(url);
     expect((await later.message("ready")).headless).toEqual([headless]);
     expect(headless).toEqual({ id: 1, workItemId: workItem.id, prompt: "Remembered?", state: "finished", answer: proofersAnswer(withScratch("Remembered?", adapter.starts[0]?.scratch ?? "")), error: null, usage: null, startedAt: 1234, errorOutput: "", stopped: null, role: PROOFER, accountId: 0 });
-  });
-
-  it("lists no headless session where none was started, and counts them apart from the panes", async () => {
-    const { daemon: d, c, url, workItem } = await withWorkItem();
-    // The work item's pane already holds the pane id 1.
-    expect((await (await client(url)).message("ready")).headless).toEqual([]);
-    expect((await d.startRoleSession(workItem.id, "One", PROOFER)).id).toBe(1);
-    expect((await d.startRoleSession(workItem.id, "Two", PROOFER)).id).toBe(2);
-    await c.message("headless", (m) => m.headless.id === 2 && m.headless.state === "finished");
-    expect((await (await client(url)).message("ready")).headless.map((h) => [h.id, h.prompt, h.state])).toEqual([[1, "One", "finished"], [2, "Two", "finished"]]);
   });
 
   it("carries only the fields the protocol names, the adapter's name not among them, and a usage only with its mark", async () => {

@@ -1,12 +1,13 @@
 // layer: process
 // The machine's slots a run of the launcher `scripts/test-in-electron.mjs`
 // takes before it starts vitest, one for each file of the layers `process`,
-// `pty` and `app` it runs at once (`scripts/suite-turn.mjs`). The count a run
-// asks and the slots' own arms are calls in the case's process. Each case
-// that starts the launcher starts it in a process of its own, with a turn's
-// port of the case's own and the slots after it, an environment that holds no
-// variable of Owlery's but the ones the case names, and a stand-in for
-// Electron in place of vitest, which marks its start and waits for the case.
+// `daemon`, `pty` and `app` it runs at once (`scripts/suite-turn.mjs`). The
+// count a run asks and the slots' own arms are calls in the case's process.
+// Each case that starts the launcher starts it in a process of its own, with
+// a turn's port of the case's own and the slots after it, an environment that
+// holds no variable of Owlery's but the ones the case names, and a stand-in
+// for Electron in place of vitest, which marks its start and waits for the
+// case.
 import { type ChildProcess, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -26,7 +27,7 @@ const LAUNCHER = realpathSync(ownPath("apps/desktop/scripts/test-in-electron.mjs
 /** The machine's slots, one for each core, which a launcher the case starts counts. */
 const CORES = availableParallelism();
 
-/** The slots a run of the layers `process` and `pty` alone asks, the configuration's count of files at once. */
+/** The slots a run of the layers `process`, `daemon` and `pty` alone asks, the configuration's count of files at once. */
 const WHOLE = filesAtOnce(CORES);
 
 /** The slots a run of every file asks, the larger of that count and the built-app files' three, at most the cores. */
@@ -208,23 +209,27 @@ async function runs(): Promise<{ out: string; dist: string; port: number; marked
 }
 
 describe("the slots a run asks", () => {
-  it("asks one slot for each file of `process`, `pty` and `app` its words select, at most the configuration's count for those layers and the machine's cores, and none for files of `logic` alone (R9, R12, R14)", () => {
+  it("asks one slot for each file of `process`, `daemon`, `pty` and `app` its words select, at most the configuration's count for those layers and the machine's cores, and none for files of `logic` alone (R9, R12, R14)", () => {
     const files = filesByLayer(APP_DIR);
     const ask = (words: string[], cores = 12): number => slotsAsked(words, files, APP_DIR, APP_DIR, cores);
     const [logic = "", second = ""] = files.logic;
     const [processFile = ""] = files.process;
-    // A `pty` file whose name no other path of a file that takes a slot holds.
-    const slotted = [...files.process, ...files.pty, ...files.app];
-    const pty = files.pty.find((file) => slotted.filter((other) => other.includes(file.slice("test/".length))).length === 1) ?? "";
+    // A `pty` file, and a `daemon` file, whose name no other path of a file that takes a slot holds.
+    const slotted = [...files.process, ...files.daemon, ...files.pty, ...files.app];
+    const alone = (of: string[]): string => of.find((file) => slotted.filter((other) => other.includes(file.slice("test/".length))).length === 1) ?? "";
+    const pty = alone(files.pty);
+    const daemonFile = alone(files.daemon);
     const name = pty.slice("test/".length);
     const [app = ""] = files.app;
-    expect([logic, second, processFile, pty, app].every((file) => file !== ""), "the tree holds files of each layer").toBe(true);
+    expect([logic, second, processFile, daemonFile, pty, app].every((file) => file !== ""), "the tree holds files of each layer").toBe(true);
     const rows: [string, string[], number][] = [
       ["S1", [], 8],
       ["S2", [pty], 1],
       ["S2", [processFile], 1],
       ["S2", [logic, pty], 1],
       ["S2", [pty, processFile], 2],
+      ["S2", [daemonFile], 1],
+      ["S2", [daemonFile, pty, processFile], 3],
       ["S3", [app], 1],
       ["S3", [pty, app], 2],
       ["S4", [logic], 0],
@@ -241,6 +246,8 @@ describe("the slots a run asks", () => {
       ["S7", ["--project", "logic", "--project", "process"], 8],
       ["S7", ["--project=logic"], 0],
       ["S7", ["--project", "pty"], 8],
+      ["S7", ["--project", "daemon"], Math.min(files.daemon.length, 8)],
+      ["S7", [daemonFile, "--project", "pty"], 0],
       ["S7", ["--project=app"], 3],
       ["S7", ["--project", "logic", "--project", "pty"], 8],
       ["S7", ["--project", "unit"], 8],
@@ -270,7 +277,7 @@ describe("the slots a run asks", () => {
     expect(cores.map(([count]) => [count, ask(["--project", "pty"], count), ask([], count)])).toEqual(cores);
     expect([ask(["--project=app"], 2), ask([pty], 1), ask([pty, processFile], 1)]).toEqual([2, 1, 1]);
     // No path of the tree holds a capital, so a tree of the case's own reads that the path is lowercased too.
-    const capital = { logic: ["test/Logic.test.ts"], process: [], pty: ["test/Terminal.test.ts"], app: [] };
+    const capital = { logic: ["test/Logic.test.ts"], process: [], daemon: [], pty: ["test/Terminal.test.ts"], app: [] };
     expect([slotsAsked(["terminal"], capital, APP_DIR, APP_DIR, 12), slotsAsked(["logic"], capital, APP_DIR, APP_DIR, 12)]).toEqual([1, 0]);
   });
 });
@@ -378,9 +385,9 @@ describe("a run that waits", () => {
 });
 
 describe("the launcher's slots", () => {
-  it("holds one slot for a file of `process` or `pty`, lets the turn's port go, and says nothing (R9)", async () => {
+  it("holds one slot for a file of `process`, `daemon` or `pty`, lets the turn's port go, and says nothing (R9)", async () => {
     const files = filesByLayer(APP_DIR);
-    for (const file of [files.process[0] ?? "", files.pty[0] ?? ""]) {
+    for (const file of [files.process[0] ?? "", files.daemon[0] ?? "", files.pty[0] ?? ""]) {
       const { out, dist, port, marked } = await runs();
       const run = launch([file], { port, dist, out, mark: "a", env: { STATUS: "5" } });
       await until(() => (marked("a.started") ? true : undefined));

@@ -279,10 +279,11 @@ export class CreationSubject {
           // A branch the person picked holds whatever commits it holds, so git is asked, for its inspection too.
           await this.readBranch(stored);
         }
-        // The setup pane starts first, and the answer carries the pane the creation named. A worktree whose setup runs no pane is measured now, and one whose setup runs at that pane's exit.
+        // The setup pane starts first, and the answer carries the pane the creation named, or none where it named no kind of pane. A worktree whose setup runs no pane is measured now, and one whose setup runs at that pane's exit.
         if (this.panes.startSetup(socket, message, stored.item.id, place.worktree, setup)?.state !== "running") this.machine.measureWorktree(stored.item.id);
         const workItem = this.workItemOf(stored);
-        const session = this.panes.startSession(socket, message, workItem.worktree, workItem.id);
+        // A creation that names no kind of pane opens none.
+        const session = message.kind === undefined ? null : this.panes.startSession(socket, { kind: message.kind, cols: message.cols, rows: message.rows }, workItem.worktree, workItem.id);
         this.send(socket, { type: "workItemCreated", requestId: message.requestId, workItem, session });
         this.broadcastInbox();
         // The route the person left to the orchestrator is judged from the issue once its records stand (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`).
