@@ -1,0 +1,212 @@
+// Why a work item's chain cannot start, and why a person's press of the way
+// back to a cleared inspection is refused, decided from what the chain's
+// start (`daemon-chain-start.ts#ChainStartSubject`) reads. Each function takes
+// each read as a function it calls at the point and in the order the subject
+// read it before the decisions stood here, so a start refused at a check
+// takes no read that follows that check, and a start taken takes each read
+// once. None of them writes, commits, starts a chain or sends a message: the
+// subject keeps the queue of changes, the waits for a person's word and its
+// commit, the write of the chain and the start of its run, and their order.
+import { basename, relative } from "node:path";
+import type { Offered } from "../shared/new-inspection";
+import type { ChainStage } from "../shared/protocol-chain";
+import type { RoleAdapter } from "./adapters/adapter";
+import { BASE_NAMED_IN_A_PANE, BASE_RECORDED, type ChainBase } from "./chain/standing";
+import { DAEMON_ENDED } from "./chain/store";
+import { inFolder } from "./chain/step";
+import type { BaseReads } from "./commit-reads";
+import { NO_BRANCH_FOR_CHAIN } from "./daemon-chain-branch";
+import { ROLE_FEATURES } from "./daemon-role-sessions";
+import type { DecisionRecord } from "./decision-record-text";
+import type { StoredRoute } from "./repositories";
+import type { Stands } from "./worktree-stands";
+
+/** Why no chain runs for a work item whose person chose the direct route, in the "New work item" form, in a Claude Code pane or in the work item's view, where no directory of the records names its branch. */
+export const DIRECT_NO_CHAIN = "The work item's route makes no IADD records, so no chain runs for it.";
+
+/** Why a press of the way back to a cleared inspection is refused for a work item whose person chose the direct route and whose branch no directory of the records names: the route keeps no records an inspection could stand in, and "Route…" in the view declares them. */
+export const DIRECT_NO_INSPECTION = "The work item's route makes no IADD records, so it takes no inspection. Choose a route that makes them in \"Route…\" first, which declares the work item's records.";
+
+/** Why no chain starts for a work item whose record holds an open question of its batch. */
+export const BATCH_WAITS = "The work item waits for the answers of its batch, on the question screen.";
+
+/** A work item as the refusal of its chain's start reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
+export interface RefusedItem {
+  worktree: string;
+  branch: string | null;
+  baseBranch: string | null;
+  route: Pick<StoredRoute, "route"> | null;
+  chain: { stages: readonly Pick<ChainStage, "kind" | "state" | "round" | "failure">[] } | null;
+}
+
+/** A work item with its repository, as the refusal of its chain's start reads it. */
+export interface RefusedHeld {
+  item: RefusedItem;
+  repository: { folder: string };
+}
+
+/** What the refusal of a chain's start reads, each where `whyNoStart` asks for it, so a read follows every check before it as it did in the subject. */
+export interface StartReads<H extends RefusedHeld> {
+  /** The work item of the id, with its repository, or undefined where the daemon keeps none (`repositories.ts#RepositoryStore.workItem`). */
+  workItem: (id: number) => H | undefined;
+  /** Whether a chain of the work item is running (`ChainStartUses.chains`). */
+  running: (id: number) => boolean;
+  /** Whether a session of the work item is working (`daemon-work-items.ts#WorkItemsSubject.works`). */
+  works: (id: number) => boolean;
+  /** Every directory of the worktree's records that names the branch (`decision-record.ts#workItemDirectories`). */
+  directories: (worktree: string, branch: string | null) => string[];
+  /** Where the worktree stands, with the commit of the base's name given (`worktree-stands.ts#standsAt`). */
+  stands: (worktree: string, base: string | undefined) => Promise<Stands | null>;
+  /** Why the worktree cannot take a commit on the branch, from where it stands (`worktree-stands.ts#whyNoCommitFrom`). */
+  whyNoCommit: (worktree: string, branch: string, stands: Stands | null) => Promise<string | null>;
+  /** Why the worktree's records stand in the earlier form, or null (`records-migration.ts#earlierRecordsSays`). */
+  earlierRecords: (worktree: string, branch: string) => string | null;
+  /** The worktree's records root, or null where it holds none (`records-place.ts#rootOf`). */
+  root: (worktree: string) => string | null;
+  /** The command the `Broad gate` key of the records root's `config.json` names (`records-place.ts#readRecordsPlace`). */
+  broadGate: (worktree: string) => string | null | undefined;
+  /** Each path of the worktree that git's status names (`commit-reads.ts#uncommittedPaths`). */
+  uncommitted: (worktree: string) => Promise<string[]>;
+  /** The worktree's head, read on its own (`commit-reads.ts#worktreeHead`). */
+  head: (worktree: string) => Promise<string>;
+  /** The reads of the chain's base at the head (`daemon-chain-start.ts#baseReads`). */
+  baseReads: (held: H, stands: Stands | null) => BaseReads;
+  /** The base round 1's record names, at the head (`chain/standing.ts#recordedBase`). */
+  recordedBase: (worktree: string, directory: string, head: string) => Promise<string | null>;
+  /** The base the chain reads its branch against at the head (`daemon-chain-run.ts#ChainRunSubject.chainBase`). */
+  chainBase: (held: H, directory: string | null, head: string, reads: BaseReads) => Promise<ChainBase>;
+  /** Why the branch has no base to be read against (`chain/standing.ts#whyNoBase`). */
+  whyNoBase: (reads: BaseReads, head: string, base: ChainBase, how: string) => Promise<string | null>;
+  /** Why the branch took another work item's commit its base does not hold (`chain/standing.ts#whyTookUnmerged`). */
+  whyTookUnmerged: (worktree: string, head: string, base: ChainBase, own: string | null) => Promise<string | null>;
+  /** How many commits the branch holds after the base's commit, or null where git could not count them (`branch-since-base.ts#newCommits`). */
+  newCommits: (repo: string, branch: string, baseCommit: string) => Promise<number | null>;
+  /** The adapter the daemon starts role sessions through. */
+  adapter: Pick<RoleAdapter, "name" | "features">;
+  /** The work item's record in its directory, as its worktree holds it, or null where none stands; it throws where the record stands and cannot be read (`repository-file.ts#repositoryFileText`, `decision-record-text.ts#readDecisionRecord`). */
+  record: (directory: string) => Pick<DecisionRecord, "noBatch" | "questions"> | null;
+  /** Why a start of the work item waits for its request, or null (`daemon-chain-start.ts#ChainStartSubject.batchHeld`). */
+  batchHeld: (id: number) => string | null;
+}
+
+/**
+ * Why a chain cannot start for a work item something can run in
+ * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), as a sentence a window
+ * shows as it is, or null where it can. The first of these that holds is
+ * the reason: a chain of the work item is running; a session of it is
+ * working; the person chose the direct route for it, in the "New work item"
+ * form, in a Claude Code pane or in the work item's view, and no directory
+ * of its worktree's records names its branch (`DIRECT_NO_CHAIN`), since a
+ * routing that names the branch stands over the person's answer; the work
+ * item has no branch yet (`daemon-chain-branch.ts#NO_BRANCH_FOR_CHAIN`); the
+ * worktree cannot take a commit (`worktree-stands.ts#whyNoCommitFrom`); its
+ * records stand in the earlier form, a root of it in place of the records
+ * root, the work item's own directory under one, or records of that form in
+ * its directory under the records root
+ * (`records-migration.ts#earlierRecordsSays`), which the sentence names
+ * `migrate` for; it holds no records root; the `Broad gate` key of its
+ * `config.json` holds no command, so no gate could pass and a round would be
+ * spent for nothing; two directories of its records name the branch; it
+ * holds a change no commit holds, or an untracked file, outside the work
+ * item's directory, and anywhere where the work item has no directory yet,
+ * unless the newest stage of its stored chain is a build stage that did not
+ * finish, a ruling during the build, a stage of kind `ruling` and round 0,
+ * which follows a build that asked, or a fix pass the daemon's end cut
+ * (`chain/store.ts#DAEMON_ENDED`): the next build of the phase, or the next
+ * fix pass, is given what it left as its draft, and a finished build stage
+ * is refused, so the round after the last phase starts on a clean tree; the
+ * branch left the base its chain reads it against
+ * (`chain/standing.ts#whyNoBase`), which is the base round 1's record names
+ * where one stands and the work item's stored base otherwise; the branch
+ * took another work item's commit that base does not hold
+ * (`chain/standing.ts#whyTookUnmerged`); the chain has no base commit; git
+ * could not count the commits its branch holds after it, or its branch holds
+ * none; the adapter cannot launch a role; the work item holds its batch, and
+ * its record holds an open question of that batch (`BATCH_WAITS`), or
+ * another work item of its request holds an open question of its own batch
+ * or holds no batch yet (`StartReads.batchHeld`); or its record holds an
+ * open question that parks it. A work item that holds no batch yet is held
+ * by none of the batch's sentences, so the judgment of its route and its
+ * frame, whose commits write its batch
+ * (`stages-before-build.ts#recordRouteJudgment`, `#recordFrame`), run while
+ * the rest of its request waits. It throws where the record stands and
+ * cannot be read. Each read is taken only where every check before it
+ * passed, and the head is read on its own only where the read of where the
+ * worktree stands gave none.
+ */
+export async function whyNoStart<H extends RefusedHeld>(workItemId: number, reads: StartReads<H>): Promise<string | null> {
+  const held = reads.workItem(workItemId);
+  if (!held) return `no work item ${String(workItemId)}`;
+  const { worktree, branch } = held.item;
+  if (reads.running(workItemId)) return `The chain of work item ${String(workItemId)} is already running.`;
+  if (reads.works(workItemId)) return `A session of work item ${String(workItemId)} is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.`;
+  // A routing that names the branch stands over the person's answer, as the person's step in by an edit of `routing.md`.
+  if (held.item.route?.route === "direct" && reads.directories(worktree, branch).length === 0) return DIRECT_NO_CHAIN;
+  if (branch === null) return NO_BRANCH_FOR_CHAIN;
+  const stands = await reads.stands(worktree, held.item.baseBranch ?? undefined);
+  const why = await reads.whyNoCommit(worktree, branch, stands);
+  if (why !== null) return `Owlery cannot commit a record in the worktree now: ${why}.`;
+  const earlier = reads.earlierRecords(worktree, branch);
+  if (earlier !== null) return earlier;
+  const root = reads.root(worktree);
+  if (root === null) return "The worktree holds no place for work records, so a round's record has nowhere to stand. Set up the records in the repository, and bring them onto this branch.";
+  if ((reads.broadGate(worktree) ?? "").trim() === "") return `${root}/config.json of the worktree names no command under "Broad gate", so no broad gate can run on this branch and no inspection can be given. Name the repository's check there, and commit it.`;
+  const directories = reads.directories(worktree, branch);
+  if (directories.length > 1) return `Two directories of the worktree's records name the branch ${branch}: ${directories.map((directory) => relative(worktree, directory)).join(" and ")}. Owlery cannot tell which is the work item's.`;
+  const [directory] = directories;
+  const inside = directory === undefined ? null : relative(worktree, directory);
+  const loose = (await reads.uncommitted(worktree)).filter((path) => inside === null || !inFolder(path, inside));
+  // A build stage that failed left its draft, and so did a build that asked, whose ruling during the build, round 0, is then the newest stage, and a fix pass the daemon's end cut: the next build of the phase, or the next fix pass, is given those files, and the start goes on from them.
+  const newest = held.item.chain?.stages.at(-1);
+  const drafted = newest !== undefined && ((newest.kind === "build" && newest.state !== "finished") || (newest.kind === "ruling" && newest.round === 0) || (newest.kind === "fix-pass" && newest.failure === DAEMON_ENDED));
+  if (loose.length > 0 && !drafted) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`;
+  const head = stands?.head ?? (await reads.head(worktree));
+  const baseReads = reads.baseReads(held, stands);
+  const recorded = directory === undefined ? null : await reads.recordedBase(worktree, directory, head);
+  const base = await reads.chainBase(held, directory ?? null, head, baseReads);
+  const left = await reads.whyNoBase(baseReads, head, base, recorded === null ? BASE_NAMED_IN_A_PANE : BASE_RECORDED);
+  if (left !== null) return left;
+  const took = await reads.whyTookUnmerged(worktree, head, base, directory === undefined ? null : basename(directory));
+  if (took !== null) return took;
+  if (base.commit === null) return "The work item records no commit its branch was cut at, so a round has no base to read the branch against.";
+  const ahead = await reads.newCommits(held.repository.folder, branch, base.commit);
+  if (ahead === null) return "Git could not count the commits the branch holds after its base.";
+  if (ahead === 0) return "The branch holds no commit after its base, so a round has nothing to read.";
+  const lacks = ROLE_FEATURES.filter((feature) => !reads.adapter.features.includes(feature));
+  if (lacks.length > 0) return `the ${reads.adapter.name} adapter cannot launch a role: it does not declare ${lacks.join(" and ")}`;
+  const record = directory === undefined ? null : reads.record(directory);
+  // Only a work item that holds its batch waits for its request: one that holds none yet runs the step that writes it.
+  if (record !== null && (record.noBatch !== null || record.questions.some((question) => question.asked === "batch"))) {
+    if (record.questions.some((question) => question.asked === "batch" && question.state.is === "open")) return BATCH_WAITS;
+    const requestWaits = reads.batchHeld(workItemId);
+    if (requestWaits !== null) return requestWaits;
+  }
+  if (record !== null && record.questions.some((question) => question.state.is === "open")) return "The work item waits for the answers to its open questions. Answer them first.";
+  return null;
+}
+
+/** What the refusal of a press of the way back to a cleared inspection reads, each where `pressOffered` asks for it. */
+export interface PressReads<H extends RefusedHeld> {
+  /** What the work item offers, as the lists carry it at the press's turn (`shared/new-inspection.ts#inspectionOffer` of `daemon-work-items.ts#WorkItemsSubject.workItemOf`). */
+  offer: (held: H) => Offered;
+  /** Every directory of the worktree's records that names the branch (`decision-record.ts#workItemDirectories`). */
+  directories: (worktree: string, branch: string | null) => string[];
+}
+
+/**
+ * What a press of the way back to a cleared inspection of a work item the
+ * daemon keeps and something can run in starts, or the sentence it is
+ * refused with: where the work item offers nothing as the lists carry it,
+ * the offer's own sentence, so a second press after a first that started the
+ * chain is refused because the chain runs; and for a work item on the direct
+ * route whose branch no directory of its records names, `DIRECT_NO_INSPECTION`.
+ * The directories are read only for a work item on the direct route that
+ * offers an inspection. A press it takes can still be refused by the start
+ * (`whyNoStart`).
+ */
+export function pressOffered<H extends RefusedHeld>(held: H, reads: PressReads<H>): Offered {
+  const offer = reads.offer(held);
+  if ("refused" in offer) return offer;
+  if (held.item.route?.route === "direct" && reads.directories(held.item.worktree, held.item.branch).length === 0) return { refused: DIRECT_NO_INSPECTION };
+  return offer;
+}
