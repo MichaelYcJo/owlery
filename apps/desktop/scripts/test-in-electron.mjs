@@ -3,8 +3,8 @@
 // the `git` on PATH is Apple's shim, and it reads no person's configuration.
 // It writes and runs once the wrapper each stand-in of the cases links to
 // (`test/stand-ins.ts`). A run takes the machine's slots for the files of the
-// layers `process`, `pty` and `app` it runs at once after that and before
-// vitest starts (`suite-turn.mjs`).
+// layers `process`, `daemon`, `pty` and `app` it runs at once after that and
+// before vitest starts (`suite-turn.mjs`).
 // Before anything else it checks the installed Electron
 // (`installed-electron.mjs`) and, where the binary is missing, names it and
 // ends with 1; the install downloads the binary, and this script downloads

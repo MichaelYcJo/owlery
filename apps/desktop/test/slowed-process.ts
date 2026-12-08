@@ -1,7 +1,7 @@
-// The case's own process slowed for a run of the layers `process` and `pty`.
-// The configuration loads this module as a setup file of those two projects
-// (`vitest.config.mts`), so it runs in the process of each of their test
-// files before the file's first case. Where `OWLERY_TEST_SLOW` holds `1` in
+// The case's own process slowed for a run of the layers `process`, `daemon`
+// and `pty`. The configuration loads this module as a setup file of those
+// three projects (`vitest.config.mts`), so it runs in the process of each of
+// their test files before the file's first case. Where `OWLERY_TEST_SLOW` holds `1` in
 // the environment of the suite's run, the process blocks its main thread for
 // `SLOWED_PROCESS.blockMs` after each `SLOWED_PROCESS.runMs` it runs, from
 // then to its end, by `Atomics.wait`, which uses no CPU. The daemon a case

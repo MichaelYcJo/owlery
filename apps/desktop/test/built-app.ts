@@ -128,7 +128,7 @@ export const FRAMES_PAST = `new Promise((done) => requestAnimationFrame(() => re
  */
 const SUITE_MACHINE = { memoryBytes: 38_654_705_664, cores: 12, performanceCores: 6, freeBytes: 25_088_950_272, totalBytes: 494_384_795_648 };
 
-/** The guard of the `pty` layer (scripts/layers.mjs): it throws unless the running file is of the layer `app`, whose project sets `OWLERY_TEST_LAYER`. */
+/** The guard of every layer but `app` (scripts/layers.mjs): it throws unless the running file is of the layer `app`, whose project sets `OWLERY_TEST_LAYER`. */
 function appLayerOnly(what: string): void {
   const layer = process.env.OWLERY_TEST_LAYER;
   if (layer !== "app") throw new Error(`A case of a \`${layer}\` file started the built app with ${what}. A file whose cases start the built app opens with \`// layer: app\`.`);

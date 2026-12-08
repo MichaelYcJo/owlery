@@ -3,8 +3,8 @@
 # them as one job, `check`. The job `changes` runs the documents' leg and
 # decides from the changed paths whether the suite runs, by the rule of the
 # broad gate (`scripts/gate.mjs`): a change of documents the suite does not
-# read runs no suite. For any other change, the three layers before the
-# built app run in the shards of `unit` and the built-app files in `app`.
+# read runs no suite. For any other change, the layers before the built app
+# run in the shards of `unit` and the built-app files in `app`.
 # The job `changes` also names each file past the guide that the change grew
 # (`scripts/file-sizes-notice.mjs`), which decides nothing.
 # The suite runs in Electron's Node, the Node the daemon ships on, and the
@@ -65,7 +65,7 @@ jobs:
           BASE: ${{ github.base_ref }}
         run: node scripts/file-sizes-notice.mjs --grew "origin/$BASE"
 
-  # The three layers before the built app, in three shards. vitest gives each
+  # The layers before the built app, in three shards. vitest gives each
   # shard one slice of their files in the order of the SHA-1 of each file's
   # path, so each file runs in one shard, and no file of the repository
   # stores a duration for them. The count is the one figure a later change
@@ -106,7 +106,7 @@ jobs:
         if: matrix.shard == 1
         run: pnpm --filter @owlery/desktop run typecheck
 
-      - name: the three layers, shard ${{ matrix.shard }} of 3
+      - name: the layers before the built app, shard ${{ matrix.shard }} of 3
         run: pnpm --filter @owlery/desktop run test:unit --shard=${{ matrix.shard }}/3
 
   app:
