@@ -109,6 +109,14 @@ describe("the run's world store", () => {
   });
 });
 
+describe("the place of a world in a store", () => {
+  it("is refused in a store that is no absolute path, which no launcher names", async () => {
+    const { build, bases } = noted("nowhere");
+    for (const store of ["", "worlds"]) await expect(storedWorld(store, worldKey("daemon-run.ts", "paneWorkWorld", []), build, readWorld)).rejects.toThrow(`A world store is an absolute path the launcher names in OWLERY_TEST_WORLDS, and the store given is ${JSON.stringify(store)}.`);
+    expect(bases).toEqual([]);
+  });
+});
+
 describe("the key of a shared build", () => {
   it("is the module's path from apps/desktop/test, the build's name and its arguments as JSON, the same however the module's path is spelled", () => {
     expect(worldKey("chain-run.ts", "stageWorld", ["cleared", ["Cleared work"], { gate: null, bound: 3 }])).toBe('chain-run.ts#stageWorld("cleared",["Cleared work"],{"gate":null,"bound":3})');
