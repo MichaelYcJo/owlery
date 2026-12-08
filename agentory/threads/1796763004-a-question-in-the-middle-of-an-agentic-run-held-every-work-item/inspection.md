@@ -82,3 +82,32 @@ Notes for the owner, which are not reasons of the verdict below. #1070's section
 target: ff4865f1 against 545e37ce
 Verdict: withheld reason: (1) `frame/plan.md:10`, the orchestrator's row of *Judgments of the run*, still says the rule holds under `agentic` alone and that "its lead sentence and the changelog say so", judged against "the rule this work item writes", where HEAD's `CLAUDE.md` holds no such rule and `changelog.md` says no such thing, and its "under any other routing answer the orchestrator asks as the plugin's text gives, so a row's default never stands in for an owner's answer there", the first block's reason (1), contradicts row `frame/plan.md:11`, "Under any other routing answer the plugin's `Automation` row decides", which the repair wrote beside it; (2) `routing.md:19` ("#1070: two rules of `CLAUDE.md`") and `routing.md:20` (grounds on "two rule paragraphs of `CLAUDE.md`") do not describe the diff, which adds one rule of `CLAUDE.md`, at `CLAUDE.md:30`
 ```
+
+## Claims re-run at `2e162f23`
+
+The repair `2e162f23` follows the block above. It touches `frame/plan.md` and `routing.md` alone, so this audit re-runs the claims at those coordinates and reads the parties again. No path outside the work item's records changed since `ff4865f1`, so the claims of `CLAUDE.md:30` above stand.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad run at `3ba726dd` holds at HEAD: only the work item's records follow it | `trail/gate.md`, last `iadd` block, `run: 3ba726dd against 545e37ce` | `git merge-base --is-ancestor 3ba726dd HEAD`; `git log --ignore-submodules=none --no-merges --name-only 3ba726dd..HEAD ^545e37ce` | holds (executed): `3ba726dd` is an ancestor of HEAD. The commits after it, `ff4865f1`, `24b48662` and `2e162f23`, touch `trail/gate.md`, `inspection.md`, `frame/plan.md` and `routing.md` alone |
+| The pull request body file is `pr.md` above the records' copy, composed at HEAD | the body file the prompt names | `agentic pr-body <item> --body <file> --base 545e37ce --check` | holds (executed): exit 0, "matches" |
+| No change after the gate's run is unread by the chain check | the plugin's chain check | `python3 skills/code-review/scripts/chain_check.py --baseline 545e37ce --root <worktree> --inspecting` | holds (executed): exit 0 |
+| The block above's reason (1): `frame/plan.md:10` agrees with HEAD and with row 11 | `frame/plan.md:10`, `frame/plan.md:11` | `git show 2e162f23 -- <item>/frame/plan.md` | holds (read): row 10 now states the rule "as `cdd8897b` wrote it", "its lead sentence and the changelog then saying so", and `cdd8897b` held both. It says the next row takes the rule out of this diff, and that under any other routing answer the plugin's `Automation` row decides, which is what row 11 says. Its `Judged against` cell names `CLAUDE.md` "as `cdd8897b` held it" |
+| The block above's reason (2): `routing.md:19` and `routing.md:20` describe the diff | `routing.md:19`, `routing.md:20` | `git show 2e162f23 -- <item>/routing.md`; `git diff --stat 545e37ce...HEAD` | holds (executed): both lines now name one rule of `CLAUDE.md`, and line 19 names #1070's section *What the inspection found (2026-12-09)*. Outside the records the diff changes `CLAUDE.md` alone, by the one line at `CLAUDE.md:30` |
+| No other sentence of the work item or `CLAUDE.md` states a fact the repair changed | the work item's records; `CLAUDE.md` | `git grep -n -F -e 'two rules' -e 'two rule' -e 'lead sentence' -e 'never holds the run' -e 'asks as the plugin' HEAD -- CLAUDE.md <item> ':!<item>/inspection.md'` | holds (executed): the one line it names is `frame/plan.md:10`, whose "lead sentence" is dated to `cdd8897b`. The search is a sample of the words of the changed facts |
+| The block above's notes for the owner are acted on | #1070's body; AgenticSeal#1905's body | `gh issue view 1070`; `gh issue view 1905 -R MichaelYcJo/AgenticSeal` | holds (executed): #1070's section tells Owlery's bundle hook, which acts in a pane that carries the Owl Chain, apart from the plugin's hook, which acts where a work item's branch is checked out. AgenticSeal#1905 *Scope (2026-12-09)* says that under any other routing answer the `Automation` row decides as `docs/running/the-run.md` *The run* gives it |
+
+## The parties at `2e162f23`
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | No framer's frame. `frame/plan.md` *Judgments of the run*: row 9, `docs:` and `Closes #1070` on the narrowed *Done when*; row 10, the rule as `cdd8897b` wrote it was held to `agentic`, and the next row takes it out; row 11, `CLAUDE.md` takes no rule on mid-run questions, since `docs/architecture.md:405` holds it, and under other routing answers the plugin's `Automation` row decides | the diff; #1070's section *What the inspection found (2026-12-09)*; `docs/architecture.md:405`; #1071; AgenticSeal#1905; each row with the others | none |
+| the build | The diff adds `CLAUDE.md:30`: a framer that sets a number in a frame from runs names the limits outside the repository that bound it | #1070's narrowed second *Done when* item; the figures of #1030 and GitHub's limit; the rules beside it | none |
+| the last round | No round record: Review reads straight to the PR | none | none |
+| the changelog | `docs/architecture.md` already decides a mid-run question under `agentic`, so this work adds no rule for it; its bullet is the framer's rule | `CLAUDE.md:30`, `docs/architecture.md:405`, rows 9 to 11 | none |
+| the orchestrator's part of the pull request body | `pr.md`: `Closes #1070`, the two quote lines of `frame/plan.md` row 9, the attribution line; `routing.md` *Why this way* gives the routing grounds | `pr.md` holds every line the plugin's `skills/code-review/orchestration.md` *Orchestrator: the pull request opens once the work item is cleared* asks of it. `Closes #1070` is borne out by the three narrowed items. `routing.md:19` and `routing.md:20` describe the diff | none |
+
+```iadd
+target: 2e162f23 against 545e37ce
+Verdict: cleared
+```
