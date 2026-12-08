@@ -4,54 +4,32 @@
 // the lists carry it. The root (`daemon.ts#Daemon`) builds it once, and
 // passes it by name the state it reads that other subjects share and the
 // acts of other subjects it calls (`RepositoriesUses`). What it alone reads
-// and writes stands here.
+// and writes stands here. The settings a `setRepository` takes are decided in
+// `repository-settings.ts`, and whether Owlery merges into a base in
+// `merge-into-base.ts`; this subject calls each where it checks.
 import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
 import { basename, isAbsolute } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { RecordsPlace, Repository } from "../shared/protocol-repository";
-import { DESTINATION_LABELS, PERSON_MERGES_DEFAULT, matchesBranch, mergesInto, unreadPattern } from "../shared/protocol-route";
+import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
 import type { AccountsSubject } from "./daemon-accounts";
 import { cutText } from "./daemon-text";
 import { type WorkItemsSubject, isIds, isRunning } from "./daemon-work-items";
 import { refusedAt } from "./inspection-state";
+import { mergeIntoBase } from "./merge-into-base";
 import { earlierRootOf, migrateRecords, planMigration } from "./records-migration";
 import { onOwlChain, planRecords, readRecordsPlace, rootOf, setUpRecords } from "./records-place";
 import type { RepositoryStore, StoredRepository } from "./repositories";
+import { repositorySettings } from "./repository-settings";
 import { repositoryOf } from "./worktree-repository";
 import { planWorktree, worktreesRoot } from "./worktrees";
-
-/**
- * The patterns of the branches the person merges as a `setRepository` sets
- * them: null, an empty list and a list of blank patterns alike for none,
- * which reads as the repository's default branch alone, and otherwise each
- * pattern without the white space at its ends, the blank ones and a pattern
- * written twice left out. Absent leaves the setting as it is. A list that
- * holds a pattern `unreadPattern` names is refused with a sentence that names
- * each such pattern, which the settings dialog shows, and changes nothing.
- * Anything else is refused.
- */
-function personMergesSetting(value: unknown): string[] | null | undefined {
-  if (value === undefined || value === null) return value;
-  if (!Array.isArray(value) || !value.every((pattern) => typeof pattern === "string")) throw new Error("the branches you merge are a list of patterns, each a text");
-  const patterns = [...new Set(value.map((pattern: string) => pattern.trim()).filter((pattern) => pattern !== ""))];
-  const unread = patterns.filter(unreadPattern);
-  if (unread.length > 0) throw new Error(`Owlery does not read ${unread.join(", ")}: of a GitHub ruleset's syntax it reads *, ** and ~DEFAULT_BRANCH, and no ?, no [ ], no backslash, no other ~ name and no refs/heads/. The settings were not changed.`);
-  return patterns.length === 0 ? null : patterns;
-}
-
-const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
 
 /** What a removal carries where the person chose to delete the repository's work items from disk: the stamp of each one's loss, by the work item's id, and whether the deletes are forced. */
 const isDeletion = (value: unknown): value is { stamps: Record<number, unknown>; force: boolean } => {
   const { stamps, force } = (typeof value === "object" && value !== null ? value : {}) as { stamps?: unknown; force?: unknown };
   return typeof stamps === "object" && stamps !== null && typeof force === "boolean";
 };
-
-/** How many characters a text holds as a person counts them: an emoji of several code points is one. */
-function characters(text: string): number {
-  return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].length;
-}
 
 /** The options of the daemon the repositories read, each as `daemon.ts#DaemonOptions` states it. */
 export interface RepositoriesOptions {
@@ -150,17 +128,9 @@ export class RepositoriesSubject {
   /** Sets a repository's name, icon, base, account and the branches the person merges at a client's `setRepository`, and answers it. */
   setRepository(socket: WebSocket, message: Extract<ClientMessage, { type: "setRepository" }>): void {
     try {
-      const { name, icon, defaultBase, hidden } = message;
-      if ((name !== undefined && !isTextOrNull(name)) || (icon !== undefined && !isTextOrNull(icon)) || (defaultBase !== undefined && !isTextOrNull(defaultBase)) || (hidden !== undefined && typeof hidden !== "boolean")) {
-        throw new Error("a repository's name, its icon and its base are each a text or null, and whether it is hidden is true or false");
-      }
-      // An empty name and an empty icon are none: the repository is then named by its folder, and shows no icon.
-      const trimmed = (text: string | null | undefined): string | null | undefined => (typeof text === "string" ? text.trim() || null : text);
-      const character = trimmed(icon);
-      if (typeof character === "string" && characters(character) > 1) throw new Error("An icon is one character.");
-      const accountId = this.accountsSubject.accountSetting(message.accountId);
-      const personMerges = personMergesSetting(message.personMerges);
-      const changed = this.store.setRepository(message.id, { name: trimmed(name), icon: character, defaultBase, hidden, accountId, personMerges });
+      // The account is read where the settings ask for it, after the icon's check, so a refused icon reads no account.
+      const settings = repositorySettings(message, { accountSetting: (value) => this.accountsSubject.accountSetting(value) });
+      const changed = this.store.setRepository(message.id, settings);
       if (changed === undefined) throw new Error(`no repository ${String(message.id)}`);
       // The answer first, so the client that asked knows its request was carried out when the inbox carries the change.
       this.send(socket, { type: "done", requestId: message.requestId });
@@ -305,33 +275,20 @@ export class RepositoriesSubject {
   }
 
   /**
-   * Refuses a merge of the work item's pull request where `mergesInto`
-   * refuses the base it goes into, read against the repository's settings
-   * and the clone's default branch, as the form's plan reads them. A
-   * creation asks it with the base it names, or undefined for the
-   * repository's default base, and with the name it plans, `naming`; the
-   * work item's view asks it with the work item's stored base, or null where
-   * it stores none, and no `naming`. The sentence names the base and says
-   * which part of the rule refused it: a pattern of the branches the person
-   * merges, a default branch Owlery cannot tell, or the default branch
-   * itself, which the patterns may leave out. It ends, for a creation, on
-   * the choice of the pull request or of another base, and for the view on
-   * the choice of the pull request alone, since the view does not change the
-   * base. Nothing is made or stored.
+   * Refuses a merge of the work item's pull request where Owlery does not
+   * merge into the base it goes into (`merge-into-base.ts#mergeIntoBase`),
+   * read against the repository's settings and the clone's default branch,
+   * as the form's plan reads them. A creation asks it with the base it
+   * names, or undefined for the repository's default base, and with the
+   * name it plans, `naming`; the work item's view asks it with the work
+   * item's stored base, or null where it stores none, and no `naming`. It
+   * reads the plan, then the repository's main checkout, then the patterns
+   * the store holds for it, and decides last. Nothing is made or stored.
    */
   async mergeBase(repo: string, asked: string | null | undefined, naming: { title: string; name?: string } | null): Promise<void> {
     const plan = await planWorktree({ folder: repo, title: naming?.title ?? "", name: naming?.name, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase });
-    const base = asked === undefined ? plan.defaultBase : asked;
-    const remote = base !== null && plan.remoteBases.includes(base) && !plan.localBases.includes(base);
     const patterns = this.personMergesOf(await repositoryOf(repo));
-    const pullRequest = `Choose "${DESTINATION_LABELS["pull-request"]}"`;
-    const choose = (or: string): string => (naming === null ? `${pullRequest}.` : `${pullRequest} or ${or}.`);
-    if (base === null) throw new Error(naming === null ? `The work item stores no base, so Owlery has no base to merge its pull request into. ${choose("")}` : `The work item would start from no branch, so Owlery has no base to merge its pull request into. ${choose("a base")}`);
-    if (mergesInto(base, remote, patterns, plan.defaultBranch)) return;
-    const name = remote ? base.slice(base.indexOf("/") + 1) : base;
-    if (patterns.some((pattern) => matchesBranch(name, pattern, plan.defaultBranch))) throw new Error(`${base} matches the branches you merge (${patterns.join(", ")}) in the repository's settings, so Owlery does not merge into it. ${choose("another base")}`);
-    if (plan.defaultBranch === null) throw new Error(`Owlery cannot tell the repository's default branch, which it never merges into, so it merges into no base. ${pullRequest}.`);
-    throw new Error(`${base} is the repository's default branch, which Owlery never merges into, whatever the branches you merge hold. ${choose("another base")}`);
+    mergeIntoBase(asked, plan, patterns, naming !== null);
   }
 
   /**
