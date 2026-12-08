@@ -256,11 +256,12 @@ export class LineCommentsSubject {
    * Sends a work item's pending comments as one batch at a client's
    * `sendLineComments`: where `comment-send.ts#sendRefused` gives no reason
    * against it, and `comment-send.ts#runsSays` none from what runs, read
-   * again in the worktree's turn, after every commit of the
-   * person's words under way there, it writes them as the record
+   * again in the worktree's turn, after every commit of the person's words
+   * under way there, it writes them as the record
    * `trail/comments/batch-<N>.md` of the work item's directory, `<N>` one
-   * past the highest batch the head holds (`comment-send.ts#nextBatch`), and commits that record alone,
-   * with the send's subject and the routing's trailer.
+   * past the highest batch the head holds (`comment-send.ts#nextBatch`), and
+   * commits that record alone, with the send's subject and the routing's
+   * trailer.
    * Then the store lets the sent comments go, the branch is read again, so the
    * lists carry the inspection the batch lapsed, and where the daemon ran a
    * chain for the work item the send starts it, and says why where it did not
