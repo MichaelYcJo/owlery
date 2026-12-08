@@ -46,3 +46,36 @@ confirms: round-1#1
 confirms: round-1#2
 Verdict: withheld reason: the build's `trail/phases/phase-2.md:85` says the restore's fields are an arm whose daemon case phase 2 moved or cut, so the subject's handing of `restoreTaken` is "no longer pinned", and round 1's `trail/rounds/round-1.md:85` says the cut cases held these survivors at the base; the base's four archive test files run over HEAD's source with `restoreTaken` bypassed pass 38 of 38, no case of the base's `apps/desktop/test` sends a restore whose fields are not the protocol's, and no H1 row of phase 2 moves or cuts such a case, so that handing was unpinned at the base too, as the archiving read is (its mutant also survives those files), and #1074's sorting of #1053's survivors carries the same error
 ```
+
+## The run at `a8b8108e`
+
+The audit read HEAD `a8b8108e` against the base `origin/release/v0.6.0`, which now resolves to `3b132ab8`. The branch's merge base is still `b458d483`. Two commits stand after the block above: `0efcd476`, which commits that block, and `a8b8108e`, which changes `trail/phases/phase-2.md` alone. Neither touches code or a test, so the earlier rows stand for every claim outside `phase-2.md:85`, and this run re-reads only the claims the repair touched and the parties.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate ran at a commit that only this work item's records follow | `trail/gate.md` `run: 05643ef9 against b458d483` | `git log --ignore-submodules=none --no-merges --name-only 05643ef9..HEAD ^3b132ab8` | Holds (executed). The commits after `05643ef9` touch `trail/gate.md`, `gaps.md`, `inspection.md` and `trail/phases/phase-2.md`, each under this work item's directory. |
+| The body file is `pr.md` above the line, and the records' text below it | the body file, written again at HEAD | `agentic pr-body <item> --body <file> --base 3b132ab8… --check` | Holds (executed): exit 0, "matches". |
+| `phase-2.md:85` now says: the delete's fields, the restore's stamp and the kept restore's refusal were pinned at the base by the cases this phase cut, and the restore's fields were unpinned at the base too | `trail/phases/phase-2.md:85` at `a8b8108e` | Read against the runs of the block above, which `a8b8108e` leaves standing: `deleteTaken` bypassed, the restore plan reduced to `.blocked` and the `keptRestored` throw removed are each red against the base's cases; `restoreTaken` bypassed passes 38 of 38 | Holds (executed at `8cc455fb`, whose code and tests `a8b8108e` keeps). |
+| No other record states the old fact | rule 19 | `git grep -n -F "of a delete and of a restore"` and `git grep -n -F "held them at the base"` over the work item's directory | Holds (executed). Only this inspection and `trail/rounds/round-1.md:85` print. Round 1's record is the round's account at its target `5b49d2d4`. Its example of the four delete messages is true, and it gave the kind of each survivor to #1074, which the orchestrator has since corrected. No later step of this work item acts on that line, so this run does not hold it as acted on. |
+| #1074 sorts #1053's survivors as the tree gives them | #1074's body | `gh issue view 1074` | Holds (read). The archiving read and the restore's fields are named as unpinned at the base too. The restore's stamp, the `keptRestored` refusal and `deleteTaken` are named as pinned at the base by the cut cases. |
+| `round-1#1` and `round-1#2` closes, which the block above confirmed | `trail/rounds/round-1.md` | `git diff 8cc455fb a8b8108e -- apps` | Hold (executed). The diff is empty, so the runs of the block above stand at HEAD. |
+| The base moved under the branch: `3b132ab8` (#1075, #1052's work item) changes `daemon-work-items.ts` and the `check:` line of `docs/product.md` *Foundation* that `## Rule changes` changes | `frame/plan.md` *Overlap with the release*, the row of #1052 | `git merge-tree --write-tree HEAD 3b132ab8`; in `at-head/`, `git merge` of `3b132ab8` into `a8b8108e`, then `agentic settle --released-at HEAD --draft`, with the clone restored afterwards | Holds (executed). The merge is clean, with exit 0. The draft placed 116 of 116 operations, and the *Foundation* line ends with `creation-checks.test.ts` and then `work-item-setting.test.ts`. The branch has not merged `3b132ab8`. A merge of the base, when the orchestrator takes one, owes the broad run again or its stand-in. |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| The design | Unchanged since the block above. | The issue and the tree, as above. | None found. |
+| The build | `phase-2.md:85` sorts phase 2's survivors into those the base's cut cases pinned and the restore's fields, which were unpinned at the base too. | The tree: the runs of the block above. #1074. | None found. |
+| The last round (round 1) | Unchanged. Its *Confirmations* line at `round-1.md:85` speaks of the wiring survivors as held at the base by the cut cases. | The fixes, the order of effects and `## Rule changes`, as above. | The restore's fields, as the block above found. This is the round's dated account, and the build's record and #1074 now state the fact as the tree gives it. |
+| The changelog | Unchanged. | As above. | None found. |
+| The orchestrator's part of the pull request body | `pr.md` and `gaps.md` unchanged. The body file was written again at HEAD. | As above. The body check passes at HEAD against `3b132ab8`. | None found. |
+
+```iadd
+target: a8b8108e against 3b132ab8
+confirms: round-1#1
+confirms: round-1#2
+Verdict: cleared
+```
