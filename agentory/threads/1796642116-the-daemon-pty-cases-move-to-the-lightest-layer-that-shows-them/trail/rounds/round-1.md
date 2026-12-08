@@ -51,6 +51,11 @@ The fix keeps one framer case end to end beside the build-stage case. Its rows s
     });
 ```
 
+```iadd
+verdict: fixed b6456bff
+answer: The finding holds: `daemon-role-sessions.ts#writableOf` picks the folder a framer's writes land in, and no kept case read it since phase 1. The case is the record's snippet as it stands, read against the tree: `withFramedWorkItem` and `RoleAdapter` were still imported, and `framed` returns `directory` and `frame`. It asks two writes of a framer session, one in `frame/` and one on the work item's `routing.md`, and holds the answers `allowed: Write` and the `outside-frame` sentence. Shown red through `agentic mutate` over `daemon-role-sessions.ts`, replacing `return directory === null ? null : join(directory, FRAME_FOLDER);` with `return directory;`: the run failed on the case's `toEqual` at `daemon-role-sessions-grants.test.ts:83`, with `allowed: Write` received where the refusal was expected, and the four other cases of the file passed. The file restored from the mutate's held bytes (`git status` clean). The file's header comment now names the framer's folder beside the framer it starts no session of. Mutants of the fix: that one died; the grant test (`grantOf(role).writes !== "frame"` returning the worktree) is held by the build-stage case's refusals of paths outside the worktree and was not run again, which the finding did not ask.
+```
+
 ### 2. The sorting record gives `daemon` to cases that start a pane
 
 ```iadd
@@ -83,6 +88,11 @@ The fix adds rows to phase 2's sorting record that stand over these four, as pha
 ```
 
 In `gaps.md:15`, the sentence that lists the files whose cases still create a pane also names `daemon-record-reads.test.ts`'s case that leaves `record-times.json` as it stood, whose creation is its fact.
+
+```iadd
+verdict: fixed 6424939a
+answer: The finding holds for all four rows. Each case read against the tree: `daemon-panes-agent-state.test.ts:228-239` starts a `claude` pane and reads its session's state, `daemon-record-reads.test.ts:317-332` creates a work item with `kind: "shell"`, `daemon-machine-queue.test.ts:130-137` starts a `claude` pane and waits for the agent count, and `daemon-conversations.test.ts:236-266` starts a pane through `claudePane`. `trail/phases/phase-2.md` H1 now carries a block of four rows over G9 and phase 1, each `pty` by H1's definition, and `gaps.md` `## Not done` names the `record-times` case beside the five files. `frame/design.md` is not edited, as the spawn prompt says. The search of this finding's `evidence:` is a sample, and the pass did not run it again: it rereads the four bodies only, so a row of a case under 1 s in a file neither phase rewrote may still give `daemon` to a case that starts a pane, as the round's `## Not judged` states, for #1020's frame. Statements HEAD contradicts and this pass leaves as they read: `trail/phases/phase-1.md:177` gives `daemon` to the question-text case, and `frame/design.md:656`, `:427` and `:248` to the other three, each over by the amended rows of `trail/phases/phase-2.md` H1; `trail/phases/phase-1.md:18` says the file keeps three more cases beside the build-stage case and that Scope item 3 keeps one arm end to end, and HEAD holds a framer case end to end too, so the file keeps four more cases (finding 1's fix).
+```
 
 ## Confirmations
 
