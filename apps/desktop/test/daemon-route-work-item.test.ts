@@ -4,25 +4,27 @@
 // person's change of the route, the routing a first chain start writes, and
 // who plans and who builds as the routing at the head says
 // (`WorkItem.roles`), and the skeleton of the workflow it runs there
-// (`WorkItem.skeleton`). Each creation the daemon makes names no kind of
+// (`WorkItem.skeleton`). The refusals of a pane's answer and of the
+// person's change that a decision gives from values stand in
+// `src/daemon/route-change.ts`, whose cases are calls in
+// `route-change.test.ts`, and one refusal of each stays here end to end,
+// with nothing stored. Each creation the daemon makes names no kind of
 // pane, so no case starts one: the cases that read the route a pane is
 // started with, or the route sent while the commit of the person's change
 // waits for a working pane, stand in `daemon-route-work-item-panes.test.ts`.
 // Every daemon runs on the fake adapter, on a temporary repository, and no
 // case starts an agent.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { dayOf, type RouteAnswer, routingText } from "../src/daemon/chain/routing";
-import { RECORD_FILE } from "../src/daemon/decision-record";
-import { withBatchQuestion } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
 import { DIRECT_NO_CHAIN } from "../src/daemon/daemon-chain-start";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { TODAY } from "./chain-work-item";
-import { cleanups, daemon, client, clone, withStoredWorkItems, storedWorlds, NONE_RUNNING } from "./daemon-run";
+import { cleanups, daemon, client, clone, withStoredWorkItems, storedWorlds } from "./daemon-run";
 import { BUNDLE, writeAlone } from "./chain-command-run";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles. */
@@ -34,7 +36,7 @@ const HANDED_ROWS = { planning: "framer", implementation: "crafter" };
 describe("the route of a work item", () => {
   const WORKFLOW = ".github/workflows/owlery-inspection.yml";
 
-  it("refuses to keep a pane's answer, with its sentence and with nothing stored, for a folder of no work item, a work item that stores a route, a choice that names no route and the merge (scenario 5)", async () => {
+  it("refuses to keep a pane's answer, with its sentence and with nothing stored, for a folder of no work item and the merge (scenario 5)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const { daemon: d, url } = await daemon({ worktreesRoot: made.root });
@@ -45,15 +47,8 @@ describe("the route of a work item", () => {
     const keep = (route: unknown, destination: unknown, folder = workItem.worktree) => d.routeKept({ is: "keep-route", folder, route, destination });
     expect(keep("inspection", "stop", made.repo)).toEqual({ is: "refused", why: `${made.repo} is the worktree of no work item Owlery keeps, so no route is kept for it.` });
     expect(d.routeAsked(made.repo)).toEqual({ is: "refused", why: `${made.repo} is the worktree of no work item Owlery keeps, so no route is kept for it.` });
-    expect(keep("review", "pull-request")).toEqual({ is: "refused", why: '{"route":"review","destination":"pull-request"} names no route of a work item, so no route is kept.' });
-    expect(keep("chain", "stop")).toEqual({ is: "refused", why: '{"route":"chain","destination":"stop"} names no route of a work item, so no route is kept.' });
     expect(keep("whole", "merge")).toEqual({ is: "refused", why: "Owlery merges a pull request only where the person chose it in Owlery's window, so a pane keeps no merge." });
     expect(d.routeAsked(workItem.worktree)).toEqual({ is: "route", stands: null });
-    expect(keep("review", "stop")).toMatchObject({ is: "route" });
-    expect(keep("whole", "pull-request")).toEqual({ is: "refused", why: 'The work item\'s route stands: "Review only". The person changes it with "Route…" in the work item\'s menu.' });
-    // A choice that names no route is named so, whether or not a route stands.
-    expect(keep("chain", "stop")).toEqual({ is: "refused", why: '{"route":"chain","destination":"stop"} names no route of a work item, so no route is kept.' });
-    expect(d.routeAsked(workItem.worktree)).toMatchObject({ is: "route", stands: { route: "review", destination: "stop", in: "pane" } });
   });
 
   it("refuses a route that does not read, a merge into a base the branches the person merges match and a merge into the default branch, and creates nothing; takes a merge into any other base (scenario 6)", async () => {
@@ -179,7 +174,7 @@ describe("the route of a work item", () => {
     expect(why).not.toBe(DIRECT_NO_CHAIN);
   });
 
-  it("refuses the person's change of the route in the work item's view with its sentence, and stores nothing and writes no file: a repository off the Owl Chain, a route that does not read, empty grounds, no branch, an archived work item, the direct route where the records stand, a batch that asks the route, a routing the writer refuses, two directories that name the branch, a change that changes nothing and a merge into a base Owlery does not merge into (#393 scenarios 3, 20, 24 and 29; round 1, finding 2)", async () => {
+  it("refuses the person's change of the route in the work item's view with its sentence, and stores nothing and writes no file: a repository off the Owl Chain and a merge into a base Owlery does not merge into (#393 scenarios 3, 20, 24 and 29; round 1, finding 2)", async () => {
     const made = clone();
     mkdirSync(join(made.repo, "agentory"));
     writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
@@ -214,34 +209,8 @@ describe("the route of a work item", () => {
     expect(await change(10, routed.id, inspection)).toEqual(refused(10, "The repository is not on the Owl Chain, so the work item has no route to change."));
     mkdirSync(join(made.repo, ".github", "workflows"), { recursive: true });
     writeFileSync(join(made.repo, WORKFLOW), "name: inspection\n");
-    for (const [at, route] of [{ route: "chain", destination: "stop" }, { route: "review", destination: "pull-request" }, { route: "direct", destination: "stop" }, "whole"].entries()) {
-      expect(await change(20 + at, routed.id, route)).toEqual(refused(20 + at, `${JSON.stringify(route)} names no route of a work item, so the route was not changed.`));
-    }
-    expect(await change(30, routed.id, inspection, "  \n ")).toEqual(refused(30, "Say why the route changes."));
-    expect(await change(31, unbranched.workItem.id, inspection)).toEqual(refused(31, "Nothing was written: the work item has no branch yet."));
-    expect(await change(32, routed.id, { route: "direct", destination: null })).toEqual(refused(32, `The work item's records stand in ${place}, and the direct route makes none, so Owlery does not change it to the direct route.`));
-    // The question of the batch that sets the route is the person's to answer there, as the record holds it before its commit.
-    const record = join(routed.worktree, place, RECORD_FILE);
-    writeFileSync(record, withBatchQuestion("", { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route", options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" }));
-    expect(await change(33, routed.id, inspection)).toEqual(refused(33, "The work item's batch asks its route. Answer it there."));
-    rmSync(record);
-    // A routing in the worktree that still names the branch, and whose Merge row is written twice, is one the writer cannot rewrite.
-    const text = readFileSync(routing, "utf8");
-    writeFileSync(routing, text.replace("| Merge | the person |\n", "| Merge | the person |\n| Merge | Owlery |\n"));
-    expect(await change(34, routed.id, inspection)).toEqual(refused(34, `${place}/routing.md cannot take the change: the routing's rows cannot be rewritten to the route: a row is written twice, or stands where a renderer hides it.`));
-    writeFileSync(routing, text);
-    // A branch name used again before the settle removed the earlier work's directory leaves two directories that name the branch, and Owlery cannot tell which is the work item's.
-    const earlier = "agentory/threads/1795000000-earlier";
-    mkdirSync(join(routed.worktree, earlier));
-    writeFileSync(join(routed.worktree, earlier, "routing.md"), routingText("1795000000-earlier", "feat/routed", day, null, { route: "whole", destination: "pull-request", answered: day }));
-    expect(await change(39, routed.id, inspection)).toEqual(refused(39, `Two directories of the worktree's records name the branch feat/routed: ${earlier} and ${place}. Owlery cannot tell which is the work item's, so it does not change its route.`));
-    rmSync(join(routed.worktree, earlier), { recursive: true });
-    expect(await change(35, routed.id, { route: "whole", destination: "pull-request" })).toEqual(refused(35, 'The work item\'s route is already "Whole Owl Chain" and "Open the pull request".'));
     // The merge goes into the base the work item was made on, which is the clone's default branch.
     expect(await change(36, routed.id, { route: "whole", destination: "merge" })).toEqual(refused(36, `main matches the branches you merge (~DEFAULT_BRANCH) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request".`));
-    c.send({ type: "archiveWorkItem", requestId: 37, id: unbranched.workItem.id, running: NONE_RUNNING });
-    await c.until(() => c.messages.find((m) => m.type === "done" && m.requestId === 37));
-    expect(await change(38, unbranched.workItem.id, inspection)).toEqual(refused(38, `Work item ${String(unbranched.workItem.id)} is archived. Restore it to change its route.`));
     // Nothing was stored, and no file of the worktree changed.
     const stored = JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; route: unknown; routeChange?: unknown }[] }[] };
     const items = stored.repositories.flatMap(({ workItems }) => workItems);

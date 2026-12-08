@@ -2,7 +2,10 @@
 // The commit of the person's change of a work item's route in its view
 // (`src/daemon/daemon-route.ts`): what it commits, what it waits for, and what
 // it writes where the commit cannot be made, a close of the daemon between
-// the change and its commit among them. No case starts a pane: the
+// the change and its commit among them, each in the order the running
+// daemon makes its reads, writes, commits and messages. What the change and
+// its commit decide from what is read stands in `src/daemon/route-change.ts`,
+// whose cases are calls in `route-change.test.ts`. No case starts a pane: the
 // cases whose change waits for a pane's session or its stage stand in
 // `daemon-route-commit-panes.test.ts`. Every daemon runs on the fake adapter,
 // on a temporary repository, and no case starts an agent.
@@ -11,7 +14,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { routingText } from "../src/daemon/chain/routing";
-import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git } from "./repositories";
 import { client, heldGit, standing } from "./chain-run";
 import { DIRECTORY, NAME, TODAY, commitAll, head, write } from "./chain-work-item";
@@ -21,7 +23,7 @@ import { standIn } from "./stand-ins";
 import { pause, STATE_MS } from "./waits";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles. */
-const stored = storedWorlds(["Routed"], ["Declared", "Direct"], ["Hooked"], ["Undeclared"], ["Under way"]);
+const stored = storedWorlds(["Routed"], ["Declared"], ["Hooked"], ["Undeclared"], ["Under way"]);
 
 describe("the commit of the person's change of the route in the work item's view", () => {
   it("commits the change at the message where nothing runs: the head's commit holds routing.md alone, written over the worktree's edit of it, with the subject and the trailer, every other change of the worktree stands as it stood, done comes before the lists that carry the change, and the store holds no change owed (#393 scenarios 9, 14, 18 and 19)", async () => {
@@ -63,11 +65,11 @@ describe("the commit of the person's change of the route in the work item's view
     expect(storedItems(runDir).map(({ route, routeChange }) => ({ route: route === null ? null : { route: route.route, destination: route.destination, in: route.in }, routeChange }))).toEqual([{ route: { route: "inspection", destination: "pull-request", in: undefined }, routeChange: null }]);
   });
 
-  it("declares the directory with the new route where none names the branch, and writes nothing for the direct route, which a pane then finds standing (#393 scenarios 25, 26 and 31)", async () => {
-    const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Declared", "Direct"]), { now: () => NOW });
-    const [a, b] = workItems as [WorkItem, WorkItem];
-    onOwlChain(made, [a.worktree, b.worktree]);
-    const [first, second] = [commitsIn(a.worktree), commitsIn(b.worktree)];
+  it("declares the directory with the new route where none names the branch (#393 scenarios 25, 26 and 31)", async () => {
+    const { c, made, runDir, workItems } = await withStoredWorkItems(stored(["Declared"]), { now: () => NOW });
+    const a = workItems[0]!;
+    onOwlChain(made, [a.worktree]);
+    const first = commitsIn(a.worktree);
     c.send({ type: "changeRoute", requestId: 1, workItemId: a.id, route: { route: "whole", destination: "pull-request" }, grounds: "The issue asks the whole chain." });
     await c.message("done", (m) => m.requestId === 1);
     await c.until(() => (commitsIn(a.worktree) === first + 1 ? true : undefined));
@@ -79,21 +81,6 @@ describe("the commit of the person's change of the route in the work item's view
     expect(text).toContain(`\nAnswered ${DAY} by the person, in the work item's view of Owlery's window.\n`);
     expect(text).toContain(`The person chose the route "Whole Owl Chain" and "Open the pull request" in the work item's view of Owlery's window. Grounds: The issue asks the whole chain. `);
     await c.until(() => (storedItems(runDir).find(({ id }) => id === a.id)?.routeChange === null ? true : undefined));
-    // A route left to the orchestrator holds the whole chain's rows and the block that waits for the judgment, so it is a change, and once committed, the same change again is none (#393 scenario 30).
-    c.send({ type: "changeRoute", requestId: 3, workItemId: a.id, route: { route: "left", destination: "pull-request" }, grounds: "The orchestrator reads the diff." });
-    await c.message("done", (m) => m.requestId === 3);
-    await c.until(() => (commitsIn(a.worktree) === first + 2 ? true : undefined));
-    expect(git(a.worktree, "show", `HEAD:${path ?? ""}`)).toContain("\n```iadd\nroute: left to the orchestrator\n");
-    c.send({ type: "changeRoute", requestId: 4, workItemId: a.id, route: { route: "left", destination: "pull-request" }, grounds: "Again." });
-    expect(await c.until(() => c.messages.find((m) => (m.type === "error" || m.type === "done") && m.requestId === 4))).toEqual({ type: "error", requestId: 4, message: 'The work item\'s route is already "Leave it to the orchestrator" and "Open the pull request".' });
-    // The direct route makes no records, so nothing is written for it, and the store holds it.
-    c.send({ type: "changeRoute", requestId: 2, workItemId: b.id, route: { route: "direct", destination: null }, grounds: "One line of copy." });
-    await c.message("done", (m) => m.requestId === 2);
-    await c.until(() => (storedItems(runDir).find(({ id }) => id === b.id)?.routeChange === null ? true : undefined));
-    expect(storedItems(runDir).find(({ id }) => id === b.id)?.route).toMatchObject({ route: "direct", destination: null });
-    expect([commitsIn(b.worktree), status(b.worktree)]).toEqual([second, []]);
-    // A pane's answer finds the route the view set standing, and names the menu's "Route…".
-    expect(d.routeKept({ is: "keep-route", folder: b.worktree, route: "inspection", destination: "stop" })).toEqual({ is: "refused", why: 'The work item\'s route stands: "Direct, no records". The person changes it with "Route…" in the work item\'s menu.' });
   });
 
   it("writes `routing.md` back as it stood where the commit fails, says the failure in `routeOwed` and the log once, and a later pass commits the change once the hook is gone (#393 scenario 22)", async () => {
