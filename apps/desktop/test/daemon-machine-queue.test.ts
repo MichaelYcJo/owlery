@@ -1,37 +1,33 @@
 // layer: pty
-// The caps on the machine at work (`src/daemon/daemon-machine.ts`): a role
-// session queued at the cap on agents and its start when a place frees, and
-// the measures of the agents' memory and of the worktrees. Every daemon runs
-// on the fake adapter, on a temporary repository, and no case starts an agent.
+// The caps on the machine at work where a pane counts
+// (`src/daemon/daemon-machine.ts`): a role session queued at the cap on
+// agents that a live pane holds and its start when the pane's place frees, a
+// pane that opens at the cap, the measure of the memory of the agents that
+// live, and the measure of a worktree once its setup's pane exits. Each case
+// reads a pane the daemon counts while it runs, its input or its exit, so it
+// needs this layer; the queue of headless sessions alone, the measures with
+// no pane and the plan's disk stand in `daemon-machine.test.ts`. Every daemon
+// runs on the fake adapter, on a temporary repository, and no case starts an
+// agent.
 import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { RoleAdapter } from "../src/daemon/adapters/adapter";
-import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import { AgentMemoryStore, type MachineReader } from "../src/daemon/machine";
 import type { ServerMessage } from "../src/shared/protocol";
-import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import type { MachineReading } from "../src/shared/protocol-machine";
 import { removeFolder } from "./remove-folder";
-import { branchedWorktree, git, temporaryRepository } from "./repositories";
-import { cleanups, daemon, client, runFolderWithWorkItem, daemonWithWorkItem, PROOFER, startedWith, paneWorkWorld } from "./daemon-run";
+import { git, temporaryRepository } from "./repositories";
+import { cleanups, daemon, client, runFolderWithWorkItem, daemonWithWorkItem, PROOFER, paneWorkWorld } from "./daemon-run";
 import { world } from "./worlds";
-import { START, READING, reader, machined } from "./daemon-machine-cases";
+import { MEASURED_KB, START, READING, machined, newest, noting, reader } from "./daemon-machine-cases";
 import { pause, until } from "./waits";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
 const paneWork = world(paneWorkWorld);
 
 describe("the caps on the machine", () => {
-  /** An adapter that answers as the fake does, each event `delayMs` after the one before, and notes the prompt of each run it starts. */
-  function noting(delayMs = 0) {
-    const fake = fakeAdapter({ delayMs });
-    const starts: string[] = [];
-    const roleAdapter: RoleAdapter = { ...fake, start: (options, listener) => (starts.push(startedWith(options)), fake.start(options, listener)) };
-    return { roleAdapter, starts };
-  }
 
   /** A daemon whose cap on agents a person set to 1, with a live Claude Code pane that takes that place and ends when a line is typed into it. */
   async function atCap(options: Partial<DaemonOptions> = {}) {
@@ -43,9 +39,6 @@ describe("the caps on the machine", () => {
     await made.c.message("machine", (m) => m.machine.agents.running === 1);
     return { ...made, pane };
   }
-
-  /** The newest a client was told of a headless session. */
-  const newest = (c: { messages: ServerMessage[] }, id: number): HeadlessInfo | undefined => c.messages.flatMap((m) => (m.type === "headless" && m.headless.id === id ? [m.headless] : [])).at(-1);
 
   it("lists a headless session started while the agents are at the cap as queued, starts no process for it, and tells every client the queue (scenario 4)", async () => {
     const { roleAdapter, starts } = noting();
@@ -145,25 +138,6 @@ describe("the caps on the machine", () => {
     expect(await until(() => (starts.length > 0 ? starts : undefined), "the first run's start")).toEqual(["First?"]);
   });
 
-  it("ends a work item's queued session before its working one at an archive, so the place the working one frees starts none of them, and writes the one entry of the run that ran (scenario 9)", async () => {
-    const { roleAdapter, starts } = noting(1_000);
-    const { daemon: d, c } = await machined({ roleAdapter });
-    c.send({ type: "setCaps", requestId: 1, agents: 1 });
-    await c.message("done", (m) => m.requestId === 1);
-    const first = await d.startRoleSession(1, "First?", PROOFER);
-    await c.message("machine", (m) => m.machine.agents.running === 1);
-    const second = await d.startRoleSession(1, "Second?", PROOFER);
-    expect(second.state).toBe("queued");
-    c.send({ type: "archiveWorkItem", requestId: 4, id: 1, running: { panes: [], headless: [first.id, second.id] } });
-    await c.message("done", (m) => m.requestId === 4);
-    // The first run starts once git has named the repository's folder the proofer's commands are refused, which can be after the archive ended the session.
-    expect(await until(() => (starts.length > 0 ? starts : undefined), "the first run's start")).toEqual(["First?"]);
-    expect(c.messages.some((m) => m.type === "headless" && m.headless.id === second.id && m.headless.state === "working")).toBe(false);
-    expect(newest(c, second.id)).toMatchObject({ state: "failed", stopped: "request" });
-    c.send({ type: "readLedger", requestId: 5, workItemId: 1 });
-    expect((await c.message("ledger", (m) => m.requestId === 5)).entries).toHaveLength(1);
-  });
-
   it("refuses to remove an account a queued session would run under, naming the session (scenario 9)", async () => {
     const { roleAdapter } = noting();
     const { daemon: d, c } = await atCap({ roleAdapter });
@@ -177,17 +151,6 @@ describe("the caps on the machine", () => {
     expect(await d.startRoleSession(1, "Which file?", PROOFER, 1)).toMatchObject({ state: "queued", accountId: 1 });
     c.send({ type: "removeAccount", requestId: 3, id: 1 });
     expect((await c.message("error", (m) => m.requestId === 3)).message).toBe(`"Work" is not removed while something runs under it: the proofer's session in "Pane work".`);
-  });
-
-  it("reads the memory of a working headless session's own process, as its adapter hands it over", async () => {
-    const asked: number[][] = [];
-    const fake = fakeAdapter({ delayMs: 400 });
-    const roleAdapter: RoleAdapter = { ...fake, start: async (options, listener) => ({ ...(await fake.start(options, listener)), pid: 4242 }) };
-    const machine: MachineReader = { read: () => READING, sizeOf: () => Promise.resolve(null), memoryOf: async (pids) => (asked.push([...pids]), new Map(pids.map((pid) => [pid, 700 * 1024]))) };
-    const { daemon: d, c } = await machined({ roleAdapter, machine, measureMs: 50 });
-    await d.startRoleSession(1, "Which file?", PROOFER);
-    expect((await c.message("machine", (m) => m.machine.agents.measured === 1)).machine.agents.measured).toBe(1);
-    expect(asked[0]).toEqual([4242]);
   });
 
   it("starts a queued session where a measure raises the proposal above the agents that run", async () => {
@@ -281,13 +244,6 @@ describe("the caps on the machine", () => {
     expect([...(living.mock.calls.at(-1)?.[0] ?? ["none read"])]).toEqual([]);
   });
 
-  /** The size of a worktree a daemon of the case stored: 440 MB, at 1,024 bytes a kilobyte. */
-  const MEASURED_KB = 429_688;
-  /** The stored work item of a place a case made, measured at `kilobytes` or not at all. */
-  const storedAt = (id: number, title: string, place: Awaited<ReturnType<typeof branchedWorktree>>, kilobytes: number | null) => ({ id, title, branch: place.branch, worktree: place.worktree, createdAt: 1, baseCommit: place.baseCommit, baseBranch: place.baseBranch, pinned: false, muted: false, groupId: null, archivedAt: null, worktreeSize: kilobytes === null ? null : { kilobytes, measuredAt: 1 } });
-  /** The stored repository of a folder a case made, holding the work items given. */
-  const storedIn = (id: number, folder: string, workItems: unknown[]) => ({ id, folder, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems });
-
   it("measures a new work item's worktree with one `sizeOf` when its setup's pane exits, keeps the size with the work item, proposes the worktree cap from it, and measures it no more when its setup runs again nor after a restart (scenario 13)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
@@ -330,122 +286,5 @@ describe("the caps on the machine", () => {
     // A wait that measures time on purpose: a measure of a worktree whose size the store holds would have begun within it.
     await pause(150, "no measure of a stored size");
     expect(again).toEqual([]);
-  });
-
-  it("measures at its start each standing worktree that has no size, one at a time, keeps none where `sizeOf` gives none, and measures at once a new work item whose repository names no setup (scenario 13)", async () => {
-    const made = temporaryRepository();
-    cleanups.push(made.remove);
-    const runDir = join(made.base, "run");
-    mkdirSync(runDir);
-    const first = await branchedWorktree({ folder: made.repo, title: "First", root: made.root });
-    const second = await branchedWorktree({ folder: made.repo, title: "Second", root: made.root });
-    const kept = await branchedWorktree({ folder: made.repo, title: "Kept", root: made.root });
-    writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 4, nextRepositoryId: 2, nextGroupId: 1, repositories: [storedIn(1, made.repo, [storedAt(1, "First", first, null), storedAt(2, "Second", second, null), storedAt(3, "Kept", kept, 100)])] }));
-    const asked: { folder: string; answer: (kilobytes: number | null) => void }[] = [];
-    const machine: MachineReader = { ...reader().machine, sizeOf: (folder) => new Promise((answer) => asked.push({ folder, answer })) };
-    const { url } = await daemon({ runDir, worktreesRoot: made.root, machine });
-    const c = await client(url);
-    await c.message("ready");
-    // A wait that measures time on purpose: the second measure would have begun within it, had it not waited for the first.
-    await pause(100, "no second measure beside the first");
-    // The second waits for the first, and the one measured before is measured no more.
-    expect(asked.map((each) => each.folder)).toEqual([first.worktree]);
-    asked[0]!.answer(1000);
-    await c.message("machine", (m) => m.machine.worktrees.perWorktreeBytes === 1000 * 1024);
-    await until(() => (asked.length >= 2 ? true : undefined), "the second measure", { read: () => asked.map((each) => each.folder) });
-    // A wait that measures time on purpose: a measure of the worktree whose size is stored would have begun within it.
-    await pause(50, "no measure of a stored size beside the second");
-    expect(asked.map((each) => each.folder)).toEqual([first.worktree, second.worktree]);
-    asked[1]!.answer(null);
-    // A wait that measures time on purpose: the store is written within it once the second measure gave no size.
-    await pause(50, "the store's write after a measure with no size");
-    const stored = () => JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize);
-    expect(stored()).toEqual([{ kilobytes: 1000, measuredAt: expect.any(Number) }, null, { kilobytes: 100, measuredAt: 1 }]);
-    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "No setup", kind: "claude", cols: 80, rows: 24, setupCommand: null });
-    const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
-    expect(workItem.setup).toBeNull();
-    await until(() => (asked.length >= 3 ? true : undefined), "the new work item's measure", { read: () => asked.map((each) => each.folder) });
-    // A wait that measures time on purpose: a measure of any worktree but the new work item's would have begun within it.
-    await pause(100, "no other measure beside the new work item's");
-    expect(asked.map((each) => each.folder)).toEqual([first.worktree, second.worktree, workItem.worktree]);
-    asked[2]!.answer(3000);
-    expect((await c.message("machine", (m) => m.machine.worktrees.perWorktreeBytes === 3000 * 1024)).machine.worktrees.standing).toBe(4);
-  });
-
-  it("waits at its close for the measure of a worktree under way, keeps no size it gives after the close, and starts no measure queued behind it (scenario 13)", async () => {
-    const made = temporaryRepository();
-    cleanups.push(made.remove);
-    const runDir = join(made.base, "run");
-    mkdirSync(runDir);
-    const first = await branchedWorktree({ folder: made.repo, title: "First", root: made.root });
-    const second = await branchedWorktree({ folder: made.repo, title: "Second", root: made.root });
-    writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 3, nextRepositoryId: 2, nextGroupId: 1, repositories: [storedIn(1, made.repo, [storedAt(1, "First", first, null), storedAt(2, "Second", second, null)])] }));
-    const asked: { folder: string; answer: (kilobytes: number | null) => void }[] = [];
-    const machine: MachineReader = { ...reader().machine, sizeOf: (folder) => new Promise((answer) => asked.push({ folder, answer })) };
-    const { daemon: d } = await daemon({ runDir, worktreesRoot: made.root, machine });
-    await until(() => (asked.length === 1 ? true : undefined), "the first measure", { read: () => asked.length });
-    let closed = false;
-    const closing = d.close().then(() => {
-      closed = true;
-    });
-    // A wait that measures time on purpose: a close that did not wait for the measure would resolve within it.
-    await pause(300, "a close that waits for no measure");
-    expect(closed).toBe(false);
-    asked[0]!.answer(1000);
-    await closing;
-    expect(asked.map((each) => each.folder)).toEqual([first.worktree]);
-    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize)).toEqual([null, null]);
-  });
-
-  it("ends at its close the measure of a worktree under way through the close's signal, which the measure's `du` takes, and keeps no size (scenario 13)", async () => {
-    const made = temporaryRepository();
-    cleanups.push(made.remove);
-    const runDir = join(made.base, "run");
-    mkdirSync(runDir);
-    const only = await branchedWorktree({ folder: made.repo, title: "Only", root: made.root });
-    writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [storedIn(1, made.repo, [storedAt(1, "Only", only, null)])] }));
-    // A measure that ends only where its signal fires, as a `du` that the signal ends gives no size.
-    const asked: { folder: string; ended: AbortSignal | undefined }[] = [];
-    const machine: MachineReader = {
-      ...reader().machine,
-      sizeOf: (folder, ended) =>
-        new Promise((answer) => {
-          asked.push({ folder, ended });
-          ended?.addEventListener("abort", () => answer(null), { once: true });
-        }),
-    };
-    const { daemon: d } = await daemon({ runDir, worktreesRoot: made.root, machine });
-    await until(() => (asked.length === 1 ? true : undefined), "the measure", { read: () => asked.length });
-    expect(asked[0]!.ended?.aborted).toBe(false);
-    await d.close();
-    expect(asked[0]!.ended?.aborted).toBe(true);
-    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize)).toEqual([null]);
-  });
-
-  it("answers a plan with the free disk it reads then, the 10 GB kept free, the largest worktree measured in the plan's repository, the worktrees that stand and the cap (scenario 11)", async () => {
-    const made = temporaryRepository();
-    const other = temporaryRepository("other");
-    const unmeasured = temporaryRepository("unmeasured");
-    cleanups.push(made.remove, other.remove, unmeasured.remove);
-    const runDir = join(made.base, "run");
-    mkdirSync(runDir);
-    const one = await branchedWorktree({ folder: made.repo, title: "One", root: made.root });
-    const two = await branchedWorktree({ folder: made.repo, title: "Two", root: made.root });
-    const elsewhere = await branchedWorktree({ folder: other.repo, title: "Elsewhere", root: other.root });
-    writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 4, nextRepositoryId: 3, nextGroupId: 1, repositories: [storedIn(1, made.repo, [storedAt(1, "One", one, 300_000), storedAt(2, "Two", two, MEASURED_KB)]), storedIn(2, other.repo, [storedAt(3, "Elsewhere", elsewhere, 2_000_000)])] }));
-    const { machine, reads } = reader();
-    const low = { ...READING, disk: { freeBytes: 10_200_000_000, totalBytes: 494_384_795_648 } };
-    const { url } = await daemon({ runDir, worktreesRoot: made.root, machine: { ...machine, read: (folder) => (machine.read(folder), low) } });
-    const c = await client(url);
-    await c.message("ready");
-    const before = reads.length;
-    c.send({ type: "planWorkItem", requestId: 1, repo: made.repo, title: "Next" });
-    // The 0.2 GB past the 10 GB kept free holds no more worktree at the 2 GB of the largest measured anywhere, so the cap is the 3 that stand.
-    expect((await c.message("workItemPlan", (m) => m.requestId === 1)).disk).toEqual({ freeBytes: 10_200_000_000, keepFreeBytes: 10_000_000_000, needsBytes: MEASURED_KB * 1024, standing: 3, cap: 3 });
-    expect(reads.length).toBe(before + 1);
-    c.send({ type: "setCaps", requestId: 2, worktrees: 5 });
-    await c.message("done", (m) => m.requestId === 2);
-    c.send({ type: "planWorkItem", requestId: 3, repo: unmeasured.repo, title: "Next" });
-    expect((await c.message("workItemPlan", (m) => m.requestId === 3)).disk).toEqual({ freeBytes: 10_200_000_000, keepFreeBytes: 10_000_000_000, needsBytes: null, standing: 3, cap: 5 });
   });
 });
