@@ -13,3 +13,10 @@ The gate at e3c5704beb2a ran no test file for the change since its last run at 4
 run: e3c5704b against fdd48cd3
 plugin: 0.52.0
 ```
+
+The gate at 2c8ca5dbf9e8 ran no test file for the change since its last run at e3c5704beb2a: passed.
+
+```iadd
+run: 2c8ca5db against fdd48cd3
+plugin: 0.52.0
+```
