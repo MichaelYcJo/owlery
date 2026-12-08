@@ -37,3 +37,34 @@ The audit reads HEAD `ebcc3a1b` against the base `origin/release/v0.6.0`, which 
 target: ebcc3a1b against f775876c
 Verdict: withheld reason: (1) the orchestrator's merge of the base at 9e25770b resolved CLAUDE.md, a path outside the work item's records (`git show --remerge-diff --name-only 9e25770b` names it), and no round reads that resolution: skills/code-review/orchestration.md, the paragraph opening "What a merge owes a round is read from the merge commit", owes a verifying round on it before the broad run, round 2's Not judged row at trail/rounds/round-2.md:59 gives the conflict to "the round that reads it", and skills/core/SKILL.md's row "No fix that no round reads" lets the inspector stand in for a change to the records alone; (2) four rows of gaps.md ## Not verified stand open, none of them a person's row or a promise an act after the merge first applies: gaps.md:8 (phase 1, A5, check's shards, whose command `test:unit --shard=N/3` can run before the pull request), gaps.md:9 (phase 2, A8, whose answer is a read of form.ts:402 that can be taken now, and whose frame run, the built-app cases of the form's creation, ran in phase 2 and the broad run), gaps.md:11 (phase 2's five skipped built-app files, whose named answer, the broad gate's run of app, skips the same files by their own variables: pane-session.test.ts:31, launch.test.ts:18, memory.test.ts:13, role-session.test.ts:190, screenshots.test.ts:229), and gaps.md:13 (phase 3, A11, which this inspection reads as holding: comment-stages.test.ts ran 3.28 s and 3.18 s at HEAD against 3.18 s and 3.15 s with its base first line, inside the spread at trail/phases/phase-4.md:532)
 ```
+
+## The second run, at `549c4938`
+
+The base `origin/release/v0.6.0` still resolves to `f775876c` after `git fetch` (executed). Since the first run's target `ebcc3a1b`, the commits `6ac57d35` (`inspection.md`), `840cbc07` (`gaps.md`) and `549c4938` (`trail/rounds/round-3.md`) touch the work item's records alone, and no merge stands among them (`git log --no-merges --name-only bac07e69..HEAD ^f775876c`, `git log --merges ebcc3a1b..HEAD`, executed). So no claim of the first run's `## Claims re-run` whose coordinate is code is owed again, and this run reads the records those commits changed and the parties again.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad run at `bac07e69` is followed by the work item's records alone | `trail/gate.md:6` | `git log --ignore-submodules=none --no-merges --name-only bac07e69..HEAD ^f775876c` | holds: six commits, each touching one record under the work item's directory (executed) |
+| The body file is what `agentic pr-body` composes at HEAD | the body file the spawn names | `agentic pr-body <item> --body <file> --base f775876c --check` | holds: exit 0 (executed) |
+| Round 3 reads the resolution of `CLAUDE.md` at `9e25770b` and leaves no finding | `trail/rounds/round-3.md` | read the record against the first run's reading of `git show --remerge-diff 9e25770b` | holds: its reading of the resolution, #1048's bullet once and then the branch's slot bullet once with `daemon`, is the one the first run made (read). Its target `840cbc07` is an ancestor of HEAD, and only its own record follows it |
+| No finding owes the inspector a confirmation | `skills/code-review/scripts/chain_check.py#CONFIRMATION_OWED` | `python3 …/chain_check.py --baseline f775876c --root <root> --inspecting` | holds: the check names no finding owing confirmation, only the lapse of the first block and its `withheld` (executed). Round 3 holds no finding |
+| No row of `gaps.md` `## Not verified` stands open | `gaps.md` | `awk` over the section for the rows that do not open `closed` | holds: none (executed) |
+| A5 closed by a read of `check.yml` and `test:unit` | `gaps.md:8` | read `.github/workflows/check.yml:109` and `apps/desktop/package.json:16` | holds: the step runs `test:unit --shard=N/3`, and `test:unit` names `--project daemon` (read in the first run, unchanged since) |
+| A8 closed by `form.ts:402` and the form's built-app cases | `gaps.md:9` | `git grep -n 'type: "createWorkItem"' -- apps/desktop/src`; `trail/phases/phase-2.md`, *Runs of the phase's set* | holds: `form.ts:402` is the one sender and names `kind` (executed in the first run); phase 2 ran `work-item-form.test.ts`, `work-item-form-choice.test.ts` and `work-item-menu.test.ts` and they passed (read), and the broad run ran every file |
+| The five skipped built-app files make no creation with no kind | `gaps.md:11` | `grep -c createWorkItem` over `role-session`, `pane-session`, `launch`, `memory` and `screenshots`, each `.test.ts`, and over `screenshots-app.ts`, `screenshots-scene.ts` and `screenshots-views.ts`; the `kind:` of each creation | holds: `role-session.test.ts` sends five creations, each `kind: "shell"`; `screenshots-app.ts:406` sends one with `kind`; the other files send none (executed) |
+| A11 closed by the first run's measurements | `gaps.md:13` | the first run's row of `comment-stages.test.ts` above | holds: the cell quotes those figures as they stand |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the last round | Round 3 at `840cbc07`: the merge's resolution loses and doubles nothing, and no record it read states what HEAD contradicts | the first run's reading of the resolution; `CLAUDE.md` at HEAD; the records commits it names | none |
+| the orchestrator's account in `gaps.md` `## Not verified` | Every row closed, each naming what closed it | the tree, at each coordinate of the rows above | none |
+| the design, the build, the changelog and the orchestrator's part of the pull request body | As the first run's table gives them; no commit since touched them | as the first run read them | none |
+
+```iadd
+target: 549c4938 against f775876c
+Verdict: cleared
+```
