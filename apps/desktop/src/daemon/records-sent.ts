@@ -2,10 +2,14 @@
 // daemon read of them: the record of its decisions, questions and steps with
 // the lines the reader did not read, the issue it was picked from and what
 // its records say of its chain, as the lists carry each work item
-// (`daemon-record.ts#RecordRead`). The record's subject
+// (`daemon-record.ts#RecordRead`), and the records of its inspection sheet,
+// as a `readBackRecords` is answered. The record's subject
 // (`daemon-record.ts#RecordSubject.readRecord`) reads each file and asks the
-// times store for each block's first time, and hands this module what it
-// read; this module reads no file and no state of the daemon.
+// times store for each block's first time, and the reads' subject
+// (`daemon-reads.ts#ReadsSubject.readBackRecords`) reads the sheet's records
+// at the head; each hands this module what it read. This module reads no
+// file and no state of the daemon.
+import type { BackRecords } from "../shared/protocol-back-records";
 import type { Recorded } from "../shared/protocol-chain";
 import type { WorkItemIssue } from "../shared/protocol-github";
 import { cutText } from "./daemon-text";
@@ -81,5 +85,29 @@ export function recordSent({ record, issue, routeUnread, recorded, since }: Reco
     unread: [...[...read.refusals, ...read.notices].map(({ line, why }) => ({ line, why })).sort((a, b) => a.line - b.line), ...routeUnread.map(({ line, why }) => ({ line, why, file: ROUTING_FILE }))],
     issue,
     recorded: recordedOf(recorded),
+  };
+}
+
+/** What the records say for the inspection sheet as a client is sent it: each string cut at `daemon-text.ts#STATE_TEXT_CHARS`. */
+export function backRecordsSent(records: BackRecords): BackRecords {
+  const { record, lapsedBy } = records;
+  return {
+    head: records.head,
+    record: record === null ? null : { ...record, commit: cutText(record.commit), branch: cutText(record.branch), base: cutText(record.base), item: cutText(record.item), gate: cutText(record.gate), builtBy: record.builtBy.map(cutText), inspectedBy: cutText(record.inspectedBy), model: cutText(record.model), rules: cutText(record.rules) },
+    lapsedBy: lapsedBy === null ? null : { commit: lapsedBy.commit, subject: cutText(lapsedBy.subject) },
+    ...(records.earlier === undefined ? {} : { earlier: records.earlier.map((earlier) => ({ ...earlier, lapsedBy: earlier.lapsedBy === null ? null : { ...earlier.lapsedBy, subject: cutText(earlier.lapsedBy.subject) } })) }),
+    rounds: records.rounds.map((round) => ({
+      ...round,
+      findings: round.findings.map((finding) => ({
+        ...finding,
+        says: cutText(finding.says),
+        severity: cutText(finding.severity),
+        places: finding.places.map(({ path, lines }) => ({ path: cutText(path), lines: cutText(lines) })),
+        close: finding.close === null ? null : { ...finding.close, home: cutText(finding.close.home), answer: cutText(finding.close.answer) },
+      })),
+    })),
+    refusals: records.refusals,
+    unreadRefusals: records.unreadRefusals,
+    left: records.left.map((stage) => ({ ...stage, paths: stage.paths.map(cutText), read: cutText(stage.read) })),
   };
 }

@@ -4,15 +4,19 @@
 // with its reversal and where it landed, each question and step, the lines
 // the reader did not read in the order of their line with the routing's
 // after them, a record that cannot be read, the issue and a verdict's reason
-// cut. Each case hands the function a record as the reader gives it from a
-// text built with the record's writers; none starts a command or reads a
-// file. The daemon's reads of the files, the times store and the lists sent
-// stand in `daemon-record-reads.test.ts` and `daemon-record-reads-pane.test.ts`.
+// cut; and the records of a work item's inspection sheet, each text cut. Each
+// case hands a function what the daemon read, a record as the reader gives
+// it from a text built with the record's writers among it; none starts a
+// command or reads a file. The daemon's reads of the files, the times store
+// and the lists sent stand in `daemon-record-reads.test.ts` and
+// `daemon-record-reads-pane.test.ts`, and its reads of the sheet's records at
+// the head in `daemon-reads-records.test.ts`.
 import { describe, expect, it } from "vitest";
+import type { BackRecords } from "../src/shared/protocol-back-records";
 import type { Recorded } from "../src/shared/protocol-chain";
 import { NOTHING_RECORDED } from "../src/daemon/chain-records";
 import { readDecisionRecord, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
-import { NO_BLOCKS, type RecordsRead, recordSent, timedBlocks } from "../src/daemon/records-sent";
+import { NO_BLOCKS, type RecordsRead, backRecordsSent, recordSent, timedBlocks } from "../src/daemon/records-sent";
 
 const FENCE = "```";
 /** What a work item with no record, no issue and no records of its chain read as, with no time. */
@@ -108,5 +112,58 @@ describe("timedBlocks", () => {
     const text = withStep(withAnswer(withQuestion(withReversal(withDecision("", { kind: "route", decided: "R.", grounds: "G." }), 1, "No."), { asks: "Q?", grounds: "G." }), 2, "yes"), { does: "D.", how: "H.", grounds: "G.", by: null });
     expect(timedBlocks(readDecisionRecord(text))).toEqual([{ id: 1, state: "reversed" }, { id: 2, state: "answered" }]);
     expect(timedBlocks({ cannotRead: "decisions.md is a link" })).toEqual([]);
+  });
+});
+
+describe("backRecordsSent", () => {
+  const LONG = "x".repeat(2001);
+  const CUT = "x".repeat(2000);
+  const A = "a".repeat(40);
+  /** The records of a sheet with nothing in them, at the head `A`. */
+  const EMPTY: BackRecords = { head: A, record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0, left: [] };
+
+  it("cuts each text of the inspection's record, of the commit that lapsed it, of each finding and of each stage left at 2000 characters, and sends every other field as read", () => {
+    const records: BackRecords = {
+      head: A,
+      record: { commit: LONG, branch: LONG, base: LONG, item: LONG, gate: LONG, rounds: 3, builtBy: [LONG, "crafter"], inspectedBy: LONG, model: LONG, rules: LONG },
+      lapsedBy: { commit: A, subject: LONG },
+      rounds: [{ round: 1, target: A, findings: [{ number: 1, says: LONG, severity: LONG, places: [{ path: LONG, lines: LONG }], close: { verdict: "fixed", commit: A, home: LONG, answer: LONG }, reopens: { round: 1, finding: 2 }, regression: null }], confirms: [{ round: 1, finding: 3 }], unread: 2 }],
+      refusals: [{ kind: "round", round: 1, rule: "ruling 2" }],
+      unreadRefusals: 4,
+      left: [{ kind: "round", round: 1, paths: [LONG], read: LONG }],
+    };
+    expect(backRecordsSent(records)).toEqual({
+      head: A,
+      record: { commit: CUT, branch: CUT, base: CUT, item: CUT, gate: CUT, rounds: 3, builtBy: [CUT, "crafter"], inspectedBy: CUT, model: CUT, rules: CUT },
+      lapsedBy: { commit: A, subject: CUT },
+      rounds: [{ round: 1, target: A, findings: [{ number: 1, says: CUT, severity: CUT, places: [{ path: CUT, lines: CUT }], close: { verdict: "fixed", commit: A, home: CUT, answer: CUT }, reopens: { round: 1, finding: 2 }, regression: null }], confirms: [{ round: 1, finding: 3 }], unread: 2 }],
+      refusals: [{ kind: "round", round: 1, rule: "ruling 2" }],
+      unreadRefusals: 4,
+      left: [{ kind: "round", round: 1, paths: [CUT], read: CUT }],
+    });
+  });
+
+  it("sends each earlier inspection the head's records hold, with the subject of the commit that lapsed it cut at 2000 characters and that commit made outside the chain", () => {
+    const subject = `fix: ${"가".repeat(3000)}`;
+    const earlier = [
+      { run: 1, commit: A, lapsedBy: { commit: "b".repeat(40), subject, outsideChain: true }, wayBack: ["b".repeat(40), "c".repeat(40)] },
+      { run: 2, commit: "b".repeat(40), lapsedBy: null, wayBack: [] },
+    ];
+    expect(backRecordsSent({ ...EMPTY, earlier }).earlier).toEqual([
+      { run: 1, commit: A, lapsedBy: { commit: "b".repeat(40), subject: `fix: ${"가".repeat(1995)}`, outsideChain: true }, wayBack: ["b".repeat(40), "c".repeat(40)] },
+      { run: 2, commit: "b".repeat(40), lapsedBy: null, wayBack: [] },
+    ]);
+  });
+
+  it("sends a record that clears nothing, no lapse, no earlier inspection where the records name none, an open finding and a record's empty texts as read", () => {
+    expect(backRecordsSent(EMPTY)).toEqual(EMPTY);
+    expect("earlier" in backRecordsSent(EMPTY)).toBe(false);
+    const open: BackRecords = {
+      ...EMPTY,
+      record: { commit: A, branch: null, base: A, item: "1-x", gate: null, rounds: 1, builtBy: [], inspectedBy: null, model: null, rules: null },
+      rounds: [{ round: 1, target: null, findings: [{ number: 1, says: "S.", severity: "must", places: [{ path: "a.ts", lines: null }], close: null, reopens: null, regression: { round: 1, finding: null } }], confirms: [], unread: 0 }],
+      left: [{ kind: "gate", round: null, paths: [], read: null }],
+    };
+    expect(backRecordsSent(open)).toEqual(open);
   });
 });
