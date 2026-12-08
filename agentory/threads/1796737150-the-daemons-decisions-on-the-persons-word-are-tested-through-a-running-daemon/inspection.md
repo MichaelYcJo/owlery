@@ -96,3 +96,34 @@ The one commit since `e45b0c16` is `774928b6`, which rewrites the `Who must answ
 target: 774928b6 against b458d483
 Verdict: withheld reason: gaps.md ## Not done, first bullet, stands as at e45b0c16, and the reason of the block for e45b0c16 holds unchanged at 774928b6 (the Models row input reaches the second and third calls, not "the first two"; no input is named for modelsChosen's throw; the routing that loses its rows reaches modelsWritten's refusal at the write); and gaps.md ## Not verified, the closed rows "the whole suite and the typecheck across the repository at the work item's head" of phase 1 and phase 2 (the orchestrator, 774928b6), say every test file passed but the five built-app files they name, "as its suite output's 7 skipped reads", where the gate's suite output at 417423a2 skipped seven files whole, test/pane-memory.test.ts and test/pane-first-start.test.ts (pty) beside the five
 ```
+
+## Run at `3168c7e6`
+
+The commits since `774928b6` are `57480757`, which commits `inspection.md`, then `f8a96583` and `3168c7e6`, which rewrite `gaps.md` alone. `git diff --stat 1578d16c HEAD -- apps docs scripts` prints nothing, so the code the earlier runs audited is HEAD's, and no code claim is re-run. This run reads the rewritten first bullet of `## Not done` and the four rewritten closed rows of `## Not verified` against HEAD, against this file's earlier runs and against the gate's kept suite output.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's run at `417423a2` is followed only by the work item's records; the body file is what the records give | `trail/gate.md`; the body file | `git log --ignore-submodules=none --no-merges --name-only --format= 417423a2..HEAD ^b458d483`; `agentic pr-body <item> --body <file> --base b458d483 --check` | holds (executed): the commits touch `gaps.md`, `inspection.md` and `trail/gate.md` alone; the check exits 0 |
+| The first call is reached only through a hand-written label that names no model; the second and third through the `\| Models \| round: nothing \|` batch; with the application at the message or the throw of `modelsWritten`'s refusal taken out the probe fails, with the throw of `modelsChosen`'s refusal taken out it passes; the third call holds the batch's branch of the order, and #1074 lists it | `gaps.md` `## Not done`, first bullet, at `3168c7e6` | read against the probe results of this file's runs at `1578d16c` and `e45b0c16` (`probe-mutants.txt`, `probe-mutants-2.txt`), `word-taken.ts#modelsChosen` and `#batchTaken`, and `#1074`'s body | holds (read): each matches the runs and the code |
+| A routing that loses its rows between the message and the write reaches the second call through the application at the write in `personWrote` | the same bullet | read against `daemon-route.ts#RouteSubject.modelsAnsweredOf` and `daemon-word.ts#WordSubject.personWrote` | holds (read, not run), and the bullet labels it so |
+| "the inspection ran that batch as a probe at `1578d16c` and again at `774928b6`" | the same bullet, its fourth sentence | read against this file: the run at `1578d16c` ran the probe at HEAD and against two mutants; the run at `e45b0c16` ran it against the three mutants; the run at `774928b6` ran no probe and says the claims of the run at `e45b0c16` stand unchanged | does not hold (read): the second probe run is the run at `e45b0c16`. The scratch clone stood at `1578d16c` for every run, and the code of `1578d16c`, `e45b0c16` and `774928b6` is one, so the fault is the run named, and not the result |
+| Every test file passed but seven, which the gate's run skipped whole, five built-app files and two `pty` files; 39 of the 44 listed built-app files ran and passed; the counts are `Test Files 384 passed \| 7 skipped (391)` | `gaps.md` `## Not verified`, the four closed rows, `Who must answer`, at `3168c7e6` | `grep -E '^ ↓ \|Test Files' suite.txt` of the gate's kept output; each listed `layer: app` file matched against it | holds (executed): seven `↓` lines, the five built-app files and `pane-memory.test.ts` and `pane-first-start.test.ts`; 39 of the 44 listed built-app files `✓` |
+| The listing names neither `pty` file for this work's paths, and neither sends this work's messages | the same cells | `node apps/desktop/scripts/tests-reading.mjs $(git diff --name-only b458d483 HEAD -- apps) \| grep -c "pane-memory\|pane-first-start"`; `grep -c` of each for `answerQuestions`, `answerBatch`, `reverseDecision`, `markStepTaken` | holds (executed): 0, and 0 for each file |
+| "each runs only where `OWLERY_PANE_MEMORY` or `OWLERY_PANE_FIRST_START` reads `1`, with a signed-in `OWLERY_PANE_ACCOUNT`" | the same cells | `grep -n "process.env\|skipIf\|ACCOUNT"` of `apps/desktop/test/pane-memory.test.ts` and `pane-first-start.test.ts` | does not hold (executed): each file's `describe.skipIf(!RUN)` asks only its own variable (`pane-memory.test.ts:62`, `pane-first-start.test.ts:107`), and its first case runs against a stand-in model with no account (`pane-memory.test.ts:70`, `pane-first-start.test.ts:115`). `OWLERY_PANE_ACCOUNT` gates only the real-pane cases, by `it.skipIf(ACCOUNT === "")` (`pane-memory.test.ts:249`, `:258`; `pane-first-start.test.ts:177`). So each file runs where its own variable reads `1`, and a signed-in account adds its real-pane cases |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as the run at `1578d16c` reads it | as that run | none |
+| the build | `gaps.md` `## Not done`, first bullet, at `3168c7e6` | the probe's results, the code, `#1074` | this file, on which run made the probe's second run: the run at `e45b0c16`, not `774928b6` |
+| the last round | as the run at `1578d16c` reads it | as that run | none |
+| the changelog | as the run at `1578d16c` reads it | as that run | none |
+| the orchestrator's part of the pull request body | `pr.md`, unchanged | as the run at `1578d16c` | none. `gaps.md`'s four closed rows, the orchestrator's, agree with the gate's suite output on every count and file, and disagree with the two `pty` files' own guards on what each needs to run |
+
+```iadd
+target: 3168c7e6 against b458d483
+Verdict: withheld reason: gaps.md ## Not done, first bullet (rewritten at f8a96583), says the inspection ran the probe "at 1578d16c and again at 774928b6", where inspection.md's run at 774928b6 ran no probe and the second probe run is the run at e45b0c16; and gaps.md ## Not verified, the four closed rows (the orchestrator, 3168c7e6), say pane-memory.test.ts and pane-first-start.test.ts each run "only where OWLERY_PANE_MEMORY or OWLERY_PANE_FIRST_START reads 1, with a signed-in OWLERY_PANE_ACCOUNT", where each file's describe.skipIf(!RUN) asks its own variable alone (pane-memory.test.ts:62, pane-first-start.test.ts:107) and the account gates only the real-pane cases (pane-memory.test.ts:249 and :258, pane-first-start.test.ts:177)
+```
