@@ -177,7 +177,8 @@ The line numbers of this record are those at `a4a26e34`.
 |---|---|---|---|---|
 | launches a Claude Code pane of a work item on | running system | pty | - | It reads the command, the folder and the settings each Claude Code pane is started with, the pane's start. |
 | names in the command of a Claude | running system | pty | - | It reads the projects folder named in a Claude Code pane's command, the pane's start. |
-| launches a Claude Code pane of a work item whose | running system | pty | - | It reads the bundle, the run folder's head and the chain command's launcher a pane is started with, the pane's start. |
+| launches a Claude Code pane of a work item whose worktree holds Owlery's | running system | pty | - | It reads the bundle, the run folder's head and the chain command's launcher a pane is started with, the pane's start. |
+| (each) launches a Claude Code pane of a work item whose worktree holds %s | running system | pty | - | It reads the arguments and the variables a Claude Code pane of a worktree on no chain of Owlery's is started with, the pane's start. |
 | gives a pane none of the pane | running system | pty | - | It reads the variables each pane is started with, the pane's start. |
 | leaves every file under the person's Claude | running system | pty | - | It reads each folder a pane on the owl chain is started with, through its process's end. |
 | changes a running Claude Code pane's account: | running system | pty | - | It reads the pane's process ended and started again under the new account, its start and its state. |
