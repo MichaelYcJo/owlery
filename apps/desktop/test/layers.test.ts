@@ -125,6 +125,7 @@ describe("the guards of the layers", () => {
         "}",
         'it("a package Node loads", () => { run(); });',
         'it("logic: a pty", () => { spawnPty("/bin/echo", [], {}); });',
+        'it("logic: a pty whose throw its code catches", () => { try { spawnPty("/bin/echo", [], {}); } catch {} });',
         'it("logic: the built app", () => { buildApp(); });',
         "",
       ].join("\n"),
@@ -136,6 +137,7 @@ describe("the guards of the layers", () => {
         `import { buildApp } from ${builtApp};`,
         'it("process: git", () => { expect(execFileSync("git", ["--version"], { encoding: "utf8" })).toMatch(/^git version /); });',
         'it("process: a pty", () => { spawnPty("/bin/echo", [], {}); });',
+        'it("process: a pty whose throw its code catches", () => { try { spawnPty("/bin/echo", [], {}); } catch {} });',
         'it("process: the built app", () => { buildApp(); });',
         "",
       ].join("\n"),
@@ -209,8 +211,13 @@ describe("the guards of the layers", () => {
     for (const layer of ["logic", "process", "daemon"]) expect(failure(`${layer}: a pty`)).toBe(`Error: A case of a \`${layer}\` file started a pty. A file whose cases start a pane or a pty opens with \`// layer: pty\`.`);
   });
 
-  it("fails a case of a `daemon` file whose pty's start threw where the case's code or the daemon caught the throw, as the daemon catches the setup pane's start of a creation (A2)", () => {
-    for (const title of ["daemon: a pty whose throw its code catches", "daemon: a creation whose setup runs a command"]) expect(failure(title), title).toBe("Error: A case of a `daemon` file started a pty. A file whose cases start a pane or a pty opens with `// layer: pty`.");
+  it("fails a case of a `logic`, a `process` or a `daemon` file whose pty's start threw where the case's code or the daemon caught the throw, as the daemon catches the setup pane's start of a creation, naming the sentence once (A2)", () => {
+    const sentence = (layer: string): string => `A case of a \`${layer}\` file started a pty. A file whose cases start a pane or a pty opens with \`// layer: pty\`.`;
+    for (const layer of ["logic", "process", "daemon"]) expect(failure(`${layer}: a pty whose throw its code catches`), layer).toBe(`Error: ${sentence(layer)}`);
+    // The creation's setup pane and its session pane each threw, and the daemon caught both.
+    const creation = "daemon: a creation whose setup runs a command";
+    expect(failure(creation)).toBe(`Error: ${sentence("daemon")}`);
+    expect(ran.get(creation)?.failureMessages[0]?.split(sentence("daemon")).length, creation).toBe(2);
   });
 
   it("makes `buildApp` and `BuiltApp.start` throw in a case of any layer but `app`, with the sentence that names `app`", () => {
