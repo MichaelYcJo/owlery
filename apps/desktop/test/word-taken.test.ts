@@ -87,6 +87,8 @@ describe("an answer to the questions that park", () => {
     expect(parkAnswered(twice, 7, [{ questionId: 1, answer: "No." }, { questionId: 3, answer: "Yes." }])).toEqual({ refused: inBatchSays(1) });
     // A work item whose open questions are all the batch's is no work item that waits for no answer.
     expect(parkAnswered(withBatchQuestion("", route), 7, [{ questionId: 1, answer: "Whole Owl Chain" }])).toEqual({ refused: inBatchSays(1) });
+    // A question of the batch its request's answer took is no open question.
+    expect(parkAnswered(withAnswer(twice, 1, "No."), 7, [{ questionId: 1, answer: "Yes." }, { questionId: 3, answer: "Yes." }])).toEqual({ refused: "Work item 7 holds no open question 1." });
     const taken = parkAnswered(twice, 7, [{ questionId: 3, answer: "Yes." }]);
     expect(readDecisionRecord("text" in taken ? taken.text : "").questions.map(({ id, asked, state }) => [id, asked, state.is])).toEqual([
       [1, "batch", "open"],
@@ -129,6 +131,7 @@ describe("the answers of a request's batch", () => {
       { request: 1, answers: [...ALL, { workItemId: 1, questionId: "1", answer: "x" }] },
       { request: 1, answers: [...ALL, null] },
       { request: 1, answers: [...ALL, { workItemId: "1", questionId: 1, answer: "x" }] },
+      { request: 1, answers: [...ALL, { workItemId: 1, questionId: 1, answer: 3 }] },
     ]) {
       expect(batchGiven(message)).toEqual({ refused: BATCH_SHAPE });
     }
@@ -162,6 +165,10 @@ describe("the answers of a request's batch", () => {
       [[{ ...route, answer: "inspection only" }, ...rest], "Question 1 of work item 1 takes one of its options: Whole Owl Chain, Inspection only or Review only."],
     ] as const;
     for (const [given, says] of refusals) expect(batchTaken(1, given, members, reading([]))).toEqual({ refused: says });
+    // A question of the batch answered before is no open question, and leaves none without an answer.
+    const half = [item(1, withAnswer(ROUTED, 1, WHOLE.label)), item(2, TWICE)];
+    expect(batchTaken(1, ALL, half, reading([]))).toEqual({ refused: "Work item 1 holds no open question 1 of the batch of request 1." });
+    expect(batchTaken(1, rest, half, reading([]))).toMatchObject({ said: new Map([[1, new Map([[2, TYPED]])], [2, new Map([[1, "No."], [2, "main"]])]]) });
   });
 
   it("takes the answers of every work item of a ready request, each trimmed and cut, with the request's batch in the order of its work items, an archived one left out", () => {
