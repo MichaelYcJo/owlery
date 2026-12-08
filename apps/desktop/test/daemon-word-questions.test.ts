@@ -257,7 +257,6 @@ describe("the batch of a request", () => {
     expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Whole Owl Chain" }, ...models.map(({ answer }) => ({ is: "answered", answer }))]);
   });
 
-
   it("checks the answers against the record as it stands at the write: of two `answerQuestions` for the same park sent together, and of two `answerBatch` for the same request sent together, one is answered `done` and the other refused in the sentence of that check, and each question is answered once", async () => {
     const { c, a, b, directories } = await handed(ROUTED, TWICE);
     c.send({ type: "answerQuestions", requestId: 1, workItemId: b.id, answers: [{ questionId: 3, answer: "Yes." }] });
