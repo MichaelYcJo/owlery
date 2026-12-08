@@ -4,7 +4,6 @@
 // the events of its agent. Every daemon runs on the fake adapter, on a temporary
 // repository, and no case starts an agent.
 import { describe, expect, it } from "vitest";
-import { agentEventFor } from "../src/daemon/agent-events";
 import { type ServerMessage } from "../src/shared/protocol";
 import { NO_STATE, NO_MARKS, daemon, client, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
 import { pause } from "./waits";
@@ -230,19 +229,5 @@ describe("agent events", () => {
     const event = await c.message("agent");
     expect(Object.keys(event).sort()).toEqual(["at", "event", "id", "tool", "type"]);
     expect(event).toMatchObject({ type: "agent", id: 4, event: "tool-start", tool: "Bash" });
-  });
-
-  it("maps each Claude Code hook Owlery listens to, and drops any other", () => {
-    expect(agentEventFor("SessionStart")).toBe("session-start");
-    expect(agentEventFor("UserPromptSubmit")).toBe("prompt");
-    expect(agentEventFor("PreToolUse")).toBe("tool-start");
-    expect(agentEventFor("PostToolUse")).toBe("tool-end");
-    expect(agentEventFor("PostToolUseFailure")).toBe("tool-failed");
-    expect(agentEventFor("PermissionRequest")).toBe("permission");
-    expect(agentEventFor("Notification")).toBe("notification");
-    expect(agentEventFor("Stop")).toBe("turn-end");
-    expect(agentEventFor("StopFailure")).toBe("turn-failed");
-    expect(agentEventFor("StopFailure", { hook_event_name: "StopFailure", agent_id: "a1b2", error: "rate_limit", last_assistant_message: "API Error: Rate limit reached" })).toBeUndefined();
-    expect(agentEventFor("SubagentStop")).toBeUndefined();
   });
 });

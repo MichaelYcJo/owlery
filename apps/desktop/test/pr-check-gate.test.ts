@@ -1,4 +1,4 @@
-// layer: pty
+// layer: process
 // The pull request check's gate arm and inspection arm over the commits after
 // the gate's run and the cleared commit (`pr-check/`): each merge of the base
 // after the inspection, each declaration of the broad gate's input in `Check

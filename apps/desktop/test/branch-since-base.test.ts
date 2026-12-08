@@ -106,6 +106,13 @@ describe("what a branch holds since its base", () => {
     ]);
   });
 
+  it("lists the 20 newest of a branch's commits, beside the count of all of them", async () => {
+    const made = await cut("Long");
+    for (let n = 1; n <= 25; n++) git(made.worktree, "commit", "--quiet", "--allow-empty", "-m", `commit ${n}`);
+    expect(await newCommits(made.repo, made.branch, made.baseCommit)).toBe(25);
+    expect((await branchCommits(made.repo, made.baseCommit, await made.head()))?.map((each) => each.subject)).toEqual(Array.from({ length: 20 }, (_, i) => `commit ${25 - i}`));
+  });
+
   it("gives a commit that changes no file no lines, and one whose files git counts no lines of, such as a binary file, no count", async () => {
     const made = await cut("Counted lines");
     const empty = commitAll(made.worktree, "nothing");

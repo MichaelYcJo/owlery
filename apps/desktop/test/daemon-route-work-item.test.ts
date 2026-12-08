@@ -21,8 +21,11 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { TODAY } from "./chain-work-item";
-import { cleanups, daemon, client, clone, withWorkItems } from "./daemon-run";
+import { cleanups, daemon, client, clone, withStoredWorkItems, storedWorlds } from "./daemon-run";
 import { BUNDLE, writeAlone } from "./chain-command-run";
+
+/** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
+const stored = storedWorlds(["Waiting"], ["Handed", "Pane", "Unrouted"], ["Alone", "Chain", "Unrouted", "Missing", "Reviewed", "Reviewed alone"]);
 
 /** Who plans and who builds as the routing a hand-over writes says. */
 const HANDED_ROWS = { planning: "framer", implementation: "crafter" };
@@ -366,7 +369,7 @@ describe("the route of a work item", () => {
 
 describe("the person's change of the route that no commit holds", () => {
   it("sends the stored answer as the work item's route while its commit waits, though the routing at the head names the route before it, with `routeOwed` saying what the commit waits for, and git's reason after a failed try, and who plans and who builds as the routing at the head says all the while; and the route the commit made once it is made (#393 scenario 5, #558 S6)", async () => {
-    const { d, c, made, workItems } = await withWorkItems(["Waiting"], { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 30 });
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["Waiting"]), { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 30 });
     const a = workItems[0]!;
     mkdirSync(join(made.repo, ".github", "workflows"), { recursive: true });
     writeFileSync(join(made.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
@@ -405,7 +408,7 @@ describe("the person's change of the route that no commit holds", () => {
 
 describe("who plans and who builds a work item", () => {
   it("sends with each work item the answers of the `Planning` and `Implementation` rows of the routing at its branch's head, as the tree's writer writes them for a hand-over and for a pane's work item, a null row where a row holds another answer, and null where the head holds no routing (#558 S1)", async () => {
-    const { c, workItems } = await withWorkItems(["Handed", "Pane", "Unrouted"], { commitPollMs: 30 });
+    const { c, workItems } = await withStoredWorkItems(stored(["Handed", "Pane", "Unrouted"]), { commitPollMs: 30 });
     const [handed, pane, unrouted] = workItems as [WorkItem, WorkItem, WorkItem];
     const route = (item: WorkItem, name: string, text: string): void => {
       mkdirSync(join(item.worktree, "agentory", "threads", name), { recursive: true });
@@ -431,7 +434,7 @@ describe("who plans and who builds a work item", () => {
 
 describe("the skeleton a work item runs", () => {
   it("sends with each work item the name of the skeleton of the workflow its branch's head runs, read with the route: `inspection-alone` under a repository's workflow of that skeleton, the Owl Chain's under the bundle's, null where the head holds no routing, and null where the key that names the workflow names a file the head does not hold, which a later commit of the file reads again (H5)", async () => {
-    const { c, workItems } = await withWorkItems(["Alone", "Chain", "Unrouted", "Missing", "Reviewed", "Reviewed alone"], { commitPollMs: 30, bundleDir: BUNDLE });
+    const { c, workItems } = await withStoredWorkItems(stored(["Alone", "Chain", "Unrouted", "Missing", "Reviewed", "Reviewed alone"]), { commitPollMs: 30, bundleDir: BUNDLE });
     const [alone, chain, unrouted, missing, reviewed, reviewedAlone] = workItems as [WorkItem, WorkItem, WorkItem, WorkItem, WorkItem, WorkItem];
     const route = (item: WorkItem, name: string, answer: RouteAnswer | null = null): void => {
       mkdirSync(join(item.worktree, "agentory", "threads", name), { recursive: true });

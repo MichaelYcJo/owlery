@@ -1,4 +1,4 @@
-// layer: pty
+// layer: process
 // The pull request check's count of a small last fix pass
 // (`pr-check/lib/small_change.py`, read by `chain_check.py#records`): the
 // commits after the last round record's `target:` are small by count where

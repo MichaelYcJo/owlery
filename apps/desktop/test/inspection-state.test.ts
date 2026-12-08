@@ -407,6 +407,15 @@ describe("the route and the skeleton a head's reading holds (`routeAt`)", () => 
     expect([read.skeleton, read.reviewed, reads()]).toEqual(["rounds-then-inspection", head(repo), 1]);
   });
 
+  it("gives no `reviewed` once a commit after the round owes another, and keeps the route the routing at the head names", async () => {
+    const { item, repo } = clearedBranch({ route: REVIEW, inspection: false });
+    const { reader } = reading({ skeleton: "rounds-then-inspection" });
+    expect((await routeAt(item, head(repo), reader)).reviewed).toBe(head(repo));
+    commitSource(repo);
+    const read = await routeAt(item, head(repo), reader);
+    expect([read.route, read.reviewed]).toEqual([{ route: "review", destination: "stop" }, null]);
+  });
+
   it("reads the workflow once and gives no `reviewed` where the skeleton holds no route with the routing's `Review` answer, and sends the skeleton", async () => {
     const { item, repo } = clearedBranch({ route: REVIEW, inspection: false });
     const { reader, reads } = reading({ skeleton: "inspection-alone" });

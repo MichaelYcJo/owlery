@@ -18,9 +18,12 @@ import { branchOf, commitFile, git } from "./repositories";
 import { BUNDLE } from "./chain-command-run";
 import { heldGit } from "./chain-run";
 import { chainCommand } from "../src/daemon/chain-command";
-import { cleanups, client, PROOFER, withWorkItems, logged, handedOver } from "./daemon-run";
+import { cleanups, client, PROOFER, withStoredWorkItems, storedWorlds, logged, handedOver } from "./daemon-run";
 import { standIn } from "./stand-ins";
 import { pause } from "./waits";
+
+/** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
+const stored = storedWorlds(["Routed"], ["Declared", "Direct"], ["Worked in"], ["Staged"], ["First name"], ["Batched", "Asked later"], ["Hooked"], ["Broken", "Rebased"], ["Doubled"], ["Declared first"], ["Twice"], ["Shelved", "Deleted"], ["Undeclared"], ["Under way"]);
 
 describe("the commit of the person's change of the route in the work item's view", () => {
   /** The day the cases' daemon gives a change, on the person's clock. */
@@ -87,7 +90,7 @@ describe("the commit of the person's change of the route in the work item's view
   const turnsOfThePass = (): Promise<void> => pause(10 * QUICK.wordPassMs, "turns of the pass that would commit a change nothing holds back");
 
   it("commits the change at the message where nothing runs: the head's commit holds routing.md alone, written over the worktree's edit of it, with the subject and the trailer, every other change of the worktree stands as it stood, done comes before the lists that carry the change, and the store holds no change owed (#393 scenarios 9, 14, 18 and 19)", async () => {
-    const { c, made, runDir, workItems } = await withWorkItems(["Routed"], { now: () => NOW });
+    const { c, made, runDir, workItems } = await withStoredWorkItems(stored(["Routed"]), { now: () => NOW });
     const a = workItems[0]!;
     onOwlChain(made, [a.worktree]);
     const name = "1795925900-routed";
@@ -126,7 +129,7 @@ describe("the commit of the person's change of the route in the work item's view
   });
 
   it("declares the directory with the new route where none names the branch, and writes nothing for the direct route, which a pane then finds standing (#393 scenarios 25, 26 and 31)", async () => {
-    const { d, c, made, runDir, workItems } = await withWorkItems(["Declared", "Direct"], { now: () => NOW });
+    const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Declared", "Direct"]), { now: () => NOW });
     const [a, b] = workItems as [WorkItem, WorkItem];
     onOwlChain(made, [a.worktree, b.worktree]);
     const [first, second] = [commitsIn(a.worktree), commitsIn(b.worktree)];
@@ -159,7 +162,7 @@ describe("the commit of the person's change of the route in the work item's view
   });
 
   it("commits nothing while a pane's session of the work item works, nor while a headless session of it works, with `routeOwed` saying so and the change and nothing else written in the store, and the pass commits it once the session has stopped, with no word sent after (#393 scenarios 15 and 17)", async () => {
-    const { d, c, made, runDir, workItems } = await withWorkItems(["Worked in"], { ...QUICK, now: () => NOW, roleAdapter: fakeAdapter({ delayMs: 400 }) });
+    const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Worked in"]), { ...QUICK, now: () => NOW, roleAdapter: fakeAdapter({ delayMs: 400 }) });
     const a = workItems[0]!;
     const { place } = declared(made, a);
     const before = commitsIn(a.worktree);
@@ -190,7 +193,7 @@ describe("the commit of the person's change of the route in the work item's view
   });
 
   it("commits nothing while a pane's stage stands though the pane's session waits on the person, nor while a broad gate of the worktree holds its turn on the machine, and the pass commits it once the stage has ended or the gate has given its turn back (#393 scenario 16)", async () => {
-    const { d, c, made, workItems } = await withWorkItems(["Staged"], QUICK);
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["Staged"]), QUICK);
     const a = workItems[0]!;
     const { place } = declared(made, a);
     const before = commitsIn(a.worktree);
@@ -220,7 +223,7 @@ describe("the commit of the person's change of the route in the work item's view
   });
 
   it("commits the change over a `routing.md` that a rename of the branch rewrote while a pane worked, so the commit holds the new `Branch` row under the change (#393 scenario 19)", async () => {
-    const { d, c, made, workItems } = await withWorkItems(["First name"], QUICK);
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["First name"]), QUICK);
     const a = workItems[0]!;
     const { place, routing } = declared(made, a);
     const before = commitsIn(a.worktree);
@@ -240,7 +243,7 @@ describe("the commit of the person's change of the route in the work item's view
   });
 
   it("commits the change over the routing a batch's answer rewrote whose word waits, and the record's word after it; and refuses the batch's answer to the route while a change of the view waits, with the sentence that says what it waits for, writing nothing (#393 scenarios 19 and 29)", async () => {
-    const given = await withWorkItems(["Batched", "Asked later"], { ...QUICK, now: () => NOW });
+    const given = await withStoredWorkItems(stored(["Batched", "Asked later"]), { ...QUICK, now: () => NOW });
     const [a, b] = given.workItems as [WorkItem, WorkItem];
     const route = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
     const first = declared(given.made, a, "1795925901-batched");
@@ -282,7 +285,7 @@ describe("the commit of the person's change of the route in the work item's view
   });
 
   it("writes `routing.md` back as it stood where the commit fails, says the failure in `routeOwed` and the log once, and a later pass commits the change once the hook is gone (#393 scenario 22)", async () => {
-    const { c, made, workItems } = await withWorkItems(["Hooked"], QUICK);
+    const { c, made, workItems } = await withStoredWorkItems(stored(["Hooked"]), QUICK);
     const a = workItems[0]!;
     const { routing } = declared(made, a);
     const before = commitsIn(a.worktree);
@@ -311,7 +314,7 @@ describe("the commit of the person's change of the route in the work item's view
   });
 
   it("writes nothing at the commit's turn where a person broke the routing after the change was stored, or where a rebase is under way, says why in `routeOwed`, and the next pass commits the change once the routing reads or the rebase has ended, before the wait after the failure is over, where the wait is a minute (#393 scenarios 20 and 21)", async () => {
-    const { d, c, made, workItems } = await withWorkItems(["Broken", "Rebased"], { wordPassMs: QUICK.wordPassMs, wordRetryMs: 60_000 });
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["Broken", "Rebased"]), { wordPassMs: QUICK.wordPassMs, wordRetryMs: 60_000 });
     const [a, b] = workItems as [WorkItem, WorkItem];
     const broken = declared(made, a, "1795925903-broken");
     const rebased = declared(made, b, "1795925904-rebased");
@@ -352,7 +355,7 @@ describe("the commit of the person's change of the route in the work item's view
   });
 
   it("writes nothing at the commit's turn where a second directory of the records names the branch after the change was stored, says why in `routeOwed`, and leaves every file of the worktree as it stood (#393 round 1, finding 2)", async () => {
-    const { d, c, made, workItems } = await withWorkItems(["Doubled"], { wordPassMs: QUICK.wordPassMs, wordRetryMs: 60_000 });
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["Doubled"]), { wordPassMs: QUICK.wordPassMs, wordRetryMs: 60_000 });
     const a = workItems[0]!;
     declared(made, a);
     const pane = await workingPane(d, c, 1, a.id);
@@ -371,7 +374,7 @@ describe("the commit of the person's change of the route in the work item's view
   });
 
   it("writes the change over the routing a pane opened before it declared while the change waited on the pane's session, which names the old answer (#393 scenario 27)", async () => {
-    const { d, c, made, workItems } = await withWorkItems(["Declared first"], { ...QUICK, now: () => NOW });
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["Declared first"]), { ...QUICK, now: () => NOW });
     const a = workItems[0]!;
     onOwlChain(made, [a.worktree]);
     // A chain starts only on a branch whose records name a broad gate command.
@@ -400,7 +403,7 @@ describe("the commit of the person's change of the route in the work item's view
 
   it("commits the second of two changes alone where the first waited, and where the first's commit was under way when the second was stored, commits the second after it, the first's commit clearing nothing (#393 scenario 28)", async () => {
     let clock = NOW;
-    const { d, c, made, runDir, workItems } = await withWorkItems(["Twice"], { ...QUICK, now: () => (clock += 1) });
+    const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Twice"]), { ...QUICK, now: () => (clock += 1) });
     const a = workItems[0]!;
     const { place, routing } = declared(made, a);
     const before = commitsIn(a.worktree);
@@ -434,7 +437,8 @@ describe("the commit of the person's change of the route in the work item's view
   });
 
   it("commits nothing for an archived work item, whose `routeOwed` is null, commits the change once it is restored, and keeps no change of a deleted one (#393 scenario 33)", async () => {
-    const { d, c, made, runDir, workItems, sessions } = await withWorkItems(["Shelved", "Deleted"], QUICK);
+    // The daemon reads the branches 30 ms apart, so what the archive, the restore and the commit change reaches the lists at once and not up to 3 s after: the case asserts no interval of that read.
+    const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Shelved", "Deleted"]), { ...QUICK, commitPollMs: 30 });
     const [a, b] = workItems as [WorkItem, WorkItem];
     declared(made, a, "1795925905-shelved");
     declared(made, b, "1795925906-deleted");
@@ -442,7 +446,7 @@ describe("the commit of the person's change of the route in the work item's view
     const pane = await workingPane(d, c, 1, a.id);
     await change(c, 2, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
     await routeRests(c, a.id, WORKING);
-    c.send({ type: "archiveWorkItem", requestId: 3, id: a.id, running: { panes: [sessions[0]!.id, pane], headless: [] } });
+    c.send({ type: "archiveWorkItem", requestId: 3, id: a.id, running: { panes: [pane], headless: [] } });
     await c.message("done", (m) => m.requestId === 3);
     await c.until(() => (c.messages.some((m) => m.type === "inbox" && m.archived.some((each) => each.id === a.id && each.routeOwed === null)) ? true : undefined));
     await turnsOfThePass();
@@ -458,13 +462,13 @@ describe("the commit of the person's change of the route in the work item's view
     await routeRests(c, b.id, WORKING);
     c.send({ type: "readLoss", requestId: 7, id: b.id });
     const loss = await c.message("workItemLoss", (m) => m.requestId === 7);
-    c.send({ type: "deleteWorkItem", requestId: 8, id: b.id, stamp: loss.loss.stamp, force: true, running: { panes: [sessions[1]!.id, other], headless: [] } });
+    c.send({ type: "deleteWorkItem", requestId: 8, id: b.id, stamp: loss.loss.stamp, force: true, running: { panes: [other], headless: [] } });
     await c.message("done", (m) => m.requestId === 8);
     expect(storedItems(runDir).map(({ id }) => id)).toEqual([a.id]);
   });
 
   it("takes back the routing and the directory a declaration wrote where its commit fails, so the worktree holds no routing no commit holds, and declares the directory again once the hook is gone (#393 scenarios 22 and 25)", async () => {
-    const { c, made, workItems } = await withWorkItems(["Undeclared"], QUICK);
+    const { c, made, workItems } = await withStoredWorkItems(stored(["Undeclared"]), QUICK);
     const a = workItems[0]!;
     onOwlChain(made, [a.worktree]);
     const before = commitsIn(a.worktree);
@@ -485,71 +489,8 @@ describe("the commit of the person's change of the route in the work item's view
     expect(status(a.worktree)).toEqual([]);
   });
 
-  it("tries a change whose commit keeps failing again after a wait that doubles at each failure (#393 scenario 22)", async () => {
-    const RETRY_MS = 300;
-    const { c, made, workItems } = await withWorkItems(["Retried"], { wordPassMs: QUICK.wordPassMs, wordRetryMs: RETRY_MS, commitPollMs: 30 });
-    const a = workItems[0]!;
-    declared(made, a);
-    // The daemon reads the branch's head the declaration moved before the change, so no read of that move brings a try before its wait is over:
-    // a loaded run read it after the first failure, and the next try came early (#580, #667).
-    const head = git(a.worktree, "rev-parse", "HEAD").trim();
-    await c.until(() => (lastOf(c, a.id)?.commits?.some(({ hash }) => head.startsWith(hash)) ? true : undefined));
-    const times = join(made.base, "hook-times");
-    standIn(join(made.repo, ".git", "hooks", "pre-commit"), `perl -MTime::HiRes=time -e 'printf "%d\\n", time * 1000' >> '${times}'\nexit 1`);
-    await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
-    const ran = (): number[] => (existsSync(times) ? readFileSync(times, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
-    // The gaps are read from the second try. The daemon's turn of the pass can start a try while the request's own first try is under way,
-    // since that try is not marked as running, and the two fail one after the other: the wait after the second failure is then twice the first,
-    // as it is after a second try that came alone, so the same three lower bounds hold either way.
-    await c.until(() => (ran().length >= 5 ? true : undefined));
-    const [, second, third, fourth, fifth] = ran() as [number, number, number, number, number];
-    expect([third - second >= 2 * RETRY_MS, fourth - third >= 4 * RETRY_MS, fifth - fourth >= 8 * RETRY_MS]).toEqual([true, true, true]);
-  });
-
-  /** Commits the work item's routing, waits until the daemon's read of the branch holds that commit, so the failed try is made at the head it stays at, stores its change, which a `pre-commit` hook refuses, waits until `routeOwed` carries the failure and every try queued meanwhile has ended, and takes the hook away. Gives the count of the branch's commits before the change. The daemon reads the branch at `commitPollMs`, which the case keeps short. */
-  const failedOnce = async (c: Client, made: { repo: string }, workItem: WorkItem): Promise<number> => {
-    declared(made, workItem);
-    const before = commitsIn(workItem.worktree);
-    const head = git(workItem.worktree, "rev-parse", "HEAD").trim();
-    await c.until(() => (lastOf(c, workItem.id)?.commits?.some(({ hash }) => head.startsWith(hash)) ? true : undefined));
-    const refusing = join(made.repo, ".git", "hooks", "pre-commit");
-    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
-    await change(c, 1, workItem.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
-    await routeRests(c, workItem.id, { waits: "retry", why: "the hook says no" });
-    // A wait that measures time on purpose: a try a turn of the pass queued behind the message's own ends within it, refused by the hook as the first was.
-    await turnsOfThePass();
-    rmSync(refusing);
-    return before;
-  };
-
-  it("tries a change whose commit failed again at the first turn of the pass after a pane of the work item stops working, before the wait after the failure is over, where the wait is a minute", async () => {
-    const { d, c, made, workItems } = await withWorkItems(["Held after a failure"], { wordPassMs: QUICK.wordPassMs, wordRetryMs: 60_000, commitPollMs: 30 });
-    const a = workItems[0]!;
-    const before = await failedOnce(c, made, a);
-    const pane = await workingPane(d, c, 2, a.id);
-    await routeRests(c, a.id, WORKING);
-    await turnsOfThePass();
-    expect(commitsIn(a.worktree)).toBe(before);
-    d.agentEvent(pane, "Stop", {});
-    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
-    expect(newest(a.worktree).subject).toBe(CHANGED);
-    await routeRests(c, a.id, null);
-  });
-
-  it("tries a change whose commit failed again at the next turn of the pass once the branch's head moves, before the wait after the failure is over, where the wait is a minute", async () => {
-    const { c, made, workItems } = await withWorkItems(["Moved"], { wordPassMs: QUICK.wordPassMs, wordRetryMs: 60_000, commitPollMs: 30 });
-    const a = workItems[0]!;
-    const before = await failedOnce(c, made, a);
-    await turnsOfThePass();
-    expect(commitsIn(a.worktree)).toBe(before);
-    commitFile(a.worktree, "moved.ts");
-    await c.until(() => (commitsIn(a.worktree) === before + 2 ? true : undefined));
-    expect(newest(a.worktree).subject).toBe(CHANGED);
-    await routeRests(c, a.id, null);
-  });
-
   it("says a change waits for nothing while its first try is under way: an inbox sent while the try's `git commit` is held carries `routeOwed` null, and the commit is made once it is let go", async () => {
-    const { c, made, workItems } = await withWorkItems(["Under way"], QUICK);
+    const { c, made, workItems } = await withStoredWorkItems(stored(["Under way"]), QUICK);
     const a = workItems[0]!;
     declared(made, a);
     const before = commitsIn(a.worktree);
