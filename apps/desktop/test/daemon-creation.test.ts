@@ -9,21 +9,19 @@
 // stand in `daemon-creation-panes.test.ts`, and a work item made from an
 // issue in `daemon-creation-issues.test.ts`. Each refusal of a creation's
 // message, of a plan's naming and of a folder that is no whole path is a call
-// of `src/daemon/creation-checks.ts` in `creation-checks.test.ts`; the cases
-// here keep a refusal that reads git, and one refusal of each request with
-// nothing made after it.
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+// of `src/daemon/creation-checks.ts` in `creation-checks.test.ts`, and each
+// refusal of a pane's start, and each reason nothing starts in a work item,
+// a call of `src/daemon/work-item-start.ts` in `work-item-start.test.ts`; the
+// cases here keep a refusal that reads git, and one refusal of each request
+// with nothing made after it.
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { generateName } from "../src/shared/names";
 import { commitFile, git, runs, temporaryRepository, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
-import { cleanups, daemon, client, heldGit, standingIn, clone, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
+import { cleanups, daemon, client, heldGit, standingIn, clone } from "./daemon-run";
 import { STATE_MS, until } from "./waits";
-import { world } from "./worlds";
-
-/** The world of `daemonWithWorkItem`, built once for this file. */
-const paneWork = world(paneWorkWorld);
 
 describe("work items", () => {
   // A pane that prints the folder its process runs in, and stays alive.
@@ -300,30 +298,10 @@ describe("work items", () => {
     await c.message("workItemCreated", (m) => m.requestId === 5);
   });
 
-  it("refuses a start that names no work item with an error, and starts nothing, a start that asks to continue among them", async () => {
+  it("answers a start that asks a kind that does not continue to continue with an error, and starts nothing", async () => {
+    // The daemon's own kinds reach the start's decision: the shell it offers continues no conversation, which the start reads before the work item (`work-item-start.ts#startAsked`).
     const asked: unknown[][] = [];
     const { url } = await daemon({
-      commandFor: (...given) => {
-        asked.push(given);
-        return printsItsFolder();
-      },
-    });
-    const c = await client(url);
-    await c.message("ready");
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1 });
-    expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: "a pane opens in a work item" });
-    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, continueLatest: true });
-    expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "a pane opens in a work item" });
-    // A work item's id that is no number names none either.
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 3, workItemId: "1" });
-    expect(await c.message("error", (m) => m.requestId === 3)).toEqual({ type: "error", requestId: 3, message: "a pane opens in a work item" });
-    expect(asked).toEqual([]);
-    expect((await (await client(url)).message("ready")).sessions).toEqual([]);
-  });
-
-  it("answers a start that asks a kind that does not continue to continue with an error, and starts nothing", async () => {
-    const asked: unknown[][] = [];
-    const { url } = await daemonWithWorkItem(paneWork, {
       commandFor: (...given) => {
         asked.push(given);
         return printsItsFolder();
@@ -343,20 +321,6 @@ describe("work items", () => {
     await c.message("ready");
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 6, workItemId: 42 });
     expect(await c.message("error")).toEqual({ type: "error", requestId: 6, message: "no work item 42" });
-    expect((await (await client(url)).message("ready")).sessions).toEqual([]);
-  });
-
-  it("answers a start in a work item whose folder is gone with an error, and starts nothing", async () => {
-    const { repo, root } = repository();
-    const { url } = await daemon({ worktreesRoot: root });
-    const c = await client(url);
-    await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Removed by hand", cols: 80, rows: 24 });
-    const { workItem } = await c.message("workItemCreated");
-    rmSync(workItem.worktree, { recursive: true, force: true });
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
-    expect(await c.message("error")).toEqual({ type: "error", requestId: 2, message: `the folder of work item ${workItem.id} is gone: ${workItem.worktree}` });
-    // The creation named no kind of pane, so a pane listed now is one the start opened.
     expect((await (await client(url)).message("ready")).sessions).toEqual([]);
   });
 });
