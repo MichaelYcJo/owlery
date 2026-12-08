@@ -4,7 +4,7 @@ The judgments the issue left open that the tree and the commands answered, each 
 
 - For each change of AgenticSeal 0.51.1 to 0.52.0, whether it goes into the daemon's code, a prompt, a role's text, an issue, or nowhere: `frame/design.md` *The changes weighed*.
 - Which of `agentic path`'s changes the daemon draws in the window, the stage owed after a withheld or lapsed inspection among them: `frame/design.md` *The changes weighed*, the rows of `38f6fe916` and `67e233130`, and `plan.md` *Alternatives considered*, the row on the window naming the stage owed first.
-- Whether the daemon's batch reads the questions' named options, and what it does with a row it cannot read so: `plan.md` *Alternatives considered*, the rows on the named options and on a row whose names cannot stand as options.
+- Whether the daemon's batch reads the questions' named options, and what it does with a row it cannot read so: `plan.md` *Alternatives considered*, the rows on the named options, on a row whose names cannot stand as options, and on a default cell that opens with words.
 - Whether a text with nothing listed moves its release too: `plan.md` *Alternatives considered*, the row that moves every entry.
 
 | # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
