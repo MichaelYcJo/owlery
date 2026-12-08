@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase started from `ce10758c`, whose `apps`, `docs` and `scripts` are those of the base `545e37ce` (`git diff --stat 545e37ce ce10758c -- apps docs scripts` prints nothing). Its build commits are `95ff4254`, `b2a0e2bd` and `9d886e93`.
+The phase started from `ce10758c`, whose `apps`, `docs` and `scripts` are those of the base `545e37ce` (`git diff --stat 545e37ce ce10758c -- apps docs scripts` prints nothing). Its build commits are `95ff4254`, `b2a0e2bd` and `9d886e93`. The closing read of the range found a docstring of `renameTaken` that read two ways ("for a rename of the branch alone, a running chain") and a header line of `daemon-work-items.test.ts` past the width of its neighbours; `757eab8a` rewrites both comments, and changes no code.
 
 **The frame holds, with the departure and the gap below (read).** *Scope* item 1, items 4 to 6 for the phase's rows, A1 to A3 and A6 to A7, H1, H2 and H3 hold for what the phase built. Every `chosen` row of `frame/plan.md` *Alternatives considered* is built as stated. Each G5 sort of the phase's seven rows holds against the bodies. *Scope* item 7 is the four operations of `frame/design.md` `## Rule changes`, which the settle writes, so the phase changes no document of the policy root. The departure is one sentence of the frame that the base already contradicts, in *Departures from the frame* below.
 
@@ -41,7 +41,7 @@ The cases of *Scope* item 5 for the rename that no row names, "renames the branc
 
 ### Departures from the frame
 
-- **`frame/plan.md` *Alternatives considered*, the second `chosen` row, says "the cases of *Scope* item 5 pin each moment", among them "the routing commit's at its turn in the worktree's queue".** No case of `daemon-word.test.ts`, `daemon-work-items.test.ts`, `chain-start.test.ts` or `daemon-gate.test.ts` pins that the routing commit reads the chain and the sessions at its turn, at `b2a0e2bd` or at the base (*Seen red and mutation*). These four are the files outside the layer `app` whose own cases send a `renameWorkItem` (`git grep -ln renameWorkItem -- apps/desktop/test`). The helper `daemon-run.ts#branchedByRename` sends one for each file that calls it at a creation; those files ran in the listed run with the hold in place, and none ran with the hold taken out, so this is a sample and no claim of the whole suite. The decision's arms are pinned by the logic cases; the subject's reading of them at the turn is not, and was not before the move. The phase adds no daemon case for it, since the frame moves the part's cases out of the daemon (`gaps.md` *Not done*).
+- **`frame/plan.md` *Alternatives considered*, the second `chosen` row, says "the cases of *Scope* item 5 pin each moment", among them "the routing commit's at its turn in the worktree's queue"; `frame/design.md` *Scope* item 5 says the same of the cases it lists, which "pin G3's order", and G3 holds "its hold read at the commit's turn".** No case of `daemon-word.test.ts`, `daemon-work-items.test.ts`, `chain-start.test.ts` or `daemon-gate.test.ts` pins that the routing commit reads the chain and the sessions at its turn, at `b2a0e2bd` or at the base (*Seen red and mutation*). These four are the files outside the layer `app` whose own cases send a `renameWorkItem` (`git grep -ln renameWorkItem -- apps/desktop/test`). The helper `daemon-run.ts#branchedByRename` sends one for each file that calls it at a creation; those files ran in the listed run with the hold in place, and none ran with the hold taken out, so this is a sample and no claim of the whole suite. The decision's arms are pinned by the logic cases; the subject's reading of them at the turn is not, and was not before the move. The phase adds no daemon case for it, since the frame moves the part's cases out of the daemon (`gaps.md` *Not done*).
 
 ### Seen red and mutation
 
@@ -79,4 +79,5 @@ Each ran in the launcher's turn, in `apps/desktop`.
 - The two changed `daemon` files slowed, `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs test/<file>`, at `9d886e93`: `daemon-work-items.test.ts` 18 tests in 18.1 s and `daemon-word.test.ts` 20 in 25.4 s, each passed.
 - `pnpm run typecheck` exited 0 at `9d886e93`.
 - `node apps/desktop/scripts/citations.mjs` exited 0 at `9d886e93`: "Each citation of a unit names a file that declares it."
+- At `757eab8a`, which changes two comments: `pnpm run typecheck` exited 0, and `node scripts/test-in-electron.mjs test/work-item-setting.test.ts test/daemon-work-items.test.ts test/citations.test.ts` exited 0, 3 files and 49 tests passed.
 - The broad gate was not run; it is the orchestrator's.
