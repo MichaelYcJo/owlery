@@ -92,7 +92,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN: ${{ github.run_id }}
-        run: node apps/desktop/scripts/shards.mjs --deal --count=3 --records="$RUNNER_TEMP/times-records" --out="$GITHUB_OUTPUT" --root=apps/desktop --repo="$REPO" --run="$RUN"
+        run: sleep 180 && node apps/desktop/scripts/shards.mjs --deal --count=3 --records="$RUNNER_TEMP/times-records" --out="$GITHUB_OUTPUT" --root=apps/desktop --repo="$REPO" --run="$RUN"
 
   # The layers before the built app, in three shards. Each shard runs the
   # files `changes` dealt to it, and a rerun of a shard runs the same files,
