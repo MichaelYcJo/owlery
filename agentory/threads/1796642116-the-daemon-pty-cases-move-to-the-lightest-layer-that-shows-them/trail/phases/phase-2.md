@@ -76,6 +76,14 @@ Phase 2 read the body of each case of 1 s or more in the run before (the list ab
 
 - **The rows of the six files whose `Stands in` reads `daemon`.** H1 defines `daemon` as a case that starts a `Daemon` and no pane. At `cde19194` those cases started a pane each through `withWorkItems`, and read none. They start none now, so the value names what the body does. The one exception is `daemon-record-reads.test.ts`'s case that writes a decision into the record of one work item, whose row reads `running system`, `daemon`: it opens panes and reads their sessions, so its `Stands in` reads `pty` by H1's definition.
 - **The rows of other files whose `Stands in` reads `daemon` and whose case creates a work item with a pane**, as the departure above names them, still start a pane they do not read. Their value names the layer the case needs, and the body has not reached it.
+- **Rows amended over G9 and phase 1, by H1's definition.** Each case below starts a pane, so its `Stands in` reads `pty`, and #1020 does not move it to the layer of `daemon`:
+
+| Case | Sort | Stands in | Unit | Grounds |
+|---|---|---|---|---|
+| keeps 2000 characters of a question's text, of | after a split | pty | `apps/desktop/src/daemon/daemon-panes.ts#PanesSubject` | Amended over phase 1: it starts a `claude` pane and reads its session's state. |
+| leaves `record-times.json` at its start as it stood, | running system | pty | - | Amended over G9: the creation it asserts opens a shell pane, which `createWorkItem` cannot leave out. |
+| starts a session while one place under the | running system | pty | - | Amended over G9: it starts a `claude` pane and reads the agent count the pane adds. |
+| refuses, with a sentence and nothing started, a | after a split | pty | `apps/desktop/src/daemon/daemon-conversations.ts#ConversationsSubject.bringIn` | Amended over G9: it starts a `claude` pane to show that a conversation a live pane runs is refused. |
 
 The cases of the other files of G7 under 1 s were not read by their body in this phase, and their rows stand as G9 gives them.
 
