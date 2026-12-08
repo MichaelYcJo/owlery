@@ -7,10 +7,11 @@
 // the start found and on the one a reload loads. The second starts it with
 // the variable absent and reads that the page runs as it did before the
 // variable came. Each case that sets the page's throttle puts back the run's
-// rate, `runRate`, at its end.
+// rate, `runRate`, at its end. The cases of the slowing the environment asks
+// for, which start no app, stand in `slowed-page-setting.test.ts`.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BuiltApp, STOP_MS } from "./built-app";
-import { runRate, SLOW_VARIABLE, SLOWED, slowingOf } from "./slowed-page";
+import { runRate, SLOW_VARIABLE, SLOWED } from "./slowed-page";
 
 /** The page's expression that settles with the time, in milliseconds, from a request of an animation frame to its callback. */
 const FRAME_AFTER = `new Promise((done) => { const asked = performance.now(); requestAnimationFrame(() => done(performance.now() - asked)); })`;
@@ -66,18 +67,6 @@ function variableForGroup(value: string | undefined): void {
     else process.env[SLOW_VARIABLE] = had;
   });
 }
-
-describe("the slowing a run's environment asks for", () => {
-  it("is the slowed setting where the variable holds 1, and none where it is absent or holds anything else", () => {
-    expect(slowingOf({ [SLOW_VARIABLE]: "1" })).toEqual({ rate: 6, lateFramesMs: 150 });
-    expect(runRate({ [SLOW_VARIABLE]: "1" })).toBe(6);
-    for (const value of [undefined, "", "0", "true", "yes", " 1", "1 ", "2"]) {
-      const env = value === undefined ? {} : { [SLOW_VARIABLE]: value };
-      expect(slowingOf(env), JSON.stringify(value)).toBeNull();
-      expect(runRate(env), JSON.stringify(value)).toBe(1);
-    }
-  });
-});
 
 describe("the built app started with OWLERY_TEST_SLOW=1", () => {
   variableForGroup("1");

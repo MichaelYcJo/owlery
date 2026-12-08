@@ -1,8 +1,9 @@
 // The memory measurement: what it reads of `ps` and of macOS's `footprint`,
 // which processes it counts as the app itself, which run it throws away, the
 // tables it prints, and its driving of the built app's window through a
-// scenario. `memory.test.ts` holds the cases of the functions and, under its
-// variable, the measurement.
+// scenario. `memory-measurement.test.ts` holds the cases of the functions,
+// `memory-printer.test.ts` the case of the printer a pane runs, and
+// `memory.test.ts`, under its variable, the measurement.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";

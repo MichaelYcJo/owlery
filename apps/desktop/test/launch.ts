@@ -1,7 +1,8 @@
 // The launch measurement: what a launch of the built app costs, part by part,
 // against a reset of one app left open for the next test file, what judges
-// that a reset reset, and the tables it prints. `launch.test.ts` holds the
-// cases of the functions and, under its variable, the measurement.
+// that a reset reset, and the tables it prints. `launch-measurement.test.ts`
+// holds the cases of the functions, and `launch.test.ts`, under its variable,
+// the measurement.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
