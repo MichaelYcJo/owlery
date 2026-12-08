@@ -85,7 +85,7 @@ In:
 6. **Each of #1008's clears in a file this work rewrites is read (G9).** The phase's record names each as safe, with why, or as fixed.
 7. **Each phase measures each file it changed, alone, before and after, and phase 5 the files and groups H4 names for it (H4).**
 8. **The policy states the layer, and each `check:` line names the files whose cases hold its rule once a phase moved them (G11, G15)**, by the operations of `## Rule changes`, which the settle writes.
-9. **What a world built once for a run of the suite would save is measured, and the world store that would build it is dropped on that measurement (G12 to G14).** The owner asked on 2026-12-08, after phase 4, that a world several files name be built once for a run: "공용테스트는 모듈은 한번만실행시켜서하면되잖아". Phase 5 built a world store at `bc7c9b16` and measured each shared build and each group of phases 3 and 4 against it, and the store's code was reverted at `3f1b68a5`, so the tree under `apps/` and `scripts/` stands as at `3e95a046`. Each file goes on building each world it names, as `docs/testing.md` *One world per file* states.
+9. **What a world built once for a run of the suite would save is measured, and the world store that would build it is dropped on that measurement (G12 to G14).** The owner asked on 2026-12-08, after phase 4, that a world several files name be built once for a run: "공용테스트는 모듈은 한번만실행시켜서하면되잖아". Phase 5 built a world store at `bc7c9b16` and measured each shared build and each group of phases 3 and 4 against it, and the store's code was reverted at `3f1b68a5`, so the tree under `apps/` and `scripts/` at `3f1b68a5` stands as at `3e95a046`. Each file goes on building each world it names, as `docs/testing.md` *One world per file* states.
 
 Out:
 
