@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The press of the way back to a cleared inspection through the daemon's
 // socket (#66, H1): a client's `startInspection` starts the work item's
 // chain on the person's word where the work item offers a new or a first

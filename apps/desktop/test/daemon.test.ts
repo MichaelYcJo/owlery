@@ -1,5 +1,6 @@
 // layer: daemon
-// The daemon's own server: its local server and the hello, the agent's notice,
+// The daemon's own server: its local server and the hello, the kinds of pane
+// `ready` offers, a hook it carries as a neutral event, the agent's notice,
 // and the idle exit while no pane is alive. What it counts while a pane is
 // alive is `daemon-panes-alive.test.ts`'s, the log's lines
 // `stop-record.test.ts`'s, the output buffer `buffer.test.ts`'s and discovery
@@ -60,6 +61,24 @@ describe("the daemon's local server", () => {
     c.send({ type: "stopHeadless", requestId: 9, id: 99 });
     await c.message("error", (m) => m.requestId === 9);
     expect(c.messages.filter((m) => m.type !== "ready" && !(m.type === "error" && m.requestId === 9))).toEqual([{ type: "error", requestId: 7, unknown: true, message: `This daemon does not know the request "noSuchRequest".` }]);
+  });
+
+  it("offers in `ready` the kinds of pane it was given, each with its label, whether it reports state and whether it continues", async () => {
+    const paneKinds = [{ kind: "shell" as const, label: "A shell", reportsState: false, continues: true }];
+    const { url } = await daemon({ paneKinds });
+    expect((await (await client(url)).message("ready")).paneKinds).toEqual(paneKinds);
+  });
+});
+
+describe("agent events", () => {
+  it("carries a hook as a neutral event, with no field of the vendor's", async () => {
+    const { daemon: d, url } = await daemon();
+    const c = await client(url);
+    await c.message("ready");
+    d.agentEvent(4, "PreToolUse", { tool_name: "Bash", session_id: "s", tool_input: { command: "ls" } });
+    const event = await c.message("agent");
+    expect(Object.keys(event).sort()).toEqual(["at", "event", "id", "tool", "type"]);
+    expect(event).toMatchObject({ type: "agent", id: 4, event: "tool-start", tool: "Bash" });
   });
 });
 

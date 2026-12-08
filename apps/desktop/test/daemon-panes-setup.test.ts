@@ -2,8 +2,10 @@
 // The setup of a new worktree (`src/daemon/daemon-panes.ts`): the ignored
 // paths it copies and the command it runs in a shell pane of the work item,
 // what it records of a setup that failed or that the daemon's end cut, and
-// a setup run again at a person's request. Every daemon runs on the fake
-// adapter, on a temporary repository, and no case starts an agent.
+// a setup run again at a person's request. The plan, a creation that runs no
+// command, and a setup pane that could not start, none of which starts a
+// pane, stand in `daemon-panes-setup-no-pane.test.ts`. Every daemon runs on
+// the fake adapter, on a temporary repository, and no case starts an agent.
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -143,18 +145,6 @@ describe("the setup of a new worktree", () => {
     expect((await readLoss(made.repo, answer.workItem.branch, answer.workItem.worktree)).ignored).toEqual([]);
   });
 
-  it("runs at a creation no command but the one the creation carries: where .worktreesetup changed after the plan, or the creation carries none, it copies, starts no setup pane and says why", async () => {
-    const changed = ".worktreesetup changed after the setup was shown, so no command ran.";
-    const made = repositoryNaming({ include: ".env\n", command: "echo ran > ran.txt" });
-    const { url, c, answer } = await createdIn(made, {}, "pnpm install\n");
-    expect(answer.workItem.setup).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: "echo ran > ran.txt", paneId: null, state: "failed", exitCode: null, failure: changed, startedAt: 1234, endedAt: 1234 });
-    // A client that carries no command showed none.
-    c.send({ type: "createWorkItem", requestId: 2, repo: made.repo, title: "Unshown", kind: "shell", cols: 80, rows: 24 });
-    const second = await c.message("workItemCreated", (m) => m.requestId === 2);
-    expect(second.workItem.setup).toMatchObject({ command: "echo ran > ran.txt", paneId: null, state: "failed", failure: changed });
-    expect((await (await client(url)).message("ready")).sessions.map((s) => s.id)).toEqual([answer.session.id, second.session.id]);
-  });
-
   it("records a setup whose pane the person closed, and one whose work item was archived, as failed: its pane ended before its command did", async () => {
     const made = repositoryNaming({ command: "sleep 30" });
     const { c, answer } = await createdIn(made);
@@ -271,16 +261,6 @@ describe("the setup of a new worktree", () => {
     expect(await refused(6, id)).toBe(`work item ${id} is archived, restore it first`);
   });
 
-  it("records a setup whose pane could not start as failed, and says why", async () => {
-    const { url, answer } = await createdIn(repositoryNaming({ command: "true" }), {
-      setupCommandFor: () => {
-        throw new Error("no shell here");
-      },
-    });
-    expect(answer.workItem.setup).toMatchObject({ command: "true", paneId: null, state: "failed", exitCode: null, failure: "The setup pane could not start: no shell here", endedAt: 1234 });
-    expect((await (await client(url)).message("ready")).sessions.map((s) => s.id)).toEqual([answer.session.id]);
-  });
-
   it("starts no setup pane where an archive of the work item began while the setup ran again copied, and says so", async () => {
     const made = repositoryNaming({ include: ".env\n", command: "true" });
     const { url, c, answer } = await createdIn(made);
@@ -297,15 +277,4 @@ describe("the setup of a new worktree", () => {
     expect(ready.archived[0]!.setup).toEqual(answer.workItem.setup && { ...answer.workItem.setup, state: "succeeded", exitCode: 0, endedAt: 1234 });
   });
 
-  it("names in a plan the command .worktreesetup holds, whole, and whether .worktreeinclude stands", async () => {
-    const made = repositoryNaming({ include: ".env\n", command: "pnpm install\n" });
-    const { url } = await daemon({ worktreesRoot: made.root });
-    const c = await client(url);
-    await c.message("ready");
-    c.send({ type: "planWorkItem", requestId: 1, repo: made.repo, title: "Planned" });
-    expect(await c.message("workItemPlan", (m) => m.requestId === 1)).toMatchObject({ branch: "owlery/planned", setupCommand: "pnpm install\n", includes: true });
-    rmSync(join(made.repo, ".worktreeinclude"));
-    c.send({ type: "planWorkItem", requestId: 2, repo: made.repo, title: "Planned" });
-    expect(await c.message("workItemPlan", (m) => m.requestId === 2)).toMatchObject({ setupCommand: "pnpm install\n", includes: false });
-  });
 });

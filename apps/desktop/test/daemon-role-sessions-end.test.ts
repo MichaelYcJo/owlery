@@ -1,8 +1,9 @@
-// layer: pty
+// layer: daemon
 // How a role session ends (`src/daemon/daemon-role-sessions.ts`): at the
 // daemon's close, at its limit and at a client's stop, and which ended
-// sessions the daemon keeps listed. Every daemon runs on the fake adapter, on
-// a temporary repository, and no case starts an agent.
+// sessions the daemon keeps listed. Each work item is created with no kind
+// of pane, so no case starts one. Every daemon runs on the fake adapter, on a
+// temporary repository, and no case starts an agent.
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -172,8 +173,8 @@ describe("headless sessions", () => {
   it("stops a session still working at its limit: it fails with the limit's error and says the limit stopped it, its run is stopped, and the daemon may then go idle", async () => {
     const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
     let idle = 0;
-    // The pane ends at once, so only the headless session can keep the daemon.
-    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter, headlessLimitMs: 200, idleExitMs: 100, onIdle: () => idle++, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }) });
+    // The work item holds no pane, so only the headless session can keep the daemon.
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter, headlessLimitMs: 200, idleExitMs: 100, onIdle: () => idle++ });
     const headless = await d.startRoleSession(workItem.id, "Q", PROOFER);
     const failed = (await c.message("headless", (m) => m.headless.state === "failed")).headless;
     expect(failed).toEqual({ ...headless, state: "failed", error: "the session reached its time limit and was stopped", stopped: "limit" });
@@ -239,8 +240,7 @@ describe("headless sessions", () => {
     expect(await one.message("error", (m) => m.requestId === 6)).toEqual({ type: "error", requestId: 6, message: "no headless session 99" });
     // A wait that measures time on purpose: a message for the requests before would have arrived within it, and a second stop would have come.
     await pause(100, "no message for the requests before");
-    // Every message but a pane's `output`: the work item's shell pane prints its own, which a loaded run delivered inside the wait, and a headless session sends none (#905).
-    expect(one.messages.slice(before).flatMap((m) => (m.type === "output" ? [] : [[m.type, "requestId" in m ? m.requestId : null]]))).toEqual([["done", 4], ["done", 5], ["error", 6]]);
+    expect(one.messages.slice(before).map((m) => [m.type, "requestId" in m ? m.requestId : null])).toEqual([["done", 4], ["done", 5], ["error", 6]]);
     expect(seen.stopped).toBe(1);
     expect((await (await client(url)).message("ready")).headless).toEqual([finished, failed]);
   });
@@ -285,16 +285,15 @@ describe("headless sessions", () => {
   });
 
   it("counts toward the bound no session that left the list with its work item", async () => {
-    const { daemon: d, c, url, workItem } = await withWorkItem({ keptHeadless: 1, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }) });
-    // The pane ends at once, so the removal names no running session.
-    await c.message("exit");
+    // The work item holds no pane, so the removal names no running session.
+    const { daemon: d, c, url, workItem } = await withWorkItem({ keptHeadless: 1 });
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     await c.message("headless", (m) => m.headless.state === "finished");
     c.send({ type: "removeRepository", requestId: 2, id: 1, workItems: [workItem.id], running: NONE_RUNNING });
     await c.message("done", (m) => m.requestId === 2);
     const other = temporaryRepository();
     cleanups.push(other.remove);
-    c.send({ type: "createWorkItem", requestId: 3, repo: other.repo, title: "Asked next", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 3, repo: other.repo, title: "Asked next", cols: 80, rows: 24 });
     const next = (await c.message("workItemCreated", (m) => m.requestId === 3)).workItem;
     const headless = await d.startRoleSession(next.id, "Q", PROOFER);
     await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "finished");
@@ -328,8 +327,7 @@ describe("headless sessions", () => {
     exitFirst();
     // A wait that measures time on purpose: a message for the dropped session's late exit would have arrived within it.
     await pause(100, "no message for the late exit");
-    // Every message but a pane's `output`: the work item's shell pane prints its own, which a slowed run delivered inside the wait, as #905's case met.
-    expect(c.messages.slice(before).filter((m) => m.type !== "output")).toEqual([]);
+    expect(c.messages.slice(before)).toEqual([]);
     expect((await (await client(url)).message("ready")).headless.map((h) => [h.id, h.errorOutput])).toEqual([[2, ""]]);
   });
 
@@ -351,7 +349,7 @@ describe("headless sessions", () => {
       await c.message("done", (m) => m.requestId === requestId);
     };
     const listed = async () => (await (await client(url)).message("ready")).headless.map((h) => [h.id, h.error, h.stopped]);
-    // What the daemon told of headless sessions after the client's `before`th message. The work item's pane prints meanwhile.
+    // What the daemon told of headless sessions after the client's `before`th message.
     const toldSince = (before: number) => c.messages.slice(before).filter((m) => m.type === "headless" || m.type === "headlessDropped");
     // The adapter is called once git has named the repository's folder the proofer's commands are refused, after the session is listed, so the case waits for each call before its stop: the stop then falls while the adapter's start is under way.
     const called = (count: number) => c.until(() => (rejects.length === count ? true : undefined));

@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // What the daemon reads of a work item's records at its branch's head
 // (`src/daemon/daemon-reads.ts`): the inspection the head holds and the
 // commit that lapsed it, the work the branch took from another work item's
@@ -6,7 +6,8 @@
 // inspections among them. Every daemon runs
 // on the fake adapter, on a temporary repository, and no case starts an
 // agent. The head a route that takes no inspection gives as reviewed stands,
-// by a call, in `inspection-state.test.ts`.
+// by a call, in `inspection-state.test.ts`, and the inspection of a head
+// beside which a pane prints a verdict in `daemon-reads-records-pane.test.ts`.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -130,30 +131,6 @@ describe("the inspection a work item's head holds", () => {
     expect(read).toEqual([{ state: "cleared", commit: gate, why: null }, null]);
   });
 
-  it("sends no inspection for a work item whose head holds none, though a pane of it prints `Verdict: cleared` and its stored chain rests", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { commitPollMs: 50, commandFor: () => ({ command: "/bin/sh", args: ["-c", "printf 'Verdict: cleared\\n'; sleep 30"], env: {} }) });
-    const a = stood.workItems[0]!;
-    // The records of a chain that has a gate's run and no inspection, and a stored chain that rests, which the store's file is given.
-    commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit, inspection: false });
-    expect((await stood.c.asked({ type: "setWorkItem", requestId: 9, id: a.id, pinned: true })).type).toBe("done");
-    await stood.d.close();
-    const file = join(stood.runDir, "repositories.json");
-    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain?: unknown }[] }[] };
-    Object.assign(stored.repositories[0]?.workItems.find(({ id }) => id === a.id) ?? {}, { chain: { state: "rested", says: "The inspector cleared ccccccc, after round 1.", since: 3, stages: [] } });
-    writeFileSync(file, JSON.stringify(stored));
-    const c = await chainClient((await stood.start()).url, cleanups);
-    await c.message("ready");
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: a.id });
-    const { session } = await c.message("started");
-    await c.until(() => (c.messages.some((m) => m.type === "output" && m.id === session.id && m.data.includes("Verdict: cleared")) ? true : undefined));
-    // The read of the branch has run once it lists the commits of the records, and the chain still rests.
-    const read = await c.until(() => {
-      const item = c.workItem(a.id);
-      return item?.commits?.some(({ subject }) => subject === "chore: record the broad gate's run") ? item : undefined;
-    });
-    expect(read.chain).toMatchObject({ state: "rested" });
-    expect(read.inspection).toBeNull();
-  });
 });
 
 describe("the work a branch took from another work item's branch", () => {

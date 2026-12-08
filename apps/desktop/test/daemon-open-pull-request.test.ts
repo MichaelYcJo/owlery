@@ -1,10 +1,12 @@
-// layer: pty
+// layer: daemon
 // A person's press that opens a work item's pull request
 // (`src/daemon/daemon-open-pull-request.ts`, H3 to H6 of #64). Each case
 // starts a daemon on a world of real git with a bare remote the world made
 // and a stand-in for `gh`, asks it over its socket, and reads the calls `gh`
 // was given, the remote's branches and what the daemon stored and sent. No
-// case starts an agent, and nothing reaches GitHub.
+// case starts a pane: the press refused while a pane's stage stands is in
+// `daemon-open-pull-request-pane.test.ts`. No case starts an agent, and
+// nothing reaches GitHub.
 import { readFileSync, readdirSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -193,19 +195,6 @@ describe("a person's press that opens a work item's pull request", () => {
     expect(stood.gh.calls()).toHaveLength(2);
     stood.gh.release("create");
     await stood.c.chain(1, "rested");
-  });
-
-  it("refuses while a stage of a pane's chain stands in the work item, since that chain opens the pull request, and calls neither git's push nor gh, though the head is cleared (acceptance row 9)", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
-    const a = stood.workItems[0]!;
-    // A pane of the work item whose chain command tells the daemon the stage it runs, as `daemon-work-items-pane-stage.test.ts` has one tell it.
-    stood.c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 70, workItemId: a.id });
-    const pane = (await stood.c.message("started", (m) => m.requestId === 70)).session.id;
-    stood.d.stageTold({ is: "stage", folder: a.worktree, pane, kind: "inspection", round: 1, model: null });
-    await stood.c.until(() => (stood.c.workItem(a.id)?.paneStage ? true : undefined));
-    expect(await press(stood, a.id)).toEqual({ type: "error", requestId: 90, message: `The pull request does not open: a stage of a pane's chain stands in work item ${String(a.id)}, and that chain opens the pull request.` });
-    expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
-    expect(stood.c.workItem(a.id)?.pullRequest).toBeNull();
   });
 
   it("reads the inspection at the head again at the press, and refuses a head a commit lapsed after the daemon's last read of the branch, calling neither git's push nor gh (H5, acceptance row 3)", async () => {

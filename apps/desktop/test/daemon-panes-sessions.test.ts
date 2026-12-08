@@ -1,11 +1,12 @@
 // layer: pty
 // A pane's session in the daemon (`src/daemon/daemon-panes.ts`): its start, its
-// output and its replay to the clients that opened or attached it, its end, and
-// the events of its agent. Every daemon runs on the fake adapter, on a temporary
+// output and its replay to the clients that opened or attached it, and its
+// end. A hook carried as a neutral event, which needs no pane, stands in
+// `daemon.test.ts`. Every daemon runs on the fake adapter, on a temporary
 // repository, and no case starts an agent.
 import { describe, expect, it } from "vitest";
 import { type ServerMessage } from "../src/shared/protocol";
-import { NO_STATE, NO_MARKS, daemon, client, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
+import { NO_STATE, NO_MARKS, client, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
 import { pause } from "./waits";
 import { world } from "./worlds";
 
@@ -217,17 +218,5 @@ describe("sessions", () => {
     const { session } = await c.message("started");
     expect(seen).toEqual([session.id]);
     await c.until(() => (c.messages.some((m) => m.type === "output" && m.data.includes(`pane=${session.id}`)) ? true : undefined));
-  });
-});
-
-describe("agent events", () => {
-  it("carries a hook as a neutral event, with no field of the vendor's", async () => {
-    const { daemon: d, url } = await daemon();
-    const c = await client(url);
-    await c.message("ready");
-    d.agentEvent(4, "PreToolUse", { tool_name: "Bash", session_id: "s", tool_input: { command: "ls" } });
-    const event = await c.message("agent");
-    expect(Object.keys(event).sort()).toEqual(["at", "event", "id", "tool", "type"]);
-    expect(event).toMatchObject({ type: "agent", id: 4, event: "tool-start", tool: "Bash" });
   });
 });
