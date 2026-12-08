@@ -1,7 +1,8 @@
 // layer: pty
 // What a role session may do (`src/daemon/daemon-role-sessions.ts`): the
 // daemon's answer to a session's permission requests by its role's grant, end
-// to end, the framer it starts no session of, and the features an adapter
+// to end, the folder a framer's writes land in and the framer it starts no
+// session of, and the features an adapter
 // must declare to start a role. Every daemon runs on the fake adapter, on a
 // temporary repository, and no case starts an agent. The answer to each kind
 // of request, by a call of the rule, stands in `role-grants.test.ts`.
@@ -72,6 +73,18 @@ describe("headless sessions", () => {
         const held = await withFramedWorkItem({ roleAdapter: adapter });
         return { ...held, worktree: held.workItem.worktree, frame: join(held.directory, "frame") };
       }
+      const OUTSIDE_FRAME = (frame: string, path: string) => `Owlery lets the framer write only inside the frame/ folder of the work item's directory, ${frame}, and ${path} is outside it. Do not work around it: say in your report which step needed the write.`;
+
+      it("answers a framer session's writes by the folder the daemon gives it: one inside the frame/ folder is allowed, and the work item's routing beside it is refused under the rule outside-frame", async () => {
+        const { held, adapter } = asking();
+        const { daemon: d, c, workItem, directory, frame } = await framed(adapter);
+        const write = (path: string): FakeAsk => ({ tool: "Write", action: "write", path, text: path });
+        held.asks = [write(join(frame, "design.md")), write(join(directory, "routing.md"))];
+        expect(await answersOf(d, c, workItem.id, FRAMER)).toEqual([
+          "allowed: Write",
+          `refused: Write: ${OUTSIDE_FRAME(frame, join(directory, "routing.md"))}`,
+        ]);
+      });
 
       it("starts no framer where the worktree holds no directory whose routing names the branch, says why, and launches nothing", async () => {
         const { adapter, seen } = watched(fakeAdapter());
