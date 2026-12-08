@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withBatchQuestion, withDecision, withStep } from "../src/daemon/decision-record-text";
-import { CHAIN_RUNS_SAYS } from "../src/daemon/work-item-setting";
+import { CHAIN_RUNS_SAYS, RENAMED_ROUTING_SUBJECT } from "../src/daemon/work-item-setting";
 import { COMMIT_END_GRACE_MS } from "../src/daemon/worktree-stands";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, commitFile, git, runs } from "./repositories";
@@ -127,8 +127,8 @@ describe("the commit of a person's word", () => {
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(stood).toContain(`| Branch | ${a.branch} |\n`);
     expect(readFileSync(join(directory, "routing.md"), "utf8")).toBe(stood.replace(`| Branch | ${a.branch} |`, "| Branch | owlery/second-name |"));
-    // The commit's subject and its trailer are `work-item-setting.ts#routingCommitTurn`'s, which `work-item-setting.test.ts` calls.
-    expect(newest(a.worktree)).toMatchObject({ by: WHO, paths: [routing] });
+    // The commit's subject and its trailer are decided by `work-item-setting.ts#routingCommitTurn`; this case reads that the daemon's commit carries them.
+    expect(newest(a.worktree)).toEqual({ subject: RENAMED_ROUTING_SUBJECT, body: "IADD-Routing: 1795388700-renamed", by: WHO, paths: [routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
     expect(status(a.worktree)).toEqual(["?? agentory/README.md", "?? agentory/threads/1795388700-renamed/decisions.md"]);
     // A wait that measures time on purpose: the record is read again at each interval within it, by the branch's new name.
