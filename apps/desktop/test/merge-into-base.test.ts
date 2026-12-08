@@ -39,6 +39,8 @@ describe("whether Owlery merges into a base", () => {
     expect(refusal("origin/hotfix", CLONE, ["hotfix"])).toBe(`origin/hotfix matches the branches you merge (hotfix) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.`);
     // A local branch whose name holds a slash keeps it whole, though a remote's branch bears the same name.
     expect(refusal("origin/shadow", CLONE, ["shadow"])).toBeNull();
+    // A base neither list names is read as a local branch, whole.
+    expect(refusal("team/hotfix", CLONE, ["hotfix"])).toBeNull();
     // The default base is read where none is asked.
     expect(refusal(undefined, CLONE, DEFAULT)).toBe(`origin/main matches the branches you merge (~DEFAULT_BRANCH) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.`);
   });
