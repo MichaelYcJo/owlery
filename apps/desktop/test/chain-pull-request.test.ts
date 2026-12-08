@@ -4,20 +4,25 @@
 // whose work item delegated it. Every session runs on the fake adapter,
 // on a temporary repository, with a bare remote and a stand-in for `gh`, and
 // no case starts an agent or a pane. What `sendHead` refuses of a push and of
-// each answer of `gh` stands in `pull-request-send-head.test.ts`, and a
-// change of the route stored while a pane of the work item works in
-// `chain-pane.test.ts`.
+// each answer of `gh` stands in `pull-request-send-head.test.ts`, a change of
+// the route stored while a pane of the work item works in
+// `chain-pane.test.ts`, and the watch's decisions from what it read, what of
+// the record holds a merge, a hold's sentence and a merge asked again among
+// them, in `pull-request-watch.test.ts`: a case here holds the order of the
+// stage's and the watch's reads, their push, their calls of `gh` and their
+// store.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { heavyUnreadSays, reviewedSays } from "../src/daemon/chain/says";
+import { reviewedSays } from "../src/daemon/chain/says";
 import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
 import { routeRows } from "../src/daemon/routing-declaration";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { BACK_CLOSE, BACK_OPEN, backSection } from "../src/daemon/github";
+import { mergeRefusedSays } from "../src/daemon/pull-request-watch";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
@@ -370,7 +375,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(await late.asked({ type: "changeRoute", requestId: 9, workItemId: a.id, route: { route: "whole", destination: "pull-request" }, grounds: "Too late." })).toEqual({ type: "error", requestId: 9, message: "The work item's pull request #1 merged, so no step of its route is left to run." });
   });
 
-  it("holds the merge the person delegated while the work item's record holds a heavy decision the person's last look does not hold, or a step left, says so on the pull request, runs the inspection and the pull request stage again once the step is marked taken, whose commit owes the inspection again, and merges at the head they pushed once the look holds the decision (#55, Scope item 10, scenarios 9 and 10)", async () => {
+  it("merges nothing the person delegated while the commit of a step the person marked taken is held, runs the inspection and the pull request stage again once that commit lands, since it owes the inspection again, and merges at the head they pushed once the person's look holds the heavy decision (#55, Scope item 10, scenarios 9 and 10)", async () => {
     const stood = await delegated(cleanups, {});
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
@@ -386,14 +391,9 @@ describe("the pull request stage of a work item's chain", () => {
     await c.until(() => (c.workItem(a.id)?.steps?.length === 1 ? true : undefined));
     const at = head(a.worktree);
     stood.gh.answer("view", viewAt(at));
-    const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
-    expect(await c.until(() => (held() === heavyUnreadSays ? held() : undefined))).toBe(heavyUnreadSays);
-    // The person reads the decision, and the step still holds the merge.
+    // The person reads the decision. What of the record holds the merge, the heavy decision unread, the step left and the step marked taken that no commit holds, is counted by `pull-request-watch.ts#unreadBeforeMerge`, whose cases read each.
     c.send({ type: "looked" });
     const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
-    const seen = views();
-    await c.until(() => (views() >= seen + 2 ? true : undefined));
-    expect([held(), merges(stood.gh)]).toEqual([heavyUnreadSays, []]);
     // The commit of the mark is held open, as a repository's slow pre-commit hook holds it: until it lands, the branch's head is the one the pull request carries and the inspection cleared, and the mark no commit holds yet still holds the merge, which no read of the open pull request makes at that head.
     const committing = heldGit(cleanups, stood.made.base, `[ "$1" = commit ] && case "$3" in *"took step"*) true ;; *) false ;; esac`);
     const ran = c.workItem(a.id)?.chain?.stages.length ?? 0;
@@ -403,7 +403,7 @@ describe("the pull request stage of a work item's chain", () => {
     // A read that began before the mark has ended once two more have begun.
     const marked = views();
     await c.until(() => (views() >= marked + 2 ? true : undefined));
-    expect([head(a.worktree), held(), merges(stood.gh)]).toEqual([at, heavyUnreadSays, []]);
+    expect([head(a.worktree), merges(stood.gh)]).toEqual([at, []]);
     committing.release();
     // The mark's commit owes the inspection again, so the chain that rested at the end of its route runs it and the pull request stage, whose push carries the mark.
     const again = await c.until(() => {
@@ -447,7 +447,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(c.workItem(a.id)?.pullRequest?.held ?? null).toBeNull();
   });
 
-  it("says on the pull request why Owlery holds the merge, a pull request into a base other than the one the person chose and a merge GitHub refused, and asks a refused merge again only once the checks changed (scenario 9)", async () => {
+  it("keeps on the pull request the hold of a merge GitHub refused across the watch's reads, asks that merge once with --match-head-commit at the head, asks it again once the checks changed, and clears the hold once it went through (scenario 9)", async () => {
     const stood = await delegated(cleanups, {});
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
@@ -457,13 +457,12 @@ describe("the pull request stage of a work item's chain", () => {
     expect((await c.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
     const create = stood.gh.calls().find((call) => call[1] === "create") ?? [];
     expect(create.slice(create.indexOf("--base"))).toEqual(["--base", "release/x"]);
-    // The stand-in's own view says the pull request goes into main, as a gh pr edit --base can retarget it, and the person chose the merge into the work item's stored base, release/x.
+    // The stand-in's own view says the pull request goes into main, whose hold is `mergeOwed`'s, until the case answers with a view into release/x, the base the person chose. The words of the hold of a refused merge, and that a merge is asked again only once the head or the checks change, are `pull-request-watch.ts#mergeRefusedSays`'s and `#mergeTurn`'s, whose cases read them.
     const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
-    expect(await c.until(() => held())).toBe("The pull request merges into main, and the person chose the merge into release/x in Owlery's window, so Owlery does not merge it.");
     const at = head(a.worktree);
     stood.gh.answer("merge", { err: "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)\n", exit: 1 });
     stood.gh.answer("view", viewAt(at));
-    const refused = "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest).";
+    const refused = mergeRefusedSays(new Error("gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"));
     expect(await c.until(() => (held() === refused ? held() : undefined))).toBe(refused);
     const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
     const seen = views();
@@ -477,7 +476,7 @@ describe("the pull request stage of a work item's chain", () => {
     await c.until(() => (held() === undefined ? true : undefined));
   });
 
-  it("merges nothing from the person's change away from the merge on, while its commit waits and the routing at the head still answers Merge Owlery, and keeps reading an open pull request the change stops at the branch, which Owlery does not close (#393 scenario 32)", async () => {
+  it("merges nothing from the person's change away from the merge on, while its commit waits and the routing at the head still answers Merge Owlery, commits the change once nothing refuses it, and closes no pull request the change leaves open (#393 scenario 32)", async () => {
     const stood = await delegated(cleanups, {});
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
@@ -486,8 +485,6 @@ describe("the pull request stage of a work item's chain", () => {
     expect(await c.startChain(a.id)).toBe("done");
     expect((await c.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
     // The stand-in's own view goes into main, so the watch holds the merge for the base until the case answers otherwise.
-    const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
-    await c.until(() => held());
     const at = head(a.worktree);
     const routing = git(a.worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((path) => path.endsWith("/routing.md")) ?? "";
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toContain("| Merge | Owlery |");
@@ -495,10 +492,8 @@ describe("the pull request stage of a work item's chain", () => {
     standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), "exit 1");
     onOwlChain(stood.made.repo);
     expect(await c.asked({ type: "changeRoute", requestId: 7, workItemId: a.id, route: { route: "whole", destination: "pull-request" }, grounds: "The person merges this one." })).toEqual({ type: "done", requestId: 7 });
-    // GitHub's view now holds every arm the merge reads but the person's choice: a cleared head into release/x, every check passed.
+    // GitHub's view now holds every arm the merge reads but the person's choice: a cleared head into release/x, every check passed. That the stored route and not the routing at the head says whether the person chose the merge, and the hold `mergeOwed` gives where the person did not, are calls in `pull-request-watch.test.ts` and `pull-request.test.ts`.
     stood.gh.answer("view", viewAt(at));
-    const notChosen = "The routing answers Merge Owlery, and the person did not choose the merge for this work item in Owlery's window, so Owlery does not merge it.";
-    expect(await c.until(() => (held() === notChosen ? held() : undefined))).toBe(notChosen);
     const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
     const seen = views();
     await c.until(() => (views() >= seen + 3 ? true : undefined));
@@ -510,10 +505,10 @@ describe("the pull request stage of a work item's chain", () => {
     const moved = await c.until(() => (head(a.worktree) !== at ? head(a.worktree) : undefined));
     const text = git(a.worktree, "show", `${moved}:${routing}`);
     expect([text.includes("| Destination | stop before the pull request |"), text.includes("| Merge |")]).toEqual([true, false]);
+    // The watch reads an open pull request whatever the route (`pull-request-watch.ts#watches`), and across its reads it calls gh to close nothing and merge nothing.
     stood.gh.answer("view", viewAt(moved));
     const later = views();
     await c.until(() => (views() >= later + 3 ? true : undefined));
-    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open" });
     expect(stood.gh.calls().filter(([group, call]) => group === "pr" && (call === "close" || call === "merge"))).toEqual([]);
   });
 
@@ -545,7 +540,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect([git(a.worktree, "log", "--format=%s", `${at}..HEAD`).trim(), c.workItem(a.id)?.chain, noting.started.slice(before).map(({ role }) => role?.role)]).toEqual(["chore: record the person's change of the work item's route", rests, []]);
   });
 
-  it("makes no merge where a commit on the branch, as a pane's session can make one, writes Merge Owlery into the routing of a work item whose person chose to open the pull request in the form, and says so on the pull request; the person's change in the work item's view to the merge is committed at once, the chain that rested starts again and runs the inspection again on the head the commit made, the watch merges nothing while it runs, and merges it once that inspection clears (scenario 9; #393 scenarios 4 and 12)", async () => {
+  it("commits at once the person's change in the work item's view to the merge, of a work item whose routing a commit on the branch, as a pane's session can make one, wrote Merge Owlery into: the chain that rested starts again and runs the inspection again on the head the commit made, the watch merges nothing while it runs, and merges it once that inspection clears (scenario 9; #393 scenarios 4 and 12)", async () => {
     // The inspector of the second run waits in its session until the case lets it answer, so the case reads the watch between the commit and the inspection.
     let inspections = 0;
     let release = (): void => undefined;
@@ -568,13 +563,8 @@ describe("the pull request stage of a work item's chain", () => {
     expect((await c.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
     const at = head(a.worktree);
     expect(git(a.worktree, "show", `${at}:agentory/threads/${name}/routing.md`)).toContain("| Merge | Owlery |");
-    // GitHub's view holds every arm the merge reads but the person's choice: a cleared head into release/x, every check passed.
+    // GitHub's view holds every arm the merge reads but the person's choice: a cleared head into release/x, every check passed. The hold of the routing's Merge Owlery where the person chose to open the pull request is a call in `pull-request-watch.test.ts` and `pull-request.test.ts`, and the merge it holds across the watch's reads stands end to end in the case of the person's change away from the merge.
     stood.gh.answer("view", viewAt(at));
-    const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
-    const seen = views();
-    await c.until(() => (views() >= seen + 3 ? true : undefined));
-    expect(merges(stood.gh)).toEqual([]);
-    expect(c.workItem(a.id)?.pullRequest?.held).toBe("The routing answers Merge Owlery, and the person did not choose the merge for this work item in Owlery's window, so Owlery does not merge it.");
     // The person's own answer in the window grants the merge, though the routing's rows already answer Merge Owlery: nothing runs in the worktree, so the change is committed at the message. The view reads the base against the clone's default branch, as the form's plan does, which the remote's HEAD names.
     onOwlChain(stood.made.repo);
     git(stood.made.repo, "update-ref", "refs/remotes/origin/main", "main");
