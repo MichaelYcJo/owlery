@@ -95,7 +95,8 @@ jobs:
   # vitest gives each shard one slice of the files in the order of the SHA-1
   # of each file's path. Each file runs in one shard, and no file of the
   # repository stores a duration. The count is the one figure a later change
-  # moves, and the deal reads it from its step above.
+  # moves, in the matrix, in the deal's `--count=` above and in the
+  # fallback's `--shard=<n>/<count>`, which `check-workflow.test.ts` holds equal.
   unit:
     needs: changes
     if: needs.changes.outputs.decision == 'suite'
