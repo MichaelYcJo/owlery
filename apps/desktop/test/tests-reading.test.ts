@@ -54,13 +54,18 @@ let shared: string[] | undefined;
  * The listing's lines for the paths of the first four cases, from one start
  * of the command, which builds the whole import graph, made in this file's
  * process at the first case that reads it and kept in memory for the others.
- * No path of the run reaches a reader that a case expects for another: the
- * window's modules reach the reader of `docs/design.md`, so `press.ts` and
- * `index.html` stand in no run with it.
+ * Each reader a case expects of this run for one path is reached by that path
+ * alone: `themes.test.ts` by `docs/design.md`, `repository-gate.test.ts` by
+ * `scripts/gate.mjs`, and the importers of `record-texts.ts` by
+ * `pr-check/lib/small_change.py`. `file-sizes.test.ts` and `citations.test.ts`
+ * are reached by several paths of the run, `heavy-runs.ts` among them, so the
+ * run shows only that the command prints a reader of `WALK_READERS`, and each
+ * path's own walked readers are read through `readersOf`. The window's modules
+ * reach the reader of `docs/design.md`, so `press.ts` and `index.html` stand
+ * in no run with it.
  */
 function sharedListing(): string[] {
-  // A path under a folder only the case of a file's size reads, and one under a folder only the case of the citations reads, for those cases' readers end to end.
-  shared ??= listingOf([...handed("apps/desktop/src/daemon/heavy-runs.ts", "docs/design.md", "scripts/gate.mjs", "pr-check/lib/small_change.py", ".github/workflows/check.yml"), "apps/desktop/test/fixtures/claude-stream.jsonl"]);
+  shared ??= listingOf(handed("apps/desktop/src/daemon/heavy-runs.ts", "docs/design.md", "scripts/gate.mjs", "pr-check/lib/small_change.py"));
   return shared;
 }
 
@@ -147,7 +152,7 @@ describe("the test files that read given paths", () => {
     // The page no module imports, and a fixture no test file imports.
     for (const path of ["apps/desktop/src/renderer/index.html", "apps/desktop/test/fixtures/claude-stream.jsonl"]) expect(readersOf(path), path).toContain("apps/desktop/test/file-sizes.test.ts");
     expect(readersOf("docs/design.md")).not.toContain("apps/desktop/test/file-sizes.test.ts");
-    // The command prints that reader end to end, for the fixture in the shared run.
+    // The command prints a reader of `WALK_READERS` end to end: `heavy-runs.ts`, under `apps/desktop/src`, reaches it in the shared run.
     expect(sharedListing()).toContain("apps/desktop/test/file-sizes.test.ts");
   });
 
@@ -155,7 +160,7 @@ describe("the test files that read given paths", () => {
     // A workflow no module imports, under a folder only the citations case reads, and the configuration, a file the list names, which no test file imports.
     for (const path of [".github/workflows/check.yml", "apps/desktop/vitest.config.mts"]) expect(readersOf(path), path).toContain("apps/desktop/test/citations.test.ts");
     expect(readersOf("docs/architecture.md")).not.toContain("apps/desktop/test/citations.test.ts");
-    // The command prints that reader end to end, for the workflow in the shared run.
+    // The command prints a reader of `WALK_READERS` end to end: `heavy-runs.ts`, under `apps/desktop/src`, reaches it in the shared run.
     expect(sharedListing()).toContain("apps/desktop/test/citations.test.ts");
   });
 
