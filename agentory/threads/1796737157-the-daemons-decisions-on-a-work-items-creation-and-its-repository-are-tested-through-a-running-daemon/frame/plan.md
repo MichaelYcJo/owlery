@@ -62,3 +62,4 @@ None. No migration, environment variable or dependency, and the store's file kee
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-12-08 | What did the reading of the frame against #1052 propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject | The frame at `7bd1f482`, read against #1052's two *Done when* items and its row of #1044's G2: the class is found by command over #1020's H3 rows and read again at the tree, each decision's tie to the running daemon is named before its split, the cases that pin the order of effects run before and after unchanged, and no phase is more than one spawn | `CLAUDE.md` *Work items across sessions and machines*, the paragraph opening **A unit of work stays small enough**; the plugin's `skills/implement/SKILL.md` *The frame is judged before it is built to*, AgenticSeal 0.52.0 |
