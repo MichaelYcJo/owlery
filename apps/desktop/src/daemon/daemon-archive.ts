@@ -253,10 +253,10 @@ export class ArchiveSubject {
    * refuses where the folder cannot be removed, where the stamp is another
    * than the person read, and where `keep` names a folder the plan does not
    * leave out (`archive-delete.ts#archivePlanChecked`); it ends the
-   * sessions, and refuses where a pane's process
-   * outlives the wait; it reads the plan once more and refuses in the same
-   * ways; it keeps the work in the store, and removes the folder last, which
-   * frees the work item's block for another work item.
+   * sessions, and refuses where a pane's process outlives the wait; it reads
+   * the plan once more and refuses in the same ways; it keeps the work in the
+   * store, and removes the folder last, which frees the work item's block for
+   * another work item.
    */
   private async removing(held: Held, running: Running, removal: Removal): Promise<void> {
     const { id, worktree } = held.item;

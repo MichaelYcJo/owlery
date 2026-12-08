@@ -8,8 +8,9 @@
 // reads that other subjects share and the acts of other subjects it calls
 // (`WorkItemsUses`). What it alone reads and writes stands here. What it
 // decides of a setting and a rename from what it read stands in
-// `work-item-setting.ts`, and what it decides of a delete from what it read
-// stands in `archive-delete.ts`, each of which it calls where it read before.
+// `work-item-setting.ts`, and what it decides of a delete and of the
+// sessions a request was told of stands in `archive-delete.ts`, each of
+// which it calls where it read before.
 import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
