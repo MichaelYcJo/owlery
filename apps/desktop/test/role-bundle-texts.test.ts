@@ -5,8 +5,9 @@
 // the bundle's README.md says where they started. The cases read the
 // bundle's files in the tree. The case of its hook, which runs the hook's
 // command in a shell, stands in `role-bundle.test.ts`, what the bundle tells
-// the frame stage in `role-bundle-frame.test.ts`, what it tells the proofer
-// and the inspector in `role-bundle-review.test.ts`, and the bundle the built
+// the frame stage in `role-bundle-frame.test.ts`, what it tells the parties
+// that review the work and answer a review, the fix pass among them, in
+// `role-bundle-review.test.ts`, and the bundle the built
 // app ships, with the built app's notices, in `role-bundle-app.test.ts`.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -14,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import { PLUGIN_NAME, roleDocuments, toolsOf } from "../src/daemon/adapters/claude-roles";
 import { leftStepsOf } from "../src/daemon/chain/answers";
 import { routeJudgmentOf, rulingsOf } from "../src/daemon/chain/judgments";
-import { RECURRING_UNIT_SECTION, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
+import { TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
 import { settlementOf } from "../src/daemon/chain/settlement";
 import { SUBCOMMANDS } from "../src/daemon/chain-command";
 import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
@@ -540,54 +541,6 @@ describe("the role bundle", () => {
       expect(flat, hint).not.toContain(hint);
     }
     for (const label of Object.values(DESTINATION_LABELS)) expect(flat, label).not.toContain(`"${label}"`);
-  });
-
-  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected", () => {
-    // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
-    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
-    for (const [file, said] of [
-      // The read binds a pane's session that makes the pass itself, and the text says what the crafter's Job and hand-back stand for there (issue #236).
-      ["skills/implement/fix-pass.md", "**Then whoever makes the pass makes the reading `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for: the crafter, and a pane's session that makes the pass itself and records it with `--by the session`.**"],
-      ["skills/implement/fix-pass.md", "Where a pane's session makes the pass, that rule's *Job* stands for the work item: a pane's session built the work and wrote the work item's records, so it corrects every statement HEAD contradicts in its range and in each file of the work item's directory that the rule names."],
-      ["skills/implement/fix-pass.md", "That rule's hand-back stands for the close blocks: each item the rule has the crafter write as a departure or name in its hand-back, a pane's session names in the `answer:` of the close block of the finding the item concerns, otherwise in the `answer:` of the last close block it hands back, and where it hands back none, in `gaps.md` `## Not done`."],
-      // A fact a finding corrects is corrected wherever it is stated, and the close block says how the places were found.
-      ["agents/crafter.md", "In a fix pass, a finding that corrects a fact, a statement of which things hold something, is corrected at every place that states that fact, and not at its `location:` lines alone."],
-      ["agents/crafter.md", "Find those places two ways: by the whole read above, which is a closed set, and by `git grep` across the tree on each name and word the fact carries, as contract rule 19 states, which is a sample and is called one."],
-      ["agents/crafter.md", "removed, by `git grep` on each name and word the rule carries, as contract rule 19 states, and by its `check:` target"],
-      // A crafter's fix pass corrects the frame's lines that state the fact, and puts in the close blocks what a hand-back would name, since nobody on the Owl Chain folds a fix pass's hand-back (round-1#2).
-      ["agents/crafter.md", "and in a fix pass one close block for each open finding you answer, handed back in your final message as `skills/implement/fix-pass.md` *The close blocks, last* shows it, never written into the round record, and each line of the three frame files that states the fact a finding corrects."],
-      ["agents/crafter.md", "You rewrite such a line to what HEAD gives, or remove it, and write no new account of what was built into it."],
-      ["agents/crafter.md", "Write each one that stands in a file you do not write, `routing.md` or a line of the frame your *Job* does not give you, as a departure with its coordinate and the fact HEAD gives, where the round reads it:"],
-      ["agents/crafter.md", "In a fix pass, a place in a line of the frame is corrected too, since your *Job* gives you that line."],
-      ["agents/crafter.md", "In a fix pass, each item this rule has you write as a departure or name in the hand-back goes instead into the `answer:` of the close block of the finding the item concerns, and otherwise into the `answer:` of the last close block you hand back, and where you hand back none, into `gaps.md` `## Not done`, since no party of the Owl Chain folds a fix pass's hand-back."],
-      ["skills/implement/fix-pass.md", "Where the finding corrects a fact, the `answer:` also names the search the pass ran for the other places that state the fact, and each place beyond the finding's `location:` lines that the pass corrected, or says that the search found none."],
-      ["skills/implement/fix-pass.md", "The search is the `git grep` that `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for, run on each name and word the fact carries, an identifier, a path, a value or a heading among them, and not on one wording of the fact, and the `answer:` calls it a sample."],
-    ] as const)
-      expect(flat(file), `${file}: ${said}`).toContain(said);
-  });
-
-  it("asks the proofer for a recurs line where a finding stands in a function or a method an earlier round's finding named, names the line in the form where the other references stand and shows it in the template; and tells the fix pass, under the heading its prompt cites, that such a finding owes its unit's whole class (S12 and S13 of #543)", () => {
-    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
-    for (const [file, said] of [
-      ["skills/code-review/SKILL.md", "A finding carries a `recurs:` line where a place its `location:` names stands in a function or a method in which a place named by the `location:` of a finding of an earlier round of this work item also stood, each place judged in the code at its own round's `target:`."],
-      ["skills/code-review/SKILL.md", "It names the newest such earlier finding as `round-<N>#<n>`, and the lowest-numbered of them where its round holds several."],
-      ["skills/code-review/SKILL.md", "A finding none of whose places stands in a function or a method takes no `recurs:` line, and neither does any finding of round 1."],
-      ["skills/code-review/SKILL.md", "a `regression:` or `reopens:` line where one is owed, and a `recurs:` line where *Earlier rounds* owes one."],
-      ["docs/forms/the-round-record.md", "and at most one of a `regression:` and a `reopens:` line, and at most one `recurs:` line beside either."],
-      ["docs/forms/the-round-record.md", "names that finding as `round-<N>#<n>`, and closes nothing: a finding it alone names is still owed one of the three lines above."],
-      ["docs/forms/the-round-record.md", "Round 1 has no earlier record, so it writes no `confirms:`, `reopens:`, `regression:` or `recurs:` line."],
-      ["skills/implement/fix-pass.md", "the numbers of its open findings, each open finding whose `recurs:` line says its unit recurs, with that unit's earlier findings,"],
-      ["skills/implement/fix-pass.md", `**Where the pass closes such a finding \`fixed\`, it owes the unit's whole class, and not the coordinate the finding names**, whether or not its prompt names the finding.`],
-      ["skills/implement/fix-pass.md", "The pass lists every path into and out of the unit, read from the unit's code at the pass's HEAD: each way the unit is entered that its code tells apart, and each way it ends, with what it leaves behind."],
-      ["skills/implement/fix-pass.md", "It holds each path with one case, naming a case of the tree where one holds the path and writing one where none does, and fixes in the same pass each path whose case shows a defect."],
-      ["skills/implement/fix-pass.md", "Where a path takes an open set of inputs, one case holds the path, and the `answer:` states the rule the path decides by and lists no shapes. The close's `answer:` names each path with the case that holds it. A finding the pass closes `rejected` or `deferred` owes no list."],
-      ["agents/crafter.md", "each open finding whose `recurs:` line says its unit recurs, with that unit's earlier findings,"],
-      ["agents/crafter.md", `For each finding it names as recurring, the pass owes the unit's whole class, by \`skills/implement/fix-pass.md\` *${RECURRING_UNIT_SECTION}*.`],
-    ] as const)
-      expect(flat(file), `${file}: ${said}`).toContain(said);
-    // The heading the fix pass's prompt cites stands in the file, and the template's finding block shows the line after its regression.
-    expect(read("skills/implement/fix-pass.md").split("\n")).toContain(`## ${RECURRING_UNIT_SECTION}`);
-    expect(read("templates/records/sdd-round.md")).toContain("regression: round-1#1\nrecurs: round-1#1\n```");
   });
 
   it("holds the Owl Chain's workflow file and inspector module, which the loader reads: each stage names its own role's definition and the shipped model, opus, and no definition names a model, since a stage's model stands in its file alone (scenario 1)", () => {
