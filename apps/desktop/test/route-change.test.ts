@@ -149,7 +149,7 @@ describe("what the commit's turn does before git says where the worktree stands"
   const OWED: RoutedItem = { ...ITEM, routeChange: CHANGE };
   const IDLE: WhatRuns = { chain: false, works: false, paneStage: null };
   /** What the turn reads, with each read it asks for noted in `read` by its name. */
-  const turnReads = (read: string[], item: RoutedItem | undefined, given: { closing?: boolean; whyNoRun?: string | null; runs?: Partial<WhatRuns> } = {}): TurnReads<RoutedItem> => ({
+  const turnReads = (read: string[], item: RoutedItem | undefined, given: { closing?: boolean; whyNoRun?: string | null; runs?: Partial<WhatRuns> } = {}): TurnReads<{ item: RoutedItem }> => ({
     held: item === undefined ? undefined : { item },
     closing: () => (read.push("closing"), given.closing ?? false),
     whyNoRun: () => (read.push("whyNoRun"), given.whyNoRun ?? null),
@@ -188,8 +188,9 @@ describe("what the commit's turn does before git says where the worktree stands"
 
   it("is due where nothing holds it, and at the chain's own turn while the chain runs, with the work item and its change", () => {
     const read: string[] = [];
-    expect(commitTurn(turnReads(read, OWED), false)).toEqual({ is: "due", item: OWED, change: CHANGE });
-    expect(commitTurn(turnReads([], OWED, { runs: { chain: true } }), true)).toEqual({ is: "due", item: OWED, change: CHANGE });
+    const due = { is: "due", held: { item: OWED }, branch: BRANCH, route: WHOLE, change: CHANGE };
+    expect(commitTurn(turnReads(read, OWED), false)).toEqual(due);
+    expect(commitTurn(turnReads([], OWED, { runs: { chain: true } }), true)).toEqual(due);
     expect(read).toEqual(["closing", "whyNoRun", "runs"]);
   });
 });

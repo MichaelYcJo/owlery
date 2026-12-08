@@ -142,15 +142,15 @@ export function changeTaken<H extends ChangedHeld>(message: { workItemId: unknow
 }
 
 /** What the commit's turn reads before git says where the worktree stands, each where `commitTurn` asks for it. */
-export interface TurnReads<I extends RoutedItem> {
+export interface TurnReads<H extends { item: RoutedItem }> {
   /** The work item as the store holds it at the turn, or undefined where it holds none. */
-  held: { item: I } | undefined;
+  held: H | undefined;
   /** Whether the daemon's close began (`daemon-route.ts#RouteUses.ending`). */
   closing: () => boolean;
   /** Why nothing starts in the work item now, or null where something can (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`). */
   whyNoRun: () => string | null;
   /** What runs in the work item, `chain` saying whether its chain runs, whichever turn asks (`word-tries.ts#WhatRuns`). */
-  runs: (item: I) => WhatRuns;
+  runs: (item: H["item"]) => WhatRuns;
 }
 
 /**
@@ -162,12 +162,13 @@ export interface TurnReads<I extends RoutedItem> {
  * request merged, which a change stored before the merge meets, since no
  * step of the route is left to run; `held` where what runs holds it
  * (`word-tries.ts#tryHeld`), the work item's chain only where the turn is not
- * the chain's own; and `due` otherwise.
+ * the chain's own; and `due` otherwise, with the work item, its branch, its
+ * route and the change.
  */
-export type CommitTurn<I> = { is: "owed-none" } | { is: "left" } | { is: "dropped"; at: number } | { is: "held" } | { is: "due"; item: I & { branch: string; route: StoredRoute }; change: RouteChange };
+export type CommitTurn<H> = { is: "owed-none" } | { is: "left" } | { is: "dropped"; at: number } | { is: "held" } | { is: "due"; held: H; branch: string; route: StoredRoute; change: RouteChange };
 
 /** What the commit's turn does before git says where the worktree stands (`CommitTurn`), where `inChain` says the work item's chain asks it at the top of its turn. */
-export function commitTurn<I extends RoutedItem>(reads: TurnReads<I>, inChain: boolean): CommitTurn<I> {
+export function commitTurn<H extends { item: RoutedItem }>(reads: TurnReads<H>, inChain: boolean): CommitTurn<H> {
   const { held } = reads;
   const change = held?.item.routeChange ?? null;
   if (!held || change === null) return { is: "owed-none" };
@@ -178,7 +179,7 @@ export function commitTurn<I extends RoutedItem>(reads: TurnReads<I>, inChain: b
   if (branch === null || route === null) return { is: "left" };
   const runs = reads.runs(item);
   if (tryHeld("route", { ...runs, chain: !inChain && runs.chain })) return { is: "held" };
-  return { is: "due", item: { ...item, branch, route }, change };
+  return { is: "due", held, branch, route, change };
 }
 
 /** What the commit's plan reads in the worktree, after git said where it stands, each where `commitPlan` asks for it. */
