@@ -53,7 +53,7 @@ The six files that took the stored worlds, with their calls:
 ### The choices `frame/plan.md` *Alternatives considered* left to the build
 
 - **Whether a kept case asks the read or starts with a short interval.** Taken: `parkedByHand` asks the read, so every caller gains it, and a case whose fact comes at a read after a commit of the daemon's starts with `commitPollMs: 30`. A read asked once does not reach a commit the daemon makes later, which those three cases wait for.
-- **How a work item with no pane reaches its daemon.** Taken: it stands in the store before the daemon starts (`withStoredWorkItems`). A creation with no pane would still run `git worktree add` in each case, which the world runs once per file.
+- **How a work item with no pane reaches its daemon.** Taken: it stands in the store before the daemon starts (`withStoredWorkItems`). A creation with no pane would still go through the daemon's creation in each case, and the world builds each list's worktrees once, before the file's first case. Most lists serve one case in these files, so the build is not shared between cases (H2).
 
 ### `parkedByHand` still returns only after the inbox that lists its record (R10)
 
