@@ -74,3 +74,31 @@ Since the block above, the branch took the repair `a5be4fa7`, which touches `gap
 target: 900cebf1d049c413d36aa92fd85be0409336edbd against b458d48301d011a3616e9218dc5d5dcdb14f3dbb
 Verdict: withheld reason: the orchestrator's `gaps.md` row "Fix pass of round 1, A8 on GitHub's runner" stands open as a promise a later act first applies, and is neither kind of open row that may stand: its act, a run of `check` whose deal step fails or runs out its 2 minutes, can meet any run of `check`, this pull request's among them, so it is no act that runs only after the merge; a party can take it before the pull request, since the row names a commit built to break the deal and `check.yml` runs on a draft pull request at such a commit; and phase 3's *Verified by* cell in `frame/plan.md` names neither that act nor its party. Reasons (2) and (3) of the block above hold at HEAD.
 ```
+
+## The third run, at `1b52ad0b`
+
+Since the block above, the branch took `0b2cf4aa`, which commits that block, and `1b52ad0b`, which touches `gaps.md` alone. No merge came between them, and HEAD holds the base's tip `b458d483`. This run re-ran the claims whose coordinates those commits touched, and read the parties again.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad run at `f23b6130` stands, and only the work item's records follow it | `trail/gate.md`, its second `iadd` block | `git log --ignore-submodules=none --no-merges --name-only f23b6130..HEAD ^b458d483`; `git merge-base --is-ancestor b458d483 HEAD` | holds (executed): `900cebf1`, `0b2cf4aa` and `1b52ad0b` follow it and touch `trail/gate.md`, `inspection.md` and `gaps.md` alone, and HEAD holds the base's tip |
+| The body file is what `agentic pr-body` composes at HEAD | the body file, rewritten at 07:03 | `agentic pr-body <item> --body <file> --base b458d483 --check` | holds (executed): exit 0, "matches" |
+| No fix after the last round record goes unread | `trail/rounds/round-2.md` | `python3 skills/code-review/scripts/chain_check.py --baseline b458d483 --root <worktree> --inspecting` | holds (executed): it names no confirmation owed |
+| The probe ran this branch's workflow with only a `sleep 180` before the deal | `gaps.md`, the row "closed Fix pass of round 1, A8 on GitHub's runner" | `git fetch origin pull/1073/head`; `git diff 6583907e^ 6583907e`; `git merge-base --is-ancestor 6583907e^ HEAD`; `git diff --stat 6583907e^ HEAD -- . ':(exclude)agentory/threads/'`; `gh pr view 1073 --json state,headRefName,baseRefName,isDraft` | holds (executed): the probe's one commit changes the deal step's `run:` line alone, to `sleep 180 && node apps/desktop/scripts/shards.mjs --deal …`. Its parent is `0b2cf4aa` of this branch, and no path outside the records differs between that parent and HEAD. #1073 is a closed draft into `release/v0.6.0` |
+| A deal step that runs past `timeout-minutes: 2` lets `changes` succeed, and each `unit` shard runs `--shard=<n>/3` with `SHARDS` empty | the same row; `trail/rounds/round-2.md` *Not judged* | `gh api 'repos/MichaelYcJo/owlery/actions/runs/48164717101/jobs?filter=all'`; `gh api repos/MichaelYcJo/owlery/actions/jobs/147826354275/logs`; `gh api repos/MichaelYcJo/owlery/actions/jobs/147828046003/logs` | holds (executed): run 48164717101 ran at `6583907e` on `pull_request`. The `changes` log prints "##[error]The action 'deal the shards by the times of an earlier run' has timed out after 2 minutes.", and the job concluded `success`. The `unit (1)` log shows `SHARDS:` empty and runs `test-in-electron.mjs … --all --shard=1/3`, 116 files passed. `unit (1)`, `unit (2)` and `unit (3)` concluded `success`, and `app` was cancelled. So the run shows both behaviours round 2 left `unverified`: GitHub counts a killed step as failed under `continue-on-error`, and an output no step wrote reaches the `unit` job as empty. A deal that fails without a timeout ends the step the same way before `main` appends its line, and round 2 read GitHub's sentence that `continue-on-error` lets a job pass where a step fails |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design, the build, the last round | as in the first run; no commit since it changed `frame/design.md`, the phase records, the round records or the code | the tree at HEAD | none |
+| the changelog | that a deal which fails, or runs past its 2 minutes, writes no list and fails no job | run 48164717101 | none |
+| the orchestrator's part of the pull request body | `pr.md` as the second run read it | `frame/plan.md` and `frame/questions.md` at HEAD; the `pr-body --check` above | none |
+| the orchestrator's rows of `gaps.md` | every row closed by a run, the failing-deal row by run 48164717101 and the case-limit row by the runs' case times | the runs and logs this file's three runs read | none |
+
+```iadd
+target: 1b52ad0b33c0b4a339bf78e871b3c8e0191ea0ed against b458d48301d011a3616e9218dc5d5dcdb14f3dbb
+Verdict: cleared
+```
