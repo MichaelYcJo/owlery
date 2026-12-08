@@ -36,3 +36,63 @@ The audit reads HEAD `1578d16c` against the base `origin/release/v0.6.0`, resolv
 target: 1578d16c against b458d483
 Verdict: withheld reason: gaps.md ## Not done, first bullet (the build, phase 1; carried by round 1), says a daemon reaches the three uncovered calls of RouteSubject.modelsAnsweredOf "only through a record whose question of a model offers a label that names no model ... or a routing that loses its rows between the message and the write"; the inspector's probe contradicts it at 1578d16c: a routing whose Models row does not read at the message reaches the first application at the message and the throw of modelsWritten's refusal, and without the first application a two-item answerBatch writes the first work item's record and routing before the second is refused, which is the order "every check of a batch before its first write" of #1050, unpinned for that refusal at HEAD and at the base, while the second named input reaches no first application at all
 ```
+
+## Run at `e45b0c16`
+
+The commits since the block above names are `5c6b0de7`, which commits `inspection.md`, and `e45b0c16`, which rewrites the first bullet of `gaps.md` `## Not done` from its third sentence on. Neither touches code: `git diff --stat 1578d16c HEAD -- apps docs scripts` prints nothing. So no code claim of the run above is re-run, and the scratch clone at `1578d16c` runs the code of `e45b0c16`. This run reads the rewritten bullet against HEAD and runs the probe of the run above against each of the three calls the bullet names.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's run at `417423a2` is followed only by the work item's records | `trail/gate.md`, its `iadd` block | `git -C <root> log --ignore-submodules=none --no-merges --name-only 417423a2..HEAD ^b458d483` | holds (executed): `1063d866`, `1578d16c`, `5c6b0de7` and `e45b0c16` follow it, each touching only `agentory/threads/<item>/` |
+| The body file, written again at HEAD, is what the records give | the body file the prompt names | `agentic pr-body <item> --body <file> --base b458d483 --check` | holds (executed): exit 0 |
+| No confirmation is owed to the inspector | commits after round 1's target | `python3 skills/code-review/scripts/chain_check.py --baseline b458d483 --root <root> --inspecting` | holds (executed): exit 0, no `CONFIRMATION_OWED` line; it names the inspection as behind HEAD and not cleared, which this run answers |
+| "A daemon reaches the first two through a batch of two work items whose second worktree's `routing.md` holds a `Models` row that does not read, such as `\| Models \| round: nothing \|`" | `gaps.md` `## Not done`, first bullet, its third sentence at `e45b0c16`. The bullet's second sentence lists the three calls in the order: the throw of `modelsChosen`'s refusal, the throw of `modelsWritten`'s refusal, the first application at the message | `agentic mutate src/daemon/daemon-route.ts` with the three survivors (`if ("refused" in models) throw ...` removed; `if ("refused" in written) throw ...` removed; `apply(before === undefined ? text : before(text));` removed), `--tests "node scripts/test-in-electron.mjs test/test_tmp_models_row.test.ts"`, in the scratch clone | does not hold (executed): 3 mutants, 2 red, 1 `SURVIVED`. The throw of `modelsChosen`'s refusal survives the probe, and the other two are red. The input reaches the second and third calls, not the first two. `modelsChosen` reads only the answers' labels, the workflow and the person's default and range (`word-taken.ts#modelsChosen`), and no `Models` row (read) |
+| The input that reaches the throw of `modelsChosen`'s refusal | `gaps.md` `## Not done`, first bullet, at `e45b0c16` | read against `word-taken.ts#modelsChosen` and `#batchTaken` | does not hold (read): the bullet now names no input for that call. The sentence the repair replaced named one, "a record whose question of a model offers a label that names no model, which only a hand writes", and that is the input that reaches it, since `batchTaken` takes only an option's label and `modelsChosen` refuses only a label outside `MODEL_WORDS` |
+| "A routing that loses its rows between the message and the write passes the application at the message and reaches none of the three calls" | `gaps.md` `## Not done`, first bullet, at `e45b0c16` | read against `daemon-route.ts#RouteSubject.modelsAnsweredOf` and `daemon-word.ts#WordSubject.personWrote` | does not hold (read, not run): the rewrite `modelsAnsweredOf` returns calls `modelsWritten` again at the write, inside `personWrote`, and throws its refusal there. A routing that declares no route at the write reaches that throw, the second call. With the throw taken out, the rewrite gives no text, and `personWrote` writes the record before it writes the routing. The bullet's claim holds for the first and third calls only. No probe of a routing changed between the message and the write was run |
+| `#1074` lists the branch | `gaps.md` `## Not done`, first bullet, at `e45b0c16` | `gh issue view 1074` | holds (executed): its body lists the branch of "every check of a batch runs before its first write" where a later work item's `Models` row does not read, names the application at the message, and cites the probe |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as the run above reads it | as the run above | none |
+| the build | `gaps.md` `## Not done`, first bullet, as `e45b0c16` rewrote it: the reach of the three uncovered calls of `RouteSubject.modelsAnsweredOf`, the branch of #1050's order they hold, and `#1074` as its home | `#1074`'s body; the probe's result that the application at the message holds that branch; the base pinning it no more than HEAD | the bullet's own list of the three calls and the probe: the `Models` row input reaches the second and third calls, not "the first two", and the throw of `modelsChosen`'s refusal survives it. The bullet names no input for the first call, and its last claim of reach is false for the second |
+| the last round | as the run above reads it | as the run above | none |
+| the changelog | as the run above reads it | the rewritten bullet, which it does not quote | none |
+| the orchestrator's part of the pull request body | as the run above reads it; `pr.md` is unchanged | as the run above | none |
+
+```iadd
+target: e45b0c16 against b458d483
+Verdict: withheld reason: gaps.md ## Not done, first bullet (the build's record, rewritten at e45b0c16) says a daemon reaches "the first two" of its three calls, which its second sentence lists as the throw of modelsChosen's refusal and the throw of modelsWritten's refusal, through a second worktree's routing holding | Models | round: nothing |; the inspector's probe at e45b0c16 kills the mutants of the throw of modelsWritten's refusal and of the first application at the message and the throw of modelsChosen's refusal survives it, so the input reaches the second and third calls; the bullet now names no input for the first call, which a record whose model question offers a label naming no model reaches; and its sentence that a routing that loses its rows between the message and the write reaches none of the three is false for the second call, which modelsWritten's refusal at the write inside personWrote reaches (read)
+```
+
+## Run at `774928b6`
+
+The one commit since `e45b0c16` is `774928b6`, which rewrites the `Who must answer` cell of the four closed rows of `gaps.md` `## Not verified` and touches nothing else. `git diff e45b0c16 774928b6` names `gaps.md` alone, and `## Not done` stands as `e45b0c16` left it. So the claims of the run at `e45b0c16` stand unchanged, the first bullet of `## Not done` among them, and this run reads the rewritten cells against the gate's own suite output, which `agentic gate` kept under the folder its log names (`gate.log` in the work item's scratch folder: "outputs kept under …/agentic-gate-ymepl0h2", whose `suite.txt` is the run at `417423a2`).
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's run at `417423a2` is followed only by the work item's records; the body file is what the records give | `trail/gate.md`; the body file | `git log --no-merges --name-only 417423a2..HEAD ^b458d483`; `agentic pr-body <item> --body <file> --base b458d483 --check` | holds (executed): every commit after `417423a2`, `774928b6` among them, touches only `agentory/threads/<item>/`; the check exits 0 |
+| 39 of the 44 built-app files the listing names ran and passed, and the gate skipped `role-session`, `screenshots`, `pane-session`, `launch` and `memory` whole | `gaps.md` `## Not verified`, the four closed rows, `Who must answer` | `node apps/desktop/scripts/tests-reading.mjs $(git diff --name-only b458d483 HEAD -- apps/desktop/src)`, each listed file whose first line names `layer: app` matched against `suite.txt`'s `✓ \|app\|` and `↓ \|app\|` lines | holds (executed): 44 listed built-app files, 39 `✓`, and the five named `↓` (`memory.test.ts` as `0 test`) |
+| Each of the five runs only under its own script's variable, and none sends a message of this work's subjects | the same cells | `grep` of each file for `process.env` and `skipIf`; `grep -c` of each for `answerQuestions`, `answerBatch`, `reverseDecision` and `markStepTaken` | holds (executed): `OWLERY_ROLE_RUN`, `OWLERY_SCREENSHOT_*` with `describe.skipIf(!RUN)`, `OWLERY_PANE_RUN`, `OWLERY_MEASURE_LAUNCH`, `OWLERY_MEASURE_MEMORY`; each count is 0 |
+| No screenshot run is owed | the same cells | `git diff --name-only b458d483 HEAD` against the `screenshots` entry of `Check inputs` in `agentory/config.json` | holds (read): the diff touches `apps/desktop/src/daemon/` and `apps/desktop/test/` files no entry of that list selects |
+| "the typecheck and every test file passed, the built-app files among them but five … as its suite output's `7 skipped` reads" | `gaps.md` `## Not verified`, the closed rows "the whole suite and the typecheck across the repository at the work item's head" of phase 1 and phase 2 | `grep -E '^ ↓ ' suite.txt` | does not hold (executed): the run skipped seven test files whole, `Test Files  384 passed \| 7 skipped (391)`. Beside the five the cells name, `↓ \|pty\| test/pane-memory.test.ts (3 tests \| 3 skipped)` and `↓ \|pty\| test/pane-first-start.test.ts (2 tests \| 2 skipped)`. Neither is a file the listing names for this work's paths, so the built-app rows hold, but the whole-suite rows state that every test file passed but five, and cite `7 skipped` as if it counted the five. `trail/gate.md`, which the cells cite, holds none of these figures |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as the run at `1578d16c` reads it | as that run | none |
+| the build | `gaps.md` as `774928b6` leaves it | the gate's suite output for the 44 built-app files the listing names; the five files' variables and their messages | the first bullet of `## Not done`, as the run at `e45b0c16` reads it, unchanged; and the two whole-suite closed rows, which leave out the two `pty` files the run skipped |
+| the last round | as the run at `1578d16c` reads it | as that run | none |
+| the changelog | as the run at `1578d16c` reads it | as that run | none |
+| the orchestrator's part of the pull request body | `pr.md`, unchanged | as the run at `1578d16c` | none |
+
+```iadd
+target: 774928b6 against b458d483
+Verdict: withheld reason: gaps.md ## Not done, first bullet, stands as at e45b0c16, and the reason of the block for e45b0c16 holds unchanged at 774928b6 (the Models row input reaches the second and third calls, not "the first two"; no input is named for modelsChosen's throw; the routing that loses its rows reaches modelsWritten's refusal at the write); and gaps.md ## Not verified, the closed rows "the whole suite and the typecheck across the repository at the work item's head" of phase 1 and phase 2 (the orchestrator, 774928b6), say every test file passed but the five built-app files they name, "as its suite output's 7 skipped reads", where the gate's suite output at 417423a2 skipped seven files whole, test/pane-memory.test.ts and test/pane-first-start.test.ts (pty) beside the five
+```
