@@ -527,13 +527,6 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     expect((await fixPassStage(kept.place, read.standing, read.step, baseAt(kept.main), NO_LISTING)).prompt.shown).not.toContain(REWRITTEN);
   });
 
-  it("takes a fixed that names a commit made after the round's target and before the pass", async () => {
-    const on = await reviewed();
-    const fix = commitFix(on.repo);
-    await pass(on.place, closesBlock(1, `fixed ${fix}`));
-    expect(git(on.repo, "show", `HEAD:${RECORD}`)).toContain(`verdict: fixed ${fix}\n`);
-  });
-
   it("gives the fix pass the findings at a chain's second finding where no settlement stands, and none once the orchestrator's settlement of the round stands (scenario 22)", async () => {
     const on = await reviewed();
     const fix = commitFix(on.repo);

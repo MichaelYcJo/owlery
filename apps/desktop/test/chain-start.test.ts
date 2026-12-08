@@ -418,6 +418,22 @@ describe("a work item's chain", () => {
     expect(started[0]?.prompt).toMatch(/\nTheir diff:\n\n(?:[^\n]*\n)*?diff --git a\/feature\.txt b\/feature\.txt\n/u);
   });
 
+  it("reads round 1 against the commit the branch was cut at where the round block's target line does not take the base branch's name, so the round's record is one the reader takes", async () => {
+    const { adapter, started } = noted(roles());
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const a = stood.workItems[0]!;
+    // The run folder as it stands for a work item cut from a branch git allows and the target line's shape does not, read by a second daemon.
+    await stood.d.close();
+    writeFileSync(join(stood.runDir, "work-items.json"), JSON.stringify([{ ...a, baseBranch: "feat/a+b" }]));
+    rmSync(join(stood.runDir, "repositories.json"), { force: true });
+    const c = await client(await stood.start(), cleanups);
+    await c.message("ready");
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    expect(a.baseCommit).toMatch(/^[0-9a-f]{40}$/u);
+    expect(givenRound(started[0]?.prompt ?? "").target).toMatch(new RegExp(`^[0-9a-f]{40} against ${a.baseCommit ?? "none"}$`, "u"));
+  });
+
   it("starts only once a commit of a person's word that is under way in the worktree has ended, so round 1's target holds a renamed branch's routing", async () => {
     const stood = await standing(cleanups, ["First name"], { roleAdapter: roles() });
     const { c } = stood;

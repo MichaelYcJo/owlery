@@ -19,7 +19,7 @@ import { BACK_CLOSE, BACK_OPEN, backSection } from "../src/daemon/github";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
-import { clean, judges, noted, roles, runSection } from "./chain-roles";
+import { clean, judges, noted, roles, roundRecord, runSection } from "./chain-roles";
 import { PULL_REQUEST_URL, client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, writeStore } from "./repositories";
@@ -99,6 +99,25 @@ describe("the pull request stage of a work item's chain", () => {
     const checked = git(a.worktree, "rev-parse", "HEAD~1").trim();
     expect(branchesOf(remote)).toEqual([`${a.branch} ${checked}`]);
     expect(c.workItem(a.id)?.pullRequest?.pushed).toBe(checked);
+  });
+
+  it("follows the base round 1's record names, whatever base the work item stores: the inspector's target names it, and the pull request is opened against it", async () => {
+    const targets: string[] = [];
+    const { c, workItems, made, gh } = await standing(cleanups, ["Rebased work"], { roleAdapter: roles({ inspector: (given) => (targets.push(given.target), runSection(given)) }) });
+    const a = workItems[0]!;
+    expect(a.baseBranch).toBe("main");
+    // The records of a first round that a pane's chain ran against another base: the routing, and round 1 with no finding, whose target names `release/x`.
+    git(made.repo, "branch", "release/x", "main");
+    const directory = "agentory/threads/1795388700-rebased-work";
+    write(a.worktree, `${directory}/routing.md`, routingText("1795388700-rebased-work", branchOf(a), TODAY));
+    const routed = commitAll(a.worktree, "chore: declare the work item's routing");
+    write(a.worktree, `${directory}/trail/rounds/round-1.md`, roundRecord("# Review round 1: 1795388700-rebased-work", `${routed} against release/x`));
+    const gate = commitAll(a.worktree, "chore: record review round 1");
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    expect(targets).toEqual([`${gate} against release/x`]);
+    const create = gh.calls().find((call) => call[1] === "create") ?? [];
+    expect(create.slice(create.indexOf("--base"))).toEqual(["--base", "release/x"]);
   });
 
   it("pushes the cleared branch to its remote and opens its pull request through gh: a list, a create with the branch, the base, the title and a body that opens with the inspection section, then a view; the work item carries the pull request, the stage commits nothing, and the chain rests with the pull request's number", async () => {
@@ -278,8 +297,17 @@ describe("the pull request stage of a work item's chain", () => {
     expect(branchesOf(noGh.remote)).toEqual([]);
   });
 
-  it("stops the chain where gh refuses its list, with a sentence that names the stage and gives what gh said, commits nothing and keeps the pull request as it was: the arm of an answer of gh refused end to end, whose other answers `pull-request-send-head.test.ts` reads", async () => {
+  it("stops the chain where gh fails at the list and at the create, with a sentence that names the stage and gives what gh said, commits nothing and keeps the pull request as it was, and runs the stage alone at the next start once gh answers: the arms of an answer of gh refused end to end, whose other answers `pull-request-send-head.test.ts` reads", async () => {
     await failing({}, ({ gh }) => gh.answer("list", { err: "To get started with GitHub CLI, please run:  gh auth login\nmore\n", exit: 4 }), /^The pull request stage failed: gh pr list exited with code 4: To get started with GitHub CLI, please run: {2}gh auth login\.$/u);
+    const create = await failing({}, ({ gh }) => gh.answer("create", { err: "\npull request create failed: GraphQL: Head sha can't be blank\n", exit: 1 }), /^The pull request stage failed: gh pr create exited with code 1: pull request create failed: GraphQL: Head sha can't be blank\.$/u);
+    // Once gh answers, a start runs the stage again, and no round, no gate and no inspection.
+    create.gh.answer("create", {});
+    const a = create.workItems[0]!;
+    const chain = await again(create.c, a.id, "rested");
+    expect(kinds(chain)).toEqual([["pull-request", "failed"], ["pull-request", "finished"]]);
+    expect(chain.says).toBe("Pull request #1 is open.");
+    expect(create.c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", pushed: head(a.worktree) });
+    expect(create.gh.calls().map((call) => call[1])).toEqual(["list", "create", "list", "create", "view"]);
   });
 
   it("stops the stage, pushes nothing and calls no gh where the worktree's head moved after the records were read", async () => {
