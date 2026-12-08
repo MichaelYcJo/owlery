@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { atOnceProblem, countsAtOnce, filesAtOnce, filesByLayer, LAYERS, layerOf } from "../scripts/layers.mjs";
+import { appFilesAtOnce, atOnceProblem, countsAtOnce, filesAtOnce, filesByLayer, LAYERS, layerOf } from "../scripts/layers.mjs";
 import { projectsOf } from "../vitest.config.mjs";
 import { ownPath } from "./own-repository";
 
@@ -74,24 +74,26 @@ describe("the layer line", () => {
 });
 
 describe("the count of files at once", () => {
-  it("gives the projects `logic`, `process`, `daemon` and `pty` one count, two thirds of the cores rounded and never under 1, and the built-app files three, in a group after theirs, on a machine of any count of cores (R14)", () => {
-    const counts: [number, number][] = [
-      [1, 1],
-      [2, 1],
-      [3, 2],
-      [4, 3],
-      [8, 5],
-      [10, 7],
-      [12, 8],
-      [16, 11],
+  it("gives the projects `logic`, `process`, `daemon` and `pty` one count, two thirds of the cores rounded and never under 1, and the built-app files half the cores rounded and never under three, in a group after theirs, on a machine of any count of cores: 2 and 3 on the hosted runner's 3 cores, and 8 and 6 on the owner's 12 (R14, A6)", () => {
+    const counts: [number, number, number][] = [
+      [1, 1, 3],
+      [2, 1, 3],
+      [3, 2, 3],
+      [4, 3, 3],
+      [8, 5, 4],
+      [9, 6, 5],
+      [10, 7, 5],
+      [12, 8, 6],
+      [16, 11, 8],
     ];
     // An environment that names no counts, so a run that measures at counts of its own runs this case as any other run.
     const ofProjects = (cores?: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => Object.fromEntries(projectsOf(APP_DIR, cores, {}).map(({ test }) => [test?.name, { maxWorkers: test?.maxWorkers, groupOrder: test?.sequence?.groupOrder }]));
-    const given = (count: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => ({ logic: { maxWorkers: count, groupOrder: undefined }, process: { maxWorkers: count, groupOrder: undefined }, daemon: { maxWorkers: count, groupOrder: undefined }, pty: { maxWorkers: count, groupOrder: undefined }, app: { maxWorkers: 3, groupOrder: 1 } });
-    expect(counts.map(([cores]) => [cores, ofProjects(cores)])).toEqual(counts.map(([cores, count]) => [cores, given(count)]));
+    const given = (count: number, app: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => ({ logic: { maxWorkers: count, groupOrder: undefined }, process: { maxWorkers: count, groupOrder: undefined }, daemon: { maxWorkers: count, groupOrder: undefined }, pty: { maxWorkers: count, groupOrder: undefined }, app: { maxWorkers: app, groupOrder: 1 } });
+    expect(counts.map(([cores]) => [cores, ofProjects(cores)])).toEqual(counts.map(([cores, count, app]) => [cores, given(count, app)]));
     // The configuration a run loads takes the machine's own cores, and two loads of it take one count.
-    expect([ofProjects(), ofProjects()]).toEqual([given(filesAtOnce(availableParallelism())), given(filesAtOnce(availableParallelism()))]);
-    expect(countsAtOnce({}, 12)).toEqual({ before: 8, app: 3 });
+    const own = given(filesAtOnce(availableParallelism()), appFilesAtOnce(availableParallelism()));
+    expect([ofProjects(), ofProjects()]).toEqual([own, own]);
+    expect([countsAtOnce({}, 12), countsAtOnce({}, 3)]).toEqual([{ before: 8, app: 6 }, { before: 2, app: 3 }]);
   });
 
   it("takes the counts a run that measures names in `OWLERY_TEST_AT_ONCE`, two whole numbers from 1 to the machine's cores, and names the variable and its form for any other value (A5)", () => {

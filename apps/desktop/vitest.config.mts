@@ -55,7 +55,7 @@ export function projectsOf(root: string, cores = availableParallelism(), env: No
     // A case that starts a daemon and no pane, which the layer `pty` held before issue #1020.
     { extends: true, test: { name: "daemon", include: files.daemon, env: { OWLERY_TEST_LAYER: "daemon" }, setupFiles: [ptyGuardSetup, reachGuard, slowedProcess, runningCase], alias: [ptyGuard], maxWorkers: atOnce, testTimeout: CASE_MS } },
     { extends: true, test: { name: "pty", include: files.pty, env: { OWLERY_TEST_LAYER: "pty" }, setupFiles: [reachGuard, slowedProcess, runningCase], maxWorkers: atOnce, testTimeout: CASE_MS } },
-    // The built-app files run three at a time (`scripts/layers.mjs#APP_AT_ONCE`), or the count a run that measures names
+    // The built-app files run in the count `scripts/layers.mjs#appFilesAtOnce` gives, or the count a run that measures names
     // (`scripts/layers.mjs#countsAtOnce`), after the other layers: Vitest runs the projects of a higher `groupOrder` once
     // those of a lower one have ended, and the other projects keep 0. The run builds `dist/` once, before the first of them
     // (`test/app-build.ts`), since a build beside a running file rewrites the files its app loads. Each built-app file kept a

@@ -15,7 +15,7 @@ import { createConnection, createServer, type Server, type Socket } from "node:n
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { atOnceProblem, filesAtOnce, filesByLayer } from "../scripts/layers.mjs";
+import { appFilesAtOnce, atOnceProblem, filesAtOnce, filesByLayer } from "../scripts/layers.mjs";
 import { TURN_PORT, slotsAsked, takeSlots, turnPort } from "../scripts/suite-turn.mjs";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
@@ -30,8 +30,8 @@ const CORES = availableParallelism();
 /** The slots a run of the layers `process`, `daemon` and `pty` alone asks, the configuration's count of files at once. */
 const WHOLE = filesAtOnce(CORES);
 
-/** The slots a run of every file asks, the larger of that count and the built-app files' three, at most the cores. */
-const ALL = Math.min(Math.max(WHOLE, 3), CORES);
+/** The slots a run of every file asks, the larger of that count and the built-app files' count, at most the cores. */
+const ALL = Math.min(Math.max(WHOLE, appFilesAtOnce(CORES)), CORES);
 
 /** The words of a launcher's run of every file of the layer `pty`, which asks `WHOLE` slots; its sentences call it `--project pty`. */
 const UNIT = ["--project", "pty", "--all"];
@@ -250,7 +250,7 @@ describe("the slots a run asks", () => {
       ["S7", ["--project", "pty"], 8],
       ["S7", ["--project", "daemon"], Math.min(files.daemon.length, 8)],
       ["S7", [daemonFile, "--project", "pty"], 0],
-      ["S7", ["--project=app"], 3],
+      ["S7", ["--project=app"], 6],
       ["S7", ["--project", "logic", "--project", "pty"], 8],
       ["S7", ["--project", "unit"], 8],
       ["S7", ["--project"], 8],
@@ -265,7 +265,7 @@ describe("the slots a run asks", () => {
       ["S9", ["--", logic], 8],
     ];
     expect(rows.map(([row, words]) => [row, words, ask(words)])).toEqual(rows);
-    // The count of a run of every file follows the cores as the configuration's does, the built-app files' three where it is larger, and never more than the cores.
+    // The count of a run of every file follows the cores as the configuration's does, the built-app files' count where it is larger, and never more than the cores.
     const cores: [number, number, number][] = [
       [1, 1, 1],
       [2, 1, 2],

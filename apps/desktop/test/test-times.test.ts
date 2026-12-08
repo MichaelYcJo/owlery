@@ -107,7 +107,8 @@ describe("the report of a run's times", () => {
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
       wallMs: 616_000,
       cores: 12,
-      atOnce: { before: 8, app: 3 },
+      // The tree's counts on the reporter's 12 cores; each group's count is its project's, which the modules give.
+      atOnce: { before: 8, app: 6 },
       alone: true,
       slotWaitMs: 1_200,
       layers: {
