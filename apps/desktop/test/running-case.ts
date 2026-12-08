@@ -12,7 +12,9 @@
 // nothing once the case that made it has ended. A hook's call, and a call a
 // module makes as it loads, reads no case, so a hook that cleans up after an
 // ended case waits as before. The cases stand in
-// `apps/desktop/test/running-case.test.ts` (issue #977).
+// `apps/desktop/test/running-case-mark.test.ts`, in
+// `apps/desktop/test/running-case-projects.test.ts` and, for a call of the
+// built app, in `apps/desktop/test/running-case.test.ts` (issue #977).
 //
 // The body is wrapped through `getFn` and `setFn` of `@vitest/runner`, the
 // functions `vitest/suite` gives a custom runner. Vitest 4.1 prints a warning
