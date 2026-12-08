@@ -127,3 +127,30 @@ The commits since `774928b6` are `57480757`, which commits `inspection.md`, then
 target: 3168c7e6 against b458d483
 Verdict: withheld reason: gaps.md ## Not done, first bullet (rewritten at f8a96583), says the inspection ran the probe "at 1578d16c and again at 774928b6", where inspection.md's run at 774928b6 ran no probe and the second probe run is the run at e45b0c16; and gaps.md ## Not verified, the four closed rows (the orchestrator, 3168c7e6), say pane-memory.test.ts and pane-first-start.test.ts each run "only where OWLERY_PANE_MEMORY or OWLERY_PANE_FIRST_START reads 1, with a signed-in OWLERY_PANE_ACCOUNT", where each file's describe.skipIf(!RUN) asks its own variable alone (pane-memory.test.ts:62, pane-first-start.test.ts:107) and the account gates only the real-pane cases (pane-memory.test.ts:249 and :258, pane-first-start.test.ts:177)
 ```
+
+## Run at `bea57a03`
+
+The commits since `3168c7e6` are `ae0c16e7`, which commits `inspection.md`, and `bea57a03`, which rewrites `gaps.md` alone. `git diff --stat 1578d16c HEAD -- apps docs scripts` prints nothing, so the code every earlier run audited is HEAD's, and the claims those runs found to hold stand. The word diff of `bea57a03` changes the two phrases the block for `3168c7e6` names and nothing else.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's run at `417423a2` is followed only by the work item's records; the body file is what the records give; no confirmation is owed | `trail/gate.md`; the body file; round 1 | `git log --ignore-submodules=none --no-merges --name-only --format= 417423a2..HEAD ^b458d483`; `agentic pr-body <item> --body <file> --base b458d483 --check`; `chain_check.py --baseline b458d483 --root <root> --inspecting` | holds (executed): the commits touch `gaps.md`, `inspection.md` and `trail/gate.md` alone; the body check exits 0; no `CONFIRMATION_OWED` line |
+| "the inspection ran that batch as a probe at `1578d16c` and again at `e45b0c16`" | `gaps.md` `## Not done`, first bullet, at `bea57a03` | read against this file's runs at `1578d16c` and `e45b0c16`; `git diff --word-diff 3168c7e6 bea57a03` | holds (read): those are the two runs that ran the probe, and `gaps.md` names `774928b6` nowhere |
+| "each runs only where `OWLERY_PANE_MEMORY` or `OWLERY_PANE_FIRST_START` reads `1`, and a signed-in `OWLERY_PANE_ACCOUNT` adds its real-pane cases" | `gaps.md` `## Not verified`, the four closed rows, at `bea57a03` | read against `pane-memory.test.ts:62`, `:70`, `:249`, `:258` and `pane-first-start.test.ts:107`, `:115`, `:177`, as the run at `3168c7e6` read them | holds (read): each file's `describe.skipIf(!RUN)` asks its own variable, and `it.skipIf(ACCOUNT === "")` gates the real-pane cases alone; the phrase stands in all four rows |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | The decisions on the word move to `word-taken.ts` and `word-commit.ts`, the subjects keep their reads and effects in order, G3's orders keep their cases, and G5 sorts each row | the issue's *Done when* and its three orders; the diff; the runs of this file | none |
+| the build | The two phases, their H1, H2 and H3, and `gaps.md` *Not done* as `bea57a03` leaves it | the diff; the mutation runs of the phases, round 1 and this file; the probe; `#1074`'s body | none |
+| the last round | Round 1 finds nothing; one change of effect, the class of a refusal, which no `instanceof` reader reaches | the diff; the re-runs of this file | none |
+| the changelog | The decisions stand in the two modules, the daemon keeps its order, the phase records name the calls no daemon case reaches, and no saving of a whole run is claimed | the diff, the phase records and `gaps.md` | none |
+| the orchestrator's part of the pull request body | `Closes #1050`, `Part of #1011`, and the prefix row's Judgment and Grounds; `gaps.md`'s closed rows of the gate's run | the issue; `frame/plan.md` *Judgments of the run*; the gate's kept suite output; the two `pty` files' guards | none |
+
+```iadd
+target: bea57a03 against b458d483
+Verdict: cleared
+```
