@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase was built on `2c764c42` in the commit `253e7220`. It reads H5's runs, which the orchestrator took at `2c764c42`, and sets the counts at once in `apps/desktop/scripts/layers.mjs`. The layers before the built app keep `filesAtOnce(cores)`, two thirds of the cores. The built-app files take `appFilesAtOnce(cores)`, half the cores rounded and never under three. That is 8 and 6 on the owner's Mac of 12 cores, and 2 and 3 on the hosted runner's 3 cores.
+The phase was built on `2c764c42` in the commit `253e7220`. `9efdf424` corrected two figures in a docstring, and `a15e9c18` corrected what the read of the phase's range found in docstrings and comments. Neither changes code. It reads H5's runs, which the orchestrator took at `2c764c42`, and sets the counts at once in `apps/desktop/scripts/layers.mjs`. The layers before the built app keep `filesAtOnce(cores)`, two thirds of the cores. The built-app files take `appFilesAtOnce(cores)`, half the cores rounded and never under three. That is 8 and 6 on the owner's Mac of 12 cores, and 2 and 3 on the hosted runner's 3 cores.
 
 ### H5, as the orchestrator took it
 
