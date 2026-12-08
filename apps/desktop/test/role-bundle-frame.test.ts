@@ -305,6 +305,8 @@ describe("the role bundle", () => {
     expect(template).toContain("| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |\n|---|---|---|---|---|---|---|\n");
     expect(template).toContain("**<option name>**: <what it implies>.");
     expect(template).toContain("`answered <date> by <who>: **<option name>**`");
+    // The daemon asks a row only where its `Status` cell reads exactly `open`, so the template's row reads that and the lifecycle stands under the table.
+    expect(template).toContain("named exactly as in the options cell | open |\n");
     const skill = flat("skills/implement/SKILL.md");
     expect(skill).toContain("as `answered <date> by <who>: **<name>**`, `<name>` the name in bold of one option of the row's `Options & what each implies` cell, never by whoever asked. An answerer whose choice is no option of the row adds it to that cell with its name in bold, then names it.");
     expect(skill).not.toContain("as `answered <date> by <who>`, never");
