@@ -1340,13 +1340,13 @@ H3, the layer `daemon`, moved to #1020 with phase 3 (Scope *Out*).
 - change
   file: docs/architecture.md
   section: Overall layout
-  from: check: apps/desktop/test/keep-awake.test.ts apps/desktop/test/daemon-machine-awake.test.ts
-  to: check: apps/desktop/test/keep-awake.test.ts apps/desktop/test/keep-awake-store.test.ts apps/desktop/test/daemon-machine-awake.test.ts
+  from: check: apps/desktop/test/keep-awake.test.ts apps/desktop/test/keep-awake-wants.test.ts apps/desktop/test/keep-awake-hold.test.ts apps/desktop/test/daemon-machine-awake.test.ts
+  to: check: apps/desktop/test/keep-awake.test.ts apps/desktop/test/keep-awake-wants.test.ts apps/desktop/test/keep-awake-hold.test.ts apps/desktop/test/keep-awake-store.test.ts apps/desktop/test/daemon-machine-awake.test.ts
 - change
   file: docs/architecture.ko.md
   section: 전체 구성
-  from: check: apps/desktop/test/keep-awake.test.ts apps/desktop/test/daemon-machine-awake.test.ts
-  to: check: apps/desktop/test/keep-awake.test.ts apps/desktop/test/keep-awake-store.test.ts apps/desktop/test/daemon-machine-awake.test.ts
+  from: check: apps/desktop/test/keep-awake.test.ts apps/desktop/test/keep-awake-wants.test.ts apps/desktop/test/keep-awake-hold.test.ts apps/desktop/test/daemon-machine-awake.test.ts
+  to: check: apps/desktop/test/keep-awake.test.ts apps/desktop/test/keep-awake-wants.test.ts apps/desktop/test/keep-awake-hold.test.ts apps/desktop/test/keep-awake-store.test.ts apps/desktop/test/daemon-machine-awake.test.ts
 - change
   file: docs/architecture.md
   section: Overall layout
