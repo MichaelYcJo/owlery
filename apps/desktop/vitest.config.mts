@@ -15,11 +15,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 // where the throw was caught, and a case of any layer but `app` that starts
 // the built app meets the check of `test/built-app.ts`, which reads
 // `OWLERY_TEST_LAYER`. A case of every layer meets `test/reach-guard.ts`,
-// which refuses each reach of the repository by a path no declaration covers. The process of a `process`, a
-// `daemon` or a `pty` file loads `test/slowed-process.ts`, which slows it
-// where the run asks for it, and the process of every file loads
-// `test/running-case.ts`, which marks the body of each case for the waits to
-// read (issue #977).
+// which refuses each reach of the repository by a path no declaration covers.
+// The process of a `process`, a `daemon` or a `pty` file loads
+// `test/slowed-process.ts`, which slows it where the run asks for it, and the
+// process of every file loads `test/running-case.ts`, which marks the body of
+// each case for the waits to read (issue #977).
 const processGuard = join(here, "test", "process-guard.ts");
 const reachGuard = join(here, "test", "reach-guard.ts");
 const slowedProcess = join(here, "test", "slowed-process.ts");

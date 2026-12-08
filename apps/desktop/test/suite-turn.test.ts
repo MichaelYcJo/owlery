@@ -1,12 +1,13 @@
 // layer: process
 // The machine's slots a run of the launcher `scripts/test-in-electron.mjs`
 // takes before it starts vitest, one for each file of the layers `process`,
-// `daemon`, `pty` and `app` it runs at once (`scripts/suite-turn.mjs`). The count a run
-// asks and the slots' own arms are calls in the case's process. Each case
-// that starts the launcher starts it in a process of its own, with a turn's
-// port of the case's own and the slots after it, an environment that holds no
-// variable of Owlery's but the ones the case names, and a stand-in for
-// Electron in place of vitest, which marks its start and waits for the case.
+// `daemon`, `pty` and `app` it runs at once (`scripts/suite-turn.mjs`). The
+// count a run asks and the slots' own arms are calls in the case's process.
+// Each case that starts the launcher starts it in a process of its own, with
+// a turn's port of the case's own and the slots after it, an environment that
+// holds no variable of Owlery's but the ones the case names, and a stand-in
+// for Electron in place of vitest, which marks its start and waits for the
+// case.
 import { type ChildProcess, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";

@@ -2,14 +2,15 @@
 // before it starts vitest: one for each file of the layers `process`,
 // `daemon`, `pty` and `app` it runs at once (`layers.mjs`), of one slot for
 // each core of the machine. The slots are ports of the loopback address: the
-// port of the turn, and one port after it for each slot. A run binds the turn's port, waiting
-// while another holds it, binds free slots until it holds what it asks,
-// waiting while too few are free, then frees the turn's port and holds its
-// slots until its process ends, when the system frees them however it ended.
-// A run that waits for many slots holds the turn meanwhile, so a later run
-// that would fit does not pass it. A run that finds a port held reads who
-// holds it, says so on its error output, and binds again when the holder's
-// connection closes. The cases stand in `test/suite-turn.test.ts`.
+// port of the turn, and one port after it for each slot. A run binds the
+// turn's port, waiting while another holds it, binds free slots until it
+// holds what it asks, waiting while too few are free, then frees the turn's
+// port and holds its slots until its process ends, when the system frees them
+// however it ended. A run that waits for many slots holds the turn meanwhile,
+// so a later run that would fit does not pass it. A run that finds a port
+// held reads who holds it, says so on its error output, and binds again when
+// the holder's connection closes. The cases stand in
+// `test/suite-turn.test.ts`.
 import { createConnection, createServer } from "node:net";
 import { availableParallelism } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";

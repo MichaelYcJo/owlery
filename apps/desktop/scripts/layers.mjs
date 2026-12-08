@@ -28,10 +28,10 @@ export const BUDGET_MS = { logic: 5_000, process: 60_000, daemon: 60_000, pty: 6
  * `process`, `daemon` or `pty` starts git, scripts and a daemon beside its
  * own process, so one file asks for more than one core, and at Vitest's own
  * count, one fewer than the cores, the load after a whole run stood near
- * twice the cores (issue #1011). The owner set two thirds on 2026-12-07 as the share until runs of
- * those layers alone on the machine choose one; no measured run chose it.
- * The count reads no load and no variable, so two runs of one tree on one
- * machine take one count.
+ * twice the cores (issue #1011). The owner set two thirds on 2026-12-07 as
+ * the share until runs of those layers alone on the machine choose one; no
+ * measured run chose it. The count reads no load and no variable, so two runs
+ * of one tree on one machine take one count.
  */
 export function filesAtOnce(/** @type {number} */ cores = availableParallelism()) {
   return Math.round((cores * 2) / 3);
