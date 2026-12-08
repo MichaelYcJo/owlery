@@ -77,7 +77,7 @@ Each file ran alone with `node scripts/test-in-electron.mjs test/<file>` in `app
 | `apps/desktop/src/daemon/daemon-adoptions.ts` | 337 | 330 |
 | `apps/desktop/src/daemon/adoption.ts` | 286 | 348 |
 
-The two files took 0.80 times as long after as before, under loads near each other. #1020's phase 4 read one run of one tree standing up to about a third above another, and 7.15 s stands 1.25 times above 5.70 s, inside that spread. So these runs show no saving apart from the spread, and the phase claims none. The cuts took two adoptions and a plan out of `daemon-adoptions.test.ts`, whose nine cases each still start a daemon.
+The two files took 0.80 times as long after as before, under loads near each other. #1020's phase 4 read one run of one tree standing up to about a third above another, and 7.15 s stands 1.25 times above 5.70 s, inside that spread. So these runs show no saving apart from the spread, and the phase claims none. At `f0ba7d9b`, the cuts took five plans and four adoptions out of two cases of `daemon-adoptions.test.ts`, and each of its nine cases still starts a daemon.
 
 ### Runs of the phase (executed)
 
