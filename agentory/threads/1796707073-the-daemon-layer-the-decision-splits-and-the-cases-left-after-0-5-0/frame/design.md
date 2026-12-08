@@ -24,7 +24,7 @@ The tree as read at `f7a93d13`, whose `apps/`, `scripts/`, `docs/` and `.github/
 - No layer refuses a pane where a daemon is allowed. `apps/desktop/scripts/layers.mjs` holds four layers, and the first that allows a `Daemon` also allows a pane. A case that opened a pane it never read failed nothing, so each new case copied its neighbours (#1011's comment of 2026-12-07T13:37).
 - The daemon's decisions stand inside its subjects, between reads of git and effects (#1011's design at `b715cdac` G6, and work item (3)'s design at `7f6069f2` G8). A case of such a decision reaches it only through a daemon.
 
-This work changes the first two (*Scope* items 1 and 2). The third is the split, which this frame cuts into a second work item (*Scope*, Out; G7).
+This work changes the first two (*Scope* items 1 and 2). The third is the split, which leaves this work item for #1044 (*Scope*, Out; G7).
 
 **G3. Under the guard of `process`, a daemon runs and a pane's start fails, and one start the daemon catches is silent (executed and read). This is the structural assumption of H1.** In a `git clone --no-local` of this worktree at `f7a93d13` under the framer's scratch folder, with this worktree's `node_modules` folders linked in, the first lines of `apps/desktop/test/daemon-reads-build-commits.test.ts` and `apps/desktop/test/daemon-machine.test.ts` were changed to `// layer: process`, and `node scripts/test-in-electron.mjs` ran both in `apps/desktop` (1-minute load 3.08 before and 4.31 after). `daemon-reads-build-commits.test.ts` passed its 8 cases in 1.3 s. `daemon-machine.test.ts` passed 11 cases and failed 3, each after a 30 s wait, with the guard's sentence "A case of a `process` file started a pty" reported as an uncaught exception from `PanesSubject.start`. So a daemon starts, serves clients and reads git under the guard, and a pane a client's `start` opens fails the run. `apps/desktop/src/daemon/daemon-panes.ts#PanesSubject.startSetup` catches a throw of the setup pane's start and records a failed setup (read), so a case whose creation runs a setup command would pass under the guard as it stands, its pane refused and nothing failed. *Scope* item 1 closes that gap.
 
@@ -34,7 +34,7 @@ This work changes the first two (*Scope* items 1 and 2). The third is the split,
 
 **G6. The `process` and built-app files work item (5)'s phase 2 left, as a class (executed).** For each squash merge into the release branch after work item (5)'s frame that changed test files, `git diff --name-only --diff-filter=AMR <merge>^ <merge> -- apps/desktop/test`, over `36c6762e` (#869, #1019), `be12e31c` (#619, #1022), `c4d0adea` (#67, #1023), `9e445a2d` (#1027) and `4b14a150` (#1028), keeping the files whose first line at `f7a93d13` names `process` or `app`, lists: `branch-since-base`, `build-stages`, `chain-command-comments`, `chain-command-inspection-reads`, `chain-command-own-ends`, `chain-command-stages`, `chain-command`, `chain-standing`, `claude-accounts`, `gate`, `heavy-run-command`, `inspection-state`, `installed-electron`, `pr-check-body-section`, `pr-check-gate`, `pr-check-post`, `pr-check-records`, `pr-check-small-change`, `pull-request-send-head`, `pull-request`, `record-blocks`, `role-bundle`, `stage-records`, `stages-before-build` and `suite-turn` of `process`, and `merge-pull-request-view`, `merge-pull-request-way-back-view`, `open-pull-request-view`, `open-pull-request-way-back-view`, `records-dialog`, `screenshot-command` and `screenshots` of `app`, each `apps/desktop/test/<name>.test.ts`. Work item (5)'s phase 1 sorted `screenshots.test.ts` at its merged body (its design at `0cf10894`, *Scope*, Out), so it is no member. Work item (5)'s design also gives this issue `daemon-restart.test.ts`, whose two groups wait for the files of the daemon's cases.
 
-**G7. Why the split is a work item of its own (executed and read).** The rows sorted `after a split` in the records the release's merges carried name their unit: 71 rows name `apps/desktop/src/daemon/daemon-chain-run.ts`, 14 `daemon-word.ts`, 12 each `daemon-route.ts` and `daemon-pull-request.ts`, 6 each `daemon-gate.ts` and `daemon-chain-stage.ts`, 5 `daemon-reads.ts`, 4 `daemon-chain-start.ts`, and 1 or 2 each another nine units (`grep '| after a split |'` over the phase records at `9e445a2d`, `4b14a150` and `0cf10894`, counted by the backticked path). Work item (3)'s G9 at `7f6069f2` sorts 118 more rows `after a split` by title over the 22 subjects of its G8, and no phase read their bodies. The files of those subjects and of `chain/standing.ts`, `stages-before-build.ts` and `pull-request-send.ts` hold 12,594 lines at `f7a93d13` (`wc -l` over the 28 files). A decision a split takes out of a subject is a new subject, which `agents/framer.md` *A new subject lives in a module of its own* places in a module named in a *Scope* item before the build, and the frame can name those modules only once the units are read, which *Scope* items 3 and 5 do first.
+**G7. Why the split leaves this work item (executed and read).** The rows sorted `after a split` in the records the release's merges carried name their unit: 71 rows name `apps/desktop/src/daemon/daemon-chain-run.ts`, 14 `daemon-word.ts`, 12 each `daemon-route.ts` and `daemon-pull-request.ts`, 6 each `daemon-gate.ts` and `daemon-chain-stage.ts`, 5 `daemon-reads.ts`, 4 `daemon-chain-start.ts`, and 1 or 2 each another nine units (`grep '| after a split |'` over the phase records at `9e445a2d`, `4b14a150` and `0cf10894`, counted by the backticked path). Work item (3)'s G9 at `7f6069f2` sorts 118 more rows `after a split` by title over the 22 subjects of its G8, and no phase read their bodies. The files of those subjects and of `chain/standing.ts`, `stages-before-build.ts` and `pull-request-send.ts` hold 12,594 lines at `f7a93d13` (`wc -l` over the 28 files). A decision a split takes out of a subject is a new subject, which `agents/framer.md` *A new subject lives in a module of its own* places in a module named in a *Scope* item before the build, and the frame can name those modules only once the units are read, which *Scope* items 3 and 5 do first.
 
 **G8. What a check of the tree holds each phase's commit to (read and executed).** `apps/desktop/test/layers.test.ts` holds each test file to a layer line and holds the guards. `scripts/file-sizes.mjs` names a file under `apps/desktop/test` past 800 lines and refuses one past 1,000, through `apps/desktop/test/file-sizes.test.ts`. `apps/desktop/test/citations.test.ts` holds each comment that cites a unit to where the unit stands. `apps/desktop/test/reach-guard.test.ts` with `scripts/suite-reads.mjs` holds each case that reaches a path of the repository to a declaration that names its file, so a case that moves takes its declaration with it, as work item (5)'s phase 1 found (`trail/phases/phase-1.md` at `0cf10894`). The documents' leg holds each `check:` line to a file that exists, and 64 of the 71 `pty` files are named by a `check:` line of `docs/*.md` at `f7a93d13` (executed: the targets of each `check:` line, joined with G4's list).
 
@@ -54,9 +54,15 @@ This work changes the first two (*Scope* items 1 and 2). The third is the split,
 
 **G14. A run of a group's files together does not show the saving apart from noise (executed, `trail/phases/phase-5.md`, the table of groups).** Each group of phases 3 and 4 was run with its files together through the launcher under `/usr/bin/time -p`, at `3e95a046` and with the store at `aa0469ba`, its CPU read as `user` plus `sys`. In the six groups whose files name one shared world, the CPU moved by at most 1.3 s either way. The hand-git group read 9.38 s before and 9.31 s after, against the 0.11 s of the two builds it shares, and the largest fall, 0.98 s in the group of `daemon-merge-pull-request.test.ts`, is about the one build of `stageWorld("cleared")` that group shares.
 
+**G15. The `check:` lines whose rule stood on a case any phase moved or removed (executed and read, at `38bd6ff6`).** G11's method, run once over every phase.
+- *The files a case left.* For each test file that `git diff --name-status fdd48cd3 38bd6ff6 -- apps/desktop/test` names as changed or deleted, a script under the framer's scratch folder read the case titles at both commits, and for each title gone from its file, the file that holds it at `38bd6ff6`. `fdd48cd3` is the release branch's commit that phase 4 merged and the base of the branch's own commits. The titles gone from `layers`, `reach-guard`, `slowed-process`, `suite-turn` and `tests-reading`, each `.test.ts`, are phase 1's renames of the same cases, each file holding as many cases or more after. One case of `daemon-reads-build-commits.test.ts` was removed in phase 1, and no `check:` line names that file. The rest list the files a case left: the files of phase 3's and phase 7's records, `daemon-made-accounts.test.ts`, and each file phases 4 and 6 parted or gave a case.
+- *The lines.* `git grep -n -E '^check:' 38bd6ff6 -- 'docs/*.md' ':!docs/*.ko.md'`, kept to the lines that name one of those files. Each line's rule, from the line above its check line to the check line, was read against each case that left a file the line names for a file the line does not name. A line takes the file a case joined where a sentence of its rule states what that case asserts, and drops a file where no case of the file stands under its rule. The other statement of a sentence takes the file with it, as G11 gives.
+- *What the read gives.* `## Rule changes` writes each line that changes, on each edition: the `.ko.md` holds each English line once, by `grep -xF`. The read differs from the phase records at one line. `docs/architecture.md` *Memory design*, the rule opening **The daemon reads the machine at its start and proposes each cap**, keeps its line: its caps are the cap on agents and the cap on worktrees, the case "takes a cap a person sets, … keeps it in `limits.json` for the daemon started next" holds its last sentence in `daemon-machine.test.ts`, and the scrollback that moved to `daemon-machine-panes.test.ts` is no cap the daemon proposes from the machine. `trail/phases/phase-4.md` names that line as a departure. Every other line the phase records name as a departure changes, and so do the lines on `chain-pane.test.ts` of G11.
+- *No change.* The other lines the command lists hold no rule a case that left states. Among them, the rule opening **The inspection sheet is composed from the committed records** names `daemon-reads-records.test.ts`, and the case that left it for `daemon-reads-records-pane.test.ts`, a pane that prints `Verdict: cleared`, stands under the rule opening **Whether an inspection is cleared is read from the branch's head commit alone**, whose sentence "a pane's output … decide nothing" it asserts and whose line takes the file. The queue's rule in *Memory design* takes `daemon-machine.test.ts` for the queued session ended at an archive, and not `daemon-machine-panes.test.ts`, whose count of agents as a pane opens was in `daemon-machine.test.ts` before, which the line did not name.
+
 ## Scope
 
-The issue holds four parts: work item (3)'s phases 3 and 4, work item (5)'s phase 2, the reads of each case's body that the comments of 2026-12-08 moved here, and #1011's *What to do* item 2, the split. This work item builds the first three, and item 9 measures the world store the owner's decision after phase 4 asked for. The split is a second work item (Out), framed from what this one's reads record.
+The issue held four parts: work item (3)'s phases 3 and 4, work item (5)'s phase 2, the reads of each case's body that the comments of 2026-12-08 moved here, and #1011's *What to do* item 2, the split. This work item builds the first and the third. Of the second it builds what item 5 names: the files of G6 with `daemon-restart.test.ts`, and the three moves work item (5)'s frame fixed. Item 9 measures the world store the owner's decision after phase 4 asked for. The rest of the second part leaves for #1043, and the split for #1044 (Out). The owner cut them into issues of their own on 2026-12-08: "단위가 크니까 이슈를 두개로 분리해서 핸들링해야하는게아니냐". #1020's comment of that day narrows #1020 to this work item, so this work item's pull request carries `Closes #1020` and `Part of #1011`.
 
 In:
 
@@ -72,18 +78,19 @@ In:
 
    A file whose cases part by layer parts into files of one layer each, each holding one subject. A `check:` line names 64 of these files (G8). The part that holds the cases a `check:` line's rule stands on keeps the file's path. Where that rule stands on cases of two parts, the phase names the line as a departure in its record, and the frame is folded with an operation of `## Rule changes` on each edition, whose line then names each file that holds a case of the rule. The phase finds the lines as G11 found phase 3's: each `check:` line under `docs/` that names a file a case left, listed by `git grep -n -E '^check:' -- docs`, its rule read against each case that left, and the line of another rule that states the same sentence.
 4. **The three files #869 and #67 also changed are read as work item (3)'s phases 1 and 2 read the others.** `apps/desktop/test/comment-stages.test.ts`, `daemon-line-comments.test.ts` and `daemon-open-pull-request.test.ts` take item 3, and beyond it work item (3)'s *Scope* item 4 at `7f6069f2`: a kept case that takes a second or more alone waits for no interval of the daemon's that it does not assert.
-5. **The `process` and built-app files work item (5) left are read at each case's body and sorted (H3).** The class is the union of three lists, each made by a command or a record: the files of G6 with `daemon-restart.test.ts`; each file of work item (5)'s `trail/phases/phase-1.md` *The `process` files the phase read and left*, at `0cf10894`; and each built-app file whose table in that record says its cases were read by title and by what each body and its group's hooks start. Where a body shows that a function decides a case's fact, the case becomes a call as item 3 states. Three moves the earlier frame fixed stand:
+5. **The `process` and built-app files of G6, with `daemon-restart.test.ts`, are read at each case's body and sorted (H3).** The class is the files G6's command lists, without `screenshots.test.ts`, and `daemon-restart.test.ts`, as `trail/phases/phase-7.md` lists them at `4c7e57a1`. The two other lists of work item (5)'s files leave for #1043 (Out). Where a body shows that a function decides a case's fact, the case becomes a call as item 3 states. Three moves the earlier frame fixed stand:
    - the case of `chain-command-stages.test.ts` that prints `chains` as an empty list goes (`## Removes`);
    - each case of `screenshot-command.test.ts` takes the layer its body needs, which work item (5)'s G8 at `be21e527` reads as `logic` for every case;
    - the two groups of `daemon-restart.test.ts` that use `apps/desktop/test/chain-run.ts#standing` alone, "the inspection after a restart of the daemon" and "the person's change of the route across a close of the daemon", leave the built-app file for the file of the daemon's cases of their subject, at the layer their cases need.
 6. **Each of #1008's clears in a file this work rewrites is read (G9).** The phase's record names each as safe, with why, or as fixed.
 7. **Each phase measures each file it changed, alone, before and after, and phase 5 the files and groups H4 names for it (H4).**
-8. **The policy states the layer, and each `check:` line names the files whose cases hold its rule once a phase moved them (G11)**, by the operations of `## Rule changes`, which the settle writes.
+8. **The policy states the layer, and each `check:` line names the files whose cases hold its rule once a phase moved them (G11, G15)**, by the operations of `## Rule changes`, which the settle writes.
 9. **What a world built once for a run of the suite would save is measured, and the world store that would build it is dropped on that measurement (G12 to G14).** The owner asked on 2026-12-08, after phase 4, that a world several files name be built once for a run: "공용테스트는 모듈은 한번만실행시켜서하면되잖아". Phase 5 built a world store at `bc7c9b16` and measured each shared build and each group of phases 3 and 4 against it, and the store's code was reverted at `3f1b68a5`, so the tree under `apps/` and `scripts/` stands as at `3e95a046`. Each file goes on building each world it names, as `docs/testing.md` *One world per file* states.
 
 Out:
 
-- **The split of the daemon's decisions from their effects, #1011's *What to do* item 2, is a second work item of #1020**, framed once this work's phases have written H3. G7 gives why: its units are named by H3's rows `after a split`, most of which no phase has read at their bodies yet, and each decision it moves takes a module this frame cannot name before those reads. `frame/plan.md` *Alternatives considered* gives the cut, and `frame/questions.md` Q1 its place in the release.
+- **The split of the daemon's decisions from their effects, #1011's *What to do* item 2, is #1044's.** Its class is H3's rows `after a split`. G7 gives why it is no part of this work item: its units are named by those rows, and each decision it moves takes a module that no frame can name before the rows' bodies are read. `frame/plan.md` *Alternatives considered* gives the cut, and `frame/questions.md` Q1 its place in the release.
+- **The `process` and built-app files of work item (5) beyond item 5's class are #1043's**, with the question of a `process` file's cases that need only `logic`. They are each file of work item (5)'s `trail/phases/phase-1.md` *The `process` files the phase read and left*, at `0cf10894`, and each built-app file whose table in that record says its cases were read by title and by what each body and its group's hooks start. `trail/phases/phase-7.md` names each under *The files left* (H3). `frame/plan.md` *Alternatives considered* gives the cut at phase 7.
 - **A creation with no pane offered to a person.** The form keeps sending a kind. *What the daemon could do beyond the issue* names it.
 - **A guard against a `Daemon` in `process` or `logic`.** `frame/plan.md` *Alternatives considered* gives the row.
 - **The waits and limits of the files beyond item 4's three.** Work item (3)'s phase 2 read the daemon files' waits and work item (2) the chain's. #1026 takes the case limits and the wait bounds.
@@ -118,9 +125,9 @@ Out:
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | **The layer `daemon`.** Its line is `// layer: daemon`, a test file's first line. It is the third of five layers, in the order `logic`, `process`, `daemon`, `pty`, `app`, in `apps/desktop/scripts/layers.mjs`. A case of it may do what a case of `process` may, and start a `Daemon` and connect clients to it. It may start no pane and no pty: in its project node-pty resolves to `apps/desktop/test/pty-guard.ts`, as in `logic` and `process`, and the built-app check holds as in every layer but `app`. In each of those three layers the guard fails the case whose code started a pane or a pty, where the daemon caught the guard's throw too, and its sentence names the running file's layer and `// layer: pty`. `pty` still allows a `Daemon`. The budget of a `daemon` file is 60 s. Wherever the suite, the launcher, the listing, a slowed run and `check` treat a `pty` file by its layer, they treat a `daemon` file the same: the count of files at once, the slot a file takes, the slowing of its process under `OWLERY_TEST_SLOW=1`, `test:unit` and its shards, and its case limit. | the phases that read the cases, 3, 4, 6 and 7; each later author of a test file, and review; the second work item, whose moved cases leave that layer for calls; #1026's frame, which reads each project's limits; `apps/desktop/scripts/test-times.mjs` and `check`'s step summary; a role session's phase, which leaves a `daemon` file to the broad gate |
+| H1 | **The layer `daemon`.** Its line is `// layer: daemon`, a test file's first line. It is the third of five layers, in the order `logic`, `process`, `daemon`, `pty`, `app`, in `apps/desktop/scripts/layers.mjs`. A case of it may do what a case of `process` may, and start a `Daemon` and connect clients to it. It may start no pane and no pty: in its project node-pty resolves to `apps/desktop/test/pty-guard.ts`, as in `logic` and `process`, and the built-app check holds as in every layer but `app`. In each of those three layers the guard fails the case whose code started a pane or a pty, where the daemon caught the guard's throw too, and its sentence names the running file's layer and `// layer: pty`. `pty` still allows a `Daemon`. The budget of a `daemon` file is 60 s. Wherever the suite, the launcher, the listing, a slowed run and `check` treat a `pty` file by its layer, they treat a `daemon` file the same: the count of files at once, the slot a file takes, the slowing of its process under `OWLERY_TEST_SLOW=1`, `test:unit` and its shards, and its case limit. | the phases that read the cases, 3, 4, 6 and 7; each later author of a test file, and review; #1044, whose moved cases leave that layer for calls; #1043, whose sorted cases take the lightest layer; #1026's frame, which reads each project's limits; `apps/desktop/scripts/test-times.mjs` and `check`'s step summary; a role session's phase, which leaves a `daemon` file to the broad gate |
 | H2 | **A creation with no kind of pane.** A client's `createWorkItem` may leave out `kind`. The daemon then makes the work item as it makes one with a kind, starts no session pane, and starts the setup pane only where the creation's setup runs a command it carries. It answers `workItemCreated` with `session: null`. A creation that carries `kind` is unchanged, and so is a hand-over, which reads no kind. `apps/desktop/src/shared/protocol.ts` types `kind` as optional on `createWorkItem` and `session` as `SessionInfo` or `null` on `workItemCreated`. | phases 3, 4 and 6, whose cases create work items that way; the window, `apps/desktop/src/renderer/renderer.ts`, which takes a pane only from a `session` that is not null; any later client of the protocol |
-| H3 | **The sorting record of each file a phase reads**, in the phase record of the phase that read it, `trail/phases/phase-N.md` under `## What this phase found`, in the form of H3 of #1011's work item (1) at `b715cdac`: one table headed by the file's path in backticks, with the columns `Case`, `Sort`, `Stands in`, `Function or tangle` and `Grounds` in that order. `Case` holds the title's opening words, enough to name one case. `Sort` is `function now`, `after a split` or `running system`, as #1011's design G8 at `b715cdac` defines them. `Stands in` is the layer the case stands in when the phase closes, one of `logic`, `process`, `daemon`, `pty` and `app`, or `removed`. `Function or tangle` is `path#unit`, the subject's method for a row `after a split`, or `-`. `Grounds` is one sentence: for a moved case, the file and the call that hold it; for a removed case, the case that holds its fact; for a case of `pty`, what of its pane it reads; for a case of `daemon` that started a pane before, how it leaves its pane. Every case of every file the phase read has a row, and the record names each file it parted with the files it parted into. | the second work item's frame and build, which take the rows `after a split` by their unit; #1011's work item (6), which takes the rows `removed` and the duplicates; the proofer; the inspector; the orchestrator |
+| H3 | **The sorting record of each file a phase reads**, in the phase record of the phase that read it, `trail/phases/phase-N.md` under `## What this phase found`, in the form of H3 of #1011's work item (1) at `b715cdac`: one table headed by the file's path in backticks, with the columns `Case`, `Sort`, `Stands in`, `Function or tangle` and `Grounds` in that order. `Case` holds the title's opening words, enough to name one case. `Sort` is `function now`, `after a split` or `running system`, as #1011's design G8 at `b715cdac` defines them. `Stands in` is the layer the case stands in when the phase closes, one of `logic`, `process`, `daemon`, `pty` and `app`, or `removed`. `Function or tangle` is `path#unit`, the subject's method for a row `after a split`, or `-`. `Grounds` is one sentence: for a moved case, the file and the call that hold it; for a removed case, the case that holds its fact; for a case of `pty`, what of its pane it reads; for a case of `daemon` that started a pane before, how it leaves its pane. Every case of every file the phase read has a row, and the record names each file it parted with the files it parted into. Phase 7's record also names, under *The files left*, each file of work item (5)'s two other lists that it did not sort, and under *A case that needs only `logic` in a `process` file*, those cases by file, with the guard's run that found them. The records stand on this work item's branch, and on the release branch's history once it merges, until the settle removes them. | #1044's frame and build, which take the rows `after a split` by their unit; #1043's frame, which takes phase 7's *The files left* and its section on the cases that need only `logic`, and sorts no file an H3 table here already sorted; #1011's work item (6), which takes the rows `removed` and the duplicates; the proofer; the inspector; the orchestrator |
 | H4 | **The time table of a phase**, in the same phase record: one table with the columns `File`, `Before, s`, `After, s` and `Ratio`, one row for each file the phase changed or added, a file it added reading `-` as `Before` and as `Ratio`. The files between which the phase moved cases, each file a case left and each file a case joined, form a group: a file that parts into several is a group with its parts, and a file that takes cases from several is a group with each file it took them from. Below the file rows, one row for each group, its `File` cell reading `Group:` and the group's paths, gives the sum of the group's times before and after and its ratio, and is the row A11 reads for those files. A last row gives the sums of the file rows. Each time is the file's run alone through `node scripts/test-in-electron.mjs test/<file>` in `apps/desktop`. Above the table stand the two commits the runs were made at and the 1-minute load of `sysctl -n vm.loadavg` before each run. Phase 5, the measurement of *Scope* item 9, gives its file table over the files of the groups of phases 3 and 4 and the files it added, and below that table one table of those groups: each group as phase 3's record names the files between which its cases moved, and as each `Group:` row of phase 4's two tables names one. It has the columns `Group`, `Before, s`, `After, s`, `CPU before, s` and `CPU after, s`. Each row is one run of the group's files together through `node scripts/test-in-electron.mjs test/<file> …` in `apps/desktop`, under `/usr/bin/time -p`, at the commit phase 5 started from and at the commit that built the store: the run's wall time as the launcher's report prints it, and the sum of `user` and `sys` that `time` prints. The 1-minute load before each run stands above it. | the orchestrator; the inspector; #1011's work item (6) with #1030, which measures the whole runs and what sets their wall time |
 
 ## Rule changes
@@ -281,34 +288,324 @@ Out:
   to: vitest는 빌드한 앱 앞의 레이어들의 파일을 경로의 SHA-1 순서로 늘어놓고
 - change
   file: docs/architecture.md
-  section: Memory design
-  from: check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/view-machine.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/view-connection.test.ts
-  to: check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/chain-pane.test.ts apps/desktop/test/view-machine.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/view-connection.test.ts
+  section: Overall layout
+  from: check: apps/desktop/test/keep-awake.test.ts apps/desktop/test/keep-awake-wants.test.ts apps/desktop/test/keep-awake-hold.test.ts apps/desktop/test/keep-awake-store.test.ts apps/desktop/test/daemon-machine-awake.test.ts
+  to: check: apps/desktop/test/keep-awake.test.ts apps/desktop/test/keep-awake-wants.test.ts apps/desktop/test/keep-awake-hold.test.ts apps/desktop/test/keep-awake-store.test.ts apps/desktop/test/daemon-machine-awake.test.ts apps/desktop/test/daemon-machine-awake-panes.test.ts
 - change
   file: docs/architecture.ko.md
-  section: 메모리 설계
-  from: check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/view-machine.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/view-connection.test.ts
-  to: check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/chain-pane.test.ts apps/desktop/test/view-machine.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/view-connection.test.ts
+  section: 전체 구성
+  from: check: apps/desktop/test/keep-awake.test.ts apps/desktop/test/keep-awake-wants.test.ts apps/desktop/test/keep-awake-hold.test.ts apps/desktop/test/keep-awake-store.test.ts apps/desktop/test/daemon-machine-awake.test.ts
+  to: check: apps/desktop/test/keep-awake.test.ts apps/desktop/test/keep-awake-wants.test.ts apps/desktop/test/keep-awake-hold.test.ts apps/desktop/test/keep-awake-store.test.ts apps/desktop/test/daemon-machine-awake.test.ts apps/desktop/test/daemon-machine-awake-panes.test.ts
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: check: apps/desktop/test/line-state.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/last-look.test.ts
+  to: check: apps/desktop/test/line-state.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/last-look.test.ts apps/desktop/test/daemon-inbox-reads.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 전체 구성
+  from: check: apps/desktop/test/line-state.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/last-look.test.ts
+  to: check: apps/desktop/test/line-state.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/last-look.test.ts apps/desktop/test/daemon-inbox-reads.test.ts
+- change
+  file: docs/architecture.md
+  section: What a session survives
+  from: check: apps/desktop/test/daemon-client.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/discovery.test.ts apps/desktop/test/stop-record.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/view-removal.test.ts
+  to: check: apps/desktop/test/daemon-client.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/discovery.test.ts apps/desktop/test/stop-record.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/view-removal.test.ts apps/desktop/test/daemon-panes-alive.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 세션이 견디는 것
+  from: check: apps/desktop/test/daemon-client.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/discovery.test.ts apps/desktop/test/stop-record.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/view-removal.test.ts
+  to: check: apps/desktop/test/daemon-client.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/discovery.test.ts apps/desktop/test/stop-record.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/view-removal.test.ts apps/desktop/test/daemon-panes-alive.test.ts
+- change
+  file: docs/architecture.md
+  section: What a session survives
+  from: check: apps/desktop/test/daemon-conversations.test.ts apps/desktop/test/claude-conversations.test.ts apps/desktop/test/view-conversations.test.ts
+  to: check: apps/desktop/test/daemon-conversations.test.ts apps/desktop/test/claude-conversations.test.ts apps/desktop/test/view-conversations.test.ts apps/desktop/test/daemon-conversations-no-pane.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 세션이 견디는 것
+  from: check: apps/desktop/test/daemon-conversations.test.ts apps/desktop/test/claude-conversations.test.ts apps/desktop/test/view-conversations.test.ts
+  to: check: apps/desktop/test/daemon-conversations.test.ts apps/desktop/test/claude-conversations.test.ts apps/desktop/test/view-conversations.test.ts apps/desktop/test/daemon-conversations-no-pane.test.ts
+- change
+  file: docs/architecture.md
+  section: Agent adapters
+  from: check: apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/daemon-role-sessions-end.test.ts apps/desktop/test/daemon-work-items-archive.test.ts apps/desktop/test/daemon-repositories.test.ts apps/desktop/test/claude-adapter.test.ts
+  to: check: apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/daemon-role-sessions-end.test.ts apps/desktop/test/daemon-work-items-archive.test.ts apps/desktop/test/daemon-repositories.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/daemon-work-items-archive-panes.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 에이전트 어댑터
+  from: check: apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/daemon-role-sessions-end.test.ts apps/desktop/test/daemon-work-items-archive.test.ts apps/desktop/test/daemon-repositories.test.ts apps/desktop/test/claude-adapter.test.ts
+  to: check: apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/daemon-role-sessions-end.test.ts apps/desktop/test/daemon-work-items-archive.test.ts apps/desktop/test/daemon-repositories.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/daemon-work-items-archive-panes.test.ts
+- change
+  file: docs/architecture.md
+  section: Authentication of the Claude adapter
+  from: check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/daemon-panes-claude.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/fake-adapter.test.ts apps/desktop/test/hooks.test.ts
+  to: check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/daemon-panes-claude.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/fake-adapter.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/daemon-accounts-panes.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: Claude 어댑터의 인증
+  from: check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/daemon-panes-claude.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/fake-adapter.test.ts apps/desktop/test/hooks.test.ts
+  to: check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/daemon-panes-claude.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/fake-adapter.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/daemon-accounts-panes.test.ts
+- change
+  file: docs/architecture.md
+  section: Authentication of the Claude adapter
+  from: check: apps/desktop/test/accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/daemon-accounts.test.ts
+  to: check: apps/desktop/test/accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-accounts-panes.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: Claude 어댑터의 인증
+  from: check: apps/desktop/test/accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/daemon-accounts.test.ts
+  to: check: apps/desktop/test/accounts.test.ts apps/desktop/test/claude-accounts.test.ts apps/desktop/test/daemon-made-accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/daemon-accounts-panes.test.ts
+- change
+  file: docs/architecture.md
+  section: Reading usage limits
+  from: check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-streams.test.ts
+  to: check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-streams.test.ts apps/desktop/test/daemon-accounts-panes.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 사용량 읽기
+  from: check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-streams.test.ts
+  to: check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-accounts.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-streams.test.ts apps/desktop/test/daemon-accounts-panes.test.ts
+- change
+  file: docs/architecture.md
+  section: What each session loads
+  from: check: apps/desktop/test/hooks.test.ts apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-creation-issues.test.ts
+  to: check: apps/desktop/test/hooks.test.ts apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-creation-issues.test.ts apps/desktop/test/daemon-creation-panes.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 세션마다 싣는 것
+  from: check: apps/desktop/test/hooks.test.ts apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-creation-issues.test.ts
+  to: check: apps/desktop/test/hooks.test.ts apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-creation-issues.test.ts apps/desktop/test/daemon-creation-panes.test.ts
+- change
+  file: docs/architecture.md
+  section: State lives in three places
+  from: check: apps/desktop/test/repositories.test.ts apps/desktop/test/repositories-file.test.ts apps/desktop/test/daemon-repositories.test.ts
+  to: check: apps/desktop/test/repositories.test.ts apps/desktop/test/repositories-file.test.ts apps/desktop/test/daemon-repositories.test.ts apps/desktop/test/daemon-repositories-panes.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 상태는 세 곳에 둡니다
+  from: check: apps/desktop/test/repositories.test.ts apps/desktop/test/repositories-file.test.ts apps/desktop/test/daemon-repositories.test.ts
+  to: check: apps/desktop/test/repositories.test.ts apps/desktop/test/repositories-file.test.ts apps/desktop/test/daemon-repositories.test.ts apps/desktop/test/daemon-repositories-panes.test.ts
+- change
+  file: docs/architecture.md
+  section: State lives in three places
+  from: check: apps/desktop/test/worktree-setup.test.ts apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/hooks.test.ts
+  to: check: apps/desktop/test/worktree-setup.test.ts apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/daemon-panes-setup-no-pane.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 상태는 세 곳에 둡니다
+  from: check: apps/desktop/test/worktree-setup.test.ts apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/hooks.test.ts
+  to: check: apps/desktop/test/worktree-setup.test.ts apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/daemon-panes-setup-no-pane.test.ts
+- change
+  file: docs/architecture.md
+  section: State lives in three places
+  from: check: apps/desktop/test/worktree-ports.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/gate-environment.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-archive.test.ts
+  to: check: apps/desktop/test/worktree-ports.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/gate-environment.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 상태는 세 곳에 둡니다
+  from: check: apps/desktop/test/worktree-ports.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/gate-environment.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-archive.test.ts
+  to: check: apps/desktop/test/worktree-ports.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/gate-environment.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts
+- change
+  file: docs/architecture.md
+  section: State lives in three places
+  from: check: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts
+  to: check: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 상태는 세 곳에 둡니다
+  from: check: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts
+  to: check: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/daemon-reads-records.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/pr-check-gate.test.ts
+  to: check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/daemon-reads-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/daemon-reads-records-pane.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/daemon-reads-records.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/pr-check-gate.test.ts
+  to: check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/daemon-reads-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/daemon-reads-records-pane.test.ts
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: check: apps/desktop/test/worktree-stands.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/word-tries.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/records-place.test.ts
+  to: check: apps/desktop/test/worktree-stands.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/word-tries.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/records-place.test.ts apps/desktop/test/daemon-word-panes.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: check: apps/desktop/test/worktree-stands.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/word-tries.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/records-place.test.ts
+  to: check: apps/desktop/test/worktree-stands.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/word-tries.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/records-place.test.ts apps/desktop/test/daemon-word-panes.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/chain-handover.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/view-decisions.test.ts
+  to: check: apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/chain-handover.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/daemon-record-reads-pane.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/chain-handover.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/view-decisions.test.ts
+  to: check: apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/chain-handover.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/daemon-record-reads-pane.test.ts
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: check: apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-route-change.test.ts
-  to: check: apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-route-change.test.ts apps/desktop/test/chain-pane.test.ts
+  to: check: apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-route-change.test.ts apps/desktop/test/chain-pane.test.ts apps/desktop/test/daemon-route-commit-panes.test.ts
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: check: apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-route-change.test.ts
-  to: check: apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-route-change.test.ts apps/desktop/test/chain-pane.test.ts
+  to: check: apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-route-change.test.ts apps/desktop/test/chain-pane.test.ts apps/desktop/test/daemon-route-commit-panes.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pull-request-send.test.ts
+  to: check: apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pull-request-send.test.ts apps/desktop/test/daemon-open-pull-request-pane.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pull-request-send.test.ts
+  to: check: apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pull-request-send.test.ts apps/desktop/test/daemon-open-pull-request-pane.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/repositories.test.ts
+  to: check: apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-merge-pull-request-pane.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/repositories.test.ts
+  to: check: apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-merge-pull-request-pane.test.ts
+- change
+  file: docs/architecture.md
+  section: Memory design
+  from: check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/view-machine.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/view-connection.test.ts
+  to: check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/view-machine.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/chain-pane.test.ts apps/desktop/test/daemon-machine.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 메모리 설계
+  from: check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/view-machine.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/view-connection.test.ts
+  to: check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/view-machine.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/chain-pane.test.ts apps/desktop/test/daemon-machine.test.ts
+- change
+  file: docs/architecture.md
+  section: Screen framework: Electron
+  from: check: apps/desktop/test/daemon.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/refresh.test.ts apps/desktop/test/notification-click.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/daemon-restart.test.ts
+  to: check: apps/desktop/test/daemon.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/refresh.test.ts apps/desktop/test/notification-click.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/daemon-inbox-reads.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 화면 프레임워크: Electron
+  from: check: apps/desktop/test/daemon.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/refresh.test.ts apps/desktop/test/notification-click.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/daemon-restart.test.ts
+  to: check: apps/desktop/test/daemon.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/refresh.test.ts apps/desktop/test/notification-click.test.ts apps/desktop/test/view-connection.test.ts apps/desktop/test/daemon-restart.test.ts apps/desktop/test/daemon-inbox-reads.test.ts
 - change
   file: docs/iadd.md
   section: A work item's route
   from: check: apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-route-change.test.ts apps/desktop/test/chain-pull-request.test.ts
-  to: check: apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-route-change.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pane.test.ts
+  to: check: apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-route-change.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pane.test.ts apps/desktop/test/daemon-route-commit-panes.test.ts
 - change
   file: docs/iadd.ko.md
   section: 작업의 경로
   from: check: apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-route-change.test.ts apps/desktop/test/chain-pull-request.test.ts
-  to: check: apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-route-change.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pane.test.ts
+  to: check: apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-route-change.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pane.test.ts apps/desktop/test/daemon-route-commit-panes.test.ts
+- change
+  file: docs/product.md
+  section: What we promise
+  from: check: apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/view-decisions.test.ts
+  to: check: apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/daemon-record-reads-pane.test.ts
+- change
+  file: docs/product.ko.md
+  section: 무엇을 약속하는가
+  from: check: apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/view-decisions.test.ts
+  to: check: apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/daemon-record-reads-pane.test.ts
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: check: apps/desktop/test/view-decisions.test.ts apps/desktop/test/view-questions.test.ts apps/desktop/test/view-summary.test.ts apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-word.test.ts
+  to: check: apps/desktop/test/view-decisions.test.ts apps/desktop/test/view-questions.test.ts apps/desktop/test/view-summary.test.ts apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/daemon-record-reads-pane.test.ts apps/desktop/test/daemon-word-panes.test.ts
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: check: apps/desktop/test/view-decisions.test.ts apps/desktop/test/view-questions.test.ts apps/desktop/test/view-summary.test.ts apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-word.test.ts
+  to: check: apps/desktop/test/view-decisions.test.ts apps/desktop/test/view-questions.test.ts apps/desktop/test/view-summary.test.ts apps/desktop/test/daemon-record-reads.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/daemon-record-reads-pane.test.ts apps/desktop/test/daemon-word-panes.test.ts
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: check: apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/view-form.test.ts
+  to: check: apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/view-form.test.ts apps/desktop/test/daemon-panes-setup-no-pane.test.ts
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: check: apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/view-form.test.ts
+  to: check: apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/view-form.test.ts apps/desktop/test/daemon-panes-setup-no-pane.test.ts
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: check: apps/desktop/test/branch-since-base.test.ts apps/desktop/test/daemon-reads-branches.test.ts apps/desktop/test/view-facts.test.ts
+  to: check: apps/desktop/test/branch-since-base.test.ts apps/desktop/test/daemon-reads-branches.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/daemon-reads-branches-pane.test.ts
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: check: apps/desktop/test/branch-since-base.test.ts apps/desktop/test/daemon-reads-branches.test.ts apps/desktop/test/view-facts.test.ts
+  to: check: apps/desktop/test/branch-since-base.test.ts apps/desktop/test/daemon-reads-branches.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/daemon-reads-branches-pane.test.ts
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: check: apps/desktop/test/view-summary.test.ts apps/desktop/test/last-look.test.ts apps/desktop/test/daemon-inbox.test.ts
+  to: check: apps/desktop/test/view-summary.test.ts apps/desktop/test/last-look.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/daemon-inbox-reads.test.ts
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: check: apps/desktop/test/view-summary.test.ts apps/desktop/test/last-look.test.ts apps/desktop/test/daemon-inbox.test.ts
+  to: check: apps/desktop/test/view-summary.test.ts apps/desktop/test/last-look.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/daemon-inbox-reads.test.ts
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: check: apps/desktop/test/worktrees.test.ts apps/desktop/test/daemon-creation.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/daemon-reads-branches.test.ts
+  to: check: apps/desktop/test/worktrees.test.ts apps/desktop/test/daemon-creation.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/daemon-reads-branches.test.ts apps/desktop/test/daemon-creation-panes.test.ts apps/desktop/test/daemon-reads-branches-pane.test.ts
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: check: apps/desktop/test/worktrees.test.ts apps/desktop/test/daemon-creation.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/daemon-reads-branches.test.ts
+  to: check: apps/desktop/test/worktrees.test.ts apps/desktop/test/daemon-creation.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/daemon-reads-branches.test.ts apps/desktop/test/daemon-creation-panes.test.ts apps/desktop/test/daemon-reads-branches-pane.test.ts
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: check: apps/desktop/test/view-route.test.ts apps/desktop/test/protocol.test.ts apps/desktop/test/view-menus.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts
+  to: check: apps/desktop/test/view-route.test.ts apps/desktop/test/protocol.test.ts apps/desktop/test/view-menus.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/daemon-route-work-item-panes.test.ts
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: check: apps/desktop/test/view-route.test.ts apps/desktop/test/protocol.test.ts apps/desktop/test/view-menus.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts
+  to: check: apps/desktop/test/view-route.test.ts apps/desktop/test/protocol.test.ts apps/desktop/test/view-menus.test.ts apps/desktop/test/view-decisions.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/daemon-route-work-item-panes.test.ts
+- change
+  file: docs/product.md
+  section: File explorer and editor
+  from: check: apps/desktop/test/daemon-hand-git.test.ts apps/desktop/test/index-acts.test.ts apps/desktop/test/hand-git-view.test.ts
+  to: check: apps/desktop/test/daemon-hand-git.test.ts apps/desktop/test/index-acts.test.ts apps/desktop/test/hand-git-view.test.ts apps/desktop/test/daemon-hand-git-pane.test.ts
+- change
+  file: docs/product.ko.md
+  section: 파일 탐색기와 편집기
+  from: check: apps/desktop/test/daemon-hand-git.test.ts apps/desktop/test/index-acts.test.ts apps/desktop/test/hand-git-view.test.ts
+  to: check: apps/desktop/test/daemon-hand-git.test.ts apps/desktop/test/index-acts.test.ts apps/desktop/test/hand-git-view.test.ts apps/desktop/test/daemon-hand-git-pane.test.ts
+- change
+  file: docs/product.md
+  section: What we deliberately don't do
+  from: check: apps/desktop/test/daemon-work-items-archive.test.ts apps/desktop/test/daemon-repositories.test.ts apps/desktop/test/worktree-loss.test.ts apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts
+  to: check: apps/desktop/test/daemon-work-items-archive.test.ts apps/desktop/test/daemon-repositories.test.ts apps/desktop/test/worktree-loss.test.ts apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/daemon-work-items-archive-panes.test.ts apps/desktop/test/daemon-repositories-panes.test.ts
+- change
+  file: docs/product.ko.md
+  section: 일부러 하지 않는 것
+  from: check: apps/desktop/test/daemon-work-items-archive.test.ts apps/desktop/test/daemon-repositories.test.ts apps/desktop/test/worktree-loss.test.ts apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts
+  to: check: apps/desktop/test/daemon-work-items-archive.test.ts apps/desktop/test/daemon-repositories.test.ts apps/desktop/test/worktree-loss.test.ts apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/daemon-work-items-archive-panes.test.ts apps/desktop/test/daemon-repositories-panes.test.ts
+- change
+  file: docs/testing.md
+  section: Waits
+  from: check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-word.test.ts
+  to: check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/daemon-machine.test.ts
+- change
+  file: docs/testing.ko.md
+  section: 기다림
+  from: check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-word.test.ts
+  to: check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/daemon-machine.test.ts
 
 ## Removes
 
