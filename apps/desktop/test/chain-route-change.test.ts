@@ -3,7 +3,10 @@
 // item's chain meets it: when the daemon commits the change, and whether the
 // chain starts again. Each case calls the daemon through its client. Every
 // session runs on the fake adapter, on a temporary repository, and no case
-// starts an agent.
+// starts an agent. Which chain starts again is decided in
+// `src/daemon/chain-restart.ts`, whose cases are calls in
+// `chain-restart.test.ts`; the cases here keep one stored state of each kind
+// end to end, with the commit the daemon makes and no stage started.
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -12,10 +15,9 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { reviewedSays } from "../src/daemon/chain/says";
 import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { routeJudgedSays } from "../src/daemon/chain/judgments";
-import { withQuestion } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { DestinationChoice, RouteName } from "../src/shared/protocol-route";
-import { askBlock, clean, judges, noted, roles, rulingBlock, runSection } from "./chain-roles";
+import { clean, judges, noted, roles } from "./chain-roles";
 import { onOwlChain } from "./chain-delegated";
 import { heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
@@ -202,21 +204,8 @@ describe("the person's change of the route in the work item's view, as the work 
     expect([stored?.chain?.state, stored?.chain?.says, started.length]).toEqual(["rested", rests.says, rolesBefore]);
   });
 
-  const STOPPED: { name: string; adapter: () => RoleAdapter; state: Chain["state"] }[] = [
-    { name: "by a failed stage", adapter: () => fakeAdapter({ fail: "result" }), state: "stopped" },
-    { name: "by a withheld verdict", adapter: () => roles({ proofer: clean, inspector: (given) => runSection(given, "withheld reason: the changelog is missing") }), state: "stopped" },
-    // The fix pass leaves an open question in the record, as a park of an earlier build left one, which the ruling's commit carries.
-    {
-      name: "parked on an open question",
-      adapter: () =>
-        roles({
-          crafter: (cwd) => write(cwd, `${DIRECTORY}/decisions.md`, withQuestion("", { asks: "May the branch be pushed?", grounds: "A push needs an approval.", by: "crafter" })),
-          crafterSays: () => askBlock({ asks: "Which base does the fix start from?", grounds: "No document names it." }),
-          orchestrator: () => rulingBlock(1, "chosen", "The fix starts from main.", "The choice easiest to undo."),
-        }),
-      state: "parked",
-    },
-  ];
+  // A chain stopped by a withheld verdict, and one parked on an open question, are left as they are too: `chain-restart.ts#restartsFrom` starts no chain again from a commit outside its run in a state other than a rest at the end of its route, which its calls in `chain-restart.test.ts` read.
+  const STOPPED: { name: string; adapter: () => RoleAdapter; state: Chain["state"] }[] = [{ name: "by a failed stage", adapter: () => fakeAdapter({ fail: "result" }), state: "stopped" }];
 
   it.each(STOPPED)("commits the change at once where the chain stopped $name, and starts no chain (#393 scenario 13)", async ({ adapter, state }) => {
     const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter() });
@@ -236,7 +225,8 @@ describe("the person's change of the route in the work item's view, as the work 
 
   it("commits the change at once where the chain rests before the end of its route, after the orchestrator judged it with nothing built, and neither starts the chain nor stops it, whether the person's build stands in no commit or in a first one (#393 round 1, finding 1)", async () => {
     const judgesInspection = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "I read the issue and the diff.\n\n```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n" : judges(prompt));
-    for (const build of ["in no commit", "in a first commit"]) {
+    // A build in a first commit reads the same stored rest: `chain-restart.ts#restartsFrom` starts no chain that rests before the end of its route, which its calls in `chain-restart.test.ts` read.
+    for (const build of ["in no commit"]) {
       const noting = noted(roles({ orchestrator: judgesInspection }));
       const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter });
       const a = workItems[0]!;

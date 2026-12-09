@@ -1,26 +1,26 @@
 // The chain's start, one subject of the daemon: the start of a work item's
 // chain, by the daemon's own code, after a creation and by a hand-over, and
 // by a person's press of the way back to a cleared inspection, the resume of
-// a chain that rests, the start again of a chain the daemon's end cut, the
-// reads and the writes of the hold of a request's batch on the chains of its
-// work items, which `request-hold.ts` decides, the reads of why a chain
-// cannot start, which `chain-start-refusal.ts` decides, and the write of a
-// chain's state. The root (`daemon.ts#Daemon`) builds it once, and
-// passes it by name the state it reads that other subjects share and the
-// acts of other subjects it calls (`ChainStartUses`). What it alone reads
-// and writes stands here.
+// a chain that rests and the start again of a chain the daemon's end cut,
+// which `chain-restart.ts` decides, the reads and the writes of the hold of a
+// request's batch on the chains of its work items, which `request-hold.ts`
+// decides, the reads of why a chain cannot start, which
+// `chain-start-refusal.ts` decides, and the write of a chain's state. The
+// root (`daemon.ts#Daemon`) builds it once, and passes it by name the state
+// it reads that other subjects share and the acts of other subjects it calls
+// (`ChainStartUses`). What it alone reads and writes stands here.
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import type { WebSocket } from "ws";
 import { inspectionOffer } from "../shared/new-inspection";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { Chain, ChainStage, ChainStageKind } from "../shared/protocol-chain";
-import type { LedgerEntry } from "../shared/protocol-ledger";
+import type { Chain, ChainStage } from "../shared/protocol-chain";
 import { type BatchItem, type RequestBatch, holdsBatch, requestBatch } from "../shared/batch";
 import type { RoleAdapter } from "./adapters/adapter";
 import { type ChainBase, recordedBase, whyNoBase, whyTookUnmerged } from "./chain/standing";
-import { DAEMON_ENDED, cutStageRuns } from "./chain/store";
-import { READING_SAYS, chainStoppedSays, cutNotResumedSays, notResumedSays, notRestartedSays } from "./chain/says";
+import { cutStageRuns } from "./chain/store";
+import { READING_SAYS, chainStoppedSays } from "./chain/says";
+import { cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutPid } from "./chain-restart";
 import { pressOffered, whyNoStart } from "./chain-start-refusal";
 import { batchOwed, heldAgain, holdSays, leavesAtStart, leavesAtStop, restingOnHold, startsAtTurn, turnHolds, turnStopped } from "./request-hold";
 import type { WorkItemsSubject } from "./daemon-work-items";
@@ -52,20 +52,6 @@ export function withoutPid(stage: ChainStage): ChainStage {
   const { pid: _pid, ...rest } = stage;
   return rest;
 }
-
-/** The pair of `shared/protocol-roles.ts#ROLE_STAGES` each kind of a chain's stage runs, the broad gate's own, or undefined for the pull request stage, which no ledger entry names: what a cut stage's entry names (`resumeCut`). */
-const LEDGER_STAGES: Record<ChainStageKind, LedgerEntry["stage"] | undefined> = {
-  route: { role: "orchestrator", stage: "judgment" },
-  frame: { role: "framer", stage: "frame" },
-  build: { role: "crafter", stage: "build" },
-  round: { role: "proofer", stage: "round" },
-  "fix-pass": { role: "crafter", stage: "fix-pass" },
-  judgment: { role: "orchestrator", stage: "judgment" },
-  ruling: { role: "orchestrator", stage: "judgment" },
-  gate: { role: null, stage: "gate" },
-  inspection: { role: "inspector", stage: "inspection" },
-  "pull-request": undefined,
-};
 
 /** The options of the daemon the chain's start reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ChainStartOptions {
@@ -289,25 +275,23 @@ export class ChainStartSubject {
    * (`daemon-word.ts#WordSubject.commitOwed`). The
    * chain runs the step its records owe. Where nothing can start in the work
    * item, or the start is refused as any start is (`whyNoChain`), the chain
-   * is `stopped` with a sentence that says why (`chain/says.ts#notResumedSays`,
-   * `#notRestartedSays`), and a later start runs it. A chain that no longer
-   * rests in that state, a `rested` one that rests before the end of its
-   * route, and a `rested` one whose pull request merged, are left as they
-   * are.
+   * is `stopped` as `chain-restart.ts#restartStopped` gives it, and a later
+   * start runs it. Which chains start again is
+   * `chain-restart.ts#restartsFrom`'s, and every other is left as it is.
    */
   async resumeChain(workItemId: number, from: "parked" | "rested" = "parked"): Promise<void> {
     const resting = this.store.workItem(workItemId)?.item;
     // A pull request that merged leaves no step of the route to run, which a merge the watch stored while the change's commit ran meets (`daemon-route.ts#RouteSubject.routeCommitted`).
-    if (resting?.chain?.state !== from || (from === "rested" && (resting.chain.atEnd !== true || resting.pullRequest?.state === "merged"))) return;
+    if (resting === undefined || !restartsFrom(resting, from)) return;
     try {
       const gone = this.workItems.whyNoRun(workItemId);
       if (gone !== null) throw new Error(gone);
       await this.beginChain(workItemId, resting.worktree, false);
       this.broadcastInbox();
     } catch (error) {
-      const chain = this.store.workItem(workItemId)?.item.chain;
       const why = error instanceof Error ? error.message : String(error);
-      if (chain) this.chainSet(workItemId, { ...chain, state: "stopped", says: from === "parked" ? notResumedSays(why) : notRestartedSays(why), since: (this.options.now ?? Date.now)() });
+      const stopped = restartStopped(this.store.workItem(workItemId)?.item.chain, from, why, () => (this.options.now ?? Date.now)());
+      if (stopped !== null) this.chainSet(workItemId, stopped);
     }
   }
 
@@ -370,38 +354,38 @@ export class ChainStartSubject {
    * `running` (`RepositoryStore#cutAtLoad`), whoever started it. Its run
    * takes the queue of changes at the daemon's start, so nothing starts after
    * the close. Where the chain's newest stage is the one the load read as
-   * failed with `chain/store.ts#DAEMON_ENDED`, its process, where the stage
-   * stored one and it is still the stage's own (`endCut`), is ended first;
-   * where the ledger holds no entry of that stage, as after a crash, one is
-   * written with `state` `failed`, `stopped` `daemon` and no usage, ending when
-   * the process was ended, or when the stage started where none was; and the
-   * stage keeps no process id. The chain then starts, and its run reads the
-   * step owed from the records. A chain that no longer reads `stopped`, and
-   * a work item nothing runs in (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), such as an archived one, are
-   * left as they are. Where the start is refused as any start is
-   * (`whyNoChain`), the chain is `stopped` with
-   * `chain/says.ts#cutNotResumedSays`, and a later start runs it.
+   * cut (`chain-restart.ts#cutStage`), the stage is given what
+   * `chain-restart.ts` decides it is owed, in this order: its process, where
+   * the stage stored one and it is still the stage's own, is ended
+   * (`chain-restart.ts#cutEnded`, `endCut`); the ledger entry
+   * `chain-restart.ts#cutEntry` gives is written; and the stage keeps no
+   * process id (`chain-restart.ts#withoutCutPid`). The chain then starts, and
+   * its run reads the step owed from the records. A chain that no longer
+   * reads `stopped`, and a work item nothing runs in
+   * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), such as an archived
+   * one, are left as they are. Where the start is refused as any start is
+   * (`whyNoChain`), the chain is `stopped` as
+   * `chain-restart.ts#restartStopped` gives it, and a later start runs it.
    */
   private async resumeCut(workItemId: number): Promise<void> {
     const held = this.store.workItem(workItemId);
     const chain = held?.item.chain;
     if (!held || chain?.state !== "stopped") return;
-    const cut = chain.stages.at(-1);
-    if (cut !== undefined && cut.state === "failed" && cut.failure === DAEMON_ENDED && cut.endedAt === null) {
-      const ended = cut.pid === undefined ? false : await this.endCut(cut.pid, cut.startedAt);
-      const stage = LEDGER_STAGES[cut.kind];
-      const entered = this.ledger.read(workItemId, cut.startedAt).entries.some((entry) => entry.chain?.kind === cut.kind && entry.chain.round === cut.round && entry.startedAt === cut.startedAt);
-      if (stage !== undefined && !entered) this.ledger.add({ workItemId, repo: held.repository.folder, branch: held.item.branch, stage, chain: { kind: cut.kind, round: cut.round }, startedAt: cut.startedAt, endedAt: ended ? (this.options.now ?? Date.now)() : cut.startedAt, state: "failed", stopped: "daemon", usage: null, account: null, model: null });
-      const now = this.store.workItem(workItemId)?.item.chain;
+    const cut = cutStage(chain);
+    if (cut !== undefined) {
+      const ended = await cutEnded(cut, (pid, startedAt) => this.endCut(pid, startedAt));
+      const entry = cutEntry(cut, { workItemId, repo: held.repository.folder, branch: held.item.branch }, { entries: () => this.ledger.read(workItemId, cut.startedAt).entries, ended, now: () => (this.options.now ?? Date.now)() });
+      if (entry !== null) this.ledger.add(entry);
       // The stage's process is ended or is another's, so its id is kept no longer. The write is no stop of the chain, which keeps its request.
-      if (cut.pid !== undefined && now) this.store.setWorkItem(workItemId, { chain: { ...now, stages: now.stages.map((each) => (each === cut ? withoutPid(cut) : each)) } });
+      const bare = withoutCutPid(this.store.workItem(workItemId)?.item.chain, cut, withoutPid);
+      if (bare !== null) this.store.setWorkItem(workItemId, { chain: bare });
     }
     if (this.closed || this.workItems.whyNoRun(workItemId) !== null) return;
     try {
       await this.beginChain(workItemId, held.item.worktree, false);
     } catch (error) {
-      const now = this.store.workItem(workItemId)?.item.chain;
-      if (now) this.chainSet(workItemId, { ...now, state: "stopped", says: cutNotResumedSays(error instanceof Error ? error.message : String(error)), since: (this.options.now ?? Date.now)() });
+      const stopped = restartStopped(this.store.workItem(workItemId)?.item.chain, "cut", error instanceof Error ? error.message : String(error), () => (this.options.now ?? Date.now)());
+      if (stopped !== null) this.chainSet(workItemId, stopped);
     }
     this.broadcastInbox();
   }
