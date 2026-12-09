@@ -66,7 +66,7 @@ const SOURCES = {
   "test/typed-too.ts": ['import { beforeAll } from "vitest";', "beforeAll(() => undefined, 90_000);", "export type Other = number;", ""].join("\n"),
   // A file of the layer `app` that calls in its suite, by a name of its own, a function of a module. The function registers
   // a hook with a limit of its own, calls a function of its module and one it declares, each of which registers another,
-  // and registers one in a suite of its own. The module declares a function it never calls, and the file imports a module
+  // and registers one in a suite of its own's suite. The module declares a function it never calls, and the file imports a module
   // the tree does not hold.
   "test/f.test.ts": ["// layer: app", 'import { beforeAll, describe, it } from "vitest";', 'import "./absent";', 'import { startApp as start } from "./started";', 'describe("menus", () => {', "  start();", "  beforeAll(() => undefined);", '  it("one", () => undefined);', "});", ""].join("\n"),
   "test/started.ts": [
@@ -79,7 +79,9 @@ const SOURCES = {
     "  }",
     "  more();",
     '  describe("inner", () => {',
-    "    beforeEach(() => undefined, 8_000);",
+    '    describe("deeper", () => {',
+    "      beforeEach(() => undefined, 8_000);",
+    "    });",
     "  });",
     "}",
     "const stop = (): void => {",
@@ -297,11 +299,11 @@ describe("the hooks a module under `apps/desktop/test` registers", () => {
     ]);
   });
 
-  it("reads a hook a function of a module registers, where the file calls that function in a suite, in that suite in the call's place, or in a suite the function opens there, under the limit that hook names, with the hooks of the functions that function calls, and none a function registers that nothing calls", () => {
+  it("reads a hook a function of a module registers, where the file calls that function in a suite, in that suite in the call's place, or in the suites the function opens there, under the limit that hook names, with the hooks of the functions that function calls, and none a function registers that nothing calls", () => {
     const at = (ms: number, { at = "menus" as string | null, kind = "beforeAll", order = 0 } = {}) => hook(ms, { file: "test/f.test.ts", at, kind, order });
-    expect(hookLines([at(50, { at: null }), at(40, { at: null, kind: "afterAll" }), at(36_039), at(200, { order: 1 }), at(25_000, { kind: "afterAll" }), at(700, { kind: "afterEach" }), at(600, { at: "menus > inner", kind: "beforeEach" })])).toEqual([
+    expect(hookLines([at(50, { at: null }), at(40, { at: null, kind: "afterAll" }), at(36_039), at(200, { order: 1 }), at(25_000, { kind: "afterAll" }), at(700, { kind: "afterEach" }), at(600, { at: "menus > inner > deeper", kind: "beforeEach" })])).toEqual([
       "HOOK_MS\tapp\t400\thook test/f.test.ts > menus beforeAll 1\tmac\tlongest 200 ms",
-      "own\t1200\thook test/f.test.ts > menus > inner beforeEach 0\tmac\tlongest 600 ms",
+      "own\t1200\thook test/f.test.ts > menus > inner > deeper beforeEach 0\tmac\tlongest 600 ms",
       "own\t50000\thook test/f.test.ts > menus afterAll 0\tmac\tlongest 25000 ms",
       "own\t1400\thook test/f.test.ts > menus afterEach 0\tmac\tlongest 700 ms",
       "own\t72078\thook test/f.test.ts > menus beforeAll 0\tmac\tlongest 36039 ms",
