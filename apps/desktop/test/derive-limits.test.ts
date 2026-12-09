@@ -55,44 +55,58 @@ const SOURCES = {
   "test/b.test.ts": ["// layer: process", 'import { it } from "vitest";', ""].join("\n"),
   "test/d.test.ts": ["// layer: daemon", 'import { beforeAll } from "vitest";', "beforeAll(() => undefined);", ""].join("\n"),
   "test/c.test.ts": ['import { it } from "vitest";', ""].join("\n"),
-  // A file of the layer `app` that loads, in this order, a module that names its hook functions by names of its own, loads
-  // another module and registers a hook with a limit of its own as it loads, that other module again, and a module for
-  // its types alone, which loads nothing.
-  "test/e.test.ts": ["// layer: app", 'import { beforeAll } from "vitest";', 'import type { Shared } from "./typed";', 'import { shared } from "./loaded";', 'import "./loaded-too";', "beforeAll(() => undefined);", ""].join("\n"),
+  // A file of the layer `app` that loads, in this order, two modules for their types alone, which load nothing, a module
+  // that names its hook functions by names of its own, loads another module and registers a hook with a limit of its own
+  // as it loads, and that other module again.
+  "test/e.test.ts": ["// layer: app", 'import { beforeAll } from "vitest";', 'import type { Shared } from "./typed";', 'import { type Other } from "./typed-too";', 'import { shared } from "./loaded";', 'import "./loaded-too";', "beforeAll(() => undefined);", ""].join("\n"),
   "test/loaded.ts": ['import { beforeAll as before } from "vitest";', 'import "./loaded-too";', "before(() => undefined, 120_000);", "export const shared = 1;", ""].join("\n"),
   "test/loaded-too.ts": ['import { beforeAll } from "vitest";', "beforeAll(() => undefined);", ""].join("\n"),
   "test/typed.ts": ['import { beforeAll } from "vitest";', "beforeAll(() => undefined, 90_000);", "export type Shared = number;", ""].join("\n"),
-  // A file of the layer `app` that calls in its suite a function of a module, which registers a hook with a limit of its
-  // own and calls a function of its module that registers another; the module declares a function it never calls.
-  "test/f.test.ts": ["// layer: app", 'import { beforeAll, describe, it } from "vitest";', 'import { startApp } from "./started";', 'describe("menus", () => {', "  startApp();", "  beforeAll(() => undefined);", '  it("one", () => undefined);', "});", ""].join("\n"),
+  "test/typed-too.ts": ['import { beforeAll } from "vitest";', "beforeAll(() => undefined, 90_000);", "export type Other = number;", ""].join("\n"),
+  // A file of the layer `app` that calls in its suite, by a name of its own, a function of a module. The function registers
+  // a hook with a limit of its own, calls a function of its module and one it declares, each of which registers another,
+  // and registers one in a suite of its own. The module declares a function it never calls, and the file imports a module
+  // the tree does not hold.
+  "test/f.test.ts": ["// layer: app", 'import { beforeAll, describe, it } from "vitest";', 'import "./absent";', 'import { startApp as start } from "./started";', 'describe("menus", () => {', "  start();", "  beforeAll(() => undefined);", '  it("one", () => undefined);', "});", ""].join("\n"),
   "test/started.ts": [
-    'import { afterAll, beforeAll } from "vitest";',
+    'import { afterAll, afterEach, beforeAll, beforeEach, describe } from "vitest";',
     "export function startApp(): void {",
     "  beforeAll(() => undefined, 120_000);",
     "  stop();",
+    "  function more(): void {",
+    "    afterEach(() => undefined, 9_000);",
+    "  }",
+    "  more();",
+    '  describe("inner", () => {',
+    "    beforeEach(() => undefined, 8_000);",
+    "  });",
     "}",
-    "function stop(): void {",
+    "const stop = (): void => {",
     "  afterAll(() => undefined, 30_000);",
-    "}",
+    "};",
     "function unused(): void {",
     "  beforeAll(() => undefined, 5_000);",
     "}",
     "",
   ].join("\n"),
   // A file of the layer `app` whose suites register hooks the command cannot count where they are written: one by a
-  // function a module's function hands back, some in a loop, and one under a condition.
+  // function a module's function hands back, some by a function the file calls in a loop, one under a condition, and some
+  // by a function that calls itself.
   "test/g.test.ts": [
     "// layer: app",
     'import { beforeAll, describe, it } from "vitest";',
-    'import { handed } from "./handed";',
+    'import { again, handed } from "./handed";',
     "const go = handed();",
+    "function limited(limit: number): void {",
+    "  beforeAll(() => undefined, limit);",
+    "}",
     'describe("late", () => {',
     "  go();",
     '  it("one", () => undefined);',
     "});",
     'describe("twice", () => {',
     "  beforeAll(() => undefined);",
-    "  for (const limit of [5_000, 6_000]) beforeAll(() => undefined, limit);",
+    "  for (const limit of [5_000, 6_000]) limited(limit);",
     "  beforeAll(() => undefined);",
     '  it("one", () => undefined);',
     "});",
@@ -101,9 +115,24 @@ const SOURCES = {
     "  beforeAll(() => undefined);",
     '  it("one", () => undefined);',
     "});",
+    'describe("again", () => {',
+    "  again(1);",
+    "  beforeAll(() => undefined);",
+    '  it("one", () => undefined);',
+    "});",
     "",
   ].join("\n"),
-  "test/handed.ts": ['import { beforeAll } from "vitest";', "export function handed(): () => void {", "  return () => beforeAll(() => undefined, 120_000);", "}", ""].join("\n"),
+  "test/handed.ts": [
+    'import { beforeAll } from "vitest";',
+    "export function handed(): () => void {",
+    "  return () => beforeAll(() => undefined, 120_000);",
+    "}",
+    "export function again(depth: number): void {",
+    "  beforeAll(() => undefined, 5_000);",
+    "  if (depth > 0) again(depth - 1);",
+    "}",
+    "",
+  ].join("\n"),
 };
 
 /** A folder holding the test files of `SOURCES` under `apps/desktop`, and each record of `records` as a file by its name. */
@@ -254,7 +283,7 @@ function hookLines(hooks: unknown[]): string[] {
 }
 
 describe("the hooks a module under `apps/desktop/test` registers", () => {
-  it("reads a hook a module the file imports registers as it loads under the limit that hook names, after the setup files' hooks and in the order the modules load, each module once and none a file imports for its types alone", () => {
+  it("reads a hook a module the file imports registers as it loads under the limit that hook names, after the setup files' hooks and in the order the modules load, each module once, none a file imports for its types alone, and none of a module the tree does not hold", () => {
     const at = (order: number, ms: number) => hook(ms, { file: "test/e.test.ts", order });
     expect(hookLines([at(0, 50), at(1, 400), at(2, 36_000), at(3, 100)])).toEqual([
       "HOOK_MS\tapp\t800\thook test/e.test.ts > the file beforeAll 1\tmac\tlongest 400 ms",
@@ -262,19 +291,23 @@ describe("the hooks a module under `apps/desktop/test` registers", () => {
     ]);
   });
 
-  it("reads a hook a function of a module registers, where the file calls that function in a suite, in that suite in the call's place, under the limit that hook names, and none a function registers that nothing calls", () => {
+  it("reads a hook a function of a module registers, where the file calls that function in a suite, in that suite in the call's place, or in a suite the function opens there, under the limit that hook names, with the hooks of the functions that function calls, and none a function registers that nothing calls", () => {
     const at = (ms: number, { at = "menus" as string | null, kind = "beforeAll", order = 0 } = {}) => hook(ms, { file: "test/f.test.ts", at, kind, order });
-    expect(hookLines([at(50, { at: null }), at(36_039), at(200, { order: 1 }), at(25_000, { kind: "afterAll" })])).toEqual([
+    expect(hookLines([at(50, { at: null }), at(36_039), at(200, { order: 1 }), at(25_000, { kind: "afterAll" }), at(700, { kind: "afterEach" }), at(600, { at: "menus > inner", kind: "beforeEach" })])).toEqual([
       "HOOK_MS\tapp\t400\thook test/f.test.ts > menus beforeAll 1\tmac\tlongest 200 ms",
+      "own\t1200\thook test/f.test.ts > menus > inner beforeEach 0\tmac\tlongest 600 ms",
       "own\t50000\thook test/f.test.ts > menus afterAll 0\tmac\tlongest 25000 ms",
+      "own\t1400\thook test/f.test.ts > menus afterEach 0\tmac\tlongest 700 ms",
       "own\t72078\thook test/f.test.ts > menus beforeAll 0\tmac\tlongest 36039 ms",
     ]);
   });
 
-  it("names as unplaced, in no layer's figure, each hook it cannot place: one the sources register nowhere it can count, and one where hooks of more than one limit stand in a count it cannot know, as those of a loop, a condition, or a function handed back; and places from either end the hooks around such a count", () => {
+  it("names as unplaced, in no layer's figure, each hook it cannot place: one the sources register nowhere it can count, and one where hooks of more than one limit stand in a count it cannot know, as those of a loop, a condition, a function that calls itself, or a function handed back; and places from either end the hooks around such a count", () => {
     const at = (suite: string | null, order: number, ms: number) => hook(ms, { file: "test/g.test.ts", at: suite, order });
-    expect(hookLines([at(null, 0, 50), at("late", 0, 36_000), at("twice", 0, 300), at("twice", 1, 4000), at("twice", 2, 4100), at("twice", 3, 350), at("maybe", 0, 450)])).toEqual([
+    expect(hookLines([at(null, 0, 50), at("late", 0, 36_000), at("twice", 0, 300), at("twice", 1, 4000), at("twice", 2, 4100), at("twice", 3, 350), at("maybe", 0, 450), at("again", 0, 4200), at("again", 1, 4300), at("again", 2, 320)])).toEqual([
       "HOOK_MS\tapp\t900\thook test/g.test.ts > maybe beforeAll 0\tmac\tlongest 450 ms",
+      "own\t8400\thook test/g.test.ts > again beforeAll 0\tmac\tlongest 4200 ms",
+      "own\t8600\thook test/g.test.ts > again beforeAll 1\tmac\tlongest 4300 ms",
       "own\t8000\thook test/g.test.ts > twice beforeAll 1\tmac\tlongest 4000 ms",
       "own\t8200\thook test/g.test.ts > twice beforeAll 2\tmac\tlongest 4100 ms",
       "unplaced\thook test/g.test.ts > late beforeAll 0\tmac\tlongest 36000 ms",
