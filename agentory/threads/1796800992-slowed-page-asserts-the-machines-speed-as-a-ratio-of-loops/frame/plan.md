@@ -1,0 +1,54 @@
+# Implementation Plan: #1160, slowed-page asserts the machine's speed as a ratio of loops
+
+## Technical context
+
+The tree as read at `4e84ac7c`.
+
+- `apps/desktop/test/slowed-page.test.ts`, the file this work changes, as #1141 leaves it once #1141 merges into the release branch (`frame/design.md` G6).
+- `apps/desktop/test/slowed-page.ts`, the slowing the start applies, which this work reads and does not change (G4, G5).
+- `apps/desktop/test/recorded-times.ts`, #1141's module, whose `recordReading` the slowed cases call (G6).
+- `apps/desktop/test/built-app.ts`, the start that calls the slowing only where `slowingOf` gives one (G4).
+
+## Alternatives considered
+
+| Approach | Failure scenario | Verdict |
+|---|---|---|
+| The slowed cases assert that the page's own loop is nearer, by ratio, to the loop at the throttle `SLOWED.rate` than to the loop at the throttle 1, each loop the shortest of several runs (`frame/design.md` *Scope* items 1 and 2) | Each slowed case runs several loops more, about 5 s on the hosted runner, inside a limit of 60 s and a file budget of 100 s (G7). It fails where the machine keeps no share of the throttle at all, which is the defect it is for | chosen: the order compares the page slowed at its start with the page under the same throttle set by the case, so the share of the throttle the machine keeps cancels, and the full-speed loop that the load lengthens (G2) can grow to about the throttled loop's time before the order turns. Over the four hosted records it read 2.51 to 8.16 against more than 1 (G3) |
+| Each loop read once, as today, with the order of the row above | One run of the full-speed loop read 308 ms beside 122 ms in the same run (G2), so a burst of load during that one run moves the case | rejected: load only lengthens a run, so the shortest of several reads the throttle with the least of the load, as #1026's frame chose at `cbdbca1d` |
+| The order the issue offers first: the slowed page's loop is longer than the loop at the throttle 1 | A start that sets no throttle passes it about half the time, since both loops are then the same loop at full speed | rejected: it tolerates the load and cannot fail the defect it is for |
+| A bound read from both machines' recorded readings, such as a ratio of more than 1.5, which the issue offers third | The records hold four hosted runs and none of the owner's Mac, and the full-speed loop has no ceiling under load (G2), so the next heavier run crosses the bound | rejected: a number read from four runs is the old bound moved, and it still reads the runner's load |
+| Widen the present bounds of more than 3 and less than 1/3 | The same as the row above: what produces the failures is the load on the full-speed loop (G2), which a wider bound only waits out | rejected: it answers the symptom, which `CLAUDE.md` *Framing and research* rules out where what produces it stands in the repository |
+| A retry of the file's cases, or a rerun of the hosted job | Each failure still holds the queue for a try. With 15 of 36 jobs failing the file (G1), a retry passes most runs on its second try, and a defect of the file that fails one try in several passes behind the same retry | rejected: it answers the symptom and changes nothing of what produces it (G2) |
+| Fewer built-app files at once on the hosted runner, so the run adds less load beside the case (G2) | Every `app` job runs longer for one file's assertion, and the case still reads the load that other sessions' work puts on the owner's Mac (`CLAUDE.md` *Work items across sessions and machines*), since its two loops absorb load unequally at any count | rejected: the count is #1030's figure for the whole job, and the unequal absorption stands in the case's measurement, which this work changes |
+| The case with the variable absent asserts the state that the page's `requestAnimationFrame` is the browser's own, and no time (*Scope* item 3) | It reads no throttle directly, so a start that set the throttle without the late frames would pass it. No code of the tree does so: the slowing sets both in one call and is the only setter at a start (G4) | chosen: the state shows the slowing absent on every machine, and the full-speed loop that this case timed is the one the load lengthens (G2), so its ratio failed four of the six runs (G1) |
+| The case with the variable absent asserts *Scope* item 1's order the other way, its own loop nearer to the loop at the throttle 1 | Its own loop is the full-speed loop, so the load on it decides the case where the slowed cases are spared it, and in the record of run 48230481426 its single run read 432 ms beside 811 ms at the throttle 6 | rejected: G4's state shows the same fact without a clock |
+| The case with the variable absent keeps a frame's time under the lateness | A frame waits on the page's main thread, which a loaded runner delays, and the state of *Scope* item 3 already shows the late frames absent | rejected: it reads the machine and adds nothing the state does not show |
+| Keep the slowing as it is: Chromium's CPU throttle at six and frames 150 ms late (`apps/desktop/test/slowed-page.ts`) | Where the machine starves the throttling thread, a page slowed by the throttle runs less than six times slower, and the slowing then brings back less of a slower machine than it says | chosen: the premise is that the throttle slows the page about six times against the full-speed loop of an unloaded moment. Checked: the throttled loop read 554 to 1489 ms and the shortest full-speed loop of each record 98 to 153 ms (G2), 5.6 to 9.7 times |
+| Replace the slowing with one whose effect a case reads as a state, such as a slowing the page's own script applies | The new slowing would have to be measured again against the hosted failures the throttle brought back (#65, #964, the comment of `SLOWED`), and the cases of every file that runs slowed would read a different page | rejected: the work unblocks the queue, and the slowing's premise holds (row above) |
+| A case of the logic layer that pins the calls the slowing sends, in place of a slowed case's time | An Electron whose page ignored the throttle call would pass it, since the case would read the call and not the page | rejected: the built-app case is what shows the throttle on the real page |
+| How many runs of the fixed loop make each shortest reading | No other program reads the count, and no later phase stands on it. A count too small shows in the hosted runs of phase 1's *Verified by* cell, and the proofer reads it in the case | left to the build: no other person, program or later phase breaks on either way |
+| The words each reading is recorded under, and the names of the cases | No program matches the words or the names (G6), and the record pairs each reading with the name the run prints | left to the build: the orchestrator reads the readings of the hosted records of phase 1's *Verified by* cell by the words the build takes, in `trail/phases/phase-1.md` under `## What this phase found` |
+
+## Phases
+
+| Phase | Stands on | Delivers | Verified by | Status |
+|---|---|---|---|---|
+| 1 | nothing | The slowed page's cases compare the page with itself under the same throttle, so a loaded machine no longer fails them, and the case with the variable absent reads the slowing's state in place of a time. Built after #1141 merges into the release branch and the work item's branch merges the base (*Overlap with the release*). *Scope* items 1 to 5 | In `apps/desktop`: `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/slowed-page.test.ts`, a narrow run of one case written `--testNamePattern=<pattern>`; the file once slowed, `OWLERY_TEST_SLOW=1 OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/slowed-page.test.ts` (`docs/testing.md` *The runs of a work item*); each other file that `node apps/desktop/scripts/tests-reading.mjs apps/desktop/test/slowed-page.test.ts` prints, under its layer's command; `pnpm run typecheck`. Each slowed case shown red against a start whose slowing sets no throttle, and the case with the variable absent shown red against a start that slows the page, each under contract rule 22 (A3, A4). The search of `frame/design.md` G8, run from the repository's top level at the phase's last commit in place of `4e84ac7c`, prints nothing. On the real path, for the issue's *Done when*: five consecutive hosted `app` jobs of `check.yml` on the work item's draft pull request into the release branch pass the file, and each job's `case-times-app-*` record is read for the slowed cases' readings and how far each stood from its order. This needs GitHub's macOS runner, which the build's machine lacks, so the orchestrator takes it (`docs/testing.md` *`check` on GitHub*). The bound is five: on 2026-12-09, 15 of 36 completed `app` jobs failed this file (G1), and the old cases pass five in a row at that rate about once in fifteen | |
+
+## Overlap with the release
+
+| Work item | Where both change | Merges first | Grounds |
+|---|---|---|---|
+| #1141 (draft #1147) | `apps/desktop/test/slowed-page.test.ts`, the helper that times the loops, to which #1141 adds a reading of each loop (G6). Read on its branch at `ec9d31c1`, its inspection cleared on 2026-12-09 | #1141 | This work's build reads the recording that #1141 adds, and the release's routing orders the build after #1141's merge. Building on the merged base puts the integration in this work's own build and not in a conflict at either merge |
+| #1142 | The class of cases that assert the machine's speed, whose cut gave this file to this work, and the rule for that class, which #1026's frame at `cbdbca1d` drafted with this file on its check line. #1142 is neither framed nor built, read on 2026-12-09 | #1160 | This file fails the queue now, and #1142 waits for #1045's measured runs. #1142's frame then reads this file's order as a member already settled, and its rule can name it |
+| #1045 | Its phase 3 reads the slowest built-app files case by case, and its phase 5 sweeps every test file of `apps/desktop/test` for dead, useless and duplicated cases. Its frame names no path of this work, and its branch changes none (executed: `git diff --stat HEAD...origin/test/1045-the-slowest-cases-carry-their-setup-and-dead-and-duplicated-cases-stand`, read at `27e1827d`). The two meet only where its sweep takes a case of this file | #1160 | This work is one file and unblocks the queue. #1045 merges the base before its sweep reads this file as rewritten, so its grounds for any case it takes stand on the assertions that stay |
+
+## Operational impact
+
+No migration, variable, dependency or compatibility break. The two slowed cases take a few seconds longer on the hosted runner, by the added runs of the loop.
+
+## Judgments of the run
+
+| Date | Judgment | Grounds | Judged against |
+|---|---|---|---|
+| | | | |
