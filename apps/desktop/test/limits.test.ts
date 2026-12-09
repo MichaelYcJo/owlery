@@ -39,6 +39,7 @@ const CHILD_PROCESS = [
   'declare module "node:child_process" {',
   "  export function spawnSync(command: string, args: string[], options?: { timeout?: number }): unknown;",
   "  export function execFile(command: string, options?: { timeout?: number }): unknown;",
+  "  export function execSync(command: string): unknown;",
   "}",
   "",
 ].join("\n");
@@ -157,7 +158,7 @@ describe("the places the lister lists", () => {
     const texts = {
       "node_modules/@types/node/child_process.d.ts": CHILD_PROCESS,
       "apps/desktop/test/p.test.ts": [
-        'import { execFile, spawnSync } from "node:child_process";',
+        'import { execFile, execSync, spawnSync } from "node:child_process";',
         'spawnSync("git", ["status"], { timeout: 60_000 });',
         "const timeout = 2_000;",
         'execFile("git", { timeout });',
@@ -168,6 +169,7 @@ describe("the places the lister lists", () => {
         "gate([]);",
         'export function run(options: { timeout?: number }) { return execFile("git", options); }',
         "run({ timeout: 7_000 });",
+        'execSync("git status");',
         "",
       ].join("\n"),
     };

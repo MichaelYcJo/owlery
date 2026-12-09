@@ -189,9 +189,8 @@ export function places(texts, top, options) {
   const processes = [];
   for (const called of calls.values()) {
     if (called === undefined || !called.getSourceFile().fileName.endsWith("/@types/node/child_process.d.ts")) continue;
-    // A declaration with no parameter named `options` gives the index -1, at which no call hands an argument.
     const index = /** @type {ts.SignatureDeclaration} */ (called).parameters.findIndex((parameter) => parameter.name.getText() === "options");
-    processes.push([called, { index, property: "timeout" }]);
+    if (index >= 0) processes.push([called, { index, property: "timeout" }]);
   }
   for (const [path, node] of followedPlaces(sources, calls, checker, waits)) found.push(placeOf("wait", path, node));
   for (const [path, node] of followedPlaces(sources, calls, checker, processes)) found.push(placeOf("process", path, node));
