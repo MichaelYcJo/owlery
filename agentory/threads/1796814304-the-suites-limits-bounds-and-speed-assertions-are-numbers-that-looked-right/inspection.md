@@ -43,3 +43,36 @@
 target: 6ee41242 against 57e7f676
 Verdict: withheld reason: (1) pr.md quotes no line of frame/questions.md Q2, a row whose Who can answer reads a person and whose Status reads open, and Q2's Default "runs at least eight attempts" disagrees with H4 and frame/plan.md:52, which cut the attempts at four; (2) pr.md:6 quotes Q1's Question "Phases 1 and 2 set every limit, bound and timeout from the measured runs and name a figure a run comes near", which #1142's The narrowing, frame/design.md Scope item 4, changelog.md:18 and the tree contradict; (3) gaps.md:10-12 hold an unescaped | inside code spans in table cells, so GitHub cuts each row at "Test Files 447 passed" and drops the rest (body lines 207-209), and gaps.md:81's git grep pattern holds a backtick that breaks its code span (body line 280); (4) gaps.md:7, frame/design.md:142 and frame/plan.md:52 say each hosted attempt of run 48306255526 took about 45 minutes, where GitHub's attempts took 11, 16, 7 and 16 minutes; (5) gaps.md:10 says round 3 ran the case at gate-reruns.test.ts:365, where round 3 ran only the case at :388 and round 2 ran the whole file (trail/rounds/round-2.md:146); (6) frame/plan.md:101 says "both fix passes", where four fix passes follow the merge 0621b6c0
 ```
+
+## Claims re-run at `1de75e09`
+
+The commits since the block above, `d9d997eb` and `1de75e09`, change the work item's records alone, so this run reads the records they changed and the parties again, and re-runs no claim of the code.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's run at `89013e36` is followed by the records alone, and the base has not moved | `trail/gate.md:6` | `git log --ignore-submodules=none --no-merges --name-only 89013e36..HEAD ^57e7f676`; `git fetch origin`, `git rev-parse origin/release/v0.6.0` | holds: `d9d997eb` and `1de75e09` touch the frame, `gaps.md`, `pr.md` and `inspection.md` alone; the base stands at `57e7f676` (executed) |
+| The recomposed body matches the records | the body file the prompt names | `agentic pr-body <item> --body <file> --base 57e7f676 --check` | holds: exit 0, `matches` (executed) |
+| Q1's question states the narrowed work | `frame/questions.md` Q1, `pr.md:6` | read against #1142's *The narrowing* and *Scope* items 4 and 5 | holds (read) |
+| The hosted attempts' minutes and outcomes | `frame/design.md:90`, `:142`, `frame/plan.md:52`, `gaps.md:7`, Q2's Default | the attempts' times and jobs read in the block above | holds: 11, 16, 7 and 16 minutes, 52 in all; attempt 3 reran `app` alone and carried attempt 2's `unit (2)` (executed above, read here) |
+| A15's attempt 1 | `gaps.md:9` | the jobs of run 48336777469's attempt 1, read in the block above | holds: `unit (2)` was not acquired by a runner and ran no case (read) |
+| `gate-reruns.test.ts:365` ran in round 2 | `gaps.md:10` | read `trail/rounds/round-2.md:146` | holds (read) |
+| The merge row counts four fix passes | `frame/plan.md:101` | `git log --oneline 57e7f676..HEAD` | holds (read) |
+| The records' copy renders on GitHub as written | `gaps.md:7-12`, `:81`; the body file | a scan of the body for unescaped `\|` in code spans in table rows and for unpaired backticks; `gh api -X POST /markdown -f mode=gfm` over the table's head with `gaps.md:10`, and over `gaps.md:81` | holds: no such pipe or backtick; the row renders whole, and `:81` renders as one code span (executed) |
+| No closing keyword stands before an issue number outside a code span | the body file | the same scan | holds: `Closes #1142` alone (executed) |
+| `pr.md` quotes, for each person's row of `frame/questions.md`, the `Question` cell, then the `Default until answered` cell | `pr.md:6-9`; `skills/code-review/orchestration.md` *Orchestrator: the pull request opens once the work item is cleared* | the rows' cells split on unescaped `\|`, read against `pr.md` | does not hold: `pr.md:7` and `pr.md:9` carry the coordinate `Default until answered`, and quote the `Options & what each implies` cell. Q1's Default cell is `**Cut**`. Q2's Default cell is the account `d9d997eb` wrote, "**The orchestrator's draft pull request**, as it ran: draft #1167 …", and `pr.md` quotes none of it. The block above missed this on Q1 (read) |
+
+## The parties at `1de75e09`
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as in the block above, with H4's attempts as they ran | the issue, the diff, the changelog, GitHub's runs | none |
+| the build | unchanged since the block above | the design and the changelog | none |
+| the last round | round 3, unchanged | the code at HEAD | none |
+| the changelog | unchanged | the design, the build and the issue | none |
+| the orchestrator's part of the pull request body | `Closes #1142`, `Part of #1026`, the prefix and its grounds, Q1's and Q2's questions, and each row's options under the coordinate of its default | the issue, the diff, the frame | the list of what `pr.md` holds: Q1's and Q2's `Default until answered` cells are not what the lines named for them quote |
+| the orchestrator's closing rows | each real-path row with its run, and the merge row | GitHub's runs, the kept gate outputs and the git history | none |
+
+```iadd
+target: 1de75e09 against 57e7f676
+Verdict: withheld reason: pr.md:7 and pr.md:9 name their coordinate as frame/questions.md row Q1 and row Q2, Default until answered, and quote each row's Options & what each implies cell; the Default until answered cells are Q1's "**Cut**" and Q2's account "**The orchestrator's draft pull request**, as it ran: draft #1167 …", which pr.md does not quote, where skills/code-review/orchestration.md has pr.md quote the Question cell and then the Default until answered cell
+```
