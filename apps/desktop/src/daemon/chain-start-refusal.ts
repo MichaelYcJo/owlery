@@ -1,10 +1,11 @@
 // Why a work item's chain cannot start, and why a person's press of the way
 // back to a cleared inspection is refused, decided from what the chain's
 // start (`daemon-chain-start.ts#ChainStartSubject`) reads. Each function takes
-// each read as a function it calls at the point and in the order the subject
-// read it before the decisions stood here, so a start refused at a check
-// takes no read that follows that check, and a start taken takes each read
-// once. None of them writes, commits, starts a chain or sends a message: the
+// each read of the store, the files and git as a function it calls at the
+// point and in the order the subject read it before the decisions stood here,
+// so a start refused at a check takes no such read that follows that check,
+// and a start taken takes each read once. The adapter, whose declared
+// features the refusal reads, is handed as a value, which reads no file. None of them writes, commits, starts a chain or sends a message: the
 // subject keeps the queue of changes, the waits for a person's word and its
 // commit, the write of the chain and the start of its run, and their order.
 import { basename, relative } from "node:path";
@@ -130,8 +131,8 @@ export interface StartReads<H extends RefusedHeld> {
  * frame, whose commits write its batch
  * (`stages-before-build.ts#recordRouteJudgment`, `#recordFrame`), run while
  * the rest of its request waits. It throws where the record stands and
- * cannot be read. Each read is taken only where every check before it
- * passed, and the head is read on its own only where the read of where the
+ * cannot be read. Each read handed as a function is taken only where every
+ * check before it passed, and the head is read on its own only where the read of where the
  * worktree stands gave none.
  */
 export async function whyNoStart<H extends RefusedHeld>(workItemId: number, reads: StartReads<H>): Promise<string | null> {
