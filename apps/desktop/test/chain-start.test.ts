@@ -9,7 +9,11 @@
 // in `chain-start-stopped.test.ts`, and a stage that waits behind a pane of
 // the work item in `chain-pane.test.ts`. Every session runs on the fake
 // adapter, on a temporary repository, the gate's command is a stand-in the
-// case names, and no case starts an agent or a pane.
+// case names, and no case starts an agent or a pane. What a turn of the
+// chain does, whether it ends, stops or waits between two stages and what
+// the step it reads owes, is decided in `src/daemon/chain-turn.ts`, whose
+// cases are calls in `chain-turn.test.ts`; the cases here keep the reads,
+// the commits, the stages and the rests that only a running daemon shows.
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

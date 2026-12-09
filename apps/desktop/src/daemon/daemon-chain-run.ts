@@ -13,12 +13,12 @@ import type { Chain } from "../shared/protocol-chain";
 import { buildStage, fixPassStage, recordBuild, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { commentsRound, commentsStage, recordComments } from "./comment-stages";
 import { type Ask, leftOpen, leftOpenAgain, undecidedAsk } from "./chain/answers";
-import { ORCHESTRATOR, convergenceDecided, convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, type OrchestratorRoute, routeHistory, routeJudgedSays, routeJudgmentOf, rulingPrompt, rulingsOf } from "./chain/judgments";
+import { ORCHESTRATOR, convergenceDecided, convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, type OrchestratorRoute, routeHistory, routeJudgmentOf, rulingPrompt, rulingsOf } from "./chain/judgments";
 import { carriedDecided, carriedHeavy } from "./chain/carried";
 import { INSPECTOR } from "./chain/prompts";
-import { INSPECTION_RULING_SUBJECT, DESIGN_FILE, FRAME_FOLDER, ROUNDS_FOLDER, roundFile } from "./chain/record-names";
+import { INSPECTION_RULING_SUBJECT, ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { dayOf, type RouteAnswer } from "./chain/routing";
-import { ChainStop, PARKED_SAYS, ROUTE_NOT_OWED_SAYS, StageStopped, chainStoppedSays, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays, withheldSays } from "./chain/says";
+import { ChainStop, StageStopped, chainStoppedSays, withheldSays } from "./chain/says";
 import { followUpSettled, followUpStep, followUpsOf, settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementWhy, withSettlementCloses, workItemCost } from "./chain/settlement";
 import { unconvergedGrounds } from "./chain/finding-chains";
 import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
@@ -27,6 +27,7 @@ import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
 import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
+import { judgedAct, stepAct, turnOpens, turnStands, waitSays } from "./chain-turn";
 import { type ChainStageSubject, OWLERY_DECIDES } from "./daemon-chain-stage";
 import { type ChainStartSubject, baseReads } from "./daemon-chain-start";
 import type { GateSubject } from "./daemon-gate";
@@ -37,12 +38,12 @@ import type { RecordSubject } from "./daemon-record";
 import type { RouteSubject } from "./daemon-route";
 import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { RECORD_FILE, ROUTING_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
+import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
 import type { Ledger } from "./ledger";
 import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore } from "./repositories";
 import { inspectionStage, recordVerdict } from "./stage-records";
-import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage } from "./stages-before-build";
+import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
 import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
 
 /** The options of the daemon the chain's run reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -182,8 +183,18 @@ export class ChainRunSubject {
   }
 
   /**
-   * Runs a work item's chain from where its records stand until it rests:
-   * at the top of each turn it commits the person's change of the route in
+   * Runs a work item's chain from where its records stand until it rests.
+   * What each turn does is decided in `chain-turn.ts`: whether the run ends,
+   * the chain stops or waits at the top of the turn
+   * (`chain-turn.ts#turnOpens`, `chain-turn.ts#waitSays`) and once the
+   * route's change is committed (`chain-turn.ts#turnStands`), and what the
+   * step owes, its rest, the accepted inspectors' guard, the judgment of the
+   * route, the batch's write, the request's hold and start, the pull request
+   * stage, the module's guard before the gate or the stage
+   * (`chain-turn.ts#stepAct`), and the rest after the judgment
+   * (`chain-turn.ts#judgedAct`). The run
+   * takes each read and each act, keeps its own state and orders them as
+   * follows. At the top of each turn it commits the person's change of the route in
    * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
    * then, before each stage, it reads the step the records owe under the
    * skeleton of the work item's workflow at that head
@@ -282,33 +293,26 @@ export class ChainRunSubject {
     let released = false;
     try {
       for (;;) {
-        if (this.closed) return;
-        // No stage starts where no pane and no headless session would: the work item was archived, is being deleted or lost its folder since the last stage.
-        const gone = this.workItems.whyNoRun(workItemId);
-        if (gone !== null) throw new ChainStop(gone);
-        // A session of the work item that works, or its worktree's setup command in its shell pane, changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again.
-        if (this.workItems.works(workItemId) || this.store.workItem(workItemId)?.item.setup?.state === "running") {
-          // The line is said at each ask of the wait, so it follows whichever still holds the chain. Where the setup alone holds it, the line names the command, since a person who handed the work over opened no pane, and the wait lasts as long as the command runs.
+        // The top of the turn decides from the daemon's close, `whyNoRun`, the sessions, the setup and the store whether the run ends, the chain stops or waits, or the turn reads on (`chain-turn.ts#turnOpens`).
+        const opened = turnOpens(workItemId, { closed: () => this.closed, whyNoRun: (id) => this.workItems.whyNoRun(id), works: (id) => this.workItems.works(id), workItem: (id) => this.store.workItem(id) });
+        if (opened.is === "ends") return;
+        if (opened.is === "stops") throw new ChainStop(opened.says);
+        if (opened.is === "waits") {
+          // A session of the work item that works, or its worktree's setup command in its shell pane, changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again. The line is said at each ask of the wait (`chain-turn.ts#waitSays`).
           await this.sessionsIdle(workItemId, () => {
-            const setup = this.store.workItem(workItemId)?.item.setup;
-            const says = paneWorksSays(this.workItems.works(workItemId) ? null : (setup?.command ?? null));
+            const says = waitSays(workItemId, { workItem: (id) => this.store.workItem(id), works: (id) => this.workItems.works(id) });
             const chain = this.store.workItem(workItemId)?.item.chain;
             if (chain && chain.says !== says) this.chainStart.chainSet(workItemId, { ...chain, says });
           });
           continue;
         }
-        const owed = this.store.workItem(workItemId);
-        if (!owed) return;
         // The person's change of the route in the work item's view is committed between two stages, before the head is read, so this turn's step follows it.
-        await this.route.commitRouteChange(owed, true);
-        if (this.closed) return;
-        const held = this.store.workItem(workItemId);
-        if (!held) return;
+        await this.route.commitRouteChange(opened.held, true);
+        const stood = await turnStands(workItemId, { closed: () => this.closed, workItem: (id) => this.store.workItem(id), stands: standsAt, whyNoCommit: whyNoCommitFrom });
+        if (stood.is === "ends") return;
+        if (stood.is === "stops") throw new ChainStop(stood.says);
+        const { held, branch, stands } = stood;
         const { worktree } = held.item;
-        const branch = chainBranch(held.item);
-        const stands = await standsAt(worktree, held.item.baseBranch ?? undefined);
-        const why = await whyNoCommitFrom(worktree, branch, stands);
-        if (why !== null) throw new ChainStop(why);
         // A directory declared now is committed, and the commit moves the head the read above gave.
         const declared = workItemDirectories(worktree, branch).length > 0;
         const directory = await this.chainDirectory(held);
@@ -319,53 +323,40 @@ export class ChainRunSubject {
         const standing = await standingOf(worktree, directory, head, base.named, "worktree");
         if (this.closed) return;
         // The step is the one the skeleton of the work item's workflow at that head owes, read again at each step.
-        const step = stepUnder(await this.skeletonAt(worktree, directory, head), standing);
-        if (step.is === "parked") return rest("parked", PARKED_SAYS);
-        // A run for the judgment of the route alone runs no other stage: a picked branch's own routing, or an edit of it, can leave the records owing another step.
-        if (routeOnly && step.is !== "route") return rest("rested", ROUTE_NOT_OWED_SAYS);
-        // No step starts under an inspector module the base's list of accepted inspectors leaves out, or under a list that does not read; the rests `reviewed`, `framed` and `unplanned` start nothing, and `cleared` is stopped even where it opens no pull request (acceptance row 10 of #352).
-        if (step.is !== "reviewed" && step.is !== "framed" && step.is !== "unplanned") await this.inspectorAccepted(worktree, directory, standing.head, base, reads);
-        if (step.is === "route") {
+        const read = stepUnder(await this.skeletonAt(worktree, directory, head), standing);
+        // What the step owes, its rest, the accepted inspectors' guard, the judgment, the batch's write, the request's hold and start, the pull request stage or the stage, is decided from the step and the run's state, with the guard, the batch's test and the hold's read taken as functions where the decision reaches them (`chain-turn.ts#stepAct`).
+        const act = await stepAct(read, { routeOnly, released, request: held.item.request }, { accepted: () => this.inspectorAccepted(worktree, directory, standing.head, base, reads), batchOwed: () => this.chainStart.batchOwedBeforeBuild(held), batchHeld: () => this.chainStart.batchHeld(workItemId) });
+        if (act.is === "rests") return rest(act.state, act.says, act.marks);
+        if (act.is === "judges") {
           const judged = await this.runRoute(held, directory, standing, base);
-          // The route question the judgment's commit wrote parks the work item until the person answers it with its request.
-          if (judged.asked) return rest("parked", routeJudgedSays(judged.route, step.built, true));
-          // With nothing built, a round or a gate would read records alone, so the chain waits for the build, unless the routing names a framer, whose frame comes first and then the build.
-          if (routeOnly || (!step.built && standing.planning !== "framer")) return rest("rested", routeJudgedSays(judged.route, step.built, false));
+          // The route question the judgment's commit wrote parks the work item until the person answers it with its request; with nothing built and no framer, the chain waits for the build (`chain-turn.ts#judgedAct`).
+          const after = judgedAct(judged, act.step.built, standing.planning, routeOnly);
+          if (after.is === "rests") return rest(after.state, after.says, after.marks);
           first = false;
           continue;
         }
-        if (step.is === "build" || step.is === "comments" || step.is === "round" || step.is === "fix-pass" || step.is === "gate" || step.is === "inspection" || step.is === "cleared") {
+        if (act.is === "writes batch") {
           // A work item of a request whose records owed no step that writes its batch has it written now, so it holds no other work item of its request, and waits as one that holds its batch.
-          if (this.chainStart.batchOwedBeforeBuild(held)) {
-            await recordNoBatch(this.placeOf(held.item, directory), this.turnOf(held.item));
-            first = false;
-            continue;
-          }
-          // Nothing of a request is built while another work item of it holds an open question of its batch or no batch yet: the chain rests on the hold, and the batch's answer starts it (`daemon-chain-start.ts#ChainStartSubject.startRequest`).
-          const waits = this.chainStart.batchHeld(workItemId);
-          if (waits !== null) return rest("rested", waits, { waits: "request" });
-          // The hold passed, so this work item's batch was the request's last and nothing of it stands open: the request's others that rested on the hold start now, not at the end of this run.
-          if (!released && held.item.request !== null) {
-            released = true;
-            this.chainStart.startRequest(held.item.request);
-          }
+          await recordNoBatch(this.placeOf(held.item, directory), this.turnOf(held.item));
+          first = false;
+          continue;
+        }
+        // The hold passed, so this work item's batch was the request's last and nothing of it stands open: the request's others that rested on the hold start now, not at the end of this run.
+        if (act.starts !== null) {
+          released = true;
+          this.chainStart.startRequest(act.starts);
         }
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
-        if (step.is === "cleared") return rest("rested", (await this.pullRequest.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at), { atEnd: true });
-        if (step.is === "reviewed") return rest("rested", reviewedSays(step.round), { atEnd: true });
-        // The routing names the person's own session as the builder, so the chain rests once the frame is committed.
-        if (step.is === "framed") return rest("rested", framedSays());
-        if (step.is === "unplanned") return rest("rested", unplannedSays());
+        if (act.is === "pull request") return rest("rested", (await this.pullRequest.runPullRequest(held, directory, standing, act.step, base)) ?? act.says, { atEnd: true });
+        // No gate runs under an inspector module that does not read or that the branch changed.
+        if (act.unchanged) await this.inspectorUnchanged(worktree, directory, standing.head, base);
+        const { step } = act;
         if (step.is === "frame") await this.runFrame(held, directory, standing);
         else if (step.is === "build") {
           const asks = await this.runBuild(held, directory, standing, step, base);
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "build", step.phase, "crafter", asks);
         }
-        else if (step.is === "gate") {
-          // No gate runs under an inspector module that does not read or that the branch changed.
-          await this.inspectorUnchanged(worktree, directory, standing.head, base);
-          await this.runGate(held, directory, standing, step.round, base, step.check);
-        }
+        else if (step.is === "gate") await this.runGate(held, directory, standing, step.round, base, step.check);
         else if (step.is === "inspection") {
           const stops = await this.runInspection(held, directory, standing, step, base);
           if (stops !== null) return rest("stopped", stops);
@@ -450,7 +441,9 @@ export class ChainRunSubject {
    * work item's directory, the `frame/` folder its file tools write in, the
    * issue's record where the head holds one, the draft an earlier frame
    * stage left, and the other work items of the repository with the work
-   * item's base branch (`stages-before-build.ts#frameStage`, `framesBeside`).
+   * item's base branch (`stages-before-build.ts#frameStage`,
+   * `stages-before-build.ts#workItemsBeside`, which the run hands the
+   * store's work items, the directory's read and git's read of a file).
    * Once the session has ended, the daemon reads the three files of the
    * frame and commits them (`stages-before-build.ts#recordFrame`), and where
    * one check does not hold it commits nothing and the stage fails with a
@@ -458,7 +451,7 @@ export class ChainRunSubject {
    */
   private async runFrame({ item, repository }: Held, directory: string, standing: Standing): Promise<void> {
     const place = this.placeOf(item, directory);
-    const prompt = await frameStage(place, standing, await this.framesBeside(item, repository.folder), item.title);
+    const prompt = await frameStage(place, standing, await workItemsBeside(item, repository.folder, { workItems: () => this.store.workItems(), directory: workItemDirectory, fileAt }), item.title);
     const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
     await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), null, skeleton));
   }
@@ -484,29 +477,6 @@ export class ChainRunSubject {
     const prompt = await buildStage(place, standing, step, base, this.listing());
     const { asks } = await this.runStage(item.id, "build", step.phase, { role: "crafter", stage: "build" }, item.worktree, prompt, (answer, refused, named, left) => recordBuild({ ...place, left }, standing, step, { answer, builtBy: named?.id ?? null, refused }, this.turnOf(item)));
     return asks;
-  }
-
-  /**
-   * The other work items of the repository `repo` whose base branch is the
-   * work item's, for the frame stage's prompt, each with a branch, in the
-   * store's order: its branch, the folder of its directory from its
-   * worktree's top where its branch's head holds that directory's
-   * `routing.md`, and whether that head holds the directory's
-   * `frame/design.md`. A work item with no base branch has none beside it,
-   * and an archived one is none.
-   */
-  private async framesBeside(item: Held["item"], repo: string): Promise<{ branch: string; directory: string | null; framed: boolean }[]> {
-    if (item.baseBranch === null) return [];
-    const beside: { branch: string; directory: string | null; framed: boolean }[] = [];
-    for (const other of this.store.workItems()) {
-      const { branch } = other.item;
-      if (other.item.id === item.id || other.repository.folder !== repo || other.item.archivedAt !== null || other.item.baseBranch !== item.baseBranch || branch === null) continue;
-      const found = workItemDirectory(other.item.worktree, branch);
-      const folder = found === null ? null : relative(other.item.worktree, found);
-      const held = folder !== null && (await fileAt(item.worktree, branch, `${folder}/${ROUTING_FILE}`)) !== null;
-      beside.push({ branch, directory: held ? folder : null, framed: held && (await fileAt(item.worktree, branch, `${folder}/${FRAME_FOLDER}/${DESIGN_FILE}`)) !== null });
-    }
-    return beside;
   }
 
   /**
