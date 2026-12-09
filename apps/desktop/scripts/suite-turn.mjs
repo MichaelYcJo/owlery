@@ -1,8 +1,10 @@
 // The machine's slots a run of the launcher (`test-in-electron.mjs`) takes
 // before it starts vitest: one for each file of the layers `process`,
 // `daemon`, `pty` and `app` it runs at once (`layers.mjs`), of one slot for
-// each core of the machine. The slots are ports of the loopback address: the
-// port of the turn, and one port after it for each slot. A run binds the
+// each core of the machine, and every slot for a run that measures
+// (`OWLERY_TEST_ALONE=1`), so no other run of the suite starts beside it.
+// The slots are ports of the loopback address: the port of the turn, and one
+// port after it for each slot. A run binds the
 // turn's port, waiting while another holds it, binds free slots until it
 // holds what it asks, waiting while too few are free, then frees the turn's
 // port and holds its slots until its process ends, when the system frees them
@@ -15,7 +17,7 @@
 import { createConnection, createServer } from "node:net";
 import { availableParallelism } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { APP_AT_ONCE, filesAtOnce, filesByLayer, LAYERS } from "./layers.mjs";
+import { countsAtOnce, filesByLayer, LAYERS } from "./layers.mjs";
 
 /** The port of the machine's turn. It and the slots after it are under the range a system hands out for outgoing connections, so no client socket of a run holds one by chance. */
 export const TURN_PORT = 27474;
@@ -25,6 +27,14 @@ const PORT_VARIABLE = "OWLERY_TEST_TURN_PORT";
 
 /** The mark the launcher gives vitest, so a launcher a case of the run starts takes no slot and never waits for the run it is part of. */
 export const TURN_HELD = /** @type {const} */ ({ OWLERY_TEST_TURN: "held" });
+
+/** The variable in which the launcher gives vitest the time it waited for its slots, in milliseconds, which the reporter `test-times.mjs` records. */
+export const SLOT_WAIT = "OWLERY_TEST_SLOT_WAIT_MS";
+
+/** Whether `env` marks a run that measures, which takes every slot of the machine and which the reporter records as one. */
+export function measuresAlone(/** @type {NodeJS.ProcessEnv} */ env) {
+  return env.OWLERY_TEST_ALONE === "1";
+}
 
 /** How long a run that waits waits for the holder's line before it reads the port as another program's, in milliseconds. */
 const LINE_WAIT_MS = 2_000;
@@ -64,9 +74,9 @@ function selects(/** @type {string} */ filter, /** @type {string} */ file, /** @
   return name.includes(path.toLowerCase()) || name.includes(fromRoot.toLowerCase());
 }
 
-/** How many files of `layer` the configuration runs at once on a machine of `cores` cores (`layers.mjs`). */
-function atOnce(/** @type {(typeof SLOT_LAYERS)[number]} */ layer, /** @type {number} */ cores) {
-  return layer === "app" ? APP_AT_ONCE : filesAtOnce(cores);
+/** How many files of `layer` the configuration runs at once by the counts `counts` (`layers.mjs#countsAtOnce`). */
+function atOnce(/** @type {(typeof SLOT_LAYERS)[number]} */ layer, /** @type {{ before: number, app: number }} */ counts) {
+  return layer === "app" ? counts.app : counts.before;
 }
 
 /**
@@ -74,8 +84,9 @@ function atOnce(/** @type {(typeof SLOT_LAYERS)[number]} */ layer, /** @type {nu
  * `cores` cores, over the test files `files` gives by layer, as paths from
  * `root`, with the run started in `cwd`: one for each file of the layers
  * `process`, `daemon`, `pty` and `app` its words select, at most the count the
- * configuration runs at once for the layers of those files, the larger where
- * they are of both counts, and at most `cores`. A run whose words name no
+ * configuration runs at once for the layers of those files by `counts`, the
+ * tree's counts for `cores` where none are given, the larger where they are
+ * of both counts, and at most `cores`. A run whose words name no
  * file selects every file of the layers it runs, so it asks that count, and
  * a run of `logic` files alone asks none. A word `--project=<name>`, or
  * `--project` and the word after it, names a project, any other word that
@@ -86,7 +97,7 @@ function atOnce(/** @type {(typeof SLOT_LAYERS)[number]} */ layer, /** @type {nu
  * count of every layer. The sort may read more files than vitest runs, and
  * never fewer.
  */
-export function slotsAsked(/** @type {readonly string[]} */ words, /** @type {Record<(typeof LAYERS)[number], string[]>} */ files, /** @type {string} */ root, /** @type {string} */ cwd, /** @type {number} */ cores) {
+export function slotsAsked(/** @type {readonly string[]} */ words, /** @type {Record<(typeof LAYERS)[number], string[]>} */ files, /** @type {string} */ root, /** @type {string} */ cwd, /** @type {number} */ cores, /** @type {{ before: number, app: number }} */ counts = countsAtOnce({}, cores)) {
   /** @type {string[]} */
   const projects = [];
   /** @type {string[]} */
@@ -109,7 +120,7 @@ export function slotsAsked(/** @type {readonly string[]} */ words, /** @type {Re
   const selected = layers.map((layer) => ({ layer, count: files[layer].filter((file) => noFile || filters.some((filter) => selects(filter, file, root, cwd))).length }));
   const run = selected.filter(({ count }) => count > 0);
   const total = run.reduce((sum, { count }) => sum + count, 0);
-  return Math.min(total, Math.max(0, ...run.map(({ layer }) => atOnce(layer, cores))), cores);
+  return Math.min(total, Math.max(0, ...run.map(({ layer }) => atOnce(layer, counts))), cores);
 }
 
 /** @typedef {{ pid: number; folder: string; words: string[] }} Holder */
@@ -386,22 +397,28 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
  * The machine's slots of a run of the launcher given `words`, started in
  * `folder`, over the test files under `root`, on a machine of `cores` cores,
  * the machine's own where none is given: it takes none where `env` holds the
- * mark of a held turn, where a test file names no layer, which vitest then
- * names, or where the run asks none (`slotsAsked`). Otherwise it takes them
- * after the turn's port `env` names, one slot for each core, and says so
- * where that names no port. It gives how the slots are let go.
+ * mark of a held turn. A run that measures asks every slot, whatever its
+ * words select and before it reads any test file's layer line. Any other run
+ * takes none where a test file names no layer, which vitest then names, or
+ * where it asks none (`slotsAsked`, by the counts `layers.mjs#countsAtOnce`
+ * reads from `env`). It takes them after the turn's port `env` names, one
+ * slot for each core, and says so where that names no port. It gives how the
+ * slots are let go.
  */
 export async function suiteTurn(/** @type {{ env: NodeJS.ProcessEnv; words: string[]; root: string; folder: string; say: (line: string) => void; cores?: number }} */ { env, words, root, folder, say, cores = availableParallelism() }) {
   const none = () => {};
   if (env.OWLERY_TEST_TURN === TURN_HELD.OWLERY_TEST_TURN) return none;
-  let files;
-  try {
-    files = filesByLayer(root);
-  } catch {
-    return none;
+  let asked = cores;
+  if (!measuresAlone(env)) {
+    let files;
+    try {
+      files = filesByLayer(root);
+    } catch {
+      return none;
+    }
+    asked = slotsAsked(words, files, root, folder, cores, countsAtOnce(env, cores));
+    if (asked === 0) return none;
   }
-  const asked = slotsAsked(words, files, root, folder, cores);
-  if (asked === 0) return none;
   const port = turnPort(env);
   if (port === null) {
     // Node's own code for a port that is no port number.
