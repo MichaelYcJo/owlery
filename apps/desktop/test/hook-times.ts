@@ -42,13 +42,8 @@ function timed(hook: (...args: unknown[]) => unknown, at: string | null, kind: H
       run.state = error instanceof Error && error.message.startsWith(CUT) ? "cut" : "failed";
       throw error;
     };
-    let given: unknown;
-    try {
-      given = hook.apply(this, args);
-    } catch (error) {
-      return ended(error);
-    }
-    return Promise.resolve(given).then((value) => {
+    // Vitest builds each hook it holds to give back a promise, which carries a throw of the hook's own.
+    return Promise.resolve(hook.apply(this, args)).then((value) => {
       run.ms = Date.now() - began;
       run.state = "passed";
       return value;

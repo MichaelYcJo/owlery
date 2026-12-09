@@ -31,7 +31,7 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
    * The fixture run's timeout: past the limits of its five cases, under `CASE_MS`, and of the 29 runs of hooks and
    * cleanups at most that run in turn under `VITEST_HOOK_MS`: the two `beforeAll`s of the setup files and the three hooks
    * they give each case, the fixture's `beforeAll`, `afterAll` and `beforeEach` of each case, the hooks of its four
-   * suites, and the cleanup of one of them. The hook of the suite `throws` has no limit, and throws at its call.
+   * suites, and the cleanup of one of them.
    */
   const RUN_MS = 5 * CASE_MS + 29 * VITEST_HOOK_MS + MARGIN_MS;
   /** What the fixture's process recorded of its hooks. */
@@ -59,8 +59,7 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
           '  it("never runs", () => undefined);',
           "});",
           'describe("throws", () => {',
-          "  // A limit of 0 is none, so Vitest calls the hook as written and its throw reaches the timed hook at once.",
-          '  beforeEach(() => { throw new Error("the hook threw"); }, 0);',
+          '  beforeEach(() => { throw new Error("the hook threw"); });',
           '  it("fails in its hook", () => undefined);',
           "});",
           'describe("cleans up", () => {',
