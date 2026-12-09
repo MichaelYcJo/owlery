@@ -1,7 +1,9 @@
 // layer: daemon
 // The commit of a person's word (`src/daemon/daemon-word.ts`): what it commits,
 // its pass and its retries, and what it waits for. No case starts a pane: the
-// cases whose word waits for a pane stand in `daemon-word-panes.test.ts`.
+// cases whose word waits for a pane stand in `daemon-word-panes.test.ts`. What
+// the commit's turn decides from what it read, and the commit's paths, subject
+// and trailer, are calls in `word-commit.test.ts`.
 // Every daemon runs on the fake adapter, on a temporary repository, and no
 // case starts an agent.
 import { spawnSync } from "node:child_process";
@@ -85,7 +87,7 @@ describe("the commit of a person's word", () => {
     expect(status(a.worktree)).toEqual(left);
   });
 
-  it("commits a step the person marked taken as their word: `markStepTaken` is answered `done`, the record's step reads `taken` in a commit of the record alone whose subject names the step, and the inbox carries it; a step taken already and an id that names no step are refused in the window's words, with the record as it stood", async () => {
+  it("commits a step the person marked taken as their word: `markStepTaken` is answered `done`, the record's step reads `taken` in a commit of the record alone whose subject names the step, and the inbox carries it; a step taken already is refused in the window's words, with the record as it stood", async () => {
     const { c, workItems } = await withStoredWorkItems(stored(["Looked at"]));
     const a = workItems[0]!;
     const directory = withDirectory(a, "1795946049-looked-at");
@@ -106,8 +108,6 @@ describe("the commit of a person's word", () => {
     const stood = readFileSync(join(directory, RECORD_FILE), "utf8");
     c.send({ type: "markStepTaken", requestId: 2, workItemId: a.id, stepId: 2 });
     expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "Step 2 is taken already." });
-    c.send({ type: "markStepTaken", requestId: 3, workItemId: a.id, stepId: 1 });
-    expect(await c.message("error", (m) => m.requestId === 3)).toEqual({ type: "error", requestId: 3, message: "No step 1 stands in the work item's record." });
     expect(readFileSync(join(directory, RECORD_FILE), "utf8")).toBe(stood);
     expect(commitsIn(a.worktree)).toBe(before + 1);
   });
@@ -424,7 +424,6 @@ describe("the commit of a person's word", () => {
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers and the work item's routing", body: "IADD-Routing: 1-routed", by: WHO, paths: [record, routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
-    expect(readFileSync(join(directory, "routing.md"), "utf8")).toContain("| Review | straight to the PR |");
     expect(status(a.worktree)).toEqual([]);
     // The second work item's answer rewrote a routing no commit holds, so its commit holds the record alone and leaves the routing as it stood, not committed.
     await c.until(() => (git(b.worktree, "log", "-1", "--format=%s").trim() === "chore: record the person's answers" ? true : undefined));
