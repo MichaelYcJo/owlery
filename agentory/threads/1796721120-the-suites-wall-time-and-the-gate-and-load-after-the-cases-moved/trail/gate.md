@@ -13,3 +13,10 @@ The gate at f23b6130766c ran no test file for the change since its last run at e
 run: f23b6130 against b458d483
 plugin: 0.52.0
 ```
+
+The gate at 6d51e88a6ec6 ran the typecheck and every test file for the change since its last run at f23b6130766c: passed. The 1-minute load was 15.77 when the run started and 11.16 when it ended, on 12 cores.
+
+```iadd
+run: 6d51e88a against 044d29ff
+plugin: 0.52.0
+```
