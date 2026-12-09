@@ -87,16 +87,16 @@ describe("the record of a round's settlement", () => {
     });
   });
 
-  it("writes after the decision the step that files the follow-up issues, by owlery, naming the round's record from the worktree's top on the branch, which takes the decision back where it is not written", () => {
+  it("writes after the decision the step that files the follow-up issues, by owlery whoever settled the round, naming the round's record from the worktree's top on the branch, which takes the decision back where it is not written", () => {
     const settled = [
       { finding: 1, settles: "reject" as const, grounds: "The text is right." },
       { finding: 2, settles: "follow-up" as const, grounds: "A `should` past the rounds." },
     ];
-    const { writes } = settlementRecord({ directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "owlery", findings, branch: "judged" });
+    const { writes } = settlementRecord({ directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "orchestrator", findings, branch: "judged" });
     expect(writes).toEqual([
       {
         is: "decision",
-        decision: { kind: "route", says: "Round 3's open findings are settled: round-3#1 reject and round-3#2 follow-up.", grounds: "round-3#1: The text is right.; round-3#2: A `should` past the rounds.", heavy: null, by: "owlery" },
+        decision: { kind: "route", says: "Round 3's open findings are settled: round-3#1 reject and round-3#2 follow-up.", grounds: "round-3#1: The text is right.; round-3#2: A `should` past the rounds.", heavy: null, by: "orchestrator" },
         unwritten: "its settlement was not written into the work item's record of decisions",
         withdraws: false,
       },
