@@ -284,12 +284,12 @@ export class RoleSessionsSubject {
   }
 
   /**
-   * The folder a write of a session of `role`'s file tools may land in, by
-   * its grant: the `frame/` folder of the work item's directory in the
-   * worktree under `frame`, which the branch's `routing.md` names
-   * (`decision-record.ts#workItemDirectory`), and the worktree under every
-   * other grant. Null under `frame` where the worktree holds no directory for
-   * the branch, so the framer would have nowhere to write.
+   * The folder a write of a session of `role`'s file tools may land in, as
+   * `role-grants.ts#writableFolder` decides it by the role's grant. It hands
+   * that function the read of the work item's directory that the branch's
+   * `routing.md` names (`decision-record.ts#workItemDirectory`), which the
+   * function reads only under the `frame` grant. Null where the framer would
+   * have nowhere to write.
    */
   writableOf(role: RoleStage, worktree: string, branch: string | null): string | null {
     return writableFolder(role, worktree, () => workItemDirectory(worktree, branch));

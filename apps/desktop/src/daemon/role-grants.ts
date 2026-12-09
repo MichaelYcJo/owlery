@@ -2,7 +2,10 @@
 // here alone. Each adapter reads a role's grant to give its session the tools
 // that fit it, and the daemon answers a session's permission requests by the
 // rule below (docs/architecture.md, "What changes because Owlery is not a
-// plugin", the row "Each party judges only its own subject").
+// plugin", the row "Each party judges only its own subject"). Beside the
+// grants stand what stops a role session's start, and the folders its file
+// tools and its commands write in and are refused by its grant, which the
+// roles' subject (`daemon-role-sessions.ts#RoleSessionsSubject`) calls.
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type PairKey, pairKey, type RoleStage } from "../shared/protocol-roles";
