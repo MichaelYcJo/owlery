@@ -6,9 +6,10 @@
 // (`trail/rounds/round-1.md` of the work item, findings 1 and 2). The
 // configuration names this module first among the setup files of every
 // project, so its `beforeAll` is the file's first hook, and as it runs it
-// walks the file's suites and puts in place of each other hook of `getHooks`
-// a function that calls the hook and records the run in
-// `recorded-times.ts`. Vitest reads a kind's hooks from that array at their
+// walks the file's suites and puts in place of each hook of `getHooks` a
+// function that calls the hook and records the run in `recorded-times.ts`;
+// its own runs once, before that, and so is not timed. A run stands in the
+// record from its call, as `failed` with no time until it settles. Vitest reads a kind's hooks from that array at their
 // turn, so a hook put in place before its turn runs as put. A cleanup a hook
 // gives back is no hook of `getHooks`, and is not timed. The cases stand in
 // `apps/desktop/test/hook-times.test.ts`.
