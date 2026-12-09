@@ -29,6 +29,11 @@ describe("the pull request check", () => {
   // The worlds of the file's cases, each built once (`worlds.ts#world`). A case takes a copy of the one it starts from, removed when it ends.
   const rootedWork = world(rootedBuild);
   const featureWork = world(() => featureBuild());
+  /** The branch `feature` once the records of a chain that cleared it are committed with no option given, which most cases start from. */
+  const clearedWork = world(() => {
+    const built = featureBuild();
+    return { ...built, gate: commitInspection(built.repo, { workItem: "1-x", branch: "feature", base: built.baseCommit }) };
+  });
 
   /** A copy of the repository `rootedBuild` builds. */
   const rootedRepository = (): Promise<{ base: string; repo: string }> => rootedWork.copy(cleanups);
@@ -37,9 +42,13 @@ describe("the pull request check", () => {
    * A branch `feature` as `featureBuild` builds it, then the records of a
    * chain that cleared it, as the daemon writes and commits them; `gate` is
    * the cleared commit, and `item` the work item as the daemon's reader
-   * takes it.
+   * takes it. With no option given it is a copy of `clearedWork`.
    */
   const clearedHistory = async (given: { inspection?: boolean; verdict?: string; target?: string } = {}) => {
+    if (Object.keys(given).length === 0) {
+      const { baseCommit: base, ...made } = await clearedWork.copy(cleanups);
+      return { ...made, item: { worktree: made.repo, branch: "feature", baseBranch: "main", baseCommit: base } };
+    }
     const { baseCommit: base, ...made } = await featureWork.copy(cleanups);
     const gate = commitInspection(made.repo, { workItem: "1-x", branch: "feature", base, ...given });
     return { ...made, gate, item: { worktree: made.repo, branch: "feature", baseBranch: "main", baseCommit: base } };
