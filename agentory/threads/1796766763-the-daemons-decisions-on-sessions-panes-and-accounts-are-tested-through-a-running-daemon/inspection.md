@@ -45,3 +45,36 @@ target: c1627341638f506a3b3f8ea91b0a07cf867f160e against 044d29ff7c7672e9171af58
 confirms: round-1#1
 Verdict: withheld reason: (1) the crafter's phase 2 claim that the mutant writing no questions on a pane survived at 338c61a0 once "keeps 2000 characters of a question's text" moved, so that case is the one daemon read of that handing (trail/phases/phase-2.md:38, :61, :85), which the fold carries into frame/design.md:58 and the changelog into changelog.md:14, does not hold: with daemon-panes-agent-state.test.ts as 338c61a0 left it, the mutant fails "lists a session whose agent asks a question" at daemon-panes-agent-state.test.ts:206, which reads stateQuestions at HEAD too; (2) the orchestrator's row gaps.md:8, "Phase 1: the whole suite and the typecheck across the repository at the work item's head", stands open naming its broad gate, which trail/gate.md records as run and passed at 4ef13a7a
 ```
+
+## The run at `bda47e84`
+
+The commits since `c1627341` are `70c65823`, `4e233434`, `a5858db8`, `50bcf015` and `bda47e84`. They hold no merge and touch the work item's records alone: `git diff --stat c1627341 HEAD -- apps` prints nothing. So this run re-runs only the claims whose coordinates they touched, and it reads the parties again. The clone and its code are those of the run above.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate at `4ef13a7a` is still followed only by records | `trail/gate.md` | `git log --ignore-submodules=none --no-merges --name-only 4ef13a7a..HEAD ^044d29ff` | holds: every path is under the work item's directory (executed) |
+| The body file is `pr.md` and the records' copy at HEAD | body file | `agentic pr-body <item> --body <file> --base 044d29ff… --check` | holds: exit 0, "matches" (executed) |
+| The mutant writing the text uncut, `{ ...stateFields(said), stateText: said.text }`, fails a case at HEAD | `trail/phases/phase-2.md:38`, `:61`, `:85`; `frame/design.md:58` | `agentic mutate` of `daemon-panes.ts` over `daemon-inbox`, `daemon-panes-agent-state`, `daemon-panes-setup`, `daemon-panes-setup-no-pane`, `daemon-panes-claude`, `daemon-resume` and `turn-bounds-path`, `--bail=1` | holds: red at "keeps 2000 characters of a question's text, of an option's label and of what it implies" (executed) |
+| The same mutant fails no case once that case is cut, so the case is the one daemon read of the text's cut over the phase's files | same | the same command with `daemon-panes-agent-state.test.ts` as `338c61a0` left it | holds: SURVIVED (executed) |
+| The questions are read by "lists a session whose agent asks a question as waiting" too | `frame/design.md:58`; `trail/phases/phase-2.md:38`, `:61` | the run above at `c1627341`: the questions' mutant with the `338c61a0` file | holds: red at `daemon-panes-agent-state.test.ts:206` (executed) |
+| `changelog.md:14` lists "the text of a pane's state cut to its length" among the assertions that came back | `changelog.md:14` | the two text rows above | holds (executed) |
+| The orchestrator closed `gaps.md`'s whole-suite row with the gate's run | `gaps.md` *Not verified*, the second Phase 1 row | `trail/gate.md`, and the kept output of the run of `4ef13a7a` | holds: the row is closed, and its second cell gives the run at `4ef13a7a`, the typecheck and every test file passed but seven skipped whole, and `Test Files 423 passed \| 7 skipped (430)`, as the output reads (read) |
+| round-1#1's close, read again | the newest block's `confirms:` line | `git diff --stat c1627341 HEAD -- apps` | holds: no code or case changed since the re-runs of the close above (executed) |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | G5 keeps "keeps 2000 characters of a question's text" as the one daemon read of the text's cut, and names the second case that reads the questions | the re-runs above; the build | none |
+| the build | phase 2's record names the text's mutant as the survivor at `338c61a0` and says how its first account misread the batch | the re-runs above; the design; the changelog | none |
+| the last round | as in the run above | the re-run close | none |
+| the changelog | the text of a pane's state cut to its length is among the assertions that came back | the build; the re-runs | none |
+| the orchestrator's part of the pull request body | as in the run above. `gaps.md` now closes the whole-suite row from the gate | `trail/gate.md`; the kept output | none |
+
+```iadd
+target: bda47e843a2d6ffe03292a6070b575bdb299942e against 044d29ff7c7672e9171af58bea29b2b6b4bb25db
+confirms: round-1#1
+Verdict: cleared
+```
