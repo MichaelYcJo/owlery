@@ -226,3 +226,32 @@ The row's conclusion is not in question. The case it leaves out strengthens its 
 target: 3aa61e7e against 3cad5ca9
 Verdict: withheld reason: frame/plan.md:71, the orchestrator's row on the merge e819be4a in *Judgments of the run* (added at 4cf302e3), grounds its judgment on "The resolved line is a comment that no case reads", but apps/desktop/test/citations.test.ts:197, "names no citation in the files at the places of `CASE_READS`, read from this repository's working tree", reads apps/desktop/src and with it apps/desktop/src/daemon/chain/record-names.ts, and fails where a name of the resolved line does not stand (the inspector's probe through citations.mjs#treeTexts and #stale names record-names.ts:113 once the base's name is swapped for one no file declares), so the sentence should name that case beside citations.mjs; the row's conclusion and its other grounds hold, and reason 1 of the block for 0574ff81 is met by the fold at 3aa61e7e
 ```
+
+## Run at `94ec5663`
+
+The commits since `3aa61e7e` are `26b9f6c3`, which commits `inspection.md`, and `94ec5663`, which rewrites one cell of `frame/plan.md`. That cell holds the Grounds of the orchestrator's row on the merge `e819be4a` (`git diff --unified=0 3aa61e7e HEAD` shows two hunks, one in each file). `git diff --quiet e819be4a HEAD -- apps docs scripts` exits 0, so the code and the documents are those of the gate's run and of the runs at `0574ff81` and `3aa61e7e`. The claims those runs found to hold stand. This run reads the rewritten cell.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate ran at `e819be4a`, and only the work item's records follow it | `trail/gate.md`, its last `iadd` block | `git log --ignore-submodules=none --no-merges --name-only e819be4a..HEAD ^3cad5ca9`; `git log --merges e819be4a..HEAD` | holds (executed): the commits after it touch `trail/gate.md`, `inspection.md`, `frame/plan.md` and `frame/design.md` alone, and no merge follows it |
+| The body file is `pr.md` with the records' text below it | the body file, written again at HEAD | `agentic pr-body <item> --body <file> --base 3cad5ca9 --check` | holds (executed): exit 0, `matches` |
+| No close is owed a confirmation | the chain | `chain_check.py --baseline 3cad5ca9 --root <root> --inspecting` | holds (executed): no `CONFIRMATION_OWED` line |
+| The row's Grounds name the case that reads the resolved line, the probe, the case's pass in the broad run, and `citations.mjs` | `frame/plan.md:71`, as `94ec5663` rewrites it | `git diff --word-diff=plain 3aa61e7e HEAD -- frame/plan.md`, read against `citations.test.ts:197`, `scripts/citing.mjs#CASE_READS`, the probe of the run at `3aa61e7e`, and the gate's kept output at `e819be4a` | holds (read): the cell names the case "names no citation in the files at the places of `CASE_READS`". It says `CASE_READS` holds `apps/desktop/src`, which `citing.mjs` lists. It says a name no file declares fails the case, which the probe at `3aa61e7e` showed. It says the case passed in the broad run, and the kept output's line 559 reads `✓ \|logic\| test/citations.test.ts (15 tests)`. It also says `citations.mjs` exits 0, as the run at `0574ff81` ran it on the same code. The rest of the row is as `3aa61e7e` read it. No sentence of the records outside `inspection.md` still says that no case reads the line (`git grep -n -F 'no case reads'`) |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | `## Rule changes` adds the two new files to the `check:` lines. G9 says each `from` is the whole line after the merged designs | the issue; the diff; the probes at `3aa61e7e`; the `## Removes` rows | none |
+| the build | The two phases and `gaps.md` *Not done* as `bea57a03` left them | the diff; the re-runs of the run at `0574ff81` | none |
+| the last round | Round 1 finds nothing | the diff | none |
+| the changelog | The decisions stand in the two modules, the daemon keeps its order, and the settle adds the two files to the `check:` lines | the diff, the phase records and `gaps.md` | none |
+| the orchestrator's part of the pull request body | `Closes #1050`, `Part of #1011`, and the prefix row's Judgment and Grounds | the issue; `frame/plan.md` *Judgments of the run* | none |
+| the orchestrator's merge of the base | `frame/plan.md:71`: the merge owes no round, it owes the fold and the broad run, and the resolved line is read by `citations.test.ts`'s case and by `citations.mjs`, both passing | the resolution, the case and the probe, the citations run, the fold, the gate's kept output | none |
+
+```iadd
+target: 94ec5663 against 3cad5ca9
+Verdict: cleared
+```
