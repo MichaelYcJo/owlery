@@ -1,7 +1,9 @@
 // layer: process
 // The broad gate's second run of the test files that failed in a run, and the
 // line of each run (`scripts/gate-course.mjs` and `scripts/gate-record.mjs`,
-// which `scripts/gate.mjs` runs; rows R5 to R7 of #1011). Each case takes a
+// which `scripts/gate.mjs` runs; rows R5 to R7 of #1011), and the records of
+// its runs' times it keeps with the list of what ran slower than usual (H9
+// and A17 of #1142). Each case takes a
 // copy of one repository built once for the file: a commit on `main`, a
 // release branch one commit further on, with remote-tracking branches of
 // `origin` for both, and the branch `topic` cut from it, whose working tree
@@ -9,11 +11,14 @@
 // every test file. The gate's commands are a stand-in `pnpm` first on PATH:
 // the typecheck passes, and the `n`-th run of test files notes the record's
 // path it was given, copies the record `PNPM_RECORD_<n>` names to the file
-// `OWLERY_TEST_FAILURES` names, and exits with `PNPM_EXIT_<n>`.
+// `OWLERY_TEST_FAILURES` names, copies the records `PNPM_CASE_TIMES_<n>` and
+// `PNPM_TEST_TIMES_<n>` name to the files `OWLERY_CASE_TIMES` and
+// `OWLERY_TEST_TIMES` name, and exits with `PNPM_EXIT_<n>`.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { SHARES } from "../scripts/slowdowns.mjs";
 import { CALM, CALM_LOAD } from "./gate-load-lines";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
@@ -60,6 +65,11 @@ const PNPM = [
   'eval "record=\\${PNPM_RECORD_$n-}"',
   'eval "code=\\${PNPM_EXIT_$n:-0}"',
   'if [ -n "$record" ]; then cp "$record" "$OWLERY_TEST_FAILURES"; fi',
+  'if [ -n "$PNPM_TIMES" ]; then printf "%s %s\\n" "${OWLERY_CASE_TIMES-unset}" "${OWLERY_TEST_TIMES-unset}" >> "$PNPM_TIMES"; fi',
+  'eval "caseTimes=\\${PNPM_CASE_TIMES_$n-}"',
+  'eval "testTimes=\\${PNPM_TEST_TIMES_$n-}"',
+  'if [ -n "$caseTimes" ]; then cp "$caseTimes" "$OWLERY_CASE_TIMES"; fi',
+  'if [ -n "$testTimes" ]; then cp "$testTimes" "$OWLERY_TEST_TIMES"; fi',
   'exit "$code"',
 ].join("\n");
 
@@ -290,5 +300,54 @@ describe("a gate ended while its second run runs (R7)", () => {
     expect(readFileSync(notes, "utf8")).toBe(`${firstLine(copy, `failed in \`${A}\``)}\n`);
     expect(ran.records).toHaveLength(2);
     for (const path of ran.records) expect(existsSync(dirname(path))).toBe(false);
+  });
+});
+
+describe("the records of the runs' times and the list of what ran slower than usual (H9, A17 of #1142)", () => {
+  /** A record of the cases' times in which `test/a.test.ts > one` took `ms`, and one of the files' times in which `test/a.test.ts` took `ms`. */
+  const times = (ms: number) => ({
+    cases: { ended: "passed", loadAtStart: 1, loadAtEnd: 1, cases: [{ file: "test/a.test.ts", name: "one", ms, limitMs: 60_000, state: "passed" }], hooks: [], waits: [], readings: [] },
+    files: { wallMs: ms, files: [{ file: "test/a.test.ts", layer: "process", ms }] },
+  });
+  /** The gate's run of `copy` whose first run of test files passes and writes the records of `ms`, with the paths of the records each run was given. */
+  function timed(copy: Copy, ms: number): Ran & { given: string[] } {
+    const record = times(ms);
+    writeFileSync(join(copy.base, "case-times.json"), JSON.stringify(record.cases));
+    writeFileSync(join(copy.base, "test-times.json"), JSON.stringify(record.files));
+    const given = join(copy.base, "times-given");
+    writeFileSync(given, "");
+    const ran = gate(copy, [], { PNPM_EXIT_1: "0", PNPM_TIMES: given, PNPM_CASE_TIMES_1: join(copy.base, "case-times.json"), PNPM_TEST_TIMES_1: join(copy.base, "test-times.json") });
+    return { ...ran, given: readFileSync(given, "utf8").split("\n").filter((line) => line !== "") };
+  }
+
+  it("keeps the run's records in the clone's shared git folder, prints after the run the list of the run against the earlier runs kept there, keeps the newest eight runs' records, and exits as before", async () => {
+    const copy = await changed();
+    const folder = join(copy.repo, ".git", "owlery-run-times");
+    mkdirSync(folder);
+    for (let run = 1; run <= 9; run += 1) {
+      const record = times(1000);
+      writeFileSync(join(folder, `2026120${String(run)}T000000Z-1-case-times.json`), JSON.stringify(record.cases));
+      writeFileSync(join(folder, `2026120${String(run)}T000000Z-1-test-times.json`), JSON.stringify(record.files));
+    }
+    const ran = timed(copy, 20_000);
+    expect([ran.status, ran.pnpm]).toEqual([0, [TYPECHECK, run()]]);
+    const [caseTimes, testTimes] = (ran.given[0] ?? "").split(" ");
+    expect([caseTimes, testTimes]).toEqual([expect.stringMatching(new RegExp(`^${folder}/[0-9]{8}T[0-9]{6}Z-[0-9]+-case-times\\.json$`, "u")), (caseTimes ?? "").replace(/case-times\.json$/u, "test-times.json")]);
+    expect(ran.said).toContain(
+      [`slower than usual on mac, past a share of ${String(SHARES.mac.percent)} %, against 8 earlier runs`, "slower\ttest/a.test.ts\t-\t20000\t1000\t8\t1900", "slower\ttest/a.test.ts\tone\t20000\t1000\t8\t1900", firstLine(copy, "passed")].join("\n"),
+    );
+    expect(readdirSync(folder).filter((name) => name.endsWith("-case-times.json")).sort()).toEqual([...[3, 4, 5, 6, 7, 8, 9].map((run) => `2026120${String(run)}T000000Z-1-case-times.json`), (caseTimes ?? "").slice(folder.length + 1)]);
+  });
+
+  it("says that it compared nothing where no earlier run's records stand, and where it cannot make the folder says so, names no record to the run and exits as before", async () => {
+    const first = await changed();
+    const ran = timed(first, 20_000);
+    expect(ran.status).toBe(0);
+    expect(ran.said).toContain(`slower than usual on mac: no earlier run's records, so nothing is compared\n${firstLine(first, "passed")}`);
+    const blocked = await changed();
+    writeFileSync(join(blocked.repo, ".git", "owlery-run-times"), "a file where the folder would stand\n");
+    const refused = timed(blocked, 20_000);
+    expect([refused.status, refused.given]).toEqual([0, ["unset unset"]]);
+    expect(refused.said).toMatch(new RegExp(`^The run's records could not be kept in ${join(blocked.repo, ".git", "owlery-run-times")}: .+, so the gate lists nothing slower than usual\\.\n${firstLine(blocked, "passed").replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\n`, "u"));
   });
 });
