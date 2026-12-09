@@ -8,11 +8,17 @@
 // app outlives its limit. The fixture's run builds no `dist/`, so this file is
 // of the layer `app`, whose run builds it before its first file
 // (`app-build.ts`). `running-case-mark.test.ts` reads the mark in its own run,
-// and `running-case-projects.test.ts` in a run of the projects.
+// and `running-case-projects.test.ts` in a run of the projects. Each bound of
+// the fixture run stands past the bounds of the steps it encloses, so the
+// inner bound that runs out names its step (`docs/testing.md` *Waits*): on the
+// hosted runner the wait for the late start once ran out at `STATE_MS` while
+// the late stop was still within its own `STOP_MS` (issue #1026).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { runUnderProjects, type FixtureRun } from "./fixture-projects";
+import { APP_END_MS, STOP_MS } from "./built-app";
+import { MARGIN_MS, runUnderProjects, type FixtureRun } from "./fixture-projects";
+import { CASE_MS, STATE_MS } from "./waits";
 
 const cleanups: (() => void)[] = [];
 afterAll(() => {
@@ -23,6 +29,18 @@ describe("a call of the built app that an ended case makes (A21)", () => {
   let run: FixtureRun;
   /** The calls the ended case's body makes, each of a method of `BuiltApp` that reaches the app. */
   const CALLS = ["reload", "evaluate", "cdp", "evaluateMain", "rawInput", "click", "key", "type", "until", "pages"];
+  /** The limit of the case Vitest ends with its calls still to make. */
+  const ENDED_MS = 1_000;
+  /** The limit of the case whose body starts and stops the late app after Vitest has ended it. */
+  const LATE_START_MS = 200;
+  /** The limit of the fixture's start hook: past the start's two waits for a debugging target, the window's and the main process's inspector's, each `STATE_MS` (`built-app.ts#listed`), and the wait of `APP_END_MS` with which the start ends its app where either wait runs out. */
+  const START_HOOK_MS = 2 * STATE_MS + APP_END_MS + MARGIN_MS;
+  /** The bound of the wait for the late start: past the late start's wait for its window, `STATE_MS`, and its stop's own bound, `STOP_MS`, which the wait encloses in turn. */
+  const LATE_WAIT_MS = STATE_MS + STOP_MS + MARGIN_MS;
+  /** The limit of the case that waits for the late start: past that wait, so a wait that runs out names the notes it read before Vitest ends the case. */
+  const LATE_CASE_MS = LATE_WAIT_MS + MARGIN_MS;
+  /** The fixture run's timeout: past the limits of the hooks and cases the fixture runs in turn, the start hook, the ended case, the case that reads the window under `CASE_MS`, the case that starts the late app, the case that waits for it, and the stop hook's `STOP_MS`. */
+  const RUN_MS = START_HOOK_MS + ENDED_MS + CASE_MS + LATE_START_MS + LATE_CASE_MS + STOP_MS + MARGIN_MS;
 
   beforeAll(() => {
     const at = (file: string): string => JSON.stringify(join(__dirname, file));
@@ -41,9 +59,9 @@ describe("a call of the built app that an ended case makes (A21)", () => {
           "let app: BuiltApp;",
           "beforeAll(async () => {",
           "  app = await BuiltApp.start({}, { inspectMain: true });",
-          "}, 60_000);",
+          `}, ${START_HOOK_MS});`,
           "afterAll(() => app?.stop(), STOP_MS);",
-          'it("ends at its limit with its calls still to make", { timeout: 1_000 }, async () => {',
+          `it("ends at its limit with its calls still to make", { timeout: ${ENDED_MS} }, async () => {`,
           '  await app.evaluate(`void (window.__untouched = true, window.__acts = [], ["pointerdown", "keydown", "beforeinput"].forEach((type) => addEventListener(type, () => window.__acts.push(type), true)))`);',
           "  // A wait that measures time on purpose: the body runs on past the case's limit of 1 s.",
           "  await new Promise((resolve) => setTimeout(resolve, 2_000));",
@@ -72,7 +90,7 @@ describe("a call of the built app that an ended case makes (A21)", () => {
           '  note(`main: ${JSON.stringify(await app.evaluateMain("globalThis.__touched ?? null"))}`);',
           "});",
           "// A start goes on to its end after Vitest has ended the case whose body began it, and the body stops the app it gave.",
-          'it("starts the app past its limit", { timeout: 200 }, async () => {',
+          `it("starts the app past its limit", { timeout: ${LATE_START_MS} }, async () => {`,
           "  try {",
           "    const late = await BuiltApp.start({});",
           '    note("late start: started");',
@@ -82,15 +100,18 @@ describe("a call of the built app that an ended case makes (A21)", () => {
           "    note(`late start: ${(error as Error).message}`);",
           "  }",
           "});",
-          'it("waits for the late start", async () => {',
-          '  await until(() => (readFileSync(notes, "utf8").includes("late start: stopped\\n") ? true : undefined), "the late start\'s stop", { fails: () => readFileSync(notes, "utf8") });',
+          "// The wait encloses the late start's wait for its window and its stop's own bound, and its case encloses the wait.",
+          `it("waits for the late start", { timeout: ${LATE_CASE_MS} }, async () => {`,
+          `  await until(() => (readFileSync(notes, "utf8").includes("late start: stopped\\n") ? true : undefined), "the late start's stop", { ms: ${LATE_WAIT_MS}, fails: () => readFileSync(notes, "utf8") });`,
           "});",
           "",
         ].join("\n"),
       },
       cleanups,
+      { timeout: RUN_MS },
     );
-  }, 120_000);
+    // The hook encloses the fixture run's timeout.
+  }, RUN_MS + MARGIN_MS);
 
   it("fails each call of `BuiltApp` a body makes once Vitest has ended its case, at once, naming the case and sending nothing, so the next case reads a window none of the calls touched, and lets a start the body began go on to its end", () => {
     let notes: string[] = [];
@@ -99,8 +120,8 @@ describe("a call of the built app that an ended case makes (A21)", () => {
     } catch {
       // The run wrote no note, which the assertion names with what it printed.
     }
-    expect(run.printed).toContain("Test timed out in 1000ms");
-    expect(run.printed).toContain("Test timed out in 200ms");
+    expect(run.printed).toContain(`Test timed out in ${ENDED_MS}ms`);
+    expect(run.printed).toContain(`Test timed out in ${LATE_START_MS}ms`);
     const ended = "test/ended.test.ts > ends at its limit with its calls still to make";
     expect(
       notes.slice(0, CALLS.length).map((line) => line.split(": ")[0]),
