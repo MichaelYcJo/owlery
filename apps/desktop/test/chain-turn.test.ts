@@ -5,12 +5,12 @@
 // the sentence of the wait, what a step owes, and the rest after the
 // judgment of the route. Each case gives the functions what the run reads,
 // notes each read a function asks for, and reads what they answer and which
-// reads they took; none starts a command. The cases that run a turn end to
-// end through a daemon, the order of its reads, commits, starts and rests
-// among them, stand in `chain-start.test.ts`, `chain-start-stopped.test.ts`,
+// reads they took; none starts a command. Cases that run a turn end to end
+// through a daemon, the order of its reads, commits, starts and rests among
+// them, stand in `chain-start.test.ts`, `chain-start-stopped.test.ts`,
 // `chain-workflow.test.ts`, `chain-handover.test.ts`,
 // `chain-handover-models.test.ts`, `chain-handover-pane.test.ts` and
-// `chain-pull-request.test.ts`.
+// `chain-pull-request.test.ts`, among other daemon files.
 import { describe, expect, it } from "vitest";
 import { routeJudgedSays } from "../src/daemon/chain/judgments";
 import { ChainStop, PARKED_SAYS, ROUTE_NOT_OWED_SAYS, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays } from "../src/daemon/chain/says";
