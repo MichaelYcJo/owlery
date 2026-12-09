@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| Phase 1's tree under the broad gate: the whole suite, the built-app files `node apps/desktop/scripts/tests-reading.mjs` lists for the phase's paths among it, and the typecheck over the merged tree | the orchestrator, at the broad gate once the build and the review rounds end (contract rule 2), as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* has it take the run and close this row |
+| The work item's tree after phases 1 and 2 under the broad gate: the whole suite, the built-app files `node apps/desktop/scripts/tests-reading.mjs` lists for each phase's paths among it, and the typecheck over the merged tree | the orchestrator, at the broad gate once the build and the review rounds end (contract rule 2), as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* has it take the run and close this row |
 | `frame/design.md` `## Rule changes`: the settle applies the promise first, writing `chain-turn.test.ts` into the `check:` line of the rule opening **The daemon runs a work item's review rounds and fix passes one stage at a time** in `docs/architecture.md`, and into its `docs/architecture.ko.md` edition; no run before that act reads the line in `docs/` | the settle after the release that carries this work, and the session that settles it |
 
 ## Not done
