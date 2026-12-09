@@ -45,7 +45,7 @@ What produces this stands in the repository, in two places (read: `apps/desktop/
 
 ## Scope
 
-The issue asks three things: the slowest files' setup leaves their cases, the dead, useless and duplicated cases go with their grounds, and a measured whole run before and after stands in the measurement record. G1 names what puts setup into cases, and it stands in the repository: a world fixes at its build what a case names, and stands at four stages only. So this work changes that first, for every case it holds back (items 1 and 2), then reads the slowest files case by case (items 3 and 4), then measures (item 7). The reading found that setup held under one percent of the slowest files' time on the owner's Mac (G1), so the measured runs read the wall time's change against their spread and show none above it. Phases 1 to 4 build items 1 to 7. Phase 5 builds item 8, and `frame/questions.md` Q1 proposes it as an issue of its own.
+The issue asks three things: the slowest files' setup leaves their cases, the dead, useless and duplicated cases go with their grounds, and a measured whole run before and after stands in the measurement record. G1 names what puts setup into cases, and it stands in the repository: a world fixes at its build what a case names, and stands at four stages only. So this work changes that first, for every case it holds back (items 1 and 2), then reads the slowest files case by case (items 3 and 4), then measures (item 7). The reading found that setup held under one percent of the slowest files' time on the owner's Mac (G1), so the measured runs read the wall time's change against their spread and show none above it. Phases 1 to 4 build items 1 to 7. Phase 5 builds item 8, and stands deferred to #1156 by `frame/questions.md` Q1's default, so this pull request builds none of it.
 
 In:
 
@@ -69,7 +69,7 @@ Out:
 - **Any limit, bound or timeout of the suite**, *Scope* item 5. #1142 holds them.
 - **A world built once for a whole run across files.** G6 measured it and #1020 dropped it.
 - **Worlds at later points in files outside the class.** A file outside the class weighs in the wall time by its time over its group's count (G5), and `## Rule changes` lets each file build such a world where its time calls for it. *Scope* item 1 reaches every file, since it changes what a world fixes at its build.
-- **This work's own pull request's hosted runs in the measurement record.** `check` starts after the inspection, so no commit of the branch can hold its figures; each job's times-record artifact keeps them.
+- **This work's hosted runs of `check` in the measurement record.** The draft pull request's run 48290111103 at `6b313457` ran before the inspection, and the `beforeAll` times its records hold for the files this work changed stand in the closed row of `gaps.md` for A4, read against the hook limit. `apps/desktop/measurements/suite-times.md` holds the runs alone on the owner's Mac, the machine `docs/testing.md` *The budget* reads, and each later run's figures stay in its jobs' times-record artifacts.
 - **The count of files at once and the hosted shards.** #1030 set both.
 
 ## What the daemon could do beyond the issue
@@ -125,6 +125,7 @@ Out:
 | The world a case of H2's list builds for itself, where its row names a world it copies | each file of phase 1's list, under `apps/desktop/test/`, which G2's parse samples | the world its file or group builds once, which H2's row names |
 | The chain's stages a case of *Scope* item 3's class runs before its fact, where H3's row names what left the case | each file of the class under `apps/desktop/test/`, which H3's record lists | the world its file or group builds once at the point the cases share, which H3's row names |
 | The two sentences of the rule that let a case run a chain's stages from `built` and build its own world for options no other case shares | `docs/testing.md` *One world per file*, and `docs/testing.ko.md` *파일마다 월드 하나* | the `to` of each operation of `## Rule changes`, which the settle writes |
-| Each case H6 names `dead`, `useless` or `duplicate`, phase 5's | each file H6 names, under `apps/desktop/test/` | for a `duplicate` and a `useless` case, the case its row names as holding its fact; for a `dead` case, nowhere, since no change of the code makes it fail |
+
+This pull request removes no case as `dead`, `useless` or `duplicate`. Phase 5, which makes those removals with the grounds H6 names, stands deferred to #1156, which holds those removals and their grounds.
 
 Framed 2026-12-09 by framer, before the build.
