@@ -233,18 +233,18 @@ So `filesAtOnce(12)` stays 8, two thirds of the cores, and `appFilesAtOnce(12)` 
 
 ## The slowest cases' setup, before and after issue #1045
 
-**The two whole runs after issue #1045's phases 1 to 3 took 301.3 s and 282.4 s by the account, against 306.1 s and 283.4 s before, a change of 2.9 s in the mean where the two runs on each side differ by 22.7 s and 18.9 s, so the runs show no change of the wall time above their spread.** By `real` the runs took 302.33 s and 293.59 s against 309.03 s and 284.37 s; the two runs after differ by 8.74 s, and the two before by 24.66 s. The files' summed time fell by 7.2 s in the mean, from 2,052.5 s and 2,053.2 s to 2,044.5 s and 2,046.8 s, which over the eight files the first group runs at once is about 2 s of bound (issue #1030's account), inside the spread. The case bodies fell by 19.5 s in the mean and the hooks rose by 13.7 s: the work moved builds of a world out of case bodies into `beforeAll` hooks, and the time the moves freed is small beside the time the cases spend on their facts.
+**The two whole runs after issue #1045's phases 1 to 3 took 301.3 s and 282.4 s by the account, against 306.1 s and 283.4 s before, a change of 2.9 s in the mean where the two runs on each side differ by 22.7 s and 18.9 s, so the runs show no change of the wall time above their spread.** By `real` the runs took 302.33 s and 293.59 s against 309.03 s and 284.37 s; the two runs after differ by 8.74 s, and the two before by 24.66 s. The files' summed time fell by 7.2 s in the mean, from 2,052.5 s and 2,053.2 s to 2,044.5 s and 2,046.8 s: the first group's files fell by 16.0 s, about 2.0 s of its bound over the eight it runs at once, and the built-app group's rose by 8.7 s, about 1.5 s of its bound over its six, so under a second in all (issue #1030's account), inside the spread. The case bodies fell by 19.5 s in the mean and the hooks rose by 13.7 s: the work moved builds of a world out of case bodies into `beforeAll` hooks, and the time the moves freed is small beside the time the cases spend on their facts.
 
 The runs were made on 2026-12-09 on the owner's Mac of 12 cores, as each record's `cores` reads, one after another and each alone: from the repository's top as `OWLERY_TEST_ALONE=1 OWLERY_TEST_TIMES=<file> OWLERY_CASE_TIMES=<file> /usr/bin/time -p pnpm --filter @owlery/desktop run test`, with `sysctl -n vm.loadavg` read before and after, as [docs/testing.md *How a run is measured*](../../../docs/testing.md#how-a-run-is-measured) gives. The runs before stand at `f86ba68d`, the merge of the release branch at `ec8b3087` into the work item's branch, whose base holds, by `git log --first-parent`, release 0.5.0's merge `1d049cea` followed by #1042, #1048, #1049, #1067, #1072, #1075, #1080, #1076, #1066, #1143, #1145, #1077, #1078, #1149, #1150, #1154, #1158, #1159, #1147, #1153 and #1162. The runs after stand at `a0e443f1`, phase 3's last commit, and the branch merged no commit between the two, so the two sets differ by phases 1 to 3 alone. `real` includes the launcher's wait for the machine's slots, which the account names apart. The orchestrator of issue #1045 took the runs, and the tree keeps none of their records; the figures here are read from them.
 
 ### The runs
 
-| Run | Commit | At once | `real`, s | `user`, s | `sys`, s | The account's wall time, s | Slot wait, s | Load before | Load after | Files |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Before, whole 1 | `f86ba68d` | 8, 6 | 309.03 | 922.23 | 793.90 | 306.1 | 0.0 | 4.28 | 7.70 | 1 failed, 444 passed, 7 skipped |
-| Before, whole 2 | `f86ba68d` | 8, 6 | 284.37 | 929.37 | 799.92 | 283.4 | 0.0 | 7.70 | 9.05 | 445 passed, 7 skipped |
-| After, whole 1 | `a0e443f1` | 8, 6 | 302.33 | 925.46 | 786.04 | 301.3 | 0.0 | 4.34 | 16.19 | 445 passed, 7 skipped |
-| After, whole 2 | `a0e443f1` | 8, 6 | 293.59 | 926.80 | 792.50 | 282.4 | 10.2 | 16.19 | 8.61 | 445 passed, 7 skipped |
+| Run | Commit | Command | At once | `real`, s | `user`, s | `sys`, s | The account's wall time, s | Slot wait, s | Load before | Load after | Files |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Before, whole 1 | `f86ba68d` | `OWLERY_TEST_ALONE=1 OWLERY_TEST_TIMES=<file> OWLERY_CASE_TIMES=<file> pnpm --filter @owlery/desktop run test` | 8, 6 | 309.03 | 922.23 | 793.90 | 306.1 | 0.0 | 4.28 | 7.70 | 1 failed, 444 passed, 7 skipped |
+| Before, whole 2 | `f86ba68d` | the same | 8, 6 | 284.37 | 929.37 | 799.92 | 283.4 | 0.0 | 7.70 | 9.05 | 445 passed, 7 skipped |
+| After, whole 1 | `a0e443f1` | the same | 8, 6 | 302.33 | 925.46 | 786.04 | 301.3 | 0.0 | 4.34 | 16.19 | 445 passed, 7 skipped |
+| After, whole 2 | `a0e443f1` | the same | 8, 6 | 293.59 | 926.80 | 792.50 | 282.4 | 10.2 | 16.19 | 8.61 | 445 passed, 7 skipped |
 
 The load is the 1-minute load average. The file that failed in the first run before is `daemon-work-items-archive-panes.test.ts`, one case of eight, issue #1155's. The runs before passed 5,289 and 5,290 cases and the runs after 5,291 each, and each skipped 16.
 

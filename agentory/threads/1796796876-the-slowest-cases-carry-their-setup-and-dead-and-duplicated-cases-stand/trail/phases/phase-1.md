@@ -118,17 +118,17 @@ The frame holds, and phase 1 built to it, with these findings, each judged again
 | `pr-check.test.ts` | passes the records a cleared chain of one round ... | own world | Its fact reads `bound: null`, a `config.json` with no `Small change` key, under whose defaults the fix pass is small. No other case of the file gives it. |
 | `pr-check.test.ts` | passes the records a cleared chain left after a ... | `builtWork` | titles unchanged. |
 | `shot-links-stage.test.ts` | opens the pull request with a body that links ... | `builtWork` | titles unchanged. |
-| `chain-pull-request.test.ts` | merges, with no client connected, the cleared pull request ... | `mergedWork` | through `chain-delegated.ts#delegated`, whose `world` is now required; titles unchanged. |
-| `chain-pull-request.test.ts` | merges nothing the person delegated while the commit of ... | `mergedWork` | through `chain-delegated.ts#delegated`, whose `world` is now required; titles unchanged. |
-| `chain-pull-request.test.ts` | makes no merge where git cannot name the base ... | `mergedWork` | through `chain-delegated.ts#delegated`, whose `world` is now required; titles unchanged. |
-| `chain-pull-request.test.ts` | keeps on the pull request the hold of a ... | `mergedWork` | through `chain-delegated.ts#delegated`, whose `world` is now required; titles unchanged. |
-| `chain-pull-request.test.ts` | merges nothing from the person's change away from the ... | `mergedWork` | through `chain-delegated.ts#delegated`, whose `world` is now required; titles unchanged. |
-| `chain-pull-request.test.ts` | starts no chain again where the watch stores the ... | `mergedWork` | through `chain-delegated.ts#delegated`, whose `world` is now required; titles unchanged. |
-| `chain-pull-request.test.ts` | commits at once the person's change in the work ... | `mergedWork` | through `chain-delegated.ts#delegated`, whose `world` is now required; titles unchanged. |
-| `chain-pull-request.test.ts` | sends no merge while the person's change of the ... | `mergedWork` | through `chain-delegated.ts#delegated`, whose `world` is now required; titles unchanged. |
-| `chain-pull-request.test.ts` | sends no merge from a read of the watch ... | `mergedWork` | through `chain-delegated.ts#delegated`, whose `world` is now required; titles unchanged. |
-| `chain-pull-request.test.ts` | holds the merge the person chose in the form ... | `mergedWork` | through `chain-delegated.ts#delegated`, whose `world` is now required; titles unchanged. |
-| `chain-pane.test.ts` | commits nothing of a change stored before its pull ... | `mergedWork` | through `chain-delegated.ts#delegated`, whose `world` is now required; titles unchanged. |
+| `chain-pull-request.test.ts` | merges, with no client connected, the cleared pull request ... | `mergedWork` | through `chain-delegated.ts#delegated`, which takes an optional `world`, given here; titles unchanged. |
+| `chain-pull-request.test.ts` | merges nothing the person delegated while the commit of ... | `mergedWork` | through `chain-delegated.ts#delegated`, which takes an optional `world`, given here; titles unchanged. |
+| `chain-pull-request.test.ts` | makes no merge where git cannot name the base ... | `mergedWork` | through `chain-delegated.ts#delegated`, which takes an optional `world`, given here; titles unchanged. |
+| `chain-pull-request.test.ts` | keeps on the pull request the hold of a ... | `mergedWork` | through `chain-delegated.ts#delegated`, which takes an optional `world`, given here; titles unchanged. |
+| `chain-pull-request.test.ts` | merges nothing from the person's change away from the ... | `mergedWork` | through `chain-delegated.ts#delegated`, which takes an optional `world`, given here; titles unchanged. |
+| `chain-pull-request.test.ts` | starts no chain again where the watch stores the ... | `mergedWork` | through `chain-delegated.ts#delegated`, which takes an optional `world`, given here; titles unchanged. |
+| `chain-pull-request.test.ts` | commits at once the person's change in the work ... | `mergedWork` | through `chain-delegated.ts#delegated`, which takes an optional `world`, given here; titles unchanged. |
+| `chain-pull-request.test.ts` | sends no merge while the person's change of the ... | `mergedWork` | through `chain-delegated.ts#delegated`, which takes an optional `world`, given here; titles unchanged. |
+| `chain-pull-request.test.ts` | sends no merge from a read of the watch ... | `mergedWork` | through `chain-delegated.ts#delegated`, which takes an optional `world`, given here; titles unchanged. |
+| `chain-pull-request.test.ts` | holds the merge the person chose in the form ... | `mergedWork` | through `chain-delegated.ts#delegated`, which takes an optional `world`, given here; titles unchanged. |
+| `chain-pane.test.ts` | commits nothing of a change stored before its pull ... | `mergedWork` | through `chain-delegated.ts#delegated`, which takes an optional `world`, given here; titles unchanged. |
 | `chain-start-stopped.test.ts` | stops its one chain where a round's session fails: ... | `besideWork` | through `beside()`, which gives the world; titles unchanged. |
 | `chain-start-stopped.test.ts` | stops its one chain where a client stops a ... | `besideWork` | through `beside()`, which gives the world; titles unchanged. |
 | `chain-start-stopped.test.ts` | refuses a work item that holds its batch while ... | `pairWork` | through `handedOver()`; titles unchanged. |

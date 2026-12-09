@@ -27,7 +27,7 @@ The hand-over named run 1 as failing #1155's flake; that was H1's first run, and
 - what the class's time is made of, from those tables;
 - #1030's hosted runs 48066899725 and 48069375180, copied from the closed row of `agentory/threads/1796721120-the-suites-wall-time-and-the-gate-and-load-after-the-cases-moved/gaps.md` that names them.
 
-The section's answer is what the numbers show: the wall time's change, 2.9 s in the mean by the account, stands inside the two runs' spread on each side, 22.7 s and 18.9 s, and by `real` the mean rose 1.3 s. The files' summed time fell 7.2 s, which by #1030's account moves the bound by about 2 s. In each pair one run's group stood about 23 s above its bound, which is the spread. The judgment the section makes is no more than that, and what a later work would change to lower the wall time follows from the class's tables. Whether the release's goal is met is the owner's to read from it.
+The section's answer is what the numbers show: the wall time's change, 2.9 s in the mean by the account, stands inside the two runs' spread on each side, 22.7 s and 18.9 s, and by `real` the mean rose 1.3 s. The files' summed time fell 7.2 s: by #1030's account the first group's fall of 16.0 s moves its bound about 2.0 s down and the built-app group's rise of 8.7 s moves its bound about 1.5 s up, under a second in all. In each pair one run's group stood about 23 s above its bound, which is the spread. The judgment the section makes is no more than that, and what a later work would change to lower the wall time follows from the class's tables. Whether the release's goal is met is the owner's to read from it.
 
 ### The frame, judged before the build
 
