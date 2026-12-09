@@ -12,7 +12,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { changedInView, dayOf, routingText } from "../src/daemon/chain/routing";
-import { readDecisionRecord, withBatchQuestion } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withAnswer, withBatchQuestion } from "../src/daemon/decision-record-text";
 import type { RouteChange, StoredRoute } from "../src/daemon/repositories";
 import { routeRows, withRouteJudgment } from "../src/daemon/routing-declaration";
 import { type ChangeReads, type ChangedHeld, type RoutedItem, type TurnReads, changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, sameRoute } from "../src/daemon/route-change";
@@ -97,13 +97,15 @@ describe("whether the person's change of the route in the work item's view is ta
     expect([direct, two]).toEqual([["workItem", "onOwlChain", "directories"], ["workItem", "onOwlChain", "directories"]]);
   });
 
-  it("refuses where the record holds an open question of the batch that sets the route, which the person answers there, before it reads the routing", () => {
+  it("refuses where the record holds an open question of the batch that sets the route, which the person answers there, before it reads the routing, and takes the change once that question stands answered", () => {
     const question = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
     const read: string[] = [];
     expect(changeTaken(message(INSPECTION), changeReads(read, { questions: withBatchQuestion("", question) }))).toEqual({ refused: "The work item's batch asks its route. Answer it there." });
     expect(read).toEqual(["workItem", "onOwlChain", "directories", "directory", "record"]);
     // A question of the batch that sets something else is no refusal.
     expect(changeTaken(message(INSPECTION), changeReads([], { questions: withBatchQuestion("", { ...question, sets: null }) }))).toMatchObject({ route: INSPECTION });
+    // The batch's answer took the question, so the person's change of the view is the next word on the route.
+    expect(changeTaken(message(INSPECTION), changeReads([], { questions: withAnswer(withBatchQuestion("", question), 1, "Whole Owl Chain") }))).toMatchObject({ route: INSPECTION });
   });
 
   it("refuses a routing in the worktree the writer cannot rewrite, with the writer's reason", () => {
@@ -130,13 +132,14 @@ describe("whether the person's change of the route in the work item's view is ta
     expect(changeTaken(toMerge, changeReads([], { item: { route: { ...WHOLE, destination: "merge" } } }))).toMatchObject({ route: { destination: "merge" } });
   });
 
-  it("refuses where no directory stands a choice the stored route holds already, the direct route named by its label alone", () => {
+  it("refuses where no directory stands a choice the stored route holds already, the direct route named by its label alone, and takes the same route with another destination", () => {
     const none: string[] = [];
     expect(changeTaken(message({ route: "whole", destination: "pull-request" }), changeReads(none, { directories: [] }))).toEqual({ refused: 'The work item\'s route is already "Whole Owl Chain" and "Open the pull request".' });
     expect(none).toEqual(["workItem", "onOwlChain", "directories", "directory", "record"]);
     expect(changeTaken(message({ route: "direct", destination: null }), changeReads([], { directories: [], item: { route: { route: "direct", destination: null, answeredAt: 0 } } }))).toEqual({ refused: 'The work item\'s route is already "Direct, no records".' });
     expect(changeTaken(message(INSPECTION), changeReads([], { directories: [] }))).toMatchObject({ route: INSPECTION });
     expect(changeTaken(message(INSPECTION), changeReads([], { directories: [], item: { route: null } }))).toMatchObject({ route: INSPECTION });
+    expect(changeTaken(message({ route: "whole", destination: "stop" }), changeReads([], { directories: [] }))).toMatchObject({ route: { route: "whole", destination: "stop" } });
   });
 
   it("takes a change, with the work item and the grounds trimmed, after reading the routing of the work item's directory and the clock", () => {
