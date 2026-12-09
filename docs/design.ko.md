@@ -566,6 +566,7 @@ check: apps/desktop/test/screenshots.test.ts
 check: apps/desktop/test/screenshots.test.ts
 
 **파일은 변경과 함께 커밋하고, PR 본문은 파일마다 `![보여 주는 것](../blob/<commit>/<path>?raw=true)`로 보여 줍니다.** PR 본문에는 작업의 `screenshots/` 아래 파일마다 링크가 하나씩 있고, 각 링크에는 head 커밋에 있는 그대로 그 파일이 든 커밋을 적습니다. 그래서 스크린샷을 다시 찍으면 링크마다 새 파일이 든 커밋으로 옮깁니다. Owlery의 데몬은 본문을 짜는 곳마다, 곧 새 PR의 본문, 다시 쓰는 열린 PR의 본문, 체인 명령의 `body`가 쓰는 파일에서 링크를 직접 `<!-- owlery:shots -->`와 `<!-- /owlery:shots -->` 두 줄 사이에 쓰고, 본문의 한도에 맞추려고 하나도 자르지 않습니다. 다른 도구가 짜는 본문에는 그 도구가 두는 곳에 링크가 있습니다. 이 저장소의 본문을 기록으로 짜고 `pr.md`에는 인용만 두는 `agentic pr-body`는 작업의 `gaps.md` *Not done*에서 링크를 옮겨 옵니다. 릴리스 0.3.0에서 스크린샷을 커밋한 작업 열여섯 가운데 넷이 링크 없이 PR을 열었고(#412, #423, #511, #518), #537의 검수는 같은 누락으로 보류했습니다. 파일은 기록 뿌리의 `threads/` 아래 그 작업의 디렉터리에서, `agentory/config.json`의 무거운 명령 `screenshots`와 같은 이름의 폴더 `screenshots/`에 커밋합니다. 그래서 crafter의 프롬프트가 그 작업이 커밋한 스크린샷을 짚습니다. `<commit>`은 파일이 든 커밋의 전체 ID이고, `<path>`는 저장소 루트에서 본 파일의 경로입니다. GitHub는 이 링크를 PR의 주소에서부터 읽습니다. GitHub 문서가 PR에서 저장소의 이미지를 보일 때 쓰라고 적은 형식이 이것입니다. `images/inbox.png`처럼 트리의 Markdown 파일이 이미지를 거는 방식으로 적은 경로는 PR 본문에서 그려지지 않습니다. 링크에는 브랜치가 아닌 커밋을 적습니다. 그래야 그 뒤에 브랜치에 무엇이 올라와도 본문이 그 커밋에서 만든 이미지를 보여 줍니다.
+check: apps/desktop/test/shot-links-texts.test.ts apps/desktop/test/shot-links.test.ts
 
 PR이 "창을 바꾸는지"를 정하는 게이트는 없습니다. 그것은 뜻을 따지는 판단이고, 리뷰가 맡습니다.
 
@@ -609,7 +610,7 @@ check: apps/desktop/test/screenshots.test.ts
 check: apps/desktop/test/screenshots.test.ts
 
 **커밋한 스크린샷의 링크를 빠뜨린 본문은 거절합니다. 데몬은 본문을 보내기 전에, 검사 `inspection`은 GitHub에서 거절합니다.** 파일마다 링크가 있는지는 세면 되는 일이므로, 이 절이 적은 누락을 겪은 뒤로는 스크립트가 답하고 읽는 사람이 셀 필요가 없습니다. 판정하는 작업의 head 커밋에서 `screenshots/` 아래 있는 파일을 모두 셉니다. 링크가 위의 형식으로 읽히고, 커밋이 소문자 16진수 마흔 자리이고, 경로를 풀면 그 파일의 경로이고, 그 커밋의 트리에 head 커밋과 같은 그 파일이 있으면 그 파일의 링크로 셉니다. 거절은 파일마다 이름을 짚습니다. 검사는 링크를 찾아 본문의 모든 줄을 읽고, 검사의 다른 부분이 거절하지 않는 준비된 PR은 제목 "The body lacks a screenshot's link"로 거절합니다.
-check: apps/desktop/test/shot-links.test.ts apps/desktop/test/shot-links-stage.test.ts apps/desktop/test/pr-check-shots.test.ts
+check: apps/desktop/test/shot-links.test.ts apps/desktop/test/shot-links-stage.test.ts apps/desktop/test/pr-check-shots.test.ts apps/desktop/test/shot-links-texts.test.ts
 
 **스크린샷 실행은 작업 항목의 Changes 탭을 브랜치에서, 그리고 지적 사항의 줄에서 찍습니다.** 한 장면은 끝난 작업 항목의 화면을 Changes 탭이 앞에 오게 그 브랜치에서 열고, 바뀐 파일 가운데 하나는 한국어 줄을 담습니다. 다른 장면은 검수 시트에서 첫 회차가 남긴 지적 사항의 자리를 눌러, 그 줄의 파일을 위에, 그것을 고친 커밋의 diff를 그 아래에 보여 줍니다.
 check: apps/desktop/test/screenshots.test.ts
