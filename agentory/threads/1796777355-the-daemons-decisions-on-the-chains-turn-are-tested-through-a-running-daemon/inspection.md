@@ -46,3 +46,37 @@ The sample was drawn where the outcome rests on a claim. The fold's "G5 keeps al
 target: 5b48b666 against 3cad5ca9
 Verdict: cleared
 ```
+
+## The audit at `82044f51`, after the merge of the base at `fa62c0ba`
+
+The base `origin/release/v0.6.0` now resolves to `d6ed2368`; `release/v0.6.0@{upstream}` and `release/v0.6.0` answer nothing. Since the block above, `4fa4373f` committed that block. `fa62c0ba` merged `d6ed2368`, which brings #1078 (#1050) and #1149 (#1055). `82044f51` adds the gate's run at `fa62c0ba` to `trail/gate.md`, and a judgment row to `frame/plan.md`. The branch's own diff against the new base changes the same seven code files as before, with the same counts of lines (`git diff --stat d6ed2368...HEAD -- apps`, executed). No commit since `5b48b666` touches a coordinate of a claim the block above re-ran. The merge changed none of `chain-turn.ts`, `daemon-chain-run.ts` or `stages-before-build.ts`, none of G5's test files and not `daemon-creation-issues.test.ts`. So those claims stand, and this audit re-runs what the merge and `82044f51` touched.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's newest run is at a commit that only the work item's records follow | `trail/gate.md:13` (`run: fa62c0ba against d6ed2368`) | `git merge-base --is-ancestor fa62c0ba HEAD`; `git log --ignore-submodules=none --no-merges --name-only fa62c0ba..HEAD ^d6ed2368` | holds: an ancestor. `82044f51` alone follows it, and it touches `frame/plan.md` and `trail/gate.md` of the work item (executed) |
+| The merge of the base resolved nothing by hand | `frame/plan.md:79` | `git show --remerge-diff --ignore-submodules=none --format= --name-only fa62c0ba` | holds: no path (executed) |
+| The gate at `fa62c0ba` ran the typecheck and 226 test files for the change since `4a9e0076`, and passed | `trail/gate.md:10`; `frame/plan.md:79` | the gate's log in the scratch folder, and its kept output `/var/folders/zl/ljfbytx13tx76ybw21p5nvz00000gn/T/agentic-gate-v_am3g0k/suite.txt` | holds: `BROAD GATE PASSED … @ fa62c0ba against origin/release/v0.6.0 @ d6ed2368`, `suite exit 0`, and `Test Files  221 passed \| 5 skipped (226)` (read) |
+| The turn's callees in the merged subjects keep what `runChain` hands them | `frame/plan.md` *Overlap with the release*, the #1050 row | `git diff 3cad5ca9 d6ed2368 -- apps/desktop/src/daemon/daemon-route.ts apps/desktop/src/daemon/daemon-word.ts`, read for `commitRouteChange`, `routeModelsOf` and `inWorktree` | holds: no `-` or `+` line names one of them. The gate's typecheck passed over the merged tree (executed, read) |
+| The merge brought #1078 for #1050 and #1149 for #1055 | `frame/plan.md:79` | `git log --format='%h %p %s' 5b48b666..HEAD`; `routing.md` of `1796737150` and `1796766768` at `d6ed2368` | holds: `20798032` (#1078) and `d6ed2368` (#1149), whose routings name #1050 and #1055 (executed) |
+| `## Rule changes` places over the designs merged at `d6ed2368`, in `rule_changes.order`, with this design last, and each `from` equals the whole line it matches | `frame/design.md:131-142`; `frame/plan.md:79` | `test_tmp_rule_place2.py` in the scratch folder, the probe above with `d6ed2368` as the base | holds: the twelve designs merged at `d6ed2368`, `1796737150` and `1796766768` last among them before this one. `refused: 0`. Each of this design's two `from`s matches one line of its document, and the line, stripped, equals the `from` (executed) |
+| The body file is `pr.md` above the heading and the records' copy below it | the body file the prompt names | `agentic pr-body <item> --body <file> --base d6ed2368… --check` | holds: exit 0, "matches" (executed) |
+| No fix was left that no round reads, and no confirmation is owed | the chain's records | the plugin's `chain_check.py --baseline d6ed2368… --root <worktree> --inspecting`, and the repository's `pr-check/skills/code-review/scripts/chain_check.py` with `PYTHONDONTWRITEBYTECODE=1` and the same arguments | holds: each exits 0. Each prints only that the block above has lapsed by `82044f51`'s change of `frame/plan.md`, and that a new inspection is owed at HEAD. Neither names `the inspector's confirmation is owed` (executed) |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as at `5b48b666`; unchanged since | the diff against the new base, and the placement above | none |
+| the build | as at `5b48b666`; the phase records are unchanged | the diff against the new base, which is the branch's own diff as before | none |
+| the last round | `round-1.md`, unchanged | as at `5b48b666` | none |
+| the changelog | unchanged | as at `5b48b666` | none |
+| the orchestrator's part of the pull request body | `pr.md`, unchanged | as at `5b48b666`. Its Grounds remain true at HEAD, since the merge changed none of the work's code | none |
+| the orchestrator's judgment of the merge | `frame/plan.md:79`: the merge owes no verifying round, since the remerge diff names no path; it owes the broad run and a reading of `## Rule changes` | each fact of the row, re-run above, and `skills/code-review/orchestration.md` *Orchestrator: the pull request opens once the work item is cleared*, which owes a round only where that command names a path outside the work item's records | none |
+| `gaps.md` | unchanged: the closed row names the gate at `4a9e0076`, and the open row is the settle's | the closed row states a dated run, which `trail/gate.md` still holds. The gate's newer run is recorded in `trail/gate.md` | none |
+
+```iadd
+target: 82044f51 against d6ed2368
+Verdict: cleared
+```
