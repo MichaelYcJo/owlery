@@ -17,6 +17,16 @@ const FILE = "keep-awake.json";
 const CAFFEINATE = "/usr/bin/caffeinate";
 
 /**
+ * The choice a client's `setKeepAwake` changes the daemon's to: the choice it
+ * sends, where the daemon can hold the Mac awake (`canHold`), the choice is
+ * one of the three and it is not the one that stands (`standing`); none
+ * otherwise, and the daemon then writes nothing and tells no client.
+ */
+export function keepAwakeTaken(canHold: boolean, choice: unknown, standing: KeepAwakeChoice): KeepAwakeChoice | null {
+  return canHold && isKeepAwakeChoice(choice) && choice !== standing ? choice : null;
+}
+
+/**
  * Whether the daemon wants the Mac awake: never under `never`, always under
  * `always`, and under `working` while a pane is alive with the state
  * `working`, a headless session has it, a work item's chain is running, or a
