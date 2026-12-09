@@ -30,6 +30,7 @@ const TIMERS = [
   "declare function setTimeout(callback: () => void, ms?: number): number;",
   "declare function setInterval(callback: () => void, ms?: number): number;",
   "declare var AbortSignal: { timeout(ms: number): unknown; abort(): unknown };",
+  "declare function timeout(ms: number): unknown;",
   "",
 ].join("\n");
 
@@ -64,6 +65,8 @@ describe("the places the lister lists", () => {
         "const it = (name: string, run: () => void, ms: number) => [name, run, ms];",
         'it("not vitest\'s", () => undefined, 700);',
         'group("not vitest\'s either", () => undefined, 800);',
+        'import * as everything from "vitest";',
+        'everything.it("through the namespace", () => undefined, 900);',
         "",
       ].join("\n"),
       "apps/desktop/vitest.config.mts": "export default { test: { testTimeout: 60_000, hookTimeout: 20_000 } };\n",
@@ -169,7 +172,7 @@ describe("the places the lister lists", () => {
   it("lists as `timer` each call of `setTimeout`, `setInterval` and `AbortSignal.timeout`, under any name it is called by, and no other call of `AbortSignal` and no call of a function of the same name a source declares", () => {
     const texts = {
       "node_modules/@types/node/globals.d.ts": TIMERS,
-      "apps/desktop/test/t.test.ts": ["setTimeout(() => undefined, 500);", "const later = setInterval;", "later(() => undefined, 50);", "AbortSignal.timeout(1_000);", "AbortSignal.abort();", ""].join("\n"),
+      "apps/desktop/test/t.test.ts": ["setTimeout(() => undefined, 500);", "const later = setInterval;", "later(() => undefined, 50);", "AbortSignal.timeout(1_000);", "AbortSignal.abort();", "timeout(5);", ""].join("\n"),
       "apps/desktop/test/u.test.ts": ["export {};", "function setTimeout(ms: number) { return ms; }", "setTimeout(5);", ""].join("\n"),
     };
     expect(listed(texts, "timer")).toEqual([
@@ -192,6 +195,7 @@ describe("the places the lister lists", () => {
         "const SPAN_MS = -(SEEN_MS + LIMITS.gapMs);",
         "export function cli(limitMs = 20_000) { return [limitMs, WAIT_MS, startMs, LATER_MS, restMs, SPAN_MS]; }",
         "export function read({ readMs = 100 } = {}) { return readMs; }",
+        "export function given(waitMs) { return waitMs; }",
         "",
       ].join("\n"),
     };
@@ -346,9 +350,12 @@ describe("the command", () => {
     expect(out).toContain("limit\tapps/desktop/test/a.test.ts:2\t500\n");
   });
 
-  it("names a file it cannot read on its error stream, prints nothing, and exits 2", () => {
+  it("names a file it cannot read, or a configuration of the language it cannot read, on its error stream, prints nothing, and exits 2", () => {
     const { ".github/workflows/check.yml": _workflow, ...rest } = FILES;
     const top = tree(rest);
     expect(ran(top)).toEqual({ code: 2, out: "", err: `The files of the limits could not be read: ENOENT: no such file or directory, stat '${join(top, ".github/workflows/check.yml")}'\n` });
+    const unconfigured = tree(FILES);
+    rmSync(join(unconfigured, "apps/desktop/tsconfig.json"));
+    expect(ran(unconfigured)).toEqual({ code: 2, out: "", err: `The files of the limits could not be read: Cannot read file '${join(unconfigured, "apps/desktop/tsconfig.json")}'.\n` });
   });
 });

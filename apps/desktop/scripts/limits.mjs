@@ -279,7 +279,7 @@ function nameOf(/** @type {ts.Node} */ node) {
 /** Whether `node` is a constant, or a parameter's default, that is a figure. */
 function isFigure(/** @type {ts.Node} */ node) {
   if (!(ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node))) return false;
-  if (!ts.isIdentifier(node.name) || !FIGURE.test(node.name.text) || node.initializer === undefined || !written(node.initializer)) return false;
+  if (!FIGURE.test(nameOf(node) ?? "") || node.initializer === undefined || !written(node.initializer)) return false;
   if (ts.isVariableDeclaration(node)) return (node.parent.flags & ts.NodeFlags.Const) !== 0;
   return ts.isParameter(node) || ts.isParameter(ts.walkUpBindingElementsAndPatterns(node));
 }
@@ -401,7 +401,7 @@ function waitPlaces(sources, calls, checker) {
     const slot = ts.isFunctionDeclaration(statement) && statement.name !== undefined ? WAIT_SLOTS.get(statement.name.text) : undefined;
     if (slot !== undefined) take(statement, slot);
   }
-  const slotsOf = (/** @type {ts.Declaration | undefined} */ called) => (called === undefined ? undefined : slots.get(called)) ?? [];
+  const slotsOf = (/** @type {ts.Declaration | undefined} */ called) => slots.get(/** @type {ts.Node} */ (called)) ?? [];
   for (let grew = true; grew; ) {
     grew = false;
     for (const [call, called] of calls) for (const slot of slotsOf(called)) for (const on of handedOn(call, slot, checker).takers) if (take(on.taker, on.slot)) grew = true;
