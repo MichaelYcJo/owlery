@@ -176,7 +176,7 @@ describe("the places the lister lists", () => {
       "apps/desktop/scripts/f.mjs": [
         "export const SEEN_MS = 300;",
         "const WAIT_MS = SEEN_MS * 2;",
-        "const startMs = Date.now();",
+        "const startMs = 5_000 + Date.now();",
         "const pollms = 5;",
         "let LATER_MS = 5;",
         "const restMs = pollms;",
@@ -249,9 +249,10 @@ describe("the places the lister lists", () => {
     ]);
   });
 
-  it("lists as `job` each `timeout-minutes` of the workflow", () => {
+  it("lists as `job` each `timeout-minutes` of the workflow, and no such line of a file of code", () => {
     const workflow = ["jobs:", "  unit:", "    timeout-minutes: 30", "    steps:", "      - name: install", "        timeout-minutes: 10", ""].join("\n");
-    expect(listed({ ".github/workflows/check.yml": workflow })).toEqual(["job\t.github/workflows/check.yml:3\ttimeout-minutes: 30", "job\t.github/workflows/check.yml:6\ttimeout-minutes: 10"]);
+    const code = ["const workflow = `", "timeout-minutes: 5", "`;", ""].join("\n");
+    expect(listed({ ".github/workflows/check.yml": workflow, "apps/desktop/test/j.test.ts": code })).toEqual(["job\t.github/workflows/check.yml:3\ttimeout-minutes: 30", "job\t.github/workflows/check.yml:6\ttimeout-minutes: 10"]);
   });
 
   it("prints each place once for each kind it is, sorted by path, then by line, then by column, then by the order of the kinds", () => {

@@ -41,7 +41,9 @@
 // - `text`: in a file a line of whose literals opens `// layer: `, a line of
 //   a string or a template literal that gives a case, a hook or a wait of a
 //   test file's text a limit or a bound. The literals of an array, each a
-//   line, are read as one text, and each other literal as a text of its own,
+//   line, are read as one text, which holds no line for an element that is
+//   no literal and reads nothing inside it, and each other literal as a text
+//   of its own,
 //   with `0` for each substitution of a template; each text is parsed and
 //   read as `limit` reads code, with vitest's names wherever the text does
 //   not import them, and for a call named `until` or `within` whose options
@@ -329,20 +331,18 @@ function textLines(/** @type {ts.SourceFile} */ source) {
   /** @type {{ text: string, lines: number[] }[]} */
   const texts = [];
   const lineOfPosition = (/** @type {number} */ position) => source.getLineAndCharacterOfPosition(position).line;
-  /** Each line of `node`'s text with the line of `source` it stands on, or an empty line for an expression that is no literal. */
+  /** Each line of `node`'s text with the line of `source` it stands on, and none for an expression that is no literal. */
   const linesOf = (/** @type {ts.Node} */ node) => {
-    const first = lineOfPosition(node.getStart(source));
     const text = literalText(node);
-    if (text === null) return [{ text: "", line: first }];
+    if (text === null) return [];
+    const first = lineOfPosition(node.getStart(source));
     const last = lineOfPosition(node.getEnd());
     return text.split("\n").map((each, index) => ({ text: each, line: Math.min(first + index, last) }));
   };
   const add = (/** @type {{ text: string, line: number }[]} */ lines) => texts.push({ text: lines.map((each) => each.text).join("\n"), lines: lines.map((each) => each.line) });
   const visit = (/** @type {ts.Node} */ node) => {
-    if (ts.isArrayLiteralExpression(node) && node.elements.some((element) => literalText(element) !== null)) {
-      add(node.elements.flatMap(linesOf));
-      for (const element of node.elements) if (literalText(element) === null) ts.forEachChild(element, visit);
-    } else if (literalText(node) !== null) add(linesOf(node));
+    if (ts.isArrayLiteralExpression(node) && node.elements.some((element) => literalText(element) !== null)) add(node.elements.flatMap(linesOf));
+    else if (literalText(node) !== null) add(linesOf(node));
     else ts.forEachChild(node, visit);
   };
   visit(source);
