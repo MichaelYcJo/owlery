@@ -5,6 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | Phase 2's run of the test files `node apps/desktop/scripts/tests-reading.mjs` lists for its paths. The listing names every test file of the suite, since `apps/desktop/test/running-case.ts` is a setup file of every project and `apps/desktop/vitest.config.mts` is the configuration, and a run of every file is the full suite that contract rule 2 leaves to the broad gate. Phase 2 ran the files `trail/phases/phase-2.md` names, and none of the others | the orchestrator, by the broad gate (`skills/verify/orchestration.md` *The broad gate*), whose first run on this work item runs every test file |
+| Phase 3's run on the real path (A4, H2): a run of `check` on GitHub's runner keeps `case-times-unit-<shard>-<attempt>` and `case-times-app-<attempt>` for one attempt, each holds H1, and the next run's `changes` log shows the deal read the `test-times-*` artifacts alone. No machine of the build has the runner | the orchestrator, on the draft pull request `frame/questions.md` Q1's default names, as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* has the orchestrator take a run on the real path and close its row |
 
 ## Not done
 
