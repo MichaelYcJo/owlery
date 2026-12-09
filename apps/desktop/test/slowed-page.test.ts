@@ -108,8 +108,10 @@ describe("the built app started with OWLERY_TEST_SLOW=1", () => {
     for (let frame = 0; frame < 3; frame += 1) expect(await started.evaluate<number>(FRAME_AFTER), `${document}, frame ${frame + 1}`).toBeGreaterThanOrEqual(SLOWED.lateFramesMs);
     expect(await started.evaluate<{ atOnce: boolean; inFrame: boolean }>(CANCELLED_RAN), document).toEqual({ atOnce: false, inFrame: false });
     // The page's own loop is nearer, by ratio, to the loop at the run's throttle than to the loop at 1: its square exceeds their product.
-    // It and the loop at the run's throttle run under the same throttle, so the share of the throttle a loaded machine keeps cancels.
-    // Load lengthens the loop at 1 most, since the throttle waits on the clock, and the order turns only where that loop takes as long as the throttled ones.
+    // It and the loop at the run's throttle run under the same throttle, so a share of the throttle the machine fails to keep slows both alike.
+    // Load lengthens all three loops in proportion to their length, since the throttle's wait is a multiple of the run before it, timed on the clock.
+    // So the order turns only where the load while the case sets the throttles stretches the loops, on their geometric mean, more than √6 times,
+    // about 2.45, as much as it stretched the page's own runs, which come first because only they read the throttle the start set.
     const { own, atOne, atRate } = await loops(started);
     recordReading("the square of the page's own loop over the product of the loops at the throttles 1 and the run's", (own * own) / (atOne * atRate));
     expect(own * own, `${document}: the page's own loop ${String(own)} ms, at the throttle 1 ${String(atOne)} ms, at the run's throttle ${String(atRate)} ms`).toBeGreaterThan(atOne * atRate);
