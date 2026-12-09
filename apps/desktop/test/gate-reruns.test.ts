@@ -2,9 +2,9 @@
 // The broad gate's second run of the test files that failed in a run, and the
 // line of each run (`scripts/gate-course.mjs` and `scripts/gate-record.mjs`,
 // which `scripts/gate.mjs` runs; rows R5 to R7 of #1011), and the records of
-// its runs' times it keeps with the list of what ran slower than usual (H9
-// and A17 of #1142). Each case takes a
-// copy of one repository built once for the file: a commit on `main`, a
+// the times of its runs of every test file it keeps, with the list of what
+// ran slower than usual of each of its runs (H9 and A17 of #1142). Each case
+// takes a copy of one repository built once for the file: a commit on `main`, a
 // release branch one commit further on, with remote-tracking branches of
 // `origin` for both, and the branch `topic` cut from it, whose working tree
 // changes code, so that the gate, with no last run, runs the typecheck and
@@ -322,7 +322,7 @@ describe("the records of the runs' times and the list of what ran slower than us
     return { ...ran, given: readFileSync(given, "utf8").split("\n").filter((line) => line !== "") };
   }
 
-  it("keeps the run's records in the clone's shared git folder, prints after the run the list of the run against the earlier runs kept there, keeps the newest eight runs' records, and exits as before", async () => {
+  it("keeps the records of a run of every test file in the clone's shared git folder, prints after the run the list of the run against the earlier runs kept there, keeps the newest eight runs' records, and exits as before", async () => {
     const copy = await changed();
     const folder = join(copy.repo, ".git", "owlery-run-times");
     mkdirSync(folder);
