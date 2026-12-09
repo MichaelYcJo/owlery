@@ -55,6 +55,55 @@ const SOURCES = {
   "test/b.test.ts": ["// layer: process", 'import { it } from "vitest";', ""].join("\n"),
   "test/d.test.ts": ["// layer: daemon", 'import { beforeAll } from "vitest";', "beforeAll(() => undefined);", ""].join("\n"),
   "test/c.test.ts": ['import { it } from "vitest";', ""].join("\n"),
+  // A file of the layer `app` that loads, in this order, a module that names its hook functions by names of its own, loads
+  // another module and registers a hook with a limit of its own as it loads, that other module again, and a module for
+  // its types alone, which loads nothing.
+  "test/e.test.ts": ["// layer: app", 'import { beforeAll } from "vitest";', 'import type { Shared } from "./typed";', 'import { shared } from "./loaded";', 'import "./loaded-too";', "beforeAll(() => undefined);", ""].join("\n"),
+  "test/loaded.ts": ['import { beforeAll as before } from "vitest";', 'import "./loaded-too";', "before(() => undefined, 120_000);", "export const shared = 1;", ""].join("\n"),
+  "test/loaded-too.ts": ['import { beforeAll } from "vitest";', "beforeAll(() => undefined);", ""].join("\n"),
+  "test/typed.ts": ['import { beforeAll } from "vitest";', "beforeAll(() => undefined, 90_000);", "export type Shared = number;", ""].join("\n"),
+  // A file of the layer `app` that calls in its suite a function of a module, which registers a hook with a limit of its
+  // own and calls a function of its module that registers another; the module declares a function it never calls.
+  "test/f.test.ts": ["// layer: app", 'import { beforeAll, describe, it } from "vitest";', 'import { startApp } from "./started";', 'describe("menus", () => {', "  startApp();", "  beforeAll(() => undefined);", '  it("one", () => undefined);', "});", ""].join("\n"),
+  "test/started.ts": [
+    'import { afterAll, beforeAll } from "vitest";',
+    "export function startApp(): void {",
+    "  beforeAll(() => undefined, 120_000);",
+    "  stop();",
+    "}",
+    "function stop(): void {",
+    "  afterAll(() => undefined, 30_000);",
+    "}",
+    "function unused(): void {",
+    "  beforeAll(() => undefined, 5_000);",
+    "}",
+    "",
+  ].join("\n"),
+  // A file of the layer `app` whose suites register hooks the command cannot count where they are written: one by a
+  // function a module's function hands back, some in a loop, and one under a condition.
+  "test/g.test.ts": [
+    "// layer: app",
+    'import { beforeAll, describe, it } from "vitest";',
+    'import { handed } from "./handed";',
+    "const go = handed();",
+    'describe("late", () => {',
+    "  go();",
+    '  it("one", () => undefined);',
+    "});",
+    'describe("twice", () => {',
+    "  beforeAll(() => undefined);",
+    "  for (const limit of [5_000, 6_000]) beforeAll(() => undefined, limit);",
+    "  beforeAll(() => undefined);",
+    '  it("one", () => undefined);',
+    "});",
+    'describe("maybe", () => {',
+    "  if (process.env.OWLERY_NEVER !== undefined) beforeAll(() => undefined, 7_000);",
+    "  beforeAll(() => undefined);",
+    '  it("one", () => undefined);',
+    "});",
+    "",
+  ].join("\n"),
+  "test/handed.ts": ['import { beforeAll } from "vitest";', "export function handed(): () => void {", "  return () => beforeAll(() => undefined, 120_000);", "}", ""].join("\n"),
 };
 
 /** A folder holding the test files of `SOURCES` under `apps/desktop`, and each record of `records` as a file by its name. */
@@ -190,6 +239,47 @@ describe("the figures the command derives", () => {
       `slow\tcase test/b.test.ts > slowish\thosted=${path("h1.json")}\t60000 ms, and in 1 other run it passed in more than 30000 ms`,
     ]);
     expect(lines.join("\n")).not.toContain("never ran");
+  });
+});
+
+/** What `main` printed over three runs on the Mac, each holding a case of `ROOM_OF_TWO` and `hooks`, as its lines of a hook's figure, of a hook's own and of a hook it cannot place, those of a layer no member gave left out. */
+function hookLines(hooks: unknown[]): string[] {
+  const top = tree({ "m1.json": record({ cases: [ROOM_OF_TWO[0]], hooks }), "m2.json": record({ cases: [ROOM_OF_TWO[1]], hooks }), "m3.json": record({ cases: [ROOM_OF_TWO[2]], hooks }) });
+  const { code, lines } = ran(
+    top,
+    ["m1.json", "m2.json", "m3.json"].map((name) => `mac=${join(top, name)}`),
+  );
+  expect(code).toBe(0);
+  return opening(lines, "HOOK_MS", "own", "unplaced").filter((line) => !line.endsWith("\tnone"));
+}
+
+describe("the hooks a module under `apps/desktop/test` registers", () => {
+  it("reads a hook a module the file imports registers as it loads under the limit that hook names, after the setup files' hooks and in the order the modules load, each module once and none a file imports for its types alone", () => {
+    const at = (order: number, ms: number) => hook(ms, { file: "test/e.test.ts", order });
+    expect(hookLines([at(0, 50), at(1, 400), at(2, 36_000), at(3, 100)])).toEqual([
+      "HOOK_MS\tapp\t800\thook test/e.test.ts > the file beforeAll 1\tmac\tlongest 400 ms",
+      "own\t72000\thook test/e.test.ts > the file beforeAll 2\tmac\tlongest 36000 ms",
+    ]);
+  });
+
+  it("reads a hook a function of a module registers, where the file calls that function in a suite, in that suite in the call's place, under the limit that hook names, and none a function registers that nothing calls", () => {
+    const at = (ms: number, { at = "menus" as string | null, kind = "beforeAll", order = 0 } = {}) => hook(ms, { file: "test/f.test.ts", at, kind, order });
+    expect(hookLines([at(50, { at: null }), at(36_039), at(200, { order: 1 }), at(25_000, { kind: "afterAll" })])).toEqual([
+      "HOOK_MS\tapp\t400\thook test/f.test.ts > menus beforeAll 1\tmac\tlongest 200 ms",
+      "own\t50000\thook test/f.test.ts > menus afterAll 0\tmac\tlongest 25000 ms",
+      "own\t72078\thook test/f.test.ts > menus beforeAll 0\tmac\tlongest 36039 ms",
+    ]);
+  });
+
+  it("names as unplaced, in no layer's figure, each hook it cannot place: one the sources register nowhere it can count, and one where hooks of more than one limit stand in a count it cannot know, as those of a loop, a condition, or a function handed back; and places from either end the hooks around such a count", () => {
+    const at = (suite: string | null, order: number, ms: number) => hook(ms, { file: "test/g.test.ts", at: suite, order });
+    expect(hookLines([at(null, 0, 50), at("late", 0, 36_000), at("twice", 0, 300), at("twice", 1, 4000), at("twice", 2, 4100), at("twice", 3, 350), at("maybe", 0, 450)])).toEqual([
+      "HOOK_MS\tapp\t900\thook test/g.test.ts > maybe beforeAll 0\tmac\tlongest 450 ms",
+      "own\t8000\thook test/g.test.ts > twice beforeAll 1\tmac\tlongest 4000 ms",
+      "own\t8200\thook test/g.test.ts > twice beforeAll 2\tmac\tlongest 4100 ms",
+      "unplaced\thook test/g.test.ts > late beforeAll 0\tmac\tlongest 36000 ms",
+      "unplaced\thook test/g.test.ts > the file beforeAll 0\tmac\tlongest 50 ms",
+    ]);
   });
 });
 

@@ -29,9 +29,15 @@
 //   the one its first line names, read as `layers.mjs` reads it. A case is
 //   under its layer's limit where its record's limit is the limit most cases
 //   of its layer had in that run, the smaller where two are as many. A hook
-//   names a limit of its own where its file's source gives it one; the
-//   source's hooks of a kind in a suite are the last of those the record
-//   holds there, since the setup files' hooks are registered first.
+//   names a limit of its own where the call that registers it gives one:
+//   a call the test file makes, a call at the top of a module under `test/`
+//   the file loads, which registers its hook on the file as the module
+//   loads, or a call in a function the file calls, which registers its hook
+//   on the suite that calls the function. The setup files' hooks come
+//   first on the file, and name none. A hook the sources register a count
+//   of times they do not give, as in a loop, is placed only where every
+//   hook around it names a limit or none does; one the command cannot place
+//   is named as unplaced and enters no figure of a layer.
 // - A case or a hook that names a limit of its own gets a figure of its own
 //   the same way, and a wait that names a bound of its own gets its longest
 //   time, times the room.
@@ -46,7 +52,8 @@
 //
 // It prints, one tab-separated line each: `ROOM`; `STATE_MS`; `CASE_MS` and
 // `HOOK_MS` for each layer; `own` for each member that names a limit of its
-// own, with its figure, in the order of the members' names; `hang` or `slow`
+// own, with its figure, in the order of the members' names; `unplaced` for
+// each hook it cannot place, in the same order; `hang` or `slow`
 // for each failure, with its record, in the order the records are named;
 // and `no layer` for each test file whose first line names no layer, whose
 // members enter no figure of a layer. Each figure line names the member and
@@ -58,7 +65,7 @@
 // machine, after naming each on its error stream and printing nothing. The
 // cases stand in `apps/desktop/test/derive-limits.test.ts`.
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { LAYERS, layerOf } from "./layers.mjs";
@@ -78,13 +85,15 @@ const HOOKS = new Set(["beforeAll", "afterAll", "beforeEach", "afterEach"]);
 const SUITES = new Set(["describe", "suite"]);
 
 /**
+ * @typedef {{ at: string | null | undefined, kind: string, own: boolean | null, many: boolean }} Registered
+ * @typedef {{ source: ts.SourceFile, vitest: Map<string, string>, imports: Map<string, { path: string, name: string }>, loads: string[] }} Module
  * @typedef {{ file: string, name: string, ms: number | null, limitMs: number, state: string }} CaseEntry
  * @typedef {{ file: string, at: string | null, kind: string, order: number, ms: number | null, state: string }} HookEntry
  * @typedef {{ site: string, kind: string, boundMs: number | null, longestMs: number | null }} WaitEntry
  * @typedef {{ cases: CaseEntry[], hooks: HookEntry[], waits: WaitEntry[] }} TimesRecord
  * @typedef {{ machine: string, path: string, record: TimesRecord }} Run
  * @typedef {{ came: boolean, ms: number | null }} Seen
- * @typedef {{ label: string, kind: "case" | "hook" | "wait", file: string | null, own: boolean, limitMs: number | null, times: Record<string, number[]>, seen: Map<Run, Seen>, floor: number, floorRun: Run | null }} Member
+ * @typedef {{ label: string, kind: "case" | "hook" | "wait", file: string | null, own: boolean, unplaced: boolean, limitMs: number | null, times: Record<string, number[]>, seen: Map<Run, Seen>, floor: number, floorRun: Run | null }} Member
  * @typedef {{ member: Member, run: Run, ms: number }} Failure
  */
 
@@ -101,43 +110,178 @@ export function recordOf(/** @type {string} */ text) {
 }
 
 /**
- * For the source `text` of a test file, whether each hook names a limit of
- * its own, in the order the source registers them, by the full name of the
- * suite that holds it, null for the file, and its kind, as `<at>\0<kind>`. A
- * hook in a suite whose name the source does not write as a plain text, as
- * one of `describe.each` is, is left out.
+ * The reading of where the hooks of a test file stand, from the sources each
+ * path from `apps/desktop` gives by `sourceOf`, null where none stands. A
+ * hook is registered on the suite whose body runs the call that registers
+ * it: a call the test file makes, a call at the top of a module under `test/`
+ * the file loads, which runs as the module loads, before the file's own
+ * body, the modules in the order they load and each once, and a call in a
+ * function of the file or of such a module, run where the function is
+ * called. The reading gives, for each test file, each hook in the order the
+ * sources register it, by the full name of its suite, null for the file, and
+ * its kind, as `<at>\0<kind>`: whether it names a limit of its own, null
+ * where that is not known, and whether it stands for a count the sources do
+ * not give, as a hook in a loop, under a condition, or in a function run
+ * where it is not called, as a callback or a function handed back. A hook in
+ * a suite whose name the source does not write as a plain text, as one of
+ * `describe.each` is, is left out.
+ *
+ * @param {(path: string) => string | null} sourceOf
+ * @returns {(file: string) => Map<string, Registered[]>}
  */
-export function hookLimits(/** @type {string} */ text) {
-  const source = ts.createSourceFile("file.ts", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  /** @type {Map<string, string>} */
-  const imported = new Map();
-  for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.moduleSpecifier.text !== "vitest") continue;
-    const bindings = statement.importClause?.namedBindings;
-    if (bindings !== undefined && ts.isNamedImports(bindings)) for (const element of bindings.elements) imported.set(element.name.text, (element.propertyName ?? element.name).text);
-  }
-  /** @type {Map<string, boolean[]>} */
-  const found = new Map();
-  /** Visits `node` inside the suite named `suite`: null for the file, undefined for a suite whose name the source does not write. */
-  const visit = (/** @type {ts.Node} */ node, /** @type {string | null | undefined} */ suite) => {
-    if (ts.isCallExpression(node)) {
-      const called = imported.get(rootName(node.expression) ?? "");
-      if (called !== undefined && HOOKS.has(called) && ts.isIdentifier(node.expression) && suite !== undefined) {
-        const key = `${suite ?? ""}\0${called}`;
-        found.set(key, [...(found.get(key) ?? []), limitsOf(node).length > 0]);
+export function hookReader(sourceOf) {
+  /** @type {Map<string, Module | null>} */
+  const modules = new Map();
+  /** The module at `path`, read once, or null where no source stands. */
+  const moduleOf = (/** @type {string} */ path) => {
+    if (!modules.has(path)) {
+      const text = sourceOf(path);
+      modules.set(path, text === null ? null : read(path, text));
+    }
+    return modules.get(path) ?? null;
+  };
+  /** The module at `path` whose source is `text`: the names it gives vitest's functions, the functions it imports from modules under `test/`, and those modules, in the order it loads them. */
+  const read = (/** @type {string} */ path, /** @type {string} */ text) => {
+    const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    /** @type {Module["vitest"]} */
+    const vitest = new Map();
+    /** @type {Module["imports"]} */
+    const imports = new Map();
+    /** @type {string[]} */
+    const loads = [];
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      const clause = statement.importClause;
+      const bindings = clause?.namedBindings;
+      const named = bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements.filter((element) => !element.isTypeOnly) : [];
+      if (statement.moduleSpecifier.text === "vitest") {
+        for (const element of named) vitest.set(element.name.text, (element.propertyName ?? element.name).text);
+        continue;
       }
-      if (called !== undefined && SUITES.has(called)) {
-        const [first] = node.arguments;
-        const written = first !== undefined && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) && !/\.(?:each|for)\b/u.test(node.expression.getText(source)) ? first.text : undefined;
-        const inner = suite === undefined || written === undefined ? undefined : suite === null ? written : `${suite} > ${written}`;
-        for (const argument of node.arguments) visit(argument, inner);
+      // The suite's transform drops an import that brings types alone, so its module does not load.
+      if (clause?.isTypeOnly === true || (clause?.name === undefined && bindings !== undefined && ts.isNamedImports(bindings) && named.length === 0)) continue;
+      const target = posix.join(posix.dirname(path), `${statement.moduleSpecifier.text}.ts`);
+      if (!target.startsWith("test/") || moduleOf(target) === null) continue;
+      loads.push(target);
+      for (const element of named) imports.set(element.name.text, { path: target, name: (element.propertyName ?? element.name).text });
+    }
+    return { source, vitest, imports, loads };
+  };
+  /** The body of the function `name` calls in the module at `path`: one a block around the call or the module declares, or one a module under `test/` declares that the module imports; or null. */
+  const functionOf = (/** @type {string} */ path, /** @type {ts.Identifier} */ name) => {
+    for (let scope = name.parent; scope !== undefined; scope = scope.parent) {
+      const body = ts.isSourceFile(scope) || ts.isBlock(scope) ? declared(scope.statements, name.text) : null;
+      if (body !== null) return { path, body };
+    }
+    const imported = moduleOf(path)?.imports.get(name.text);
+    const body = imported === undefined ? null : declared(/** @type {Module} */ (moduleOf(imported.path)).source.statements, imported.name);
+    return imported === undefined || body === null ? null : { path: imported.path, body };
+  };
+  /** @type {Map<ts.Node, Registered[]>} */
+  const found = new Map();
+  /** @type {ts.Node[]} */
+  const running = [];
+  /** @type {Set<ts.Node>} */
+  const recursive = new Set();
+  /** What running `body`, of the module at `path`, registers, each hook by the name of its suite under the suite that runs it, null for that suite. */
+  const registeredBy = (/** @type {string} */ path, /** @type {ts.Node} */ body) => {
+    let registered = found.get(body);
+    if (registered !== undefined) return registered;
+    if (running.includes(body)) {
+      // A function that comes back to itself registers its hooks a count no source gives.
+      for (const each of running.slice(running.indexOf(body))) recursive.add(each);
+      return [];
+    }
+    running.push(body);
+    registered = [];
+    const module = /** @type {Module} */ (moduleOf(path));
+    const into = /** @type {Registered[]} */ (registered);
+    /** Visits `node`, run in the suite named `at` under the one that runs `body`, and `many` where it runs a count of times the source does not give. */
+    const visit = (/** @type {ts.Node} */ node, /** @type {string | null | undefined} */ at, /** @type {boolean} */ many) => {
+      // A function given as a value runs when its taker calls it, and a function declared runs where it is called.
+      const given = (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && !ts.isVariableDeclaration(node.parent);
+      if (ts.isFunctionLike(node) && !given) return;
+      if (given || ts.isIterationStatement(node, false) || ts.isIfStatement(node)) {
+        ts.forEachChild(node, (child) => visit(child, at, true));
         return;
       }
-    }
-    ts.forEachChild(node, (child) => visit(child, suite));
+      if (ts.isCallExpression(node)) {
+        const called = module.vitest.get(rootName(node.expression) ?? "");
+        if (called !== undefined && HOOKS.has(called) && ts.isIdentifier(node.expression)) into.push({ at, kind: called, own: limitsOf(node).length > 0, many });
+        if (called !== undefined && SUITES.has(called)) {
+          const [first] = node.arguments;
+          const written = first !== undefined && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) && !/\.(?:each|for)\b/u.test(node.expression.getText(module.source)) ? first.text : undefined;
+          const inner = at === undefined || written === undefined ? undefined : at === null ? written : `${at} > ${written}`;
+          for (const argument of node.arguments) visit(ts.isArrowFunction(argument) || ts.isFunctionExpression(argument) ? argument.body : argument, inner, many);
+          return;
+        }
+        const target = ts.isIdentifier(node.expression) ? functionOf(path, node.expression) : null;
+        for (const each of target === null ? [] : registeredBy(target.path, target.body)) into.push({ ...each, at: at === undefined || each.at === undefined ? undefined : at === null ? each.at : each.at === null ? at : `${at} > ${each.at}`, many: many || each.many });
+      }
+      ts.forEachChild(node, (child) => visit(child, at, many));
+    };
+    visit(body, null, false);
+    running.pop();
+    if (recursive.has(body)) registered = registered.map((each) => ({ ...each, many: true }));
+    found.set(body, registered);
+    return registered;
   };
-  visit(source, null);
-  return found;
+  return (file) => {
+    /** @type {Map<string, Registered[]>} */
+    const hooks = new Map();
+    const module = moduleOf(file);
+    if (module === null) return hooks;
+    /** @type {Registered[]} */
+    const registered = [];
+    const loaded = new Set([file]);
+    /** Registers what the modules `path` loads register as they load, each after the modules it loads. */
+    const load = (/** @type {string} */ path) => {
+      for (const next of /** @type {Module} */ (moduleOf(path)).loads) {
+        if (loaded.has(next)) continue;
+        loaded.add(next);
+        load(next);
+        registered.push(...registeredBy(next, /** @type {Module} */ (moduleOf(next)).source));
+      }
+    };
+    load(file);
+    registered.push(...registeredBy(file, module.source));
+    for (const each of registered) {
+      if (each.at === undefined) continue;
+      const key = `${each.at ?? ""}\0${each.kind}`;
+      hooks.set(key, [...(hooks.get(key) ?? []), each]);
+    }
+    return hooks;
+  };
+}
+
+/** The statements of `statements` that declare a function named `name`, as the body of the first, or null. */
+function declared(/** @type {readonly ts.Statement[]} */ statements, /** @type {string} */ name) {
+  for (const statement of statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name && statement.body !== undefined) return statement.body;
+    if (ts.isVariableStatement(statement))
+      for (const { name: bound, initializer } of statement.declarationList.declarations)
+        if (ts.isIdentifier(bound) && bound.text === name && initializer !== undefined && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer))) return initializer.body;
+  }
+  return null;
+}
+
+/**
+ * Whether the hook of `order`, among the `orders` a record holds of one suite
+ * and kind, names a limit of its own, by `registered`, what the sources
+ * register there in order: true or false, or null where the command cannot
+ * place it. The hooks before the first that stands for a count the sources do
+ * not give are placed from the first order, and those after the last such
+ * from the last order the record holds; a hook between them is placed only
+ * where every hook there names a limit of its own, or none does.
+ */
+function ownOf(/** @type {Registered[]} */ registered, /** @type {number[]} */ orders, /** @type {number} */ order) {
+  const first = registered.findIndex(({ many }) => many);
+  if (first < 0 || order < first) return registered[order]?.own ?? null;
+  const last = registered.findLastIndex(({ many }) => many);
+  const fromEnd = orders.length - 1 - orders.indexOf(order);
+  if (fromEnd < registered.length - 1 - last) return /** @type {Registered} */ (registered[registered.length - 1 - fromEnd]).own;
+  const between = registered.slice(first, last + 1).map(({ own }) => own);
+  return between.every((own) => own === between[0]) ? /** @type {boolean | null} */ (between[0]) : null;
 }
 
 /** The median of `times`, which holds one at least. */
@@ -179,13 +323,14 @@ function longestOf(/** @type {Member} */ member) {
  * @returns {string[]}
  */
 export function derived(runs, sourceOf, stateMs) {
-  /** @type {Map<string, { layer: string | null, hooks: Map<string, boolean[]> }>} */
+  /** @type {Map<string, { layer: string | null, hooks: Map<string, Registered[]> }>} */
   const files = new Map();
+  const hooksOf = hookReader(sourceOf);
   const fileOf = (/** @type {string} */ file) => {
     let read = files.get(file);
     if (read === undefined) {
       const text = sourceOf(file);
-      read = { layer: text === null ? null : layerOf(text.split("\n", 1)[0] ?? ""), hooks: text === null ? new Map() : hookLimits(text) };
+      read = { layer: text === null ? null : layerOf(text.split("\n", 1)[0] ?? ""), hooks: hooksOf(file) };
       files.set(file, read);
     }
     return read;
@@ -195,7 +340,7 @@ export function derived(runs, sourceOf, stateMs) {
   const memberOf = (/** @type {string} */ key, /** @type {string} */ label, /** @type {Member["kind"]} */ kind, /** @type {string | null} */ file) => {
     let member = members.get(key);
     if (member === undefined) {
-      member = { label, kind, file, own: false, limitMs: null, times: { mac: [], hosted: [] }, seen: new Map(), floor: 0, floorRun: null };
+      member = { label, kind, file, own: false, unplaced: false, limitMs: null, times: { mac: [], hosted: [] }, seen: new Map(), floor: 0, floorRun: null };
       members.set(key, member);
     }
     return member;
@@ -238,9 +383,11 @@ export function derived(runs, sourceOf, stateMs) {
     for (const [key, entries] of byHook) {
       const [{ file, at, kind, order }] = /** @type {[HookEntry]} */ (entries);
       const member = memberOf(key, `hook ${file} > ${at ?? "the file"} ${kind} ${String(order)}`, "hook", file);
-      const placed = orders.get(`${file}\0${at ?? ""}\0${kind}`) ?? [];
-      const written = fileOf(file).hooks.get(`${at ?? ""}\0${kind}`) ?? [];
-      if (written[placed.indexOf(order) - (placed.length - written.length)] === true) member.own = true;
+      const registered = fileOf(file).hooks.get(`${at ?? ""}\0${kind}`) ?? [];
+      // The setup files register their hooks on the file first, none with a limit of its own.
+      const own = ownOf(at === null ? [{ at, kind, own: false, many: true }, ...registered] : registered, orders.get(`${file}\0${at ?? ""}\0${kind}`) ?? [], order);
+      if (own === null) member.unplaced = true;
+      else if (own) member.own = true;
       const ended = entries.filter(({ state }) => state !== "passed");
       const longest = Math.max(...entries.map(({ ms }) => ms ?? 0));
       member.seen.set(run, { came: ended.length === 0, ms: longest });
@@ -310,7 +457,7 @@ export function derived(runs, sourceOf, stateMs) {
       /** @type {{ member: Member, ms: number, machine: string, words: string } | null} */
       let best = null;
       for (const member of members.values()) {
-        if (member.kind !== kind || member.own || member.file === null || fileOf(member.file).layer !== layer) continue;
+        if (member.kind !== kind || member.own || member.unplaced || member.file === null || fileOf(member.file).layer !== layer) continue;
         const figure = figureOf(member, stateFigure);
         if (figure !== null && (best === null || figure.ms > best.ms)) best = { member, ...figure };
       }
@@ -319,12 +466,20 @@ export function derived(runs, sourceOf, stateMs) {
   /** @type {[string, string][]} */
   const owns = [];
   for (const member of members.values()) {
-    const figure = member.own ? figureOf(member, member.kind === "wait" ? 0 : stateFigure) : null;
+    const figure = member.own && !member.unplaced ? figureOf(member, member.kind === "wait" ? 0 : stateFigure) : null;
     if (figure === null) continue;
     const limit = member.kind === "case" ? `, limit ${String(member.limitMs)} ms` : "";
     owns.push([member.label, `own\t${String(figure.ms)}\t${member.label}\t${figure.machine}\t${figure.words}${limit}`]);
   }
-  lines.push(...owns.sort(([a], [b]) => byText(a, b)).map(([, line]) => line), ...readings);
+  /** @type {[string, string][]} */
+  const unplaced = [];
+  for (const member of members.values()) {
+    if (!member.unplaced) continue;
+    const longest = longestOf(member);
+    unplaced.push([member.label, `unplaced\t${member.label}\t${longest === null ? "none" : `${longest.machine}\tlongest ${String(longest.ms)} ms`}`]);
+  }
+  for (const list of [owns, unplaced]) lines.push(...list.sort(([a], [b]) => byText(a, b)).map(([, line]) => line));
+  lines.push(...readings);
   lines.push(...[...files].filter(([, { layer }]) => layer === null).map(([file]) => `no layer\t${file}`).sort(byText));
   return lines;
 }
