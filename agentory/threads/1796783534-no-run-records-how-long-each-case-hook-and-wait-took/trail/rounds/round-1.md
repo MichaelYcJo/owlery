@@ -38,6 +38,12 @@ Within one try, the kind's time is the sum of the spans its reports give. Vitest
 
 and in `recordOf`, `ms: end === null ? null : spent + end - start`, with the `Map`'s typedef given `spent: number`. A case of `case-times.test.ts` hands one case two starts and two ends of `beforeEach` and reads the sum. H1's sentence then reads: "`ms` is the sum of the times from each of Vitest's reports of that kind's start to its report of its end, as Vitest reports a case's `beforeEach` and `afterEach` once for each suite around the case that holds one".
 
+```iadd
+verdict: fixed fad61801
+answer: The fold at 85959e9c moved hook times off the reporter's clock (G12, H1 `hooks`), so the fix replaces the mechanism instead of summing spans. The new setup file `apps/desktop/test/hook-times.ts`, named first among every project's setup files, puts a timing function in place of each hook of `getHooks` at the file's first `beforeAll`. The record now holds one entry per hook run, `{ file, of, at, kind, order, ms, state }`, so a case's `beforeEach` held by the file and one held by its suite are two entries; `hook-times.test.ts` "gives a case's `beforeEach` held by its suite and the one held by the file an entry each" holds that. The replaced lines of `case-times.mjs` handled five kinds of input. The start and end of a kind on a file, a suite or a case are kept, as one entry per run (`hook-times.test.ts`'s first two cases). A start with no end and Vitest's hook-limit message in the entity's errors (cut) is kept as the wrapper's reading of that message ("names a hook Vitest ended at its limit cut"). A start with no end otherwise (failed) is kept ("… and a hook that threw failed"). A null time where no end came is kept as a run not settled (`case-times.test.ts`'s hooks case, the `afterAll` with `ms` null). An end with no start is dropped, since no report is read any more. Mutation: 10 one-change mutants of `hook-times.ts` under `hook-times.test.ts` at 4eab7f35, all red. Removed with grounds: the guard skipping the module's own hook and its argument, which change nothing because a file's `beforeAll` is called once and that call has begun (f2812388); and the catch of a synchronous throw, which no hook Vitest holds gives, since Vitest builds each to give back a promise (4eab7f35). Added case lines: a cleanup's limit, which `Object.assign` carries over (f2812388), and a hook that throws, timed (99af5605). Gap filled, for the framer: a run stands from its call as `failed` with `ms` null until it settles, where H1 names no state for a run that has not settled. The record of `case-times.mjs:18-21` that the finding names now reads its comment from the meta (fad61801).
+location: `apps/desktop/test/hook-times.ts`, `apps/desktop/test/hook-times.test.ts`, `apps/desktop/test/recorded-times.ts`, `apps/desktop/vitest.config.mts`
+```
+
 ### 2. The record's hook times are not good to about 100 ms, and a case's time is not the time its limit bounds
 
 ```iadd
@@ -62,6 +68,12 @@ The command above printed the H1 cell, G3, the `chosen` row and phase 2's record
 ```
 
 G3's sentence "So the reporter reads a hook's time on its own clock to within about 100 ms" takes the same limit. The `chosen` row's failure scenario names it, and the reporter's comment at `case-times.mjs:18-21` names it in one sentence.
+
+```iadd
+verdict: fixed fad61801
+answer: A hook that blocks its process is now timed whole in its own process. On the real path under Electron at 4eab7f35, `OWLERY_CASE_TIMES=<scratch>/final-real.json OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/waits.test.ts test/slowed-page.test.ts test/layers.test.ts` passed 16 cases. It recorded the `beforeAll` of `waits.test.ts`, which runs its fixture through `spawnSync`, at 2248 ms, and that of `layers.test.ts` at 1414 ms, where the reporter's clock read such hooks as 0 ms. This answers G12's probe, which ran in plain Node. A case's `ms` is now its longest try of its body, timed by the wrapper of `running-case.ts` that Vitest calls under the case's limit, so it is the time `limitMs` bounds. `running-case-mark.test.ts` "holds the time of the body … and none of the case's hooks" holds it, with a `beforeEach` of 150 ms and a body of 40 ms. The replaced reading of Vitest's duration handled three inputs. A passed or failed case's time becomes the body's time (that case, and `case-times.test.ts`'s first case, whose duration is set 800 ms past the body). A skipped case keeps a null time (the first case). A case with no result keeps a null time (the second case). A case whose body never ran, as one whose hook threw, now has a null time (the first case). The fold rewrote H1, G3 and the `chosen` rows, and the reporter's comment now states both readings. Mutation: 2 of 2 of `running-case.ts`'s body time under `running-case-mark.test.ts`, and 7 of 7 of `case-times.mjs` under `case-times.test.ts`, all red at f2812388.
+location: `apps/desktop/test/running-case.ts`, `apps/desktop/test/running-case-mark.test.ts`, `apps/desktop/test/hook-times.ts`
+```
 
 ### 3. A cut case whose wait's `read` throws, or gives a value JSON cannot write, loses Vitest's line and is recorded `failed`
 
@@ -91,6 +103,11 @@ function lastShown(read: () => unknown): string {
 
 In `awaitedLines`, `; the last value read was ${lastShown(last)}` replaces `shown(last())`. A case of `waits-calls.test.ts` hands `awaitedLines` one wait whose `last` throws and one whose `last` gives a circular value, and reads Vitest's line kept, both named, and no throw.
 
+```iadd
+verdict: fixed c7a3b46c
+answer: The guard stands in the body of the existing `shown` of `waits.ts`, which now takes the reader and gives `not readable: <reason>` where the read throws or its value has no JSON. It is used both for the naming of a cut case and for the message of a wait that ran out, so no new name was added where the round proposed `lastShown`; A1's words "or that the value could not be read" are the fold's. `waits-calls.test.ts` "names a wait whose last value cannot be read …" hands `awaitedLines` a `last` that throws and one that gives a circular value, and reads both named and no throw. "names a wait that ran out whose `read` throws …" holds the ran-out message. Mutation: 2 of 2 one-change mutants of `shown`'s guard under `waits-calls.test.ts`, red at f2812388.
+```
+
 ### 4. The lister lists no bound handed to `endNow`, a wait of its own outside `waits.ts`
 
 ```iadd
@@ -115,6 +132,12 @@ parameters are listed; or a place left out of the class, with the reason
 named in *Scope* Out and `## Not done`.
 ```
 
+```iadd
+verdict: fixed 64a684e3
+answer: H3's `wait`, as the fold at 85959e9c states it, now also starts from each function under the read folders that computes a deadline by adding its own parameter (a property of it, or a name its patterns bind, alone or inside an expression) to a call of `Date.now` or `performance.now`, on either side of `+`. That function's callers' bounds and its parameter's default are listed through the same search as `until`, and one search over both roots keeps one entry for a function both reach, as `BuiltApp#reload`. It stops at a deadline computed from a variable that holds the clock's reading (as `began + ms` in `waits.ts#polled`), at a difference, and at a clock other than those two. `node apps/desktop/scripts/limits.mjs` from the repository's top at 4eab7f35 exited 0 and now prints `built-app.test.ts:38` `5_000`, `:41` `300`, `:42` `2_000`, `built-app.ts:687` `APP_END_MS`, and `memory.ts:625` and `:672` `2_000`. The `endNow` of the tree has no default, so no default line stands for it. The finding's search `git grep -nE '(Date\.now|performance\.now)\(\) *\+ *[A-Za-z0-9_]' -- apps/desktop/test apps/desktop/scripts ':!apps/desktop/test/fixtures'` names `endNow`, `reload` and `built-app-navigation.test.ts:51`, whose bound is a constant the lister prints as a `figure`. Mutation: 7 one-change mutants under `limits.test.ts`, all red at 0bcd24ca after three case lines (a difference, a clock on the right, a parameter inside an expression) turned the three that survived at 64a684e3.
+location: `apps/desktop/test/limits.test.ts`
+```
+
 ### 5. The rule and A2 say the record is written when a run was interrupted, and a run a person interrupts writes none
 
 ```iadd
@@ -137,6 +160,11 @@ design.md:113, in the operation's `to:`:
 
 design.md:80, A2:
 when a run of the suite ends, passed, failed or cancelled by `--bail`, then the file holds H1 ... Given a run ended by a signal, no file is written.
+```
+
+```iadd
+verdict: fixed 85959e9c
+answer: The fold at 85959e9c rewrote the rule's two operations, A2, H1's `ended` and G3, so that a run a signal ends writes no record. Of the fix pass's records, `case-times.mjs`'s comment now says so (fad61801), and `git grep -n -i 'interrupt'` over the work item's `trail/`, `gaps.md`, `case-times.mjs`, `case-times.test.ts` and `recorded-times.ts` prints only the reason Vitest names `interrupted` and phase 2's sentence on a case Vitest's cancelled run left without a result. None of those claims that an interrupted run writes its record. A departure, met in the fix pass outside the round: #1147's `unit (2)`, run 48227939437, failed `waits.test.ts` with `expected 4 to be 2`. The case counted `when Vitest ended it` in the fixture run's printed text, and on GitHub the fixture run inherits `GITHUB_ACTIONS`, so Vitest adds its reporter for GitHub and prints each failure twice. What produced the count is the case reading printed text, a fact of the machine (`docs/testing.md` *`check` on GitHub*). So the fixture's `afterEach` now writes each case's failure messages, and the case reads them (71c890f9). The run `GITHUB_ACTIONS=true node scripts/test-in-electron.mjs test/waits.test.ts` failed with `expected 4 to be 2` before the change and passed 3 cases at 4eab7f35. The read of the range: at 054a2ae9, `agentic range agentory/threads/1796783534-no-run-records-how-long-each-case-hook-and-wait-took --from 97dcee54 --out <scratch>/fix-1/range.txt --fix-pass` printed "wrote: …, 1909 lines", "bound: 40 lines, printed hunks cut at it: 6", and that `routing.md`, `design.md`, `plan.md` and `questions.md` are not printed whole. The read reached line 1214 of `hook-times.ts`'s section in full, the `case-times.mjs` hunk's comment lines, and `gaps.md` whole. Lines 1468-1563, 1735-1909 were read through `sed -n '1468,1563p;1735,1814p;1814,1909p' range.txt | grep -E '^[-+]'`. The frame's hunks (lines 3-161) were read in place as `git show 85959e9c -- agentory | grep -E '^\+'`, and the limits and test hunks (529-1135, 1214-1468, 1563-1735) as the files this pass wrote. The statement left standing: `hook-times.ts`'s header said "each other hook", corrected at 054a2ae9.
 ```
 
 ## Confirmations
