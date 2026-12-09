@@ -35,7 +35,7 @@ Each `Wiring` cell names what the case read beyond the decision. It names the ha
 
 | Case | Sort | Stands in | Function | Grounds | Wiring |
 |---|---|---|---|---|---|
-| "keeps 2000 characters of a question's text" | kept | `daemon-panes-agent-state.test.ts` (`pty`); its fields as a call in `agent-state.test.ts` (`logic`) | `apps/desktop/src/daemon/agent-state.ts#stateFields` | Its fact, the questions written on the pane and carried in the lists, is the one daemon read of that handing. `338c61a0` moved it, and `e67fc4f4` brought it back with its lines as they stood at the base. | The mutant writing no questions on the pane went red at the base. It survived at `338c61a0` once the case had moved, and went red at `e67fc4f4` with the case back. The mutants writing no fields and writing the text uncut went red at both. |
+| "keeps 2000 characters of a question's text" | kept | `daemon-panes-agent-state.test.ts` (`pty`); its fields as a call in `agent-state.test.ts` (`logic`) | `apps/desktop/src/daemon/agent-state.ts#stateFields` | Its fact, the state's text cut to its first 2000 characters on the pane and carried in the lists, is the one daemon read of the text the event's delivery hands the pane (read: no other case of a pane's state sends a text past the cut). The questions it writes on the pane are read by "lists a session whose agent asks a question as waiting" too. `338c61a0` moved it, and `e67fc4f4` brought it back with its lines as they stood at the base. | The mutant writing the text uncut, `{ ...stateFields(said), stateText: said.text }`, went red at the base, survived at `338c61a0` once the case had moved, and went red at `a5858db8` over `daemon-panes-agent-state.test.ts`. The mutant writing no questions went red at the base and at `338c61a0` alike, and at `a5858db8`. The mutant writing no fields went red at both commits. This cell first named the questions' mutant as the survivor at `338c61a0`: the batch's survivor was its mutant 13, the text's, and the record read the label of mutant 12, which went red. The inspection at `c1627341` found the questions' mutant red. |
 
 #### `apps/desktop/test/daemon-panes-setup.test.ts`
 
@@ -58,7 +58,7 @@ Each `Wiring` cell names what the case read beyond the decision. It names the ha
 
 ### Departures from the frame
 
-- **G5 moves "keeps 2000 characters of a question's text" to a call; the phase keeps the case and adds the call.** Its stateQuestions comparison was the one daemon read of the questions handed onto the pane. The mutant `Object.assign(session.info, { ...stateFields(said), stateQuestions: null })` failed no case once the case moved, and its base form went red with the case in place.
+- **G5 moves "keeps 2000 characters of a question's text" to a call; the phase keeps the case and adds the call.** Its `stateText` comparison is the one daemon read of the text handed onto the pane. The mutant `Object.assign(session.info, { ...stateFields(said), stateText: said.text })` failed no case once the case moved, and its base form went red with the case in place. The questions it writes are read by "lists a session whose agent asks a question as waiting" too, which failed the questions' mutant at the commit.
 - **G5 counts the store's refusals of a folder among the calls cut from "refuses with a sentence a folder that is not"; the phase keeps them and the refusal of an adapter that signs no account in.** They read how the add hands `handedPath` the folder and `addAsked` the logins. G4 places their sentences in the store and the function.
 - **`frame/design.md` *Removes* names `#AccountsSubject.runningUnder` as moving out; the method stays as the handing**, as *The split* says.
 
@@ -82,7 +82,7 @@ No keep file is added or changed: the frame names none.
 - **Every handing of the two subjects was mutated at the base and at the commit.** The commit-form counts were 14 pairs in `daemon-panes.ts` and 12 in `daemon-accounts.ts`; the base-form counts were 13 and 10, with the base form of the setup message's size run alone after. The pairs are listed in the scratch files named in the hand-back. Beside the orders above, two handings survived at both commits (executed):
   - `runSetup`'s first read of why nothing starts, before the copy, taken out;
   - the size a run again names, never checked.
-  Their lines for #1074 stand in the crafter's hand-back. The mutant writing no questions was the one survivor at the commit that the base killed, and `e67fc4f4` brought its case back.
+  Their lines for #1074 stand in the crafter's hand-back. The mutant writing the text uncut was the one survivor at the commit that the base killed, and `e67fc4f4` brought its case back. The phase reran the questions' mutant at `e67fc4f4`, which was not the survivor, and did not rerun the text's; the text's went red at `a5858db8` over `daemon-panes-agent-state.test.ts` (executed).
 - **The base runs used the worktree at `dba8f908`, after the before runs.** The base form of the size check ran after `e67fc4f4`, with `apps/desktop/src/daemon` and `apps/desktop/test` restored to `dba8f908` through a scratch index and then to HEAD. `git status --porcelain` printed nothing before and after.
 
 ### H2: the time of each test file the phase changed or kept for its orders (executed)
