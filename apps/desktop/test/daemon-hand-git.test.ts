@@ -7,15 +7,18 @@
 // Every daemon runs on the fake adapter, on a temporary repository, and no
 // case starts an agent or a pane; the refusals while a pane works stand in
 // `daemon-hand-git-pane.test.ts`. What git does with each act is
-// `index-acts.test.ts`'s, `hand-commit.test.ts`'s and `hand-push.test.ts`'s.
+// `index-acts.test.ts`'s, `hand-commit.test.ts`'s and `hand-push.test.ts`'s,
+// and whether each act is taken, from what the daemon reads, is
+// `hand-git-act.test.ts`'s (`src/daemon/hand-git-act.ts`): a refusal here is
+// one case of each read the daemon hands that decision, end to end.
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { bareRemote, stageWorld, standing } from "./chain-run";
-import { client, daemonWithoutBranch, heldGit, noBranchWorld, withStoredWorkItems } from "./daemon-run";
-import { asked, changed, committed, hunksOf, inIndex, nextRequestId, pushed, stored, withTwoHunks } from "./hand-git-cases";
+import { client, daemonWithoutBranch, heldGit, noBranchWorld } from "./daemon-run";
+import { asked, changed, committed, hunksOf, inIndex, nextRequestId, pushed, withTwoHunks } from "./hand-git-cases";
 import { git } from "./repositories";
 import { pause } from "./waits";
 import { world } from "./worlds";
@@ -49,14 +52,15 @@ describe("the index acts over the daemon's socket", () => {
     expect(inIndex(a.worktree)).toBe("");
   });
 
-  it("refuses a path the ignore rules name, a request of another shape and a work item it lists none under, each in its own words, and stages nothing (scenario 6)", async () => {
-    const { c, a, first } = await withTwoHunks();
+  it("refuses a path the ignore rules name, an act, a path and a hunk of another shape and a work item it lists none under, each in its own words, and stages nothing (scenario 6)", async () => {
+    const { c, a } = await withTwoHunks();
     expect(await changed(c, a.id, "stage", ".env", null)).toBe("Nothing was staged: the repository's ignore rules name `.env`, and Owlery stages no path they name.");
     const envHunk = { header: "@@ -0,0 +1 @@", oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, lines: [{ kind: "added", text: "SECRET=1", old: null, new: 1 }] };
     expect(await changed(c, a.id, "stage", ".env", envHunk)).toBe("Nothing was staged: the repository's ignore rules name `.env`, and Owlery stages no path they name.");
+    // One request of each part of another shape reads that the subject hands the part to the request's check; every other shape is `hand-git-act.test.ts`'s.
     expect(await changed(c, a.id, "add", "two.txt", null)).toBe('Owlery knows no index act "add": it stages and unstages.');
-    for (const path of ["../outside.txt", "/etc/passwd", "", "a//b", 7]) expect(await changed(c, a.id, "stage", path, null), String(path)).toBe(`Owlery stages a file only by its path inside the work item's worktree, and \`${String(path)}\` is no such path.`);
-    for (const hunk of [7, { ...first, lines: "none" }, { ...first, oldStart: -1 }, { ...first, lines: [{ kind: "moved", text: "x" }] }, undefined]) expect(await changed(c, a.id, "stage", "two.txt", hunk), JSON.stringify(hunk)).toBe("The request names no hunk as the Changes tab reads one, nor null for the whole file.");
+    expect(await changed(c, a.id, "stage", "../outside.txt", null)).toBe("Owlery stages a file only by its path inside the work item's worktree, and `../outside.txt` is no such path.");
+    expect(await changed(c, a.id, "stage", "two.txt", 7)).toBe("The request names no hunk as the Changes tab reads one, nor null for the whole file.");
     expect(await changed(c, 42, "stage", "two.txt", null)).toBe("no work item 42");
     expect(inIndex(a.worktree)).toBe("");
   });
@@ -76,7 +80,7 @@ describe("the index acts over the daemon's socket", () => {
     expect(inIndex(worktree, "feature.txt")).toBe("");
   });
 
-  it("refuses staging in a work item whose folder is gone, that is archived or has no branch, staging where the worktree is not on the branch, and unstaging where a merge is under way, with the sentence why (scenario 8)", async () => {
+  it("refuses staging in a work item that is archived or has no branch, staging where the worktree is not on the branch, and unstaging where a merge is under way, with the sentence why (scenario 8)", async () => {
     const { c, a, first } = await withTwoHunks();
     git(a.worktree, "checkout", "--quiet", "-b", "elsewhere");
     expect(await changed(c, a.id, "stage", "two.txt", first)).toBe(`Nothing was staged: the worktree is not on the branch ${a.branch ?? ""}.`);
@@ -88,11 +92,6 @@ describe("the index acts over the daemon's socket", () => {
     expect(await asked(c, "done", { type: "archiveWorkItem", id: a.id, running: { panes: [], headless: [] } })).toMatchObject({ type: "done" });
     expect(await changed(c, a.id, "stage", "two.txt", first)).toBe(`Nothing was staged: work item ${String(a.id)} is archived, restore it first.`);
     expect(inIndex(a.worktree)).toBe("");
-
-    const other = await withStoredWorkItems(stored(["Folder gone"]));
-    const b = other.workItems[0]!;
-    rmSync(b.worktree, { recursive: true, force: true });
-    expect(await changed(other.c, b.id, "stage", "two.txt", null)).toBe(`Nothing was staged: the folder of work item ${String(b.id)} is gone: ${b.worktree}.`);
 
     const branchless = await daemonWithoutBranch(noBranch);
     expect(await changed(branchless.c, 1, "stage", "lone.txt", null)).toBe("Nothing was staged: the work item has no branch yet.");
@@ -196,7 +195,7 @@ describe("the commit and the push over the daemon's socket", () => {
     expect(git(bare, "for-each-ref", "refs/heads").trim()).toBe("");
   });
 
-  it("refuses a commit of an empty message and of nothing staged, a commit where the worktree is not on the branch, both acts in a work item that is archived or has no branch, and a commit of no message at all, with the sentence why (rows 8 and 9)", async () => {
+  it("refuses a commit of an empty message and of nothing staged, a commit where the worktree is not on the branch, both acts in a work item that is archived, a push in one that has no branch, and a commit of no message at all, with the sentence why (rows 8 and 9)", async () => {
     const { c, a } = await withTwoHunks();
     expect(await committed(c, a.id, " \n")).toBe("Nothing was committed: the message is empty.");
     expect(await committed(c, a.id, "Nothing staged")).toBe("Nothing was committed: nothing is staged.");
@@ -209,7 +208,6 @@ describe("the commit and the push over the daemon's socket", () => {
     expect(await pushed(c, a.id)).toBe(`Nothing was pushed: work item ${String(a.id)} is archived, restore it first.`);
     expect(await pushed(c, 42)).toBe("no work item 42");
     const branchless = await daemonWithoutBranch(noBranch);
-    expect(await committed(branchless.c, 1, "No branch")).toBe("Nothing was committed: the work item has no branch yet.");
     expect(await pushed(branchless.c, 1)).toBe("Nothing was pushed: the work item has no branch yet.");
   });
 

@@ -9,7 +9,7 @@ import { type Client, withStoredWorkItems, storedWorlds } from "./daemon-run";
 import { git } from "./repositories";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
-export const stored = storedWorlds(["Staged by hand"], ["Folder gone"]);
+export const stored = storedWorlds(["Staged by hand"]);
 
 /** Twelve lines, so a change of the second and of the eleventh are two hunks of three lines of context. */
 export const LINES = Array.from({ length: 12 }, (_, at) => `line ${String(at + 1)}`);
