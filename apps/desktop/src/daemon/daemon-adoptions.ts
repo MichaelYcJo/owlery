@@ -7,7 +7,8 @@
 // source, the plan of an adoption or an update, and its commit, which the
 // person reads before it is made. A source is read with the person's git
 // through `source-reads.ts#SourceReads`, whose close the daemon's close
-// waits for, and the plan is `adoption.ts`'s. The commit lands on the branch
+// waits for, and the plan is `adoption.ts`'s, with why it is blocked and the
+// link check of each path the commit writes. The commit lands on the branch
 // the repository's main checkout stands at, as the setup of the records
 // place commits there (`records-place.ts#setUpRecords`): those paths alone,
 // with the repository's hooks, and nothing is pushed.
@@ -17,7 +18,7 @@ import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AdoptionPlan, CopyState, ListedCopy, SharedKind, StatedSource } from "../shared/protocol-adoption";
 import { acceptedAt, acceptedNote } from "./accepted-inspectors";
-import { type PlannedFile, copyStateOf, holdingsOf, listingOf, planOf, stampOf, subjectOf } from "./adoption";
+import { type PlannedFile, copyStateOf, holdingsOf, linkAbove, linkSays, listingOf, planBlocked, planOf, stampOf, subjectOf } from "./adoption";
 import { addressOf, ownerOf, publishedAddressOf } from "./copy-source";
 import { git } from "./records-place";
 import type { RepositoryStore } from "./repositories";
@@ -45,11 +46,6 @@ export interface AdoptionsUses {
 
 /** The sentence an adoption whose plan changed since the person read it is refused with. */
 export const CHANGED_SAYS = "The repository or the source changed since the plan was read. Read the plan again.";
-
-/** The names in a sentence: one, two with "and", or more with commas and "and". */
-function named(names: readonly string[]): string {
-  return names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-}
 
 /** The mode a file of a copy is written with: one git runs, and one it does not. */
 const fileMode = (mode: string | null): number => (mode === "100755" ? 0o755 : 0o644);
@@ -206,10 +202,9 @@ export class AdoptionsSubject {
   /**
    * The plan of the adoption or the update of the name from the source at
    * `address`, read at the commit its `HEAD` names, against the checkout's
-   * commit, with the files it writes. It is `blocked` by the listing's
-   * refusal, by a path it writes at which the checkout differs from its
-   * commit, which git's status reports, and where it writes a file and no
-   * branch is checked out.
+   * commit, with the files it writes. Why it is `blocked` is
+   * `adoption.ts#planBlocked`'s, which asks git's status of the paths it
+   * writes through this subject.
    */
   private async planned(folder: string, address: string, { kind, name }: { kind: SharedKind; name: string }): Promise<{ plan: AdoptionPlan; files: PlannedFile[] }> {
     const bundleDir = this.bundleDir();
@@ -218,15 +213,18 @@ export class AdoptionsSubject {
     const { commit, source } = await this.sourceAtHead(address);
     const stated = { repository: address, commit };
     const made = planOf(source, checkout, kind, name, stated, bundleDir);
-    let blocked = made.refused;
-    const paths = made.files.map((file) => file.path);
-    if (blocked === null && paths.length > 0) {
-      const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--ignored", "--untracked-files=all", "--", ...paths]);
-      if (status.code !== 0) throw new Error(status.stderr.trim() || "git could not say how the checkout differs from its commit");
-      const differing = [...new Set(status.stdout.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3)))];
-      if (differing.length > 0) blocked = `This checkout does not hold ${named(differing.map((path) => `\`${path}\``))} as the commit it stands at does, and the commit writes there. Commit what is named or put it back as the commit has it, and read the plan again.`;
-      else if (branch === null) blocked = "No branch is checked out in this repository, so the commit has no branch to land on. Check a branch out and read the plan again.";
-    }
+    const blocked = await planBlocked(
+      made.refused,
+      made.files.map((file) => file.path),
+      branch,
+      {
+        differing: async (paths) => {
+          const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--ignored", "--untracked-files=all", "--", ...paths]);
+          if (status.code !== 0) throw new Error(status.stderr.trim() || "git could not say how the checkout differs from its commit");
+          return [...new Set(status.stdout.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3)))];
+        },
+      },
+    );
     const subject = subjectOf(made.offer ?? "adopt", kind, name, made.module, address);
     return { plan: { kind, name, source: stated, branch, subject, files: made.files.map(({ path, action, before, after }) => ({ path, action, before, after })), blocked, stamp: stampOf(head, branch, stated, made.files) }, files: made.files };
   }
@@ -260,27 +258,22 @@ export class AdoptionsSubject {
     const madeFolders: string[] = [];
     const replaced: { path: string; bytes: Buffer; mode: number }[] = [];
     let staged = false;
-    // A write, a read, a removal and a change of mode each follow a link at the path or at a folder above it, so none is made through one. The plan refuses what the checkout's commit holds so (`adoption.ts#heldAs`); this finds what the working tree holds so, which git's status does not report above a path the commit does not hold: the first path from the repository's top down to `path` that is a link, or that stands above it as no folder, or null where none is.
-    const throughLink = (path: string): string | null => {
-      const parts = path.split("/");
-      for (let depth = 1; depth <= parts.length; depth++) {
-        const at = parts.slice(0, depth).join("/");
+    // The plan refuses what the checkout's commit holds as a link (`adoption.ts#heldAs`); this finds what the working tree holds so, which git's status does not report above a path the commit does not hold (`adoption.ts#linkAbove`), with an `lstat` of each part of the path.
+    const throughLink = (path: string): string | null =>
+      linkAbove(path, (at) => {
         let held: Stats;
         try {
           held = lstatSync(join(folder, at));
         } catch {
-          // Nothing stands there, so nothing stands under it.
           return null;
         }
-        if (held.isSymbolicLink() || (depth < parts.length && !held.isDirectory())) return at;
-      }
-      return null;
-    };
+        return { link: held.isSymbolicLink(), folder: held.isDirectory() };
+      });
     try {
       for (const file of files) {
         const at = join(folder, file.path);
         const link = throughLink(file.path);
-        if (link !== null) throw new Error(`This checkout holds \`${link}\` as a link, or as no folder where the commit writes under it, so the commit would write through it to wherever it leads. Remove it, or put it back as the commit has it, and read the plan again.`);
+        if (link !== null) throw new Error(linkSays(link));
         if (file.action !== "add") {
           replaced.push({ path: file.path, bytes: readFileSync(at), mode: lstatSync(at).mode & 0o777 });
           if (file.action === "remove") rmSync(at);

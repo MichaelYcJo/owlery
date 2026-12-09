@@ -4,8 +4,10 @@
 // its interruption or its process's exit. Each case starts a Claude Code
 // pane and has its agent say it works, which the daemon keeps only while the
 // pane runs, so it needs this layer; the other cases of the commit of a word
-// stand in `daemon-word.test.ts`. Every daemon runs on the fake adapter, on a
-// temporary repository, and no case starts an agent.
+// stand in `daemon-word.test.ts`, and what the commit's turn decides from what
+// it read, with the commit's paths, subject and trailer, in
+// `word-commit.test.ts`. Every daemon runs on the fake adapter, on a temporary
+// repository, and no case starts an agent.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -15,12 +17,12 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { git } from "./repositories";
-import { cleanups, client, watchedGit, PROOFER, silent, withStoredWorkItems, storedWorlds, withDirectory, recordIn, parkedByHand } from "./daemon-run";
+import { cleanups, client, watchedGit, PROOFER, silent, withStoredWorkItems, storedWorlds, withDirectory, recordIn } from "./daemon-run";
 import { DEFAULT, WHO, QUICK, RECORD, WORKING, commitsIn, newest, carried, rests, reversal } from "./daemon-word-cases";
 import { pause } from "./waits";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: each case starts its own. */
-const stored = storedWorlds(["Worked in", "Quiet"], ["Carried"], ["Both"], ["Interrupted", "Quiet"], ["Exited"]);
+const stored = storedWorlds(["Worked in", "Quiet"], ["Carried"], ["Interrupted", "Quiet"], ["Exited"]);
 
 describe("the commit of a person's word", () => {
   type Client = Awaited<ReturnType<typeof client>>;
@@ -92,25 +94,6 @@ describe("the commit of a person's word", () => {
     await pause(20 * QUICK.wordPassMs, "twenty turns of the pass");
     expect(addsOfPaths()).toBe(adds);
     expect(git(a.worktree, "log", "--format=%s").trim().split("\n")).toEqual(["the session's commit", "first"]);
-  });
-
-  it("names the commit of a reversal and an answer owed together the person's word: a pane works while a decision is reversed and a question is answered, and once its turn has ended one commit carries both", async () => {
-    const { d, c, workItems } = await withStoredWorkItems(stored(["Both"]), QUICK);
-    const a = workItems[0]!;
-    const directory = withDirectory(a);
-    d.decided(a.id, DEFAULT);
-    await parkedByHand(c, a.id, directory, { by: "inspector", questions: [{ asks: "May the session push?", grounds: "A push needs the person's approval." }] });
-    const pane = await workingPane(d, c, 1, a.id);
-    await reversal(c, 2, a.id, 1);
-    c.send({ type: "answerQuestions", requestId: 3, workItemId: a.id, answers: [{ questionId: 2, answer: "Yes, push." }] });
-    await c.message("done", (m) => m.requestId === 3);
-    expect(commitsIn(a.worktree)).toBe(1);
-    d.agentEvent(pane, "Stop", {});
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's word", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
-    const committed = readDecisionRecord(git(a.worktree, "show", `HEAD:${RECORD}`));
-    expect([committed.decisions[0]?.state.is, committed.questions[0]?.state.is]).toEqual(["reversed", "answered"]);
-    expect(recordIn(directory)).toEqual(committed);
   });
 
   it("commits a word left while the work item's pane worked once the person interrupted the pane's turn, read from its session log, within a turn of the pass and with no word sent after", async () => {

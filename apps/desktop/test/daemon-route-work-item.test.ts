@@ -16,7 +16,11 @@
 // `creation-checks.test.ts`; the cases here keep one refused merge with
 // nothing made, the merge refused where git's plan of a repository with no
 // commit gives no base, the patterns a setting stores read at the next
-// creation and plan, and the merges taken. Each creation the daemon makes names no kind of
+// creation and plan, and the merges taken. Why no chain starts for a work
+// item on the direct route, and why it passes over that route where a
+// directory names the branch, is decided in `src/daemon/chain-start-refusal.ts`,
+// whose cases are calls in `chain-start-refusal.test.ts`; the case here keeps
+// the refused start end to end. Each creation the daemon makes names no kind of
 // pane, so no case starts one: the cases that read the route a pane is
 // started with, or the route sent while the commit of the person's change
 // waits for a working pane, stand in `daemon-route-work-item-panes.test.ts`.
@@ -27,7 +31,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { dayOf, type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import { MARKER } from "../src/shared/protocol-repository";
-import { DIRECT_NO_CHAIN } from "../src/daemon/daemon-chain-start";
+import { DIRECT_NO_CHAIN } from "../src/daemon/chain-start-refusal";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
@@ -141,7 +145,7 @@ describe("the route of a work item", () => {
     expect((await c.message("workItemPlan", (m) => m.requestId === 4)).personMerges).toEqual(["hotfix/**"]);
   });
 
-  it("starts no chain for a work item on the direct route where no directory names its branch, and passes over the route where one does (scenario 6)", async () => {
+  it("starts no chain for a work item on the direct route where no directory names its branch (scenario 6)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     git(made.repo, "branch", "feat/direct");
@@ -151,15 +155,6 @@ describe("the route of a work item", () => {
     c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Direct", cols: 80, rows: 24, branch: "feat/direct", route: { route: "direct", destination: null } });
     const { workItem } = await c.message("workItemCreated");
     await expect(d.startChain(workItem.id, true)).rejects.toThrow(DIRECT_NO_CHAIN);
-    // A routing that names the branch stands over the person's answer, so the next reason is another one.
-    writeFileSync(join(workItem.worktree, "README.md"), "a change\n");
-    mkdirSync(join(workItem.worktree, "agentory", "threads", "1-direct"), { recursive: true });
-    writeFileSync(join(workItem.worktree, "agentory", "README.md"), `${MARKER}\n`);
-    writeFileSync(join(workItem.worktree, "agentory", "threads", "1-direct", "routing.md"), routingText("1-direct", "feat/direct", "2026-11-29"));
-    git(workItem.worktree, "add", "--all");
-    git(workItem.worktree, "commit", "--quiet", "-m", "chore: route it");
-    const why = await d.startChain(workItem.id, true).then(() => "started", (error: Error) => error.message);
-    expect(why).not.toBe(DIRECT_NO_CHAIN);
   });
 
   it("refuses the person's change of the route in the work item's view with its sentence, and stores nothing and writes no file: a repository off the Owl Chain and a merge into a base Owlery does not merge into (#393 scenarios 3, 20, 24 and 29; round 1, finding 2)", async () => {
