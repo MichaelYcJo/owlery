@@ -90,3 +90,31 @@ The release branch still resolves here to `a2777acb`, and its merge base with HE
 target: d0e40270 against a2777acb
 Verdict: cleared
 ```
+
+## Re-audit at `509cbe76`
+
+The release branch now resolves here to `3be55d5d`, through `origin/release/v0.6.0`. The block above's target is `d0e40270`. Three commits follow it. `ec9d31c1` commits that block. `6531594c` merges `origin/release/v0.6.0` at `3be55d5d`, which brings #1150, #1154, #1158 and #1159. `509cbe76` records the gate's new run and the orchestrator's row on that merge. This audit reads the merge and the two records it touches, and reads the parties again. Every other row above stands as audited at `d0e40270`, `8c635d4f` or `cb8b789e`. The settle's draft ran in the scratch clone, moved to `509cbe76`, and the clone was read clean after it.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The gate's newest run is at `6531594c`, and only the work item's records follow it | `trail/gate.md`, the second `run:` line | `git log --ignore-submodules=none --no-merges --name-only 6531594c..HEAD ^3be55d5d` | holds (executed): only `509cbe76` follows it, and it touches `frame/plan.md` and `trail/gate.md` of the work item's directory |
+| The merge resolved nothing of its own, and it is the one merge since `d0e40270` | `frame/plan.md` *Judgments of the run*, the merge row | `git show --remerge-diff --format= --name-only 6531594c`; `git log --merges --oneline d0e40270..HEAD` | holds (executed): the first prints no path, and the second lists `6531594c` alone |
+| The gate passed at `6531594c` over the typecheck and 259 test files for the change since `2715011e` | `trail/gate.md`; the merge row | `grep` of `suite.txt` in the kept `agentic-gate-toi6w1s6` | holds (executed): that file holds the gate's sentence naming `6531594cf788` and `2715011e36ec`, the typecheck's run, `Test Files  252 passed \| 7 skipped (259)` and no failed file. The seven skipped are the seven files `gaps.md` row 1 names |
+| The merge changes none of this work's paths and none of the seven skipped files | `gaps.md` rows 1 and 2; `frame/questions.md` Q2 | `git diff --name-only 2715011e 6531594c` over `.github`, `apps/desktop/scripts`, `scripts`, `apps/desktop/vitest.config.mts`, the six test modules this work changes or adds, and the seven files | holds (executed): it prints no path. The merge changes `apps/desktop/src/daemon/` and 34 test files of the daemon's decisions, so the closed rows, each dated to its run, and Q2's nine cases still describe the tree |
+| `## Rule changes` places after the designs merged since | the merge row ("`place.py` placed this design's operations after the merged ones") | `python3 skills/settle/scripts/settle.py --root <clone> --released-at HEAD --draft` of the plugin, then `git checkout -- docs` in the clone | holds (executed): exit 0, "placed 316 of 316 operations in docs/". The draft's `docs/testing.md` holds this design's three operations |
+| Each *Done when* item is still met at HEAD, and no file spies on `performance` | `frame/plan.md`, the prefix row; `frame/design.md` *Scope*, Out | `node apps/desktop/scripts/limits.mjs` from the repository's top; the spy `grep` of the block at `cb8b789e`, run again at HEAD | holds (executed): the lister exits 0 with 653 lines, and the spy search prints nothing |
+| The pull request body, written again at HEAD, is `pr.md` above the line and the records below it | the body file the prompt names | `agentic pr-body <item> --body <file> --base 3be55d5d --check` | holds (executed): exit 0, "matches" |
+| The chain of records owes no confirmation of the inspector | `agents/inspector.md` step 4 | the plugin's `chain_check.py --baseline 3be55d5d --root <worktree> --inspecting`, and the repository's `pr-check/skills/code-review/scripts/chain_check.py` with the same arguments under `PYTHONDONTWRITEBYTECODE=1` | holds (executed): both exit 0. Each names only that the block above has lapsed, because `509cbe76` touches `frame/plan.md`, which this block answers. Neither names a finding owed a confirmation |
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as above | as above, and the settle's draft at HEAD | none |
+| the build | as above | as above; the merge touches none of its paths | none |
+| the last round | as above | as above | none |
+| the changelog | as above | as above | none |
+| the orchestrator's part of the pull request body, and its merge row | as above. The merge row: one merge, an empty resolution, no round owed, the gate at `6531594c` over the typecheck and 259 files, and the operations placed | the commands above. `skills/code-review/orchestration.md` *Orchestrator: the pull request opens once the work item is cleared* owes a round for a merge only where its resolution names a path, and this one names none | none |
+
+```iadd
+target: 509cbe76 against 3be55d5d
+Verdict: cleared
+```
