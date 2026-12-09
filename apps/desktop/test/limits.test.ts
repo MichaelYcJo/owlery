@@ -288,6 +288,61 @@ describe("the places the lister lists", () => {
     ]);
   });
 
+  it("lists as `option` each property whose name ends in `Ms` of an object literal a call or a `new` hands, where the checker resolves it to a declaration under `apps/desktop/src`, through a type that maps or joins the declaring one, a variable, a spread and a literal inside the literal, and no property declared under `apps/desktop/test`, no other name, no literal handed to nothing; and through a function that hands its own parameter on as the option, or a value computed from it, each value its callers hand and each default of that parameter, as `wait` follows a bound", () => {
+    const texts = {
+      "apps/desktop/src/daemon/daemon.ts": [
+        "export interface DaemonOptions { commitPollMs?: number; readyWaitMs?: number; worktreesRoot?: string; pollms?: number; adapter?: { delayMs?: number } }",
+        "export class Daemon { constructor(readonly options: DaemonOptions) {} }",
+        "export function startDaemon(options: DaemonOptions) { return new Daemon(options); }",
+        "",
+      ].join("\n"),
+      "apps/desktop/test/daemon-run.ts": [
+        'import { type DaemonOptions, startDaemon } from "../src/daemon/daemon";',
+        "type Partial<T> = { [K in keyof T]?: T[K] };",
+        'export function daemon(options: Partial<DaemonOptions> = {}) { return startDaemon({ worktreesRoot: "/", ...options }); }',
+        "export function standing(options: Partial<DaemonOptions> & { readyMs?: number; world?: string } = {}) { return daemon(options); }",
+        "export type Times = { budgetMs: number; longestMs: number };",
+        "export function timesOf(times: Times) { return times; }",
+        "export function polled(options: { pollMs?: number } = {}, readyMs = 500) { return daemon({ commitPollMs: options.pollMs ?? 20, readyWaitMs: readyMs }); }",
+        "",
+      ].join("\n"),
+      "apps/desktop/test/o.test.ts": [
+        'import { Daemon } from "../src/daemon/daemon";',
+        'import { daemon, polled, standing, timesOf } from "./daemon-run";',
+        "daemon({ commitPollMs: 60_000, readyWaitMs: 5000 });",
+        "new Daemon({ commitPollMs: 20 });",
+        'standing({ commitPollMs: 600_000, readyMs: 2_000, world: "built" });',
+        "const SLOW = { commitPollMs: 3_000 };",
+        "daemon(SLOW);",
+        "const BASE = { readyWaitMs: 50 };",
+        'daemon({ ...BASE, worktreesRoot: "/w" });',
+        "const readyWaitMs = 70;",
+        "daemon({ readyWaitMs });",
+        "timesOf({ budgetMs: 5_000, longestMs: 4_000 });",
+        "const loose = { commitPollMs: 9 };",
+        "daemon({ pollms: 5, adapter: { delayMs: 40 } });",
+        "export { loose };",
+        "polled({ pollMs: 60_000 });",
+        "polled({}, 900);",
+        "",
+      ].join("\n"),
+    };
+    expect(listed(texts, "option")).toEqual([
+      "option\tapps/desktop/test/daemon-run.ts:7\treadyMs = 500",
+      "option\tapps/desktop/test/daemon-run.ts:7\tcommitPollMs: options.pollMs ?? 20",
+      "option\tapps/desktop/test/o.test.ts:3\tcommitPollMs: 60_000",
+      "option\tapps/desktop/test/o.test.ts:3\treadyWaitMs: 5000",
+      "option\tapps/desktop/test/o.test.ts:4\tcommitPollMs: 20",
+      "option\tapps/desktop/test/o.test.ts:5\tcommitPollMs: 600_000",
+      "option\tapps/desktop/test/o.test.ts:6\tcommitPollMs: 3_000",
+      "option\tapps/desktop/test/o.test.ts:8\treadyWaitMs: 50",
+      "option\tapps/desktop/test/o.test.ts:11\treadyWaitMs",
+      "option\tapps/desktop/test/o.test.ts:14\tdelayMs: 40",
+      "option\tapps/desktop/test/o.test.ts:16\tpollMs: 60_000",
+      "option\tapps/desktop/test/o.test.ts:17\t900",
+    ]);
+  });
+
   it("lists as `job` each `timeout-minutes` of the workflow, and no such line of a file of code", () => {
     const workflow = ["jobs:", "  unit:", "    timeout-minutes: 30", "    steps:", "      - name: install", "        timeout-minutes: 10", ""].join("\n");
     const code = ["const workflow = `", "timeout-minutes: 5", "`;", ""].join("\n");
