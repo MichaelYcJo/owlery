@@ -9,7 +9,8 @@
 // however it ended. A run that waits for many slots holds the turn meanwhile,
 // so a later run that would fit does not pass it. A run that finds a port
 // held reads who holds it, says so on its error output, and binds again when
-// the holder's connection closes. The cases stand in
+// the holder's connection closes. The cases that call it stand in
+// `test/suite-turn-slots.test.ts`, and those that start the launcher in
 // `test/suite-turn.test.ts`.
 import { createConnection, createServer } from "node:net";
 import { availableParallelism } from "node:os";

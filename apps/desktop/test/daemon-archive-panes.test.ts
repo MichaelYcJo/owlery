@@ -5,7 +5,9 @@
 // running, two restores at once that start one setup pane, and the block a
 // restore's setup pane is started with or without. Each case reads a pane's
 // output, its exit, its start or that it still runs, so it needs this layer;
-// the cases of the archive with no pane stand in `daemon-archive.test.ts`.
+// the cases of the archive with no pane stand in `daemon-archive.test.ts`,
+// and the refusals the archive and the restore decide from what they read
+// (`src/daemon/archive-delete.ts`) are called in `archive-delete.test.ts`.
 // Every daemon runs on the fake adapter, on a temporary repository it is
 // sent over its WebSocket, and no case starts an agent.
 import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
@@ -50,27 +52,17 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect(existsSync(join(runDir, "archives", String(workItem.id)))).toBe(false);
   });
 
-  it("refuses an archive that removes the folder, with nothing ended and nothing changed, where its stamp is not the plan's, where it keeps a folder the plan does not leave out, and where the folder cannot be removed; and a restore whose stamp is not the plan's, or that names none where the branch moved", async () => {
+  it("refuses an archive that removes the folder whose stamp is not the plan's, with the pane running and nothing changed, and a restore whose plan is blocked, with the folder as it stood", async () => {
     const made = repositoryWithSetup();
     const { c, url, workItem, session } = await withWorkItem(made, { setupCommandFor });
     withWork(workItem.worktree);
     const plan = await archivePlanOf(c, workItem.id);
     const running = { panes: [session.id], headless: [] };
     expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running, removeFolder: { stamp: "another", keep: [] } })).toMatchObject({ type: "error", message: "What the archive keeps has changed since you read it. Read it again." });
-    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running, removeFolder: { stamp: plan.stamp, keep: ["src/"] } })).toMatchObject({ type: "error", message: "src/ is no ignored folder the archive leaves out." });
-    git(made.repo, "worktree", "lock", workItem.worktree);
-    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "error", message: `The worktree ${workItem.worktree} is locked, so git does not remove it.` });
-    expect((await archivePlanOf(c, workItem.id)).removable).toBe(`The worktree ${workItem.worktree} is locked, so git does not remove it.`);
-    git(made.repo, "worktree", "unlock", workItem.worktree);
     const ready = await (await client(url)).message("ready");
     expect([ready.workItems.map((w) => w.id), ready.archived, ready.sessions.map((s) => [s.id, s.alive]), existsSync(workItem.worktree)]).toEqual([[workItem.id], [], [[session.id, true]], true]);
 
-    const again = await archivePlanOf(c, workItem.id);
-    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running, removeFolder: { stamp: again.stamp, keep: [] } })).toMatchObject({ type: "done" });
-    const restore = await restorePlanOf(c, workItem.id);
-    git(made.repo, "branch", "--force", String(workItem.branch), "main");
-    expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: restore.stamp })).toMatchObject({ type: "error", message: "What the restore puts back has changed since you read it. Read it again." });
-    expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id })).toMatchObject({ type: "error", message: "What the restore puts back has changed since you read it. Read it again." });
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
     mkdirSync(workItem.worktree);
     const blocked = await restorePlanOf(c, workItem.id);
     expect(blocked.blocked).toBe(`${workItem.worktree} holds a file or folder now, so the worktree cannot come back there.`);
