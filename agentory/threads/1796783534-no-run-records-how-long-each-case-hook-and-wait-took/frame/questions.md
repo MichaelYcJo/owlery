@@ -5,7 +5,7 @@ What the issue left open and the tree or a probe answered, so that nobody reopen
 - What produces the symptom, and whether it stands in the repository: `frame/design.md` G1.
 - Which fields the record holds, and how it is paired with #1030's record of the same run: H1, standing on G2, and the row of `frame/plan.md` *Alternatives considered* on the fields.
 - Where each hosted job keeps the record, and why apart from the times artifact: H2, standing on G2, and the rows on the artifact.
-- How a hook's time is read, and why the record holds no hook's limit: G3, and the row on timing each hook.
+- How a hook's and a case's times are read, and why the record holds no hook's limit: G3, G12, and the rows on timing each hook and each try of a case's body.
 - Whether a wait's call site names the line of the source: G4.
 - Where a case's pending waits are read once Vitest ends it: G5, and the row on the mark.
 - How the class of places that set a limit is listed whole, and which kinds the one command prints: G6, H3, and the row on the kinds.
