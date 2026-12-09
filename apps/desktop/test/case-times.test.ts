@@ -163,6 +163,8 @@ describe("the record of each case's, hook's and wait's time (A2, A3)", () => {
           { kind: "end", name: "beforeAll", entity: group, at: 1_250 },
           { kind: "start", name: "beforeEach", entity: passes, at: 1_300 },
           { kind: "end", name: "beforeEach", entity: passes, at: 1_400 },
+          // An end whose start the reporter never read is no hook of the record.
+          { kind: "end", name: "afterEach", entity: passes, at: 1_450 },
           { kind: "start", name: "afterEach", entity: cutHook, at: 1_500 },
           { kind: "start", name: "beforeEach", entity: failedHook, at: 11_600 },
           { kind: "start", name: "afterAll", entity: file, at: 11_700 },
@@ -188,12 +190,13 @@ describe("the record of each case's, hook's and wait's time (A2, A3)", () => {
         modules: [
           module(`${ROOT}/test/a.test.ts`, [], { owleryTimes: { waits: [wait("test/built-app.ts:604", null, 3, 120, 0, 0), wait("test/a.test.ts:9", 5_000, 1, null, 1, 0)], readings: [{ name: "test/a.test.ts > a group > a case", what: "a loop's milliseconds", value: 41.5 }, { name: null, what: "a hook's reading", value: 2 }] } }),
           module(`${ROOT}/test/b.test.ts`, [], { owleryTimes: { waits: [wait("test/built-app.ts:604", null, 2, 300, 1, 1)], readings: [] } }),
-          module(`${ROOT}/test/c.test.ts`, []),
+          module(`${ROOT}/test/c.test.ts`, [], { owleryTimes: { waits: [wait("test/a.test.ts:9", 5_000, 2, null, 2, 0), wait("test/built-app.ts:604", 2_000, 1, 10, 0, 0)], readings: [] } }),
+          module(`${ROOT}/test/d.test.ts`, []),
         ],
       },
     );
     expect(record(target)).toMatchObject({
-      waits: [wait("test/built-app.ts:604", null, 5, 300, 1, 1), wait("test/a.test.ts:9", 5_000, 1, null, 1, 0)],
+      waits: [wait("test/built-app.ts:604", null, 5, 300, 1, 1), wait("test/a.test.ts:9", 5_000, 3, null, 3, 0), wait("test/built-app.ts:604", 2_000, 1, 10, 0, 0)],
       readings: [
         { file: "test/a.test.ts", name: "a group > a case", what: "a loop's milliseconds", value: 41.5 },
         { file: "test/a.test.ts", name: null, what: "a hook's reading", value: 2 },

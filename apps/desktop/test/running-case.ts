@@ -33,7 +33,7 @@ import { pathToFileURL } from "node:url";
 import { beforeAll, beforeEach } from "vitest";
 import { type AwaitedWait, marks } from "./case-mark";
 import { recorded } from "./recorded-times";
-import { shown } from "./waits";
+import { awaitedLines } from "./waits";
 
 const vitestRequire = createRequire(createRequire(__filename).resolve("vitest/package.json"));
 const { getFn, setFn } = (await import(pathToFileURL(vitestRequire.resolve("@vitest/runner")).href)) as Pick<typeof import("vitest/suite"), "getFn" | "setFn">;
@@ -43,13 +43,6 @@ const CUT = "Test timed out in ";
 
 /** A wait a cut case still awaited, as its meta holds it: its site, what it waited for or null, and how long it had waited, in milliseconds. */
 export type Awaiting = { site: string; what: string | null; waitedMs: number };
-
-/** The lines a cut case's failure adds after Vitest's message, naming each wait of `awaited` at `now`, or saying that none was pending. */
-export function awaitedLines(awaited: readonly AwaitedWait[], now: number): string {
-  if (awaited.length === 0) return "\nThe case awaited no wait of waits.ts when Vitest ended it.";
-  const named = awaited.map(({ kind, site, what, since, last }) => `\n${kind} at ${site}${what === null ? "" : `, waiting for ${what}`}, for ${String(now - since)} ms; the last value read was ${shown(last())}`);
-  return `\nThe case still awaited these waits of waits.ts when Vitest ended it:${named.join("")}`;
-}
 
 /**
  * Before the file's cases and hooks, this process's record of times is
@@ -69,7 +62,7 @@ beforeAll(({}, file) => {
  * case's limit, or where Vitest cancels the run, whichever comes first, so a
  * body that runs on reads its case ended. Where it settles with Vitest's
  * error of the case's limit, the error names each wait the mark still holds
- * (`awaitedLines`), and the case's meta holds them as `awaiting`. The hooks
+ * (`waits.ts#awaitedLines`), and the case's meta holds them as `awaiting`. The hooks
  * run outside that context. A case Vitest tries again is wrapped again, and
  * its body reads the mark of the try that runs it.
  */

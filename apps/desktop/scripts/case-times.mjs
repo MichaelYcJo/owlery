@@ -70,7 +70,7 @@ export default class CaseTimes {
   }
 
   onTestRunStart() {
-    if (this.target) this.loadAtStart = this.load();
+    this.loadAtStart = this.load();
   }
 
   /** @param {HookContext} context */
@@ -122,7 +122,7 @@ export default class CaseTimes {
       const file = fileOf(testModule.moduleId);
       for (const testCase of testModule.children.allTests()) {
         const { state, errors } = testCase.result();
-        const entry = { file, name: testCase.fullName, ms: state === "passed" || state === "failed" ? (testCase.diagnostic()?.duration ?? null) : null, limitMs: testCase.options.timeout ?? null, state: state === "passed" ? "passed" : state === "failed" ? (cut(errors, CASE_CUT) ? "cut" : "failed") : "skipped" };
+        const entry = { file, name: testCase.fullName, ms: state === "passed" || state === "failed" ? (testCase.diagnostic()?.duration ?? null) : null, limitMs: testCase.options.timeout, state: state === "passed" ? "passed" : state === "failed" ? (cut(errors, CASE_CUT) ? "cut" : "failed") : "skipped" };
         cases.push(entry.state === "cut" ? { ...entry, awaiting: testCase.meta().awaiting ?? [] } : entry);
       }
       const times = /** @type {{ waits?: Wait[], readings?: { name: string | null, what: string, value: number }[] } | undefined} */ (testModule.meta().owleryTimes);

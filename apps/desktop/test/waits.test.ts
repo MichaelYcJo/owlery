@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MARGIN_MS, runUnderProjects, type FixtureRun } from "./fixture-projects";
+import { MARGIN_MS, runUnderProjects, VITEST_HOOK_MS, type FixtureRun } from "./fixture-projects";
 import { CASE_LIMIT_RATIO, CASE_MS, POLL_MS, STATE_MS } from "./waits";
 
 const cleanups: (() => void)[] = [];
@@ -23,8 +23,10 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
   let run: FixtureRun;
   /** The limit of the case Vitest ends while its wait polls. */
   const ENDED_MS = 300;
-  /** The fixture run's timeout: past the limits of the cases the fixture runs in turn, the case of each of the four layers that reads its limit, the case that counts the polls and the case that fails of its own, each under `CASE_MS`, and the two cases Vitest ends; the fixture holds no hook (`docs/testing.md` *Waits*). */
-  const RUN_MS = 4 * CASE_MS + 2 * CASE_MS + 2 * ENDED_MS + MARGIN_MS;
+  /** The cases of the fixture file whose cases Vitest ends, each followed by that file's one hook. */
+  const ENDED_FILE_CASES = 5;
+  /** The fixture run's timeout: past the limits of the cases the fixture runs in turn, the case of each of the four layers that reads its limit, the case that counts the polls and the case that fails of its own, each under `CASE_MS`, the two cases Vitest ends, and the hook after each case of their file, under `VITEST_HOOK_MS` (`docs/testing.md` *Waits*). */
+  const RUN_MS = 4 * CASE_MS + 2 * CASE_MS + 2 * ENDED_MS + ENDED_FILE_CASES * VITEST_HOOK_MS + MARGIN_MS;
   /** The lines of the fixture file whose cases Vitest ends. */
   let endedLines: string[] = [];
   /** What the fixture's cases wrote, by name. */
@@ -43,8 +45,10 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
           "// layer: process",
           'import { appendFileSync, readFileSync, writeFileSync } from "node:fs";',
           'import { join } from "node:path";',
-          'import { it } from "vitest";',
+          'import { afterEach, it } from "vitest";',
           limit("process").split("\n").slice(4).join("\n"),
+          "// The meta of each case Vitest ends, which the run's record of times reads.",
+          'afterEach(({ task }) => { if (task.name.startsWith("is ended")) appendFileSync(join(process.env.FIXTURE_OUT ?? "", "awaiting"), `${JSON.stringify({ name: task.name, awaiting: (task.meta as Record<string, unknown>).awaiting })}\\n`); });',
           'const reads = join(process.env.FIXTURE_OUT ?? "", "reads");',
           'const count = (): number => readFileSync(reads, "utf8").split("\\n").length - 1;',
           "// Each case loads the module of waits within its body, so the mark its wait reads is the setup file's.",
@@ -100,5 +104,12 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
     expect(run.printed).toMatch(new RegExp(`Test timed out in ${ENDED_MS}ms\\.\\n[^\\n]*\\nThe case awaited no wait of waits\\.ts when Vitest ended it\\.`, "u"));
     expect(run.printed).toContain("a failure of its own");
     expect(run.printed.match(/when Vitest ended it/gu)?.length, run.printed).toBe(2);
+    const metas = wrote("awaiting").trim().split("\n").map((line) => JSON.parse(line) as { name: string; awaiting: { site: string; what: string | null; waitedMs: number }[] });
+    expect(metas.map(({ name, awaiting }) => ({ name, awaiting: awaiting.map(({ site: at, what }) => ({ site: at, what })) })), run.printed).toEqual([
+      { name: "is ended at its limit while its wait polls", awaiting: [{ site, what: "a state that never comes" }] },
+      { name: "is ended at its limit awaiting no wait", awaiting: [] },
+    ]);
+    expect(metas[0]?.awaiting[0]?.waitedMs).toBeGreaterThanOrEqual(ENDED_MS - POLL_MS);
+    expect(metas[0]?.awaiting[0]?.waitedMs).toBeLessThan(10_000);
   });
 });

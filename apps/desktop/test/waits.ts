@@ -42,7 +42,7 @@ export type Wait<T> = {
 };
 
 /** A value as a message names it: its JSON, cut to its last 3000 characters. */
-export function shown(value: unknown): string {
+function shown(value: unknown): string {
   if (value === undefined) return "undefined";
   const text = JSON.stringify(value) ?? String(value);
   return text.length > 3000 ? `…${text.slice(-3000)}` : text;
@@ -89,14 +89,14 @@ async function polled<T>(find: () => T | undefined | Promise<T | undefined>, cal
   const made = runningCase();
   const began = Date.now();
   const recorded = waitBegun(call.kind, call.site, call.boundMs);
-  let last: T | undefined;
-  const awaited: AwaitedWait = { kind: call.kind, site: call.site, what: call.what, since: began, last: () => (call.read === undefined ? last : call.read()) };
+  // A find gives undefined while it waits, so what a pending call read last is its `read`'s value, or undefined.
+  const awaited: AwaitedWait = { kind: call.kind, site: call.site, what: call.what, since: began, last: () => call.read?.() };
   made?.awaiting.add(awaited);
   const deadline = began + ms;
   try {
     for (;;) {
       if (made?.ended === true) return new Promise(() => undefined);
-      last = await find();
+      const last = await find();
       if (last !== undefined) {
         recorded.came(Date.now() - began);
         made?.awaiting.delete(awaited);
@@ -125,6 +125,19 @@ async function polled<T>(find: () => T | undefined | Promise<T | undefined>, cal
 export function pause(ms: number, why: string): Promise<void> {
   if (why.trim() === "") throw new Error(`a wait of ${ms} ms that measures time on purpose names no reason`);
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * The lines the failure of a case Vitest ended at its limit adds after
+ * Vitest's message, naming each wait of `awaited`, the waits the case's mark
+ * still held, at `now`: its kind, its site, what it waited for where it
+ * names it, how long it had waited and the last value it read; or saying
+ * that none was pending.
+ */
+export function awaitedLines(awaited: readonly AwaitedWait[], now: number): string {
+  if (awaited.length === 0) return "\nThe case awaited no wait of waits.ts when Vitest ended it.";
+  const named = awaited.map(({ kind, site, what, since, last }) => `\n${kind} at ${site}${what === null ? "" : `, waiting for ${what}`}, for ${String(now - since)} ms; the last value read was ${shown(last())}`);
+  return `\nThe case still awaited these waits of waits.ts when Vitest ended it:${named.join("")}`;
 }
 
 /** The source of `find`, its whitespace collapsed and cut to 300 characters, which names what a client's wait waited for where its caller gives no words. */
