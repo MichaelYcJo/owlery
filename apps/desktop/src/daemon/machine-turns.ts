@@ -31,6 +31,13 @@ export const NO_READING_LIMIT = 1;
 /** How often the daemon reads the load during each turn. */
 export const LOAD_EVERY_MS = 5_000;
 
+/** What the daemon does with its timer that reads the load every `LOAD_EVERY_MS` (`daemon-machine.ts#MachineSubject`): starts it where a heavy command holds or waits for a turn (`asked`), none runs (`running`) and the daemon was given a reading of the load (`loadGiven`), stops it where none holds or waits and one runs, and leaves it as it stands otherwise. */
+export function loadTimerMove(asked: boolean, running: boolean, loadGiven: boolean): "start" | "stop" | "stay" {
+  if (asked && !running && loadGiven) return "start";
+  if (!asked && running) return "stop";
+  return "stay";
+}
+
 /**
  * One command that asks for a turn: the folder it runs in, the worktree's
  * top, its name, its place, and whether it must run alone, as the second

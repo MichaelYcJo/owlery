@@ -6,16 +6,15 @@
 // (`MachineUses`). What it alone reads and writes stands here.
 import type { WebSocket } from "ws";
 import { basename } from "node:path";
-import { isKeepAwakeChoice } from "../shared/keep-awake";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Cap, KeepAwake, Machine, MachineReading, PlanDisk } from "../shared/protocol-machine";
 import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
 import { agentsProposal, capRefusal, CHARS_PER_LINE, heavyProposal, KEEP_FREE_BYTES, panesProposal, SCROLLBACK_DEFAULT, worktreesProposal } from "../shared/machine";
 import { agentsKey } from "./agent-queue";
 import { addHeavyRun, heavyRan, readHeavyRuns } from "./heavy-runs";
-import { type HoldAwake, KeepAwakeStore, type WakeDisplay, wantsAwake } from "./keep-awake";
+import { type HoldAwake, KeepAwakeStore, type WakeDisplay, keepAwakeTaken, wantsAwake } from "./keep-awake";
 import { AgentMemoryStore, CAPS, LimitsStore, type MachineReader } from "./machine";
-import { LOAD_EVERY_MS, MachineTurns, NO_READING_LIMIT } from "./machine-turns";
+import { LOAD_EVERY_MS, MachineTurns, NO_READING_LIMIT, loadTimerMove } from "./machine-turns";
 import type { RepositoryStore } from "./repositories";
 import { type HeavyRunTaken, type TurnGiver, turnGiver } from "./turn-socket";
 import { worktreesRoot } from "./worktrees";
@@ -182,9 +181,10 @@ export class MachineSubject {
   /** Takes a client's choice of when to keep the Mac awake, its `setKeepAwake`. */
   takeKeepAwake(message: Extract<ClientMessage, { type: "setKeepAwake" }>): void {
     // A daemon that can hold nothing takes no choice, and a choice that already stands changes nothing.
-    if (!this.options.holdAwake || !isKeepAwakeChoice(message.choice) || message.choice === this.keepAwake.get()) return;
+    const taken = keepAwakeTaken(this.options.holdAwake !== undefined, message.choice, this.keepAwake.get());
+    if (taken === null) return;
     try {
-      this.keepAwake.set(message.choice);
+      this.keepAwake.set(taken);
     } catch (error) {
       // The message has no answer to carry an error, and the choice is held in memory whether or not it was written.
       console.error(`the choice of when to keep the Mac awake was not written: ${error instanceof Error ? error.message : String(error)}`);
@@ -298,11 +298,11 @@ export class MachineSubject {
    * A daemon given no reading of the load reads nothing.
    */
   private readLoadWhileAsked(): void {
-    const asked = this.turns.queue().length > 0;
-    if (asked && this.loadReads === undefined && this.options.load !== undefined) {
+    const move = loadTimerMove(this.turns.queue().length > 0, this.loadReads !== undefined, this.options.load !== undefined);
+    if (move === "start") {
       this.loadReads = setInterval(() => this.turns.sample(), this.options.loadEveryMs ?? LOAD_EVERY_MS);
       this.loadReads.unref();
-    } else if (!asked && this.loadReads !== undefined) {
+    } else if (move === "stop") {
       clearInterval(this.loadReads);
       this.loadReads = undefined;
     }

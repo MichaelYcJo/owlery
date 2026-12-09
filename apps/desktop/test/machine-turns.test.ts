@@ -1,10 +1,11 @@
 // layer: logic
 // The turn keeper: how many heavy commands hold a turn on the machine at
 // once, and the order those that wait are given theirs, and the giver's second
-// run, which starts on its turn alone. Each case gives the keeper its limit,
-// its clock and its reading of the load, and starts no process.
+// run, which starts on its turn alone, and when the daemon's timer that reads
+// the load starts and stops. Each case gives the keeper its limit, its clock
+// and its reading of the load, and starts no process.
 import { describe, expect, it } from "vitest";
-import { type Asked, MachineTurns, type TurnPlace, overLoad } from "../src/daemon/machine-turns";
+import { type Asked, MachineTurns, type TurnPlace, loadTimerMove, overLoad } from "../src/daemon/machine-turns";
 import { type HeavyRunTaken, turnGiver } from "../src/daemon/turn-socket";
 import { within } from "./waits";
 
@@ -256,5 +257,14 @@ describe("the turns on the machine", () => {
     expect(second).toHaveLength(3);
     setLoad(null);
     expect((await ask(turns, "third", "build").turn)?.load).toBeNull();
+  });
+});
+
+describe("the timer that reads the load", () => {
+  it("starts where a command holds or waits for a turn, none runs and the daemon is given a reading of the load, stops where none holds or waits and one runs, and stays otherwise", () => {
+    expect(loadTimerMove(true, false, true)).toBe("start");
+    expect(loadTimerMove(false, true, true)).toBe("stop");
+    expect(loadTimerMove(false, true, false)).toBe("stop");
+    expect([loadTimerMove(true, true, true), loadTimerMove(true, false, false), loadTimerMove(false, false, true), loadTimerMove(false, false, false), loadTimerMove(true, true, false)]).toEqual(["stay", "stay", "stay", "stay", "stay"]);
   });
 });
