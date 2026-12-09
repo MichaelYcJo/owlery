@@ -37,10 +37,10 @@ function testTimes(times: Record<string, number>) {
   return { wallMs: 1, cores: 3, files: Object.entries(times).map(([file, ms]) => ({ file, layer: "process", ms })) };
 }
 
-/** A run of the earlier ones, in which `test/a.test.ts > one` took `ms`, and the file `test/a.test.ts` took `fileMs`. */
 /** The shares the cases give the command, in place of the measured ones `SHARES` holds. */
 const GIVEN = { mac: { percent: 50, runs: "the cases' own" }, hosted: { percent: 10, runs: "the cases' own" } };
 
+/** A run of the earlier ones, in which `test/a.test.ts > one` took `ms`, and the file `test/a.test.ts` took `fileMs`. */
 const earlierRun = (ms: number, fileMs = 4000) => [caseTimes({ "test/a.test.ts > one": ms, "test/b.test.ts > two": 500 }), testTimes({ "test/a.test.ts": fileMs })];
 
 describe("what the list names", () => {

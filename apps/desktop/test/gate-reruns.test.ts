@@ -53,8 +53,10 @@ function commitAll(repo: string, subject: string): string {
  * The stand-in `pnpm`: it notes each call; the typecheck passes; the `n`-th
  * run of test files notes the record's path it was given, ends the gate by a
  * signal where it is the second and `PNPM_ENDS_GATE` is set, copies the
- * record `PNPM_RECORD_<n>` names where one is named, and exits with
- * `PNPM_EXIT_<n>`.
+ * record `PNPM_RECORD_<n>` names where one is named, notes the paths of the
+ * records of times it was given where `PNPM_TIMES` names a file, copies the
+ * records `PNPM_CASE_TIMES_<n>` and `PNPM_TEST_TIMES_<n>` name to them, and
+ * exits with `PNPM_EXIT_<n>`.
  */
 const PNPM = [
   'printf "%s\\n" "$*" >> "$PNPM_CALLS"',
@@ -329,12 +331,13 @@ describe("the records of the runs' times and the list of what ran slower than us
       writeFileSync(join(folder, `2026120${String(run)}T000000Z-1-case-times.json`), JSON.stringify(record.cases));
       writeFileSync(join(folder, `2026120${String(run)}T000000Z-1-test-times.json`), JSON.stringify(record.files));
     }
-    const ran = timed(copy, 20_000);
+    // A hundred times the usual time, past any share the Mac's runs give.
+    const ran = timed(copy, 100_000);
     expect([ran.status, ran.pnpm]).toEqual([0, [TYPECHECK, run()]]);
     const [caseTimes, testTimes] = (ran.given[0] ?? "").split(" ");
     expect([caseTimes, testTimes]).toEqual([expect.stringMatching(new RegExp(`^${folder}/[0-9]{8}T[0-9]{6}Z-[0-9]+-case-times\\.json$`, "u")), (caseTimes ?? "").replace(/case-times\.json$/u, "test-times.json")]);
     expect(ran.said).toContain(
-      [`slower than usual on mac, past a share of ${String(SHARES.mac.percent)} %, against 8 earlier runs`, "slower\ttest/a.test.ts\t-\t20000\t1000\t8\t1900", "slower\ttest/a.test.ts\tone\t20000\t1000\t8\t1900", firstLine(copy, "passed")].join("\n"),
+      [`slower than usual on mac, past a share of ${String(SHARES.mac.percent)} %, against 8 earlier runs`, "slower\ttest/a.test.ts\t-\t100000\t1000\t8\t9900", "slower\ttest/a.test.ts\tone\t100000\t1000\t8\t9900", firstLine(copy, "passed")].join("\n"),
     );
     expect(readdirSync(folder).filter((name) => name.endsWith("-case-times.json")).sort()).toEqual([...[3, 4, 5, 6, 7, 8, 9].map((run) => `2026120${String(run)}T000000Z-1-case-times.json`), (caseTimes ?? "").slice(folder.length + 1)]);
   });
