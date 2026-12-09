@@ -2,10 +2,11 @@
 // What a work item's chain reads of a stage's answer: a round's answer and
 // the references it makes, the closes a pass hands back in its answer and
 // the record they make, the questions an answer asks and the steps it
-// leaves, and the record of the calls a role's rule refused. Each case calls the reader with the text it is given.
+// leaves, the record of the calls a role's rule refused, and whether a fix
+// pass whose record is committed fails its stage. Each case calls the reader with the text it is given.
 import { describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
-import { ROUND_PASS, asksOf, closesOf, leftStepsOf, passedRecord, readRefusals, refusalsText, roundRecordOf } from "../src/daemon/chain/answers";
+import { ROUND_PASS, asksOf, closesOf, leftOpen, leftOpenAgain, leftStepsOf, passFails, passedRecord, readRefusals, refusalsText, roundRecordOf } from "../src/daemon/chain/answers";
 import { askBlock, closeBlock, closedRecord, leavesBlock, round, roundRecord } from "./chain-roles";
 import { A, B, HEADING, NAME } from "./chain-work-item";
 
@@ -327,5 +328,24 @@ describe("the record of the calls a role's rule refused", () => {
   it("writes a tool's name on one line of one cell, 100 characters of it at most", () => {
     const text = refusalsText(null, NAME, { kind: "round", round: 1, role: "proofer", calls: [{ tool: " mcp|a\nb\t c ", action: "other", rule: "other" }, { tool: "x".repeat(101), action: "other", rule: "other" }] });
     expect(text.split("\n").slice(4)).toEqual(["| round 1 | proofer | mcp/a b c | something else | other |", `| round 1 | proofer | ${"x".repeat(100)} | something else | other |`, ""]);
+  });
+});
+
+describe("whether a fix pass whose record is committed fails its stage", () => {
+  const ASK = { asks: "Which store holds the drafts?", grounds: "Two would do.", options: [], default: null };
+
+  it("fails a pass that leaves findings open and asks nothing, naming each, and goes on where it asks a question or leaves none open", () => {
+    expect(passFails([2], [], false)).toBe("it left finding 2 open and raised no question");
+    expect(passFails([1, 3], [], false)).toBe("it left findings 1 and 3 open and raised no question");
+    expect(passFails([2], [ASK], false)).toBeNull();
+    expect(passFails([], [], false)).toBeNull();
+    expect(leftOpen([2])).toBe("it left finding 2 open and raised no question");
+  });
+
+  it("fails a second pass on one record that leaves findings open whatever it asks, and goes on where it leaves none open", () => {
+    expect(passFails([2], [ASK], true)).toBe("it left finding 2 open, as the fix pass before it on this record did");
+    expect(passFails([1, 3], [], true)).toBe("it left findings 1 and 3 open, as the fix pass before it on this record did");
+    expect(passFails([], [ASK], true)).toBeNull();
+    expect(leftOpenAgain([2])).toBe("it left finding 2 open, as the fix pass before it on this record did");
   });
 });

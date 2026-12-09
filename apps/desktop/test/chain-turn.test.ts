@@ -2,8 +2,8 @@
 // What a turn of a work item's chain does, decided from what the chain's run
 // reads (`src/daemon/chain-turn.ts`): whether the run ends, the chain stops
 // or waits at the top of a turn and once the route's change is committed,
-// the sentence of the wait, what a step owes, and the rest after the
-// judgment of the route. Each case gives the functions what the run reads,
+// the sentence of the wait, what a step owes, the rest after the judgment of
+// the route, and the act a turn owes at the step `fix-pass`. Each case gives the functions what the run reads,
 // notes each read a function asks for, and reads what they answer and which
 // reads they took; none starts a command. Cases that run a turn end to end
 // through a daemon, the order of its reads, commits, starts and rests among
@@ -14,10 +14,11 @@
 import { describe, expect, it } from "vitest";
 import { routeJudgedSays } from "../src/daemon/chain/judgments";
 import { ChainStop, PARKED_SAYS, ROUTE_NOT_OWED_SAYS, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays } from "../src/daemon/chain/says";
-import type { Step } from "../src/daemon/chain/step";
-import { type ActGiven, type ActReads, type OpenReads, type StandsReads, type TurnHeld, type TurnItem, judgedAct, stepAct, turnOpens, turnStands, waitSays } from "../src/daemon/chain-turn";
+import type { Fold, Standing, Step } from "../src/daemon/chain/step";
+import { type ActGiven, type ActReads, type OpenReads, type StandsReads, type TurnHeld, type TurnItem, fixPassAct, judgedAct, stepAct, turnOpens, turnStands, waitSays } from "../src/daemon/chain-turn";
 import { NO_BRANCH_FOR_CHAIN } from "../src/daemon/daemon-chain-branch";
 import type { Stands } from "../src/daemon/worktree-stands";
+import type { ChainStage } from "../src/shared/protocol-chain";
 
 const ID = 7;
 const WORKTREE = "/worktrees/turned";
@@ -297,5 +298,52 @@ describe("what the chain does after the judgment of a route", () => {
   it("turns on to the step the judged rows owe where the routing names a framer, and where the branch holds a build", () => {
     expect(judgedAct({ route: "whole", asked: false }, false, "framer", false)).toEqual({ is: "turns" });
     for (const planning of ["framer", "the session", null] as const) expect(judgedAct({ route: "direct", asked: false }, true, planning, false)).toEqual({ is: "turns" });
+  });
+});
+
+describe("the act a turn owes at the step `fix-pass`", () => {
+  const stage = (kind: ChainStage["kind"], round: number, state: ChainStage["state"] = "finished"): ChainStage => ({ kind, round, state, failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null });
+  const pass = (round: number, open: number[] = [1]): Extract<Step, { is: "fix-pass" }> => ({ is: "fix-pass", round, open, reversals: [] });
+  /** The records of a framed work item whose routing names a framer, with no judgment, settlement or fold. */
+  const FRAMED: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements" | "atThird"> = { planning: "framer", framed: true, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [] };
+  const RUN = { judged: null, first: false };
+  const FOLD: Fold = { round: 2, findings: [1], grounds: "It asks for a second store." };
+  const SETTLED = { id: 4, round: 2, settled: [{ finding: 1, settles: "fix" as const, grounds: "The code says so." }] };
+
+  it("owes the judgment after round 2 and gives the round the run's `judged` takes where it answers yes, and owes it no more once that run's yes answers it, nor for another round's", () => {
+    expect(fixPassAct(pass(2), [stage("round", 2)], 6, RUN, FRAMED)).toEqual({ is: "judgment", judged: 2 });
+    expect(fixPassAct(pass(3), [stage("round", 3)], 6, RUN, FRAMED)).toEqual({ is: "judgment", judged: 3 });
+    expect(fixPassAct(pass(2), [stage("round", 2)], 6, { ...RUN, judged: 2 }, FRAMED)).toEqual({ is: "fold" });
+    expect(fixPassAct(pass(3), [stage("round", 3)], 6, { ...RUN, judged: 2 }, FRAMED)).toEqual({ is: "judgment", judged: 3 });
+  });
+
+  it("owes Owlery's decision where an open finding is at a chain's third finding, the settlement once the rounds do not converge or reach the ceiling, whatever a person's start says, since the daemon's chain settles", () => {
+    const chains = [{ finding: 1, findings: ["round-1#1", "round-2#1", "round-3#1"], counts: 3 }];
+    expect(fixPassAct(pass(3), [stage("round", 3)], 6, RUN, { ...FRAMED, atThird: chains })).toEqual({ is: "chained" });
+    expect(fixPassAct(pass(2), [stage("round", 2)], 6, RUN, { ...FRAMED, unconverged: [2] })).toEqual({ is: "settlement" });
+    expect(fixPassAct(pass(6), [stage("round", 6)], 6, RUN, FRAMED)).toEqual({ is: "settlement" });
+    expect(fixPassAct(pass(6), [stage("round", 6)], 6, { ...RUN, first: true }, FRAMED)).toEqual({ is: "settlement" });
+    expect(fixPassAct(pass(6), [stage("round", 6)], 7, RUN, FRAMED)).toEqual({ is: "judgment", judged: 6 });
+  });
+
+  it("owes the fold on a framed work item, then the reframe for the round's fold that folded findings, and the stop where the standing holds no fold of the round to reframe for", () => {
+    expect(fixPassAct(pass(1), [stage("round", 1)], 6, RUN, FRAMED)).toEqual({ is: "fold" });
+    expect(fixPassAct(pass(2), [stage("round", 2)], 6, RUN, { ...FRAMED, folds: [FOLD] })).toEqual({ is: "reframe", fold: FOLD });
+    expect(fixPassAct(pass(2), [stage("round", 2)], 6, RUN, { ...FRAMED, folds: [FOLD], reframed: [2] })).toEqual({ is: "pass", second: false });
+    // The gate reads a fold of the round in the folds it is handed; the act reads the same list, so the stop holds only where the two would read apart.
+    const folds = [FOLD];
+    let reads = 0;
+    const once = new Proxy(folds, { get: (target, key, receiver) => (key === "find" ? (...args: Parameters<Fold[]["find"]>) => (reads += 1) === 1 ? target.find(...args) : undefined : Reflect.get(target, key, receiver)) });
+    expect(fixPassAct(pass(2), [stage("round", 2)], 6, RUN, { ...FRAMED, folds: once })).toEqual({ is: "stops", says: "the record of decisions holds no fold of round 2 to reframe for" });
+  });
+
+  it("owes the pass where the gate owes nothing, the second on its record where a pass already finished on it, and the first where the earlier pass failed or followed another round", () => {
+    const unframed = { ...FRAMED, planning: null, framed: false };
+    expect(fixPassAct(pass(1), [stage("round", 1)], 6, RUN, unframed)).toEqual({ is: "pass", second: false });
+    expect(fixPassAct(pass(2), [stage("round", 2)], 6, RUN, { ...unframed, settlements: [SETTLED] })).toEqual({ is: "pass", second: false });
+    expect(fixPassAct(pass(1, []), [stage("round", 1), stage("fix-pass", 1), stage("ruling", 1)], 6, RUN, unframed)).toEqual({ is: "pass", second: true });
+    expect(fixPassAct(pass(1), [stage("round", 1), stage("fix-pass", 1), stage("ruling", 1)], 6, RUN, unframed)).toEqual({ is: "pass", second: true });
+    expect(fixPassAct(pass(1), [stage("round", 1), stage("fix-pass", 1, "failed")], 6, RUN, unframed)).toEqual({ is: "pass", second: false });
+    expect(fixPassAct(pass(2), [stage("round", 1), stage("fix-pass", 1), stage("round", 2)], 6, { ...RUN, judged: 2 }, unframed)).toEqual({ is: "pass", second: false });
   });
 });

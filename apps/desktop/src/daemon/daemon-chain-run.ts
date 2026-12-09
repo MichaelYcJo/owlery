@@ -14,19 +14,19 @@ import { join, relative } from "node:path";
 import type { Chain } from "../shared/protocol-chain";
 import { buildStage, fixPassStage, recordBuild, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { commentsRound, commentsStage, recordComments } from "./comment-stages";
-import { type Ask, leftOpen, leftOpenAgain, undecidedAsk } from "./chain/answers";
+import { type Ask, passFails, undecidedAsk } from "./chain/answers";
 import { ORCHESTRATOR, convergenceOf, convergencePrompt, foldOf, foldPrompt, type OrchestratorRoute, routeHistory, routeJudgmentOf, rulingPrompt, rulingsOf } from "./chain/judgments";
 import { INSPECTOR } from "./chain/prompts";
 import { dayOf, type RouteAnswer } from "./chain/routing";
 import { ChainStop, StageStopped, chainStoppedSays, withheldSays } from "./chain/says";
-import { followUpSettled, followUpsOf, settlementOf, settlementOffers, settlementPrompt, settlementWhy, withSettlementCloses, workItemCost } from "./chain/settlement";
+import { settledWhole, settlementOf, settlementOffers, settlementPrompt, settlementSplit, settlementWhy, withSettlementCloses, workItemCost } from "./chain/settlement";
 import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
-import { ROUNDS_CEILING, type Settled, type Standing, type Step, UNDECIDED_CEILING, type Fold, failedPass, gateBefore, inspectionBefore, passedBefore } from "./chain/step";
+import { ROUNDS_CEILING, type Settled, type Standing, type Step, UNDECIDED_CEILING, type Fold, failedPass, inspectionBefore } from "./chain/step";
 import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
 import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
-import { judgedAct, stepAct, turnOpens, turnStands, waitSays } from "./chain-turn";
+import { fixPassAct, judgedAct, stepAct, turnOpens, turnStands, waitSays } from "./chain-turn";
 import { type ChainStageSubject, OWLERY_DECIDES } from "./daemon-chain-stage";
 import { type ChainStartSubject, baseReads } from "./daemon-chain-start";
 import type { GateSubject } from "./daemon-gate";
@@ -251,8 +251,8 @@ export class ChainRunSubject {
    * No state of the chain says whether an inspection holds: `WorkItem.inspection`
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
-   * Before a fix pass it reads what the chain owes first
-   * (`chain/step.ts#gateBefore`): the orchestrator's judgment of whether the
+   * Before a fix pass it reads what the chain owes first, one act for each
+   * turn (`chain-turn.ts#fixPassAct`, over `chain/step.ts#gateBefore`): the orchestrator's judgment of whether the
    * rounds are converging (`runConvergence`), or, where an open finding of
    * the round is at a chain's third finding, Owlery's own decision that they
    * are not, which starts no session (`recordUnconverged`); the settlement
@@ -372,21 +372,18 @@ export class ChainRunSubject {
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", round, asks);
         } else {
           const stages = this.store.workItem(workItemId)?.item.chain?.stages ?? [];
-          // The daemon's chain settles where the rounds do not converge or reach the ceiling, so its gate owes no stop at the ceiling.
-          const gate = gateBefore(step, stages, ceiling, { judged: judged === step.round, first, settles: true }, standing);
-          if (gate === "judgment") {
+          // The act the step owes before the pass, or the pass, is decided from the stored stages, the run's state and the standing (`chain-turn.ts#fixPassAct`).
+          const owed = fixPassAct(step, stages, ceiling, { judged, first }, standing);
+          if (owed.is === "judgment") {
             // A yes is answered for this run; a no is read back from the record, which then owes the settlement. Either way the judgment's commit moved the branch's head, so the next step starts from the records as they now stand.
-            if (await this.runConvergence(held, directory, standing, step.round)) judged = step.round;
-          } else if (gate === "chained") await this.recordUnconverged(held, directory, standing, step.round);
-          else if (gate === "settlement") await this.runSettlement(held, directory, standing, step, ceiling);
-          else if (gate === "fold") await this.runFold(held, directory, standing, step.round, step.open);
-          else if (gate === "reframe") {
-            // The gate owes the reframe only where the record holds a fold of the round that folded findings.
-            const fold = standing.folds.find((each) => each.round === step.round);
-            if (fold === undefined) throw new ChainStop(`the record of decisions holds no fold of round ${String(step.round)} to reframe for`);
-            await this.runReframe(held, directory, standing, fold);
-          } else {
-            const asks = await this.runFixPass(held, directory, standing, step, passedBefore(stages, step.round), base);
+            if (await this.runConvergence(held, directory, standing, step.round)) judged = owed.judged;
+          } else if (owed.is === "chained") await this.recordUnconverged(held, directory, standing, step.round);
+          else if (owed.is === "settlement") await this.runSettlement(held, directory, standing, step, ceiling);
+          else if (owed.is === "fold") await this.runFold(held, directory, standing, step.round, step.open);
+          else if (owed.is === "reframe") await this.runReframe(held, directory, standing, owed.fold);
+          else if (owed.is === "stops") throw new ChainStop(owed.says);
+          else {
+            const asks = await this.runFixPass(held, directory, standing, step, owed.second, base);
             if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", step.round, asks);
           }
         }
@@ -522,7 +519,8 @@ export class ChainRunSubject {
    * reads the sessions that built the work from that trailer. It gives the
    * questions the answer asks (`chain/answers.ts#asksOf`). A pass that leaves a finding open and
    * asks nothing fails after the record's commit, and so does a second pass
-   * on one record (`second`) that leaves one open, whatever it asks.
+   * on one record (`second`) that leaves one open, whatever it asks
+   * (`chain/answers.ts#passFails`).
    */
   private async runFixPass(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, second: boolean, base: ChainBase): Promise<Ask[]> {
     const { item } = held;
@@ -535,8 +533,8 @@ export class ChainRunSubject {
         this.record.flushTimes();
       };
       const { asks, open } = await recordFixPass({ ...place, left }, standing, step, { committed, answer, builtBy: named?.id ?? null, refused, applied }, this.turnOf(item));
-      if (open.length > 0 && second) throw new ChainStop(leftOpenAgain(open));
-      if (open.length > 0 && asks.length === 0) throw new ChainStop(leftOpen(open));
+      const fails = passFails(open, asks, second);
+      if (fails !== null) throw new ChainStop(fails);
       return asks;
     });
   }
@@ -611,16 +609,18 @@ export class ChainRunSubject {
 
   /**
    * Settles the open findings of a round before the fix pass on its record.
-   * Owlery settles each open `should` `follow-up` itself
-   * (`chain/settlement.ts#followUpsOf`), and asks the orchestrator to settle
-   * each other open finding (`chain/settlement.ts#settlementPrompt`), with
+   * Owlery settles each open `should` `follow-up` itself, and asks the
+   * orchestrator to settle each other open finding, as
+   * `chain/settlement.ts#settlementSplit` splits them, in a prompt
+   * (`chain/settlement.ts#settlementPrompt`) with
    * the values `chain/settlement.ts#settlementOffers` gives for why it is
    * asked, each chain at its third finding where Owlery decided that the
    * rounds are not converging, and what the work item's stages have cost so
    * far by the ledger (`chain/settlement.ts#workItemCost`). Its answer's
    * `settles:` blocks are its part of the settlement
    * (`chain/settlement.ts#settlementOf`), and the daemon records the whole
-   * (`recordSettlement`), as made by `orchestrator`. Where the round leaves
+   * in the order of the findings (`chain/settlement.ts#settledWhole`,
+   * `recordSettlement`), as made by `orchestrator`. Where the round leaves
    * no finding open but a `should`, no session starts, and the daemon
    * records Owlery's settlement as made by `owlery`. An answer the reader
    * refuses, and a record that cannot take the close blocks, which the
@@ -631,15 +631,13 @@ export class ChainRunSubject {
   private async runSettlement(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, ceiling: number): Promise<void> {
     const { item, repository } = held;
     const findings = standing.rounds.find(({ round }) => round === step.round)?.findings ?? [];
-    const followUp = followUpsOf(findings, step.open);
-    const asked = step.open.filter((finding) => !followUp.includes(finding));
-    const owlery = followUpSettled(followUp);
-    if (asked.length === 0) return this.recordSettlement(held, directory, standing, step.round, owlery, OWLERY_DECIDES, {});
+    const { followUp, owlery, asked, alone } = settlementSplit(findings, step.open);
+    if (alone) return this.recordSettlement(held, directory, standing, step.round, owlery, OWLERY_DECIDES, {});
     const why = settlementWhy(step.round, ceiling, standing.settlements.some((each) => each.round < step.round));
     const cost = workItemCost(this.ledger.ofRepository(repository.folder), repository.folder, item.id);
     const prompt = settlementPrompt({ round: step.round, worktree: item.worktree, directory: standing.directory, rounds: standing.rounds.map((each) => each.round), open: asked, followUp, chains: standing.atThird, why, ceiling, cost, decisions: existsSync(join(directory, RECORD_FILE)) });
     await this.runStage(item.id, "judgment", step.round, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
-      const settled = [...settlementOf(answer, asked, settlementOffers(why), followUp), ...owlery].sort((a, b) => a.finding - b.finding);
+      const settled = settledWhole(settlementOf(answer, asked, settlementOffers(why), followUp), owlery);
       await this.recordSettlement(held, directory, standing, step.round, settled, ORCHESTRATOR.role, { refused, left });
     });
   }

@@ -1,7 +1,8 @@
 // layer: logic
 // The orchestrator's settlement of a round's open findings (#538): why it is
-// asked and what it offers, its prompt with the work item's cost, the
-// reading of its answer, the decision the daemon records of it and the close
+// asked and what it offers, the split of its open findings between Owlery
+// and the orchestrator, its prompt with the work item's cost, the reading of
+// its answer and the whole it makes, the decision the daemon records of it and the close
 // blocks it writes into the round's record. Each case calls the module's
 // functions with the values it is given, and starts no process. The order
 // that asks the settlement stands in `chain.test.ts`, and the daemon's run
@@ -9,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
 import { STATE_TEXT_CHARS, cutText } from "../src/daemon/daemon-text";
-import { SETTLES, followUpSettled, followUpStep, followUpsOf, settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementStands, settlementWhy, settlementsOf, withSettlementCloses, workItemCost } from "../src/daemon/chain/settlement";
+import { SETTLES, followUpSettled, followUpStep, followUpsOf, settledWhole, settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementSplit, settlementStands, settlementWhy, settlementsOf, withSettlementCloses, workItemCost } from "../src/daemon/chain/settlement";
 import type { Settled } from "../src/daemon/chain/step";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { ChainStage } from "../src/shared/protocol-chain";
@@ -270,6 +271,23 @@ describe("the split of `must` from `should` in every settlement (#801 H3, H4)", 
     // Every reason a settlement is asked offers the orchestrator the values it offered before, and `follow-up` never.
     for (const why of ["unconverged", "settled", "ceiling", "past"] as const) expect(settlementOffers(why), why).not.toContain("follow-up");
     expect(SETTLES).not.toContain("follow-up");
+  });
+
+  it("splits a round's open findings: each open `should` to Owlery with its settlement, each other open finding to the orchestrator in the order it is open, and Owlery alone where no other finding is open, which starts no session (scenario 9)", () => {
+    const findings = round(3, graded(3, [1, 2, 3, 4], [2, 4], [3])).findings;
+    expect(settlementSplit(findings, [3, 1, 2, 4])).toEqual({ followUp: [2, 4], owlery: followUpSettled([2, 4]), asked: [3, 1], alone: false });
+    expect(settlementSplit(findings, [2, 4])).toEqual({ followUp: [2, 4], owlery: followUpSettled([2, 4]), asked: [], alone: true });
+    expect(settlementSplit(findings, [1])).toEqual({ followUp: [], owlery: [], asked: [1], alone: false });
+  });
+
+  it("gives the whole settlement in the order of the findings' numbers, the orchestrator's part and Owlery's interleaved, and keeps each settlement as it was given", () => {
+    const orchestrator: Settled[] = [
+      { finding: 3, settles: "reject", grounds: "Not so." },
+      { finding: 1, settles: "fix", grounds: "Fix it." },
+    ];
+    const owlery = followUpSettled([2, 4]);
+    expect(settledWhole(orchestrator, owlery)).toEqual([orchestrator[1], owlery[0], orchestrator[0], owlery[1]]);
+    expect(settledWhole([], owlery)).toEqual(owlery);
   });
 
   it("names in the orchestrator's prompt the findings it settles alone, each `should` Owlery settled, and each chain at its third finding where Owlery decided that the rounds are not converging (scenario 8, H5)", () => {
