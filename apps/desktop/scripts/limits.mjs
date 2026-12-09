@@ -473,7 +473,8 @@ function followedPlaces(sources, calls, checker, seeds) {
  * `source`, the folder of the app's own code, with its file's path. A literal
  * handed as a variable is followed to the variable's first value, a spread to
  * what it spreads, and a property whose value is a literal to that literal,
- * in the type of the property. A property declared anywhere else, such as a
+ * in the type of the property, a name another module exports among the
+ * variables. A property declared anywhere else, such as a
  * field of a record of the suite's own, is no option. Where the option's
  * value is the parameter of the function that hands it, or is computed from
  * one, the option is followed as `wait` follows a bound (`followedPlaces`):
@@ -503,7 +504,9 @@ function optionPlaces(sources, calls, checker, source) {
     seen.add(expression);
     if (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression) || ts.isSatisfiesExpression(expression)) follow(expression.expression, type);
     else if (ts.isIdentifier(expression)) {
-      const declaration = checker.getSymbolAtLocation(expression)?.valueDeclaration;
+      const symbol = checker.getSymbolAtLocation(expression);
+      // A name another module exports stands for that module's declaration.
+      const declaration = (symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(symbol) : symbol)?.valueDeclaration;
       if (declaration !== undefined && ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) follow(declaration.initializer, type);
     } else if (ts.isObjectLiteralExpression(expression))
       for (const property of expression.properties) {
