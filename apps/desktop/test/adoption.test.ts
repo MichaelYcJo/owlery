@@ -3,14 +3,18 @@
 // source lists against what the checkout's commit holds, the files a commit
 // writes, the refusals of a file the loaders refuse, of a file past the
 // bounds, of a module the source lacks and of a name the repository holds
-// otherwise, a copy's state against its source, and the repository's own
-// files and copies. Every case calls the code with trees it builds, and none
-// starts a process.
+// otherwise, why a plan is blocked, the first part of a path the working
+// tree holds as a link where a commit writes, a copy's state against its
+// source, and the repository's own files and copies. Every case calls the
+// code with trees it builds, and with git's status and each `lstat` as
+// functions that note their reads, and none starts a process. The cases that
+// run a plan and its commit end to end through a daemon stand in
+// `daemon-adoptions.test.ts`.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { copyStateOf, differsAt, holdingsOf, listingOf, namesIn, planOf, stampOf, subjectOf } from "../src/daemon/adoption";
+import { type Lstated, NO_BRANCH_SAYS, copyStateOf, differsAt, holdingsOf, linkAbove, linkSays, listingOf, namesIn, planBlocked, planOf, stampOf, subjectOf } from "../src/daemon/adoption";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import type { Tree, TreeFile } from "../src/daemon/source-reads";
 import { BUNDLE } from "./chain-command-run";
@@ -172,6 +176,79 @@ describe("the plan of an adoption and of an update", () => {
     expect(stamp).toMatch(/^[0-9a-f]{64}$/u);
     expect(stampOf(C1, "main", AT_C1, files)).toBe(stamp);
     for (const other of [stampOf(C2, "main", AT_C1, files), stampOf(C1, "other", AT_C1, files), stampOf(C1, "main", AT_C2, files), stampOf(null, "main", AT_C1, files), stampOf(C1, "main", AT_C1, files.slice(1)), stampOf(C1, "main", AT_C1, files.map((each) => ({ ...each, content: Buffer.from("other") })))]) expect(other).not.toBe(stamp);
+  });
+});
+
+describe("why a plan is blocked", () => {
+  const PATHS = ["agentory/inspectors/m.json", "agentory/inspectors/m/guide.md"];
+  /** What a plan reads, with each status asked noted in `read`; the checkout differs at `differing`. */
+  const blockReads = (read: string[][], differing: string[] = []) => ({
+    differing: (paths: readonly string[]) => {
+      read.push([...paths]);
+      return Promise.resolve(differing);
+    },
+  });
+
+  it("is not blocked where the checkout holds each path as its commit does and a branch is checked out, once it asked git's status of the paths the plan writes", async () => {
+    const read: string[][] = [];
+    expect(await planBlocked(null, PATHS, "main", blockReads(read))).toBeNull();
+    expect(read).toEqual([PATHS]);
+  });
+
+  it("is blocked by the listing's refusal, and a plan that writes no path by nothing, neither asking git's status", async () => {
+    const read: string[][] = [];
+    expect(await planBlocked("The source's commit holds no workflow `x`.", PATHS, null, blockReads(read, ["agentory/inspectors/m.json"]))).toBe("The source's commit holds no workflow `x`.");
+    expect(await planBlocked(null, [], null, blockReads(read, ["agentory/inspectors/m.json"]))).toBeNull();
+    expect(read).toEqual([]);
+  });
+
+  it("is blocked where the checkout differs from its commit at a path it writes, naming one, two and more paths, before it reads the branch", async () => {
+    expect(await planBlocked(null, PATHS, null, blockReads([], ["agentory/inspectors/m/guide.md"]))).toBe("This checkout does not hold `agentory/inspectors/m/guide.md` as the commit it stands at does, and the commit writes there. Commit what is named or put it back as the commit has it, and read the plan again.");
+    expect(await planBlocked(null, PATHS, "main", blockReads([], ["a", "b"]))).toBe("This checkout does not hold `a` and `b` as the commit it stands at does, and the commit writes there. Commit what is named or put it back as the commit has it, and read the plan again.");
+    expect(await planBlocked(null, PATHS, "main", blockReads([], ["a", "b", "c"]))).toBe("This checkout does not hold `a`, `b` and `c` as the commit it stands at does, and the commit writes there. Commit what is named or put it back as the commit has it, and read the plan again.");
+  });
+
+  it("is blocked where no branch is checked out and the checkout holds each path as its commit does", async () => {
+    expect(await planBlocked(null, PATHS, null, blockReads([]))).toBe(NO_BRANCH_SAYS);
+    expect(NO_BRANCH_SAYS).toBe("No branch is checked out in this repository, so the commit has no branch to land on. Check a branch out and read the plan again.");
+  });
+});
+
+describe("the first part of a path the working tree holds as a link", () => {
+  /** An `lstat` of the working tree given by what stands at each path, each asked path noted in `read`. */
+  const lstatOf = (read: string[], standing: Record<string, "link" | "folder" | "file">) => (at: string): Lstated => {
+    read.push(at);
+    const held = standing[at];
+    return held === undefined ? null : { link: held === "link", folder: held === "folder" };
+  };
+  const PATH = "agentory/inspectors/m/guide.md";
+
+  it("names none where each folder above the path is a folder and the path is a plain file or stands nowhere, asking each part from the top down", () => {
+    const read: string[] = [];
+    expect(linkAbove(PATH, lstatOf(read, { agentory: "folder", "agentory/inspectors": "folder", "agentory/inspectors/m": "folder", [PATH]: "file" }))).toBeNull();
+    expect(read).toEqual(["agentory", "agentory/inspectors", "agentory/inspectors/m", PATH]);
+  });
+
+  it("stops at the first part where nothing stands, since nothing stands under it", () => {
+    const read: string[] = [];
+    expect(linkAbove(PATH, lstatOf(read, { agentory: "folder" }))).toBeNull();
+    expect(read).toEqual(["agentory", "agentory/inspectors"]);
+  });
+
+  it("names the first part that is a link, a folder above the path and the path itself alike, and asks no part under it", () => {
+    const read: string[] = [];
+    expect(linkAbove(PATH, lstatOf(read, { agentory: "folder", "agentory/inspectors": "folder", "agentory/inspectors/m": "link", [PATH]: "link" }))).toBe("agentory/inspectors/m");
+    expect(read).toEqual(["agentory", "agentory/inspectors", "agentory/inspectors/m"]);
+    expect(linkAbove(PATH, lstatOf([], { agentory: "folder", "agentory/inspectors": "folder", "agentory/inspectors/m": "folder", [PATH]: "link" }))).toBe(PATH);
+  });
+
+  it("names a part above the path that stands as no folder, and not the path itself standing as a file", () => {
+    expect(linkAbove(PATH, lstatOf([], { agentory: "folder", "agentory/inspectors": "folder", "agentory/inspectors/m": "file" }))).toBe("agentory/inspectors/m");
+    expect(linkAbove("top.md", lstatOf([], { "top.md": "file" }))).toBeNull();
+  });
+
+  it("says the part it names, which the commit would write through", () => {
+    expect(linkSays("agentory/inspectors/m")).toBe("This checkout holds `agentory/inspectors/m` as a link, or as no folder where the commit writes under it, so the commit would write through it to wherever it leads. Remove it, or put it back as the commit has it, and read the plan again.");
   });
 });
 

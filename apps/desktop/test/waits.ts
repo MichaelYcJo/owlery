@@ -12,7 +12,9 @@
 // case limit stand in `apps/desktop/scripts/state-bound.mjs`, which the
 // configuration reads, and this module gives them on. A wait reads nothing
 // more once Vitest has ended the case that made it (`running-case.ts`). The
-// cases stand in `apps/desktop/test/waits.test.ts`.
+// cases that call the waits stand in `apps/desktop/test/waits-calls.test.ts`,
+// and those of the limit in a run of each layer in
+// `apps/desktop/test/waits.test.ts`.
 import { runningCase } from "./case-mark";
 import { STATE_MS } from "../scripts/state-bound.mjs";
 

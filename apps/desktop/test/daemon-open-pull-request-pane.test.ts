@@ -1,7 +1,8 @@
 // layer: pty
 // A person's press that opens a work item's pull request while a pane of it
 // runs a stage (`src/daemon/daemon-open-pull-request.ts`, H3 of #64): the
-// press is refused, and neither git's push nor gh is called. The case starts
+// press is refused, and neither git's push nor gh is called. The refusal's
+// sentence is a call in `pull-request-press.test.ts`. The case starts
 // a pane and has the daemon keep its stage, which the daemon keeps only while
 // the pane runs, so it needs this layer; the other presses stand in
 // `daemon-open-pull-request.test.ts`. The daemon runs on a world of real git
@@ -39,7 +40,7 @@ describe("a person's press that opens a work item's pull request while a pane's 
     const pane = (await stood.c.message("started", (m) => m.requestId === 70)).session.id;
     stood.d.stageTold({ is: "stage", folder: a.worktree, pane, kind: "inspection", round: 1, model: null });
     await stood.c.until(() => (stood.c.workItem(a.id)?.paneStage ? true : undefined));
-    expect(await press(stood, a.id)).toEqual({ type: "error", requestId: 90, message: `The pull request does not open: a stage of a pane's chain stands in work item ${String(a.id)}, and that chain opens the pull request.` });
+    expect(await press(stood, a.id)).toMatchObject({ type: "error", requestId: 90 });
     expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
     expect(stood.c.workItem(a.id)?.pullRequest).toBeNull();
   });

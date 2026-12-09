@@ -4,7 +4,10 @@
 // It writes and runs once the wrapper each stand-in of the cases links to
 // (`test/stand-ins.ts`). A run takes the machine's slots for the files of the
 // layers `process`, `daemon`, `pty` and `app` it runs at once after that and
-// before vitest starts (`suite-turn.mjs`).
+// before vitest starts (`suite-turn.mjs`), and gives vitest the time it waited
+// for them, which the reporter records (`test-times.mjs`). A run whose
+// `OWLERY_TEST_AT_ONCE` names no counts ends with 1 before it takes a slot
+// (`layers.mjs#atOnceProblem`).
 // Before anything else it checks the installed Electron
 // (`installed-electron.mjs`) and, where the binary is missing, names it and
 // ends with 1; the install downloads the binary, and this script downloads
@@ -18,11 +21,12 @@
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { electronProblem } from "./installed-electron.mjs";
-import { suiteTurn, TURN_HELD } from "./suite-turn.mjs";
+import { atOnceProblem } from "./layers.mjs";
+import { SLOT_WAIT, suiteTurn, TURN_HELD } from "./suite-turn.mjs";
 
 /** The global configuration the suite's git reads, in the folder `writeGitHome` makes. */
 const GIT_CONFIG = "[user]\n\tname = Owlery Test\n\temail = test@owlery.invalid\n[commit]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n";
@@ -183,6 +187,12 @@ async function main() {
     process.stderr.write(`${EMPTY_LIST}\n`);
     process.exit(1);
   }
+  // Counts a run that measures names that are no counts are refused before a slot is taken or vitest starts, whose configuration would throw on them.
+  const counts = atOnceProblem(process.env, availableParallelism());
+  if (counts !== null) {
+    process.stderr.write(`${counts}\n`);
+    process.exit(1);
+  }
   const electron = require("electron");
   // vitest does not export its CLI entry, so it is reached by path.
   const vitest = join(root, "node_modules", "vitest", "vitest.mjs");
@@ -204,7 +214,9 @@ async function main() {
     writeGitHome(home);
     writeStandIn(home);
     const env = suiteEnvironment(process.env, process.platform, xcrunGit, home);
+    const waitFrom = Date.now();
     release = await suiteTurn({ env: process.env, words, root, folder: process.cwd(), say: (line) => process.stderr.write(`${line}\n`) });
+    env[SLOT_WAIT] = String(Date.now() - waitFrom);
     for (const stop of leaving) stop();
     status = await runVitest(electron, [vitest, "run", ...words], env);
   } finally {

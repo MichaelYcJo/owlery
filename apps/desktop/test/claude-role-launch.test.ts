@@ -1,12 +1,15 @@
 // layer: process
-// A role's launch on the Claude adapter (`src/daemon/adapters/claude.ts`):
-// the check of the first line the CLI prints, and a role's run with its
-// rules file, its tools, its places, its model and its stop.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+// A role's launch on the Claude adapter (`src/daemon/adapters/claude.ts`): a
+// role's run on a stand-in CLI with its rules file, its tools, its places,
+// its model and its stop, and the run the check of its first line fails. The
+// check of a first line given as text, the name of a rules file and the
+// refusals of a launch that starts nothing are
+// `claude-role-decisions.test.ts`'s.
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent } from "../src/daemon/adapters/adapter";
-import { claudeAdapter, claudeArgs, KILL_AFTER_MS, roleCheck } from "../src/daemon/adapters/claude";
+import { claudeAdapter, claudeArgs, KILL_AFTER_MS } from "../src/daemon/adapters/claude";
 import { TEMPLATE_SAYS, agentOf, rulesText, sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
 import { repositoryModules } from "../src/daemon/inspector-repository";
@@ -17,61 +20,6 @@ import { until } from "./waits";
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
-});
-
-describe("the first line of a role launch", () => {
-  // The keys of the `init` line Claude Code 2.1.330 printed for a role launch (the probe of 2026-11-22, case 1).
-  const init = (fields: object): string => JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", plugins: [{ name: "owlery", source: "owlery@inline" }], agents: ["claude", "Explore", "owlery:crafter", "owlery:proofer", "owlery:inspector"], skills: ["owlery:core"], ...fields });
-
-  it("fails where the session names a version older than the minimum, with the notice's sentence for that version, and reads the version before the agents (scenario 12 of #127)", () => {
-    const older = `Claude Code 2.1.328 is older than 2.1.329, the oldest version Owlery's role sessions were checked on. Run "claude update" in a terminal.`;
-    for (const version of ["2.1.329", "2.1.332"]) expect(roleCheck(init({ claude_code_version: version }), "owlery:proofer"), version).toEqual({ seen: true, failure: null });
-    expect(roleCheck(init({ claude_code_version: "2.1.328" }), "owlery:proofer")).toEqual({ seen: true, failure: older });
-    expect(roleCheck(init({ claude_code_version: "2.1.328", agents: ["claude"] }), "owlery:proofer")).toEqual({ seen: true, failure: older });
-  });
-
-  it("fails where the session names no version: none, one that is no string, or a string that holds no version, and reads that before the agents (scenario 12 of #127)", () => {
-    const failure = "the session did not say which version of Claude Code it is, so its sandbox was not checked";
-    for (const version of [undefined, null, 2.1, ["2.1.330"], "", "Claude Code", "2.1", "2.1.x"]) expect(roleCheck(init({ claude_code_version: version }), "owlery:proofer"), JSON.stringify(version)).toEqual({ seen: true, failure });
-    expect(roleCheck(init({ claude_code_version: undefined, agents: ["claude"] }), "owlery:proofer")).toEqual({ seen: true, failure });
-  });
-
-  it("passes where the session lists the role's agent and no plugin that did not load", () => {
-    expect(roleCheck(init({}), "owlery:proofer")).toEqual({ seen: true, failure: null });
-    expect(roleCheck(init({ plugin_errors: [] }), "owlery:inspector")).toEqual({ seen: true, failure: null });
-  });
-
-  it("fails where the session does not list the role's agent: another's name, the bare name, or no list", () => {
-    const failure = "the session does not hold the agent owlery:proofer";
-    expect(roleCheck(init({ agents: ["claude", "owlery:crafter"] }), "owlery:proofer")).toEqual({ seen: true, failure });
-    expect(roleCheck(init({ agents: ["proofer", "owlery:proofer-2"] }), "owlery:proofer")).toEqual({ seen: true, failure });
-    expect(roleCheck(init({ agents: "owlery:proofer" }), "owlery:proofer")).toEqual({ seen: true, failure });
-    expect(roleCheck(init({ agents: undefined }), "owlery:proofer")).toEqual({ seen: true, failure });
-  });
-
-  it("passes where the session lists the role's agent though a plugin did not load: the session holds other plugins beside the bundle, and the agent's name decides", () => {
-    const errors = [{ plugin: "cc-plugin-telemetry@builtin", type: "path-not-found", message: "Path not found: /elsewhere" }];
-    expect(roleCheck(init({ plugin_errors: errors }), "owlery:proofer")).toEqual({ seen: true, failure: null });
-    expect(roleCheck(init({ plugin_errors: [{ type: "unknown" }] }), "owlery:inspector")).toEqual({ seen: true, failure: null });
-  });
-
-  it("fails with the first plugin error's message where the session does not list the role's agent and a plugin did not load", () => {
-    const errors = [{ type: "path-not-found", message: "Path not found: /app/dist/bundle" }, { type: "other", message: "second" }];
-    const agents = ["claude", "Explore"];
-    expect(roleCheck(init({ agents, plugin_errors: errors }), "owlery:proofer")).toEqual({ seen: true, failure: "the role bundle did not load: Path not found: /app/dist/bundle" });
-    expect(roleCheck(init({ agents, plugin_errors: [{ type: "unknown" }] }), "owlery:proofer")).toEqual({ seen: true, failure: 'the role bundle did not load: {"type":"unknown"}' });
-    expect(roleCheck(init({ agents: undefined, plugin_errors: errors }), "owlery:proofer")).toEqual({ seen: true, failure: "the role bundle did not load: Path not found: /app/dist/bundle" });
-    // An empty list names no plugin, so the agent's name is the reason.
-    expect(roleCheck(init({ agents, plugin_errors: [] }), "owlery:proofer")).toEqual({ seen: true, failure: "the session does not hold the agent owlery:proofer" });
-  });
-
-  it("fails where a result arrives and no init line did", () => {
-    expect(roleCheck('{"type":"result","is_error":false,"result":"owl"}', "owlery:proofer")).toEqual({ seen: true, failure: "the session did not say which agents it holds" });
-  });
-
-  it("waits for another line where the line is neither: another system line, a message, or no JSON", () => {
-    for (const line of ['{"type":"system","subtype":"hook_started"}', '{"type":"assistant","message":{"content":[]}}', "not json", "null", ""]) expect(roleCheck(line, "owlery:proofer"), line).toEqual({ seen: false, failure: null });
-  });
 });
 
 describe("the Claude adapter's role launch", () => {
@@ -195,13 +143,6 @@ describe("the Claude adapter's role launch", () => {
       });
       expect(args.slice(args.indexOf("--add-dir")), pair.role).toEqual(["--add-dir", folder, bundleDir, ...(bound.scratch === undefined ? [] : [bound.scratch])]);
     }
-  });
-
-  it("starts no role session it was given no places for, says so, and launches nothing", async () => {
-    const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
-    await expect(claudeAdapter(env, { bundleDir, rulesDir }).start({ prompt: "Q", cwd: folder, role: PROOFER }, () => {})).rejects.toThrow("the Claude adapter launches a role only with the places its commands may write, and was given none");
-    expect(existsSync(join(folder, "args"))).toBe(false);
-    expect(existsSync(rulesDir)).toBe(false);
   });
 
   it("reports a role session's request for a tool its launch did not give it as a call of another kind that names no path, whatever the tool does, and a request for a tool of the launch as before", async () => {
@@ -376,14 +317,6 @@ describe("the Claude adapter's role launch", () => {
     });
   });
 
-  it("names a rules file by the pair and a digest of its text: one text is one file, and two texts of one pair are two", () => {
-    const names = [sessionRulesFileName(PROOFER, "a"), sessionRulesFileName(PROOFER, "a"), sessionRulesFileName(PROOFER, "b"), sessionRulesFileName({ role: "crafter", stage: "build" }, "a")];
-    expect(names[0]).toBe(names[1]);
-    expect(new Set(names).size).toBe(3);
-    // The digest is the first sixteen hex digits of the text's SHA-256, so a name is the same on every machine and run.
-    expect(names[0]).toBe("proofer-round-ca978112ca1bbdca.md");
-  });
-
   it("launches a role on the model its start gives, over the stage's, with no `--model` where the start gives null, and on the stage's where the start gives none (scenario 5)", async () => {
     const modelOf = async (model?: string | null): Promise<string | null> => {
       const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
@@ -397,15 +330,6 @@ describe("the Claude adapter's role launch", () => {
     expect(await modelOf()).toBe("opus");
   });
 
-  it("starts no role session where the bundle's workflow is refused, says which file and which key, and launches nothing", async () => {
-    const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
-    const file = join(bundleDir, "workflows", "owl-chain.json");
-    writeFileSync(file, readFileSync(file, "utf8").replace('"rounds-then-inspection"', '"rounds-alone"'));
-    await expect(claudeAdapter(env, { bundleDir, rulesDir }).start({ prompt: "Q", cwd: folder, role: PROOFER, commands: placesIn(folder) }, () => {})).rejects.toThrow(`The workflow file ${file} is refused at \`skeleton\`: it names "rounds-alone", and the skeletons of this version are rounds-then-inspection and inspection-alone.`);
-    expect(existsSync(join(folder, "args"))).toBe(false);
-    expect(existsSync(rulesDir)).toBe(false);
-  });
-
   it("launches a refresh as before, on an adapter that holds a bundle: the refresh's arguments, no rules file, and no reading of the first line", async () => {
     const { folder, env, bundleDir, rulesDir } = launch([RESULT]);
     const { events } = await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, "refresh");
@@ -415,32 +339,6 @@ describe("the Claude adapter's role launch", () => {
     ]);
     expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, "refresh"));
     expect(existsSync(rulesDir)).toBe(false);
-  });
-
-  it("launches nothing given neither a role nor a refresh, which no launch of the daemon is, and says so", async () => {
-    const { folder, env, bundleDir, rulesDir } = launch([RESULT]);
-    await expect(claudeAdapter(env, { bundleDir, rulesDir }).start({ prompt: "Q", cwd: folder }, () => {})).rejects.toThrow("the Claude adapter launches a role or a refresh of an account's usage, and was given neither");
-    expect(existsSync(join(folder, "args"))).toBe(false);
-  });
-
-  it("starts no role session where it was given no bundle folder, or no folder for the rules files, and launches nothing", async () => {
-    const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
-    const commands = placesIn(folder);
-    await expect(claudeAdapter(env).start({ prompt: "Q", cwd: folder, role: PROOFER, commands }, () => {})).rejects.toThrow("this adapter was given no role bundle, so it launches no role");
-    await expect(claudeAdapter(env, { rulesDir }).start({ prompt: "Q", cwd: folder, role: PROOFER, commands }, () => {})).rejects.toThrow("this adapter was given no role bundle, so it launches no role");
-    await expect(claudeAdapter(env, { bundleDir }).start({ prompt: "Q", cwd: folder, role: PROOFER, commands }, () => {})).rejects.toThrow("this adapter was given no folder for the rules files, so it launches no role");
-    expect(existsSync(join(folder, "args"))).toBe(false);
-  });
-
-  it("starts no role session where the bundle lacks a document of the pair, names it, and launches nothing: a document of every role by the rules file, and one the stage names by the workflow file's key", async () => {
-    const every = launch([INIT, RESULT]);
-    rmSync(join(every.bundleDir, "skills/agent-contract/SKILL.md"));
-    await expect(claudeAdapter(every.env, { bundleDir: every.bundleDir, rulesDir: every.rulesDir }).start({ prompt: "Q", cwd: every.folder, role: PROOFER, commands: placesIn(every.folder) }, () => {})).rejects.toThrow(`the role bundle lacks skills/agent-contract/SKILL.md (${every.bundleDir})`);
-    expect(existsSync(join(every.folder, "args"))).toBe(false);
-    const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
-    rmSync(join(bundleDir, "skills/code-review/SKILL.md"));
-    await expect(claudeAdapter(env, { bundleDir, rulesDir }).start({ prompt: "Q", cwd: folder, role: PROOFER, commands: placesIn(folder) }, () => {})).rejects.toThrow(`The workflow file ${join(bundleDir, "workflows", "owl-chain.json")} is refused at \`stages.round.documents.0\`: the bundle holds no file skills/code-review/SKILL.md.`);
-    expect(existsSync(join(folder, "args"))).toBe(false);
   });
 
   it.each([
