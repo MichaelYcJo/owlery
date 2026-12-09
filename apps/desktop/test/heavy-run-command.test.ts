@@ -21,6 +21,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { inside } from "../src/daemon/hooks";
 import { type StageLine, TURN_SOCKET, TurnServer, tellStage, turnGiver } from "../src/daemon/turn-socket";
 import { type Cleanups, NOW, VERSION, commitAll, write } from "./chain-work-item";
+import { recordReading } from "./recorded-times";
 import { pause } from "./waits";
 import { BUNDLE, commandOn } from "./chain-command-run";
 import { temporaryRepository } from "./repositories";
@@ -157,6 +158,8 @@ describe("the stage lines of the turn socket", () => {
     // A wait that measures time on purpose: the fact is that the tell's own wait of 300 ms settles it, so a tell still unsettled after 5 s has failed the case.
     const settled = await Promise.race([tellStage(socketPath, { is: "stage-ended", folder: "x".repeat(8_000_000) }, 300).then(() => true), pause(5_000, "a tell that its own wait does not settle").then(() => false)]);
     expect(settled).toBe(true);
-    expect(Date.now() - started).toBeLessThan(1_500);
+    const took = Date.now() - started;
+    recordReading("the milliseconds the tell took to settle at its own wait of 300 ms", took);
+    expect(took).toBeLessThan(1_500);
   });
 });

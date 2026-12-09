@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { REPOSITORY_FILE_BYTES, repositoryFileText } from "../src/daemon/repository-file";
+import { recordReading } from "./recorded-times";
 
 describe("the read of a file of a person's repository", () => {
   const cleanups: (() => void)[] = [];
@@ -56,7 +57,9 @@ describe("the read of a file of a person's repository", () => {
     cleanups.push(() => opener.kill());
     const before = Date.now();
     expect(() => repositoryFileText(pipe)).toThrow("decisions.md is not a plain file");
-    expect(Date.now() - before).toBeLessThan(1000);
+    const took = Date.now() - before;
+    recordReading("the milliseconds the read took to refuse a pipe", took);
+    expect(took).toBeLessThan(1000);
   });
 
   it(`reads a file of ${String(REPOSITORY_FILE_BYTES)} bytes whole, and refuses one of a byte more with both counts`, () => {

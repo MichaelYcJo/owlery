@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent } from "../src/daemon/adapters/adapter";
 import { claudeAdapter, claudeArgs, ERROR_OUTPUT_CHARS, INITIALIZE_LINE, KILL_AFTER_MS, LOOKUP_SCRIPT, parseLookup, promptLine } from "../src/daemon/adapters/claude";
 import { FIRST_START_MARK, STATE_FILE } from "../src/daemon/adapters/claude-first-start";
+import { recordReading } from "./recorded-times";
 import { standInFrom } from "./stand-ins";
 import { cleanups, script, temporaryFolder } from "./claude-adapter-cases";
 import { pause, until } from "./waits";
@@ -357,7 +358,9 @@ describe("the Claude adapter's run", () => {
     const at = Date.now();
     await stopping;
     // The sleep ends at the signal, so no kill was needed.
-    expect(Date.now() - at).toBeLessThan(KILL_AFTER_MS);
+    const took = Date.now() - at;
+    recordReading("the milliseconds the stop took to settle once the CLI ended at the signal", took);
+    expect(took).toBeLessThan(KILL_AFTER_MS);
     await until(() => (events.length === 0 ? undefined : true), "an event of the stopped run");
     expect(events.map((event) => event.type)).toEqual(["exit"]);
   });
@@ -391,6 +394,7 @@ describe("the Claude adapter's run", () => {
     const at = Date.now();
     await started.stop();
     const took = Date.now() - at;
+    recordReading("the milliseconds the stop took, the kill KILL_AFTER_MS after the signal among them", took);
     expect(took).toBeGreaterThanOrEqual(KILL_AFTER_MS - 50);
     expect(took).toBeLessThan(KILL_AFTER_MS + 1500);
     expect(alive(cliPid)).toBe(false);
@@ -412,7 +416,9 @@ describe("the Claude adapter's run", () => {
     await until(() => (events.length === 0 ? undefined : true), "the CLI's exit");
     expect(events).toEqual([{ type: "exit", exitCode: 4, errorOutput: "gone\n" }]);
     // The child holds the streams for 30 seconds, so an exit reported within 10 is one that did not wait for it.
-    expect(Date.now() - at).toBeLessThan(10_000);
+    const took = Date.now() - at;
+    recordReading("the milliseconds from the run's start to its reported exit", took);
+    expect(took).toBeLessThan(10_000);
     // The CLI's group may be gone or another's by now, so the stop signals it no more.
     await started.stop();
     // A wait that measures time on purpose: a signal the stop sent to the group would have ended the child within it.
@@ -479,7 +485,9 @@ describe("the Claude adapter's run", () => {
       expect(await claudeAdapter(fakeShell(folder, script(folder, "failing", "echo 'error: unknown option' >&2\nexit 1")).env).notice()).toBeNull();
       const started = Date.now();
       expect(await claudeAdapter(fakeShell(folder, script(folder, "hanging", "exec sleep 30")).env, { lookupTimeoutMs: 1000 }).notice()).toBeNull();
-      expect(Date.now() - started).toBeLessThan(10_000);
+      const took = Date.now() - started;
+      recordReading("the milliseconds the notice took with a CLI that hangs, under a lookup limit of 1000 ms", took);
+      expect(took).toBeLessThan(10_000);
     });
 
     it("runs the CLI again at each call, so the notice goes once the person updated, and asks the login shell once for the notices and the sessions together", async () => {

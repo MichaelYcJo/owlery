@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildOf, readDiscovery } from "../src/daemon/discovery";
 import { daemonForLoad, ensureDaemon, otherBuild, stopDaemon } from "../src/main/daemon-client";
 import { alive } from "./built-app";
+import { recordReading } from "./recorded-times";
 import { pause, until } from "./waits";
 
 const dirs: string[] = [];
@@ -78,6 +79,7 @@ describe("ensureDaemon", () => {
     const dir = scratch();
     const daemon = script(dir, `console.error("starting"); console.error("listen EINVAL: no socket\\n"); process.exit(3);`);
     const { message, ms } = await refusal(dir, daemon);
+    recordReading("the milliseconds ensureDaemon took to reject a daemon that exited before it answered", ms);
     expect(message).toBe(`the daemon did not start: listen EINVAL: no socket (exit code 3); see ${join(dir, "daemon.log")}`);
     expect(ms).toBeLessThan(3000);
   });
@@ -107,6 +109,7 @@ describe("ensureDaemon", () => {
     const { message, ms } = await refusal(dir, daemon, 600);
     pids.push(Number(readFileSync(join(dir, "pid"), "utf8")));
     expect(message).toBe(`the daemon did not start; see ${join(dir, "daemon.log")}`);
+    recordReading("the milliseconds ensureDaemon took to reject a daemon at its limit of 600 ms", ms);
     expect(ms).toBeGreaterThanOrEqual(600);
     expect(ms).toBeLessThan(3000);
   });

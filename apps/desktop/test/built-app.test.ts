@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { alive, endNow, endWithHelpers } from "./built-app";
+import { recordReading } from "./recorded-times";
 import { until } from "./waits";
 
 describe("endWithHelpers", () => {
@@ -37,7 +38,9 @@ describe("endNow", () => {
     const began = Date.now();
     expect(endNow([quits.pid!], 5_000)).toEqual([]);
     // The event loop had no turn, so the ended process is still listed: it is read as ended, and the call does not wait for its bound.
-    expect(Date.now() - began).toBeLessThan(2_000);
+    const took = Date.now() - began;
+    recordReading("the milliseconds endNow took over a process it read as ended", took);
+    expect(took).toBeLessThan(2_000);
     expect(endNow([stays.pid!], 300)).toEqual([stays.pid]);
     expect(endNow([stays.pid!], 2_000)).toEqual([]);
   });

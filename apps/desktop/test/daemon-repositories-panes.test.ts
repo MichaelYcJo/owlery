@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readLoss } from "../src/daemon/worktree-loss";
+import { recordReading } from "./recorded-times";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { NOTHING_NEW, cleanups, daemon, client, branchedByRename, onDisk, NONE_RUNNING } from "./daemon-run";
 import { pause } from "./waits";
@@ -52,7 +53,9 @@ describe("repositories", () => {
     c.send({ type: "removeRepository", requestId: 5, id: 1, workItems: [workItem.id], running: { panes: [session.id], headless: [] } });
     await c.message("done", (m) => m.requestId === 5);
     // The answer comes when the pane's process has exited, and does not wait out the three seconds a process is given.
-    expect(Date.now() - sent).toBeLessThan(2000);
+    const took = Date.now() - sent;
+    recordReading("the milliseconds the removal took to be answered once the pane's process exited", took);
+    expect(took).toBeLessThan(2000);
     const removed = await c.message("inbox", (m) => m.repositories.length === 0);
     expect([removed.workItems, removed.archived, removed.sessions]).toEqual([[], [], []]);
     expect((await c.message("exit")).id).toBe(session.id);

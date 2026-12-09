@@ -19,6 +19,7 @@ import type { BackFinding } from "../src/shared/protocol-back-records";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { BACK, BACK_PART, BASE, BLOCK, DIRECTORY, ENTRIES, FIXED, GATE, NAME, OLDER, RECORDS, SECTION } from "./pull-request-cases";
+import { recordReading } from "./recorded-times";
 import { git, runs, temporaryClone, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { leastSpan } from "./timer-bounds";
@@ -135,15 +136,19 @@ describe("a call of gh past its time limit", () => {
     let began = Date.now();
     expect(await refusal(calling(made, `sleep 30 & echo $! > '${child}'; wait`))).toBe("gh pr list did not end within 1.5 seconds and was stopped");
     // The kill would come 2 seconds after the signal.
-    expect(Date.now() - began).toBeLessThan(3200);
+    const took = Date.now() - began;
+    recordReading("the milliseconds gh pr list took to be stopped at its limit, with a child of its shell", took);
+    expect(took).toBeLessThan(3200);
     // The shell's own child had the signal too, and is gone.
     const pid = Number(readFileSync(child, "utf8").trim());
     await until(() => (runs(pid) ? undefined : true), "the end of the shell's own child");
     began = Date.now();
     expect(await refusal(calling(made, 'trap "" TERM; exec sleep 30'))).toBe("gh pr list did not end within 1.5 seconds and was stopped");
     // The limit's timer, and the kill's timer 2 seconds after the signal.
-    expect(Date.now() - began).toBeGreaterThanOrEqual(leastSpan(1500, 2000));
-    expect(Date.now() - began).toBeLessThan(10_000);
+    const killed = Date.now() - began;
+    recordReading("the milliseconds gh pr list took to be killed after its limit, a process that ignores TERM", killed);
+    expect(killed).toBeGreaterThanOrEqual(leastSpan(1500, 2000));
+    expect(killed).toBeLessThan(10_000);
   });
 
   it("is ended by the signal its caller gives as by its limit, and a call whose turn comes after the signal fired starts no process", async () => {

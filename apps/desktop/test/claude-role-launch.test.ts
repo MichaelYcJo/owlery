@@ -16,6 +16,7 @@ import { repositoryModules } from "../src/daemon/inspector-repository";
 import { BUNDLE_MODULES, loadWorkflow, type Stage, stageFor } from "../src/daemon/workflow";
 import { repositoryWorkflowOf } from "../src/daemon/workflow-repository";
 import { cleanups, scratchBundle, script, stageOf, temporaryFolder } from "./claude-adapter-cases";
+import { recordReading } from "./recorded-times";
 import { until } from "./waits";
 
 afterEach(() => {
@@ -357,6 +358,7 @@ describe("the Claude adapter's role launch", () => {
       { type: "exit", exitCode: 1, errorOutput: "still here\n" },
     ]);
     // The CLI would work for 30 seconds, so a run that ends within 10 is one the adapter stopped. The time is counted from the run's start, the shell's start among it, so KILL_AFTER_MS is no bound for it under load.
+    recordReading("the milliseconds a role launch the adapter stopped ran, from its start", ms);
     expect(ms).toBeLessThan(10_000);
   });
 
@@ -368,6 +370,7 @@ describe("the Claude adapter's role launch", () => {
       { type: "exit", exitCode: 1, errorOutput: "" },
     ]);
     // As above: the CLI would sleep for 30 seconds, and the time counts the run's start.
+    recordReading("the milliseconds a role launch the adapter stopped ran, from its start", ms);
     expect(ms).toBeLessThan(10_000);
   });
 
@@ -402,7 +405,9 @@ describe("the Claude adapter's role launch", () => {
     await until(() => (events.length === 0 ? undefined : true), "the run's first event", { read: () => events });
     const at = Date.now();
     await started.stop();
-    expect(Date.now() - at).toBeLessThan(KILL_AFTER_MS);
+    const took = Date.now() - at;
+    recordReading("the milliseconds a caller's stop took after the run's failure", took);
+    expect(took).toBeLessThan(KILL_AFTER_MS);
     await until(() => (events.length < 2 ? undefined : true), "the stopped run's exit", { read: () => events });
     expect(events.map((event) => event.type)).toEqual(["result", "exit"]);
   });

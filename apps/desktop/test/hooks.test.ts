@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { HOOK_WAIT_MS, HookServer, hookSettings, type HookEvent } from "../src/daemon/hooks";
+import { recordReading } from "./recorded-times";
 import { pause } from "./waits";
 
 const dirs: string[] = [];
@@ -70,6 +71,7 @@ describe("HookServer", () => {
     });
     expect(result.status).toBe(0);
     // A hook whose listener gives no promise holds the session for nothing; only the prompt's waits, for its turn's start snapshot.
+    recordReading("the milliseconds the hook's command held the session", result.ms);
     expect(result.ms).toBeLessThan(1000);
     const event = await received;
     expect(event.paneId).toBe(7);
@@ -127,6 +129,7 @@ describe("HookServer", () => {
     // The Stop event's listener gives nothing, so its command ends while the prompt's is held.
     const stop = await runHook(hookSettings(), env, { hook_event_name: "Stop" });
     expect(stop.status).toBe(0);
+    recordReading("the milliseconds the Stop hook's command took", stop.ms);
     expect(stop.ms).toBeLessThan(1000);
     // A wait that measures time on purpose: the fact is that the prompt's command does not end while its listener's promise is unsettled.
     await pause(300, "the prompt's command held by its listener");
@@ -145,6 +148,7 @@ describe("HookServer", () => {
     expect(result.output).toBe("");
     // `nc` counts its wait in whole seconds, which the relay takes from the constant.
     expect(HOOK_WAIT_MS % 1000).toBe(0);
+    recordReading("the milliseconds the hook's command waited for the relay", result.ms);
     expect(result.ms).toBeGreaterThanOrEqual(HOOK_WAIT_MS - 100);
     expect(result.ms).toBeLessThan(HOOK_WAIT_MS + 1500);
     await server.close();
@@ -157,6 +161,7 @@ describe("HookServer", () => {
     server.onEvent((e) => events.push(e));
     const result = await runCommand(`printf '3\\nnot json' | /usr/bin/nc -U "${server.socketPath}"`, {}, "");
     // A bad payload must not hold the hook either.
+    recordReading("the milliseconds the hook's command took over a bad payload", result.ms);
     expect(result.ms).toBeLessThan(2000);
     expect(events).toEqual([]);
     await server.close();

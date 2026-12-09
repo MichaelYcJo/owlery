@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { repositoryOf, repositoryOfSync } from "../src/daemon/worktree-repository";
 import { createWorktree, planWorktree } from "../src/daemon/worktrees";
+import { recordReading } from "./recorded-times";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, repository } from "./worktrees-cases";
@@ -100,6 +101,7 @@ describe("the repository of a folder", () => {
       process.env.PATH = path;
     }
     const waited = Date.now() - began;
+    recordReading("the milliseconds repositoryOfSync waited in all for a folder git does not answer for", waited);
     expect(read).toBeNull();
     expect(waited).toBeGreaterThanOrEqual(1900);
     expect(waited).toBeLessThan(3000);

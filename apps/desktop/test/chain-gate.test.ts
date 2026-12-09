@@ -15,6 +15,7 @@ import { alive } from "./built-app";
 import { clean, fixes, gateRecord, noted, roles } from "./chain-roles";
 import { GATE_GIVEN, client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { recordReading } from "./recorded-times";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { BUNDLE, MODULE_M } from "./chain-command-run";
@@ -508,7 +509,9 @@ describe("the broad gate of a work item's chain", () => {
     const pids = await pidsIn(out);
     const before = Date.now();
     await stood.d.close();
-    expect(Date.now() - before).toBeLessThan(5_000);
+    const took = Date.now() - before;
+    recordReading("the milliseconds the daemon's close took with the gate's command running", took);
+    expect(took).toBeLessThan(5_000);
     await gone(pids);
     expect((JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain).toMatchObject({ state: "running", says: "The broad gate is running.", stages: [{ kind: "round" }, { kind: "gate", state: "working", pid: pids[1] }] });
     const ledger = (): { stage: unknown; state: string; stopped: string | null }[] => readFileSync(join(stood.runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { stage: unknown; state: string; stopped: string | null });

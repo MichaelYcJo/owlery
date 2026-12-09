@@ -21,6 +21,7 @@ import { clean, inspectionWith, roles, roundRecord } from "./chain-roles";
 import { gateText } from "../src/daemon/inspection-records";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, NOW, commitAll, head, write } from "./chain-work-item";
+import { recordReading } from "./recorded-times";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
@@ -221,7 +222,9 @@ describe("a person's press that opens a work item's pull request", () => {
     // The close ends the hanging gh, and does not wait the thirty seconds it would sleep.
     const closing = Date.now();
     await cut.d.close();
-    expect(Date.now() - closing).toBeLessThan(10_000);
+    const took = Date.now() - closing;
+    recordReading("the milliseconds the daemon's close took with a gh that hangs", took);
+    expect(took).toBeLessThan(10_000);
     const store = JSON.parse(readFileSync(join(cut.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: unknown }[] }[] };
     expect(store.repositories[0]?.workItems[0]?.pullRequest).toBeNull();
   });
