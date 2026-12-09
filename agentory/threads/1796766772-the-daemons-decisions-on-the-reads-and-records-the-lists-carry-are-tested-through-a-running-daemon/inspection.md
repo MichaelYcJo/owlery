@@ -44,3 +44,36 @@ The open rows 9 and 11 of `gaps.md` give `## Rule changes` to the settle after t
 target: c5966079 against 3b132ab8
 Verdict: withheld reason: (1) the design, `frame/design.md` A3 as folded at `be13ecd2`, sorts the copies of an option, a step, and a refusal or notice in `apps/desktop/src/daemon/records-sent.ts` as clauses "no input tells apart" that owe no case, and HEAD contradicts it: `test_tmp_copies.mjs` calls `recordSent` with each carrying one extra field, and each copy taken out keeps the field where HEAD drops it, so each is a guard an input tells apart, no case of `records-sent.test.ts` holds it, and the phases' claim that A3 holds fails for all three (`trail/phases/phase-1.md` H3 itself says they guard against "a later reader that gives more fields"); (2) the orchestrator's closed rows 7, 8 and 10 of `gaps.md` say four of the five built-app files the gate skipped "send no message of this work's subjects" and leave only the screenshot run's reach unrun, on a grep of the test files' text, while `role-session.test.ts` and `pane-session.test.ts` each run a work item whose record the reads' pass hands to `recordSent` (`apps/desktop/src/daemon/daemon-reads.ts:195`), so the cells claim more than their run showed (`skills/implement/SKILL.md` *The second cell of a closed row names exactly what closed the item*); (3) `changelog.md`'s last bullet says "Two places that no case notices stand on #1074", naming W9 and W10, and leaves out O5, `SharedGitHubSubject.markable`'s reads before the name's check, which `frame/design.md` G3 records as surviving and #1074 lists for #1056
 ```
+
+## Claims re-run at `84525a43`
+
+This run audits what came after the block above. Since `c5966079` the commits are `5035e7df`, `b8a02e7b`, `fcc748ce`, `03a8dc73` and `84525a43`. Each touches only the work item's records, so no claim on code is re-run, and the parties are read again. The base `origin/release/v0.6.0` now resolves to `2f31f351`, #1053's merge (#1080). The branch has not merged it.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's run at `6f8b78d9` is followed by the work item's records alone, against the moved base | `trail/gate.md` | `git log --ignore-submodules=none --no-merges --name-only 6f8b78d9..HEAD ^2f31f351`, filtered for paths outside the work item's directory | holds (executed): none printed |
+| The body file is `pr.md` above the line and the records' copy below it | the body file, written again at HEAD | `agentic pr-body <item> --body <file> --base 2f31f351 --check` | holds (executed): exit 0, "matches" |
+| The base's move meets no file of this work, and `## Rule changes` still places after it | `frame/plan.md` *Overlap with the release*; `frame/design.md` G8 | `git diff --name-only 3b132ab8 2f31f351`, intersected with the branch's paths; a merge of `2f31f351` into `84525a43` in the scratch clone, then `agentic settle --draft --released-at HEAD --root .` there | holds (executed): no path in common, the merge is clean, and "placed 126 of 126 operations in docs/". The three new files stand on the same lines of `docs/product*.md` and `docs/architecture*.md`. |
+| No close owes the inspector's confirmation | `skills/code-review/scripts/chain_check.py` | `python3 …/chain_check.py --baseline 2f31f351 --root <worktree> --inspecting` | holds (executed): exit 0, and no finding is named as owing it |
+| A3 now asks a case for each guard that a value its callers give tells apart. The copies are told apart by no value the reader gives, an extra field tells each apart, and no `logic` case is added. | `frame/design.md` A3, at `fcc748ce` | read A3 at HEAD against this file's probe `test_tmp_copies.mjs` from the earlier run, and against `records-sent.ts:82-85` at HEAD, which is unchanged since `c5966079` | holds (read): each sentence matches what the probe and the code show |
+| The fold row names the four clauses as one that no input tells apart and three that no value of the reader tells apart | `frame/plan.md` *Judgments of the run*, the fold row, at `03a8dc73` | read | holds (read) |
+| `role-session` and `pane-session` reach the change through the reads pass with a work item open, and the reach of the five skipped files stays unrun | `gaps.md` rows 7, 8 and 10, at `b8a02e7b` | read against `apps/desktop/src/daemon/daemon-reads.ts:195`, `apps/desktop/test/role-session.test.ts:71-104` and `apps/desktop/test/pane-session.test.ts:1-25` | holds (read). The cells claim no run of the five, and the counts are unchanged from the kept suite output read in the earlier run. They close the rows on the suite's own design: those files run in no run of the suite (`docs/testing.md` *The runs of a work item*), and this work owes no screenshot run. |
+| The changelog names three places on #1074, O5, W9 and W10, and says that a value with one more field tells each copy apart | `changelog.md`, at `84525a43` | read against `frame/design.md` G3 O5 and G9 W9 and W10, and against `gh issue view 1074`'s entry for #1056, read in the earlier run | holds (read) |
+| The phase records say A3 holds as the fold words it, and name the copies an extra field tells apart | `trail/phases/phase-1.md:7` and `:68`, `trail/phases/phase-2.md:9`, at `84525a43` | read | holds (read) |
+| No other statement of the three repaired facts stands in its old form | the work item's records, outside `trail/rounds/` and this file | `grep -rn -i -o -E` for "no input", "apart", "Two places" and "send no message" | holds (executed; a sample by wording). Each line printed states the new form, or another fact. |
+
+## The parties at `84525a43`
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| The design | A3 asks a case of each guard a caller's value tells apart. It names the empty-path clause, which no input tells apart, and the three copies, which an extra field tells apart, with no `logic` case for those. | The issue's *Done when* items; HEAD's three modules; the probe | none found |
+| The build (the diff and the phase records) | As before, with A3 held as `fcc748ce` words it, and the copies named as above | The design; the mutants re-run in the earlier run | none found |
+| The last round (round 1) | Unchanged since the earlier run | The changelog at HEAD | none found |
+| The changelog | As before, with three places on #1074 and the copies' extra field | `frame/design.md` G3, G9 and A3; #1074 | none found |
+| The orchestrator's part of the pull request body (`pr.md`) | Unchanged: `Closes #1056`, `Part of #1011`, the prefix row and the attribution | The issue | none found |
+| The orchestrator's closed rows of `gaps.md` (rows 7, 8 and 10) | The gate's counts, and that two of the five skipped built-app files reach the change through the reads pass. None of the five ran, so their reach stays unrun. | The kept suite output; `daemon-reads.ts:195`; both test files | none found |
+
+```iadd
+target: 84525a43 against 2f31f351
+Verdict: cleared
+```
