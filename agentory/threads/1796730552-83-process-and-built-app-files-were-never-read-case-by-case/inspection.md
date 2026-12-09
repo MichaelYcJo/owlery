@@ -52,3 +52,32 @@ target: 1be9190d against b458d483
 confirms: round-1#1
 Verdict: cleared
 ```
+
+## Re-audit at `09c492ce`, after the merge of the base
+
+Since the block above, `03026133` committed this file, `3f312c01` merged `origin/release/v0.6.0` at `2f31f351` (#1075 and #1080), and `09c492ce` recorded the gate's run at the merge. The base resolves to `2f31f351` through `origin/release/v0.6.0`. As `agents/inspector.md` *The inspection covers HEAD, and a re-run audits what came after* asks, this run re-runs the claims whose coordinates the merge touched and reads the parties again. The runs are in the same scratch clone, moved to `09c492ce`.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The newest broad run is at a commit that only the work item's records follow | `trail/gate.md`, last `iadd` block, `run: 3f312c01 against 2f31f351` | `git log --ignore-submodules=none --no-merges --name-only 3f312c01..HEAD ^2f31f351`; `git merge-base --is-ancestor 3f312c01 HEAD` | holds (executed): `3f312c01` is an ancestor of HEAD, and only `09c492ce` follows it, which changes `trail/gate.md`. The run's line reads "ran the typecheck and 221 test files for the change since its last run at eaa06977be83: passed" |
+| The merge resolved no path by hand, and shares no path with this work | `3f312c01` | `git show --remerge-diff --ignore-submodules=none --format= --name-only 3f312c01`; `comm -12` of `git diff --name-only b458d483...1be9190d` and `git diff --name-only 3f312c01^1 3f312c01` | holds (executed): the remerge diff prints nothing. The 58 paths the merge brings are 14 files under `apps/desktop/src/daemon`, 18 test files and records of other work items. No path is one this work changed, and none is under `docs/`, `scripts/` or in a package file |
+| The body file is `pr.md` above the line and the records' copy below it | the body file written again at HEAD | `agentic pr-body <item> --body <file> --base 2f31f351… --check` | holds (executed): exit 0 |
+| The counts of moved cases still hold against the new base | `trail/rounds/round-1.md` *Confirmations*, first paragraph; `changelog.md` | `node <scratch>/inspector/test_tmp_cases.cjs … 2f31f351 HEAD` | holds (executed): the same 64 files; 563 cases before, 564 after; 356 in place, 207 moved identical, 1 new (A1's case), none gone |
+| No case of the 59 `process` files of the class passes under the guard of `logic` at HEAD | `changelog.md`, second item; `frame/design.md` *Scope* items 2 and 3 | the swap script and `node scripts/test-in-electron.mjs --reporter=json <the 59 files>` at `09c492ce` | holds (executed): 681 tests, 0 passed, 524 failed, 157 not run, as at `1be9190d` |
+| The new `logic` files, `role-bundle-review.test.ts` and `layers.test.ts` pass under the guard of `logic` | A3, A8; `round-1#1`'s close | the same run over the 33 files at `09c492ce` | holds (executed): 239 of 239 passed |
+| `round-1#1`'s close still holds, read again as the block above confirmed it | `trail/rounds/round-1.md` finding 1 | `node scripts/file-sizes-notice.mjs --grew 2f31f351…` at `09c492ce`; the two runs above | holds (executed): no file grew past the guide; the two moved cases stand in `role-bundle-review.test.ts` with their text and pass. The merge touched none of the fix's files, so both judged clauses read above stand |
+| The 108 operations of `## Rule changes` still parse and place after every pending design the base now holds | `frame/plan.md`, the paragraph below *Phases* | `python3 -I <scratch>/inspector/test_tmp_rules.py <plugin> <worktree> 2f31f351… <item>` | holds (executed): `order` at `2f31f351` gives #1029 (2 operations), #1020 (94), #1044 part 1 (6), #1052 (`3b132ab8`, 10) and #1053 (`2f31f351`, 4), then this design's 108, each with 0 errors, 0 unread and 0 not placed; no `check:` target is missing from the tree; `line_problems` refuses none of the 106 `check:` lines of the `to` values |
+| Where #1052's operations change a line this work's operations change, the settle keeps both works' files | `frame/plan.md` *Overlap with the release*, the row of #1050, #1051 and #1052 | `python3 -I <scratch>/inspector/test_tmp_overlap2.py` and `test_tmp_result.py`: the lines both designs change, and the documents after every operation in merge order | holds (executed), by the settle's matching and not by a rewrite: #1052's operations append `creation-checks.test.ts`, `merge-into-base.test.ts` and `repository-settings.test.ts` to three lines whose `from` this work's operations at `frame/design.md:488`, `:568` and `:578` quote, with their Korean twins. The plugin's `rule_changes.pattern` finds a `from` as a run of words inside the line, so each of this work's operations places after #1052's and the line keeps #1052's files beside this work's. The row says the item that merges second rewrites its `from` and `to` to quote the line as the first one's operations leave it. This work's operations were not rewritten, though #1052 merged first; the outcome the row asks, each line holding both works' files, stands. #1053's operations change no line this work's operations change |
+| The closed rows of `gaps.md` `## Not verified` name the gate's runs at `0e15d999` and `eaa06977` | `gaps.md` | read against `trail/gate.md` | holds (read): each row states runs at named commits, which `trail/gate.md` still holds; the run at `3f312c01` passed after them and contradicts none |
+
+### The parties
+
+Each party reads as in the table above. The merge changed no file of the design, the build, the round, the changelog or `pr.md`, and no sentence of theirs is made untrue by it. The one place where they meet the base's new work is the row of *Overlap with the release* read in the table just above.
+
+```iadd
+target: 09c492ce against 2f31f351
+confirms: round-1#1
+Verdict: cleared
+```
