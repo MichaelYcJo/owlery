@@ -5,8 +5,9 @@
 // and the records a case commits itself in `chain-roles.ts`. No case
 // starts an agent: every stage of the daemon this file starts runs on the
 // fake adapter. The repository's broad gate is a stand-in command the
-// case names, `true` where it names none, and it runs with the suite's own
-// `PATH`, so no case runs a repository's check or asks a login shell. The
+// case names, in the world it builds or to the daemon it starts on a copy,
+// `true` where it names none, and it runs with the suite's own `PATH`, so
+// no case runs a repository's check or asks a login shell. The
 // repository's remote is a bare repository in the case's temporary folder,
 // and `gh` is a stand-in the case makes (`test/stand-ins.ts`), so no case
 // reaches GitHub.
@@ -299,15 +300,24 @@ export function bareRemote(base: string, repo: string, name = "origin"): string 
  * `world` names a world of `standingWorld` or `stageWorld` that the case's
  * file or group built once (`worlds.ts#world`): the daemon then starts on a
  * copy of it, which the titles name, and no option of the build is given.
+ * On a copy, `gateCommand` is the broad gate's command the case gives: the
+ * world's `config.json` names `GATE_GIVEN` under `Broad gate`, which runs the
+ * text the environment variable `GATE_GIVEN_VARIABLE` holds, and the daemon
+ * is given that variable in its `gateEnv`, beside the environment the case
+ * gives or the suite's `PATH` where it gives none. The copy gains no commit
+ * and no change, so it stays at its world's stage, and the chain's stage
+ * lists the world's command, `GATE_GIVEN`, as the one `config.json` holds. A
+ * case that builds its own world gives its command as `gate`.
  *
  * `readyMs` bounds the wait for the daemon's `ready`, `state-bound.mjs#STATE_MS`
  * where none is given.
  */
-export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> }; readyMs?: number } = {}) {
-  const { root, gate, apart, linked, branchless, bound, world: from, readyMs, ...daemonOptions } = options;
+export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> }; gateCommand?: string; readyMs?: number } = {}) {
+  const { root, gate, apart, linked, branchless, bound, world: from, gateCommand, readyMs, ...daemonOptions } = options;
   const building: BuildOptions = { root, gate, apart, linked, branchless, bound };
   let built: StandingWorld;
   if (from === undefined) {
+    if (gateCommand !== undefined) throw new Error("A case that builds its own world gives its broad gate's command as `gate`, which its config.json then names, and `gateCommand` only on a copy of a world.");
     built = await standingWorld(titles, building);
     cleanups.push(() => removeFolder(built.base));
   } else {
@@ -315,11 +325,17 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
     if (given.length > 0) throw new Error(`A case that takes a copy of a world gives none of the world's build, and this one gives ${given.map(([key]) => key).join(", ")}.`);
     built = await from.copy(cleanups);
     if (JSON.stringify(built.workItems.map(({ title }) => title)) !== JSON.stringify(titles)) throw new Error(`The world holds the work items ${JSON.stringify(built.workItems.map(({ title }) => title))}, and the case names ${JSON.stringify(titles)}.`);
+    if (gateCommand !== undefined) {
+      const named = built.workItems.map(({ worktree }) => (JSON.parse(readFileSync(join(worktree, "agentory", "config.json"), "utf8")) as Record<string, unknown>)["Broad gate"]);
+      const other = named.find((command) => command !== GATE_GIVEN);
+      if (other !== undefined) throw new Error(`A case gives its broad gate's command on a copy of a world whose config.json names ${JSON.stringify(GATE_GIVEN)} under "Broad gate", and this world's names ${JSON.stringify(other)}: build it with \`gate: GATE_GIVEN\`.`);
+    }
   }
   const { runDir, workItems, remote } = built;
   const made = { ...built.made, remove: () => removeFolder(built.base) };
   const gh = ghStandInAt(built.gh, cleanups);
   const start = async (more: Partial<DaemonOptions> = {}) => {
+    const gateEnv = more.gateEnv ?? daemonOptions.gateEnv ?? { PATH: process.env.PATH ?? "/usr/bin:/bin" };
     const d = new Daemon({
       token: TOKEN,
       paneKinds: PANE_KINDS,
@@ -328,11 +344,11 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
       runDir,
       worktreesRoot: made.root,
       now: () => NOW,
-      gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
       version: VERSION,
       gh: gh.gh,
       ...daemonOptions,
       ...more,
+      gateEnv: gateCommand === undefined ? gateEnv : { ...gateEnv, [GATE_GIVEN_VARIABLE]: gateCommand },
     });
     const port = await d.listen(0);
     cleanups.push(() => d.close());
@@ -343,6 +359,12 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
   await c.message("ready", () => true, readyMs);
   return { made, runDir, d, url, c, workItems, start, remote, gh };
 }
+
+/** The environment variable that holds the broad gate's command a case gives the daemon it starts on a copy of a world (`standing`'s `gateCommand`). */
+export const GATE_GIVEN_VARIABLE = "OWLERY_CASE_GATE";
+
+/** The broad gate's command of a world whose cases give their own on a copy: it runs the text `GATE_GIVEN_VARIABLE` holds in the gate's environment, in the gate's own shell, and `true` where the variable holds none. */
+export const GATE_GIVEN = `eval "\${${GATE_GIVEN_VARIABLE}:-true}"`;
 
 /** The options of what `standing` builds before its daemon starts. `bound` is the `lines` of the `Small change` key its `config.json` sets, `WORLD_BOUND` where none is given, and null for a config that sets no such key, which reads the defaults. */
 export interface BuildOptions {
