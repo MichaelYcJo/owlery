@@ -50,7 +50,7 @@
 // stand in `apps/desktop/test/slowdowns.test.ts`.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /**
@@ -201,7 +201,7 @@ export function keptNames(/** @type {string} */ folder, /** @type {Date} */ star
 export function gateLines(folder, kept, shares = SHARES) {
   const own = [kept.testTimes, kept.caseTimes].filter((path) => existsSync(path));
   if (own.length === 0) return [];
-  const ownRun = KEPT.exec(basename(own[0] ?? ""))?.[1];
+  const ownRun = KEPT.exec(own[0]?.slice(folder.length + 1) ?? "")?.[1];
   /** @type {Map<string, string[]>} */
   const runs = new Map();
   for (const name of readdirSync(folder)) {

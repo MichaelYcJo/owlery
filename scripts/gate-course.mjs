@@ -500,14 +500,14 @@ export async function course(/** @type {(line: string) => void} */ say) {
     const files = plan.files === "every" ? [] : plan.files.map((file) => file.slice(APP.length));
     const kept = keeping(say);
     // Only a run of every test file gives a usual time, so a run of a few files writes its records in the gate's own folder.
-    const names = kept === null ? null : plan.files === "every" ? kept.names : { testTimes: join(folder, "test-times.json"), caseTimes: join(folder, "case-times.json") };
-    const timesOf = names === null ? {} : { OWLERY_TEST_TIMES: names.testTimes, OWLERY_CASE_TIMES: names.caseTimes };
+    const listing = kept === null ? null : { folder: kept.folder, names: plan.files === "every" ? kept.names : { testTimes: join(folder, "test-times.json"), caseTimes: join(folder, "case-times.json") } };
+    const timesOf = listing === null ? {} : { OWLERY_TEST_TIMES: listing.names.testTimes, OWLERY_CASE_TIMES: listing.names.caseTimes };
     const ran = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "test", ...files], { ...process.env, ...timesOf, [FAILURES_VARIABLE]: first });
     const after = loadNow();
     if (ran.error !== null) throw new Refusal(`pnpm --filter ${APP_PACKAGE} run test could not start: ${ran.error.message}`);
-    if (kept !== null && names !== null) {
+    if (listing !== null) {
       try {
-        for (const listed of gateLines(kept.folder, names)) say(listed);
+        for (const listed of gateLines(listing.folder, listing.names)) say(listed);
       } catch (error) {
         say(`The list of what ran slower than usual could not be made: ${error instanceof Error ? error.message : String(error)}.`);
       }
