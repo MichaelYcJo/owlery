@@ -3,7 +3,7 @@
 //
 //   node apps/desktop/scripts/limits.mjs
 //
-// It reads each file of code under `apps/desktop/test`, outside
+// It reads each file under `apps/desktop/test`, outside
 // `apps/desktop/test/fixtures/`, whose files are stand-ins and scripts a case
 // gives a program, and under `apps/desktop/scripts`, with
 // `apps/desktop/vitest.config.mts`, all with the `typescript` package's parser
@@ -26,8 +26,8 @@
 //   it, or a name the parameter's pattern, or a pattern of the function's
 //   body that binds from the parameter, binds; where it hands the options it
 //   was given whole; and where the bound is computed from such a name,
-//   directly or through a constant of the function, as a deadline is. A
-//   bound that is the parameter itself is no place of its own, and a bound
+//   directly or through a variable's first value, as a deadline is. A bound
+//   that is the parameter itself is no place of its own, and a bound
 //   computed from it is one.
 // - `process`: a `timeout` option of a call of `node:child_process`.
 // - `timer`: a call of `setTimeout`, `setInterval` or `AbortSignal.timeout`,
@@ -62,13 +62,13 @@ export const READ = ["apps/desktop/test", "apps/desktop/scripts", "apps/desktop/
 /** The folder whose files the command does not read: stand-ins and scripts a case gives a program, whose times are their behaviour and no limit of the suite. */
 export const FIXTURES = "apps/desktop/test/fixtures";
 
-/** The kinds of a place, in the order a line of one place sorts them. */
+/** The kinds of a place, in the order the places of one line and column sort. */
 export const KINDS = ["limit", "wait", "process", "timer", "figure", "clock", "text", "job"];
 
 /** A file the parser reads. */
 const CODE = /\.(?:ts|mts|mjs|js)$/u;
 
-/** The waits whose bound the kind `wait` lists, and the module that declares them. */
+/** The module that declares the waits whose bound the kind `wait` lists. */
 const WAITS = "apps/desktop/test/waits.ts";
 
 /**
@@ -77,8 +77,11 @@ const WAITS = "apps/desktop/test/waits.ts";
  * property `property` of it where one is named.
  */
 
-/** @type {Readonly<Record<string, Slot>>} */
-const WAIT_SLOTS = { until: { index: 2, property: "ms" }, within: { index: 1, property: "ms" } };
+/** Where each wait of `WAITS` takes its bound: the `ms` of its options. @type {ReadonlyMap<string, Slot>} */
+const WAIT_SLOTS = new Map([
+  ["until", { index: 2, property: "ms" }],
+  ["within", { index: 1, property: "ms" }],
+]);
 
 /** The functions of vitest that take a case's or a hook's limit. */
 const VITEST = new Set(["it", "test", "describe", "suite", "beforeAll", "beforeEach", "afterAll", "afterEach", "aroundAll", "aroundEach", "onTestFailed", "onTestFinished"]);
@@ -138,21 +141,21 @@ export function places(texts, top, options) {
   /** @type {Map<string, ts.SourceFile>} */
   const sources = new Map();
   for (const path of code) {
-    const source = program.getSourceFile(join(top, path));
-    if (source === undefined || program.getSyntacticDiagnostics(source).length > 0) unparsed.push(path);
+    const source = /** @type {ts.SourceFile} */ (program.getSourceFile(join(top, path)));
+    if (program.getSyntacticDiagnostics(source).length > 0) unparsed.push(path);
     else sources.set(path, source);
   }
   /** @type {Map<ts.CallExpression, ts.Declaration | undefined>} */
   const calls = new Map();
   for (const [path, source] of sources) {
-    const add = (/** @type {string} */ kind, /** @type {ts.Node} */ node) => found.push(placeOf(kind, path, source, node));
+    const add = (/** @type {string} */ kind, /** @type {ts.Node} */ node) => found.push(placeOf(kind, path, node));
     const vitest = vitestNames(source);
     const visit = (/** @type {ts.Node} */ node) => {
       if (ts.isCallExpression(node)) {
         const called = checker.getResolvedSignature(node)?.declaration;
         calls.set(node, called);
         if (vitest.has(rootName(node.expression) ?? "")) for (const limit of limitsOf(node)) add("limit", limit);
-        if (called !== undefined && called.getSourceFile().fileName.endsWith("/@types/node/child_process.d.ts")) for (const timeout of optionsNamed(node, "timeout")) add("process", timeout);
+        if (called?.getSourceFile().fileName.endsWith("/@types/node/child_process.d.ts")) for (const timeout of optionsNamed(node, "timeout")) add("process", timeout);
         if (called !== undefined && isTimer(called)) add("timer", node);
       }
       if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && CONFIGURED.has(node.name.getText(source))) add("limit", node);
@@ -163,9 +166,9 @@ export function places(texts, top, options) {
     for (const line of clockLines(source)) found.push(lineAt("clock", path, source, line));
     for (const line of textLines(source)) found.push(lineAt("text", path, source, line));
   }
-  for (const [path, node] of waitPlaces(sources, calls, checker)) found.push(placeOf("wait", path, node.getSourceFile(), node));
+  for (const [path, node] of waitPlaces(sources, calls, checker)) found.push(placeOf("wait", path, node));
   for (const [path, text] of Object.entries(texts)) {
-    if (!/\.ya?ml$/u.test(path)) continue;
+    if (!path.endsWith(".yml")) continue;
     text.split("\n").forEach((line, index) => {
       if (JOB.test(line)) found.push({ kind: "job", path, line: index + 1, column: line.search(/\S/u) + 1, text: collapsed(line) });
     });
@@ -183,24 +186,24 @@ export function places(texts, top, options) {
  * @param {ts.CompilerOptions} options
  */
 function programOf(texts, code, top, options) {
-  const settings = { allowJs: true, noEmit: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, ...options };
+  const settings = { allowJs: true, ...options };
   const host = ts.createCompilerHost(settings, true);
   const given = new Map(Object.entries(texts).map(([path, text]) => [join(top, path), text]));
-  const { getSourceFile, fileExists, readFile, directoryExists } = host;
+  const { getSourceFile, fileExists, directoryExists } = host;
   host.getSourceFile = (fileName, language, onError, fresh) => {
     const text = given.get(fileName);
     return text === undefined ? getSourceFile.call(host, fileName, language, onError, fresh) : ts.createSourceFile(fileName, text, language, true);
   };
   host.fileExists = (fileName) => given.has(fileName) || fileExists.call(host, fileName);
-  host.readFile = (fileName) => given.get(fileName) ?? readFile.call(host, fileName);
   // The resolution of a module looks for a folder before it looks for a file in it, so each folder that holds a given file stands.
   const folders = new Set([...given.keys()].flatMap((fileName) => fileName.split(sep).slice(1, -1).map((_, index, parts) => sep + parts.slice(0, index + 1).join(sep))));
-  host.directoryExists = (folder) => folders.has(folder) || (directoryExists?.call(host, folder) ?? true);
+  host.directoryExists = (folder) => folders.has(folder) || /** @type {(folder: string) => boolean} */ (directoryExists).call(host, folder);
   return ts.createProgram({ rootNames: code.map((path) => join(top, path)), options: settings, host });
 }
 
-/** The place of `kind` at `node` of `source`, the file at `path`. */
-function placeOf(/** @type {string} */ kind, /** @type {string} */ path, /** @type {ts.SourceFile} */ source, /** @type {ts.Node} */ node) {
+/** The place of `kind` at `node`, in the file at `path`. */
+function placeOf(/** @type {string} */ kind, /** @type {string} */ path, /** @type {ts.Node} */ node) {
+  const source = node.getSourceFile();
   const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
   return { kind, path, line: line + 1, column: character + 1, text: collapsed(node.getText(source)) };
 }
@@ -237,22 +240,10 @@ function rootName(/** @type {ts.Expression} */ expression) {
   }
 }
 
-/** Whether `node` is a function written in place. */
-function isFunction(/** @type {ts.Node} */ node) {
-  return ts.isArrowFunction(node) || ts.isFunctionExpression(node);
-}
-
-/** The limits a call of a case or hook function gives: each `timeout` of an options object after its first argument, and each argument after its function that is no function or object. */
+/** The limits a call of a case or hook function gives: each `timeout` of an options object among its arguments, and each argument after its function. */
 function limitsOf(/** @type {ts.CallExpression} */ call) {
-  const body = call.arguments.findIndex(isFunction);
-  /** @type {ts.Node[]} */
-  const limits = [];
-  call.arguments.forEach((argument, index) => {
-    if (index === 0) return;
-    if (ts.isObjectLiteralExpression(argument)) limits.push(...named(argument, "timeout"));
-    else if (body >= 0 && index > body && !isFunction(argument)) limits.push(argument);
-  });
-  return limits;
+  const body = call.arguments.findIndex((argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument));
+  return call.arguments.flatMap((argument, index) => (ts.isObjectLiteralExpression(argument) ? named(argument, "timeout") : body >= 0 && index > body ? [argument] : []));
 }
 
 /** Each property named `name` of each object written in place among `call`'s arguments. */
@@ -262,7 +253,7 @@ function optionsNamed(/** @type {ts.CallExpression} */ call, /** @type {string} 
 
 /** The properties of `object` named `name`, written with a value or as a shorthand. */
 function named(/** @type {ts.ObjectLiteralExpression} */ object, /** @type {string} */ name) {
-  return object.properties.filter((property) => (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) && ts.isIdentifier(property.name) && property.name.text === name);
+  return object.properties.filter((property) => (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) && property.name.getText() === name);
 }
 
 /** Whether `declaration`, a called function's, is a timer a declaration file declares. */
@@ -271,7 +262,7 @@ function isTimer(/** @type {ts.Declaration} */ declaration) {
   const name = nameOf(declaration);
   if (name === "setTimeout" || name === "setInterval") return true;
   if (name !== "timeout") return false;
-  for (let node = declaration.parent; node !== undefined && !ts.isSourceFile(node); node = node.parent) if (nameOf(node) === "AbortSignal") return true;
+  for (let node = declaration.parent; !ts.isSourceFile(node); node = node.parent) if (nameOf(node) === "AbortSignal") return true;
   return false;
 }
 
@@ -285,11 +276,8 @@ function nameOf(/** @type {ts.Node} */ node) {
 function isFigure(/** @type {ts.Node} */ node) {
   if (!(ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node))) return false;
   if (!ts.isIdentifier(node.name) || !FIGURE.test(node.name.text) || node.initializer === undefined || !written(node.initializer)) return false;
-  if (ts.isVariableDeclaration(node)) return ts.isVariableDeclarationList(node.parent) && (node.parent.flags & ts.NodeFlags.Const) !== 0;
-  if (ts.isParameter(node)) return true;
-  let pattern = node.parent;
-  while (ts.isObjectBindingPattern(pattern) || ts.isArrayBindingPattern(pattern) || ts.isBindingElement(pattern)) pattern = pattern.parent;
-  return ts.isParameter(pattern);
+  if (ts.isVariableDeclaration(node)) return (node.parent.flags & ts.NodeFlags.Const) !== 0;
+  return ts.isParameter(node) || ts.isParameter(ts.walkUpBindingElementsAndPatterns(node));
 }
 
 /** Whether `expression` is a value written at its place: numbers and names joined by arithmetic, with a number or a name in capitals among them, and no call. */
@@ -307,27 +295,22 @@ function written(/** @type {ts.Expression} */ expression) {
   return holds(expression) && anchored;
 }
 
-/** The lines, from 0, of `source` that read a clock: in code, by the expression, and in a literal, by its text. */
+/** The lines, from 0, of `source` that read a clock, each once: in code, by the expression, and in a literal, by its text. */
 function clockLines(/** @type {ts.SourceFile} */ source) {
-  /** @type {Set<number>} */
-  const lines = new Set();
+  /** @type {number[]} */
+  const lines = [];
   const visit = (/** @type {ts.Node} */ node) => {
-    if (ts.isPropertyAccessExpression(node) && CLOCK_READ.test(node.getText(source).replace(/\s+/gu, ""))) lines.add(source.getLineAndCharacterOfPosition(node.getStart(source)).line);
-    if (isLiteral(node)) {
+    if (ts.isPropertyAccessExpression(node) && CLOCK_READ.test(node.getText(source).replace(/\s+/gu, ""))) lines.push(source.getLineAndCharacterOfPosition(node.getStart(source)).line);
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
       const first = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
       node.getText(source).split("\n").forEach((text, index) => {
-        if (CLOCK.test(text)) lines.add(first + index);
+        if (CLOCK.test(text)) lines.push(first + index);
       });
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return [...lines];
-}
-
-/** Whether `node` is a string or a part of a template literal. */
-function isLiteral(/** @type {ts.Node} */ node) {
-  return ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node);
+  return [...new Set(lines)];
 }
 
 /** The text of a string or a template literal, with `0` for each substitution, or null for any other expression. */
@@ -339,8 +322,8 @@ function literalText(/** @type {ts.Node} */ node) {
 
 /**
  * The lines, from 0, of `source` whose literals give a case, a hook or a
- * wait of a test file's text a limit or a bound, where a line of a literal
- * of `source` opens `// layer: `, and none where none does.
+ * wait of a test file's text a limit or a bound, each once, where a line of
+ * a literal of `source` opens `// layer: `, and none where none does.
  */
 function textLines(/** @type {ts.SourceFile} */ source) {
   /** @type {{ text: string, lines: number[] }[]} */
@@ -348,9 +331,9 @@ function textLines(/** @type {ts.SourceFile} */ source) {
   const lineOfPosition = (/** @type {number} */ position) => source.getLineAndCharacterOfPosition(position).line;
   /** Each line of `node`'s text with the line of `source` it stands on, or an empty line for an expression that is no literal. */
   const linesOf = (/** @type {ts.Node} */ node) => {
-    const text = literalText(node);
-    if (text === null) return [{ text: "", line: lineOfPosition(node.getStart(source)) }];
     const first = lineOfPosition(node.getStart(source));
+    const text = literalText(node);
+    if (text === null) return [{ text: "", line: first }];
     const last = lineOfPosition(node.getEnd());
     return text.split("\n").map((each, index) => ({ text: each, line: Math.min(first + index, last) }));
   };
@@ -359,20 +342,18 @@ function textLines(/** @type {ts.SourceFile} */ source) {
     if (ts.isArrayLiteralExpression(node) && node.elements.some((element) => literalText(element) !== null)) {
       add(node.elements.flatMap(linesOf));
       for (const element of node.elements) if (literalText(element) === null) ts.forEachChild(element, visit);
-      return;
-    }
-    if (literalText(node) !== null) add(linesOf(node));
+    } else if (literalText(node) !== null) add(linesOf(node));
     else ts.forEachChild(node, visit);
   };
   visit(source);
   if (!texts.some(({ text }) => LAYER_LINE.test(text))) return [];
-  /** @type {Set<number>} */
-  const lines = new Set();
+  /** @type {number[]} */
+  const lines = [];
   for (const { text, lines: at } of texts) {
     const parsed = ts.createSourceFile("text.ts", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-    for (const node of textPlaces(parsed)) lines.add(/** @type {number} */ (at[parsed.getLineAndCharacterOfPosition(node.getStart(parsed)).line]));
+    for (const node of textPlaces(parsed)) lines.push(/** @type {number} */ (at[parsed.getLineAndCharacterOfPosition(node.getStart(parsed)).line]));
   }
-  return [...lines];
+  return [...new Set(lines)];
 }
 
 /** The places of `text`, a test file's text, that give a case, a hook or a wait a limit or a bound. */
@@ -383,10 +364,9 @@ function textPlaces(/** @type {ts.SourceFile} */ text) {
   const visit = (/** @type {ts.Node} */ node) => {
     if (ts.isCallExpression(node)) {
       if (vitest.has(rootName(node.expression) ?? "")) found.push(...limitsOf(node));
-      const name = ts.isIdentifier(node.expression) ? node.expression.text : ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : "";
-      const slot = Object.hasOwn(WAIT_SLOTS, name) ? WAIT_SLOTS[name] : undefined;
+      const slot = WAIT_SLOTS.get(ts.isIdentifier(node.expression) ? node.expression.text : ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : "");
       const options = slot === undefined ? undefined : node.arguments[slot.index];
-      if (slot !== undefined && options !== undefined && ts.isObjectLiteralExpression(options)) found.push(...named(options, /** @type {string} */ (slot.property)));
+      if (options !== undefined && ts.isObjectLiteralExpression(options)) found.push(...named(options, "ms"));
     }
     if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && CONFIGURED.has(node.name.getText(text))) found.push(node);
     ts.forEachChild(node, visit);
@@ -398,8 +378,8 @@ function textPlaces(/** @type {ts.SourceFile} */ text) {
 /**
  * The bound each call of `calls` hands a wait of `WAITS`, directly or
  * through a function that hands its own parameter on as that bound, where
- * the call does not itself hand on a parameter, and the default of each
- * parameter such a function takes the bound as, each with its file's path.
+ * the bound is not that parameter itself, and the default of each parameter
+ * such a function takes the bound as, each with its file's path.
  *
  * @param {Map<string, ts.SourceFile>} sources
  * @param {Map<ts.CallExpression, ts.Declaration | undefined>} calls
@@ -415,21 +395,24 @@ function waitPlaces(sources, calls, checker) {
     slots.set(taker, [...held, slot]);
     return true;
   };
-  const waits = sources.get(WAITS);
-  if (waits !== undefined) for (const statement of waits.statements) if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && Object.hasOwn(WAIT_SLOTS, statement.name.text)) take(statement, /** @type {Slot} */ (WAIT_SLOTS[statement.name.text]));
+  for (const statement of sources.get(WAITS)?.statements ?? []) {
+    const slot = ts.isFunctionDeclaration(statement) && statement.name !== undefined ? WAIT_SLOTS.get(statement.name.text) : undefined;
+    if (slot !== undefined) take(statement, slot);
+  }
+  const slotsOf = (/** @type {ts.Declaration | undefined} */ called) => (called === undefined ? undefined : slots.get(called)) ?? [];
   for (let grew = true; grew; ) {
     grew = false;
-    for (const [call, called] of calls) for (const slot of (called === undefined ? undefined : slots.get(called)) ?? []) for (const on of handedOn(call, slot, checker).takers) if (take(on.taker, on.slot)) grew = true;
+    for (const [call, called] of calls) for (const slot of slotsOf(called)) for (const on of handedOn(call, slot, checker).takers) if (take(on.taker, on.slot)) grew = true;
   }
   const pathOf = (/** @type {ts.Node} */ node) => /** @type {string} */ ([...sources].find(([, source]) => source === node.getSourceFile())?.[0]);
   /** @type {[string, ts.Node][]} */
   const found = [];
-  for (const [call, called] of calls) for (const slot of (called === undefined ? undefined : slots.get(called)) ?? []) {
+  for (const [call, called] of calls) for (const slot of slotsOf(called)) {
     const handed = handedAt(call, slot);
     if (handed !== null && !handedOn(call, slot, checker).itself) found.push([pathOf(call), handed.node]);
   }
   for (const [taker, held] of slots) for (const slot of held) {
-    const given = defaultOf(taker, slot);
+    const given = defaultOf(/** @type {ts.SignatureDeclaration} */ (taker), slot);
     if (given !== null) found.push([pathOf(taker), given]);
   }
   return found;
@@ -455,9 +438,8 @@ function handedAt(call, slot) {
   if (slot.property === null) return { node: argument, value: argument, whole: false };
   if (!ts.isObjectLiteralExpression(argument)) return { node: argument, value: argument, whole: true };
   const [property] = named(argument, slot.property);
-  if (property !== undefined) return { node: property, value: ts.isPropertyAssignment(property) ? property.initializer : property.name, whole: false };
-  const spread = argument.properties.find(ts.isSpreadAssignment);
-  return spread === undefined ? null : { node: spread, value: spread.expression, whole: true };
+  if (property === undefined) return null;
+  return { node: property, value: ts.isPropertyAssignment(property) ? property.initializer : property.name, whole: false };
 }
 
 /**
@@ -470,10 +452,9 @@ function handedAt(call, slot) {
  * Each function whose own parameter the bound `call` hands at `slot` reads,
  * with the slot that parameter is to that function, and whether the bound is
  * that parameter itself and not a value computed from it. A bound reads a
- * parameter where it names it, a property of it, or a name the parameter's
- * pattern or a pattern the function's body binds from the parameter binds,
- * or names a constant of the function whose value reads one; where the call
- * hands the options it was given whole, the bound is the parameter itself.
+ * parameter where it is one `parameterOf` names, or names a variable whose
+ * first value reads one; where the call hands the options it was given
+ * whole, the bound is the parameter itself.
  *
  * @param {ts.CallExpression} call
  * @param {Slot} slot
@@ -484,11 +465,8 @@ function handedOn(call, slot, checker) {
   const handed = handedAt(call, slot);
   if (handed === null) return { takers: [], itself: false };
   const symbolOf = (/** @type {ts.Node} */ node) => (ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node));
-  if (handed.whole) {
-    const origin = parameterOf(handed.value, symbolOf);
-    return origin === null || origin.slot.property !== null ? { takers: [], itself: false } : { takers: [{ taker: origin.taker, slot: { index: origin.slot.index, property: slot.property } }], itself: true };
-  }
   const itself = parameterOf(handed.value, symbolOf);
+  if (handed.whole) return itself === null || itself.slot.property !== null ? { takers: [], itself: false } : { takers: [{ taker: itself.taker, slot: { index: itself.slot.index, property: slot.property } }], itself: true };
   if (itself !== null) return { takers: [itself], itself: true };
   /** @type {Taker[]} */
   const takers = [];
@@ -497,15 +475,12 @@ function handedOn(call, slot, checker) {
   const read = (/** @type {ts.Node} */ node) => {
     if (seen.has(node)) return;
     seen.add(node);
-    const origin = ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) ? parameterOf(node, symbolOf) : null;
-    if (origin !== null) return void takers.push(origin);
-    if (ts.isIdentifier(node)) {
+    const origin = parameterOf(node, symbolOf);
+    if (origin !== null) takers.push(origin);
+    else if (ts.isIdentifier(node)) {
       const declaration = symbolOf(node)?.valueDeclaration;
-      if (declaration !== undefined && ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined && (declaration.parent.flags & ts.NodeFlags.Const) !== 0) read(declaration.initializer);
-      return;
-    }
-    if (ts.isPropertyAccessExpression(node)) return read(node.expression);
-    ts.forEachChild(node, read);
+      if (declaration !== undefined && ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) read(declaration.initializer);
+    } else ts.forEachChild(node, read);
   };
   read(handed.value);
   return { takers, itself: false };
@@ -523,54 +498,35 @@ function handedOn(call, slot, checker) {
 function parameterOf(node, symbolOf) {
   /** @type {string | null} */
   let property = null;
-  if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
+  if (ts.isPropertyAccessExpression(node)) {
     property = node.name.text;
     node = node.expression;
   }
   if (!ts.isIdentifier(node)) return null;
   const declaration = symbolOf(node)?.valueDeclaration;
   if (declaration === undefined) return null;
-  if (ts.isParameter(declaration) && ts.isIdentifier(declaration.name)) return { taker: declaration.parent, slot: { index: declaration.parent.parameters.indexOf(declaration), property } };
+  if (ts.isParameter(declaration)) return { taker: declaration.parent, slot: { index: declaration.parent.parameters.indexOf(declaration), property } };
   if (property !== null || !ts.isBindingElement(declaration) || !ts.isObjectBindingPattern(declaration.parent)) return null;
-  const name = declaration.propertyName ?? declaration.name;
-  if (!ts.isIdentifier(name)) return null;
   const bound = declaration.parent.parent;
-  /** @type {ts.ParameterDeclaration | undefined} */
-  let parameter;
-  if (ts.isParameter(bound)) parameter = bound;
-  else if (ts.isVariableDeclaration(bound) && bound.initializer !== undefined && ts.isIdentifier(bound.initializer)) {
-    const from = symbolOf(bound.initializer)?.valueDeclaration;
-    if (from !== undefined && ts.isParameter(from) && ts.isIdentifier(from.name)) parameter = from;
-  }
-  return parameter === undefined ? null : { taker: parameter.parent, slot: { index: parameter.parent.parameters.indexOf(parameter), property: name.text } };
+  const parameter = ts.isParameter(bound) ? bound : ts.isVariableDeclaration(bound) && bound.initializer !== undefined ? symbolOf(bound.initializer)?.valueDeclaration : undefined;
+  if (parameter === undefined || !ts.isParameter(parameter)) return null;
+  return { taker: parameter.parent, slot: { index: parameter.parent.parameters.indexOf(parameter), property: (declaration.propertyName ?? declaration.name).getText() } };
 }
 
-/** The default `taker`, a function, gives the parameter at `slot`: in the parameter's own default or pattern, or in a pattern of its body that binds from the parameter; or null where it gives none. */
-function defaultOf(/** @type {ts.Node} */ taker, /** @type {Slot} */ slot) {
-  if (!ts.isFunctionLike(taker)) return null;
-  const parameter = taker.parameters[slot.index];
-  if (parameter === undefined) return null;
-  if (slot.property === null) return parameter.initializer === undefined ? null : parameter;
+/** The default `taker` gives the parameter at `slot`: in the parameter's own default or pattern, or in a pattern of its body that binds from the parameter; or null where it gives none. */
+function defaultOf(/** @type {ts.SignatureDeclaration} */ taker, /** @type {Slot} */ slot) {
+  const parameter = /** @type {ts.ParameterDeclaration} */ (taker.parameters[slot.index]);
   const property = slot.property;
-  const element = (/** @type {ts.ObjectBindingPattern} */ pattern) =>
-    pattern.elements.find((each) => {
-      const name = each.propertyName ?? each.name;
-      return ts.isIdentifier(name) && name.text === property && each.initializer !== undefined;
-    });
-  if (ts.isObjectBindingPattern(parameter.name)) return element(parameter.name) ?? null;
-  if (parameter.initializer !== undefined && ts.isObjectLiteralExpression(parameter.initializer)) {
-    const [given] = named(parameter.initializer, property);
-    if (given !== undefined) return given;
-  }
-  const name = parameter.name;
+  if (property === null) return parameter.initializer === undefined ? null : parameter;
+  const element = (/** @type {ts.ObjectBindingPattern} */ pattern) => pattern.elements.find((each) => (each.propertyName ?? each.name).getText() === property && each.initializer !== undefined) ?? null;
+  if (ts.isObjectBindingPattern(parameter.name)) return element(parameter.name);
   /** @type {ts.Node | null} */
   let found = null;
   const visit = (/** @type {ts.Node} */ node) => {
-    if (found !== null || (node !== taker && ts.isFunctionLike(node))) return;
-    if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer !== undefined && ts.isIdentifier(node.initializer) && ts.isIdentifier(name) && node.initializer.text === name.text) found = element(node.name) ?? null;
+    if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer !== undefined && node.initializer.getText() === parameter.name.getText()) found ??= element(node.name);
     ts.forEachChild(node, visit);
   };
-  if ("body" in taker && taker.body !== undefined) visit(taker.body);
+  visit(taker);
   return found;
 }
 
@@ -586,8 +542,8 @@ function byPath(/** @type {string} */ a, /** @type {string} */ b) {
 
 /**
  * The text of each file the command reads under `top`, by its path from
- * `top` with `/` between its parts: each file of code under a folder of
- * `READ`, outside `FIXTURES` and each `node_modules`, and each file of `READ`.
+ * `top` with `/` between its parts: each file under a folder of `READ`,
+ * outside `FIXTURES`, and each file of `READ`.
  *
  * @param {string} top
  * @returns {Record<string, string>}
@@ -603,7 +559,7 @@ export function treeTexts(top) {
     }
     for (const entry of readdirSync(at, { recursive: true, withFileTypes: true })) {
       const path = relative(top, join(entry.parentPath, entry.name)).split(sep).join("/");
-      if (entry.isFile() && CODE.test(path) && !path.startsWith(`${FIXTURES}/`) && !path.split("/").includes("node_modules")) texts[path] = readFileSync(join(top, path), "utf8");
+      if (entry.isFile() && !path.startsWith(`${FIXTURES}/`)) texts[path] = readFileSync(join(top, path), "utf8");
     }
   }
   return texts;
@@ -624,10 +580,9 @@ export function main(top, out, err) {
   let options;
   try {
     texts = treeTexts(top);
-    const configuration = join(top, "apps/desktop/tsconfig.json");
-    const read = ts.readConfigFile(configuration, ts.sys.readFile);
-    if (read.error !== undefined) throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, "\n"));
-    options = ts.convertCompilerOptionsFromJson(read.config.compilerOptions, join(top, "apps/desktop")).options;
+    const configuration = ts.readConfigFile(join(top, "apps/desktop/tsconfig.json"), ts.sys.readFile);
+    if (configuration.error !== undefined) throw new Error(ts.flattenDiagnosticMessageText(configuration.error.messageText, "\n"));
+    options = ts.convertCompilerOptionsFromJson(configuration.config.compilerOptions, join(top, "apps/desktop")).options;
   } catch (error) {
     err(`The files of the limits could not be read: ${/** @type {Error} */ (error).message}\n`);
     return 2;
