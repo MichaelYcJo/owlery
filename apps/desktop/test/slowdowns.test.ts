@@ -54,7 +54,8 @@ describe("what the list names", () => {
       "slower\ttest/a.test.ts\tone\t1800\t1150\t4\t57",
     ]);
     // A time past its usual time by the share and no more is not named.
-    expect(slower({ machine: "mac", share: 57, current: [caseTimes({ "test/a.test.ts > one": 1805 })], earlier })).toEqual(["slower than usual on mac, past a share of 57 %, against 4 earlier runs"]);
+    const even = [earlierRun(1000), earlierRun(1000), earlierRun(1000)];
+    expect(slower({ machine: "mac", share: 50, current: [caseTimes({ "test/a.test.ts > one": 1500 })], earlier: even })).toEqual(["slower than usual on mac, past a share of 50 %, against 3 earlier runs"]);
   });
 
   it("names none whose usual time is under a second, none fewer than three earlier runs hold, none of a file that failed in the current run, and takes no time of an earlier run in which its file failed", () => {
@@ -66,6 +67,9 @@ describe("what the list names", () => {
     // Two earlier runs that hold the case, where its file failed in the third.
     expect(slower({ machine: "hosted", share: 10, current: [caseTimes({ "test/a.test.ts > one": 3000 })], earlier: earlier.slice(1) })).toEqual(["slower than usual on hosted, past a share of 10 %, against 3 earlier runs"]);
     expect(slower({ machine: "hosted", share: 10, current: [caseTimes({ "test/a.test.ts > one": 3000 }, ["test/a.test.ts"])], earlier })).toEqual(["slower than usual on hosted, past a share of 10 %, against 4 earlier runs"]);
+    // A hook of the file that failed or was cut fails its file as a case does.
+    const hooked = { ...caseTimes({ "test/a.test.ts > one": 3000 }), hooks: [{ file: "test/a.test.ts", at: null, kind: "beforeAll", order: 0, ms: 10_000, state: "cut" }] };
+    expect(slower({ machine: "hosted", share: 10, current: [hooked], earlier })).toEqual(["slower than usual on hosted, past a share of 10 %, against 4 earlier runs"]);
   });
 
   it("says that nothing is compared where no earlier run's records stand, and where the machine's share is not measured", () => {
@@ -179,20 +183,20 @@ describe("the command", () => {
     it("lists this run's latest attempt of each job against the newest earlier runs that kept records, eight at most, passing over this run and a run that kept none, and writes the same as a table to the summary", () => {
       const dir = folder();
       const current = join(dir, "current");
-      // The first attempt of the shard took 9000 ms; its rerun took 1000 ms, and the rerun is the run's.
-      artifacts(current, { "case-times-unit-1-1": caseTimes({ "test/a.test.ts > one": 9000 }), "case-times-unit-1-2": caseTimes({ "test/a.test.ts > one": 1000 }), "case-times-app-1": caseTimes({ "test/z.test.ts > app": 30_000 }) });
+      // The ninth attempt of the shard took 9000 ms; the tenth took 1000 ms, and the tenth is the run's, though its name sorts first.
+      artifacts(current, { "case-times-unit-1-9": caseTimes({ "test/a.test.ts > one": 9000 }), "case-times-unit-1-10": caseTimes({ "test/a.test.ts > one": 1000 }), "case-times-app-1": caseTimes({ "test/z.test.ts > app": 30_000 }) });
       const runs = [100, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90];
       const calls: string[][] = [];
       const gh = (args: string[]): string => {
         calls.push(args);
         if (args[0] === "run" && args[1] === "list") return JSON.stringify([{ databaseId: 101 }, ...runs.map((databaseId) => ({ databaseId }))]);
         const run = Number(/runs\/([0-9]+)\/artifacts/u.exec(args[1] ?? "")?.[1]);
-        if (args[0] === "api") return run === 99 ? "" : "case-times-app-1\ncase-times-unit-1-1\ncase-times-unit-1-2\ntest-times-unit-1-2\nnotes\n";
+        if (args[0] === "api") return run === 99 ? "" : "case-times-app-1\ncase-times-unit-1-1\ncase-times-unit-1-10\ntest-times-unit-1-10\nnotes\n";
         // A download writes the artifact's record into the folder named.
         const into = (args.find((arg) => arg.startsWith("--dir=")) ?? "").slice(6);
         const name = (args.find((arg) => arg.startsWith("--name=")) ?? "").slice(7);
         mkdirSync(into, { recursive: true });
-        writeFileSync(join(into, "times.json"), JSON.stringify(name.startsWith("case-times-unit") ? caseTimes({ "test/a.test.ts > one": name.endsWith("-1") ? 50_000 : 1000 }) : name.startsWith("case") ? caseTimes({ "test/z.test.ts > app": 10_000 }) : testTimes({})));
+        writeFileSync(join(into, "times.json"), JSON.stringify(name.startsWith("case-times-unit") ? caseTimes({ "test/a.test.ts > one": name.endsWith("-1-1") ? 50_000 : 1000 }) : name.startsWith("case") ? caseTimes({ "test/z.test.ts > app": 10_000 }) : testTimes({})));
         return "";
       };
       const summary = join(dir, "summary.md");
@@ -204,7 +208,7 @@ describe("the command", () => {
       // No artifact of this run is downloaded, the run with no records is passed over, and the ninth run that kept them is not read.
       const read = calls.filter((args) => args[0] === "api").map((args) => Number(/runs\/([0-9]+)\//u.exec(args[1] ?? "")?.[1]));
       expect(read).toEqual([100, 99, 98, 97, 96, 95, 94, 93, 92]);
-      expect(calls.filter((args) => args[0] === "run" && args[1] === "download").map((args) => args.find((arg) => arg.startsWith("--name=")))).toEqual(Array.from({ length: 8 }, () => ["--name=case-times-app-1", "--name=case-times-unit-1-2", "--name=test-times-unit-1-2"]).flat());
+      expect(calls.filter((args) => args[0] === "run" && args[1] === "download").map((args) => args.find((arg) => arg.startsWith("--name=")))).toEqual(Array.from({ length: 8 }, () => ["--name=case-times-app-1", "--name=case-times-unit-1-10", "--name=test-times-unit-1-10"]).flat());
     });
 
     it("writes to the summary, and exits 0, where this run kept no record, where no earlier run kept one, and where gh fails", () => {

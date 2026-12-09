@@ -201,22 +201,24 @@ export function gateLines(folder, kept, shares = SHARES) {
   return [...said, ...slower({ machine: "mac", share: shares.mac?.percent ?? null, current: current.records, earlier })];
 }
 
-/** The record files in the artifact folders under `dir` of each job's latest attempt, sorted by the artifact's name. */
-function latestRecords(/** @type {string} */ dir) {
-  if (!existsSync(dir)) return [];
+/** The names among `names` of artifacts of records, each kind's and job's of its latest attempt, sorted. */
+function latestOf(/** @type {readonly string[]} */ names) {
   /** @type {Map<string, { attempt: number, name: string }>} */
   const latest = new Map();
-  for (const name of readdirSync(dir)) {
+  for (const name of names) {
     const found = ARTIFACT.exec(name);
     if (found === null) continue;
     const key = `${found[1] ?? ""}-${found[2] ?? ""}`;
     const attempt = Number(found[3]);
     if ((latest.get(key)?.attempt ?? 0) < attempt) latest.set(key, { attempt, name });
   }
-  return [...latest.values()]
-    .map(({ name }) => name)
-    .sort()
-    .flatMap((name) => readdirSync(join(dir, name)).filter((file) => file.endsWith(".json")).map((file) => join(dir, name, file)));
+  return [...latest.values()].map(({ name }) => name).sort();
+}
+
+/** The record files in the artifact folders under `dir` of each job's latest attempt, by the artifact's name. */
+function latestRecords(/** @type {string} */ dir) {
+  if (!existsSync(dir)) return [];
+  return latestOf(readdirSync(dir)).flatMap((name) => readdirSync(join(dir, name)).filter((file) => file.endsWith(".json")).map((file) => join(dir, name, file)));
 }
 
 /**
@@ -234,19 +236,10 @@ function earlierRuns({ gh, repo, runId, dir }) {
   for (const { databaseId: run } of runs) {
     if (run === runId) continue;
     if (found.length === EARLIER_RUNS) break;
-    const names = gh(["api", `repos/${repo}/actions/runs/${String(run)}/artifacts`, "--paginate", "--jq=.artifacts[] | select(.expired | not) | .name"])
-      .split("\n")
-      .filter((name) => ARTIFACT.test(name));
+    const names = latestOf(gh(["api", `repos/${repo}/actions/runs/${String(run)}/artifacts`, "--paginate", "--jq=.artifacts[] | select(.expired | not) | .name"]).split("\n"));
     if (names.length === 0) continue;
     const into = join(dir, String(run));
-    /** @type {Map<string, { attempt: number, name: string }>} */
-    const latest = new Map();
-    for (const name of names) {
-      const parts = /** @type {RegExpExecArray} */ (ARTIFACT.exec(name));
-      const key = `${parts[1] ?? ""}-${parts[2] ?? ""}`;
-      if ((latest.get(key)?.attempt ?? 0) < Number(parts[3])) latest.set(key, { attempt: Number(parts[3]), name });
-    }
-    for (const name of [...latest.values()].map((each) => each.name).sort()) gh(["run", "download", String(run), `--repo=${repo}`, `--name=${name}`, `--dir=${join(into, name)}`]);
+    for (const name of names) gh(["run", "download", String(run), `--repo=${repo}`, `--name=${name}`, `--dir=${join(into, name)}`]);
     found.push(latestRecords(into));
   }
   return found;
