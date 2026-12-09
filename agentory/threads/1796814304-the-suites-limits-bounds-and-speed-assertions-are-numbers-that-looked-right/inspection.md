@@ -76,3 +76,31 @@ The commits since the block above, `d9d997eb` and `1de75e09`, change the work it
 target: 1de75e09 against 57e7f676
 Verdict: withheld reason: pr.md:7 and pr.md:9 name their coordinate as frame/questions.md row Q1 and row Q2, Default until answered, and quote each row's Options & what each implies cell; the Default until answered cells are Q1's "**Cut**" and Q2's account "**The orchestrator's draft pull request**, as it ran: draft #1167 …", which pr.md does not quote, where skills/code-review/orchestration.md has pr.md quote the Question cell and then the Default until answered cell
 ```
+
+## Claims re-run at `fc58d186`
+
+`fc58d186` changes `pr.md` and `inspection.md` alone, so this run reads `pr.md`, the recomposed body and the parties again, and re-runs no claim of the code or of the other records, which the block above read at `1de75e09`.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's run at `89013e36` is followed by the records alone, and the base has not moved | `trail/gate.md:6` | `git log --no-merges --name-only 1de75e09..HEAD`; `git merge-base --is-ancestor 89013e36 HEAD`; `git fetch origin`, `git rev-parse origin/release/v0.6.0` | holds: `fc58d186` touches `pr.md` and `inspection.md`; the base stands at `57e7f676` (executed) |
+| The recomposed body matches the records | the body file the prompt names | `agentic pr-body <item> --body <file> --base 57e7f676 --check` | holds: exit 0, `matches` (executed) |
+| Each quote of a question's row is the cell its coordinate names | `pr.md:6-9` | each row of `frame/questions.md` split on unescaped `\|`, each quote compared with the named cell, whitespace collapsed | holds: Q1's Question and Default (`**Cut**`), Q2's Question and Default, each equal (executed) |
+| The prefix's two quotes are the Judgment and Grounds cells of their row | `pr.md:4-5`, `frame/plan.md:102` | the same comparison | holds (executed) |
+| No closing keyword stands before an issue number outside a code span, and no code span or table row breaks | the body file | a scan of each line outside fences | holds: `Closes #1142` alone; no unpaired backtick; no unescaped `\|` in a code span of a table row (executed) |
+
+## The parties at `fc58d186`
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as at `1de75e09` | the issue, the diff, the changelog, GitHub's runs | none |
+| the build | unchanged | the design and the changelog | none |
+| the last round | round 3, unchanged | the code at HEAD | none |
+| the changelog | unchanged | the design, the build and the issue | none |
+| the orchestrator's part of the pull request body | `Closes #1142`, `Part of #1026`, the prefix and its grounds, Q1's and Q2's questions and defaults | the issue, the diff, the frame, and the list of what `pr.md` holds | none |
+| the orchestrator's closing rows | as at `1de75e09` | GitHub's runs, the kept gate outputs and the git history | none |
+
+```iadd
+target: fc58d186 against 57e7f676
+Verdict: cleared
+```
