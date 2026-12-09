@@ -25,12 +25,15 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
   const AWAITS_MS = 60;
   /** The limit of the fixture's hook that never settles. */
   const CUT_MS = 200;
+  /** The limit of the fixture's hook whose cleanup never settles, which Vitest gives the cleanup too. */
+  const CLEANUP_MS = 250;
   /**
-   * The fixture run's timeout: past the limits of its four cases, under `CASE_MS`, and of the 23 runs of hooks at most
-   * that run in turn under `VITEST_HOOK_MS`: the two `beforeAll`s of the setup files and the three hooks they give each
-   * case, the fixture's `beforeAll`, `afterAll` and `beforeEach` of each case, and the hooks of its three suites.
+   * The fixture run's timeout: past the limits of its five cases, under `CASE_MS`, and of the 29 runs of hooks and
+   * cleanups at most that run in turn under `VITEST_HOOK_MS`: the two `beforeAll`s of the setup files and the three hooks
+   * they give each case, the fixture's `beforeAll`, `afterAll` and `beforeEach` of each case, the hooks of its four
+   * suites, and the cleanup of one of them.
    */
-  const RUN_MS = 4 * CASE_MS + 23 * VITEST_HOOK_MS + MARGIN_MS;
+  const RUN_MS = 5 * CASE_MS + 29 * VITEST_HOOK_MS + MARGIN_MS;
   /** What the fixture's process recorded of its hooks. */
   let hooks: HookRecord[] = [];
 
@@ -58,6 +61,10 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
           'describe("throws", () => {',
           '  beforeEach(() => { throw new Error("the hook threw"); });',
           '  it("fails in its hook", () => undefined);',
+          "});",
+          'describe("cleans up", () => {',
+          `  beforeAll(() => () => new Promise(() => undefined), ${CLEANUP_MS});`,
+          '  it("runs before the cleanup", () => undefined);',
           "});",
           "",
         ].join("\n"),
@@ -99,5 +106,10 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
     expect(cut, run.printed).toMatchObject({ of: "test/hooks.test.ts > cut", order: 0, state: "cut" });
     expect(cut?.ms, run.printed).toBeGreaterThanOrEqual(CUT_MS - 5);
     expect(held("throws", "beforeEach").map(({ of, state }) => ({ of, state })), run.printed).toEqual([{ of: "test/hooks.test.ts > throws > fails in its hook", state: "failed" }]);
+  });
+
+  it("keeps the limit Vitest gave a hook for the cleanup the hook gives back, which it does not time", () => {
+    expect(held("cleans up", "beforeAll").map(({ state }) => state), run.printed).toEqual(["passed"]);
+    expect(run.printed).toContain(`Hook timed out in ${CLEANUP_MS}ms`);
   });
 });

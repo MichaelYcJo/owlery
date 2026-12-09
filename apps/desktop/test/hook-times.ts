@@ -29,7 +29,7 @@ const CUT = "Hook timed out in ";
 /** A suite or a file of the run, as the runner holds it. */
 type Suite = Parameters<typeof getHooks>[0];
 
-/** `hook`, the `order`th hook of `kind` that the suite named `at` holds, as a function that calls it and records each run of it, with the properties Vitest set on it. */
+/** `hook`, the `order`th hook of `kind` that the suite named `at` holds, as a function that calls it and records each run of it, with the properties Vitest set on it, the limit of a cleanup the hook gives back among them. */
 function timed(hook: (...args: unknown[]) => unknown, at: string | null, kind: HookRecord["kind"], order: number): (...args: unknown[]) => unknown {
   return Object.assign(function (this: unknown, ...args: unknown[]) {
     // A case's hook is given the case's context first; a suite's hook runs for the suite that holds it.
@@ -56,18 +56,22 @@ function timed(hook: (...args: unknown[]) => unknown, at: string | null, kind: H
   }, hook);
 }
 
-/** Puts a timed hook in place of each hook of `suite` and of each suite under it, but `own`. */
-function timeEach(suite: Suite, own: unknown): void {
+/**
+ * Puts a timed hook in place of each hook of `suite` and of each suite under
+ * it. The module's own `beforeAll` is among them, and its timed hook records
+ * nothing, since Vitest calls a file's `beforeAll` once and the call of this
+ * one has begun.
+ */
+function timeEach(suite: Suite): void {
   const at = "filepath" in suite ? null : suite.fullName;
   const hooks = getHooks(suite) as unknown as Record<HookRecord["kind"], ((...args: unknown[]) => unknown)[]>;
   for (const kind of KINDS) hooks[kind].forEach((hook, order) => {
-    if (hook !== own) hooks[kind][order] = timed(hook, at, kind, order);
+    hooks[kind][order] = timed(hook, at, kind, order);
   });
-  for (const task of suite.tasks) if (task.type === "suite") timeEach(task, own);
+  for (const task of suite.tasks) if (task.type === "suite") timeEach(task);
 }
 
 /** The file's first hook, since the configuration names this module first: it times every other hook of the file. */
 beforeAll(({}, file) => {
-  const fileHooks = getHooks(file) as unknown as Record<"beforeAll", unknown[]>;
-  timeEach(file, fileHooks.beforeAll[0]);
+  timeEach(file);
 });
