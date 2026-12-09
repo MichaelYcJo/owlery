@@ -1,0 +1,230 @@
+// layer: logic
+// The list of what ran slower than usual (`apps/desktop/scripts/slowdowns.mjs`,
+// H8 and H9 of issue #1142): which files and cases of a run it names against
+// the earlier runs of the same machine, the records the broad gate keeps and
+// prunes, and the job `slowdowns`'s read of this run's and earlier runs'
+// artifacts through a stand-in for `gh`. Each case writes records of its own,
+// in the shapes `case-times.mjs` and `test-times.mjs` write, and reaches no
+// network. The gate's own run of the list stands in `gate-reruns.test.ts`.
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { gateLines, keptNames, main, SHARES, slower, summaryOf } from "../scripts/slowdowns.mjs";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+function folder(): string {
+  const dir = mkdtempSync(join(tmpdir(), "owlery-slowdowns-"));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+/** A record of the cases' times, as `case-times.mjs` writes it, of the cases given by `<file> > <name>` with their times, and the files whose case failed. */
+function caseTimes(times: Record<string, number>, failed: string[] = []) {
+  const cases = Object.entries(times).map(([key, ms]) => {
+    const [file, name] = key.split(" > ") as [string, string];
+    return { file, name, ms, limitMs: 60_000, state: "passed" };
+  });
+  return { ended: "passed", loadAtStart: 1, loadAtEnd: 1, cases: [...cases, ...failed.map((file) => ({ file, name: "breaks", ms: 5, limitMs: 60_000, state: "failed" }))], hooks: [], waits: [], readings: [] };
+}
+
+/** A record of the files' times, as `test-times.mjs` writes it. */
+function testTimes(times: Record<string, number>) {
+  return { wallMs: 1, cores: 3, files: Object.entries(times).map(([file, ms]) => ({ file, layer: "process", ms })) };
+}
+
+/** A run of the earlier ones, in which `test/a.test.ts > one` took `ms`, and the file `test/a.test.ts` took `fileMs`. */
+/** The shares the cases give the command, in place of the measured ones `SHARES` holds. */
+const GIVEN = { mac: { percent: 50, runs: "the cases' own" }, hosted: { percent: 10, runs: "the cases' own" } };
+
+const earlierRun = (ms: number, fileMs = 4000) => [caseTimes({ "test/a.test.ts > one": ms, "test/b.test.ts > two": 500 }), testTimes({ "test/a.test.ts": fileMs })];
+
+describe("what the list names", () => {
+  it("names each file and case whose time passed its usual time, the median over the earlier runs, by more than the share, longest past first, with its time, its usual time, the count of earlier runs and how far past it ran in whole percent", () => {
+    const earlier = [earlierRun(1000), earlierRun(1200), earlierRun(1100), earlierRun(1300, 5000)];
+    const current = [caseTimes({ "test/a.test.ts > one": 1800, "test/c.test.ts > three": 9000 }), testTimes({ "test/a.test.ts": 9000 })];
+    // Over four runs the median is the mean of the two middle times: 1150 ms for the case and 4000 ms for the file.
+    expect(slower({ machine: "mac", share: 50, current, earlier })).toEqual([
+      "slower than usual on mac, past a share of 50 %, against 4 earlier runs",
+      "slower\ttest/a.test.ts\t-\t9000\t4000\t4\t125",
+      "slower\ttest/a.test.ts\tone\t1800\t1150\t4\t57",
+    ]);
+    // A time past its usual time by the share and no more is not named.
+    expect(slower({ machine: "mac", share: 57, current: [caseTimes({ "test/a.test.ts > one": 1805 })], earlier })).toEqual(["slower than usual on mac, past a share of 57 %, against 4 earlier runs"]);
+  });
+
+  it("names none whose usual time is under a second, none fewer than three earlier runs hold, none of a file that failed in the current run, and takes no time of an earlier run in which its file failed", () => {
+    const earlier = [earlierRun(1000), earlierRun(1000), [caseTimes({ "test/a.test.ts > one": 1000 }, ["test/a.test.ts"])], earlierRun(1000)];
+    expect(slower({ machine: "hosted", share: 10, current: [caseTimes({ "test/a.test.ts > one": 3000, "test/b.test.ts > two": 3000 })], earlier })).toEqual([
+      "slower than usual on hosted, past a share of 10 %, against 4 earlier runs",
+      "slower\ttest/a.test.ts\tone\t3000\t1000\t3\t200",
+    ]);
+    // Two earlier runs that hold the case, where its file failed in the third.
+    expect(slower({ machine: "hosted", share: 10, current: [caseTimes({ "test/a.test.ts > one": 3000 })], earlier: earlier.slice(1) })).toEqual(["slower than usual on hosted, past a share of 10 %, against 3 earlier runs"]);
+    expect(slower({ machine: "hosted", share: 10, current: [caseTimes({ "test/a.test.ts > one": 3000 }, ["test/a.test.ts"])], earlier })).toEqual(["slower than usual on hosted, past a share of 10 %, against 4 earlier runs"]);
+  });
+
+  it("says that nothing is compared where no earlier run's records stand, and where the machine's share is not measured", () => {
+    const current = [caseTimes({ "test/a.test.ts > one": 3000 })];
+    expect(slower({ machine: "mac", share: 50, current, earlier: [] })).toEqual(["slower than usual on mac: no earlier run's records, so nothing is compared"]);
+    expect(slower({ machine: "hosted", share: null, current, earlier: [earlierRun(1000)] })).toEqual(["slower than usual on hosted: no share is measured for this machine, so nothing is compared"]);
+  });
+
+  it("gives the same lines as a table for the job's summary, with each `|` of a name held as text, and the first line alone where nothing is named", () => {
+    expect(summaryOf(["slower than usual on hosted, past a share of 10 %, against 3 earlier runs", "slower\ttest/a.test.ts\ta | b\t3000\t1000\t3\t200", "slower\ttest/a.test.ts\t-\t9000\t4000\t3\t125"])).toBe(
+      [
+        "### What ran slower than usual",
+        "",
+        "slower than usual on hosted, past a share of 10 %, against 3 earlier runs",
+        "",
+        "| File | Case | Time, ms | Usual time, ms | Earlier runs | Past its usual time |",
+        "|---|---|---|---|---|---|",
+        "| `test/a.test.ts` | a \\| b | 3000 | 1000 | 3 | 200 % |",
+        "| `test/a.test.ts` | - | 9000 | 4000 | 3 | 125 % |",
+        "",
+      ].join("\n"),
+    );
+    expect(summaryOf(["slower than usual on mac: no earlier run's records, so nothing is compared"])).toBe("### What ran slower than usual\n\nslower than usual on mac: no earlier run's records, so nothing is compared\n");
+  });
+
+  it("holds a whole percent for each machine's share, or none, with the runs that gave it", () => {
+    for (const [machine, share] of Object.entries(SHARES)) {
+      expect(share.percent === null || (Number.isInteger(share.percent) && share.percent > 0), machine).toBe(true);
+      expect(share.runs, machine).not.toBe("");
+    }
+  });
+});
+
+describe("the records the broad gate keeps (H9)", () => {
+  /** Writes the pair of records of a gate's run that started at `stamp`. */
+  const pair = (dir: string, stamp: string, ms: number): void => {
+    writeFileSync(join(dir, `${stamp}-1-case-times.json`), JSON.stringify(caseTimes({ "test/a.test.ts > one": ms })));
+    writeFileSync(join(dir, `${stamp}-1-test-times.json`), JSON.stringify(testTimes({ "test/a.test.ts": ms })));
+  };
+
+  it("names a pair of records for a run by its start in UTC and its process, making the folder", () => {
+    const dir = join(folder(), "owlery-run-times");
+    expect(keptNames(dir, new Date(Date.UTC(2026, 11, 9, 21, 5, 7)), 42)).toEqual({ testTimes: join(dir, "20261209T210507Z-42-test-times.json"), caseTimes: join(dir, "20261209T210507Z-42-case-times.json") });
+    expect(existsSync(dir)).toBe(true);
+  });
+
+  it("lists the current run against each earlier pair in the folder, newest eight at most, and keeps the newest eight pairs, the current among them", () => {
+    const dir = folder();
+    for (let run = 1; run <= 9; run += 1) pair(dir, `2026120${String(run)}T000000Z`, run === 1 ? 50_000 : 1000);
+    const kept = keptNames(dir, new Date(Date.UTC(2026, 11, 10)), 7);
+    writeFileSync(kept.caseTimes, JSON.stringify(caseTimes({ "test/a.test.ts > one": 1600 })));
+    writeFileSync(kept.testTimes, JSON.stringify(testTimes({ "test/a.test.ts": 1600 })));
+    expect(gateLines(dir, kept, GIVEN)).toEqual([
+      "slower than usual on mac, past a share of 50 %, against 8 earlier runs",
+      "slower\ttest/a.test.ts\t-\t1600\t1000\t8\t60",
+      "slower\ttest/a.test.ts\tone\t1600\t1000\t8\t60",
+    ]);
+    expect(readdirSync(dir).sort()).toEqual([
+      ...[3, 4, 5, 6, 7, 8, 9].flatMap((run) => [`2026120${String(run)}T000000Z-1-case-times.json`, `2026120${String(run)}T000000Z-1-test-times.json`]),
+      "20261210T000000Z-7-case-times.json",
+      "20261210T000000Z-7-test-times.json",
+    ]);
+  });
+
+  it("lists nothing where the current run wrote no record, says that it compared nothing where no earlier pair stands, and passes over a record it cannot read", () => {
+    const dir = folder();
+    const kept = keptNames(dir, new Date(Date.UTC(2026, 11, 10)), 7);
+    expect(gateLines(dir, kept, GIVEN)).toEqual([]);
+    writeFileSync(kept.caseTimes, JSON.stringify(caseTimes({ "test/a.test.ts > one": 1600 })));
+    expect(gateLines(dir, kept, GIVEN)).toEqual(["slower than usual on mac: no earlier run's records, so nothing is compared"]);
+    writeFileSync(join(dir, "20261201T000000Z-1-case-times.json"), "{ not json");
+    expect(gateLines(dir, kept, GIVEN)).toEqual([`${join(dir, "20261201T000000Z-1-case-times.json")} could not be read, so the list passes over it.`, "slower than usual on mac: no earlier run's records, so nothing is compared"]);
+  });
+});
+
+describe("the command", () => {
+  it("lists a run given as its record files against each earlier run given so, and exits 0; names a record it cannot read and passes over it", () => {
+    const dir = folder();
+    const file = (name: string, record: unknown): string => {
+      writeFileSync(join(dir, name), typeof record === "string" ? record : JSON.stringify(record));
+      return join(dir, name);
+    };
+    const earlier = [1000, 1000, 1000].map((ms, index) => `--earlier=${file(`e${String(index)}.json`, caseTimes({ "test/a.test.ts > one": ms }))}`);
+    let out = "";
+    const code = main(["--machine=mac", `--current=${file("now.json", caseTimes({ "test/a.test.ts > one": 2000 }))},${join(dir, "missing.json")}`, ...earlier, `--earlier=${file("broken.json", "{")}`], { gh: () => "", write: (line: string) => void (out += `${line}\n`), shares: GIVEN });
+    expect(code).toBe(0);
+    expect(out.split("\n")).toEqual([
+      `${join(dir, "missing.json")} could not be read, so the list passes over it.`,
+      `${join(dir, "broken.json")} could not be read, so the list passes over it.`,
+      "slower than usual on mac, past a share of 50 %, against 3 earlier runs",
+      "slower\ttest/a.test.ts\tone\t2000\t1000\t3\t100",
+      "",
+    ]);
+  });
+
+  it("refuses a call that names no machine or no current run, and exits 1", () => {
+    let out = "";
+    expect(main(["--current=a.json"], { gh: () => "", write: (line: string) => void (out += `${line}\n`) })).toBe(1);
+    expect(out).toBe("The list takes --machine=<mac|hosted> --current=<file>[,<file>] [--earlier=<file>[,<file>]]…, or --hosted --current=<folder> --records=<folder> --repo=<owner/name> --run=<id> [--summary=<file>].\n");
+  });
+
+  describe("on the hosted runner", () => {
+    /** The artifact folders of a run, each holding one record, as `actions/download-artifact` and `gh run download` leave them. */
+    const artifacts = (dir: string, records: Record<string, unknown>): void => {
+      for (const [name, record] of Object.entries(records)) {
+        mkdirSync(join(dir, name), { recursive: true });
+        writeFileSync(join(dir, name, name.startsWith("case") ? "case-times.json" : "test-times.json"), JSON.stringify(record));
+      }
+    };
+
+    it("lists this run's latest attempt of each job against the newest earlier runs that kept records, eight at most, passing over this run and a run that kept none, and writes the same as a table to the summary", () => {
+      const dir = folder();
+      const current = join(dir, "current");
+      // The first attempt of the shard took 9000 ms; its rerun took 1000 ms, and the rerun is the run's.
+      artifacts(current, { "case-times-unit-1-1": caseTimes({ "test/a.test.ts > one": 9000 }), "case-times-unit-1-2": caseTimes({ "test/a.test.ts > one": 1000 }), "case-times-app-1": caseTimes({ "test/z.test.ts > app": 30_000 }) });
+      const runs = [100, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90];
+      const calls: string[][] = [];
+      const gh = (args: string[]): string => {
+        calls.push(args);
+        if (args[0] === "run" && args[1] === "list") return JSON.stringify([{ databaseId: 101 }, ...runs.map((databaseId) => ({ databaseId }))]);
+        const run = Number(/runs\/([0-9]+)\/artifacts/u.exec(args[1] ?? "")?.[1]);
+        if (args[0] === "api") return run === 99 ? "" : "case-times-app-1\ncase-times-unit-1-1\ncase-times-unit-1-2\ntest-times-unit-1-2\nnotes\n";
+        // A download writes the artifact's record into the folder named.
+        const into = (args.find((arg) => arg.startsWith("--dir=")) ?? "").slice(6);
+        const name = (args.find((arg) => arg.startsWith("--name=")) ?? "").slice(7);
+        mkdirSync(into, { recursive: true });
+        writeFileSync(join(into, "times.json"), JSON.stringify(name.startsWith("case-times-unit") ? caseTimes({ "test/a.test.ts > one": name.endsWith("-1") ? 50_000 : 1000 }) : name.startsWith("case") ? caseTimes({ "test/z.test.ts > app": 10_000 }) : testTimes({})));
+        return "";
+      };
+      const summary = join(dir, "summary.md");
+      let out = "";
+      expect(main(["--hosted", `--current=${current}`, `--records=${join(dir, "earlier")}`, "--repo=owner/name", "--run=101", `--summary=${summary}`], { gh, write: (line: string) => void (out += `${line}\n`), shares: GIVEN })).toBe(0);
+      const lines = ["slower than usual on hosted, past a share of 10 %, against 8 earlier runs", "slower\ttest/z.test.ts\tapp\t30000\t10000\t8\t200"];
+      expect(out).toBe(`${lines.join("\n")}\n`);
+      expect(readFileSync(summary, "utf8")).toBe(summaryOf(lines));
+      // No artifact of this run is downloaded, the run with no records is passed over, and the ninth run that kept them is not read.
+      const read = calls.filter((args) => args[0] === "api").map((args) => Number(/runs\/([0-9]+)\//u.exec(args[1] ?? "")?.[1]));
+      expect(read).toEqual([100, 99, 98, 97, 96, 95, 94, 93, 92]);
+      expect(calls.filter((args) => args[0] === "run" && args[1] === "download").map((args) => args.find((arg) => arg.startsWith("--name=")))).toEqual(Array.from({ length: 8 }, () => ["--name=case-times-app-1", "--name=case-times-unit-1-2", "--name=test-times-unit-1-2"]).flat());
+    });
+
+    it("writes to the summary, and exits 0, where this run kept no record, where no earlier run kept one, and where gh fails", () => {
+      const dir = folder();
+      const current = join(dir, "current");
+      const summary = join(dir, "summary.md");
+      const words = ["--hosted", `--current=${current}`, `--records=${join(dir, "earlier")}`, "--repo=owner/name", "--run=101", `--summary=${summary}`];
+      const quiet = { write: () => undefined, shares: GIVEN };
+      expect(main(words, { ...quiet, gh: () => "[]" })).toBe(0);
+      expect(readFileSync(summary, "utf8")).toBe(summaryOf(["This run kept no record of its times, so nothing is compared."]));
+      artifacts(current, { "case-times-app-1": caseTimes({ "test/z.test.ts > app": 30_000 }) });
+      rmSync(summary);
+      expect(main(words, { ...quiet, gh: () => "[]" })).toBe(0);
+      expect(readFileSync(summary, "utf8")).toBe(summaryOf(["slower than usual on hosted: no earlier run's records, so nothing is compared"]));
+      rmSync(summary);
+      const failing = (): string => {
+        throw new Error("gh: HTTP 403");
+      };
+      expect(main(words, { ...quiet, gh: failing })).toBe(0);
+      expect(readFileSync(summary, "utf8")).toBe(summaryOf(["The earlier runs' records could not be read (gh: HTTP 403), so nothing is compared."]));
+    });
+  });
+});

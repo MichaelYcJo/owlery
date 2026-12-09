@@ -277,6 +277,18 @@ describe("the times records and the deal of the shards", () => {
     expect(test.run).toContain(`pnpm --filter @owlery/desktop run test:unit --shard=\${{ matrix.shard }}/${count}`);
   });
 
+  it("the job slowdowns runs after unit and app whatever they gave, where the suite runs, on Linux with read access to the runs' artifacts, installs nothing, downloads this run's records and lists them against earlier runs' into the summary in steps that fail it not, and the job check waits for it not (A15 of #1142)", () => {
+    const job = jobOf("slowdowns");
+    const download = job.steps.find((step) => step.values.uses?.startsWith("actions/download-artifact@") === true);
+    const list = stepOf(job, "what ran slower than usual");
+    expect([job.values.needs, job.values.if, job.values["runs-on"], job.values["permissions.contents"], job.values["permissions.actions"], job.timeout]).toEqual(["[changes, unit, app]", "always() && needs.changes.outputs.decision == 'suite'", "ubuntu-latest", "read", "read", 5]);
+    expect([download?.values["continue-on-error"], download?.values["with.pattern"], download?.values["with.path"]]).toEqual(["true", '"*-times-*"', "${{ runner.temp }}/this-run"]);
+    expect([list.values["continue-on-error"], list.values["timeout-minutes"], list.values["env.GH_TOKEN"], list.values["env.REPO"], list.values["env.RUN"]]).toEqual(["true", "3", "${{ github.token }}", "${{ github.repository }}", "${{ github.run_id }}"]);
+    expect(list.run).toBe('node apps/desktop/scripts/slowdowns.mjs --hosted --current="$RUNNER_TEMP/this-run" --records="$RUNNER_TEMP/earlier-runs" --repo="$REPO" --run="$RUN" --summary="$GITHUB_STEP_SUMMARY"');
+    expect(job.steps.some((step) => step.run?.includes("install") === true || step.values.uses?.startsWith("pnpm/") === true)).toBe(false);
+    expect(jobOf("check").values.needs).toBe("[changes, unit, app]");
+  });
+
   it("keeps each key of a job outside its steps and of a step by its path, and a run block's lines apart from them", () => {
     const workflow = ["jobs:", "  one:", "    permissions:", "      actions: read", "    strategy:", "      matrix:", "        shard: [1, 2]", "    steps:", "      - name: keep", "        if: always()", "        with:", "          name: kept", "      - id: block", "        run: |", "          a: b", "        env:", "          SHARDS: x", ""].join("\n");
     const [job] = jobsOf(workflow);
