@@ -16,7 +16,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { STOP_MS } from "./built-app";
+import { APP_END_MS, STOP_MS } from "./built-app";
 import { MARGIN_MS, runUnderProjects, type FixtureRun } from "./fixture-projects";
 import { CASE_MS, STATE_MS } from "./waits";
 
@@ -33,8 +33,8 @@ describe("a call of the built app that an ended case makes (A21)", () => {
   const ENDED_MS = 1_000;
   /** The limit of the case whose body starts and stops the late app after Vitest has ended it. */
   const LATE_START_MS = 200;
-  /** The limit of the fixture's start hook: past the start's two waits for a debugging target, the window's and the main process's inspector's, each `STATE_MS` (`built-app.ts#listed`). */
-  const START_HOOK_MS = 2 * STATE_MS + MARGIN_MS;
+  /** The limit of the fixture's start hook: past the start's two waits for a debugging target, the window's and the main process's inspector's, each `STATE_MS` (`built-app.ts#listed`), and the wait of `APP_END_MS` with which the start ends its app where either wait runs out. */
+  const START_HOOK_MS = 2 * STATE_MS + APP_END_MS + MARGIN_MS;
   /** The bound of the wait for the late start: past the late start's wait for its window, `STATE_MS`, and its stop's own bound, `STOP_MS`, which the wait encloses in turn. */
   const LATE_WAIT_MS = STATE_MS + STOP_MS + MARGIN_MS;
   /** The limit of the case that waits for the late start: past that wait, so a wait that runs out names the notes it read before Vitest ends the case. */
