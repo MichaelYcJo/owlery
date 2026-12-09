@@ -61,3 +61,21 @@ The command's `HOOK_MS` lines are not A6's figure for a hook. They read 36039 ms
 - The hosted share stands on attempt 4 alone of H4's attempts. H4 and *Scope* item 5 name attempts 1, 3 and 4, but attempts 1 and 3 kept no artifact.
 - G14's 114 % is G3's records alone. With attempt 4, the share is 116 %.
 - `trail/phases/phase-2.md` states the Mac's share as 786 %, `SHARES.hosted` as `null`, and the line for a share not yet measured. Those were true of `bf3714ce` and stand as it reads. `slower` keeps that line for a machine with no share.
+
+**The account of the read of the fix pass's range**, at `59482017`, after its last commit of code, `5b407583`, and of its records. The command was `agentic range agentory/threads/1796814304-the-suites-limits-bounds-and-speed-assertions-are-numbers-that-looked-right --from ba7c3477 --out <scratch>/fix-1/range.txt --fix-pass`, and it printed:
+
+```
+agentic range: ba7c3477d34030ab6681bf3ff1d91a224d88d390..59482017030c30891df08ba9392790f49e69e17b
+wrote: <scratch>/fix-1/range.txt, 450 lines
+bytes: 46425 in the file, 32056 in its hunks, 14159 in its records
+bound: 40 lines, printed hunks cut at it: 0
+not printed whole: …/routing.md, since --fix-pass prints it by its hunks
+not printed whole: …/frame/design.md, since --fix-pass prints it by its hunks
+not printed whole: …/frame/plan.md, since --fix-pass prints it by its hunks
+not printed whole: …/frame/questions.md, since --fix-pass prints it by its hunks
+```
+
+- **Read in the range file:** lines 1 to 363 with Read, at offsets 1 and 94, and lines 364 to 370 and 425 to 450 with `sed -n 364,370p` and `sed -n 425,450p`.
+- **Read elsewhere:** lines 371 to 424 print `gaps.md` whole. I read its lines at HEAD in the file's hunks, lines 35 to 93 of the range, which hold every line of it but its first six and its heading `## Not done`. The range holds no hunk of `routing.md` or of the frame files. I read the frame at `ba7c3477` before the build, by `git show --stat ba7c3477`, `sed -n '/^\*\*G14/p'` and `sed -n 76,90p` of `frame/design.md`, `grep -P '^\| H10 \|'` and `grep -P '^\| H4 \|'` of the same file, `git show ba7c3477 -- <frame/plan.md>`, `git show ba7c3477 -- <frame/questions.md>`, and `sed -n '/section: The budget/,/check:/p'` of `frame/design.md`.
+- **What the read stands on:** no statement of the code or the records it read was contradicted by HEAD.
+- **The sample:** `git grep -n -E 'room less one|786|8\.86|derive-limits\.mjs` prints the room|not yet measured|room less' -- apps scripts .github docs ':!agentory/threads/'` at `5b407583` printed only the numbers of drawings and a measurement table, none of which states the share. The part it did not reach is this work item's records under `agentory/threads/`: `trail/phases/phase-2.md` and the frame state the old share, and the list above names them.
