@@ -66,7 +66,7 @@ const SOURCES = {
   "test/typed-too.ts": ['import { beforeAll } from "vitest";', "beforeAll(() => undefined, 90_000);", "export type Other = number;", ""].join("\n"),
   // A file of the layer `app` that calls in its suite, by a name of its own, a function of a module. The function registers
   // a hook with a limit of its own, calls a function of its module and one it declares, each of which registers another,
-  // and registers one in a suite of its own's suite. The module declares a function it never calls, and the file imports a module
+  // and registers one in a suite inside a suite it opens. The module declares a function it never calls, and the file imports a module
   // the tree does not hold.
   "test/f.test.ts": ["// layer: app", 'import { beforeAll, describe, it } from "vitest";', 'import "./absent";', 'import { startApp as start } from "./started";', 'describe("menus", () => {', "  start();", "  beforeAll(() => undefined);", '  it("one", () => undefined);', "});", ""].join("\n"),
   "test/started.ts": [
