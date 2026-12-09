@@ -67,6 +67,7 @@ export const PATH_READERS = {
   "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/test-failures.mjs": ["apps/desktop/test/test-failures.test.ts", "apps/desktop/test/test-failures-record.test.ts"],
+  "apps/desktop/scripts/case-times.mjs": ["apps/desktop/test/case-times.test.ts"],
   // A build reads the tree's sources and the role bundle by paths of its own, which the entry of `test:app` in `Check inputs` selects. The listing reads from its text the entries it bundles.
   "apps/desktop/build.mjs": ["apps/desktop/test/built-app.ts", "apps/desktop/test/tests-reading.test.ts"],
   // The version and the pins a case compares with what a build or a setup wrote, and the scripts that start the launcher.

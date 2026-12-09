@@ -241,6 +241,22 @@ describe("the times records and the deal of the shards", () => {
     ]);
   });
 
+  it("each shard of unit and the job app names a record of each case's, hook's and wait's time for its test step, and keeps it as an artifact of its own for the run's attempt whether the step passed or failed, apart from the times artifact the deal reads (H2 of #1141)", () => {
+    const kept = (jobName: string, stepName: string): unknown => {
+      const job = jobOf(jobName);
+      const uploads = job.steps.filter((step) => step.values.uses?.startsWith("actions/upload-artifact@") === true && step.values["with.name"]?.startsWith("case-times-") === true);
+      return {
+        record: stepOf(job, stepName).values["env.OWLERY_CASE_TIMES"],
+        uploads: uploads.map((upload) => ({ if: upload.values.if, name: upload.values["with.name"], path: upload.values["with.path"], missing: upload.values["with.if-no-files-found"] })),
+      };
+    };
+    const record = "${{ runner.temp }}/case-times.json";
+    expect([kept("unit", "the layers before the built app"), kept("app", "the built-app files")]).toEqual([
+      { record, uploads: [{ if: "always()", name: "case-times-unit-${{ matrix.shard }}-${{ github.run_attempt }}", path: record, missing: "ignore" }] },
+      { record, uploads: [{ if: "always()", name: "case-times-app-${{ github.run_attempt }}", path: record, missing: "ignore" }] },
+    ]);
+  });
+
   it("changes deals the files at the matrix's count with read access to the runs' artifacts, a deal that fails or stalls leaves the job to go on, each shard runs the files dealt to it, or vitest's slice at the same count where none were dealt, and the shards and the job app make at most five macOS jobs (A8, A9)", () => {
     const jobs = jobsOf(readFileSync(CHECK, "utf8"));
     const [changes, unit] = [jobOf("changes"), jobOf("unit")];

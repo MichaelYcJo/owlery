@@ -11,11 +11,19 @@
 // runs out names what it read before Vitest ends the case. The bound and the
 // case limit stand in `apps/desktop/scripts/state-bound.mjs`, which the
 // configuration reads, and this module gives them on. A wait reads nothing
-// more once Vitest has ended the case that made it (`running-case.ts`). The
-// cases that call the waits stand in `apps/desktop/test/waits-calls.test.ts`,
-// and those of the limit in a run of each layer in
-// `apps/desktop/test/waits.test.ts`.
-import { runningCase } from "./case-mark";
+// more once Vitest has ended the case that made it (`running-case.ts`). Each
+// call of a wait for a state is recorded for the run's record of times
+// (`recorded-times.ts`), and stands on its case's mark while it waits, so a
+// case Vitest ends at its limit names it (issue #1141). The times the record
+// and the mark hold are read on `performance` of `node:perf_hooks`, which a
+// case's fake timers do not replace, and a wait's deadline on `Date`, which a
+// case moves to hold a wait at its bound (`trail/rounds/round-2.md` of issue
+// #1141, finding 2). The cases that call
+// the waits stand in `apps/desktop/test/waits-calls.test.ts`, and those of
+// the limit in a run of each layer in `apps/desktop/test/waits.test.ts`.
+import { performance } from "node:perf_hooks";
+import { type AwaitedWait, runningCase } from "./case-mark";
+import { siteOf, waitBegun } from "./recorded-times";
 import { STATE_MS } from "../scripts/state-bound.mjs";
 
 export { CASE_LIMIT_RATIO, CASE_MS, STATE_MS } from "../scripts/state-bound.mjs";
@@ -38,11 +46,21 @@ export type Wait<T> = {
   fails?: (last: T | undefined) => string | Promise<string>;
 };
 
-/** A value as a message names it: its JSON, cut to its last 3000 characters. */
-function shown(value: unknown): string {
-  if (value === undefined) return "undefined";
-  const text = JSON.stringify(value) ?? String(value);
-  return text.length > 3000 ? `…${text.slice(-3000)}` : text;
+/**
+ * The last value `read` gives, as a message names it: its JSON, cut to its
+ * last 3000 characters; or why it could not be read, where `read` throws or
+ * its value has no JSON, so naming a wait never puts another error in place
+ * of the one it names (`trail/rounds/round-1.md` of issue #1141, finding 3).
+ */
+function shown(read: () => unknown): string {
+  try {
+    const value = read();
+    if (value === undefined) return "undefined";
+    const text = JSON.stringify(value) ?? String(value);
+    return text.length > 3000 ? `…${text.slice(-3000)}` : text;
+  } catch (error) {
+    return `not readable: ${error instanceof Error ? error.message : String(error)}`;
+  }
 }
 
 /**
@@ -54,10 +72,11 @@ function shown(value: unknown): string {
  * its limit or otherwise, it reads nothing more and never settles, so the
  * ended body stops there and acts no more under the cases after it.
  */
-export async function until<T>(find: () => T | undefined | Promise<T | undefined>, what: string, { ms = STATE_MS, poll = POLL_MS, read, fails }: Wait<T> = {}): Promise<T> {
-  const found = await polled(find, ms, poll);
+export async function until<T>(find: () => T | undefined | Promise<T | undefined>, what: string, options: Wait<T> = {}): Promise<T> {
+  const { ms = STATE_MS, poll = POLL_MS, read, fails } = options;
+  const found = await polled(find, { kind: "until", site: siteOf(new Error()), boundMs: options.ms ?? null, what, read }, ms, poll);
   if (found.came) return found.value;
-  throw new Error(fails === undefined ? `timed out after ${ms} ms waiting for ${what}; the last value read was ${shown(read === undefined ? found.value : read())}` : await fails(found.value));
+  throw new Error(fails === undefined ? `timed out after ${ms} ms waiting for ${what}; the last value read was ${shown(() => (read === undefined ? found.value : read()))}` : await fails(found.value));
 }
 
 /**
@@ -66,20 +85,50 @@ export async function until<T>(find: () => T | undefined | Promise<T | undefined
  * such as a stop's grace for a process before it kills it, or a read that
  * answers with what there is.
  */
-export async function within<T>(find: () => T | undefined | Promise<T | undefined>, { ms = STATE_MS, poll = POLL_MS }: Pick<Wait<T>, "ms" | "poll"> = {}): Promise<T | undefined> {
-  return (await polled(find, ms, poll)).value;
+export async function within<T>(find: () => T | undefined | Promise<T | undefined>, options: Pick<Wait<T>, "ms" | "poll"> = {}): Promise<T | undefined> {
+  const { ms = STATE_MS, poll = POLL_MS } = options;
+  return (await polled(find, { kind: "within", site: siteOf(new Error()), boundMs: options.ms ?? null, what: null }, ms, poll)).value;
 }
 
-/** The loop of `until` and `within`: the find's value once it gives one, or its last value once `ms` have passed, and no answer ever once the case whose body made the call has ended. It reads the case's mark at its call. */
-async function polled<T>(find: () => T | undefined | Promise<T | undefined>, ms: number, poll: number): Promise<{ came: true; value: T } | { came: false; value: T | undefined }> {
+/** A call of a wait, as its record and its case's mark name it: its kind, its site, the bound it named or null for `STATE_MS`, what it waits for where it names it, and what its message names as the last value read. */
+type Call<T> = { kind: AwaitedWait["kind"]; site: string; boundMs: number | null; what: string | null; read?: (() => unknown) | undefined };
+
+/**
+ * The loop of `until` and `within`: the find's value once it gives one, or
+ * its last value once `ms` have passed, and no answer ever once the case
+ * whose body made the call has ended. It reads the case's mark at its call,
+ * stands on it while it waits, and records the call as it ends; a call its
+ * ended case leaves stands on the mark and in the record as pending.
+ */
+async function polled<T>(find: () => T | undefined | Promise<T | undefined>, call: Call<T>, ms: number, poll: number): Promise<{ came: true; value: T } | { came: false; value: T | undefined }> {
   const made = runningCase();
-  const deadline = Date.now() + ms;
-  for (;;) {
-    if (made?.ended === true) return new Promise(() => undefined);
-    const last = await find();
-    if (last !== undefined) return { came: true, value: last };
-    if (Date.now() >= deadline) return { came: false, value: last };
-    await new Promise((resolve) => setTimeout(resolve, poll));
+  const began = Date.now();
+  const since = performance.now();
+  const recorded = waitBegun(call.kind, call.site, call.boundMs);
+  // A find gives undefined while it waits, so what a pending call read last is its `read`'s value, or undefined.
+  const awaited: AwaitedWait = { kind: call.kind, site: call.site, what: call.what, since, last: () => call.read?.() };
+  made?.awaiting.add(awaited);
+  const deadline = began + ms;
+  try {
+    for (;;) {
+      if (made?.ended === true) return new Promise(() => undefined);
+      const last = await find();
+      if (last !== undefined) {
+        recorded.came(Math.round(performance.now() - since));
+        made?.awaiting.delete(awaited);
+        return { came: true, value: last };
+      }
+      if (Date.now() >= deadline) {
+        recorded.ranOut();
+        made?.awaiting.delete(awaited);
+        return { came: false, value: last };
+      }
+      await new Promise((resolve) => setTimeout(resolve, poll));
+    }
+  } catch (error) {
+    recorded.threw();
+    made?.awaiting.delete(awaited);
+    throw error;
   }
 }
 
@@ -92,6 +141,19 @@ async function polled<T>(find: () => T | undefined | Promise<T | undefined>, ms:
 export function pause(ms: number, why: string): Promise<void> {
   if (why.trim() === "") throw new Error(`a wait of ${ms} ms that measures time on purpose names no reason`);
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * The lines the failure of a case Vitest ended at its limit adds after
+ * Vitest's message, naming each wait of `awaited`, the waits the case's mark
+ * still held, at `now`: its kind, its site, what it waited for where it
+ * names it, how long it had waited and the last value it read; or saying
+ * that none was pending.
+ */
+export function awaitedLines(awaited: readonly AwaitedWait[], now: number): string {
+  if (awaited.length === 0) return "\nThe case awaited no wait of waits.ts when Vitest ended it.";
+  const named = awaited.map(({ kind, site, what, since, last }) => `\n${kind} at ${site}${what === null ? "" : `, waiting for ${what}`}, for ${String(Math.round(now - since))} ms; the last value read was ${shown(last)}`);
+  return `\nThe case still awaited these waits of waits.ts when Vitest ended it:${named.join("")}`;
 }
 
 /** The source of `find`, its whitespace collapsed and cut to 300 characters, which names what a client's wait waited for where its caller gives no words. */
