@@ -4,7 +4,7 @@
 
 The phase started from `607d2542`. Its build commit is `d6b42ee9`. Every run below ran at `d6b42ee9` unless the line names another commit. The closing read of the range found a comment of the fence case in `daemon-record-reads.test.ts` that still spoke of two unread lines after the cut kept one. `584cfc6e` corrects that comment alone, and the file passed at it, 14 tests (executed).
 
-**The frame holds, with the departures below (read).** *Scope* items 1, 2 and 4, item 5 for the phase's rows, item 7, A1 to A4, H1 to H4 and *Removes* rows 1 and 2 hold for what the phase built. Every `chosen` row of `frame/plan.md` *Alternatives considered* that phase 1 meets is built as stated. The departures are in *Departures from the frame* below.
+**The frame holds, with the departures below (read).** *Scope* items 1, 2 and 4, item 5 for the phase's rows, item 7, A1 to A4, H1 to H4 and *Removes* rows 1 and 2 hold for what the phase built. A3 holds as the fold at `fcc748ce` words it, and not as it read when the phase was built. The copies of an option, a step, and a refusal or notice in `records-sent.ts` are told apart by no value the record's reader gives. An input with one field more tells each apart, and no case holds them, as the inspection at `c5966079` showed (H3 below). Every `chosen` row of `frame/plan.md` *Alternatives considered* that phase 1 meets is built as stated. The departures are in *Departures from the frame* below.
 
 ### The split
 
@@ -65,7 +65,7 @@ The three that survived copy fields that the reader already gives alone. On any 
 - `records-sent.ts:80`, each step's copy. `decision-record-text.ts#stepOf` builds a step with those six fields alone.
 - `records-sent.ts:81`, each refusal's and notice's copy as `{ line, why }`. `readDecisionRecord` maps its refusals to those two fields, and `record-blocks.ts` builds each notice with those two fields alone.
 
-The same copies stood in `readRecord` at `607d2542` (read). They are guards that no mutant took out. They hold the shape a client is sent against a later reader that gives more fields.
+The same copies stood in `readRecord` at `607d2542` (read). They are guards that no mutant took out. They hold the shape a client is sent against a later reader that gives more fields. An input with one field more tells each copy apart, and no case of `records-sent.test.ts` holds them, as the inspection at `c5966079` showed with a probe of its own.
 
 **G3's orders and G9's handings at `d6b42ee9`.** Each mutant ran alone over `daemon-record.ts` with `--tests "node scripts/test-in-electron.mjs test/daemon-record-reads.test.ts test/daemon-record-reads-pane.test.ts --bail=1"`, so its output named the case that failed. A batch of all seven printed `7 mutants, 7 red, 0 SURVIVED` before the single runs. With `--bail=1` each run stops at its first failing case, so the case named is the first that failed, and no run read whether any other case fails.
 

@@ -6,7 +6,7 @@ The phase started from `329ee8e4`. Its build commit is `16d0e167`. Every run bel
 
 **The frame holds, with the departures below (read).** For what the phase built, these hold:
 - *Scope* items 3, 4 and 6, item 5 for the phase's rows, and item 7;
-- A1 to A3, A5, H1 to H4;
+- A1 to A3, A5, H1 to H4, with A3 as the fold at `fcc748ce` words it. No input tells the empty-path clause of `diff-request.ts` apart. An input with one field more tells apart the copies phase 1 put in `records-sent.ts` (`trail/phases/phase-1.md`);
 - *Removes* rows 3 and 4.
 
 Every `chosen` row of `frame/plan.md` *Alternatives considered* that phase 2 meets is built as stated. The departures are in *Departures from the frame* below.
