@@ -42,3 +42,23 @@ The two new cases of `limits.test.ts` were red before the code: 2 failed and 10 
 The mutant without the `child_process` file check, and the one without the guard, were red at a `TypeError` that the removed check had kept from a case's call.
 
 A mutant of `STRING_TIMER` that changed two things at once was replaced by two of one change each. At `c7759a05`, the check that a resolved declaration is a function changed nothing and was removed: a call's resolved signature always has a declaration that takes parameters, and the run over the tree at `74f186a1` exited 0 without it. No guard of this phase's change stood without a mutant.
+
+## The seven files the broad gate skipped, run under their own variables
+
+The inspection at `cb8b789e` withheld partly because seven files of the listing that the broad gate skipped load this work's `hook-times.ts` and `running-case.ts`: `role-session`, `screenshots`, `pane-session`, `launch` and `memory` (`app`), and `pane-memory` and `pane-first-start` (`pty`). Each runs only under a variable of its own. Each file below was run at `81f62c7c`, in `apps/desktop`, with `OWLERY_CASE_TIMES` naming a file of the crafter's scratch folder (executed). Each record read `ended` `passed`. Each held its cases, the hooks of its setup files and of the file, and its waits, and every hook time was a whole number.
+
+| File | Command | `Test Files` / `Tests` | What ran |
+|---|---|---|---|
+| `role-session` | `OWLERY_BACKGROUND=1 OWLERY_ROLE_REFUSAL=<role> node scripts/test-in-electron.mjs test/role-session.test.ts`, once for each of `1`, `inspector`, `crafter`, `crafter-build` and `framer` | each `1 passed (1)` / `1 passed \| 5 skipped (6)` | the case that runs the real CLI against a stand-in model, at no cost, once as each role and stage. The five cases under `OWLERY_ROLE_RUN` did not run (below) |
+| `pane-memory` | `OWLERY_PANE_MEMORY=1 node scripts/test-in-electron.mjs test/pane-memory.test.ts` | `1 passed (1)` / `1 passed \| 2 skipped (3)` | the stand-in case. The two real-pane cases skip where `OWLERY_PANE_ACCOUNT` is unset |
+| `pane-first-start` | `OWLERY_PANE_FIRST_START=1 node scripts/test-in-electron.mjs test/pane-first-start.test.ts` | `1 passed (1)` / `1 passed \| 1 skipped (2)` | the stand-in case. The real-pane case skips where `OWLERY_PANE_ACCOUNT` is unset |
+| `screenshots` | `OWLERY_BACKGROUND=1 OWLERY_SCREENSHOTS=1 OWLERY_SCREENSHOT_DIR=<scratch>/shots node scripts/test-in-electron.mjs test/screenshots.test.ts` | `1 passed (1)` / `1 passed (1)` | the one case, its shots written to the scratch folder and not into `apps/desktop/screenshots` |
+| `launch` | `OWLERY_BACKGROUND=1 OWLERY_MEASURE_LAUNCH=1 OWLERY_LAUNCH_RUNS=1 node scripts/test-in-electron.mjs test/launch.test.ts` | `1 passed (1)` / `2 passed (2)` | both cases, at one launch and one reset where the measurement's default is 10 each |
+| `memory` | `OWLERY_BACKGROUND=1 OWLERY_MEASURE_MEMORY=1 OWLERY_MEMORY_RUNS=1 node scripts/test-in-electron.mjs test/memory.test.ts` | `1 passed (1)` / `11 passed (11)` | each of the 11 scenarios once, where the measurement's default is 3 runs each |
+
+Not run, each because it starts a real session on the person's login and spends the person's usage, as its file's header says, and no case of it runs at no cost:
+
+- `pane-session`, under `OWLERY_PANE_RUN`. Its one case is a real Claude Code pane.
+- `role-session`'s cases under `OWLERY_ROLE_RUN`, at `1`, `framer`, `crafter`, `cut` and `proofer`. Each is a real role session.
+
+`launch` and `memory` ran with `OWLERY_LAUNCH_RUNS=1` and `OWLERY_MEMORY_RUNS=1`, so these runs measured nothing a reader should take as a figure. They ran every case form of the two files under this work's setup files.
