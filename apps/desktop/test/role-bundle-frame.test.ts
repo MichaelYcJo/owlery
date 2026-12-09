@@ -7,7 +7,7 @@
 // case reads the bundle's files in the tree.
 // What the bundle tells the proofer and the inspector stands in
 // `role-bundle-review.test.ts`, and the rest of its text in
-// `role-bundle.test.ts`.
+// `role-bundle-texts.test.ts`.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

@@ -1,10 +1,15 @@
 // layer: process
+// The setup of a new worktree (`src/daemon/worktree-setup.ts`): the read of
+// `.worktreeinclude` and `.worktreesetup`, the copy of the ignored paths and
+// the start of a setup. Each case runs git in a temporary repository and its
+// linked worktree. The end of a setup, which starts no process, is
+// `worktree-setup-end.test.ts`'s.
 import { execFileSync } from "node:child_process";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { link, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { beginSetup, copyIncluded, endedSetup, readSetup } from "../src/daemon/worktree-setup";
+import { beginSetup, copyIncluded, readSetup } from "../src/daemon/worktree-setup";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -477,17 +482,5 @@ describe("beginSetup", () => {
     chmodSync(join(repo, ".worktreesetup"), 0o000);
     cleanups.push(() => chmodSync(join(repo, ".worktreesetup"), 0o600));
     expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n")).toMatchObject({ command: null, paneId: null, state: "failed", failure: expect.stringMatching(/^\.worktreesetup could not be read: .*EACCES/), startedAt: 5, endedAt: 6 });
-  });
-});
-
-describe("endedSetup", () => {
-  const RUNNING = { copied: [".env"], copiedCount: 1, failedCopies: [], command: "make", paneId: 3, state: "running" as const, exitCode: null, failure: null, startedAt: 5, endedAt: null };
-
-  it("succeeds where the command exited with 0, no copy failed and nothing ended it, and fails otherwise", () => {
-    expect(endedSetup(RUNNING, { exitCode: 0, failure: null }, 9)).toEqual({ ...RUNNING, state: "succeeded", exitCode: 0, endedAt: 9 });
-    expect(endedSetup(RUNNING, { exitCode: 3, failure: null }, 9)).toEqual({ ...RUNNING, state: "failed", exitCode: 3, endedAt: 9 });
-    expect(endedSetup({ ...RUNNING, failedCopies: [{ path: ".env.secret", why: "EACCES" }] }, { exitCode: 0, failure: null }, 9)).toMatchObject({ state: "failed", exitCode: 0 });
-    expect(endedSetup({ ...RUNNING, failure: "git failed" }, { exitCode: 0, failure: null }, 9)).toMatchObject({ state: "failed", failure: "git failed" });
-    expect(endedSetup(RUNNING, { exitCode: 0, failure: "The setup pane ended before its command did." }, 9)).toMatchObject({ state: "failed", exitCode: 0, failure: "The setup pane ended before its command did." });
   });
 });

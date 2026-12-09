@@ -3,7 +3,8 @@
 // a work item's directory by its branch as the pull request check finds it,
 // name a renamed branch in its `routing.md`, and write the record
 // `decisions.md` as one whole file, in temporary repositories and never in
-// Owlery's own.
+// Owlery's own. The refusals of a rename, given the routing as text, are
+// `routing-declaration-branch.test.ts`'s.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -189,14 +190,5 @@ describe("a work item's directory", () => {
     const folder = worktree({ "2-b/routing.md": withBranch(padded.join("\n"), "owlery/second-name") });
     const expected = join(folder, "agentory", "threads", "2-b");
     expect([workItemDirectory(folder, "feature"), workItemDirectory(folder, "owlery/second-name"), checkFinds(folder, "owlery/second-name")]).toEqual([null, expected, expected]);
-  });
-
-  it("is not renamed in a routing that declares no branch, and not to a name the row cannot hold", () => {
-    expect(() => withBranch(routing([["Review", "none"], ["Destination", "open the pull request"], ["Branch", "feature"]]), "second")).toThrow("the routing declares no branch");
-    expect(() => withBranch(`${F}\n${declares("feature")}${F}\n`, "second")).toThrow("the routing declares no branch");
-    expect(() => withBranch(routing([["Review", "straight to the PR"], ["Destination", "open the pull request"], ["Branch", "feature"], ["Branch", "other"]]), "second")).toThrow("the routing declares no branch");
-    expect(() => withBranch(declares("feature"), "a|b")).toThrow("the routing's `Branch` row cannot name the branch a|b");
-    expect(() => withBranch(declares("feature"), "second ")).toThrow("the routing's `Branch` row cannot name the branch second ");
-    expect(() => withBranch(declares("feature"), "")).toThrow("the routing's `Branch` row cannot name the branch ");
   });
 });

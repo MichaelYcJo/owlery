@@ -4,9 +4,10 @@
 // in a folder that holds it alone, a git that reads no person's
 // configuration, and the wrapper every stand-in links to. And the identity a
 // repository of the suite's helpers holds in its own configuration, which
-// costs no process.
+// costs no process. The cases that read the environment as values, with no
+// process, stand in `apps/desktop/test/suite-environment-reads.test.ts`.
 import { execFileSync, spawnSync } from "node:child_process";
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -48,45 +49,7 @@ function firstGit(path: string, name = "git"): string | undefined {
     });
 }
 
-const XCODE_GIT = "/Library/Developer/CommandLineTools/usr/bin/git";
-
 describe("the launcher's PATH", () => {
-  it.runIf(process.platform === "darwin")("puts on macOS a folder of the run's own first, which holds one link, `git`, to the git `xcrun -f git` names, where the first git on PATH is /usr/bin/git, and not the folder of that git, which holds Xcode's other tools, and links beside it the folders of git's own programs and files that stand beside that folder", () => {
-    // A git's folder as Xcode's tools lay it out: its `bin`, with `libexec` and `share` beside it, and no `etc`.
-    const prefix = join(folder(), "usr");
-    for (const made of ["bin", "libexec", "share"]) mkdirSync(join(prefix, made), { recursive: true });
-    const real = join(prefix, "bin", "git");
-    const given = realGitGiving(real);
-    const home = folder();
-    const env = suiteEnvironment({ PATH: "/usr/bin:/bin:/usr/sbin" }, "darwin", given.realGit, home);
-    expect(env.PATH).toBe(`${join(home, "git", "bin")}:/usr/bin:/bin:/usr/sbin`);
-    expect([readdirSync(join(home, "git", "bin")), readlinkSync(join(home, "git", "bin", "git"))]).toEqual([["git"], real]);
-    expect(readdirSync(join(home, "git")).map((name) => (name === "bin" ? name : `${name} -> ${readlinkSync(join(home, "git", name))}`))).toEqual(["bin", `libexec -> ${join(prefix, "libexec")}`, `share -> ${join(prefix, "share")}`]);
-    expect(given.calls()).toBe(1);
-    // A file named git that cannot run, before it, is no git a search finds.
-    const unrunnable = folder();
-    writeFileSync(join(unrunnable, "git"), "");
-    const other = folder();
-    expect(suiteEnvironment({ PATH: `${unrunnable}:/usr/bin` }, "darwin", realGitGiving(XCODE_GIT).realGit, other).PATH).toBe(`${join(other, "git", "bin")}:${unrunnable}:/usr/bin`);
-  });
-
-  it("leaves PATH as it is, and asks no xcrun, where the first git on it is another, where the platform is not macOS, or where xcrun names none", () => {
-    const own = folder();
-    writeFileSync(join(own, "git"), "#!/bin/sh\n");
-    chmodSync(join(own, "git"), 0o755);
-    const another = realGitGiving(XCODE_GIT);
-    const homes: string[] = [];
-    const home = (): string => (homes.push(folder()), homes.at(-1) ?? "");
-    expect(suiteEnvironment({ PATH: `${own}:/usr/bin` }, "darwin", another.realGit, home()).PATH).toBe(`${own}:/usr/bin`);
-    expect(another.calls()).toBe(0);
-    const linux = realGitGiving(XCODE_GIT);
-    expect(suiteEnvironment({ PATH: "/usr/bin:/bin" }, "linux", linux.realGit, home()).PATH).toBe("/usr/bin:/bin");
-    expect(linux.calls()).toBe(0);
-    for (const answer of [null, "", "/usr/bin/git"]) expect(suiteEnvironment({ PATH: "/usr/bin:/bin" }, "darwin", realGitGiving(answer).realGit, home()).PATH).toBe("/usr/bin:/bin");
-    // Where PATH stays, no folder of git is made either.
-    expect(homes.filter((made) => existsSync(join(made, "git")))).toEqual([]);
-  });
-
   it.runIf(process.platform === "darwin")("gives, with the git xcrun names, a PATH whose first git is no longer the shim where the shim was first, in a first folder that holds that git alone, so `python3` is the one the folders after it give, and a git that finds its own programs; leaves a PATH whose first git is another as it is, that git finding its own; and, as the launcher's own run started with a PATH whose first git is the shim, gives vitest's Electron that PATH behind a first folder whose git links to the git xcrun names", () => {
     const named = spawnSync("xcrun", ["-f", "git"], { encoding: "utf8" });
     if (named.status !== 0) return;
@@ -125,12 +88,6 @@ describe("the launcher's PATH", () => {
 });
 
 describe("the suite's git", () => {
-  it("is given a global configuration of the run's own, no system configuration, and a template folder of the run's own, beside the caller's environment", () => {
-    const home = folder();
-    const env = suiteEnvironment({ PATH: "/bin", HOME: "/Users/someone", GIT_CONFIG_GLOBAL: "/Users/someone/.gitconfig" }, "linux", () => null, home);
-    expect(env).toEqual({ PATH: "/bin", HOME: "/Users/someone", ELECTRON_RUN_AS_NODE: "1", GIT_CONFIG_GLOBAL: join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1", GIT_TEMPLATE_DIR: join(home, "template"), OWLERY_TEST_STAND_IN: join(home, "stand-in"), OWLERY_TEST_TURN: "held" });
-  });
-
   it("reads from that configuration the identity, no signing, `main` for a new repository and no maintenance", () => {
     const home = folder();
     writeGitHome(home);
@@ -152,12 +109,6 @@ describe("the suite's git", () => {
       expect(readdirSync(join(gitDir, "info"))).toEqual([]);
     }
   });
-
-  it("is what this run's git reads", () => {
-    expect(process.env.GIT_CONFIG_NOSYSTEM).toBe("1");
-    expect(readFileSync(process.env.GIT_CONFIG_GLOBAL ?? "", "utf8")).toContain("name = Owlery Test");
-    expect(existsSync(process.env.GIT_TEMPLATE_DIR ?? "")).toBe(true);
-  });
 });
 
 describe("the wrapper of the stand-ins", () => {
@@ -169,10 +120,6 @@ describe("the wrapper of the stand-ins", () => {
     expect(() => writeFileSync(wrapper, "#!/bin/sh\n")).toThrow(/EACCES/u);
     writeFileSync(`${wrapper}.body`, 'printf \'%s\' "$0 $*"\n');
     expect(execFileSync(wrapper, ["an", "owl"], { encoding: "utf8" })).toBe(`${wrapper} an owl`);
-  });
-
-  it("is what this run's stand-ins link to: a file of the launcher's that holds the wrapper's text", () => {
-    expect(readFileSync(process.env.OWLERY_TEST_STAND_IN ?? "", "utf8")).toBe(STAND_IN);
   });
 });
 
