@@ -104,3 +104,36 @@ Verdict: withheld reason: pr.md:7 and pr.md:9 name their coordinate as frame/que
 target: fc58d186 against 57e7f676
 Verdict: cleared
 ```
+
+## Claims re-run at `9ddf14c5`
+
+Since the block at `fc58d186`, `8d365b60` commits that block, `3d8018c0` fixes #1170 in `apps/desktop/test/korean-pane.ts` and adds a row to `frame/plan.md` *Judgments of the run*, and `9ddf14c5` records the broad gate after it. No finding names `3d8018c0`, so it is a fix no round read, and this run reads it against the issue, the frame and the two judged clauses of `skills/implement/orchestration.md` *A small change*.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's newest run is at `3d8018c0`, and only the records follow it | `trail/gate.md`, its last `run:` line | `git log --ignore-submodules=none --no-merges --name-only 3d8018c0..HEAD ^57e7f676`; `git fetch origin`, `git rev-parse origin/release/v0.6.0` | holds: `9ddf14c5` touches `trail/gate.md` alone; the base stands at `57e7f676` (executed) |
+| The counted clause holds for the commits after the last round record | `skills/code-review/scripts/chain_check.py#records` | `python3 skills/code-review/scripts/chain_check.py --baseline 57e7f676 --root <worktree> --inspecting` | holds: exit 0, no refusal of the records arm and no `CONFIRMATION_OWED` line; it prints only that the inspection lapsed at `3d8018c0` (executed) |
+| A3 fails with `ENOENT` at `test/korean-pane.ts:210` without the fix where the receiver opens its file late | `frame/plan.md`, the row of 2026-12-10 on #1170 | in the clone at `9ddf14c5`, `korean-pane.ts` restored from `3d8018c0^` and `sleep 1` put between the two last lines of `test/fixtures/basics-shell.sh`: `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/find-bar.test.ts '--testNamePattern=scenario A3'` | holds: `1 failed`, `Error: ENOENT: no such file or directory, open '…/received-2'`, `❯ poll test/korean-pane.ts:210:25` (executed) |
+| A3 passes with the fix under the same delay | the same row | the same command with `korean-pane.ts` at HEAD, the delay kept | holds: `Tests 1 passed \| 5 skipped (6)`; the fixture was then restored in the clone (executed) |
+| The first judged clause: a case fails with the change taken out | `skills/implement/orchestration.md` *A small change* | the two runs above | holds: A3 fails without the fix wherever the receiver's file comes after its process id, as on the hosted runner, and passes with it (executed) |
+| The second judged clause: the change alters no format another program reads | the diff of `3d8018c0` | read | holds: a private reader of a test helper that reads a missing file as holding no bytes; no file, message or field another program reads changes (read) |
+| The fix keeps to what produces the failure, and the branch otherwise changes none of the files A3 reads | the row's grounds; #1170 | read `find-bar.test.ts`'s imports and `git diff --name-only 57e7f676...HEAD -- apps/desktop/test` | holds: `basics-shell.sh` writes the process id before `cat` opens the file, and before `3d8018c0` the branch changed none of `find-bar.test.ts`, `korean-pane.ts`, `waits.ts` or `terminal-pane.ts` (read) |
+| "`check` on #1167 failed its `app` job in four attempts, each on `find-bar.test.ts`'s A3" | `frame/plan.md`, the row of 2026-12-10 on #1170 | `gh api repos/{owner}/{repo}/actions/runs/48346923257/attempts/<n>/jobs` for n 1 to 4 | does not hold: `app` ran once, in attempt 1, from 16:22:26 to 16:29:13 UTC, and failed; attempts 2 to 4 reran the cancelled `unit` shards and carried that `app` job over with the same start and end, so A3 failed in one run of the job (executed) |
+| A run of the files that read a change is listed against the kept whole runs and kept nowhere | A17, `gaps.md:10`; the coordinator's account of the gate at `3d8018c0` | the folder `owlery-run-times` of `git rev-parse --git-common-dir` | holds: the folder still holds the three pairs of the whole runs, 14:52:16, 15:08:30 and 15:21:41 UTC, and none of the gate at `3d8018c0` (executed) |
+| The recomposed body matches the records, with no closing keyword outside a code span and no broken span or row | the body file | `agentic pr-body <item> --body <file> --base 57e7f676 --check`; the scan of the blocks above | holds: exit 0, `matches`; `Closes #1142` alone (executed) |
+
+## The parties at `9ddf14c5`
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as at `fc58d186` | the issue, the diff, the changelog | none |
+| the build | as at `fc58d186`, and `3d8018c0`'s fix of #1170 | the re-runs above | none |
+| the last round | round 3, which no later commit's code was read by; `3d8018c0` is read here in its place | the code at HEAD | none |
+| the changelog | unchanged; it names no change of `korean-pane.ts`, and each of its sentences still holds | the design and the build | none |
+| the orchestrator's part of the pull request body | unchanged, its closing line `#1142`'s alone | the issue and the frame | none |
+| the orchestrator's row on #1170 in `frame/plan.md` *Judgments of the run* | #1170 is fixed here, in one commit, and closed by hand after the merge; the `app` job failed in four attempts | the diff, the red and green runs, the second judged clause | GitHub's record of run 48346923257: the `app` job ran and failed once, and attempts 2 to 4 carried it over |
+
+```iadd
+target: 9ddf14c5 against 57e7f676
+Verdict: withheld reason: frame/plan.md, the row of 2026-12-10 on #1170, says check on #1167 failed its app job in four attempts, each on find-bar.test.ts's A3, where GitHub's run 48346923257 ran the app job once, in attempt 1 from 16:22:26 to 16:29:13 UTC, and attempts 2 to 4 reran the cancelled unit shards and carried that failed app job over with the same start and end, so A3 failed in one run of the job
+```
