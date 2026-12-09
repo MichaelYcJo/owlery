@@ -492,8 +492,9 @@ describe("headless sessions", () => {
   it("refuses a session it cannot start with a sentence, and starts nothing", async () => {
     const { adapter, seen } = watched();
     const { daemon: d, c, url, workItem } = await withWorkItem({ roleAdapter: adapter });
-    // The refusals of an empty prompt, an account not kept and a gone folder are calls (`role-grants.test.ts`, `daemon-accounts.ts#AccountsSubject.accountSetting`, `work-item-start.test.ts`); one refusal stays, with nothing started.
+    // The refusals of an account not kept and a gone folder are calls (`daemon-accounts.ts#AccountsSubject.accountSetting`, `work-item-start.test.ts`); the work item not listed and the empty prompt stay, with nothing started.
     await expect(d.startRoleSession(42, "Q", PROOFER)).rejects.toThrow("no work item 42");
+    await expect(d.startRoleSession(workItem.id, " \n", PROOFER)).rejects.toThrow("asking needs a work item and a prompt");
     expect(seen.started).toEqual([]);
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
     expect((await (await client(url)).message("ready")).headless).toEqual([]);
