@@ -82,7 +82,7 @@ describe("the places the lister lists", () => {
     ]);
   });
 
-  it("lists as `wait` each bound handed to `until` or `within` of `waits.ts`, directly or through a function that hands its own parameter on as that bound or as a bound computed from it, with each default of such a parameter, and no forward, no call that names no bound and no call of another function of the same name; a bound a function takes from anything but its own parameter or a property of it is a place of its own", () => {
+  it("lists as `wait` each bound handed to `until` or `within` of `waits.ts`, directly or through a function that hands its own parameter on as that bound or as a bound computed from it, with each default of such a parameter, and no forward, no call that names no bound and no call of another function of the same name; a bound a function takes from anything but its own parameter or a property of it is a place of its own; and a bound handed to a function that waits on a deadline it computes from a clock and its own parameter, with that parameter's default", () => {
     const texts = {
       "apps/desktop/test/waits.ts": WAITS,
       "apps/desktop/test/helpers.ts": [
@@ -105,11 +105,13 @@ describe("the places the lister lists", () => {
         "export function first(find: () => unknown, bounds: number[]) { const [ms] = bounds; return within(find, { ms }); }",
         "const SETTINGS = { ms: 3_500 };",
         "export function fromSettings(find: () => unknown) { const { ms } = SETTINGS; return within(find, { ms }); }",
+        "export function endNow(pids: number[], ms = 3_000) { const deadline = Date.now() + ms; while (Date.now() < deadline) break; return pids; }",
+        "export function stamped(pids: number[]) { return Date.now() + 5 + pids.length; }",
         "",
       ].join("\n"),
       "apps/desktop/test/b.test.ts": [
         'import { pause, until, within } from "./waits";',
-        'import { App, boxed, client, late, nested, polled, standing, viaProperty, waited } from "./helpers";',
+        'import { App, boxed, client, endNow, late, nested, polled, stamped, standing, viaProperty, waited } from "./helpers";',
         'until(() => 1, "one", { ms: 45_000 });',
         'until(() => 1, "two", { poll: 5 });',
         "within(() => 1, { ms: 100 });",
@@ -124,6 +126,8 @@ describe("the places the lister lists", () => {
         "nested(() => 1, { inner: { ms: 1_300 } });",
         "pause(1_000);",
         "within(() => 1);",
+        "endNow([], 2_000);",
+        "stamped([1]);",
         "",
       ].join("\n"),
       "apps/desktop/test/c.test.ts": ['const until = (find: () => unknown, what: string, options: { ms: number }) => [find, what, options];', 'until(() => 1, "no wait", { ms: 5_000 });', ""].join("\n"),
@@ -139,6 +143,7 @@ describe("the places the lister lists", () => {
       "wait\tapps/desktop/test/b.test.ts:11\treadyMs: 7_000",
       "wait\tapps/desktop/test/b.test.ts:12\tms: 6_000",
       "wait\tapps/desktop/test/b.test.ts:13\tms: 1_200",
+      "wait\tapps/desktop/test/b.test.ts:17\t2_000",
       "wait\tapps/desktop/test/helpers.ts:2\tms = STATE_MS",
       "wait\tapps/desktop/test/helpers.ts:5\tbound = STATE_MS",
       "wait\tapps/desktop/test/helpers.ts:8\tms = STATE_MS",
@@ -149,6 +154,7 @@ describe("the places the lister lists", () => {
       "wait\tapps/desktop/test/helpers.ts:16\tms: box.ms",
       "wait\tapps/desktop/test/helpers.ts:17\tms",
       "wait\tapps/desktop/test/helpers.ts:19\tms",
+      "wait\tapps/desktop/test/helpers.ts:20\tms = 3_000",
       "wait\tapps/desktop/test/waits.ts:2\tms = STATE_MS",
       "wait\tapps/desktop/test/waits.ts:3\tms = STATE_MS",
     ]);

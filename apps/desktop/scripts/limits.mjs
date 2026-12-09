@@ -18,7 +18,10 @@
 //   imports from vitest, through any chain such as `.each` or `.skipIf()`,
 //   and a `testTimeout` or `hookTimeout`.
 // - `wait`: a bound handed to `until` or `within` of
-//   `apps/desktop/test/waits.ts`, directly or through each function that
+//   `apps/desktop/test/waits.ts`, or to a function that waits on a deadline
+//   it computes by adding its own parameter to a reading of `Date.now` or
+//   `performance.now`, as `endNow` of `apps/desktop/test/built-app.ts` does,
+//   directly or through each function that
 //   hands its own parameter on as that bound, and the default of each such
 //   parameter. The checker resolves each call to the function it calls, so a
 //   helper is followed by what it is and not by its name. A function hands a
@@ -105,6 +108,9 @@ const STRING_TIMER = /\b(?:setTimeout|setInterval)\s*\(/u;
 /** A read of a clock in a line. */
 const CLOCK = /\b(?:performance\.now|Date\.now|process\.hrtime)\b/u;
 
+/** A reading of a clock a deadline is computed from, as the called expression's text spells it. */
+const DEADLINE_CLOCK = /^(?:globalThis\.)?(?:performance\.now|Date\.now)$/u;
+
 /** A read of a clock in code, as the expression's text spells it. */
 const CLOCK_READ = /^(?:globalThis\.)?(?:performance\.now|Date\.now|process\.hrtime)$/u;
 
@@ -185,6 +191,7 @@ export function places(texts, top, options) {
     const slot = ts.isFunctionDeclaration(statement) && statement.name !== undefined ? WAIT_SLOTS.get(statement.name.text) : undefined;
     if (slot !== undefined) waits.push([statement, slot]);
   }
+  for (const source of sources.values()) waits.push(...deadlineSeeds(source, checker));
   /** @type {[ts.Node, Slot][]} */
   const processes = [];
   for (const called of calls.values()) {
@@ -440,6 +447,38 @@ function followedPlaces(sources, calls, checker, seeds) {
     if (given !== null) found.push([pathOf(taker), given]);
   }
   return found;
+}
+
+/**
+ * Each function of `source` that computes a deadline by adding its own
+ * parameter, a property of it or a name its patterns bind, alone or in an
+ * expression, to a call of `Date.now` or `performance.now`, with the slot
+ * that parameter is to it: a wait outside `waits.ts`, whose callers hand it
+ * a bound as a caller of `until` does.
+ *
+ * @param {ts.SourceFile} source
+ * @param {ts.TypeChecker} checker
+ * @returns {[ts.Node, Slot][]}
+ */
+function deadlineSeeds(source, checker) {
+  /** @type {[ts.Node, Slot][]} */
+  const seeds = [];
+  const symbolOf = (/** @type {ts.Node} */ node) => checker.getSymbolAtLocation(node);
+  const isClock = (/** @type {ts.Expression} */ side) => ts.isCallExpression(side) && DEADLINE_CLOCK.test(side.expression.getText(source).replace(/\s+/gu, ""));
+  const read = (/** @type {ts.Node} */ node) => {
+    const origin = parameterOf(node, symbolOf);
+    if (origin !== null) seeds.push([origin.taker, origin.slot]);
+    else ts.forEachChild(node, read);
+  };
+  const visit = (/** @type {ts.Node} */ node) => {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      if (isClock(node.left)) read(node.right);
+      else if (isClock(node.right)) read(node.left);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return seeds;
 }
 
 /**
