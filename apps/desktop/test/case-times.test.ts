@@ -179,14 +179,14 @@ describe("the record of each case's, hook's and wait's time (A2, A3)", () => {
     ]);
   });
 
-  it("joins the waits each test file's process recorded by their site, kind and bound, and names each reading with its file", () => {
+  it("joins the waits each test file's process recorded by their site, kind and bound, and names each reading with its file and its case's name as the case's own entry names it", () => {
     const target = join(folder(), "cases.json");
     const wait = (site: string, boundMs: number | null, calls: number, longestMs: number | null, ranOut: number, pending: number) => ({ site, kind: "until", boundMs, calls, longestMs, ranOut, pending });
     report(
       { OWLERY_CASE_TIMES: target },
       {
         modules: [
-          module(`${ROOT}/test/a.test.ts`, [], { owleryTimes: { waits: [wait("test/built-app.ts:604", null, 3, 120, 0, 0), wait("test/a.test.ts:9", 5_000, 1, null, 1, 0)], readings: [{ name: "a case", what: "a loop's milliseconds", value: 41.5 }] } }),
+          module(`${ROOT}/test/a.test.ts`, [], { owleryTimes: { waits: [wait("test/built-app.ts:604", null, 3, 120, 0, 0), wait("test/a.test.ts:9", 5_000, 1, null, 1, 0)], readings: [{ name: "test/a.test.ts > a group > a case", what: "a loop's milliseconds", value: 41.5 }, { name: null, what: "a hook's reading", value: 2 }] } }),
           module(`${ROOT}/test/b.test.ts`, [], { owleryTimes: { waits: [wait("test/built-app.ts:604", null, 2, 300, 1, 1)], readings: [] } }),
           module(`${ROOT}/test/c.test.ts`, []),
         ],
@@ -194,7 +194,10 @@ describe("the record of each case's, hook's and wait's time (A2, A3)", () => {
     );
     expect(record(target)).toMatchObject({
       waits: [wait("test/built-app.ts:604", null, 5, 300, 1, 1), wait("test/a.test.ts:9", 5_000, 1, null, 1, 0)],
-      readings: [{ file: "test/a.test.ts", name: "a case", what: "a loop's milliseconds", value: 41.5 }],
+      readings: [
+        { file: "test/a.test.ts", name: "a group > a case", what: "a loop's milliseconds", value: 41.5 },
+        { file: "test/a.test.ts", name: null, what: "a hook's reading", value: 2 },
+      ],
     });
   });
 

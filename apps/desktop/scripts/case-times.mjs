@@ -22,7 +22,9 @@
 // file's, suite's or case's errors hold Vitest's message of a hook's limit,
 // and `failed` otherwise. The waits and readings are what each test file's
 // process recorded (`test/recorded-times.ts`) and handed on the file's meta,
-// the waits of all files joined by their site, kind and bound.
+// the waits of all files joined by their site, kind and bound. A case's
+// `name`, and a reading's, is the case's full name with no file, which
+// `file` holds.
 //
 // It takes the variable out of the process's environment when vitest makes
 // it, before vitest builds the environment of the run's workers, so a vitest
@@ -130,7 +132,8 @@ export default class CaseTimes {
         if (joined === undefined) waits.set(key, { ...wait });
         else waits.set(key, { ...joined, calls: joined.calls + wait.calls, longestMs: wait.longestMs === null ? joined.longestMs : Math.max(joined.longestMs ?? 0, wait.longestMs), ranOut: joined.ranOut + wait.ranOut, pending: joined.pending + wait.pending });
       }
-      for (const reading of times?.readings ?? []) readings.push({ file, ...reading });
+      // A reading names its case as the case's mark does, with the file in front, which `file` holds and a case's entry leaves out.
+      for (const reading of times?.readings ?? []) readings.push({ file, ...reading, name: reading.name?.startsWith(`${file} > `) ? reading.name.slice(file.length + 3) : reading.name });
     }
     const hooks = [...this.hooks.values()].map(({ context: { name, entity }, start, end }) => {
       const errors = entity.type === "test" ? entity.result().errors : entity.errors();
