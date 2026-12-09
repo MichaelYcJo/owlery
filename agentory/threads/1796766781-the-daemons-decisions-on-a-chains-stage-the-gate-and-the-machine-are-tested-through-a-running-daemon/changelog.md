@@ -27,7 +27,7 @@ This work item is one part of #1044's cut of that work into twelve issues.
   - `apps/desktop/test/stage-outcome.test.ts` and `gate-stage.test.ts`, which are new;
   - new cases in `chain-store.test.ts`, `keep-awake-store.test.ts` and `machine-turns.test.ts`.
 
-  Each guard of the new functions that a mutant took out failed a case. Two parts of `stage-outcome.ts` took no mutant, and `trail/phases/phase-1.md` names them.
+  Each guard of the new functions was taken out once by mutation, in the phases or in review round 1, and each such mutant failed a case.
 - **The daemon's cases keep what needs a running daemon.**
   - One case of the judgment of a route moved to a call of `stagesInForce`.
   - Four cases were cut to the part that needs the daemon: of the route's models, of the gate's two runs, of the load timer and of a refused keep-awake choice.

@@ -17,7 +17,7 @@
   - The role `runStage` hands as the author of the steps an answer leaves can be handed as `crafter` with no failure over the same files (executed, M10). No daemon case gives another role an answer that leaves a step (read).
   - E4 of `frame/design.md` G8, the failed stage's commit of its own landing before the stage's failure is thrown, stays a race. It was red in both runs of this phase, at the line G8 names.
   The phase adds no daemon case for them: none is a wiring fact of a case the phase moved or cut, and each was unpinned at the base.
-- **Places of phase 2 that no case pins, at the base `db99bfac` and at the phase's commit `a361a454` alike, for #1074 under #1058** (executed; `trail/phases/phase-2.md`, *Unpinned places*). The orchestrator adds them to #1074, since the crafter posts nothing. The phase's scratch file `for-1074.md` holds each with its lines.
+- **Places of phase 2 that no case pins, at the base `db99bfac` and at the phase's commit `a361a454` alike, for #1074 under #1058** (executed; `trail/phases/phase-2.md`, *Unpinned places*). `gh issue view 1074`, read on 2026-12-09 during round 1's fix pass, lists them under a heading of #1058's phase 2.
   - The gate's waiting stage and its running stage listed with no bound (mutants 4 and 12).
   - The trim of the failure of a waited gate whose second read of its head refused it (mutant 14).
   - The load timer started for a daemon given no reading of the load (M5).
