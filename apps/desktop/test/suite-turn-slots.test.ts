@@ -1,7 +1,8 @@
 // layer: logic
 // The machine's slots a run of the launcher takes (`scripts/suite-turn.mjs`),
-// called in the case's own process: the count a run asks, the port of the
-// turn, and the slots' own arms on ports of the loopback address that the
+// called in the case's own process: the count a run asks, by the tree's counts
+// and by the counts a run that measures names, the port of the turn, and the
+// slots' own arms on ports of the loopback address that the
 // case listens on itself. The cases that start the launcher stand in
 // `apps/desktop/test/suite-turn.test.ts`.
 import { realpathSync } from "node:fs";
@@ -154,7 +155,7 @@ describe("the slots a run asks", () => {
       ["S7", ["--project", "pty"], 8],
       ["S7", ["--project", "daemon"], Math.min(files.daemon.length, 8)],
       ["S7", [daemonFile, "--project", "pty"], 0],
-      ["S7", ["--project=app"], 3],
+      ["S7", ["--project=app"], 6],
       ["S7", ["--project", "logic", "--project", "pty"], 8],
       ["S7", ["--project", "unit"], 8],
       ["S7", ["--project"], 8],
@@ -169,7 +170,7 @@ describe("the slots a run asks", () => {
       ["S9", ["--", logic], 8],
     ];
     expect(rows.map(([row, words]) => [row, words, ask(words)])).toEqual(rows);
-    // The count of a run of every file follows the cores as the configuration's does, the built-app files' three where it is larger, and never more than the cores.
+    // The count of a run of every file follows the cores as the configuration's does, the built-app files' count where it is larger, and never more than the cores.
     const cores: [number, number, number][] = [
       [1, 1, 1],
       [2, 1, 2],
@@ -185,6 +186,14 @@ describe("the slots a run asks", () => {
     // No path of the tree holds a capital, so a tree of the case's own reads that the path is lowercased too.
     const capital = { logic: ["test/Logic.test.ts"], process: [], daemon: [], pty: ["test/Terminal.test.ts"], app: [] };
     expect([slotsAsked(["terminal"], capital, APP_DIR, APP_DIR, 12), slotsAsked(["logic"], capital, APP_DIR, APP_DIR, 12)]).toEqual([1, 0]);
+  });
+
+  it("asks by the counts a run that measures names, the larger where its files are of both groups (A5)", () => {
+    const files = filesByLayer(APP_DIR);
+    const [pty = "", other = ""] = files.pty;
+    const [app = ""] = files.app;
+    const ask = (words: string[], before: number, appAtOnce: number): number => slotsAsked(words, files, APP_DIR, APP_DIR, 12, { before, app: appAtOnce });
+    expect([ask([], 5, 2), ask([], 2, 6), ask(["--project", "pty"], 5, 2), ask(["--project=app"], 5, 2), ask([pty, other, app], 1, 1), ask([pty, other, app], 1, 2), ask([], 12, 12)]).toEqual([5, 6, 5, 2, 1, 2, 12]);
   });
 });
 
