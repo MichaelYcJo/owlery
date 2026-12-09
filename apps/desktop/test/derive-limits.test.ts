@@ -109,9 +109,9 @@ describe("the figures the command derives", () => {
     expect(opening(ran(top, [...machines, ...hosted].map((arg) => arg.replace("=", `=${top}/`))).lines, "ROOM")).toEqual(["ROOM\t4.34\tcase test/a.test.ts > group > three\thosted\tlongest 13000 ms, median 3000 ms, 4 runs"]);
   });
 
-  it("prints as `STATE_MS` the longest time a wait under the bound for a state took, times the room, with its site, where a wait that takes the bound or names the bound the runs took is under it; prints the figure of each wait that names a bound of its own; and takes no time of a wait in a run where a file failed, unless its site stands in a test file of that run that failed nothing", () => {
+  it("prints as `STATE_MS` the longest time a wait under the bound for a state took, times the room, with its site, where a wait that takes the bound or names the bound the runs took is under it; prints the figure of each wait that names a bound of its own; and gives no figure to a wait none of whose calls came; and takes no time of a wait in a run where a file failed, unless its site stands in a test file of that run that failed nothing", () => {
     const top = tree({
-      "m1.json": record({ cases: [ROOM_OF_TWO[0]], waits: [wait("test/a.test.ts:10", 1200), wait("test/helper.ts:5", 1500, { kind: "within", boundMs: 30_000 }), wait("test/a.test.ts:12", 4000, { boundMs: 45_000 })] }),
+      "m1.json": record({ cases: [ROOM_OF_TWO[0]], waits: [wait("test/a.test.ts:10", 1200), wait("test/helper.ts:5", 1500, { kind: "within", boundMs: 30_000 }), wait("test/a.test.ts:12", 4000, { boundMs: 45_000 }), wait("test/a.test.ts:14", null, { boundMs: 50_000 })] }),
       "m2.json": record({ cases: [ROOM_OF_TWO[1]], waits: [wait("test/a.test.ts:10", 800)] }),
       "m3.json": record({ cases: [ROOM_OF_TWO[2]], waits: [wait("test/a.test.ts:10", 1000), wait("test/a.test.ts:20", null)] }),
       "m4.json": record({ cases: [kase("group > one", 1000), kase("broken", 50, { file: "test/b.test.ts", state: "failed" })], waits: [wait("test/helper.ts:5", 9000, { kind: "within", boundMs: 30_000 }), wait("test/b.test.ts:3", 7000), wait("test/a.test.ts:10", 1100)] }),
@@ -164,13 +164,13 @@ describe("the figures the command derives", () => {
     ]);
   });
 
-  it("reads each case or hook a run failed or cut as a hang where it passed in each other run of its machine that it did not fail, one at least, within the time it ran, divided by the room, and enters it in no figure; reads it otherwise as a slow run, whose member's figure is no less than that time, times the room; and enters nothing of a case a run skipped", () => {
+  it("reads each case or hook a run failed or cut as a hang where it passed in each other run of its machine that it did not fail, one at least, within the time it ran, divided by the room, and enters it in no figure; reads it otherwise as a slow run, whose member's figure is no less than that time, times the room; and enters nothing of a case a run skipped, nor a figure of a member no run gave a time", () => {
     const at = (name: string, ms: number | null, state = "passed") => kase(name, ms, { file: "test/b.test.ts", state });
     const top = tree({
       "m1.json": record({ cases: [ROOM_OF_TWO[0], at("flaky", 300), at("slowish", 8000), at("never ran", null, "skipped")], hooks: [hook(200, { file: "test/d.test.ts" })] }),
       "m2.json": record({ cases: [ROOM_OF_TWO[1], at("flaky", 400), at("slowish", 9000)], hooks: [hook(300, { file: "test/d.test.ts" })] }),
-      "m3.json": record({ cases: [ROOM_OF_TWO[2], at("flaky", 30_000, "failed"), at("slowish", 9500)], hooks: [hook(10_000, { file: "test/d.test.ts", state: "cut" })] }),
-      "m4.json": record({ cases: [at("alone", 70_000, "cut"), at("flaky", 31_000, "failed")], hooks: [hook(50, { file: "test/d.test.ts", kind: "afterAll", state: "failed" })] }),
+      "m3.json": record({ cases: [ROOM_OF_TWO[2], at("flaky", 30_000, "failed"), at("slowish", 9500)], hooks: [hook(10_000, { file: "test/d.test.ts", state: "cut" }), hook(90_000, { file: "test/b.test.ts" })] }),
+      "m4.json": record({ cases: [at("alone", 70_000, "cut"), at("flaky", 31_000, "failed"), at("unclocked", null, "cut")], hooks: [hook(50, { file: "test/d.test.ts", kind: "afterAll", state: "failed" })] }),
       "h1.json": record({ cases: [at("slowish", 60_000, "cut")] }),
       "h2.json": record({ cases: [at("slowish", 50_000)] }),
     });
@@ -185,6 +185,7 @@ describe("the figures the command derives", () => {
       `hang\thook test/d.test.ts > the file beforeAll 0\tmac=${path("m3.json")}\t10000 ms, and in each of 2 other runs it passed within 5000 ms: 300 ms at most`,
       `slow\tcase test/b.test.ts > alone\tmac=${path("m4.json")}\t70000 ms, and it passed in no other run of its machine`,
       `hang\tcase test/b.test.ts > flaky\tmac=${path("m4.json")}\t31000 ms, and in each of 2 other runs it passed within 15500 ms: 400 ms at most`,
+      `slow\tcase test/b.test.ts > unclocked\tmac=${path("m4.json")}\t60000 ms, and it passed in no other run of its machine`,
       `slow\thook test/d.test.ts > the file afterAll 0\tmac=${path("m4.json")}\t50 ms, and it passed in no other run of its machine`,
       `slow\tcase test/b.test.ts > slowish\thosted=${path("h1.json")}\t60000 ms, and in 1 other run it passed in more than 30000 ms`,
     ]);

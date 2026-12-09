@@ -287,17 +287,19 @@ export function derived(runs, sourceOf, stateMs) {
       member.floorRun = run;
     }
   }
-  /** The figure of `member`: its longest time times the room, plus `plus`, and no less than its floor, with the words that say what gave it. */
+  /** The figure of `member`: its longest time times the room, plus `plus`, and no less than its floor, with the words that say what gave it; or null where no run gave it a time and none was slow. */
   const figureOf = (/** @type {Member} */ member, /** @type {number} */ plus) => {
     const longest = longestOf(member);
     const measured = longest === null ? 0 : Math.ceil(longest.ms * room) + plus;
     if (member.floorRun !== null && member.floor > measured) return { ms: member.floor, machine: member.floorRun.machine, words: `no less than ${String(member.floor)} ms for its slow run in ${member.floorRun.machine}=${member.floorRun.path}` };
-    return { ms: measured, machine: longest?.machine ?? "", words: `longest ${String(longest?.ms ?? 0)} ms` };
+    return longest === null ? null : { ms: measured, machine: longest.machine, words: `longest ${String(longest.ms)} ms` };
   };
-  const state = [...members.values()].filter((member) => member.kind === "wait" && !member.own).reduce((/** @type {{ member: Member, ms: number, machine: string, words: string } | null} */ best, member) => {
-    const figure = figureOf(member, 0);
-    return best === null || figure.ms > best.ms ? { member, ...figure } : best;
-  }, null);
+  /** @type {{ member: Member, ms: number, machine: string, words: string } | null} */
+  let state = null;
+  for (const member of members.values()) {
+    const figure = member.kind === "wait" && !member.own ? figureOf(member, 0) : null;
+    if (figure !== null && (state === null || figure.ms > state.ms)) state = { member, ...figure };
+  }
   const stateFigure = state?.ms ?? 0;
   lines.push(state === null ? "STATE_MS\t0\tnone" : `STATE_MS\t${String(state.ms)}\t${state.member.label}\t${state.machine}\t${state.words}`);
   for (const [name, kind] of /** @type {const} */ ([["CASE_MS", "case"], ["HOOK_MS", "hook"]]))
@@ -307,15 +309,15 @@ export function derived(runs, sourceOf, stateMs) {
       for (const member of members.values()) {
         if (member.kind !== kind || member.own || member.file === null || fileOf(member.file).layer !== layer) continue;
         const figure = figureOf(member, stateFigure);
-        if (best === null || figure.ms > best.ms) best = { member, ...figure };
+        if (figure !== null && (best === null || figure.ms > best.ms)) best = { member, ...figure };
       }
       lines.push(best === null ? `${name}\t${layer}\t${String(stateFigure)}\tnone` : `${name}\t${layer}\t${String(best.ms)}\t${best.member.label}\t${best.machine}\t${best.words}`);
     }
   /** @type {[string, string][]} */
   const owns = [];
   for (const member of members.values()) {
-    if (!member.own || (member.kind !== "wait" && (member.file === null || fileOf(member.file).layer === null))) continue;
-    const figure = figureOf(member, member.kind === "wait" ? 0 : stateFigure);
+    const figure = member.own ? figureOf(member, member.kind === "wait" ? 0 : stateFigure) : null;
+    if (figure === null) continue;
     const limit = member.kind === "case" ? `, limit ${String(member.limitMs)} ms` : "";
     owns.push([member.label, `own\t${String(figure.ms)}\t${member.label}\t${figure.machine}\t${figure.words}${limit}`]);
   }
