@@ -82,7 +82,7 @@ The build waits for the squash merges of #1141, #1060, #1058 and #1056, then mer
 
 ## Operational impact
 
-No migration, environment variable, dependency or compatibility break: the work changes test files, the helpers of `apps/desktop/test`, the measurement record, and `docs/testing.md` through the settle. Under `frame/questions.md` Q1's default the pull request carries `Closes #1045` and `Part of #1011`, and the pull request of the issue that takes phase 5 closes `#1011`. Where Q1 is answered **One pull request**, the pull request carries `Closes #1045` and `Closes `#1011``.
+No migration, environment variable, dependency or compatibility break: the work changes test files, the helpers of `apps/desktop/test`, the measurement record, and `docs/testing.md` through the settle. Under `frame/questions.md` Q1's default the pull request carries `Closes #1045` and `Part of #1011`, and the pull request of the issue that takes phase 5 closes `#1011`. Where Q1 is answered **One pull request**, the pull request carries `Closes #1045` and `Closes #1011`.
 
 ## Judgments of the run
 
