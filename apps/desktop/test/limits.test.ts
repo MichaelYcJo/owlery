@@ -115,6 +115,7 @@ describe("the places the lister lists", () => {
         "viaProperty(() => 1, { ms: 1_200 });",
         "nested(() => 1, { inner: { ms: 1_300 } });",
         "pause(1_000);",
+        "within(() => 1);",
         "",
       ].join("\n"),
       "apps/desktop/test/c.test.ts": ['const until = (find: () => unknown, what: string, options: { ms: number }) => [find, what, options];', 'until(() => 1, "no wait", { ms: 5_000 });', ""].join("\n"),
