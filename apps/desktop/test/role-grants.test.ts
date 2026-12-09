@@ -1,20 +1,23 @@
 // layer: logic
-// What a role session may do (`src/daemon/role-grants.ts#verdictOn`): the
-// answer to each permission request by its role's grant. Each case lays out a
+// What a role session may do (`src/daemon/role-grants.ts`): the answer to
+// each permission request by its role's grant (`verdictOn`), what stops a
+// role session's start, and the folders its file tools and its commands
+// write in and are refused, by its grant. Each case lays out a
 // work item's worktree, and the folders and links around it, under a
 // temporary folder of its own, calls the rule with each request as a role
 // session raises it, and reads the answer in the line the session is given:
 // `allowed: <tool>` or `refused: <tool>: <reason>`. None starts a daemon, a
 // session or git. The daemon's answer to a session's requests, end to end,
-// stands in `daemon-role-sessions-grants.test.ts`.
+// stands in `daemon-role-sessions-grants.test.ts`, and a start refused and
+// the places handed to the adapter in `daemon-role-sessions.test.ts`.
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { FakeAsk } from "../src/daemon/adapters/fake";
-import { verdictOn } from "../src/daemon/role-grants";
+import { checkRoleStart, commandPlaces, noGitFolderSays, verdictOn, writableFolder } from "../src/daemon/role-grants";
 import { ROOT } from "../src/shared/protocol-repository";
-import type { RoleStage } from "../src/shared/protocol-roles";
+import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
 import { FRAMED, framerDirectory } from "./daemon-role-sessions-cases";
 
 const cleanups: (() => void)[] = [];
@@ -340,5 +343,78 @@ describe("a role session's permission requests", () => {
     const answers = answersOf({ role: "orchestrator", stage: "judgment" }, held.asks, workItem.worktree, workItem.worktree);
     expect(answers).toEqual([`refused: Edit: ${NO_WRITE("orchestrator")}`, `refused: Bash: ${NO_COMMAND("orchestrator")}`, `refused: Read: ${NO_CALL("orchestrator")}`, `refused: WebFetch: ${NO_CALL("orchestrator")}`]);
     for (const answer of answers) expect(answer).toMatch(/Do not work around it: say in your report which step needed /);
+  });
+});
+
+describe("what stops a role session's start, and the folders its tools and commands write in", () => {
+  const PROOFER = { role: "proofer", stage: "round" } as const;
+  const BOTH = ["role-tools", "permission-requests"] as const;
+  /** The sentence a start is refused with, or undefined where it goes on. */
+  const refused = (prompt: string, features: readonly string[]): unknown => {
+    try {
+      checkRoleStart(prompt, { name: "fake", features }, BOTH);
+      return undefined;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  };
+
+  it("lets a start with a prompt go on through an adapter that declares both features, among others", () => {
+    expect(refused("Q", ["accounts", "role-tools", "permission-requests"])).toBeUndefined();
+    expect(refused(" Q ", BOTH)).toBeUndefined();
+  });
+
+  it("refuses a prompt of white space alone before the adapter's features", () => {
+    for (const prompt of ["", " \n\t"]) expect(refused(prompt, []), JSON.stringify(prompt)).toBe("asking needs a work item and a prompt");
+  });
+
+  it("refuses an adapter that declares less than a role needs, naming it and each feature it lacks in the order needed", () => {
+    expect(refused("Q", ["role-tools"])).toBe("the fake adapter cannot launch a role: it does not declare permission-requests");
+    expect(refused("Q", ["permission-requests"])).toBe("the fake adapter cannot launch a role: it does not declare role-tools");
+    expect(refused("Q", [])).toBe("the fake adapter cannot launch a role: it does not declare role-tools and permission-requests");
+  });
+
+  it("gives a framer the frame/ folder of the work item's directory, read for it alone, and every other role the worktree", () => {
+    const read: string[] = [];
+    const directoryOf = (): string | null => {
+      read.push("directory");
+      return "/w/four/.agentory/threads/1-x";
+    };
+    expect(writableFolder({ role: "framer", stage: "frame" }, "/w/four", directoryOf)).toBe(join("/w/four/.agentory/threads/1-x", "frame"));
+    expect(read).toEqual(["directory"]);
+    for (const role of ROLE_STAGES.filter((pair) => pair.role !== "framer")) expect(writableFolder(role, "/w/four", directoryOf), role.role).toBe("/w/four");
+    expect(read).toEqual(["directory"]);
+  });
+
+  it("gives a framer no folder where the worktree holds no directory for the branch", () => {
+    expect(writableFolder({ role: "framer", stage: "frame" }, "/w/four", () => null)).toBeNull();
+  });
+
+  /** The places each role's commands are given, with how many scratch folders were made. */
+  const placed = (role: RoleStage): { places: unknown; made: number } => {
+    let made = 0;
+    const places = commandPlaces(role, { worktree: "/w/four", gitFolder: "/r/.git", unread: ["/run"] }, () => {
+      made += 1;
+      return "/run/scratch/1-a";
+    });
+    return { places, made };
+  };
+
+  it("gives a crafter's commands the worktree, the git folder and a scratch folder, and refuses them the git folder's hooks and config", () => {
+    for (const stage of ["build", "fix-pass"] as const) expect(placed({ role: "crafter", stage })).toEqual({ places: { commands: { write: ["/w/four", "/r/.git", "/run/scratch/1-a"], refuse: [join("/r/.git", "hooks"), join("/r/.git", "config")], unread: ["/run"] }, scratch: "/run/scratch/1-a" }, made: 1 });
+  });
+
+  it("gives a framer's, a proofer's and an inspector's commands a scratch folder alone, and refuses them the worktree and the git folder", () => {
+    for (const role of [{ role: "framer", stage: "frame" }, PROOFER, { role: "inspector", stage: "inspection" }] as const) expect(placed(role), role.role).toEqual({ places: { commands: { write: ["/run/scratch/1-a"], refuse: ["/w/four", "/r/.git"], unread: ["/run"] }, scratch: "/run/scratch/1-a" }, made: 1 });
+  });
+
+  it("gives the orchestrator's commands no folder, makes it no scratch folder, and refuses it the worktree and the git folder", () => {
+    expect(placed({ role: "orchestrator", stage: "judgment" })).toEqual({ places: { commands: { write: [], refuse: ["/w/four", "/r/.git"], unread: ["/run"] }, scratch: null }, made: 0 });
+  });
+
+  it("says where git names no repository's folder what each grant's commands then lack, with git's error", () => {
+    expect(noGitFolderSays({ role: "crafter", stage: "build" }, new Error("not a git repository"))).toBe("git named no repository's folder for the worktree, so the crafter's commands have no place to write: not a git repository");
+    expect(noGitFolderSays(PROOFER, "exit 128")).toBe("git named no repository's folder for the worktree, so the proofer's commands cannot be refused the repository's git folder: exit 128");
+    expect(noGitFolderSays({ role: "orchestrator", stage: "judgment" }, new Error("gone"))).toBe("git named no repository's folder for the worktree, so the orchestrator's commands cannot be refused the repository's git folder: gone");
   });
 });

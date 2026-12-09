@@ -7,6 +7,7 @@ import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type PairKey, pairKey, type RoleStage } from "../shared/protocol-roles";
 import type { PermissionAction } from "./adapters/adapter";
+import { FRAME_FOLDER } from "./chain/record-names";
 
 /**
  * What a role may do at a stage: where its file tools may write, the
@@ -15,7 +16,7 @@ import type { PermissionAction } from "./adapters/adapter";
  * where the session's commands may write, which the operating system's
  * sandbox holds them to: the worktree, which comes with a scratch folder of
  * the session's own, that scratch folder alone, or nowhere. The daemon
- * resolves the folders each names (`daemon-role-sessions.ts#RoleSessionsSubject.writableOf`, `daemon-role-sessions.ts#RoleSessionsSubject.commandsOf`).
+ * resolves the folders each names (`writableFolder` and `commandPlaces` below, which `daemon-role-sessions.ts#RoleSessionsSubject.writableOf` and `#RoleSessionsSubject.commandsOf` call).
  */
 export interface RoleGrant {
   writes: "worktree" | "frame" | "nowhere";
@@ -193,4 +194,71 @@ export function verdictOn(role: RoleStage, request: { action: PermissionAction; 
   }
   if (request.action === "run") return grant.runs ? { answer: "allow" } : refuse("no-command", `Owlery gives the ${role.role} no command that asks for permission.`, "the command");
   return refuse("other", `Owlery's rule for the ${role.role} does not allow this call.`, "it");
+}
+
+/** What an adapter declares that a role's start reads: its name and the features it declares. */
+export interface StartingAdapter {
+  name: string;
+  features: readonly string[];
+}
+
+/**
+ * Refuses a role's session before anything is read of its work item, in
+ * this order: a prompt of white space alone, and an adapter that declares
+ * less than `needs`, the features a role's session needs, naming each it
+ * lacks. The roles' subject gives `daemon-role-sessions.ts#ROLE_FEATURES`.
+ */
+export function checkRoleStart(prompt: string, adapter: StartingAdapter, needs: readonly string[]): void {
+  // The sentences the `ask` message was refused with, before release 0.0.5, in the order it read them.
+  if (prompt.trim() === "") throw new Error("asking needs a work item and a prompt");
+  // A role session's tools and its answers are its adapter's to keep, so an adapter that declares less launches none.
+  const lacks = needs.filter((feature) => !adapter.features.includes(feature));
+  if (lacks.length > 0) throw new Error(`the ${adapter.name} adapter cannot launch a role: it does not declare ${lacks.join(" and ")}`);
+}
+
+/**
+ * The folder a write of a session of `role`'s file tools may land in, by
+ * its grant: the `frame/` folder of the work item's directory under
+ * `frame`, which `directoryOf` reads only for that grant
+ * (`decision-record.ts#workItemDirectory`), and the worktree under every
+ * other grant. Null under `frame` where the worktree holds no directory for
+ * the branch, so the framer would have nowhere to write.
+ */
+export function writableFolder(role: RoleStage, worktree: string, directoryOf: () => string | null): string | null {
+  if (grantOf(role).writes !== "frame") return worktree;
+  const directory = directoryOf();
+  return directory === null ? null : join(directory, FRAME_FOLDER);
+}
+
+/** The places a role session's commands may write in, are refused, and may not read, as the operating system's sandbox takes them. */
+export interface CommandPlaces {
+  write: string[];
+  refuse: string[];
+  unread: string[];
+}
+
+/**
+ * The places a role session's commands write in and are refused, by the
+ * role's grant, from the worktree's real path, the repository's git folder
+ * and the run folder the commands may not read, with the scratch folder
+ * `scratch` makes, which it calls only for a grant that names one. A grant
+ * that writes the worktree writes it, the git folder, which a commit in a
+ * linked worktree writes, and the scratch folder, and is refused the git
+ * folder's `hooks` and `config`. A grant of the scratch folder writes it
+ * alone, and one of no folder writes none; each of those is refused the
+ * worktree and the git folder.
+ */
+export function commandPlaces(role: RoleStage, places: { worktree: string; gitFolder: string; unread: string[] }, scratch: () => string): { commands: CommandPlaces; scratch: string | null } {
+  const { worktree, gitFolder, unread } = places;
+  const { commands } = grantOf(role);
+  if (commands === "nowhere") return { commands: { write: [], refuse: [worktree, gitFolder], unread }, scratch: null };
+  const made = scratch();
+  if (commands === "worktree") return { commands: { write: [worktree, gitFolder, made], refuse: [join(gitFolder, "hooks"), join(gitFolder, "config")], unread }, scratch: made };
+  return { commands: { write: [made], refuse: [worktree, gitFolder], unread }, scratch: made };
+}
+
+/** The sentence of a role session that git names no repository's folder for, with git's error: a grant that writes the worktree has then no place to write, and every other cannot be refused the git folder. */
+export function noGitFolderSays(role: RoleStage, error: unknown): string {
+  const bound = grantOf(role).commands === "worktree" ? "have no place to write" : "cannot be refused the repository's git folder";
+  return `git named no repository's folder for the worktree, so the ${role.role}'s commands ${bound}: ${error instanceof Error ? error.message : String(error)}`;
 }

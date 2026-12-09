@@ -19,7 +19,6 @@ import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { placesFree, type QueueRank, queueOrder } from "./agent-queue";
 import type { AccountStore } from "./accounts";
-import { FRAME_FOLDER } from "./chain/record-names";
 import type { RefusedCall } from "./chain/answers";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
@@ -27,7 +26,7 @@ import { workItemDirectory } from "./decision-record";
 import { shellQuote } from "./hooks";
 import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
-import { grantOf, verdictOn } from "./role-grants";
+import { checkRoleStart, commandPlaces, grantOf, noGitFolderSays, verdictOn, writableFolder } from "./role-grants";
 import { type Rung, type StageModelsStore, modelFor, routedModels } from "./stage-models";
 import type { StageRangesStore } from "./stage-ranges";
 import { type Stage, type Workflow, stageFor } from "./workflow";
@@ -241,11 +240,8 @@ export class RoleSessionsSubject {
 
   /** Starts a headless session of a role outside any chain (`daemon.ts#Daemon.startRoleSession`). */
   async startRoleSession(workItemId: number, prompt: string, role: RoleStage, accountId?: number | null): Promise<HeadlessInfo> {
-    // The sentences the `ask` message was refused with, before release 0.0.5, in the order it read them.
-    if (prompt.trim() === "") throw new Error("asking needs a work item and a prompt");
-    // A role session's tools and its answers are its adapter's to keep, so an adapter that declares less launches none.
-    const lacks = ROLE_FEATURES.filter((feature) => !this.options.roleAdapter.features.includes(feature));
-    if (lacks.length > 0) throw new Error(`the ${this.options.roleAdapter.name} adapter cannot launch a role: it does not declare ${lacks.join(" and ")}`);
+    // An empty prompt, and an adapter that declares less than a role's session needs, are refused before anything is read (`role-grants.ts#checkRoleStart`).
+    checkRoleStart(prompt, this.options.roleAdapter, ROLE_FEATURES);
     // The session's own account, where it names one, System default among them.
     const own = this.accountsSubject.accountSetting(accountId) ?? null;
     // A headless session runs in a work item's worktree and nowhere else: in the daemon's own folder it would read whatever instructions that folder holds.
@@ -296,9 +292,7 @@ export class RoleSessionsSubject {
    * the branch, so the framer would have nowhere to write.
    */
   writableOf(role: RoleStage, worktree: string, branch: string | null): string | null {
-    if (grantOf(role).writes !== "frame") return worktree;
-    const directory = workItemDirectory(worktree, branch);
-    return directory === null ? null : join(directory, FRAME_FOLDER);
+    return writableFolder(role, worktree, () => workItemDirectory(worktree, branch));
   }
 
   /**
@@ -327,18 +321,14 @@ export class RoleSessionsSubject {
   private async commandsOf(session: HeadlessSession, cwd: string): Promise<{ commands: { write: string[]; refuse: string[]; unread: string[] }; scratch: string | null }> {
     const worktree = realpathSync.native(cwd);
     const unread = this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)];
-    const { commands } = grantOf(session.role);
     let gitFolder: string;
     try {
       gitFolder = await gitFolderOf(cwd);
     } catch (error) {
-      const bound = commands === "worktree" ? "have no place to write" : "cannot be refused the repository's git folder";
-      throw new Error(`git named no repository's folder for the worktree, so the ${session.role.role}'s commands ${bound}: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(noGitFolderSays(session.role, error));
     }
-    if (commands === "nowhere") return { commands: { write: [], refuse: [worktree, gitFolder], unread }, scratch: null };
-    session.scratch = this.makeScratch(session.info.id);
-    if (commands === "worktree") return { commands: { write: [worktree, gitFolder, session.scratch], refuse: [join(gitFolder, "hooks"), join(gitFolder, "config")], unread }, scratch: session.scratch };
-    return { commands: { write: [session.scratch], refuse: [worktree, gitFolder], unread }, scratch: session.scratch };
+    // The scratch folder is made only for a grant that names one (`role-grants.ts#commandPlaces`).
+    return commandPlaces(session.role, { worktree, gitFolder, unread }, () => (session.scratch = this.makeScratch(session.info.id)));
   }
 
   /**

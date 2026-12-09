@@ -322,14 +322,15 @@ describe("headless sessions", () => {
     await gone(scratch, "the stopped session");
   });
 
-  it("starts no role's session where git names no repository's folder for its worktree, and says so: a crafter's commands then have no place to write, and another role's cannot be refused that folder (#127)", async () => {
+  it("starts no role's session where git names no repository's folder for its worktree, and says so (#127)", async () => {
     const adapter = fakeAdapter();
     const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter });
     rmSync(join(workItem.worktree, ".git"));
-    for (const pair of ROLE_STAGES) {
+    // The sentence of each grant is a call (`role-grants.test.ts`); one role's session stays, listed and then failed.
+    for (const pair of ROLE_STAGES.filter((stage) => stage.role === "proofer")) {
       const started = await d.startRoleSession(workItem.id, "Q", pair);
       const { headless } = await c.message("headless", (m) => m.headless.id === started.id && m.headless.state !== "working");
-      const bound = pair.role === "crafter" ? "have no place to write" : "cannot be refused the repository's git folder";
+      const bound = "cannot be refused the repository's git folder";
       expect([headless.state, headless.error?.startsWith(`git named no repository's folder for the worktree, so the ${pair.role}'s commands ${bound}: `)], pair.role).toEqual(["failed", true]);
     }
     expect(adapter.starts).toEqual([]);
@@ -491,11 +492,8 @@ describe("headless sessions", () => {
   it("refuses a session it cannot start with a sentence, and starts nothing", async () => {
     const { adapter, seen } = watched();
     const { daemon: d, c, url, workItem } = await withWorkItem({ roleAdapter: adapter });
+    // The refusals of an empty prompt, an account not kept and a gone folder are calls (`role-grants.test.ts`, `daemon-accounts.ts#AccountsSubject.accountSetting`, `work-item-start.test.ts`); one refusal stays, with nothing started.
     await expect(d.startRoleSession(42, "Q", PROOFER)).rejects.toThrow("no work item 42");
-    await expect(d.startRoleSession(workItem.id, " \n", PROOFER)).rejects.toThrow("asking needs a work item and a prompt");
-    await expect(d.startRoleSession(workItem.id, "Q", PROOFER, 9)).rejects.toThrow("No account 9 is kept.");
-    rmSync(workItem.worktree, { recursive: true, force: true });
-    await expect(d.startRoleSession(workItem.id, "Q", PROOFER)).rejects.toThrow(`the folder of work item ${workItem.id} is gone: ${workItem.worktree}`);
     expect(seen.started).toEqual([]);
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
     expect((await (await client(url)).message("ready")).headless).toEqual([]);

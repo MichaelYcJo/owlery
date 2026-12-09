@@ -106,19 +106,5 @@ describe("headless sessions", () => {
       expect([finished.headless.state, finished.headless.answer]).toEqual(["finished", `As the crafter at the stage fix-pass, you asked: "${withScratch("Q", adapter.starts[0]?.scratch ?? "", "worktree")}"`]);
     });
 
-    it("starts a session only through an adapter that declares both features of a role: it refuses with a sentence that names the adapter and what it lacks, and starts nothing", async () => {
-      for (const [features, lacks] of [
-        [["role-tools"], "permission-requests"],
-        [["permission-requests"], "role-tools"],
-        [[], "role-tools and permission-requests"],
-      ] as const) {
-        const { adapter, seen } = watched(fakeAdapter({ features }));
-        const { daemon: d, c, url, workItem } = await withWorkItem({ roleAdapter: adapter });
-        await expect(d.startRoleSession(workItem.id, "Q", PROOFER), lacks).rejects.toThrow(`the fake adapter cannot launch a role: it does not declare ${lacks}`);
-        expect(seen.started).toEqual([]);
-        expect(c.messages.some((m) => m.type === "headless")).toBe(false);
-        expect((await (await client(url)).message("ready")).headless).toEqual([]);
-      }
-    });
   });
 });
