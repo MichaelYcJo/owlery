@@ -4,7 +4,7 @@
 // skill and the writing-style skill, the bundle's `README.md` where it holds
 // what no rules file carries, and the plan template's citation of rule 19.
 // Each case reads the files in the tree. The rest of the bundle's text stands
-// in `role-bundle.test.ts`.
+// in `role-bundle-texts.test.ts`.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";

@@ -116,7 +116,7 @@ describe("the guards of the layers", () => {
         'import { createRequire } from "node:module";',
         'import { spawn as spawnPty } from "node-pty";',
         'import { run } from "starts-a-process";',
-        'import { it } from "vitest";',
+        'import { beforeAll, describe, it } from "vitest";',
         `import { buildApp } from ${builtApp};`,
         'const required = createRequire(import.meta.url)("node:child_process");',
         `for (const name of ${JSON.stringify(STARTERS)}) {`,
@@ -124,9 +124,14 @@ describe("the guards of the layers", () => {
         '  it(`required ${name}`, () => { required[name]("/usr/bin/true", [], () => {}); });',
         "}",
         'it("a package Node loads", () => { run(); });',
+        // Twice, as a case whose code tries a command more than once does.
+        'it("logic: a process whose throw its code catches", () => { for (const _ of [1, 2]) { try { imported.execFileSync("/usr/bin/true"); } catch {} } });',
         'it("logic: a pty", () => { spawnPty("/bin/echo", [], {}); });',
         'it("logic: a pty whose throw its code catches", () => { try { spawnPty("/bin/echo", [], {}); } catch {} });',
         'it("logic: the built app", () => { buildApp(); });',
+        // A group whose setup starts a process, which the guard refuses before any case of the group runs, then a case of another group.
+        'describe("logic: a group whose setup starts a process", () => { beforeAll(() => { imported.execFileSync("/usr/bin/true"); }); it("logic: a case of that group", () => {}); });',
+        'it("logic: a case after a group whose setup was refused", () => {});',
         "",
       ].join("\n"),
       "test/process.test.ts": [
@@ -203,6 +208,20 @@ describe("the guards of the layers", () => {
       for (const how of ["imported", "required"]) expect(failure(`${how} ${name}`)).toBe(`Error: A case of a \`logic\` file started a process with ${name}. A file whose cases start git or another process opens with \`// layer: process\`.`);
     }
     expect(failure("a package Node loads")).toBe("Error: A case of a `logic` file started a process with execFileSync. A file whose cases start git or another process opens with `// layer: process`.");
+  });
+
+  it("fails a case of a `logic` file whose start of a process threw where the case's code caught the throw, naming the sentence once, adds no second failure to a case whose throw was not caught, and fails no case for a start refused outside it (A1)", () => {
+    const sentence = "A case of a `logic` file started a process with execFileSync. A file whose cases start git or another process opens with `// layer: process`.";
+    const caught = "logic: a process whose throw its code catches";
+    expect(failure(caught)).toBe(`Error: ${sentence}`);
+    // The case's code caught two throws of one sentence.
+    expect(ran.get(caught)?.failureMessages[0]?.split(sentence).length, caught).toBe(2);
+    for (const name of STARTERS) {
+      for (const how of ["imported", "required"]) expect(ran.get(`${how} ${name}`)?.failureMessages.length, `${how} ${name}`).toBe(1);
+    }
+    expect(ran.get("a package Node loads")?.failureMessages.length).toBe(1);
+    // A start refused in a group's setup, outside every case, fails no case of another group.
+    expect(ran.get("logic: a case after a group whose setup was refused")?.status, printed).toBe("passed");
   });
 
   it("lets a case of a `process` file start git and a case of a `daemon` file start a daemon and connect to it, and makes node-pty's `spawn` throw in a case of a `logic`, a `process` or a `daemon` file with the sentence that names `pty`", () => {
