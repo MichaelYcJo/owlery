@@ -24,9 +24,9 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
   /** The limit of the case Vitest ends while its wait polls. */
   const ENDED_MS = 300;
   /** The cases of the fixture file whose cases Vitest ends, each followed by that file's one hook. */
-  const ENDED_FILE_CASES = 5;
-  /** The fixture run's timeout: past the limits of the cases the fixture runs in turn, the case of each of the four layers that reads its limit, the case that counts the polls and the case that fails of its own, each under `CASE_MS`, the two cases Vitest ends, and the hook after each case of their file, under `VITEST_HOOK_MS` (`docs/testing.md` *Waits*). */
-  const RUN_MS = 4 * CASE_MS + 2 * CASE_MS + 2 * ENDED_MS + ENDED_FILE_CASES * VITEST_HOOK_MS + MARGIN_MS;
+  const ENDED_FILE_CASES = 6;
+  /** The fixture run's timeout: past the limits of the cases the fixture runs in turn, the case of each of the four layers that reads its limit, the case that counts the polls and the case that fails of its own, each under `CASE_MS`, the three cases Vitest ends, and the hook after each case of their file, under `VITEST_HOOK_MS` (`docs/testing.md` *Waits*). */
+  const RUN_MS = 4 * CASE_MS + 2 * CASE_MS + 3 * ENDED_MS + ENDED_FILE_CASES * VITEST_HOOK_MS + MARGIN_MS;
   /** The lines of the fixture file whose cases Vitest ends. */
   let endedLines: string[] = [];
   /** What the fixture's cases wrote, by name. */
@@ -45,10 +45,10 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
           "// layer: process",
           'import { appendFileSync, readFileSync, writeFileSync } from "node:fs";',
           'import { join } from "node:path";',
-          'import { afterEach, it } from "vitest";',
+          'import { afterEach, it, vi } from "vitest";',
           limit("process").split("\n").slice(4).join("\n"),
           "// The meta of each case Vitest ends, which the run's record of times reads, and the message of each case's failure, whichever reporters the run prints with.",
-          'afterEach(({ task }) => { appendFileSync(join(process.env.FIXTURE_OUT ?? "", "awaiting"), `${JSON.stringify({ name: task.name, awaiting: (task.meta as Record<string, unknown>).awaiting, messages: (task.result?.errors ?? []).map((error) => error.message) })}\\n`); });',
+          'afterEach(({ task }) => { vi.useRealTimers(); appendFileSync(join(process.env.FIXTURE_OUT ?? "", "awaiting"), `${JSON.stringify({ name: task.name, awaiting: (task.meta as Record<string, unknown>).awaiting, messages: (task.result?.errors ?? []).map((error) => error.message) })}\\n`); });',
           'const reads = join(process.env.FIXTURE_OUT ?? "", "reads");',
           'const count = (): number => readFileSync(reads, "utf8").split("\\n").length - 1;',
           "// Each case loads the module of waits within its body, so the mark its wait reads is the setup file's.",
@@ -67,6 +67,12 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
           "});",
           'it("fails of its own", () => {',
           '  throw new Error("a failure of its own");',
+          "});",
+          "// The case's wait moves `Date` a minute at each read, as a case that holds a wait at its bound moves it.",
+          `it("is ended at its limit while its wait polls and moves the clock", { timeout: ${ENDED_MS} }, async () => {`,
+          `  const { until } = await import(${waits});`,
+          '  vi.useFakeTimers({ toFake: ["Date"] });',
+          '  await until(() => { vi.setSystemTime(Date.now() + 60_000); return undefined; }, "a state while the clock moves", { ms: 10 ** 12 });',
           "});",
           "",
     ];
@@ -109,11 +115,19 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
     expect(messageOf("is ended at its limit while its wait polls").map((message) => message.match(/when Vitest ended it/gu)?.length), run.printed).toEqual([1]);
     expect(messageOf("is ended at its limit awaiting no wait").map((message) => message.match(/when Vitest ended it/gu)?.length), run.printed).toEqual([1]);
     const metas = failures.filter((failure) => failure.name.startsWith("is ended")).map(({ name, awaiting = [] }) => ({ name, awaiting }));
+    const movedSite = `test/ended.test.ts:${String(endedLines.join("\n").split("\n").findIndex((line) => line.includes("a state while the clock moves")) + 1)}`;
     expect(metas.map(({ name, awaiting }) => ({ name, awaiting: awaiting.map(({ site: at, what }) => ({ site: at, what })) })), run.printed).toEqual([
       { name: "is ended at its limit while its wait polls", awaiting: [{ site, what: "a state that never comes" }] },
       { name: "is ended at its limit awaiting no wait", awaiting: [] },
+      { name: "is ended at its limit while its wait polls and moves the clock", awaiting: [{ site: movedSite, what: "a state while the clock moves" }] },
     ]);
-    expect(metas[0]?.awaiting[0]?.waitedMs).toBeGreaterThanOrEqual(ENDED_MS - POLL_MS);
-    expect(metas[0]?.awaiting[0]?.waitedMs).toBeLessThan(10_000);
+    // How long each wait waited, on the process's own clock, which the case's moves of `Date` do not reach.
+    for (const ended of [metas[0], metas[2]]) {
+      const waitedMs = ended?.awaiting[0]?.waitedMs;
+      expect(waitedMs, ended?.name).toBeGreaterThanOrEqual(ENDED_MS - POLL_MS);
+      expect(waitedMs, ended?.name).toBeLessThan(10_000);
+      expect(Number.isInteger(waitedMs), ended?.name).toBe(true);
+    }
+    expect(run.printed).toMatch(/waiting for a state while the clock moves, for \d{3,4} ms; /u);
   });
 });

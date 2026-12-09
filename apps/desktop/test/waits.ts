@@ -14,9 +14,14 @@
 // more once Vitest has ended the case that made it (`running-case.ts`). Each
 // call of a wait for a state is recorded for the run's record of times
 // (`recorded-times.ts`), and stands on its case's mark while it waits, so a
-// case Vitest ends at its limit names it (issue #1141). The cases that call
+// case Vitest ends at its limit names it (issue #1141). The times the record
+// and the mark hold are read on `performance` of `node:perf_hooks`, which a
+// case's fake timers do not replace, and a wait's deadline on `Date`, which a
+// case moves to hold a wait at its bound (`trail/rounds/round-2.md` of issue
+// #1141, finding 2). The cases that call
 // the waits stand in `apps/desktop/test/waits-calls.test.ts`, and those of
 // the limit in a run of each layer in `apps/desktop/test/waits.test.ts`.
+import { performance } from "node:perf_hooks";
 import { type AwaitedWait, runningCase } from "./case-mark";
 import { siteOf, waitBegun } from "./recorded-times";
 import { STATE_MS } from "../scripts/state-bound.mjs";
@@ -98,9 +103,10 @@ type Call<T> = { kind: AwaitedWait["kind"]; site: string; boundMs: number | null
 async function polled<T>(find: () => T | undefined | Promise<T | undefined>, call: Call<T>, ms: number, poll: number): Promise<{ came: true; value: T } | { came: false; value: T | undefined }> {
   const made = runningCase();
   const began = Date.now();
+  const since = performance.now();
   const recorded = waitBegun(call.kind, call.site, call.boundMs);
   // A find gives undefined while it waits, so what a pending call read last is its `read`'s value, or undefined.
-  const awaited: AwaitedWait = { kind: call.kind, site: call.site, what: call.what, since: began, last: () => call.read?.() };
+  const awaited: AwaitedWait = { kind: call.kind, site: call.site, what: call.what, since, last: () => call.read?.() };
   made?.awaiting.add(awaited);
   const deadline = began + ms;
   try {
@@ -108,7 +114,7 @@ async function polled<T>(find: () => T | undefined | Promise<T | undefined>, cal
       if (made?.ended === true) return new Promise(() => undefined);
       const last = await find();
       if (last !== undefined) {
-        recorded.came(Date.now() - began);
+        recorded.came(Math.round(performance.now() - since));
         made?.awaiting.delete(awaited);
         return { came: true, value: last };
       }
@@ -146,7 +152,7 @@ export function pause(ms: number, why: string): Promise<void> {
  */
 export function awaitedLines(awaited: readonly AwaitedWait[], now: number): string {
   if (awaited.length === 0) return "\nThe case awaited no wait of waits.ts when Vitest ended it.";
-  const named = awaited.map(({ kind, site, what, since, last }) => `\n${kind} at ${site}${what === null ? "" : `, waiting for ${what}`}, for ${String(now - since)} ms; the last value read was ${shown(last)}`);
+  const named = awaited.map(({ kind, site, what, since, last }) => `\n${kind} at ${site}${what === null ? "" : `, waiting for ${what}`}, for ${String(Math.round(now - since))} ms; the last value read was ${shown(last)}`);
   return `\nThe case still awaited these waits of waits.ts when Vitest ended it:${named.join("")}`;
 }
 

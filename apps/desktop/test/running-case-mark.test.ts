@@ -5,7 +5,7 @@
 // the hooks around it. `running-case-projects.test.ts` reads the mark in a
 // run of the configuration's projects, and `running-case.test.ts` at a call
 // of the built app.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runningCase, type RunningCase } from "./case-mark";
 
 describe("the mark of the case that runs (H4)", () => {
@@ -47,5 +47,28 @@ describe("the time of a case's body, which its limit bounds (H1 `cases[].ms`)", 
     const [body] = bodies;
     expect(body).toBeGreaterThanOrEqual(BODY_MS - 5);
     expect(body).toBeLessThan(HOOK_MS);
+    expect(Number.isInteger(body)).toBe(true);
+  });
+});
+
+describe("the time of a body that moves fake timers (H1 `cases[].ms`)", () => {
+  /** How far the body moves the faked clock. */
+  const MOVED_MS = 60_000;
+  /** The time each case's body took, as its meta holds it once the body has settled. */
+  const bodies: unknown[] = [];
+  afterEach(({ task }) => {
+    vi.useRealTimers();
+    bodies.push((task.meta as Record<string, unknown>).bodyMs);
+  });
+
+  it("fakes the clock and moves it", () => {
+    vi.useFakeTimers();
+    vi.advanceTimersByTime(MOVED_MS);
+  });
+
+  it("holds the time the body took, and not the span it moved the faked clock", () => {
+    const [body] = bodies;
+    expect(body).toBeGreaterThanOrEqual(0);
+    expect(body).toBeLessThan(MOVED_MS / 2);
   });
 });

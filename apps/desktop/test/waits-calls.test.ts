@@ -136,6 +136,19 @@ describe("the record a test file's process keeps of its waits and readings (H1)"
     expect([...(runningCase()?.awaiting ?? [])]).toEqual([]);
   });
 
+  it("records the time a state took on the process's own clock, a whole number of milliseconds, where the case moves `Date` as the wait reads it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const moved = here(); await until(() => (vi.setSystemTime(Date.now() + 60_000), true), "a state that comes as the clock moves a minute");
+      const [record] = waitsAt(moved);
+      expect(record).toMatchObject({ calls: 1, ranOut: 0, pending: 0 });
+      expect(record?.longestMs).toBeLessThan(30_000);
+      expect(Number.isInteger(record?.longestMs)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("names a site `unknown` where the frame of the call names no file", () => {
     expect(siteOf(Object.assign(new Error("made"), { stack: "Error: made\n    at until (native)\n    at <anonymous>" }))).toBe("unknown");
   });

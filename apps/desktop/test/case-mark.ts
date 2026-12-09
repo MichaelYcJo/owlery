@@ -9,7 +9,7 @@
 // (issue #1141).
 import { AsyncLocalStorage } from "node:async_hooks";
 
-/** A call of a wait of `waits.ts` a case's body made and still awaits: its kind, its site, what it waits for where the call names it, when it began, and the last value it read. */
+/** A call of a wait of `waits.ts` a case's body made and still awaits: its kind, its site, what it waits for where the call names it, when it began on `performance` of `node:perf_hooks`, and the last value it read. */
 export type AwaitedWait = { readonly kind: "until" | "within"; readonly site: string; readonly what: string | null; readonly since: number; readonly last: () => unknown };
 
 /** A case's mark: its full name, as Vitest prints it, whether Vitest has ended it, and the waits its body still awaits. */
