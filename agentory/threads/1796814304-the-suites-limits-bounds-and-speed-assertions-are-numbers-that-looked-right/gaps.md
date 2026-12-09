@@ -91,7 +91,7 @@ No round record names this pass either. It builds the fold's reading of a hook a
 - A hook registered a count of times the sources do not give is marked as such. That is a hook in a loop, under a condition, in a function that calls itself, or in a function given as a value, such as a callback or a function handed back.
 - `ownOf` places a record's hook from the first order up to the first such mark, and from the last order the record holds back to the last mark. A hook between the marks is placed only where every hook there names a limit of its own or none does. The setup files' hooks stand first on the file as one such mark, none naming a limit.
 - A hook it cannot place enters no layer's figure. It is printed after the `own` lines as `unplaced`, with its member and its longest time, or `none` where no run gave it a time.
-- `41101077`, `4916940a`, `52b0414e`, `4694b5c2` and `108c2c61` add the inputs the mutants showed missing. `4694b5c2` also leaves out the body of a suite whose name the source does not write, in place of carrying an unnamed name into each hook in it. `a24e5399` and `0b3a4080` word comments, the latter after the read of the range below found three stale.
+- `41101077`, `4916940a`, `52b0414e`, `4694b5c2` and `108c2c61` add the inputs the mutants showed missing. `4694b5c2` also leaves out the body of a suite whose name the source does not write, in place of carrying an unnamed name into each hook in it. `a24e5399` and `0b3a4080` word comments, the latter after the read of the range below found stale ones.
 
 **A12 over the hosted records** (executed: `node apps/desktop/scripts/derive-limits.mjs hosted=<48 records>` from the top at `108c2c61`, exit 0, over the same 48 records as A6 above):
 - `menu-dialogs.test.ts`'s first `beforeAll`, `startApp`'s of `test/menus-app.ts`, no longer reads under 10 s. It prints `own	256988	hook test/menu-dialogs.test.ts > the menus in the built app beforeAll 0	hosted	longest 36039 ms`.
@@ -119,3 +119,21 @@ No round record names this pass either. It builds the fold's reading of a hook a
 - The changelog's Mac hook time: it stated "the longest hook that names no limit 3.1 s". The pass rewrote it to 2.0 s, the 2040 ms above.
 - `trail/phases/phase-2.md`'s A6 row for the Mac's hooks reads 3077 ms. That was true of the reading at `bf3714ce` and stands as it reads. The hook it names runs under 120 s.
 - The plan's chosen row on the hooks a helper registers says that a module whose function is handed on through another one can still escape. That stays true. Such a hook is named as unplaced where it lands in a suite whose count of hooks the sources do not reach. It can still be misread where it lands among hooks the sources count, with no unknown count between them.
+
+**The account of the read of the pass's range**, at `6c9fde4b`, after its last commit of code, `0b3a4080`, and of its records. The command was `agentic range agentory/threads/1796814304-the-suites-limits-bounds-and-speed-assertions-are-numbers-that-looked-right --from 443f1bd5 --out <scratch>/fix-2/range2.txt --fix-pass`, and it printed:
+
+```
+agentic range: 443f1bd577b0df7a14a4ca840e29f46696cbd4d1..6c9fde4be2b45e4d3c5e25bf9ffb816acc160cd2
+wrote: <scratch>/fix-2/range2.txt, 943 lines
+bytes: 85140 in the file, 60893 in its hunks, 24037 in its records
+bound: 40 lines, printed hunks cut at it: 0
+not printed whole: …/routing.md, since --fix-pass prints it by its hunks
+not printed whole: …/frame/design.md, since --fix-pass prints it by its hunks
+not printed whole: …/frame/plan.md, since --fix-pass prints it by its hunks
+not printed whole: …/frame/questions.md, since --fix-pass prints it by its hunks
+```
+
+- **Read in a range file:** the same command at `9ac55a9d` wrote `<scratch>/fix-2/range.txt`, 937 lines, which I read whole with Read at offsets 1, 330 and 660. That read found four comments stale, which `0b3a4080` rewrote: the type of a hook's limit as possibly unknown, the reading's account of what stands for an unknown count, which left out a function that comes back to itself, the reason a suite of `describe.each` is not read, and two lines of a case's comment past the width. Then `diff <scratch>/fix-2/range.txt <scratch>/fix-2/range2.txt` printed every line of `range2.txt` that differs, and I read each: the range's head, the hunk headers and indexes, the lines of `0b3a4080`, and the two lines of `gaps.md` that `6c9fde4b` changed. Every other line of `range2.txt` is a line of `range.txt` that I read.
+- **Read elsewhere:** the range holds no hunk of `routing.md` or of the frame files, since `443f1bd5` changed neither. I read the fold before the build by `git show 443f1bd5 --stat` and `git show 443f1bd5 -- <the work item>/frame | grep '^[-+]'`, which printed each line the fold changed in `frame/design.md` and `frame/plan.md`: G12, G14, the shares' rows, H4, H7, A12 and the plan's two rows on the hooks a helper registers.
+- **What the read stands on:** apart from the four comments above, no statement of the code or the records it read was contradicted by HEAD.
+- **The sample:** `git grep -n -E 'hookLimits|3\.1 s|3077' -- apps scripts .github docs agentory ':!agentory/threads/*/gaps.md'` at `6c9fde4b` printed no line of code that names `hookLimits`. Of this work item's records it printed `trail/phases/phase-1.md` line 182, which names a guard of `hookLimits`, and `trail/phases/phase-2.md` line 60, the A6 row that reads 3077 ms for the `app` layer. Both were true of their commits and stand as they read, and the list of frame statements above names the second. Its other lines are numbers of other work items and of measurements, none of which states the hook reading.
