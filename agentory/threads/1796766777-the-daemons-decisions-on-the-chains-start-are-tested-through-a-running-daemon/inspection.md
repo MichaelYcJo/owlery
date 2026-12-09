@@ -35,3 +35,33 @@ target: bde6e0de against 044d29ff
 confirms: round-1#1
 Verdict: withheld reason: gaps.md:11 (orchestrator, carrying round-1.md:57) says `startRequest` is called only from `answerBatch`, but HEAD has daemon-chain-run.ts:350 and :418 and daemon.ts:984 call it; changelog.md:11 (build) claims a wiring mutant for each read or write the daemon hands a decision, but the phases' H3 tables ran only the wirings their rows name (none for `running`, `works`, `head`, `recordedBase`, `whyNoBase`, `whyTookUnmerged`) and round-1.md Probes row 2 ran four more at 7fa43d0f alone; changelog.md:9 (build) says each read past the first check is handed as a function, but daemon-chain-start.ts:472 hands the adapter as a value; changelog.md:14 (build) says no case pins O2, O8 and O11, but their mutants ran over named files only (design.md G3)
 ```
+
+## Second audit, at `be6d97f0`
+
+The audit re-reads what changed after `bde6e0de`: the commits `500e27c8`, `efdbd813`, `c351de58` and `be6d97f0`, plus `e198e456`, which committed the block above. The claims the earlier block re-ran have coordinates that no later commit touched, so they stand as re-run there. `trail/gate.md`'s newest run names `c351de58`, an ancestor of HEAD. `git log --no-merges --name-only c351de58..HEAD ^044d29ff` lists one commit, `be6d97f0`, and it touches only `trail/gate.md`. The gate's kept output, `agentic-gate-de0p4hu9/suite.txt`, reads `Test Files  148 passed | 5 skipped (153)`. `citations.test.ts`, `file-sizes.test.ts` and `chain-start-refusal.test.ts` are among the files that passed. `agentic pr-body ... --check` on the rewritten body file exited 0 ("matches"). `pr.md` and `frame/` did not change after `bde6e0de`. `chain_check.py --baseline 044d29ff --inspecting` exited 0. Its records arm names no `VERIFYING_ROUND` and no `CONFIRMATION_OWED`, so the commits after round 1's `target:` are small by count.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The flake row now grounds its conclusion in what the case stores, and names the other callers of `startRequest` as not reached by the case | `gaps.md:11` (`500e27c8`) | `git diff bde6e0de..HEAD -- gaps.md`, read against `daemon-run.ts#parkedByHand`, `daemon-word.ts:272`, the earlier `grep -rn startRequest apps/desktop/src`, and `grep -n startRequest apps/desktop/test/daemon-word-questions.test.ts` | holds (read; the earlier block's `grep` was executed). The case writes a record and no chain, and `daemon-word.ts:272` resumes only a `parked` chain. The callers in `daemon-chain-run.ts` run only inside `runChain`, and the case never calls `daemon.ts#Daemon.startRequest` |
+| Each phase ran wiring mutants for its own G5 rows: 19, 12 and 10. Six reads had no mutant, and round 1 ran four more at the head alone, each red | `changelog.md:11` (`efdbd813`) | Read against the H3 tables of `trail/phases/phase-1.md`, `phase-2.md` and `phase-3.md`, and round 1's *Probes* row 2 | holds (read). Phase 1 has wiring rows 1 to 19. Phase 2 has rows 1 to 11 and 14, which is 12, with rows 12 and 13 being O8 and O9. Phase 3 has rows 1 to 10, with rows 11 and 12 being O10 and O11. The six reads listed are those of `whyNoChain`'s hand-in that no row names; `baseReads` is held by O4's mutant. Round 1 printed `4 mutants, 4 red` |
+| Reads of the store, the files, git and the ledger are handed as functions past the first check, and the adapter is handed as a value | `changelog.md:9` (`efdbd813`); `chain-start-refusal.ts:1-12` and `whyNoStart`'s docstring (`efdbd813`, `c351de58`) | Read of `daemon-chain-start.ts`'s calls of `whyNoStart`, `pressOffered`, `holdSays`, `startsAtTurn`, `turnStopped`, `leavesAtStop`, `leavesAtStart`, `batchOwed`, `restartsFrom`, `restartStopped`, `cutEntry` and `withoutCutPid` | holds (read). A store or record value is handed as a value only where the function's first check reads it. `cutEntry` takes the ledger's entries as a function. The adapter is handed as `this.options.roleAdapter` |
+| O2, O8 and O11 are left unpinned only over the files run against them | `changelog.md:14` (`efdbd813`) | Read against `frame/design.md` G3, the phase records, and the earlier block's run of O8 over seven files | holds (read) |
+| The source commits `efdbd813` and `c351de58` are a small change that a reading confirms in a round's place | `apps/desktop/src/daemon/chain-start-refusal.ts` | `git diff bde6e0de..HEAD -- apps/` (read); `node apps/desktop/scripts/citations.mjs` (executed, exit 0); the gate's output at `c351de58` (read) | holds. The diff changes comment lines only, in one file, adding 9 lines and deleting 7 (`git diff --numstat`, executed), so the counted clause holds, and the chain check agrees. First judged clause: no behaviour changes, so there is nothing a case must fail on. Second judged clause: the comments add and remove no `path#unit` citation, the one form a program, the citations check, reads in them, and that check passes. The new text states what `whyNoStart` and `pressOffered` take, as read above. No verifying round is owed |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | unchanged since `bde6e0de` | the issue, the diff, the phases | none |
+| the build | unchanged, plus the corrected comments in `chain-start-refusal.ts` | the code the comments describe | none |
+| the last round | Round 1. Its sentence "only `answerBatch` calls it" stands as the round's record; `gaps.md:11` corrects it | its finding's close at HEAD | none that a later record leaves standing |
+| the changelog | States the wiring mutants per phase, the six reads with no mutant, the adapter handed as a value, and O2, O8 and O11 bounded to the files run | the phase records, round 1's *Probes*, the earlier block's run, and HEAD | none |
+| the orchestrator's part of the pull request body | `pr.md` is unchanged. `gaps.md:11` is corrected, and the other `gaps.md` rows are unchanged | the issue, the tree, and the gate's output at `36e28b1a` and `c351de58` | none |
+
+```iadd
+target: be6d97f0 against 044d29ff
+confirms: round-1#1
+Verdict: cleared
+```
