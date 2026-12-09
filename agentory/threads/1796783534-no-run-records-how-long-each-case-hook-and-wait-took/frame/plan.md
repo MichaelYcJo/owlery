@@ -79,4 +79,4 @@ Read on 2026-12-09: #1026's branch at `992edc04`, #1142's issue and comments, an
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-09 | What did the reading of the frame against #1141 propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. `frame/questions.md` Q1 stands at its default: the orchestrator opens the branch as a draft pull request after phase 3 and downloads H2's artifacts of one attempt. Of *What the daemon could do beyond the issue*, none is taken here: the first three bullets are noted on #1040, which asks for them, and the fourth is filed as #1144. The lines the frame hands #1142 are posted on #1142 | The frame at `eb693c32`, read against #1141's three *Done when* items and *Scope*: G1 names what produces the guessed limits in the repository, phases 1 and 3 stand on nothing this release has not merged, and phase 2 waits on #1026's part 1 by *Overlap with the release* | `CLAUDE.md` *Framing and research*, and the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.52.0 |
