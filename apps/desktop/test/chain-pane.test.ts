@@ -17,15 +17,23 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { MachineReader } from "../src/daemon/machine";
 import { roles } from "./chain-roles";
 import { delegated, onOwlChain, viewAt } from "./chain-delegated";
-import { client, standing } from "./chain-run";
+import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, head, status } from "./chain-work-item";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { pause } from "./waits";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
+
+/** The work items `First` and `Second` as `standing` builds them, built once for the file. */
+const pairWork = world(() => stageWorld("built", ["First", "Second"]));
+/** The work item `Interrupted`, built once for the file. */
+const interruptedWork = world(() => stageWorld("built", ["Interrupted"]));
+/** The work item `Merged work` as `standing` builds it, which `chain-delegated.ts#delegated` starts its daemon on. */
+const mergedWork = world(() => stageWorld("built", ["Merged work"]));
 
 describe("a pane of a work item that works, against the work item's chain", () => {
   /** Asserts that the start was refused with the sentence, and that it started no session and wrote and committed nothing. */
@@ -42,7 +50,7 @@ describe("a pane of a work item that works, against the work item's chain", () =
 
   it("waits as a chain's first stage again where the chain is started anew after it stopped, behind a first stage that joined before it", async () => {
     const machine: MachineReader = { read: () => ({ memoryBytes: 36 * 1024 ** 3, cores: 12, performanceCores: 6, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
-    const { c, workItems } = await standing(cleanups, ["First", "Second"], { roleAdapter: roles(), machine });
+    const { c, workItems } = await standing(cleanups, ["First", "Second"], { world: pairWork, roleAdapter: roles(), machine });
     const [a, b] = workItems as [(typeof workItems)[number], (typeof workItems)[number]];
     expect(await c.asked({ type: "setCaps", requestId: 1, agents: 1 })).toMatchObject({ type: "done" });
     // A Claude Code pane takes the one place, so every stage waits.
@@ -68,7 +76,7 @@ describe("a pane of a work item that works, against the work item's chain", () =
   });
 
   it("refuses a second start while the chain runs, and a start while a headless session of the work item is working or a pane of it says it is working", async () => {
-    const stood = await standing(cleanups, ["Busy", "Asked in"], { roleAdapter: roles({}, { delayMs: 200 }) });
+    const stood = await standing(cleanups, ["First", "Second"], { world: pairWork, roleAdapter: roles({}, { delayMs: 200 }) });
     const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
     const { c, d } = stood;
     expect(await c.startChain(a.id)).toBe("done");
@@ -90,7 +98,7 @@ describe("a pane of a work item that works, against the work item's chain", () =
   });
 
   it("starts the chain of a work item whose one working pane's turn the person interrupted, read from its session log, where the start was refused while the pane worked", async () => {
-    const stood = await standing(cleanups, ["Interrupted"], { roleAdapter: roles() });
+    const stood = await standing(cleanups, ["Interrupted"], { world: interruptedWork, roleAdapter: roles() });
     const a = stood.workItems[0]!;
     const { c, d } = stood;
     c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 1, workItemId: a.id });
@@ -106,7 +114,7 @@ describe("a pane of a work item that works, against the work item's chain", () =
   });
 
   it("commits nothing of a change stored before its pull request merged, drops it once the merge is read, and starts no chain (#393 round 1, finding 3)", async () => {
-    const stood = await delegated(cleanups, {}, "pull-request");
+    const stood = await delegated(cleanups, { world: mergedWork }, "pull-request");
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200, wordPassMs: 50 });
     const c = await client({ url, d }, cleanups);

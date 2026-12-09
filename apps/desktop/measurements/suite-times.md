@@ -1,6 +1,6 @@
-# The suite's times, from before issue #200 to issue #1030
+# The suite's times, from before issue #200 to issue #1045
 
-**One whole run of the desktop app's suite on the owner's Mac took 789 s before issue #200 and 283 s at whole run M3, after its phases 1 to 4 and 7, and the three layers before the built app ended at 576 s and at 96 s.** The sum of those layers' file times fell from 1,707 s to 712 s, and the built-app layer, which the work did not cut, from 210 s to 185 s. On GitHub's runner the step `pnpm -r run check` of `check`'s one job took 826 s before the work. The runner's times after it come from the pull request's own `check` run, which no commit of the branch can hold, and the orchestrator writes them on issue #200. Issue #377 cut the git processes of the daemon's reads, and whole run W1 after it took 279 s, against 293 s at W0 before it, with the three layers ending at 90 s against 101 s. Issue #376 ran the built-app files three at a time and cut the waits of their longest file, and the layer run alone took 189.1 s and 186.4 s before it and 56.2 s and 56.4 s after it. The targets these runs are read against stand in [docs/testing.md *The budget*](../../../docs/testing.md#the-budget). On 2026-12-08 issue #1030 ran the built-app files six at once on the owner's Mac of 12 cores, where they had run three at once, and two whole runs took 296.1 s and 306.9 s against 396.0 s and 389.2 s before; *What set the wall time, before and after issue #1030* holds those runs, what set each one's wall time, and the runs that chose the counts.
+**One whole run of the desktop app's suite on the owner's Mac took 789 s before issue #200 and 283 s at whole run M3, after its phases 1 to 4 and 7, and the three layers before the built app ended at 576 s and at 96 s.** The sum of those layers' file times fell from 1,707 s to 712 s, and the built-app layer, which the work did not cut, from 210 s to 185 s. On GitHub's runner the step `pnpm -r run check` of `check`'s one job took 826 s before the work. The runner's times after it come from the pull request's own `check` run, which no commit of the branch can hold, and the orchestrator writes them on issue #200. Issue #377 cut the git processes of the daemon's reads, and whole run W1 after it took 279 s, against 293 s at W0 before it, with the three layers ending at 90 s against 101 s. Issue #376 ran the built-app files three at a time and cut the waits of their longest file, and the layer run alone took 189.1 s and 186.4 s before it and 56.2 s and 56.4 s after it. The targets these runs are read against stand in [docs/testing.md *The budget*](../../../docs/testing.md#the-budget). On 2026-12-08 issue #1030 ran the built-app files six at once on the owner's Mac of 12 cores, where they had run three at once, and two whole runs took 296.1 s and 306.9 s against 396.0 s and 389.2 s before; *What set the wall time, before and after issue #1030* holds those runs, what set each one's wall time, and the runs that chose the counts. On 2026-12-09 two whole runs after issue #1045 moved the slowest cases' setup into worlds built once took 301.3 s and 282.4 s by the account against 306.1 s and 283.4 s before, a change inside the runs' spread; *The slowest cases' setup, before and after issue #1045* holds them, the case bodies' and hooks' sums, and what the slowest files' time is made of.
 
 ## What was measured
 
@@ -230,3 +230,100 @@ Tests (c) and (d) stand on [docs/testing.md *The runs of a work item*](../../../
 | `app` | 6 | 93.9 s, 80.9 s shorter | passed | 5.62 | 5.9% over; 46.3% shorter | yes, the shortest |
 
 So `filesAtOnce(12)` stays 8, two thirds of the cores, and `appFilesAtOnce(12)` is 6, half of them and never under three. On the hosted runner's 3 cores they give 2 and 3, the counts it took before. After the change, the whole runs' wall time fell by 91.1 s by `real` and by 92.1 s by the account, while the files' summed time rose by 13.0 s, so what shortened the runs is the count of built-app files at once, and not a cut in the files' times.
+
+## The slowest cases' setup, before and after issue #1045
+
+**The two whole runs after issue #1045's phases 1 to 3 took 301.3 s and 282.4 s by the account, against 306.1 s and 283.4 s before, a change of 2.9 s in the mean where the two runs on each side differ by 22.7 s and 18.9 s, so the runs show no change of the wall time above their spread.** By `real` the runs took 302.33 s and 293.59 s against 309.03 s and 284.37 s; the two runs after differ by 8.74 s, and the two before by 24.66 s. The files' summed time fell by 7.2 s in the mean, from 2,052.5 s and 2,053.2 s to 2,044.5 s and 2,046.8 s: the first group's files fell by 16.0 s, about 2.0 s of its bound over the eight it runs at once, and the built-app group's rose by 8.7 s, about 1.5 s of its bound over its six, so under a second in all (issue #1030's account), inside the spread. The case bodies fell by 19.5 s in the mean and the hooks rose by 13.7 s: the work moved builds of a world out of case bodies into `beforeAll` hooks, and the time the moves freed is small beside the time the cases spend on their facts.
+
+The runs were made on 2026-12-09 on the owner's Mac of 12 cores, as each record's `cores` reads, one after another and each alone: from the repository's top as `OWLERY_TEST_ALONE=1 OWLERY_TEST_TIMES=<file> OWLERY_CASE_TIMES=<file> /usr/bin/time -p pnpm --filter @owlery/desktop run test`, with `sysctl -n vm.loadavg` read before and after, as [docs/testing.md *How a run is measured*](../../../docs/testing.md#how-a-run-is-measured) gives. The runs before stand at `f86ba68d`, the merge of the release branch at `ec8b3087` into the work item's branch, whose base holds, by `git log --first-parent`, release 0.5.0's merge `1d049cea` followed by #1042, #1048, #1049, #1067, #1072, #1075, #1080, #1076, #1066, #1143, #1145, #1077, #1078, #1149, #1150, #1154, #1158, #1159, #1147, #1153 and #1162. The runs after stand at `a0e443f1`, phase 3's last commit, and the branch merged no commit between the two, so the two sets differ by phases 1 to 3 alone. `real` includes the launcher's wait for the machine's slots, which the account names apart. The orchestrator of issue #1045 took the runs, and the tree keeps none of their records; the figures here are read from them.
+
+### The runs
+
+| Run | Commit | Command | At once | `real`, s | `user`, s | `sys`, s | The account's wall time, s | Slot wait, s | Load before | Load after | Files |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Before, whole 1 | `f86ba68d` | `OWLERY_TEST_ALONE=1 OWLERY_TEST_TIMES=<file> OWLERY_CASE_TIMES=<file> pnpm --filter @owlery/desktop run test` | 8, 6 | 309.03 | 922.23 | 793.90 | 306.1 | 0.0 | 4.28 | 7.70 | 1 failed, 444 passed, 7 skipped |
+| Before, whole 2 | `f86ba68d` | the same | 8, 6 | 284.37 | 929.37 | 799.92 | 283.4 | 0.0 | 7.70 | 9.05 | 445 passed, 7 skipped |
+| After, whole 1 | `a0e443f1` | the same | 8, 6 | 302.33 | 925.46 | 786.04 | 301.3 | 0.0 | 4.34 | 16.19 | 445 passed, 7 skipped |
+| After, whole 2 | `a0e443f1` | the same | 8, 6 | 293.59 | 926.80 | 792.50 | 282.4 | 10.2 | 16.19 | 8.61 | 445 passed, 7 skipped |
+
+The load is the 1-minute load average. The file that failed in the first run before is `daemon-work-items-archive-panes.test.ts`, one case of eight, issue #1155's. The runs before passed 5,289 and 5,290 cases and the runs after 5,291 each, and each skipped 16.
+
+### What set each run's wall time
+
+Each row is one group of one run, as the reporter's account gives it (`apps/desktop/scripts/wall-time.mjs`), in seconds, in the columns of *What set the wall time, before and after issue #1030*. Each run spent 0.3 s to 0.7 s before its first file.
+
+| Run | Group | At once | Span | Files' sum | Bound | Gap | Last to start | Longest | Past its budget |
+|---|---|---|---|---|---|---|---|---|---|
+| Before, whole 1 | `logic`, `process`, `daemon`, `pty` | 8 | 204.3 | 1,584.3 | 198.0 | 6.3 | `daemon-role-sessions-panes.test.ts` at 202.0 | `chain-judgments.test.ts`, 84.9 | 3 files |
+| Before, whole 1 | `app` | 6 | 101.0 | 468.2 | 78.0 | 22.9 | `memory.test.ts` at 277.5 | `work-item-form-choice.test.ts`, 35.5 | none |
+| Before, whole 2 | `logic`, `process`, `daemon`, `pty` | 8 | 202.4 | 1,579.3 | 197.4 | 4.9 | `pane-memory.test.ts` at 202.5 | `chain-judgments.test.ts`, 86.6 | 3 files |
+| Before, whole 2 | `app` | 6 | 80.6 | 473.9 | 79.0 | 1.6 | `screenshots.test.ts` at 282.0 | `work-item-form-choice.test.ts`, 35.5 | none |
+| After, whole 1 | `logic`, `process`, `daemon`, `pty` | 8 | 218.3 | 1,557.9 | 194.7 | 23.6 | `pane-memory.test.ts` at 197.1 | `chain-judgments.test.ts`, 86.0 | 2 files |
+| After, whole 1 | `app` | 6 | 82.5 | 486.5 | 81.1 | 1.4 | `screenshots.test.ts` at 300.0 | `built-app-navigation.test.ts`, 36.7 | none |
+| After, whole 2 | `logic`, `process`, `daemon`, `pty` | 8 | 201.7 | 1,573.7 | 196.7 | 5.0 | `pane-first-start.test.ts` at 201.8 | `chain-judgments.test.ts`, 86.5 | 2 files |
+| After, whole 2 | `app` | 6 | 80.3 | 473.0 | 78.8 | 1.4 | `screenshots.test.ts` at 280.9 | `built-app-navigation.test.ts`, 35.6 | none |
+
+The files past their budget before were `chain-judgments.test.ts`, `chain-pull-request.test.ts` and `pr-check-gate.test.ts`, and after the first two. In each pair one run's group stood about 23 s above its bound, the built-app group's in the first run before and the first group's in the first run after, after which the load read 7.70 and 16.19. That gap, and not a change of the files' time, is what the two runs on each side differ by.
+
+### The case bodies and the hooks
+
+The sums of the `ms` of every case and of every hook in each run's `OWLERY_CASE_TIMES` record, in seconds, and the same over the eleven files of issue #1045's class: `chain-judgments`, `chain-pull-request`, `pr-check-gate`, `chain-command-stages`, `line-comments-view`, `built-app-navigation`, `chain-start`, `chain-handover`, `chain-inspection`, `chain-gate` and `daemon-word`.
+
+| Run | Files' sum | Case bodies | Hooks | The class's files | Their case bodies | Their hooks |
+|---|---|---|---|---|---|---|
+| Before, whole 1 | 2,052.5 | 1,814.8 | 184.9 | 546.8 | 506.9 | 35.5 |
+| Before, whole 2 | 2,053.2 | 1,813.6 | 189.4 | 562.2 | 519.9 | 37.2 |
+| After, whole 1 | 2,044.5 | 1,790.6 | 203.4 | 530.3 | 487.4 | 38.7 |
+| After, whole 2 | 2,046.8 | 1,798.9 | 198.3 | 556.3 | 511.5 | 39.9 |
+
+In the mean, the files' sum fell by 7.2 s, the case bodies by 19.5 s, and the hooks rose by 13.7 s; over the class, the files fell by 11.2 s, their bodies by 14.0 s, and their hooks rose by 3.0 s. Phase 1 moved each build of a world a case made for itself into a world its file builds once, and where one case alone copies that world, the build moved from the case's `ms` into the hook and saved nothing.
+
+### The wall time's change beside the files'
+
+| | Before, mean | After, mean | Change | The two runs before differ by | The two runs after differ by |
+|---|---|---|---|---|---|
+| The account's wall time, s | 294.8 | 291.9 | -2.9 | 22.7 | 18.9 |
+| `real`, s | 296.7 | 298.0 | 1.3 | 24.7 | 8.7 |
+| The files' sum, s | 2,052.9 | 2,045.7 | -7.2 | 0.7 | 2.3 |
+| The first group's sum, s | 1,581.8 | 1,565.8 | -16.0 | 5.0 | 15.8 |
+| The built-app group's sum, s | 471.1 | 479.8 | 8.7 | 5.7 | 13.5 |
+
+By issue #1030's account, a group's span follows its files' sum over its count at once, so the change of the first group's sum moves its bound by about 2.0 s and the built-app group's by about 1.5 s the other way, under a second in all, against runs that differ by about 20 s.
+
+### Issue #630's and #650's files in the runs after
+
+| File | Layer | Budget, s | After, whole 1, s | After, whole 2, s | Past its budget |
+|---|---|---|---|---|---|
+| `chain-pull-request.test.ts` | `daemon` | 60 | 79.9 | 81.3 | yes |
+| `chain-start.test.ts` | `daemon` | 60 | 56.7 | 57.5 | no |
+| `chain-judgments.test.ts` | `daemon` | 60 | 86.0 | 86.5 | yes |
+| `chain-handover.test.ts` | `daemon` | 60 | 50.0 | 51.3 | no |
+| `chain-inspection.test.ts` | `daemon` | 60 | 24.0 | 24.8 | no |
+| `chain-gate.test.ts` | `daemon` | 60 | 48.9 | 56.7 | no |
+| `daemon-word.test.ts` | `daemon` | 60 | 14.7 | 14.3 | no |
+
+`chain-judgments.test.ts`'s 24 cases took 79.0 s and 79.9 s of bodies in the runs after, the longest "settles the round at the next start without asking a judgment ..." at 7.9 s and 7.8 s. Each case runs its chain under a proofer, crafter or orchestrator its own body defines, and the judgment it asserts follows those roles' rounds and passes, so its time is its fact (issue #1045's phase 2, H3). `chain-pull-request.test.ts`'s 23 cases took 71.4 s and 72.5 s, the longest "pushes nothing more and calls gh no more where a branch cleared once ..." at 9.6 s and 8.8 s, then the merge cases whose time is the watch's reads of a pull request and the waits between them. Five of those cases ran the same round, gate and inspection before their pull request stage, and a world that held that point took 928 ms to build alone against 86 ms it saved their bodies, so the cases build it again (the same record). `pr-check-gate.test.ts`, past its budget before, took 42.8 s and 57.9 s after.
+
+### What the class's time is made of
+
+The eleven files took 366.0 s in their runs alone before phases 2 and 3, and those phases moved about 3.2 s out of their case bodies: 677 ms of three cases of `chain-gate.test.ts`, and 2.5 s of `pr-check-gate.test.ts`'s bodies onto a world of 128 ms. Read case by case, the rest of the class's time is what its cases check:
+- chains each case runs under roles its body defines, `chain-judgments.test.ts` and `chain-handover.test.ts`;
+- the start of a chain and its stages from round 1, `chain-start.test.ts`;
+- the stages a case's assertions list, which a world would take out of its chain, `chain-gate.test.ts`;
+- a pull request's watch and its waits, `chain-pull-request.test.ts`;
+- the chain command's steps, each read in turn, `chain-command-stages.test.ts`;
+- the check over one history after another, `pr-check-gate.test.ts`;
+- the built app's comments, keys, quits and reloads, `line-comments-view.test.ts` and `built-app-navigation.test.ts`.
+
+So a later work lowers this wall time only by changing those: fewer or shorter waits of the watch, cases of a chain's judgment called as functions where no running chain is the fact, or fewer runs of the command and of the check over histories in one case. Moving setup does not.
+
+### Issue #1030's hosted runs
+
+Issue #1030's `frame/design.md` *Scope* item 12 hands these runs to this record. They are copied from the closed row of `agentory/threads/1796721120-the-suites-wall-time-and-the-gate-and-load-after-the-cases-moved/gaps.md` that names them: two runs of `check` on the draft pull request #1066 at `afc0db43`, which the orchestrator of issue #1030 read with `gh api` of each run, each job and its log, and with `gh run download` of each record.
+
+| Run | What the deal read | `unit (1)` | `unit (2)` | `unit (3)` | `app` | `check` |
+|---|---|---|---|---|---|---|
+| 48066899725 | no earlier record, so vitest's slices; it kept a times record for each job | 1,301.3 s of files across 663.7 s, 12 min 23 s | 938.3 s across 480.9 s, 8 min 44 s | 745.3 s across 382.9 s, 7 min 0 s | 6 min 29 s, two cases of `pane-links.test.ts` failed, issues #879's and #636's | 13 min 11 s |
+| 48069375180 | run 48066899725's records, dealt into 995.0 s, 994.9 s and 995.0 s of files | 984.2 s across 503.2 s, 9 min 39 s | 966.6 s across 496.2 s, 8 min 56 s | 1,046.8 s across 535.1 s, 9 min 43 s, one case of `suite-turn.test.ts`, R11, failed, issue #1062's | 6 min 43 s | 21 min 35 s in its first attempt, since `unit (1)` and `unit (3)` waited about 11 minutes for a macOS runner and `unit (2)` got none |
+
+In the second run the shards' records together hold each of the 346 files of those layers once. The same deal would give two shards 1,492.4 s each and four shards 746.2 s each, and the count stays three, inside GitHub's five macOS jobs at once with the `app` job, by the owner's answer of 2026-12-09.

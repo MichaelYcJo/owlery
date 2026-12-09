@@ -1,0 +1,13 @@
+# Questions for the planner: the slowest cases carry their setup, dead and duplicated cases stand, and no measured run shows the suite before and after (#1045)
+
+The judgments the issue and the spawn left open that the tree answered, each with the place that holds its grounds:
+- Which cases' setup is read, and how the slowest are chosen: `frame/design.md` *Scope* item 3 and G8, with the times from #1141's record (G4).
+- Whether the frame stands on #1141's record, so the build starts after #1141 merges: `frame/plan.md` *Alternatives considered*, the rows on Vitest's own durations and on #1141's record.
+- Whether #1142's measured runs and this work's runs are the same: `frame/plan.md` *Alternatives considered*, the two rows on #1142's runs.
+- What produces the setup in the cases, and where it leaves them: `frame/design.md` G1, and *Alternatives considered*, the rows on a `beforeEach` hook, a shared daemon and a store for a whole run.
+- How a case is shown dead, useless or a duplicate: `frame/design.md` *Scope* item 8 and H6, and *Alternatives considered*, the rows on matching bodies and on mutation testing of the whole suite.
+- How many measured runs stand on each side: `frame/plan.md` *Alternatives considered*, the row on one whole run on each side.
+
+| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
+|---|---|---|---|---|---|---|
+| Q1 | Cut the sweep of dead and duplicated cases into an issue of its own | The work holds five phases. Phases 1 to 4 move the setup and measure the runs before and after, and wait for #1141, #1060, #1058 and #1056. Phase 5 compares every case of the suite against every other, so it waits for every open item of the release that changes a test file. Built as one pull request, the setup's cuts reach no run of the release until phase 5 ends. The owner's direction of 2026-12-08 is that work with many phases merge in parts so early effects land. A person answers, since how the owner's issues are cut into pull requests is the owner's to set, and the run builds on the default without waiting. | a person | **Cut**: phases 1 to 4 build in this pull request, which closes `#1045` and is part of #1011. The orchestrator files an issue for phase 5 from `frame/design.md` *Scope* item 8, H6 and A8 and `frame/plan.md`'s phase 5 row and the rows on duplicates and mutants; that issue's pull request closes `#1011`, and phase 5's Status here reads `deferred #<issue>`. **One pull request**: all five phases build here, and the pull request closes `#1045` and #1011 once phase 5 has waited for every item that changes a test file. | **Cut** | open |

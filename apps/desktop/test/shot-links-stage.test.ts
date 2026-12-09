@@ -13,7 +13,8 @@ import { stoppedSays } from "../src/daemon/chain/says";
 import { BACK_CLOSE } from "../src/daemon/github";
 import { SHOTS_CLOSE, SHOTS_OPEN, linkPath, unlinkedShots } from "../src/daemon/shot-links";
 import { clean, roles } from "./chain-roles";
-import { PULL_REQUEST_URL, standing } from "./chain-run";
+import { PULL_REQUEST_URL, stageWorld, standing } from "./chain-run";
+import { world } from "./worlds";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, head, write } from "./chain-work-item";
 import { branchOf } from "./repositories";
 
@@ -44,9 +45,12 @@ function sectionAt(commit: string, paths: readonly string[]): string {
   return [SHOTS_OPEN, "## Screenshots", "", `Each file under \`${folder}\` as the head commit holds it:`, "", ...paths.map((path) => `- ![${path.slice(folder.length)}](../blob/${commit}/${linkPath(path)}?raw=true)`), SHOTS_CLOSE].join("\n");
 }
 
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
+
 describe("the screenshots' links in the pull request stage's bodies", () => {
   it("opens the pull request with a body that links each screenshot at the head, refuses, naming the file, and sends no body where the count refuses one, and puts the section into an open pull request's body it rewrites, keeping a person's lines (S7, S8, S11)", async () => {
-    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     const board = `${DIRECTORY}/screenshots/board.png`;
     const view = `${DIRECTORY}/screenshots/view.png`;

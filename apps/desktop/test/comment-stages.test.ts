@@ -30,6 +30,8 @@ afterEach(async () => {
 
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
+/** The work items `Cleared work` and `Asked`, built once for the file. */
+const pairWork = world(() => stageWorld("built", ["Cleared work", "Asked"]));
 
 const RECORD = `${DIRECTORY}/trail/comments/batch-1.md`;
 
@@ -176,7 +178,7 @@ describe("the pass of a batch of line comments in the daemon's chain", () => {
 
   it("rests on the hold of its request, with the hold's sentence and no pass started, where another work item of the request holds an open question of its batch (design H5)", async () => {
     const { adapter, started } = noted(roles({ proofer: clean, crafter: crafter((commit) => ({ 1: close(`fixed ${commit}`), 2: close(`fixed ${commit}`), 3: close(`fixed ${commit}`) })) }));
-    const stood = await standing(cleanups, ["Cleared work", "Asked"], { roleAdapter: adapter });
+    const stood = await standing(cleanups, ["Cleared work", "Asked"], { world: pairWork, roleAdapter: adapter });
     const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
     sentBatch(a.worktree, branchOf(a));
     // The other work item holds an open question of the request's batch, written and not committed, as a creation's daemon leaves it until the commit of its turn.

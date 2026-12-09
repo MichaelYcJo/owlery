@@ -10,14 +10,18 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { branchOf } from "./repositories";
 import { commitInspection } from "./chain-roles";
-import { client as chainClient, standing } from "./chain-run";
+import { client as chainClient, stageWorld, standing } from "./chain-run";
+import { world } from "./worlds";
 import { cleanups } from "./daemon-run";
+
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
 
 describe("the inspection a work item's head holds", () => {
   const NAME = "1795396351-cleared-work";
 
   it("sends no inspection for a work item whose head holds none, though a pane of it prints `Verdict: cleared` and its stored chain rests", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { commitPollMs: 50, commandFor: () => ({ command: "/bin/sh", args: ["-c", "printf 'Verdict: cleared\\n'; sleep 30"], env: {} }) });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 50, commandFor: () => ({ command: "/bin/sh", args: ["-c", "printf 'Verdict: cleared\\n'; sleep 30"], env: {} }) });
     const a = stood.workItems[0]!;
     // The records of a chain that has a gate's run and no inspection, and a stored chain that rests, which the store's file is given.
     commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit, inspection: false });

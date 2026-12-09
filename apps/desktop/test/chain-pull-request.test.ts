@@ -28,7 +28,7 @@ import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { clean, judges, noted, roles, roundRecord, runSection } from "./chain-roles";
 import { delegated, onOwlChain, viewAt } from "./chain-delegated";
-import { PULL_REQUEST_URL, client, heldGit, standing, stageWorld } from "./chain-run";
+import { GATE_GIVEN, PULL_REQUEST_URL, client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
@@ -48,6 +48,10 @@ const clearedWork = world(() => stageWorld("cleared"));
 const gatedWork = world(() => stageWorld("gated"));
 /** The work item cleared under a broad gate that fails once its worktree holds a file `fails`. */
 const clearedFailingLater = world(() => stageWorld("cleared", ["Cleared work"], { gate: "if [ -e fails ]; then exit 1; fi" }));
+/** The work item `Cleared work`, whose broad gate runs the command a case gives the daemon it starts on a copy (`chain-run.ts#GATE_GIVEN`). */
+const givenWork = world(() => stageWorld("built", ["Cleared work"], { gate: GATE_GIVEN }));
+/** The work item `Merged work` as `standing` builds it, which `chain-delegated.ts#delegated` starts its daemon on. */
+const mergedWork = world(() => stageWorld("built", ["Merged work"]));
 
 describe("the pull request stage of a work item's chain", () => {
   const INSPECTION = `${DIRECTORY}/inspection.md`;
@@ -111,15 +115,15 @@ describe("the pull request stage of a work item's chain", () => {
 
   it("follows the base round 1's record names, whatever base the work item stores: the inspector's target names it, and the pull request is opened against it", async () => {
     const targets: string[] = [];
-    const { c, workItems, made, gh } = await standing(cleanups, ["Rebased work"], { roleAdapter: roles({ inspector: (given) => (targets.push(given.target), runSection(given)) }) });
+    const { c, workItems, made, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ inspector: (given) => (targets.push(given.target), runSection(given)) }) });
     const a = workItems[0]!;
     expect(a.baseBranch).toBe("main");
     // The records of a first round that a pane's chain ran against another base: the routing, and round 1 with no finding, whose target names `release/x`.
     git(made.repo, "branch", "release/x", "main");
-    const directory = "agentory/threads/1795388700-rebased-work";
-    write(a.worktree, `${directory}/routing.md`, routingText("1795388700-rebased-work", branchOf(a), TODAY));
+    const directory = "agentory/threads/1795388700-cleared-work";
+    write(a.worktree, `${directory}/routing.md`, routingText("1795388700-cleared-work", branchOf(a), TODAY));
     const routed = commitAll(a.worktree, "chore: declare the work item's routing");
-    write(a.worktree, `${directory}/trail/rounds/round-1.md`, roundRecord("# Review round 1: 1795388700-rebased-work", `${routed} against release/x`));
+    write(a.worktree, `${directory}/trail/rounds/round-1.md`, roundRecord("# Review round 1: 1795388700-cleared-work", `${routed} against release/x`));
     const gate = commitAll(a.worktree, "chore: record review round 1");
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
@@ -255,7 +259,7 @@ describe("the pull request stage of a work item's chain", () => {
   });
 
   it("opens no pull request and pushes nothing where the chain ends without an inspection: a failed broad gate, an inspector that withholds, an inspector that answers `undecided` where none was offered, past the ceiling of rulings, and a cleared chain whose routing stops before the pull request", async () => {
-    const failed = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), gate: "false" });
+    const failed = await standing(cleanups, ["Cleared work"], { world: givenWork, roleAdapter: roles({ proofer: clean }), gateCommand: "false" });
     expect(await failed.c.startChain(failed.workItems[0]!.id)).toBe("done");
     await failed.c.chain(failed.workItems[0]!.id, "stopped");
     // The inspector withholds and asks on a chain whose gate has passed, which runs the inspection first.
@@ -340,7 +344,7 @@ describe("the pull request stage of a work item's chain", () => {
 
   it("merges, with no client connected, the cleared pull request a pane's session opened into a base the person does not merge: it finds it through gh pr list, merges it once with the repository's default method and --match-head-commit at the head it read the inspection at, and keeps it as merged (scenario 9)", async () => {
     // The chain clears with no gh on its PATH, so its pull request stage stores no pull request, as a pane's chain leaves it.
-    const stood = await delegated(cleanups, { gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
+    const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
     const a = stood.workItems[0]!;
     const first = await client(await stood.start(), cleanups);
     await first.message("ready");
@@ -376,7 +380,7 @@ describe("the pull request stage of a work item's chain", () => {
   });
 
   it("merges nothing the person delegated while the commit of a step the person marked taken is held, runs the inspection and the pull request stage again once that commit lands, since it owes the inspection again, and merges at the head they pushed once the person's look holds the heavy decision (#55, Scope item 10, scenarios 9 and 10)", async () => {
-    const stood = await delegated(cleanups, {});
+    const stood = await delegated(cleanups, { world: mergedWork });
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
     const c = await client({ url, d }, cleanups);
@@ -428,7 +432,7 @@ describe("the pull request stage of a work item's chain", () => {
 
   it("makes no merge where git cannot name the base the person chose as GitHub names it, as in a clone whose remote was removed, and keeps the pull request it found with no sentence of a hold (scenario 9)", async () => {
     // The chain clears with no gh on its PATH, so its pull request stage stores no pull request, as a pane's chain leaves it.
-    const stood = await delegated(cleanups, { gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
+    const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
     const a = stood.workItems[0]!;
     const first = await client(await stood.start(), cleanups);
     await first.message("ready");
@@ -452,7 +456,7 @@ describe("the pull request stage of a work item's chain", () => {
   });
 
   it("keeps on the pull request the hold of a merge GitHub refused across the watch's reads, asks that merge once with --match-head-commit at the head, asks it again once the checks changed, and clears the hold once it went through (scenario 9)", async () => {
-    const stood = await delegated(cleanups, {});
+    const stood = await delegated(cleanups, { world: mergedWork });
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
     const c = await client({ url, d }, cleanups);
@@ -481,7 +485,7 @@ describe("the pull request stage of a work item's chain", () => {
   });
 
   it("merges nothing from the person's change away from the merge on, while its commit waits and the routing at the head still answers Merge Owlery, commits the change once nothing refuses it, and closes no pull request the change leaves open (#393 scenario 32)", async () => {
-    const stood = await delegated(cleanups, {});
+    const stood = await delegated(cleanups, { world: mergedWork });
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
     const c = await client({ url, d }, cleanups);
@@ -518,7 +522,7 @@ describe("the pull request stage of a work item's chain", () => {
 
   it("starts no chain again where the watch stores the merge while the change's commit runs: the commit stands, and the chain that rested at the end of its route rests on with no role started (#393 round 2, finding 1)", async () => {
     const noting = noted(roles({ proofer: clean }));
-    const stood = await delegated(cleanups, { roleAdapter: noting.adapter }, "pull-request");
+    const stood = await delegated(cleanups, { world: mergedWork, roleAdapter: noting.adapter }, "pull-request");
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
     const c = await client({ url, d }, cleanups);
@@ -555,7 +559,7 @@ describe("the pull request stage of a work item's chain", () => {
       inspections += 1;
       return inspections === 2 ? inspecting : undefined;
     };
-    const stood = await delegated(cleanups, { roleAdapter: roles({ proofer: clean }, { work: (_cwd, _prompt, role) => (role?.role === "inspector" ? inspector() : undefined) }) }, "pull-request");
+    const stood = await delegated(cleanups, { world: mergedWork, roleAdapter: roles({ proofer: clean }, { work: (_cwd, _prompt, role) => (role?.role === "inspector" ? inspector() : undefined) }) }, "pull-request");
     const a = stood.workItems[0]!;
     const name = "1795388700-merged-work";
     write(a.worktree, `agentory/threads/${name}/routing.md`, routingText(name, branchOf(a), TODAY, null, { route: "whole", destination: "merge", answered: TODAY }));
@@ -613,7 +617,7 @@ describe("the pull request stage of a work item's chain", () => {
       inspections += 1;
       return inspections === 2 ? inspecting : undefined;
     };
-    const stood = await delegated(cleanups, { roleAdapter: roles({ proofer: clean }, { work: (_cwd, _prompt, role) => (role?.role === "inspector" ? inspector() : undefined) }) }, "pull-request");
+    const stood = await delegated(cleanups, { world: mergedWork, roleAdapter: roles({ proofer: clean }, { work: (_cwd, _prompt, role) => (role?.role === "inspector" ? inspector() : undefined) }) }, "pull-request");
     const a = stood.workItems[0]!;
     const name = "1795388700-merged-work";
     write(a.worktree, `agentory/threads/${name}/routing.md`, routingText(name, branchOf(a), TODAY, null, { route: "whole", destination: "merge", answered: TODAY }));
@@ -672,7 +676,7 @@ describe("the pull request stage of a work item's chain", () => {
     const inspecting = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const stood = await delegated(cleanups, { roleAdapter: roles({ proofer: clean }, { work: (_cwd, _prompt, role) => (role?.role === "inspector" && ++inspections === 2 ? inspecting : undefined) }) }, "pull-request");
+    const stood = await delegated(cleanups, { world: mergedWork, roleAdapter: roles({ proofer: clean }, { work: (_cwd, _prompt, role) => (role?.role === "inspector" && ++inspections === 2 ? inspecting : undefined) }) }, "pull-request");
     const a = stood.workItems[0]!;
     const name = "1795388700-merged-work";
     write(a.worktree, `agentory/threads/${name}/routing.md`, routingText(name, branchOf(a), TODAY, null, { route: "whole", destination: "merge", answered: TODAY }));
@@ -721,7 +725,7 @@ describe("the pull request stage of a work item's chain", () => {
 
   it("holds the merge the person chose in the form of a pull request a pane's session opened from a branch the orchestrator judged direct: the judgment keeps Merge Owlery, no inspection is cleared at the pull request's head, and Owlery says so on the pull request and merges nothing", async () => {
     const looks = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```iadd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting.\n```\n" : judges(prompt));
-    const stood = await delegated(cleanups, { roleAdapter: roles({ proofer: clean, orchestrator: looks }) }, "merge", "left");
+    const stood = await delegated(cleanups, { world: mergedWork, roleAdapter: roles({ proofer: clean, orchestrator: looks }) }, "merge", "left");
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
     const c = await client({ url, d }, cleanups);

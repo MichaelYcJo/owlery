@@ -18,11 +18,12 @@ import { type HeavyRun, readHeavyRuns } from "../src/daemon/heavy-runs";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import { MARKER } from "../src/shared/protocol-repository";
 import { TURN_SOCKET, TurnServer, takeTurn, turnGiver } from "../src/daemon/turn-socket";
-import { standing } from "./chain-run";
+import { stageWorld, standing } from "./chain-run";
 import { type Cleanups, NOW, VERSION, commitAll, write } from "./chain-work-item";
 import { pause, until } from "./waits";
 import { BUNDLE } from "./chain-command-run";
 import { branchOf, temporaryRepository } from "./repositories";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -45,6 +46,11 @@ function runner(folder: string, runDir: string, out: string, args: string[], env
   const end = chainCommand(["run", ...args], { cwd: folder, env: { PATH: process.env.PATH, OWLERY_RUN_DIR: runDir, OUT: out, ...env }, bundleDir: BUNDLE, version: VERSION, now: () => NOW, say: (line) => said.push(line), memoryRead });
   return { end, said };
 }
+
+/** The work item `Built work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built", ["Built work"]));
+/** The work items `Reviewed work` and `Built work`, built once for the file. */
+const pairWork = world(() => stageWorld("built", ["Reviewed work", "Built work"]));
 
 describe("the runner of heavy commands", () => {
   it("runs a named command in its turn: it says it waits while another heavy command holds the turn, its work item carries the wait though the daemon names the worktree through a link, the command starts once the other has ended with each word after `--` as one word, and the runner exits with the command's exit code (scenario C)", async () => {
@@ -73,7 +79,7 @@ describe("the runner of heavy commands", () => {
   });
 
   it("asks in the place the committed records give: a work item whose branch holds a review round's record goes before one still being built, and that before a folder no work item's records name, and tells each that waits its count again only when it changes", async () => {
-    const stood = await standing(cleanups, ["Reviewed work", "Built work"]);
+    const stood = await standing(cleanups, ["Reviewed work", "Built work"], { world: pairWork });
     const [reviewed, built] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
     const loose = temporaryRepository();
     cleanups.push(loose.remove);
@@ -118,7 +124,7 @@ describe("the runner of heavy commands", () => {
   });
 
   it("keeps one line for the run in the run folder's file: its repository, work item and name, when it asked, started and ended, its exit code and the peak memory of the command and what it started, read while the command holds it (scenario I)", async () => {
-    const stood = await standing(cleanups, ["Measured work"], { now: Date.now });
+    const stood = await standing(cleanups, ["Built work"], { world: builtWork, now: Date.now });
     const [item] = stood.workItems as [(typeof stood.workItems)[number]];
     const out = stood.made.base;
     // The shell starts a child that holds 64 MiB until the case has seen a reading of the memory find it, so no reading's time decides the case. A case that fails before then removes `$OUT` at its cleanup, which ends the hold.
@@ -173,7 +179,7 @@ describe("the runner of heavy commands", () => {
     let reads = 0;
     const samples = vi.spyOn(MachineTurns.prototype, "sample");
     try {
-      const stood = await standing(cleanups, ["Idle work"], { load: () => (reads++, 1), cores: 4, loadEveryMs: 20 });
+      const stood = await standing(cleanups, ["Built work"], { world: builtWork, load: () => (reads++, 1), cores: 4, loadEveryMs: 20 });
       // Whether the timer starts, stops or stays is `machine-turns.test.ts`'s call of `loadTimerMove`; the case reads the timer the daemon runs.
       const giver = stood.d.turnGiver();
       const held = await giver.ask({ folder: "/elsewhere/held", name: "held", place: "build", alone: false }).turn;
@@ -191,7 +197,7 @@ describe("the runner of heavy commands", () => {
   });
 
   it("runs the command at once where the daemon ends while the runner waits, and says that it waited and that the daemon ended", async () => {
-    const stood = await standing(cleanups, ["Built work"]);
+    const stood = await standing(cleanups, ["Built work"], { world: builtWork });
     const [item] = stood.workItems as [(typeof stood.workItems)[number]];
     const out = stood.made.base;
     naming(item.worktree, { test: 'touch "$OUT/test.ran"' });
