@@ -22,7 +22,7 @@ No round record names this pass. It builds the fold's share, so it appends no cl
 **What it did.**
 - `b79c7ffb` reads each machine's share from its measured runs by `slowdowns.mjs --share` (`shareOf`, H10). A ratio is a case's or a file's time in one run against its median in the other runs that hold it and in which its file failed nothing. Only a median of a second or more counts, and no hook. The share is the ratio ninety-nine in a hundred of them do not pass, at the nearest rank, less one, rounded up to the whole percent.
 - `b79c7ffb` also sets `SHARES.mac` and `SHARES.hosted`, each with its runs in `runs` and in the comment above it.
-- `85e0bc28` and `5b407583` add the inputs that three mutants showed the cases lacked.
+- `9e087f66` and `5b407583` add the inputs that three mutants showed the cases lacked.
 - `changelog.md` states the rule and both shares.
 
 **The shares** (executed, at `5b407583`):
