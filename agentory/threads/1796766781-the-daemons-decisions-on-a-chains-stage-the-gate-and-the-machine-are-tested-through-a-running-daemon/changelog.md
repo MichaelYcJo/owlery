@@ -33,7 +33,7 @@ This work item is one part of #1044's cut of that work into twelve issues.
   - Four cases were cut to the part that needs the daemon: of the route's models, of the gate's two runs, of the load timer and of a refused keep-awake choice.
   - The cases that pin the order of the stage's and the gate's effects run unchanged.
 - **The order of effects #1058 names.** Mutants of each order, run before and after the split, show it pinned or unpinned as it was before. The places no case pins, before the split and after it, are listed for #1074.
-- **No time saving is claimed.** The changed daemon test files ran faster after the change than before. Files the phase did not change fell by as much, under loads that fell by half or more. That is a fall the load explains.
+- **No time saving is claimed.** Run alone, the daemon test files the work changed took from 0.59 to 1.03 times their time before the change, and `heavy-run.test.ts` took 8.6 s after against 8.4 s before. The daemon and pane files it left unchanged took from 0.54 to 0.78 times theirs, under loads that fell by half or more. The load explains falls of that size (`trail/phases/phase-1.md` and `phase-2.md`, *H2*).
 - **The policy documents change at the settle.** `frame/design.md` `## Rule changes` adds `stage-outcome.test.ts` and `gate-stage.test.ts` to the `check:` lines that name the chain's and the gate's test files.
 - **Left to other parts:**
   - The pull request's stage still lists its stage on its own (#1051's file).
