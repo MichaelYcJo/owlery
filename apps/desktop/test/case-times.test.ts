@@ -101,7 +101,8 @@ describe("the record of each case's, hook's and wait's time (A2, A3)", () => {
         modules: [
           module(`${ROOT}/test/a.test.ts`, [
             testCase(`${ROOT}/test/a.test.ts`, "a group > passes", { ms: 40 }),
-            testCase(`${ROOT}/test/a.test.ts`, "a group > fails", { state: "failed", ms: 5, errors: [{ message: "expected 1 to be 2" }] }),
+            // A case whose own wait ran out failed, though its message says it timed out: only Vitest's sentence of a case's limit cuts it.
+            testCase(`${ROOT}/test/a.test.ts`, "a group > fails", { state: "failed", ms: 5, errors: [{ message: "timed out after 30000 ms waiting for the window; the last value read was undefined" }] }),
             testCase(`${ROOT}/test/a.test.ts`, "is cut", { state: "failed", ms: 301, timeout: 300, errors: [{ message: TIMED_OUT }], meta: { awaiting } }),
             testCase(`${ROOT}/test/a.test.ts`, "is skipped", { state: "skipped" }),
           ]),
@@ -188,7 +189,7 @@ describe("the record of each case's, hook's and wait's time (A2, A3)", () => {
       { OWLERY_CASE_TIMES: target },
       {
         modules: [
-          module(`${ROOT}/test/a.test.ts`, [], { owleryTimes: { waits: [wait("test/built-app.ts:604", null, 3, 120, 0, 0), wait("test/a.test.ts:9", 5_000, 1, null, 1, 0)], readings: [{ name: "test/a.test.ts > a group > a case", what: "a loop's milliseconds", value: 41.5 }, { name: null, what: "a hook's reading", value: 2 }] } }),
+          module(`${ROOT}/test/a.test.ts`, [], { owleryTimes: { waits: [wait("test/built-app.ts:604", null, 3, 400, 0, 1), wait("test/a.test.ts:9", 5_000, 1, null, 1, 0)], readings: [{ name: "test/a.test.ts > a group > a case", what: "a loop's milliseconds", value: 41.5 }, { name: null, what: "a hook's reading", value: 2 }] } }),
           module(`${ROOT}/test/b.test.ts`, [], { owleryTimes: { waits: [wait("test/built-app.ts:604", null, 2, 300, 1, 1)], readings: [] } }),
           module(`${ROOT}/test/c.test.ts`, [], { owleryTimes: { waits: [wait("test/a.test.ts:9", 5_000, 2, null, 2, 0), wait("test/built-app.ts:604", 2_000, 1, 10, 0, 0)], readings: [] } }),
           module(`${ROOT}/test/d.test.ts`, []),
@@ -196,7 +197,7 @@ describe("the record of each case's, hook's and wait's time (A2, A3)", () => {
       },
     );
     expect(record(target)).toMatchObject({
-      waits: [wait("test/built-app.ts:604", null, 5, 300, 1, 1), wait("test/a.test.ts:9", 5_000, 3, null, 3, 0), wait("test/built-app.ts:604", 2_000, 1, 10, 0, 0)],
+      waits: [wait("test/built-app.ts:604", null, 5, 400, 1, 2), wait("test/a.test.ts:9", 5_000, 3, null, 3, 0), wait("test/built-app.ts:604", 2_000, 1, 10, 0, 0)],
       readings: [
         { file: "test/a.test.ts", name: "a group > a case", what: "a loop's milliseconds", value: 41.5 },
         { file: "test/a.test.ts", name: null, what: "a hook's reading", value: 2 },
