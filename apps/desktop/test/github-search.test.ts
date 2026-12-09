@@ -1,13 +1,14 @@
 // layer: process
 // One call of the person's `gh` for the dialog of a repository's shared
-// workflows (`src/daemon/github-search.ts`): the reader of what
-// `gh api rate_limit` prints, called with text, and the call on a stand-in
-// for `gh` in a temporary repository, which gives what `gh` printed or says
-// why it failed in one sentence: `gh` not logged in, a search refused at
-// GitHub's limit, its time limit, the caller's signal, and `gh`'s first line
-// otherwise (acceptance rows 2, 3 and 8 of #793). No case reaches GitHub.
+// workflows (`src/daemon/github-search.ts`): the call on a stand-in for `gh`
+// in a temporary repository, which gives what `gh` printed or says why it
+// failed in one sentence: `gh` not logged in, a search refused at GitHub's
+// limit, its time limit, the caller's signal, and `gh`'s first line otherwise
+// (acceptance rows 2, 3 and 8 of #793). No case reaches GitHub. The reader of
+// what `gh api rate_limit` prints, called with text, is
+// `github-search-limit.test.ts`'s.
 import { afterEach, describe, expect, it } from "vitest";
-import { bucketOf, callGh, clockOf, limitSays } from "../src/daemon/github-search";
+import { callGh, limitSays } from "../src/daemon/github-search";
 import { githubStandIn, rateLimitText } from "./github-stand-in";
 import { temporaryRepository } from "./repositories";
 import { until } from "./waits";
@@ -43,23 +44,6 @@ function standing() {
   cleanups.push(made.remove);
   return githubStandIn(made.base, made.repo);
 }
-
-describe("the reader of GitHub's rate limit", () => {
-  it("reads a bucket's limit, remaining searches and reset, and reads none from a text with no such bucket or a bucket that is not whole", () => {
-    expect(bucketOf(rateLimitText({ code_search: 0 }, RESET), "code_search")).toEqual({ limit: 10, remaining: 0, reset: RESET });
-    expect(bucketOf(rateLimitText({ search: 3 }, RESET), "search")).toEqual({ limit: 30, remaining: 3, reset: RESET });
-    expect(bucketOf("To get started with GitHub CLI", "search")).toBeNull();
-    expect(bucketOf(JSON.stringify({ resources: {} }), "search")).toBeNull();
-    expect(bucketOf(JSON.stringify({ resources: { search: { limit: 30, remaining: "0", reset: RESET } } }), "search")).toBeNull();
-    expect(bucketOf(JSON.stringify({ resources: { search: { limit: 30, remaining: 0.5, reset: RESET } } }), "search")).toBeNull();
-  });
-
-  it("says how many such searches GitHub allows a minute and the time of the clock its reset gives, with what the person does after it", () => {
-    expect(clockOf(RESET)).toBe("14:03:07");
-    expect(limitSays("code_search", { limit: 10, remaining: 0, reset: RESET }, "list the source again")).toBe("GitHub allows 10 searches of code a minute, and they are spent until 14:03:07: list the source again after that");
-    expect(limitSays("search", { limit: 30, remaining: 0, reset: RESET }, "search again")).toBe("GitHub allows 30 searches of repositories a minute, and they are spent until 14:03:07: search again after that");
-  });
-});
 
 describe("a call of gh", () => {
   it("gives what gh printed, run with the arguments it was given and no other call", async () => {

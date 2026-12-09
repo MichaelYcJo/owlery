@@ -6,8 +6,10 @@
 // starts the work item's shell pane and reads that it runs, ends or prints,
 // which the daemon keeps only while the pane runs, so it needs this layer;
 // the other cases of the archive and the delete stand in
-// `daemon-work-items-archive.test.ts`. Every daemon runs on the fake adapter,
-// on a temporary repository, and no case starts an agent.
+// `daemon-work-items-archive.test.ts`, and the refusals the delete decides
+// from what it read (`src/daemon/archive-delete.ts`) are called in
+// `archive-delete.test.ts`. Every daemon runs on the fake adapter, on a
+// temporary repository, and no case starts an agent.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -190,7 +192,7 @@ describe("what a person sets on a work item", () => {
     expect([...commitsBefore].filter((commit) => !after.has(commit)).map((commit) => git(repo, "rev-parse", "--short", commit).trim())).toEqual(loss.commits.map(({ hash }) => hash));
   });
 
-  it("refuses a delete whose stamp is of an earlier loss, one that does not name a running pane, one of a work item whose loss says it is blocked, and one whose fields are not the protocol's or that names no work item, and ends and removes nothing", async () => {
+  it("refuses a delete whose stamp is of an earlier loss though it is forced, and one that names no work item, and ends and removes nothing", async () => {
     const made = repository();
     const { c, url, workItem, session } = await withWorkItem(made);
     const told = { panes: [session.id], headless: [] };
@@ -200,20 +202,7 @@ describe("what a person sets on a work item", () => {
     // The force does not stand in for the reading: the person read another loss.
     c.send({ type: "deleteWorkItem", requestId: 1, id: workItem.id, stamp: earlier.stamp, force: true, running: told });
     expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: CHANGED });
-    const loss = await lossOf(c, workItem.id);
-    expect(loss.commitCount).toBe(1);
-    c.send({ type: "deleteWorkItem", requestId: 2, id: workItem.id, stamp: loss.stamp, force: true, running: NONE_RUNNING });
-    expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "A session started since you looked. Read it again." });
-    git(made.repo, "worktree", "lock", workItem.worktree);
-    const locked = await lossOf(c, workItem.id);
-    c.send({ type: "deleteWorkItem", requestId: 3, id: workItem.id, stamp: locked.stamp, force: true, running: told });
-    expect(await c.message("error", (m) => m.requestId === 3)).toEqual({ type: "error", requestId: 3, message: `The worktree ${workItem.worktree} is locked, so git does not remove it.` });
-    git(made.repo, "worktree", "unlock", workItem.worktree);
-    for (const [requestId, fields] of [[4, { stamp: 7, force: true, running: told }], [5, { stamp: loss.stamp, force: "yes", running: told }], [6, { stamp: loss.stamp, running: told }], [7, { stamp: loss.stamp, force: true }]] as const) {
-      c.send({ type: "deleteWorkItem", requestId, id: workItem.id, ...fields });
-      expect(await c.message("error", (m) => m.requestId === requestId)).toEqual({ type: "error", requestId, message: "a delete names the stamp of the loss the person read, whether it is forced, and the work item's running sessions" });
-    }
-    c.send({ type: "deleteWorkItem", requestId: 8, id: 9, stamp: loss.stamp, force: true, running: told });
+    c.send({ type: "deleteWorkItem", requestId: 8, id: 9, stamp: earlier.stamp, force: true, running: told });
     expect(await c.message("error", (m) => m.requestId === 8)).toEqual({ type: "error", requestId: 8, message: "no work item 9" });
     const still = await (await client(url)).message("ready");
     expect([still.workItems.map((w) => w.id), still.sessions.map((s) => [s.id, s.alive])]).toEqual([[workItem.id], [[session.id, true]]]);

@@ -8,14 +8,16 @@
 // `body` writes, and the refusal of a body that leaves a file without its
 // link. Each case runs on a temporary repository, and none starts a daemon
 // or reaches GitHub; `shot-links-stage.test.ts` holds the pull request
-// stage's. The section's composer drops its last link where `dropping.last`
-// is set, so a case reaches the refusal of a body the composition got wrong.
+// stage's, and `shot-links-texts.test.ts` the link's form and the section's
+// place in a body, each from its text. The section's composer drops its last
+// link where `dropping.last` is set, so a case reaches the refusal of a body
+// the composition got wrong.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { composeBack } from "../src/shared/inspection-sheet";
-import { BACK_CLOSE, BACK_OPEN, SECTION_CLOSE, backSection, bodyRecords, inspectionSection, pullRequestBody, withBackSection, withInspectionSection, withShotsSection } from "../src/daemon/github";
+import { backSection, bodyRecords, inspectionSection, pullRequestBody, withBackSection, withInspectionSection, withShotsSection } from "../src/daemon/github";
 import { backRecords } from "../src/daemon/inspection-sheet-records";
 import { SHOTS_CLOSE, SHOTS_OPEN, linkPath, linksOf, refuseUnlinked, shotLink, unlinkedShots, unlinkedSays } from "../src/daemon/shot-links";
 import { clean, givenInspection, givenRound, runSection } from "./chain-roles";
@@ -87,18 +89,6 @@ function checkReads(texts: readonly string[]): Record<string, string[]>[] {
 }
 
 describe("a screenshot's link", () => {
-  it("writes the form the check counts, each byte of the path's UTF-8 that is not an ASCII letter, a digit, `-`, `.`, `_`, `~` or `/` as `%XX`, with an alt text cut of `[`, `]` and line endings, and reads it back to the file's path", () => {
-    const path = `${FOLDER}뷰 [dark]\n(1)?#.png`;
-    const link = shotLink(HEAD, path, "뷰 [dark]\r\n(1)?#.png");
-    expect(link).toBe(`![뷰 dark(1)?#.png](../blob/${HEAD}/agentory/threads/1-x/screenshots/%EB%B7%B0%20%5Bdark%5D%0A%281%29%3F%23.png?raw=true)`);
-    expect(linksOf(`A line.\n- ${link}\n  ${shotLink(HEAD, VIEW, "view")} and ${link}`)).toEqual(
-      new Map([
-        [path, [HEAD]],
-        [VIEW, [HEAD]],
-      ]),
-    );
-  });
-
   it("reads every link of a body as the check's Python reads it: the white space Python's `\\s` holds and JavaScript's does not ends a path, U+FEFF stands in one, a `%` with no two hexadecimal digits stays as written, a path that is no UTF-8 names no file, and a byte order mark the path opens with is kept", () => {
     const at = (path: string, alt = "a", commit = HEAD): string => `![${alt}](../blob/${commit}/${path}?raw=true)`;
     // Characters each `\s` holds that the other does not, some both hold and some neither holds, inside a path.
@@ -219,38 +209,6 @@ describe("the section of the screenshots' links in a body", () => {
     expect(await unlinkedShots(repo, at, DIRECTORY, least)).toEqual([]);
     const rewritten = withBackSection(withShotsSection(withInspectionSection("A person's line.\n", inspectionSection(records)), records.shots), back, DIRECTORY, 10);
     expect(await unlinkedShots(repo, at, DIRECTORY, rewritten)).toEqual([]);
-  });
-
-  it("is put after the inspection sheet of a body that holds none, or after the inspection section where the body holds no sheet, replaced from its opening marker to its closing one where it stands, and gone where no file stands any longer, and no other line changes, with the lines ended as the body ends them (S8)", () => {
-    const inspection = [`<!-- owlery:inspection -->`, "## Inspection", SECTION_CLOSE].join("\n");
-    const sheet = [BACK_OPEN, "## Inspection sheet", BACK_CLOSE].join("\n");
-    const section = sectionAt(HEAD, DIRECTORY, [BOARD]);
-    const old = sectionAt("b".repeat(40), DIRECTORY, [BOARD, VIEW]);
-    for (const end of ["\n", "\r\n"]) {
-      const lines = (...parts: string[]): string => parts.join("\n\n").split("\n").join(end);
-      const above = lines("A person's line above.", inspection, sheet);
-      expect(withShotsSection(`${above}${end}${end}A person's line below.${end}`, section)).toBe(`${lines("A person's line above.", inspection, sheet, section, "A person's line below.")}${end}`);
-      expect(withShotsSection(`${above}${end}`, section)).toBe(`${lines("A person's line above.", inspection, sheet, section)}${end}`);
-      expect(withShotsSection(`${lines(inspection, "A person's line below.")}${end}`, section)).toBe(`${lines(inspection, section, "A person's line below.")}${end}`);
-      expect(withShotsSection(`${lines("A person's line above.", inspection, sheet, `  ${old}\t`, "A person's line below.")}${end}`, section)).toBe(`${lines("A person's line above.", inspection, sheet, section, "A person's line below.")}${end}`);
-      // Where no file stands any longer, the section goes with the blank line that set it apart.
-      expect(withShotsSection(`${lines("A person's line above.", inspection, sheet, old, "A person's line below.")}${end}`, null)).toBe(`${lines("A person's line above.", inspection, sheet, "A person's line below.")}${end}`);
-      expect(withShotsSection(`${lines(inspection, sheet, old)}${end}`, null)).toBe(`${lines(inspection, sheet)}${end}`);
-    }
-    expect(withShotsSection(`${old}\n\nA person's line.\n`, null)).toBe("A person's line.\n");
-    expect(withShotsSection("A person's body.\n", null)).toBe("A person's body.\n");
-    expect(withShotsSection("A person's body.\n", section)).toBe(`${section}\n\nA person's body.\n`);
-    expect(withShotsSection("", section)).toBe(`${section}\n`);
-  });
-
-  it("refuses a body that holds either of its markers otherwise than once each, or its closing marker before its opening one, saying which, whether the section is replaced or taken out (S8)", () => {
-    const section = sectionAt(HEAD, DIRECTORY, [BOARD]);
-    for (const given of [section, null]) {
-      expect(() => withShotsSection(`${SHOTS_OPEN}\n${SHOTS_OPEN}\n${SHOTS_CLOSE}\n`, given)).toThrow(`the body holds 2 \`${SHOTS_OPEN}\` lines, and Owlery replaces one section of the screenshots' links`);
-      expect(() => withShotsSection(`${SHOTS_OPEN}\n${SHOTS_CLOSE}\n${SHOTS_CLOSE}\n`, given)).toThrow(`the body holds 2 \`${SHOTS_CLOSE}\` lines, and Owlery replaces one section of the screenshots' links`);
-      expect(() => withShotsSection(`${SHOTS_CLOSE}\nA line.\n${SHOTS_OPEN}\n`, given)).toThrow(`the body holds no \`${SHOTS_CLOSE}\` line after its \`${SHOTS_OPEN}\` line, so Owlery cannot tell where its section of the screenshots' links ends`);
-      expect(() => withShotsSection(`A line.\n${SHOTS_CLOSE}\n`, given)).toThrow(`the body holds no \`${SHOTS_CLOSE}\` line after its \`${SHOTS_OPEN}\` line`);
-    }
   });
 });
 

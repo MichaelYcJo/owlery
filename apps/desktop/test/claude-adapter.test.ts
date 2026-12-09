@@ -3,12 +3,14 @@
 // the user's CLI through the login shell, a refresh's run and the account
 // folder it runs under, the person's state file it reads the first-start
 // mark from, the CLI's exit, its error output and its stop, and the notice
-// of an old CLI.
+// of an old CLI. The reads of what the shell and the CLI printed, given as
+// text, and the adapter's name and features are
+// `claude-adapter-reads.test.ts`'s.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent } from "../src/daemon/adapters/adapter";
-import { claudeAdapter, claudeArgs, ERROR_OUTPUT_CHARS, INITIALIZE_LINE, KILL_AFTER_MS, LOOKUP_SCRIPT, lookupCommand, MIN_CLAUDE_VERSION, parseLookup, promptLine, versionNotice } from "../src/daemon/adapters/claude";
+import { claudeAdapter, claudeArgs, ERROR_OUTPUT_CHARS, INITIALIZE_LINE, KILL_AFTER_MS, LOOKUP_SCRIPT, parseLookup, promptLine } from "../src/daemon/adapters/claude";
 import { FIRST_START_MARK, STATE_FILE } from "../src/daemon/adapters/claude-first-start";
 import { standInFrom } from "./stand-ins";
 import { cleanups, script, temporaryFolder } from "./claude-adapter-cases";
@@ -19,25 +21,6 @@ afterEach(() => {
 });
 
 describe("finding the user's CLI", () => {
-  it("asks the user's login shell, read as it is in a terminal", () => {
-    expect(lookupCommand({ SHELL: "/bin/bash" })).toEqual({ command: "/bin/bash", args: ["-l", "-i", "-c", LOOKUP_SCRIPT] });
-    expect(lookupCommand({}).command).toBe("/bin/zsh");
-  });
-
-  it("reads the CLI's path, the shell's PATH and the shell's config folder from between whatever else the shell printed, and no config folder where the shell holds none or printed no such line", () => {
-    const printed = "Welcome back\n\n__owlery_cli=/Users/person/.local/bin/claude\n__owlery_path=/Users/person/.local/bin:/usr/bin\n__owlery_config=/Users/person/.claude-work\nbye\n";
-    expect(parseLookup(printed)).toEqual({ cli: "/Users/person/.local/bin/claude", path: "/Users/person/.local/bin:/usr/bin", configDir: "/Users/person/.claude-work" });
-    expect(parseLookup("\n__owlery_cli=/bin/claude\n__owlery_path=/usr/bin\n__owlery_config=\n")).toEqual({ cli: "/bin/claude", path: "/usr/bin", configDir: null });
-    expect(parseLookup("\n__owlery_cli=/bin/claude\n__owlery_path=/usr/bin\n")).toEqual({ cli: "/bin/claude", path: "/usr/bin", configDir: null });
-  });
-
-  it("finds nothing where the shell names no file: an empty answer, an alias, or no answer at all", () => {
-    expect(parseLookup("\n__owlery_cli=\n__owlery_path=/usr/bin\n")).toBeUndefined();
-    expect(parseLookup("\n__owlery_cli=claude\n__owlery_path=/usr/bin\n")).toBeUndefined();
-    expect(parseLookup("\n__owlery_cli=/bin/claude\n")).toBeUndefined();
-    expect(parseLookup("")).toBeUndefined();
-  });
-
   it("the script it runs prints the three, in a real shell, and an empty config folder where the shell holds none", async () => {
     const folder = temporaryFolder();
     script(folder, "claude", "exit 0");
@@ -77,11 +60,6 @@ describe("the Claude adapter's run", () => {
     });
     return events;
   }
-
-  it("declares its name and the four features: it sets a session's tools by its role, it reports permission requests and takes their answers, it launches a session under an account's folder, and it starts the refresh of an account's usage", () => {
-    expect(claudeAdapter({}).name).toBe("claude");
-    expect(claudeAdapter({}).features).toEqual(["role-tools", "permission-requests", "accounts", "limit-refresh"]);
-  });
 
   it("launches a refresh with the arguments of a refresh under the account's folder, and reports the limit its stream hands over before its result (scenario 15)", async () => {
     const folder = temporaryFolder();
@@ -462,20 +440,6 @@ describe("the Claude adapter's run", () => {
     /** A CLI that prints `printed` where its one argument is `--version`, and records how it was run. */
     const versionCli = (folder: string, printed: string): string =>
       script(folder, "cli", [`for a in "$@"; do printf '%s\\n' "$a"; done > '${folder}/args'`, `env | sort > '${folder}/env'`, `[ "$*" = "--version" ] && printf '%s\\n' '${printed}'`, "exit 0"].join("\n"));
-
-    it("names 2.1.329 as the oldest version checked, the oldest a run showed the sandbox on, and says of an older one which was found and what to run", () => {
-      expect(MIN_CLAUDE_VERSION).toBe("2.1.329");
-      for (const found of ["2.1.328", "2.1.326", "2.1.300", "2.1.99", "2.0.999", "1.99.999"]) expect(versionNotice(`${found} (Claude Code)`), found).toBe(older(found));
-    });
-
-    it("says nothing of the oldest version checked or a newer one, each number compared as a number", () => {
-      for (const found of ["2.1.329", "2.1.332", "2.1.1000", "2.2.0", "2.10.0", "3.0.0", "10.0.0"]) expect(versionNotice(`${found} (Claude Code)`), found).toBeNull();
-    });
-
-    it("reads the first three numbers joined by dots out of what the CLI printed, and says nothing where it printed none", () => {
-      expect(versionNotice("a warning of 1 line\nv2.1.300-beta.4 (Claude Code)\n")).toBe(older("2.1.300"));
-      for (const printed of ["", "Claude Code", "2.1", "2.1.x"]) expect(versionNotice(printed), printed).toBeNull();
-    });
 
     it("runs the CLI the shell found with --version alone and a session's five names, and names an older version it printed", async () => {
       const folder = temporaryFolder();

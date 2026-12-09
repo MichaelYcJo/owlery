@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withBatchQuestion, withDecision, withStep } from "../src/daemon/decision-record-text";
+import { CHAIN_RUNS_SAYS, RENAMED_ROUTING_SUBJECT } from "../src/daemon/work-item-setting";
 import { COMMIT_END_GRACE_MS } from "../src/daemon/worktree-stands";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, commitFile, git, runs } from "./repositories";
@@ -111,7 +112,7 @@ describe("the commit of a person's word", () => {
     expect(commitsIn(a.worktree)).toBe(before + 1);
   });
 
-  it("rewrites the `Branch` row of the work item's `routing.md` at a rename of its branch, in a commit of that file alone with the trailer that names the directory, so the work item still carries its decision at the reads after it; a rename of the name alone writes and commits nothing", async () => {
+  it("rewrites the `Branch` row of the work item's `routing.md` at a rename of its branch, in a commit of that file alone, so the work item still carries its decision at the reads after it", async () => {
     const { d, c, url, workItems } = await withStoredWorkItems(stored(["First name"]), { commitPollMs: 30 });
     const a = workItems[0]!;
     const directory = withDirectory(a, "1795388700-renamed");
@@ -119,18 +120,15 @@ describe("the commit of a person's word", () => {
     const stood = readFileSync(join(directory, "routing.md"), "utf8");
     d.decided(a.id, DEFAULT);
     await c.message("inbox", (m) => m.workItems[0]?.decisions.length === 1);
-
-    c.send({ type: "renameWorkItem", requestId: 1, id: a.id, title: "Another name", branch: false });
-    await c.message("done", (m) => m.requestId === 1);
-    await settled(c);
-    expect([readFileSync(join(directory, "routing.md"), "utf8"), commitsIn(a.worktree)]).toEqual([stood, 1]);
+    expect(commitsIn(a.worktree)).toBe(1);
 
     c.send({ type: "renameWorkItem", requestId: 2, id: a.id, title: "Second name", branch: true });
     await c.message("done", (m) => m.requestId === 2);
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(stood).toContain(`| Branch | ${a.branch} |\n`);
     expect(readFileSync(join(directory, "routing.md"), "utf8")).toBe(stood.replace(`| Branch | ${a.branch} |`, "| Branch | owlery/second-name |"));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: name the renamed branch in the work item's routing", body: "IADD-Routing: 1795388700-renamed", by: WHO, paths: [routing] });
+    // The commit's subject and its trailer are decided by `work-item-setting.ts#routingCommitTurn`; this case reads that the daemon's commit carries them.
+    expect(newest(a.worktree)).toEqual({ subject: RENAMED_ROUTING_SUBJECT, body: "IADD-Routing: 1795388700-renamed", by: WHO, paths: [routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
     expect(status(a.worktree)).toEqual(["?? agentory/README.md", "?? agentory/threads/1795388700-renamed/decisions.md"]);
     // A wait that measures time on purpose: the record is read again at each interval within it, by the branch's new name.
@@ -161,7 +159,7 @@ describe("the commit of a person's word", () => {
     expect(git(a.worktree, "symbolic-ref", "--short", "HEAD").trim()).toBe("owlery/second-name");
   });
 
-  it("refuses a rename of the branch while the work item's chain is running, with the branch, the routing and the name as they were, takes a rename of the name alone meanwhile, and renames the branch once the chain rests", async () => {
+  it("refuses a rename of the branch while the work item's chain is running, with the branch and the routing as they were, and renames the branch once the chain rests", async () => {
     // The fake proofer's answer holds no round record, so the chain stops when round 1's session ends.
     const { c, d, workItems } = await withStoredWorkItems(stored(["First name"]), { roleAdapter: fakeAdapter({ delayMs: 250 }) });
     const a = workItems[0]!;
@@ -175,12 +173,10 @@ describe("the commit of a person's word", () => {
 
     await d.startChain(a.id, true);
     c.send({ type: "renameWorkItem", requestId: 2, id: a.id, title: "Second name", branch: true });
-    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe("The work item's chain is running, and it finds the work item's records by the branch's name. Rename the branch once the chain rests.");
+    // The sentence, and the rename of the name alone taken meanwhile, are `work-item-setting.ts#renameTaken`'s, which `work-item-setting.test.ts` calls.
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe(CHAIN_RUNS_SAYS);
     expect(chainOf()?.state).toBe("running");
     expect([git(a.worktree, "symbolic-ref", "--short", "HEAD").trim(), readFileSync(join(directory, "routing.md"), "utf8"), commitsIn(a.worktree)]).toEqual([a.branch, stood, 2]);
-    c.send({ type: "renameWorkItem", requestId: 3, id: a.id, title: "Second name", branch: false });
-    await c.message("done", (m) => m.requestId === 3);
-    expect((await c.message("inbox", (m) => m.workItems[0]?.title === "Second name")).workItems[0]).toMatchObject({ title: "Second name", branch: a.branch });
 
     await c.until(() => (chainOf()?.state === "stopped" ? true : undefined));
     c.send({ type: "renameWorkItem", requestId: 4, id: a.id, title: "Second name", branch: true });
