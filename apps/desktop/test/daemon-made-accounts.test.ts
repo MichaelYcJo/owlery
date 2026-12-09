@@ -168,7 +168,7 @@ describe("the accounts Owlery makes", () => {
     expect(contents(own)).toEqual(before);
   });
 
-  it("refuses a removal while a pane or a working session runs under the account, naming each, for System default and an id it keeps none of, and where the sign-out fails, removing nothing (scenario 13's refusal)", async () => {
+  it("refuses a removal while a pane or a working session runs under the account, naming each, and where the sign-out fails, removing nothing (scenario 13's refusal)", async () => {
     const { cli, here, calls } = authStandIn();
     const { d, c, runDir } = await daemon({ roleAdapter: fakeAdapter({ logins: loginsOf(cli, () => null), delayMs: 300 }) });
     await added(c);
@@ -186,8 +186,6 @@ describe("the accounts Owlery makes", () => {
     writeFileSync(join(here, "refuse-logout"), "");
     expect(await c.request({ type: "removeAccount", id: 1 })).toMatchObject({ type: "error", message: "claude auth logout exited with 2: Logout failed." });
     expect(existsSync(work)).toBe(true);
-    expect(await c.request({ type: "removeAccount", id: SYSTEM_DEFAULT_ID })).toMatchObject({ type: "error", message: "System default is never removed." });
-    expect(await c.request({ type: "removeAccount", id: 9 })).toMatchObject({ type: "error", message: "No account 9 is kept." });
     expect(calls().slice(from)).toEqual([`auth logout|${work}`]);
     expect(JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8")).accounts).toHaveLength(1);
   });

@@ -108,7 +108,8 @@ describe("the daemon's accounts", () => {
     expect(await c.request({ type: "addAccount", folder: work })).toMatchObject({ type: "error", message: `The folder ${work} is already the account "Work".` });
     // With no folder the daemon makes one, and this adapter signs no account in.
     expect(await c.request({ type: "addAccount", cols: 80, rows: 24 })).toMatchObject({ type: "error", message: "This agent signs no account in here, so Owlery makes no folder for one. Use an existing folder." });
-    for (const shape of [{}, { folder: 7 }, { cols: 80 }, { cols: "80", rows: 24 }]) expect(await c.request({ type: "addAccount", ...shape })).toMatchObject({ type: "error", message: "An account is added with the absolute path of its folder where the person hands one over, and otherwise with the size of its sign-in pane." });
+    // The add's refusals of its message's shape are calls (`account-requests.test.ts`); one stays, with nothing made after it.
+    for (const shape of [{}]) expect(await c.request({ type: "addAccount", ...shape })).toMatchObject({ type: "error", message: "An account is added with the absolute path of its folder where the person hands one over, and otherwise with the size of its sign-in pane." });
     expect(existsSync(join(runDir, "accounts"))).toBe(false);
     expect(await c.request({ type: "setDefaultAccount", id: 9 })).toMatchObject({ type: "error", message: "No account 9 is kept." });
     expect(await c.request({ type: "setRepository", id: repositoryId, accountId: 9, name: "Renamed" })).toMatchObject({ type: "error", message: "No account 9 is kept." });

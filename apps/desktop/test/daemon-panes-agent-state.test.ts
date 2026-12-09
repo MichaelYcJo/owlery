@@ -5,8 +5,9 @@
 // session log tells. Every daemon runs on the fake adapter, on a temporary
 // repository, and no case starts an agent. The other cases of the group
 // "the inbox" stand in `daemon-inbox.test.ts` and
-// `daemon-reads-branches.test.ts`, and the cut of a state's text, by a call,
-// in `daemon-text.test.ts`.
+// `daemon-reads-branches.test.ts`, the cut of a state's text, by a call, in
+// `daemon-text.test.ts`, and the cut of each field of a question, by a call,
+// in `agent-state.test.ts`.
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -217,19 +218,6 @@ describe("the inbox", () => {
     expect(await listed()).toEqual({ ...session, state: "working", stateSince: 500, stateText: null, stateTool: null, stateQuestions: null });
     // One inbox for the pane's start and one per state.
     expect(inboxes(c).map((m) => stateOf(m, session.id))).toEqual([null, "working", "waiting", "working"]);
-  });
-
-  it("keeps 2000 characters of a question's text, of an option's label and of what it implies", async () => {
-    const { daemon: d, url } = await daemonWithWorkItem(paneWork);
-    const c = await client(url);
-    await c.message("ready");
-    c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
-    const { session } = await c.message("started");
-    const long = (letter: string) => `${letter.repeat(2000)}and more`;
-    d.agentEvent(session.id, "PreToolUse", { tool_name: "AskUserQuestion", tool_input: { questions: [{ question: long("q"), options: [{ label: long("l"), description: long("d") }] }] } });
-    const listed = (await (await client(url)).message("ready")).sessions[0];
-    expect(listed?.stateText).toBe("q".repeat(2000));
-    expect(listed?.stateQuestions).toEqual([{ asks: "q".repeat(2000), options: [{ label: "l".repeat(2000), implies: "d".repeat(2000) }], multiple: false }]);
   });
 
   /** A pane whose process prints nothing and stays alive, as a CLI that asks a question before its session starts sends no event. */

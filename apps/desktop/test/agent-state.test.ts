@@ -1,6 +1,10 @@
 // layer: logic
+// What a session's agent is doing (`src/daemon/agent-state.ts`): the state
+// its last event leaves, and the fields of that state that what the agent
+// said gives, each text cut. The fields written on a pane and carried in the
+// lists stand in `daemon-panes-agent-state.test.ts`.
 import { describe, expect, it } from "vitest";
-import { agentStateAfter } from "../src/daemon/agent-state";
+import { agentStateAfter, stateFields } from "../src/daemon/agent-state";
 
 describe("agentStateAfter", () => {
   it("is working after a prompt, and after a tool's start, end or failure", () => {
@@ -48,5 +52,26 @@ describe("agentStateAfter", () => {
       expect(agentStateAfter(event, false), event).toBe(agentStateAfter(event));
     }
     expect(agentStateAfter("tool-start", false)).toBe("working");
+  });
+});
+
+describe("stateFields", () => {
+  it("gives the text, the tool and each question as the agent said them, with whether a question takes several choices", () => {
+    const questions = [{ asks: "Which?", options: [{ label: "One", implies: "the first" }, { label: "Two", implies: "" }], multiple: true }];
+    expect(stateFields({ text: "Which?", tool: "AskUserQuestion", questions })).toEqual({ stateText: "Which?", stateTool: "AskUserQuestion", stateQuestions: questions });
+  });
+
+  it("gives no text, no tool and no questions where the agent said none, and a question with no options as it is", () => {
+    expect(stateFields({ text: null, tool: null, questions: null })).toEqual({ stateText: null, stateTool: null, stateQuestions: null });
+    expect(stateFields({ text: null, tool: null, questions: [{ asks: "Go on?", options: [], multiple: false }] }).stateQuestions).toEqual([{ asks: "Go on?", options: [], multiple: false }]);
+  });
+
+  it("keeps 2000 characters of the text, of a question's text, of an option's label and of what it implies, and the tool as it is", () => {
+    const long = (letter: string): string => `${letter.repeat(2000)}and more`;
+    expect(stateFields({ text: long("t"), tool: long("x"), questions: [{ asks: long("q"), options: [{ label: long("l"), implies: long("d") }], multiple: false }] })).toEqual({
+      stateText: "t".repeat(2000),
+      stateTool: long("x"),
+      stateQuestions: [{ asks: "q".repeat(2000), options: [{ label: "l".repeat(2000), implies: "d".repeat(2000) }], multiple: false }],
+    });
   });
 });

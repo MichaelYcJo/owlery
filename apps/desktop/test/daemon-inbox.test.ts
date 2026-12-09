@@ -191,7 +191,7 @@ describe("the inbox", () => {
     expect(await set(8, { name: ` ${"a".repeat(60)} ` })).toMatchObject({ name: "a".repeat(60) });
   });
 
-  it("refuses at `setPane`, with its reason and setting nothing of the message, an id it lists no pane under, a name past 60 characters once trimmed, a colour that is none of the tabs' colours, and a name or a colour of another type", async () => {
+  it("refuses at `setPane`, with its reason and setting nothing of the message, a colour that is none of the tabs' colours beside a name that is right", async () => {
     const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
     const c = await client(url);
     await c.message("ready");
@@ -204,11 +204,8 @@ describe("the inbox", () => {
       c.send({ type: "setPane", requestId, id: session.id, ...fields });
       return ((await answerTo(c, requestId)) as { type: string; message?: string }).message;
     };
-    expect(await refused(3, { id: session.id + 100, name: "lost" })).toBe(`No pane ${String(session.id + 100)} is open.`);
-    expect(await refused(4, { name: "b".repeat(61), colour: "blue" })).toBe("A pane's name is 60 characters at most.");
+    // Each refusal and its sentence is a call (`pane-tab.test.ts`). This one names a name that is right and a colour that is not, so a name set before the colour's check stands in the panes read after it.
     expect(await refused(5, { name: "lost", colour: "orange" })).toBe("A tab's colour is green, blue or pink, or null for none.");
-    expect(await refused(6, { name: 7 })).toBe("A pane's name is a text, or null for none.");
-    expect(await refused(7, { colour: 1 })).toBe("A tab's colour is green, blue or pink, or null for none.");
     expect((await (await client(url)).message("ready")).sessions).toEqual(before);
     expect(before.find((s) => s.id === session.id)).toMatchObject({ name: "kept", colour: "green" });
   });
