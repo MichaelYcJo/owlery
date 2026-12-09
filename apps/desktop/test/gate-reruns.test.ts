@@ -118,7 +118,9 @@ type Ran = { status: number | null; signal: NodeJS.Signals | null; said: string;
  * its top, on the machine `CALM` gives it, with the record of each run of
  * test files `records` gives, in their order, and `env`. `said` is what it
  * printed after the line that says what the run takes. The variables of this
- * run's vitest are left out, as the gate's runner leaves them.
+ * run's vitest are left out, as the gate's runner leaves them, and so are the
+ * records of times a broad gate names to the run of this file, which the gate
+ * under test would otherwise hand its own run.
  */
 function gate(copy: Copy, records: unknown[], env: Record<string, string> = {}, timeout = 60_000): Ran {
   const calls = join(copy.base, "pnpm-calls");
@@ -132,7 +134,7 @@ function gate(copy: Copy, records: unknown[], env: Record<string, string> = {}, 
     writeFileSync(file, typeof record === "string" ? record : JSON.stringify(record));
     given[`PNPM_RECORD_${index + 1}`] = file;
   });
-  const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !["OWLERY_TEST_LAYER", "NODE_ENV", "TEST", "OWLERY_GATE_NOTES"].includes(name)));
+  const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !["OWLERY_TEST_LAYER", "NODE_ENV", "TEST", "OWLERY_GATE_NOTES", "OWLERY_TEST_TIMES", "OWLERY_CASE_TIMES"].includes(name)));
   const ran = spawnSync(process.execPath, [GATE], {
     cwd: copy.repo,
     encoding: "utf8",
