@@ -10,3 +10,10 @@ The gate at eaa06977be83 ran 1 test file for the change since its last run at 0e
 run: eaa06977 against b458d483
 plugin: 0.52.0
 ```
+
+The gate at 3f312c012d6e ran the typecheck and 221 test files for the change since its last run at eaa06977be83: passed. The 1-minute load was 8.91 when the run started and 6.49 when it ended, on 12 cores.
+
+```iadd
+run: 3f312c01 against 2f31f351
+plugin: 0.52.0
+```
