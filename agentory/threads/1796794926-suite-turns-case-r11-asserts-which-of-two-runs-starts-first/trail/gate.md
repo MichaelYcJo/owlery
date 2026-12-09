@@ -8,3 +8,10 @@ The gate at 9654abeaf0ac ran 1 test file again, since the run before failed: pas
 run: 9654abea against a2777acb
 plugin: 0.52.0
 ```
+
+The gate at bed1787cd3d6 ran the typecheck and 156 test files for the change since its last run at 9654abeaf0ac: passed. The 1-minute load was 40.24 when the run started and 24.01 when it ended, on 12 cores.
+
+```iadd
+run: bed1787c against 8d402b6f
+plugin: 0.52.0
+```
