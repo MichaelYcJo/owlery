@@ -80,7 +80,8 @@ describe("the mark in a run of the configuration's projects (H4)", () => {
     } catch {
       // The run wrote no note, which the assertion names with what it printed.
     }
-    const mark = (name: string, ended: boolean): string => JSON.stringify({ name: `test/marks.test.ts > ${name}`, ended });
+    // A mark's set of the waits its body awaits writes as `{}`.
+    const mark = (name: string, ended: boolean): string => JSON.stringify({ name: `test/marks.test.ts > ${name}`, ended, awaiting: new Set() });
     expect(run.printed).toContain(`Test timed out in ${FIRST_MS}ms`);
     expect(notes, run.printed).toEqual([
       "afterEach null",
@@ -93,6 +94,6 @@ describe("the mark in a run of the configuration's projects (H4)", () => {
       "afterEach null",
     ]);
     // A case of the layer `logic` is marked too; the layer `app` loads the same setup file, which `running-case.test.ts` reads.
-    expect(readFileSync(join(run.out, "logic"), "utf8"), run.printed).toBe(JSON.stringify({ name: "test/logic.test.ts > logic", ended: false }));
+    expect(readFileSync(join(run.out, "logic"), "utf8"), run.printed).toBe(JSON.stringify({ name: "test/logic.test.ts > logic", ended: false, awaiting: new Set() }));
   });
 });
