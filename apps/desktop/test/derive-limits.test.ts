@@ -44,7 +44,7 @@ const SOURCES = {
   "test/a.test.ts": [
     "// layer: logic",
     'import { beforeAll, describe, it } from "vitest";',
-    "beforeAll(() => undefined);",
+    "beforeAll(() => undefined, 30_000);",
     'describe("group", () => {',
     "  beforeAll(() => undefined, 90_000);",
     "  beforeAll(() => undefined);",
@@ -130,10 +130,10 @@ describe("the figures the command derives", () => {
     ]);
   });
 
-  it("prints for each layer, read from its file's first line, its case limit and its hook limit: the longest time a case or a hook under the layer's limit took, times the room, plus the bound for a state; prints the figure of each case and each hook that names a limit of its own, a case by its record's limit and a hook by its file's source; and names each file whose first line names no layer", () => {
+  it("prints for each layer, read from its file's first line, its case limit and its hook limit: the longest time a case or a hook under the layer's limit took, times the room, plus the bound for a state; prints the figure of each case and each hook that names a limit of its own, a case by its record's limit against the limit most cases of its layer had, the smaller where two are as many, and a hook by its file's source, whose hooks follow the setup files'; and names each file whose first line names no layer", () => {
     const runs = [0, 1, 2].map((index) =>
       record({
-        cases: [ROOM_OF_TWO[index], kase("group > two", 100), kase("group > slow", 10_000, { limitMs: 120_000 }), kase("fast", 300, { file: "test/b.test.ts" }), kase("unlayered", 50_000, { file: "test/c.test.ts" })],
+        cases: [ROOM_OF_TWO[index], kase("group > two", 100), kase("group > slow", 10_000, { limitMs: 120_000 }), kase("fast", 300, { file: "test/b.test.ts" }), kase("short", 100, { file: "test/b.test.ts", limitMs: 30_000 }), kase("unlayered", 50_000, { file: "test/c.test.ts" })],
         hooks: [hook(5, { order: 1 }), hook(700, { order: 2 }), hook(5000, { at: "group", order: 0 }), hook(400, { at: "group", order: 1 })],
         waits: [wait("test/a.test.ts:10", 1000)],
       }),
@@ -147,17 +147,19 @@ describe("the figures the command derives", () => {
     expect(opening(lines, "STATE_MS", "CASE_MS", "HOOK_MS", "own", "no layer")).toEqual([
       "STATE_MS\t2000\twait test/a.test.ts:10 until under the state bound\tmac\tlongest 1000 ms",
       "CASE_MS\tlogic\t6000\tcase test/a.test.ts > group > one\tmac\tlongest 2000 ms",
-      "CASE_MS\tprocess\t2600\tcase test/b.test.ts > fast\tmac\tlongest 300 ms",
+      "CASE_MS\tprocess\t2200\tcase test/b.test.ts > short\tmac\tlongest 100 ms",
       "CASE_MS\tdaemon\t2000\tnone",
       "CASE_MS\tpty\t2000\tnone",
       "CASE_MS\tapp\t2000\tnone",
-      "HOOK_MS\tlogic\t3400\thook test/a.test.ts > the file beforeAll 2\tmac\tlongest 700 ms",
+      "HOOK_MS\tlogic\t2800\thook test/a.test.ts > group beforeAll 1\tmac\tlongest 400 ms",
       "HOOK_MS\tprocess\t2000\tnone",
       "HOOK_MS\tdaemon\t2000\tnone",
       "HOOK_MS\tpty\t2000\tnone",
       "HOOK_MS\tapp\t2000\tnone",
       "own\t22000\tcase test/a.test.ts > group > slow\tmac\tlongest 10000 ms, limit 120000 ms",
+      "own\t2600\tcase test/b.test.ts > fast\tmac\tlongest 300 ms, limit 60000 ms",
       "own\t12000\thook test/a.test.ts > group beforeAll 0\tmac\tlongest 5000 ms",
+      "own\t3400\thook test/a.test.ts > the file beforeAll 2\tmac\tlongest 700 ms",
       "no layer\ttest/c.test.ts",
     ]);
   });
@@ -168,7 +170,7 @@ describe("the figures the command derives", () => {
       "m1.json": record({ cases: [ROOM_OF_TWO[0], at("flaky", 300), at("slowish", 8000), at("never ran", null, "skipped")], hooks: [hook(200, { file: "test/d.test.ts" })] }),
       "m2.json": record({ cases: [ROOM_OF_TWO[1], at("flaky", 400), at("slowish", 9000)], hooks: [hook(300, { file: "test/d.test.ts" })] }),
       "m3.json": record({ cases: [ROOM_OF_TWO[2], at("flaky", 30_000, "failed"), at("slowish", 9500)], hooks: [hook(10_000, { file: "test/d.test.ts", state: "cut" })] }),
-      "m4.json": record({ cases: [at("alone", 70_000, "cut"), at("flaky", 31_000, "failed")] }),
+      "m4.json": record({ cases: [at("alone", 70_000, "cut"), at("flaky", 31_000, "failed")], hooks: [hook(50, { file: "test/d.test.ts", kind: "afterAll", state: "failed" })] }),
       "h1.json": record({ cases: [at("slowish", 60_000, "cut")] }),
       "h2.json": record({ cases: [at("slowish", 50_000)] }),
     });
@@ -183,6 +185,7 @@ describe("the figures the command derives", () => {
       `hang\thook test/d.test.ts > the file beforeAll 0\tmac=${path("m3.json")}\t10000 ms, and in each of 2 other runs it passed within 5000 ms: 300 ms at most`,
       `slow\tcase test/b.test.ts > alone\tmac=${path("m4.json")}\t70000 ms, and it passed in no other run of its machine`,
       `hang\tcase test/b.test.ts > flaky\tmac=${path("m4.json")}\t31000 ms, and in each of 2 other runs it passed within 15500 ms: 400 ms at most`,
+      `slow\thook test/d.test.ts > the file afterAll 0\tmac=${path("m4.json")}\t50 ms, and it passed in no other run of its machine`,
       `slow\tcase test/b.test.ts > slowish\thosted=${path("h1.json")}\t60000 ms, and in 1 other run it passed in more than 30000 ms`,
     ]);
     expect(lines.join("\n")).not.toContain("never ran");

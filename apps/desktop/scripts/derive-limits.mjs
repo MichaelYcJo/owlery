@@ -273,7 +273,7 @@ export function derived(runs, sourceOf, stateMs) {
   const readings = [];
   for (const { member, run, ms } of failures) {
     const within = ms / room;
-    const passed = [...member.seen].filter(([other, { came }]) => other !== run && other.machine === run.machine && came).map(([, seen]) => seen.ms ?? 0);
+    const passed = [...member.seen].filter(([other, { came }]) => other.machine === run.machine && came).map(([, seen]) => seen.ms ?? 0);
     const late = passed.filter((took) => took > within);
     const where = `${member.label}\t${run.machine}=${run.path}\t${String(ms)} ms`;
     if (passed.length > 0 && late.length === 0) {
