@@ -416,20 +416,21 @@ describe("the launcher's slots", () => {
     expect([await one.exit, await second.exit, whole.said()]).toEqual([{ code: 0, signal: null }, { code: 4, signal: null }, []]);
   });
 
-  it.skipIf(!ROOM)("holds the turn while it waits for many slots, so a later run of one file waits until it has taken them, and starts after it (R11)", async () => {
+  it.skipIf(!ROOM)("holds the turn while it waits for many slots, so a later run of one file waits until it has taken them, and then holds one slot beside them (R11)", async () => {
     const { out, dist, port, marked } = await runs();
     const [pty = ""] = filesByLayer(APP_DIR).pty;
     const first = launch(UNIT, { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
     const second = launch(UNIT, { port, dist, out, mark: "b" });
     await until(() => (second.said().length > 0 ? true : undefined));
-    // The run of one file marks whether the second run had started when it started.
-    const later = launch([pty], { port, dist, out, mark: "c", env: { AFTER: "b.started" } });
+    const later = launch([pty], { port, dist, out, mark: "c" });
     await until(() => (later.said().length > 0 ? true : undefined));
     expect([second.said(), later.said(), marked("c.started")]).toEqual([[expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE))], [expect.stringMatching(waits(pty, "--project pty"))], false]);
     writeFileSync(join(out, "a.go"), "");
     await until(() => (marked("c.started") ? true : undefined));
-    expect([marked("c.after"), later.said()]).toEqual([true, [expect.stringMatching(waits(pty, "--project pty")), expect.stringMatching(starts(pty))]]);
+    // Which of the two runs' vitest starts first is no order the launcher keeps. The second run took its slots before it freed the turn, so once the later run has started, the slots stand held by the second run's `WHOLE` and the later run's one.
+    const holders = await Promise.all(Array.from({ length: CORES }, (_, at) => lineOn(port + 1 + at).then((line) => (line as { pid: number }).pid, () => undefined)));
+    expect([holders.filter((pid) => pid === second.child.pid).length, holders.filter((pid) => pid === later.child.pid).length, later.said()]).toEqual([WHOLE, 1, [expect.stringMatching(waits(pty, "--project pty")), expect.stringMatching(starts(pty))]]);
     for (const mark of ["b", "c"]) writeFileSync(join(out, `${mark}.go`), "");
     expect([await first.exit, await second.exit, await later.exit]).toEqual([
       { code: 0, signal: null },

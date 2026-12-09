@@ -8,7 +8,8 @@
 // accepted inspectors' guard, the judgment of the route and the rest after
 // it, the batch's write, the rest on the request's hold, the start of the
 // request's others, the pull request stage, the module's guard before the
-// gate, or the stage. `turnOpens`, `waitSays` and `turnStands` take each read
+// gate, or the stage; and at the step `fix-pass`, which act the turn owes
+// before the pass, or the pass. `turnOpens`, `waitSays` and `turnStands` take each read
 // of the daemon's close, the store, the sessions and git as a function, and
 // `stepAct` takes the accepted inspectors' guard, the batch's test and the
 // hold's read as functions, each called at the point and in the order the
@@ -16,19 +17,20 @@
 // takes no read that follows that check. `stepAct` takes the step, whether
 // the run is for the judgment alone, whether it already asked the request's
 // others to start and the work item's request as values the run already
-// holds, and `judgedAct` takes only values: the judgment's outcome, whether
+// holds, and `judgedAct` and `fixPassAct` take only values: the judgment's outcome, whether
 // the branch holds a build, the routing's `Planning` answer and whether the
-// run is for the judgment alone. None of them writes the store, commits, starts a
+// run is for the judgment alone; and the step, the stored stages, the
+// ceiling of rounds, the run's state and the standing. None of them writes the store, commits, starts a
 // session or a stage, or asks the request's others to start: the run keeps
 // the commit of the route's change, the directory's declaration, the reads
 // of the base and the standing, the batch's write, the request's start, each
 // stage, the rest's write of the store, the stop, the run's end and the
 // run's state, and their order.
-import type { Chain } from "../shared/protocol-chain";
+import type { Chain, ChainStage } from "../shared/protocol-chain";
 import type { WorktreeSetup } from "../shared/protocol-work-item";
 import { type OrchestratorRoute, routeJudgedSays } from "./chain/judgments";
 import { PARKED_SAYS, ROUTE_NOT_OWED_SAYS, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays } from "./chain/says";
-import type { Standing, Step } from "./chain/step";
+import { type Fold, type Standing, type Step, gateBefore, passedBefore } from "./chain/step";
 import { chainBranch } from "./daemon-chain-branch";
 import type { Stands } from "./worktree-stands";
 
@@ -239,4 +241,44 @@ export function judgedAct(judged: { route: OrchestratorRoute["route"]; asked: bo
   if (judged.asked) return { is: "rests", state: "parked", says: routeJudgedSays(judged.route, built, true) };
   if (routeOnly || (!built && planning !== "framer")) return { is: "rests", state: "rested", says: routeJudgedSays(judged.route, built, false) };
   return { is: "turns" };
+}
+
+/**
+ * What a turn at the step `fix-pass` owes, one act for each turn: the
+ * orchestrator's judgment of convergence, with the round the run's `judged`
+ * takes where it answers yes; Owlery's decision that the rounds are not
+ * converging (`chained`); the settlement; the fold; the reframe for the
+ * round's fold the standing holds; the chain's stop where the standing holds
+ * no such fold; or the fix pass, with whether a pass on the record already
+ * finished, which makes this one the second.
+ */
+export type FixPassAct = { is: "judgment"; judged: number } | { is: "chained" } | { is: "settlement" } | { is: "fold" } | { is: "reframe"; fold: Fold } | { is: "stops"; says: string } | { is: "pass"; second: boolean };
+
+/** The run's state the act at the step `fix-pass` reads: the round this run's judgment of convergence was answered yes after, or null, and whether the step is the first of a start a person made. */
+export interface PassRun {
+  judged: number | null;
+  first: boolean;
+}
+
+/**
+ * What a turn at the step `fix-pass` owes, from `chain/step.ts#gateBefore`'s
+ * answer for the daemon's chain, which settles where the rounds do not
+ * converge or reach the ceiling, so its gate owes no stop at the ceiling:
+ * the judgment, `chained`, the settlement, the fold, or the reframe with the
+ * round's fold, or the stop with the sentence that no fold of the round
+ * stands to reframe for. Where the gate owes nothing it owes the pass, the
+ * second on its record where a pass already finished on it
+ * (`chain/step.ts#passedBefore`). The run's `judged` answers the judgment
+ * only for its own round.
+ */
+export function fixPassAct(step: Extract<Step, { is: "fix-pass" }>, stages: readonly ChainStage[], ceiling: number, run: PassRun, standing: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements" | "atThird">): FixPassAct {
+  const gate = gateBefore(step, stages, ceiling, { judged: run.judged === step.round, first: run.first, settles: true }, standing);
+  if (gate === "judgment") return { is: "judgment", judged: step.round };
+  if (gate === "chained" || gate === "settlement" || gate === "fold") return { is: gate };
+  if (gate === "reframe") {
+    // The gate owes the reframe only where the record holds a fold of the round that folded findings.
+    const fold = standing.folds.find((each) => each.round === step.round);
+    return fold === undefined ? { is: "stops", says: `the record of decisions holds no fold of round ${String(step.round)} to reframe for` } : { is: "reframe", fold };
+  }
+  return { is: "pass", second: passedBefore(stages, step.round) };
 }
