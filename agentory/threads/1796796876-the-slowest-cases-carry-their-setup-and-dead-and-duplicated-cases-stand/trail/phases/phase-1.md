@@ -31,7 +31,7 @@ The frame holds, and phase 1 built to it, with these findings, each judged again
 **The parse.** `<scratchpad>/1796796876-the-slowest-cases-carry-their-setup-and-dead-and-duplicated-cases-stand/phase-1/own-worlds-rows.cjs` reads, with the TypeScript compiler of `apps/desktop`, every `.ts` file of `apps/desktop/test` that imports `standing` from `./chain-run`, and prints each call of it: its place, whether it gives `world`, the option keys it gives, an options argument it cannot resolve, the case or helper that holds it, its titles and the world it names. It follows an options argument through a variable declared in the file, a spread and a conditional, and prints a parameter it cannot follow as unresolved. It is run as `node own-worlds-rows.cjs <apps/desktop>`, and `own-worlds.cjs` beside it is the same parse without the last two columns. `helper-callers.cjs` beside it prints each call of a named helper with the case that holds it. The parse was seen to find known calls: it prints `chain-gate.test.ts:94`, which gives `world: settledWork`, as `world`, and the eighteen calls of `chain-gate.test.ts` G1 names as `own`.
 
 - At the phase's base, `f86ba68d`, run over a `git archive` of `apps/desktop/test` at that commit, it printed 231 calls: 145 that give `world`, 83 that give none, and 3 whose options pass through a parameter: `chain-delegated.ts#delegated`, `chain-start-stopped.test.ts`'s `beside` and `daemon-work-items-pane-stage.test.ts`'s `stagesOn` (executed).
-- At `0ef6655c`, the phase's last commit of code, it printed 236 calls, the five new ones of the helpers' own case among them: 218 that give `world`, 16 that give none, and 2 through a parameter, `delegated` and `stagesOn` (executed). Each call that gives none has a row below that reads `own world`, but for the helpers' own case's call that `standing` refuses before it builds anything.
+- At `0ef6655c` it printed 236 calls, the five new ones of the helpers' own case among them: 218 that give `world`, 16 that give none, and 2 through a parameter, `delegated` and `stagesOn` (executed). Each call that gives none has a row below that reads `own world`, but for the helpers' own case's call that `standing` refuses before it builds anything.
 - The three calls through a parameter were read with `helper-callers.cjs`: `beside` gives `world: besideWork` itself, each of the eleven callers of `delegated` gives `world: mergedWork`, and ten callers of `stagesOn` give a world, two keeping their own. Each caller has a row of its own below.
 
 **The name the helper gives the command a case hands its daemon** is `standing`'s option `gateCommand`, on a copy of a world built with `gate: GATE_GIVEN`. `GATE_GIVEN`, `eval "${OWLERY_CASE_GATE:-true}"`, is the world's `Broad gate`. `standing` puts the case's command in the gate's environment under `GATE_GIVEN_VARIABLE`, `OWLERY_CASE_GATE`, beside the `gateEnv` the case gives. It refuses `gateCommand` on a world it builds, on a copy whose `config.json` names another command, and with `gateEnv: undefined`.
@@ -95,13 +95,13 @@ The frame holds, and phase 1 built to it, with these findings, each judged again
 | `daemon-model-outcomes.test.ts` | appends one line, mode 0600, when the daemon reads ... | `builtWork` | titles unchanged. |
 | `daemon-model-outcomes.test.ts` | writes no line for a work item whose ledger ... | `pairWork` | titles unchanged. |
 | `daemon-reads-records-pane.test.ts` | sends no inspection for a work item whose head ... | `builtWork` | titles unchanged. |
-| `daemon-reads-records.test.ts` | sends the route left to the orchestrator with no ... | `clearedWork` | titles ["Left work"] to ["Cleared work"]. |
+| `daemon-reads-records.test.ts` | sends the route left to the orchestrator with no ... | `builtWork` | titles ["Left work"] to ["Cleared work"]. |
 | `daemon-reads-records.test.ts` | sends the commits the records at the head name ... | `pairWork` | titles unchanged. |
 | `daemon-reads-records.test.ts` | sends a work item with no `inspection` until it ... | `pairWork` | titles ["Cleared work", "Uninspected work"] to ["Cleared work", "Plain work"]. |
-| `daemon-reads-records.test.ts` | sends `took` at the head that merged another work ... | `clearedWork` | titles ["Took work"] to ["Cleared work"]; literals: `1795396351-took-work` to `1795396351-cleared-work`. |
-| `daemon-reads-records.test.ts` | still names the merge where the stored base branch ... | `clearedWork` | titles ["Took work"] to ["Cleared work"]; literals: `1795396351-took-work` to `1795396351-cleared-work`. |
+| `daemon-reads-records.test.ts` | sends `took` at the head that merged another work ... | `builtWork` | titles ["Took work"] to ["Cleared work"]; literals: `1795396351-took-work` to `1795396351-cleared-work`. |
+| `daemon-reads-records.test.ts` | still names the merge where the stored base branch ... | `builtWork` | titles ["Took work"] to ["Cleared work"]; literals: `1795396351-took-work` to `1795396351-cleared-work`. |
 | `daemon-reads-records.test.ts` | answers a `readBackRecords` with what the records of the ... | `threeWork` | titles unchanged. |
-| `daemon-reads-records.test.ts` | names the commit that lapsed an inspection, read with ... | `clearedWork` | titles unchanged. |
+| `daemon-reads-records.test.ts` | names the commit that lapsed an inspection, read with ... | `builtWork` | titles unchanged. |
 | `daemon-reads-records.test.ts` | sends, from a second daemon started on the same ... | own world | Its fact reads its titles: it asserts that no file of the run folder matches `/\b(?:cleared|lapsed)\b/i`, and the titles stand in `repositories.json`, so the file's title `Cleared work` would fail it. |
 | `daemon-repositories-records-place.test.ts` | names, in a plan that moves the check, each ... | `pairWork` | titles unchanged. |
 | `daemon-repositories-records-place.test.ts` | names, in a plan that moves the check, a ... | `unreadWork` | titles ["Unreadable work"] to ["Unread work"]; literals: the plan's `title: "Unreadable work"` to `title: "Unread work"`. |
@@ -134,9 +134,9 @@ The frame holds, and phase 1 built to it, with these findings, each judged again
 | `chain-start-stopped.test.ts` | refuses a work item that holds its batch while ... | `pairWork` | through `handedOver()`; titles unchanged. |
 | `chain-start-stopped.test.ts` | gives a work item whose chain stops before its ... | `pairWork` | through `handedOver()`; titles unchanged. |
 | `chain-start-stopped.test.ts` | writes before its round the batch of a work ... | `pairWork` | through `handedOver()`; titles unchanged. |
-| `daemon-reads-records.test.ts` | lapses a cleared work item within the read interval ... | `clearedWork` | through `cleared()`; titles unchanged. |
-| `daemon-reads-records.test.ts` | lapses a cleared work item when the branch is ... | `clearedWork` | through `cleared()`; titles unchanged. |
-| `daemon-reads-records.test.ts` | sends a lapsed inspection's sentence cut at 2000 characters, ... | `clearedWork` | through `cleared()`; titles unchanged. |
+| `daemon-reads-records.test.ts` | lapses a cleared work item within the read interval ... | `builtWork` | through `cleared()`; titles unchanged. |
+| `daemon-reads-records.test.ts` | lapses a cleared work item when the branch is ... | `builtWork` | through `cleared()`; titles unchanged. |
+| `daemon-reads-records.test.ts` | sends a lapsed inspection's sentence cut at 2000 characters, ... | `builtWork` | through `cleared()`; titles unchanged. |
 | `daemon-work-items-pane-stage.test.ts` | holds the stage a live pane of the work ... | own world | Its fact reads `linked: true`: a folder that names the worktree through its real path. No other case of the file gives it. |
 | `daemon-work-items-pane-stage.test.ts` | holds no stage told with the id of another ... | `pairWork` | through `stagesOn()`; titles unchanged. |
 | `daemon-work-items-pane-stage.test.ts` | drops the stage a pane told before the daemon ... | own world | Its fact reads `apart: true`: the `removeRepository` of repository 1 names work item 1 alone, and work item 2 stands in a repository of its own. No other case of the file gives it. |
@@ -181,7 +181,7 @@ Each world below is built once in a `beforeAll` of its file, or of its group whe
 | `daemon-model-outcomes.test.ts` | `builtWork`: `Cleared work` | 105 |
 | `daemon-model-outcomes.test.ts` | `pairWork`: `Cleared work`, `Lapsed work` | 150 |
 | `daemon-reads-records-pane.test.ts` | `builtWork`: `Cleared work` | 104 |
-| `daemon-reads-records.test.ts` | `clearedWork`: `Cleared work` | 99 |
+| `daemon-reads-records.test.ts` | `builtWork`: `Cleared work` | 99 |
 | `daemon-reads-records.test.ts` | `pairWork`: `Cleared work`, `Plain work` | 150 |
 | `daemon-reads-records.test.ts` | `threeWork`: `Cleared work`, `No directory`, `Gone branch` | 201 |
 | `daemon-repositories-records-place.test.ts` | `unreadWork`: `Unread work` | 105 |
@@ -225,7 +225,8 @@ Each run below is the crafter's, in `apps/desktop` unless it says otherwise, and
 - **The third commit.** `0ef6655c` changed `chain-gate.test.ts` and `chain-delegated.ts`, whose readers the listing prints as `chain-gate.test.ts`, `chain-pane.test.ts`, `chain-pull-request.test.ts`, `chain-route-change.test.ts`, `citations.test.ts` and `file-sizes.test.ts`; each passed at `0ef6655c`.
 - **One case alone.** `node scripts/test-in-electron.mjs test/chain-gate.test.ts '--testNamePattern=A2 of #1045'`, as the baseline of each mutant run, at `66ec6408` and at `0ef6655c`.
 - **Slowed.** `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs` over the 21 changed test files, each of the layers `process`, `daemon` and `pty`, once, at `0ef6655c`: `21 passed`, `183 passed`.
-- **The typecheck.** `pnpm run typecheck` before each commit, last at `0ef6655c`.
+- **The last commit of code.** `68748788` renames `daemon-reads-records.test.ts`'s world at the stage `built` from `clearedWork` to `builtWork`, the name the other files give such a world, and changes no call: the file ran alone at it with `OWLERY_CASE_TIMES=<file>`, `12 passed`, and so did its other readers, `citations.test.ts` and `file-sizes.test.ts`.
+- **The typecheck.** `pnpm run typecheck` before each commit, last at `68748788`.
 - **A6.** `node scripts/test-in-electron.mjs test/worlds.test.ts` at `0ef6655c`: `8 passed`.
 - **The real path, for A1 and A2.** Each of the 21 changed test files alone, `OWLERY_CASE_TIMES=<file> OWLERY_TEST_TIMES=<file> node scripts/test-in-electron.mjs test/<file>`, at `6bcb2d30`, every exit 0, and `chain-gate.test.ts`, `chain-pull-request.test.ts` and `chain-pane.test.ts`, which read what `0ef6655c` changed, alone again at `0ef6655c` with `OWLERY_CASE_TIMES=<file>`, every exit 0. The other 18 files and what they read stand at `0ef6655c` as at `6bcb2d30`. The records are in `<scratchpad>/1796796876-the-slowest-cases-carry-their-setup-and-dead-and-duplicated-cases-stand/phase-1/alone/` and `alone2/`. The phase's parse ran again at `0ef6655c` (H2 above), and each call it prints that gives no `world` has a row of the table.
 - **Not run:** the broad gate, which contract rule 2 gives the orchestrator; `gaps.md` `## Not verified` names it.
