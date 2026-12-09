@@ -102,3 +102,38 @@ Since the block above, the branch took `0b2cf4aa`, which commits that block, and
 target: 1b52ad0b33c0b4a339bf78e871b3c8e0191ea0ed against b458d48301d011a3616e9218dc5d5dcdb14f3dbb
 Verdict: cleared
 ```
+
+## The fourth run, at `f954d34f`
+
+Since the block above, the branch took `954ab9d8`, which commits that block; the merge `76e8d503` of the base at `044d29ff`, which brings #1075, #1080 and #1076; the framer's fold `cf81bfba`; round 3 at `6d51e88a`; and `f954d34f`, which records the broad run at `6d51e88a`. The merge's resolution names `apps/desktop/test/suite-turn.test.ts` and `apps/desktop/test/suite-turn-slots.test.ts`, so the inspection cleared at `1b52ad0b` lapsed. This run re-ran the claims whose coordinates those commits touched, and read the parties again.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad run passed at `6d51e88a`, and only the work item's records follow it | `trail/gate.md`, its third `iadd` block | `git merge-base --is-ancestor 6d51e88a HEAD`; `git log --ignore-submodules=none --no-merges --name-only 6d51e88a..HEAD ^044d29ff`; `git merge-base --is-ancestor 044d29ff HEAD` | holds (executed): `6d51e88a` is an ancestor of HEAD, only `f954d34f` follows it, which touches `trail/gate.md` alone, and HEAD holds the base's tip `044d29ff` |
+| The merge's resolution is read by a round | the merge `76e8d503`; `trail/rounds/round-3.md` | `git show --remerge-diff --ignore-submodules=none --format= --name-only 76e8d503`; read of round 3 | holds (executed and read): the resolution names the two test files alone, and round 3 targets `cf81bfba` over `954ab9d8..cf81bfba`, reads both, and leaves no finding open. The merge comes before the newest broad run, so no row of *Judgments of the run* is owed for it |
+| The body file is what `agentic pr-body` composes at HEAD | the body file, rewritten at 10:15 | `agentic pr-body <item> --body <file> --base 044d29ff --check` | holds (executed): exit 0, "matches" |
+| No fix after the last round record goes unread | `trail/rounds/round-3.md` | `python3 skills/code-review/scripts/chain_check.py --baseline 044d29ff --root <worktree> --inspecting` | holds (executed): it names no confirmation owed. It names the inspection as lapsed by the merge, which this run answers |
+| The code that H5, H13, the draft's runs of `check` and the probe run measured stands at HEAD | `gaps.md`, the closed rows for A4 and A5, A6, A7 to A9 and A14, and A8 on GitHub's runner; `apps/desktop/measurements/suite-times.md` | `git diff --stat 6583907e^ HEAD` over `check.yml`, `shards.mjs`, `test-times.mjs`, `wall-time.mjs`, `layers.mjs`, `suite-turn.mjs`, `test-in-electron.mjs` and `vitest.config.mts`; `git diff --stat 53eb8d69 HEAD -- apps/desktop/scripts apps/desktop/vitest.config.mts .github` | holds (executed): since the probe's parent, only the opening comment of `suite-turn.mjs` changed, to name where its cases now stand. Since H13, the harness changed by phase 3's `check.yml` and `shards.mjs`, which the draft's runs and the probe run measured, and by that comment. Each closed row and each figure of the measurement record names the commit it ran at, and the merge changed no code any of them measured. The suite's files changed with #1075, #1080 and #1076, so H5's and H13's times are times of the suite at `2c764c42` and `53eb8d69`, as each record dates them |
+| Seen red with its guard removed: the moved S7 row of "asks one slot for each file …" pins the built-app count of 6 | `trail/phases/phase-2.md` *Seen red*; the case now in `suite-turn-slots.test.ts` | in the clone at HEAD, `appFilesAtOnce` of `layers.mjs` set to return 3 by `Edit`, then `node scripts/test-in-electron.mjs test/suite-turn-slots.test.ts` in `apps/desktop` | holds (executed): exit 1, the case fails at `suite-turn-slots.test.ts:172` with its row S7 of `--project=app` expected at 6 and given 3, and the file's other 7 cases pass |
+| Seen red with its guard removed: the moved A5 case "asks by the counts a run that measures names, …" reads the counts it is given | `trail/phases/phase-1.md` *Seen red*; the case now in `suite-turn-slots.test.ts` | in the clone at HEAD, `slotsAsked` of `suite-turn.mjs` made to take `countsAtOnce({}, cores)` in place of its `counts` parameter by `Edit`, then the same command | holds (executed): exit 1, "expected [ 8, 8, 8, 6, 3, 3, 8 ] to deeply equal [ 5, 6, 5, 2, 1, 2, 12 ]" at `suite-turn-slots.test.ts:196`, and the file's other 7 cases pass |
+| The files that hold the cases of H3 and H4 pass at HEAD | `frame/design.md` A5 and the two `check:` lines the fold changed | in the clone at HEAD, `node scripts/test-in-electron.mjs test/suite-turn-slots.test.ts test/layers.test.ts test/suite-turn.test.ts` | holds (executed): exit 0, 3 files and 39 cases passed, R11 among them, after the launcher waited for other sessions' runs |
+
+The clone was put back to HEAD after each run with the guard removed (`git restore --source=HEAD`), and `git status --porcelain` lists only its two linked `node_modules`.
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as in the first run, with A5's *Verifiable how* and the two `check:` lines naming `suite-turn-slots.test.ts` beside `suite-turn.test.ts` and `layers.test.ts` | the cases at HEAD, re-run above | none |
+| the build | as in the first run; its phase records name `suite-turn.test.ts` for the cases that now stand in `suite-turn-slots.test.ts`, each a statement of the phase's own commit, and `frame/plan.md` *Alternatives considered* leaves the file a case stands in to the build | the cases at HEAD | none |
+| the last round | round 3 reads the merge's resolution and the fold, counts 29 cases standing once, and leaves no finding open | the two seen-red runs and the run of the three files above | none |
+| the changelog | unchanged since the third run | the code at HEAD; the dated runs it names | none |
+| the orchestrator's part of the pull request body | `pr.md` as the second run read it | `frame/plan.md` and `frame/questions.md` at HEAD; the `pr-body --check` above | none |
+| the orchestrator's rows of `gaps.md` | unchanged since the third run, every row of `## Not verified` closed by a run | each row's run, at the commit it names, and the code at HEAD | none |
+
+```iadd
+target: f954d34fad1f38e7552365c5fb0e1b9809e427a9 against 044d29ff7c7672e9171af58bea29b2b6b4bb25db
+Verdict: cleared
+```
