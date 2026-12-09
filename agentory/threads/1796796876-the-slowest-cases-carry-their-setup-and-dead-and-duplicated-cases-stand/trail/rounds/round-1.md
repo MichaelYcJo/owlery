@@ -41,6 +41,11 @@ In `frame/plan.md:29`, the verdict cell becomes:
 chosen: such a case keeps its own world, as *Scope* item 1 lets it and H2's row says, and so does a case that gives the daemon no gate environment, since a copy has no environment to carry its command; every other case of G2's gate options takes a copy
 ```
 
+```iadd
+verdict: fixed fb4ad755
+answer: The framer's fold `fb4ad755` writes the case the helper refuses into the frame: both editions of the `to` of `## Rule changes` in `frame/design.md` now say that a case whose fact is the login shell's environment, which gives the daemon no gate environment (`gateEnv: undefined`), builds its own world and gives its command as `gate`, since a command given on a copy reaches the gate only through the environment the case gives; `frame/plan.md`'s chosen row on `gateCommand` adds such a case to those that keep their own world; *Scope* item 2 says the command reaches the gate only through the case's environment; and phase 1's Delivers cell reads "unless its fact reads the command's text or the login shell's environment". The three starts of `daemon-gate.test.ts:78`, `:95` and `:103` keep their own world, as phase 1's H2 rows give them, and no code changed.
+```
+
 ### 2. The changelog names "no records root" as a ground for a world of a case's own, which no case of the tree keeps one for
 
 ```iadd
@@ -54,6 +59,11 @@ Why it matters: `changelog.md` becomes the release's notes and the pull request 
 
 ```text
 A case keeps a world of its own where its fact reads what the build makes: the gate command's text as `config.json` holds it, a `config.json` with no `Broad gate` key, a link, repositories apart, the `Small change` bound, the login shell's environment, or its titles. `trail/phases/phase-1.md` gives each case's row.
+```
+
+```iadd
+verdict: fixed e71ccc11
+answer: `changelog.md:6` now lists the grounds the tree keeps: "the gate command's text as `config.json` holds it, a `config.json` with no `Broad gate` key, a link, repositories apart, the `Small change` bound, the login shell's environment, or its titles". "no records root" left the list, since `rootlessWork` is a world its group builds once, and the key the list missed is `chain-gate.test.ts`'s own world for `gate: null`. The login shell's environment stood in the list already, as the fold `fb4ad755` now states it in the frame.
 ```
 
 ### 3. The measurement record turns the files' fall of 7.2 s into "about 2 s of bound", where its own account gives under a second
@@ -71,6 +81,11 @@ Why it matters: H5 hands this section to #1142's frame and to a later frame, and
 
 ```text
 The files' summed time fell by 7.2 s in the mean, from 2,052.5 s and 2,053.2 s to 2,044.5 s and 2,046.8 s: the first group's files fell by 16.0 s, about 2.0 s of its bound over the eight it runs at once, and the built-app group's rose by 8.7 s, about 1.5 s of its bound over its six, so under a second in all (issue #1030's account), inside the spread.
+```
+
+```iadd
+verdict: fixed e71ccc11
+answer: `apps/desktop/measurements/suite-times.md:236` now reads that the files' sum fell 7.2 s: the first group's files fell 16.0 s, about 2.0 s of its bound over its eight, and the built-app group's rose 8.7 s, about 1.5 s of its bound over its six, so under a second in all, inside the spread; it agrees with the paragraph that gives the account whole. `trail/phases/phase-4.md:30` stated the same figure and was false of its own commit, so the pass corrected it to the same account.
 ```
 
 ### 4. The section's table of the runs leaves out the `Command` column of #1030's *The runs*, whose columns H5 names
@@ -93,6 +108,11 @@ Why it matters: H5 (`frame/design.md:103`) asks for "a table of H1's and H4's ru
 | After, whole 2 | `a0e443f1` | the same | 8, 6 | 293.59 | 926.80 | 792.50 | 282.4 | 10.2 | 16.19 | 8.61 | 445 passed, 7 skipped |
 ```
 
+```iadd
+verdict: fixed e71ccc11
+answer: The table of the runs in `apps/desktop/measurements/suite-times.md` *The slowest cases' setup, before and after issue #1045* now has #1030's `Command` column after `Commit`: the first row gives `OWLERY_TEST_ALONE=1 OWLERY_TEST_TIMES=<file> OWLERY_CASE_TIMES=<file> pnpm --filter @owlery/desktop run test`, and the other three "the same", as #1030's table writes a repeated command. `node scripts/documents-check.mjs` passed at `e71ccc11`.
+```
+
 ### 5. A4's run on the hosted runner, which the frame gives the orchestrator, has no row of `## Not verified`
 
 ```iadd
@@ -106,6 +126,11 @@ Why it matters: A4 promises that each world phases 1 to 3 add stands under the h
 
 ```text
 | A4 on the hosted runner: each world phases 1 to 3 add, its `beforeAll` time in the hosted `case-times` artifacts of the pull request's `check` run, against the default hook limit of 10 s (`frame/design.md` G7). The phases measured each one on the owner's Mac alone, as `trail/phases/phase-1.md`, `trail/phases/phase-2.md` and `trail/phases/phase-3.md` give them | the orchestrator, once `check` has run on the pull request, as `frame/design.md` A4 states |
+```
+
+```iadd
+verdict: fixed e71ccc11
+answer: `gaps.md` `## Not verified` now holds the row the round gives: A4 on the hosted runner, each world phases 1 to 3 add, its `beforeAll` time in the hosted `case-times` artifacts of the pull request's `check` run against the default hook limit of 10 s, which the orchestrator reads once `check` has run on the pull request, as `frame/design.md` A4 states. Beside the findings, the pass corrected two statements false of their own commit: phase 1's H2 rows for the eleven cases that reach `standing` through `chain-delegated.ts#delegated` said its `world` "is now required", and now say it takes an optional `world`, given here, as `0ef6655c` made it; and phase 4's sentence on the bound, finding 3's. "Under one percent" in `trail/phases/phase-3.md` already names the two phases it counts, and the frame's G1 and `to` are the framer's. The pass's read: `agentic range agentory/threads/1796796876-the-slowest-cases-carry-their-setup-and-dead-and-duplicated-cases-stand --from 507b6639 --out <scratch>/fix-1/range.txt --fix-pass` at `e71ccc11` printed `wrote: …/range.txt, 422 lines`, `bytes: 92166 in the file, 83466 in its hunks, 8490 in its records`, `bound: 40 lines, printed hunks cut at it: 1`, and named `routing.md`, `frame/design.md`, `frame/plan.md` and `frame/questions.md` as not printed whole. The read reached line 422: lines 16 to 112 and 201 to 208 and 367 to 387 by `sed -n` with `grep -E "^[-+@]"`, their changed lines alone, and lines 392 to 422, `gaps.md` and `changelog.md` whole. Lines 113 to 200, phase 1's eleven H2 rows this pass rewrote, and 209 to 366, the round record, were read in their place as written: the rows by `git grep -c "now required"` printing 0 after the fix, and the round record whole before the pass. `node scripts/documents-check.mjs` passed at `e71ccc11`, and no code changed, so no case ran.
 ```
 
 ## Confirmations
