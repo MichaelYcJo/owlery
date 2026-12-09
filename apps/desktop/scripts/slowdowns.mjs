@@ -43,8 +43,8 @@
 // each call of `gh` is given 60 s, or the time left before two minutes from
 // the reading's start where less is left, and none is made once none is left;
 // a call that runs out its time ends the reading, and the list is then of the
-// runs read, after a line that says why the reading ended. It prints the list and appends it to
-// `--summary` as a table. The broad gate keeps the records of its runs of
+// runs read, after a line that says why the reading ended. It prints the list
+// and appends it to `--summary` as a table. The broad gate keeps the records of its runs of
 // every test file in the folder `owlery-run-times` of the clone's shared git
 // folder, and lists each of its runs against them, a run of a few files
 // among them, which it keeps as none (`keptNames`, `gateLines`,

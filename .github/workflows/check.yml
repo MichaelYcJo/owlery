@@ -230,8 +230,8 @@ jobs:
   # against those of the newest earlier runs of check that kept them, eight
   # at most, found as the deal finds an earlier run and each downloaded in one
   # call, read for two minutes at most so the step's three minutes hold the
-  # summary, written to the job's summary. It runs whatever `unit` and `app` gave, installs nothing, since
-  # the list runs on Node alone, and its steps fail it not: a list that
+  # summary, written to the job's summary. It runs whatever `unit` and `app`
+  # gave, installs nothing, since the list runs on Node alone, and its steps fail it not: a list that
   # cannot be read says so in the summary. The job `check` does not wait for
   # it, so the list decides nothing.
   slowdowns:
