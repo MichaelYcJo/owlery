@@ -85,7 +85,7 @@ const HOOKS = new Set(["beforeAll", "afterAll", "beforeEach", "afterEach"]);
 const SUITES = new Set(["describe", "suite"]);
 
 /**
- * @typedef {{ at: string | null | undefined, kind: string, own: boolean | null, many: boolean }} Registered
+ * @typedef {{ at: string | null, kind: string, own: boolean | null, many: boolean }} Registered
  * @typedef {{ source: ts.SourceFile, vitest: Map<string, string>, imports: Map<string, { path: string, name: string }>, loads: string[] }} Module
  * @typedef {{ file: string, name: string, ms: number | null, limitMs: number, state: string }} CaseEntry
  * @typedef {{ file: string, at: string | null, kind: string, order: number, ms: number | null, state: string }} HookEntry
@@ -196,8 +196,8 @@ export function hookReader(sourceOf) {
     registered = [];
     const module = /** @type {Module} */ (moduleOf(path));
     const into = /** @type {Registered[]} */ (registered);
-    /** Visits `node`, run in the suite named `at` under the one that runs `body`, and `many` where it runs a count of times the source does not give. */
-    const visit = (/** @type {ts.Node} */ node, /** @type {string | null | undefined} */ at, /** @type {boolean} */ many) => {
+    /** Visits `node`, run in the suite named `at` under the one that runs `body`, null for that one, and `many` where it runs a count of times the source does not give. */
+    const visit = (/** @type {ts.Node} */ node, /** @type {string | null} */ at, /** @type {boolean} */ many) => {
       // A function given as a value runs when its taker calls it, and a function declared runs where it is called.
       const given = (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && !ts.isVariableDeclaration(node.parent);
       if (ts.isFunctionLike(node) && !given) return;
@@ -210,13 +210,14 @@ export function hookReader(sourceOf) {
         if (called !== undefined && HOOKS.has(called) && ts.isIdentifier(node.expression)) into.push({ at, kind: called, own: limitsOf(node).length > 0, many });
         if (called !== undefined && SUITES.has(called)) {
           const [first] = node.arguments;
-          const written = first !== undefined && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) && !/\.(?:each|for)\b/u.test(node.expression.getText(module.source)) ? first.text : undefined;
-          const inner = at === undefined || written === undefined ? undefined : at === null ? written : `${at} > ${written}`;
+          // A suite whose name the source does not write gives no name its hooks can be read by.
+          if (first === undefined || !(ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) || /\.(?:each|for)\b/u.test(node.expression.getText(module.source))) return;
+          const inner = at === null ? first.text : `${at} > ${first.text}`;
           for (const argument of node.arguments) visit(ts.isArrowFunction(argument) || ts.isFunctionExpression(argument) ? argument.body : argument, inner, many);
           return;
         }
         const target = ts.isIdentifier(node.expression) ? functionOf(path, node.expression) : null;
-        for (const each of target === null ? [] : registeredBy(target.path, target.body)) into.push({ ...each, at: at === undefined || each.at === undefined ? undefined : at === null ? each.at : each.at === null ? at : `${at} > ${each.at}`, many: many || each.many });
+        for (const each of target === null ? [] : registeredBy(target.path, target.body)) into.push({ ...each, at: at === null ? each.at : each.at === null ? at : `${at} > ${each.at}`, many: many || each.many });
       }
       ts.forEachChild(node, (child) => visit(child, at, many));
     };
@@ -246,7 +247,6 @@ export function hookReader(sourceOf) {
     load(file);
     registered.push(...registeredBy(file, module.source));
     for (const each of registered) {
-      if (each.at === undefined) continue;
       const key = `${each.at ?? ""}\0${each.kind}`;
       hooks.set(key, [...(hooks.get(key) ?? []), each]);
     }

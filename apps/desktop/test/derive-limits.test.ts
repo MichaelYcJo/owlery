@@ -93,13 +93,14 @@ const SOURCES = {
     "",
   ].join("\n"),
   // A file of the layer `app` whose suites register hooks the command cannot count where they are written: one by a
-  // function a module's function hands back, some by a function the file calls in a loop, one under a condition, and some
-  // by a function that calls itself. It calls one of those functions in a suite of `describe.each`, whose name it does not
-  // write, so the hook enters none of its suites and not the file.
+  // function a module's function hands back, some by a function the file calls in a loop, one under a condition, some by
+  // two functions that call each other, each called from a suite, and some in loops of hooks of either kind of limit. It
+  // calls one of those functions in a suite of `describe.each`, whose name it does not write, so the hook enters none of
+  // its suites and not the file.
   "test/g.test.ts": [
     "// layer: app",
     'import { beforeAll, describe, it } from "vitest";',
-    'import { again, handed } from "./handed";',
+    'import { handed, ping, pong } from "./handed";',
     "const go = handed();",
     "function limited(limit: number): void {",
     "  beforeAll(() => undefined, limit);",
@@ -123,9 +124,19 @@ const SOURCES = {
     "  limited(limit);",
     '  it("one", () => undefined);',
     "});",
-    'describe("again", () => {',
-    "  again(1);",
+    'describe("ping", () => {',
+    "  ping(1);",
+    '  it("one", () => undefined);',
+    "});",
+    'describe("pong", () => {',
+    "  pong(1);",
     "  beforeAll(() => undefined);",
+    '  it("one", () => undefined);',
+    "});",
+    'describe("count", () => {',
+    "  for (const limit of [5_000, 6_000]) limited(limit);",
+    '  for (const name of ["one"]) beforeAll(() => undefined);',
+    "  beforeAll(() => undefined, 6_000);",
     '  it("one", () => undefined);',
     "});",
     "",
@@ -135,9 +146,12 @@ const SOURCES = {
     "export function handed(): () => void {",
     "  return () => beforeAll(() => undefined, 120_000);",
     "}",
-    "export function again(depth: number): void {",
+    "export function ping(depth: number): void {",
+    "  if (depth > 0) pong(depth - 1);",
+    "}",
+    "export function pong(depth: number): void {",
     "  beforeAll(() => undefined, 5_000);",
-    "  if (depth > 0) again(depth - 1);",
+    "  ping(depth);",
     "}",
     "",
   ].join("\n"),
@@ -279,15 +293,15 @@ describe("the figures the command derives", () => {
   });
 });
 
-/** What `main` printed over three runs on the Mac, each holding a case of `ROOM_OF_TWO` and `hooks`, as its lines of a hook's figure, of a hook's own and of a hook it cannot place, those of a layer no member gave left out. */
-function hookLines(hooks: unknown[]): string[] {
-  const top = tree({ "m1.json": record({ cases: [ROOM_OF_TWO[0]], hooks }), "m2.json": record({ cases: [ROOM_OF_TWO[1]], hooks }), "m3.json": record({ cases: [ROOM_OF_TWO[2]], hooks }) });
+/** What `main` printed over three runs on the Mac, each holding a case of `ROOM_OF_TWO` and `hooks`, the third `last` where given, as its lines of a hook's figure, of a hook's own and of a hook it cannot place, those of a layer no member gave left out. */
+function hookLines(hooks: unknown[], last = hooks): string[] {
+  const top = tree({ "m1.json": record({ cases: [ROOM_OF_TWO[0]], hooks }), "m2.json": record({ cases: [ROOM_OF_TWO[1]], hooks }), "m3.json": record({ cases: [ROOM_OF_TWO[2]], hooks: last }) });
   const { code, lines } = ran(
     top,
     ["m1.json", "m2.json", "m3.json"].map((name) => `mac=${join(top, name)}`),
   );
   expect(code).toBe(0);
-  return opening(lines, "HOOK_MS", "own", "unplaced").filter((line) => !line.endsWith("\tnone"));
+  return opening(lines, "HOOK_MS", "own", "unplaced").filter((line) => !(line.startsWith("HOOK_MS\t") && line.endsWith("\tnone")));
 }
 
 describe("the hooks a module under `apps/desktop/test` registers", () => {
@@ -310,16 +324,25 @@ describe("the hooks a module under `apps/desktop/test` registers", () => {
     ]);
   });
 
-  it("names as unplaced, in no layer's figure, each hook it cannot place: one the sources register nowhere it can count, and one where hooks of more than one limit stand in a count it cannot know, as those of a loop, a condition, a function that calls itself, or a function handed back; and places from either end the hooks around such a count", () => {
+  it("names as unplaced, in no layer's figure, each hook it cannot place in a run: one the sources register nowhere it can count, one of a file with no source, and one where hooks of more than one limit stand in a count it cannot know, as those of a loop, a condition, functions that call each other, or a function handed back; and places from either end the hooks around such a count", () => {
     const at = (suite: string | null, order: number, ms: number) => hook(ms, { file: "test/g.test.ts", at: suite, order });
-    expect(hookLines([at(null, 0, 50), at("late", 0, 36_000), at("twice", 0, 300), at("twice", 1, 4000), at("twice", 2, 4100), at("twice", 3, 350), at("maybe", 0, 450), at("again", 0, 4200), at("again", 1, 4300), at("again", 2, 320)])).toEqual([
+    const hooks = [at(null, 0, 50), at("late", 0, 36_000), at("twice", 0, 300), at("twice", 1, 4000), at("twice", 2, 4100), at("twice", 3, 350), at("maybe", 0, 450), at("ping", 0, 4200), at("pong", 0, 4300), at("pong", 1, 4400), at("pong", 2, 320), at("count", 0, 100), at("count", 1, 110), at("count", 2, 120)];
+    // The third run's loop of the suite `count` registered one hook more, and a hook of a file the tree does not hold was cut in each run.
+    const cut = hook(9000, { file: "test/z.test.ts", at: "gone", state: "cut" });
+    expect(hookLines([...hooks, cut], [...hooks, at("count", 3, 130), cut])).toEqual([
       "HOOK_MS\tapp\t900\thook test/g.test.ts > maybe beforeAll 0\tmac\tlongest 450 ms",
-      "own\t8400\thook test/g.test.ts > again beforeAll 0\tmac\tlongest 4200 ms",
-      "own\t8600\thook test/g.test.ts > again beforeAll 1\tmac\tlongest 4300 ms",
+      "own\t260\thook test/g.test.ts > count beforeAll 3\tmac\tlongest 130 ms",
+      "own\t8400\thook test/g.test.ts > ping beforeAll 0\tmac\tlongest 4200 ms",
+      "own\t8600\thook test/g.test.ts > pong beforeAll 0\tmac\tlongest 4300 ms",
+      "own\t8800\thook test/g.test.ts > pong beforeAll 1\tmac\tlongest 4400 ms",
       "own\t8000\thook test/g.test.ts > twice beforeAll 1\tmac\tlongest 4000 ms",
       "own\t8200\thook test/g.test.ts > twice beforeAll 2\tmac\tlongest 4100 ms",
+      "unplaced\thook test/g.test.ts > count beforeAll 0\tmac\tlongest 100 ms",
+      "unplaced\thook test/g.test.ts > count beforeAll 1\tmac\tlongest 110 ms",
+      "unplaced\thook test/g.test.ts > count beforeAll 2\tmac\tlongest 120 ms",
       "unplaced\thook test/g.test.ts > late beforeAll 0\tmac\tlongest 36000 ms",
       "unplaced\thook test/g.test.ts > the file beforeAll 0\tmac\tlongest 50 ms",
+      "unplaced\thook test/z.test.ts > gone beforeAll 0\tnone",
     ]);
   });
 });
