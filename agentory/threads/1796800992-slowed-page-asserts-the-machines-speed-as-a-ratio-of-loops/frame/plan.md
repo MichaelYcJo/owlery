@@ -51,4 +51,4 @@ No migration, variable, dependency or compatibility break. The two slowed cases 
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-09 | What did the reading of the frame against #1160 propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. The frame is taken as written: one phase changes `slowed-page.test.ts` alone, built once #1141 merges, and the orchestrator takes the five hosted runs of its real path on a draft pull request. Of *What the daemon could do beyond the issue*, both parts are noted on #1040, which asks for a record of readings across runs; the lines for #1142 are posted there | The frame at `13b635d1`, read against #1160's two *Done when* items: G-rows name the cause, a full-speed loop that takes the runner's load where the throttled one does not, from Chromium's throttler and four hosted records of #1141; the new assertions are an order (`own² > L1·L6`) and a state, and the old record shows the order holding where the ratio failed | `CLAUDE.md` *Framing and research*, and the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.52.0 |
