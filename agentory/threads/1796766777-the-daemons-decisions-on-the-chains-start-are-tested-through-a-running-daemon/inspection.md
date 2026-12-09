@@ -65,3 +65,32 @@ target: be6d97f0 against 044d29ff
 confirms: round-1#1
 Verdict: cleared
 ```
+
+## Third audit, at `ead2acd9`, after the merge of the base
+
+The base `origin/release/v0.6.0` now resolves to `5680d284`, which holds #1030 (#1066). After `be6d97f0` come three commits: `a00cdb27` commits the block above, `1af54664` merges `5680d284`, and `ead2acd9` writes `trail/gate.md`. `trail/gate.md`'s newest run names `1af54664`, an ancestor of HEAD. `git log --no-merges --name-only 1af54664..HEAD ^5680d284` lists one commit, `ead2acd9`, and it touches only `trail/gate.md`. The gate's kept output, `agentic-gate-3uh680ur/suite.txt`, reads `Test Files  424 passed | 7 skipped (431)`. The skipped files are the same seven as at `36e28b1a`, each run only by its own variable. `agentic pr-body ... --base 5680d284 --check` on the rewritten body file exited 0 ("matches"). `chain_check.py --baseline 5680d284 --inspecting` exited 0 and named nothing.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The merge resolved no path by hand | `1af54664` | `git show --remerge-diff --ignore-submodules=none --format= --name-only 1af54664` | holds (executed): it prints no path |
+| The merge changes nothing this work changed, and nothing its records state about the tree | `git diff --name-only 044d29ff 5680d284`; the work item's records | The base's diff against each path the work changes. `git diff --stat` of `apps` for `044d29ff...be6d97f0` and for `5680d284...HEAD`. A `grep` of the records for what #1030 changes (slots, shards, the built-app group) | holds (executed and read). #1030 changes `check.yml`, `CLAUDE.md`'s paragraph on starting work items, the launcher's scripts, its own test files and `vitest.config.mts`, and none of this work's 12 paths. The work's diff of `apps` is the same before and after the merge: 12 files, 1163 insertions and 308 deletions. The records name the machine's slots only in G3's dated run (446 s) and in H2's account of what bounds a time; #1030 leaves both true. `frame/plan.md` *Overlap with the release* says #1030 changes no file of this part, and that still holds. The `CLAUDE.md` rules the frame cites are not the paragraph #1030 changed |
+| `## Rule changes` still places its four operations after those of every merged item, #1030's 28 included | `frame/design.md` G8 and `## Rule changes` | `python3 skills/settle/scripts/settle.py --root <clone> --draft --released-at HEAD`, run in a `git clone --no-local` of `ead2acd9` | holds (executed): "placed 256 of 256 operations in docs/", which is 228 plus #1030's 28. `docs/architecture.md:409` and its `.ko.md` edition name `chain-start-refusal.test.ts` and `chain-restart.test.ts`, and `:436` names `request-hold.test.ts`. G8's account of the items merged by `044d29ff` is dated to that commit, and #1030 changes neither `check:` line |
+| The records have not changed since the cleared block, apart from the closing records | the work item's directory | `git diff be6d97f0 HEAD --stat -- agentory/threads/<item>/` | holds (executed): only `inspection.md` and `trail/gate.md` changed |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | unchanged | the issue, the diff, and the rule changes placed after #1030's | none |
+| the build | unchanged; the merge leaves its diff of `apps` as it was | the gate's output at `1af54664` | none |
+| the last round | Round 1, unchanged | HEAD | none |
+| the changelog | unchanged | HEAD and the gate's output | none |
+| the orchestrator's part of the pull request body | `pr.md` unchanged; `trail/gate.md` adds the run at `1af54664` | the kept output | none |
+
+```iadd
+target: ead2acd9 against 5680d284
+confirms: round-1#1
+Verdict: cleared
+```
