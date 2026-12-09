@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, earlierRunSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain/says";
+import { GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, earlierRunSays, stoppedSays } from "../src/daemon/chain/says";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-chain";
@@ -298,7 +298,7 @@ describe("the broad gate of a work item's chain", () => {
       load.now = 9;
       expect(await c.startChain(loaded.id)).toBe("done");
       const twice = await c.chain(loaded.id, "stopped");
-      expect(twice.says).toBe(stoppedSays("gate", 1, twiceFailedWhy("the command exited with code 3", "the command exited with code 3")));
+      // The sentence of two runs is `gate-stage.test.ts`'s call of `gateAfterSecond`; the case reads the one the chain says.
       expect(twice.says).toBe("The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load, and the command exited with code 3 on its second, which ran alone.");
       expect(kinds(twice)).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "failed"]]);
       expect(await gateEntries(c, loaded.id, 12)).toMatchObject([{ state: "failed" }, { state: "failed" }]);
@@ -380,17 +380,17 @@ describe("the broad gate of a work item's chain", () => {
     await gone(pids);
   });
 
-  it("refuses a start where the worktree's config.json names no command under the key, an empty one or one of white space alone: the answer names the key, no session starts and nothing is written", async () => {
-    for (const gate of [null, "", " \t"]) {
-      const { adapter, started } = noted(roles());
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, roleAdapter: adapter });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id), JSON.stringify(gate)).toBe('agentory/config.json of the worktree names no command under "Broad gate", so no broad gate can run on this branch and no inspection can be given. Name the repository\'s check there, and commit it.');
-      expect(started).toEqual([]);
-      expect(c.workItem(a.id)?.chain).toBeNull();
-      expect(subjects(a.worktree)).toEqual(["feat: greet"]);
-      expect(status(a.worktree)).toEqual([]);
-    }
+  it("refuses a start where the worktree's config.json names no command under the key: the answer names the key, no session starts and nothing is written", async () => {
+    // A key that names an empty command or one of white space alone is refused the same way (`chain-start-refusal.ts#whyNoStart`), which its calls in `chain-start-refusal.test.ts` read.
+    const gate = null;
+    const { adapter, started } = noted(roles());
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, roleAdapter: adapter });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id), JSON.stringify(gate)).toBe('agentory/config.json of the worktree names no command under "Broad gate", so no broad gate can run on this branch and no inspection can be given. Name the repository\'s check there, and commit it.');
+    expect(started).toEqual([]);
+    expect(c.workItem(a.id)?.chain).toBeNull();
+    expect(subjects(a.worktree)).toEqual(["feat: greet"]);
+    expect(status(a.worktree)).toEqual([]);
   });
 
   it("starts no command where the key lost its command on the branch since the start: the chain stops before the gate, and says so", async () => {
