@@ -24,7 +24,9 @@ The build made these statements of the frame untrue, or found that the frame lea
    - Where `git rev-parse --git-common-dir` fails, or the folder cannot be made, it says so in one line, names no record to the run, and runs as before.
 
    A17 states the gate's lines for no earlier record and for a folder it cannot write, and these choices keep every earlier output of the gate's cases as it was. Reader: the orchestrator's broad gate (A17).
-5. **H4's Mac records hold no file's time.** H4 takes the Mac runs with `OWLERY_CASE_TIMES` alone, so they hold no `test-times` record. The real path over them compares cases only. The gate's own runs name both records from now on (H9). This is no statement of the frame made untrue, and it bounds what the Mac's real path below shows.
+5. **The frame's 49 % does not come from the rule it states.** G5 reads 1.49 on the Mac over cases alone. `derive-limits.mjs`, whose `ROOM` the rule names, reads over cases, hooks and waits. Over the same four Mac records of G3 it prints `ROOM 1.54`, from a `beforeAll` of `merge-pull-request-way-back-view.test.ts`, 1960 ms against a median of 1278.5 ms. That is a share of 54 % (executed at `8db3904f`, whose code is `41947500`'s). The rule's paragraph for *The budget* in `## Rule changes` states the 49 %, and so do *Scope* item 5 and the plan's row. This goes to the framer, with item 1.
+6. **The job `slowdowns` does not fail where its command fails.** The operation on `docs/testing.md` *`check` on GitHub* says of the job that "it fails only where the command itself fails". A15 says that given an artifact it cannot download, the summary says so and the job still succeeds. The build keeps A15: both steps carry `continue-on-error: true`, so the job fails only where checking out or setting up Node fails. This goes to the framer, for the row's words.
+7. **H4's Mac records hold no file's time.** H4 takes the Mac runs with `OWLERY_CASE_TIMES` alone, so they hold no `test-times` record. The real path over them compares cases only. The gate's own runs name both records from now on (H9). This is no statement of the frame made untrue, and it bounds what the Mac's real path below shows.
 
 G13's sentence that the gate sets no `OWLERY_TEST_TIMES` and no `OWLERY_CASE_TIMES` stands of `e5322c0b`. Since `549f1161` the gate's first run names both.
 
@@ -134,7 +136,7 @@ The guards no mutant took out:
 - **Three guards on which no mutant was run**, which stand as read only:
   - `gateLines`'s `try`/`catch` in `gate-course.mjs`, for a list that throws;
   - `slowdowns.mjs`'s check that the record named `--current` stood, where it filters the run's own records;
-  - the `--hosted` mode's `catch` of a record that `JSON.parse` refuses.
+  - the `--hosted` mode's `catch` of a failing `gh`, which the case where `gh` fails holds.
 
 ### The runs of the phase
 
@@ -143,6 +145,7 @@ The guards no mutant took out:
 - `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs test/gate-reruns.test.ts`, the one changed file of `process`, passed: `Tests 14 passed (14)` (executed).
 - One case alone, `node scripts/test-in-electron.mjs test/slowdowns.test.ts '--testNamePattern=names none whose usual time is under a second'`: `Tests 1 passed | 11 skipped (12)` (executed).
 - `pnpm run typecheck` in `apps/desktop`, before each commit of code: exit 0 (executed).
+- `bf3714ce` corrected what the read of the range found in two test files: the stand-in's comment, a time past any share, and a comment's place. Their run passed: `Test Files 2 passed (2)`, `Tests 26 passed (26)` (executed).
 - **Not run by me**:
   - A15 needs GitHub's runner;
   - A17 and A8 need the broad gate, which no agent runs (contract rule 2);

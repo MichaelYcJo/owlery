@@ -10,9 +10,9 @@ Issue #1142, part 3 of issue #1026. The suite's limits were numbers that looked 
 - **On GitHub, the new job `slowdowns` of `check` writes the list to its summary.** It reads this run's records and those of up to eight earlier runs of `check`. It runs whatever `unit` and `app` gave, installs nothing, and fails nothing, and the job `check` does not wait for it.
 - **On the owner's Mac, the broad gate keeps the records of its newest eight runs and prints the list after its run.** The records stand in the folder `owlery-run-times` of the clone's shared git folder, and the list compares the run against them. Where that folder cannot be made, the gate says so and runs as before.
 - **The shares.**
-  - The Mac's share is 786 %, from three whole runs of this work, where one hook's first run took nine times its usual time.
+  - The Mac's share is 786 %, from three whole runs of this work, where one hook's first run took 8.86 times its median.
   - The hosted runner's share is not measured yet. Until it is, the job says that it compares nothing.
-- **`node apps/desktop/scripts/derive-limits.mjs` reads records of measured runs.** For each machine it gives the room, the longest time under each limit, and each failure read as a hang or a slow run. In the Mac's runs the longest case under the 60 s limit took 21.3 s, the longest hook 3.1 s, and the longest wait for a state 13.4 s of its 30 s.
+- **`node apps/desktop/scripts/derive-limits.mjs` reads records of measured runs.** For each machine it gives the room, the longest time under each limit, and each failure read as a hang or a slow run. In the Mac's runs the longest case under the 60 s limit took 21.3 s, the longest hook that names no limit 3.1 s of Vitest's 10 s, and the longest wait for a state 13.4 s of its 30 s.
 - **`node apps/desktop/scripts/limits.mjs` also lists each option of time a case hands the app's code**, such as `commitPollMs` and `readyWaitMs`, through variables, spreads and helpers.
 - **Each case that bounds a time it read of a clock records the reading** in the run's record of times. Issue #1166 sets those cases from both machines' readings.
 - **No limit, bound or timeout of the suite changed.**
