@@ -41,11 +41,21 @@ export type Wait<T> = {
   fails?: (last: T | undefined) => string | Promise<string>;
 };
 
-/** A value as a message names it: its JSON, cut to its last 3000 characters. */
-function shown(value: unknown): string {
-  if (value === undefined) return "undefined";
-  const text = JSON.stringify(value) ?? String(value);
-  return text.length > 3000 ? `…${text.slice(-3000)}` : text;
+/**
+ * The last value `read` gives, as a message names it: its JSON, cut to its
+ * last 3000 characters; or why it could not be read, where `read` throws or
+ * its value has no JSON, so naming a wait never puts another error in place
+ * of the one it names (`trail/rounds/round-1.md` of issue #1141, finding 3).
+ */
+function shown(read: () => unknown): string {
+  try {
+    const value = read();
+    if (value === undefined) return "undefined";
+    const text = JSON.stringify(value) ?? String(value);
+    return text.length > 3000 ? `…${text.slice(-3000)}` : text;
+  } catch (error) {
+    return `not readable: ${error instanceof Error ? error.message : String(error)}`;
+  }
 }
 
 /**
@@ -61,7 +71,7 @@ export async function until<T>(find: () => T | undefined | Promise<T | undefined
   const { ms = STATE_MS, poll = POLL_MS, read, fails } = options;
   const found = await polled(find, { kind: "until", site: siteOf(new Error()), boundMs: options.ms ?? null, what, read }, ms, poll);
   if (found.came) return found.value;
-  throw new Error(fails === undefined ? `timed out after ${ms} ms waiting for ${what}; the last value read was ${shown(read === undefined ? found.value : read())}` : await fails(found.value));
+  throw new Error(fails === undefined ? `timed out after ${ms} ms waiting for ${what}; the last value read was ${shown(() => (read === undefined ? found.value : read()))}` : await fails(found.value));
 }
 
 /**
@@ -136,7 +146,7 @@ export function pause(ms: number, why: string): Promise<void> {
  */
 export function awaitedLines(awaited: readonly AwaitedWait[], now: number): string {
   if (awaited.length === 0) return "\nThe case awaited no wait of waits.ts when Vitest ended it.";
-  const named = awaited.map(({ kind, site, what, since, last }) => `\n${kind} at ${site}${what === null ? "" : `, waiting for ${what}`}, for ${String(now - since)} ms; the last value read was ${shown(last())}`);
+  const named = awaited.map(({ kind, site, what, since, last }) => `\n${kind} at ${site}${what === null ? "" : `, waiting for ${what}`}, for ${String(now - since)} ms; the last value read was ${shown(last)}`);
   return `\nThe case still awaited these waits of waits.ts when Vitest ended it:${named.join("")}`;
 }
 

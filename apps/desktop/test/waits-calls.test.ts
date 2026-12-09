@@ -173,4 +173,20 @@ describe("the record a test file's process keeps of its waits and readings (H1)"
     expect(awaitedLines(awaited, 1_500)).toBe('\nThe case still awaited these waits of waits.ts when Vitest ended it:\nuntil at test/a.test.ts:9, waiting for the window, for 500 ms; the last value read was {"shown":1}\nwithin at test/b.ts:4, for 300 ms; the last value read was undefined');
     expect(awaitedLines([], 1_500)).toBe("\nThe case awaited no wait of waits.ts when Vitest ended it.");
   });
+
+  it("names a wait whose last value cannot be read, where its `read` throws or the value has no JSON, and throws no error of its own in place of Vitest's", () => {
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    const unreadable = [
+      { kind: "until", site: "test/a.test.ts:9", what: "the folder", since: 1_000, last: () => { throw new Error("the folder is gone"); } },
+      { kind: "until", site: "test/a.test.ts:10", what: "the object", since: 1_000, last: () => circular },
+    ] as const;
+    const named = awaitedLines(unreadable, 1_300);
+    expect(named).toContain("\nuntil at test/a.test.ts:9, waiting for the folder, for 300 ms; the last value read was not readable: the folder is gone\n");
+    expect(named).toMatch(/\nuntil at test\/a\.test\.ts:10, waiting for the object, for 300 ms; the last value read was not readable: Converting circular structure to JSON/u);
+  });
+
+  it("names a wait that ran out whose `read` throws, and fails with its own message", async () => {
+    await expect(until(() => undefined, "a state", { ms: 0, read: () => { throw new Error("no state to read"); } })).rejects.toThrow("timed out after 0 ms waiting for a state; the last value read was not readable: no state to read");
+  });
 });
