@@ -1,0 +1,110 @@
+// layer: logic
+// Whether a cleared chain owes the pull request stage, and whether a pull
+// request owes Owlery's merge (`src/daemon/chain/pull-request.ts`), each
+// decided from a routing, the person's choice, the patterns, GitHub's answer
+// and the stored pull request given as values.
+import { describe, expect, it } from "vitest";
+import { OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
+import { heavyUnreadSays } from "../src/daemon/chain/says";
+import type { Inspection } from "../src/shared/protocol-chain";
+import type { PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
+
+describe("whether a cleared chain owes the pull request stage", () => {
+  const HEAD = "c".repeat(40);
+  const stored = (state: PullRequest["state"], pushed = HEAD): PullRequest => ({ number: 3, url: "https://github.com/owner/project/pull/3", state, head: pushed, pushed, checks: "none", list: [], listCount: 0, readAt: 1, failure: null });
+
+  it("owes it where the routing opens the pull request and no pull request is stored, the stored one is closed, or the stored one is open and was pushed at another commit than the head", () => {
+    expect(OPEN_PULL_REQUEST).toBe("open the pull request");
+    expect(pullRequestOwed(OPEN_PULL_REQUEST, null, HEAD)).toBe(true);
+    expect(pullRequestOwed(OPEN_PULL_REQUEST, stored("closed"), HEAD)).toBe(true);
+    expect(pullRequestOwed(OPEN_PULL_REQUEST, stored("open", "d".repeat(40)), HEAD)).toBe(true);
+  });
+
+  it("owes nothing where the routing stops before the pull request or names no destination, where the stored pull request merged, and where the open one was pushed at the head", () => {
+    for (const destination of ["stop before the pull request", null, "Open the pull request"]) expect(pullRequestOwed(destination, null, HEAD), String(destination)).toBe(false);
+    expect(pullRequestOwed(OPEN_PULL_REQUEST, stored("merged", "d".repeat(40)), HEAD)).toBe(false);
+    expect(pullRequestOwed(OPEN_PULL_REQUEST, stored("open"), HEAD)).toBe(false);
+  });
+});
+
+describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
+  const HEAD = "c".repeat(40);
+  const FACTS: RepositoryFacts = { defaultBranch: "main", method: "squash" };
+  const passed = (name: string): PullRequestCheck => ({ name, state: "passed", link: null });
+  const CLEARED: Inspection = { state: "cleared", commit: "b".repeat(40), why: null };
+  /** A routing that delegates the merge, the person's choice of the merge into `release/x` in the form, the repository's default patterns, and an open pull request into `release/x` at the branch's head, its checks passed with `inspection` among them concluded `SUCCESS`, read with the inspection cleared there: each case changes one of them. */
+  const given = (more: Partial<Parameters<typeof mergeOwed>[0]> = {}, pullRequest: Partial<Parameters<typeof mergeOwed>[0]["pullRequest"]> = {}): Parameters<typeof mergeOwed>[0] => ({
+    merge: "Owlery",
+    destination: OPEN_PULL_REQUEST,
+    chosen: true,
+    chosenBase: "release/x",
+    pullRequest: { state: "open", head: HEAD, base: "release/x", draft: false, checks: "passed", list: [passed("build"), passed("inspection")], inspected: true, ...pullRequest },
+    head: HEAD,
+    inspection: CLEARED,
+    personMerges: ["~DEFAULT_BRANCH"],
+    facts: FACTS,
+    unread: { heavy: 0, steps: 0 },
+    ...more,
+  });
+
+  it("owes the merge, with the repository's default method, into a base that is not the default branch and matches none of the patterns, at a cleared head whose every listed check passed with inspection among them", () => {
+    expect(mergeOwed(given())).toEqual({ owed: true, method: "squash" });
+    expect(mergeOwed(given({ chosenBase: "feature/y" }, { base: "feature/y" }))).toEqual({ owed: true, method: "squash" });
+    expect(mergeOwed(given({ facts: { defaultBranch: "main", method: "rebase" } }))).toEqual({ owed: true, method: "rebase" });
+    expect(mergeOwed(given({ personMerges: ["production"] }))).toEqual({ owed: true, method: "squash" });
+  });
+
+  it("asks nothing where the routing does not delegate the merge, as where an edit of it took away the merge the person chose, or the pull request is no longer open", () => {
+    for (const more of [{ merge: "the person" as const }, { destination: "stop before the pull request" }, { destination: null }]) expect(mergeOwed(given(more)), JSON.stringify(more)).toEqual({ owed: false, why: null });
+    for (const state of ["merged", "closed"] as const) expect(mergeOwed(given({}, { state })), state).toEqual({ owed: false, why: null });
+  });
+
+  it("owes none where the person did not choose the merge in Owlery's window, in the form or in the view, though the routing at the head answers Merge Owlery, since any session on the branch can write that row: an edit of the routing never grants the merge (scenario 4)", () => {
+    expect(mergeOwed(given({ chosen: false }))).toEqual({ owed: false, why: "The routing answers Merge Owlery, and the person did not choose the merge for this work item in Owlery's window, so Owlery does not merge it." });
+  });
+
+  it("owes none into a base other than the one the person chose the merge into, as a round's record, a pane's gh pr create --base or a gh pr edit --base can name, nor where the work item stores no base, and says which", () => {
+    expect(mergeOwed(given({}, { base: "release/y" }))).toEqual({ owed: false, why: "The pull request merges into release/y, and the person chose the merge into release/x in Owlery's window, so Owlery does not merge it." });
+    expect(mergeOwed(given({ chosenBase: null }))).toEqual({ owed: false, why: "The pull request merges into release/x, and the work item stores no base the person chose the merge into, so Owlery does not merge it." });
+  });
+
+  it("owes none into the default branch whatever the patterns hold, nor into a base a pattern matches, and says which", () => {
+    // The person chose the merge into the base the pull request names, which GitHub's default branch or the patterns, changed after the creation, now cover.
+    for (const personMerges of [["~DEFAULT_BRANCH"], ["release/*"], []]) {
+      expect(mergeOwed(given({ personMerges, chosenBase: "main" }, { base: "main" })), personMerges.join(",")).toEqual({ owed: false, why: "Owlery never merges into main, the repository's default branch." });
+    }
+    expect(mergeOwed(given({ personMerges: ["~DEFAULT_BRANCH", "release/*"] }))).toEqual({ owed: false, why: "Owlery never merges into release/x, which matches release/* of the branches you merge." });
+    expect(mergeOwed(given({ personMerges: ["hotfix/*", "release/*", "~DEFAULT_BRANCH", "release/**"] }))).toEqual({ owed: false, why: "Owlery never merges into release/x, which matches release/*, release/** of the branches you merge." });
+  });
+
+  it("owes none where a pattern holds a part of the ruleset syntax Owlery does not read, and names that pattern as the one that matches (scenario 11)", () => {
+    expect(mergeOwed(given({ personMerges: ["~DEFAULT_BRANCH", "~ALL"] }))).toEqual({ owed: false, why: "Owlery never merges into release/x, which matches ~ALL of the branches you merge." });
+  });
+
+  it("owes none where GitHub gave no default branch and merge method, for a draft, for a head that moved, and without a cleared inspection at the head, and says why", () => {
+    expect(mergeOwed(given({ facts: null }))).toEqual({ owed: false, why: "Owlery merges no pull request while gh repo view does not give the repository's default branch and merge method." });
+    expect(mergeOwed(given({}, { draft: true }))).toEqual({ owed: false, why: "The pull request is a draft, and Owlery merges none." });
+    expect(mergeOwed(given({}, { head: "d".repeat(40) }))).toEqual({ owed: false, why: "The pull request's head ddddddd is not the branch's head ccccccc, so Owlery does not merge it." });
+    for (const inspection of [null, { state: "lapsed", commit: "b".repeat(40), why: "`feature.txt` changed after the cleared commit `bbbbbbb`." } as const]) {
+      expect(mergeOwed(given({ inspection })), String(inspection?.state)).toEqual({ owed: false, why: "No inspection is cleared at the pull request's head, so Owlery does not merge it." });
+    }
+  });
+
+  it("owes none while a check runs, where a check failed, where GitHub lists no check, where none of the checks it lists is inspection, and where the check inspection concluded other than SUCCESS, and says why", () => {
+    expect(mergeOwed(given({}, { checks: "pending", list: [{ name: "build", state: "pending", link: null }, passed("inspection")] }))).toEqual({ owed: false, why: "A check on the pull request's head still runs, and Owlery merges once every check has passed." });
+    expect(mergeOwed(given({}, { checks: "failed", list: [{ name: "lint", state: "failed", link: null }, passed("inspection")] }))).toEqual({ owed: false, why: "The check lint failed on the pull request's head, so Owlery does not merge it." });
+    const none = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it.";
+    for (const list of [[], [passed("build")]]) {
+      expect(mergeOwed(given({}, { checks: list.length === 0 ? "none" : "passed", list, inspected: false })), String(list.length)).toEqual({ owed: false, why: none });
+    }
+    // A NEUTRAL or SKIPPED inspection, such as the draft's "judged when it is ready", passes the line's mark and judged nothing.
+    expect(mergeOwed(given({}, { inspected: false }))).toEqual({ owed: false, why: none });
+  });
+
+  it("owes none while a heavy decision the person's look does not hold stands decided, or a step stands left, and says so; and owes it once the person has read the one and taken the other (#55, scenarios 9 and 10)", () => {
+    for (const unread of [{ heavy: 1, steps: 0 }, { heavy: 0, steps: 1 }, { heavy: 2, steps: 3 }]) expect(mergeOwed(given({ unread })), JSON.stringify(unread)).toEqual({ owed: false, why: heavyUnreadSays });
+    expect(mergeOwed(given({ unread: { heavy: 0, steps: 0 } }))).toEqual({ owed: true, method: "squash" });
+    // Where nothing was asked of Owlery, a heavy decision holds nothing either.
+    expect(mergeOwed(given({ merge: "the person", unread: { heavy: 1, steps: 1 } }))).toEqual({ owed: false, why: null });
+  });
+});

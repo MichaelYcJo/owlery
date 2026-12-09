@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { filesAtOnce, filesByLayer, LAYERS, layerOf } from "../scripts/layers.mjs";
+import { appFilesAtOnce, atOnceProblem, countsAtOnce, filesAtOnce, filesByLayer, LAYERS, layerOf } from "../scripts/layers.mjs";
 import { projectsOf } from "../vitest.config.mjs";
 import { ownPath } from "./own-repository";
 
@@ -74,22 +74,39 @@ describe("the layer line", () => {
 });
 
 describe("the count of files at once", () => {
-  it("gives the projects `logic`, `process`, `daemon` and `pty` one count, two thirds of the cores rounded and never under 1, and the built-app files three, in a group after theirs, on a machine of any count of cores (R14)", () => {
-    const counts: [number, number][] = [
-      [1, 1],
-      [2, 1],
-      [3, 2],
-      [4, 3],
-      [8, 5],
-      [10, 7],
-      [12, 8],
-      [16, 11],
+  it("gives the projects `logic`, `process`, `daemon` and `pty` one count, two thirds of the cores rounded and never under 1, and the built-app files half the cores rounded and never under three, in a group after theirs, on a machine of any count of cores: 2 and 3 on the hosted runner's 3 cores, and 8 and 6 on the owner's 12 (R14, A6)", () => {
+    const counts: [number, number, number][] = [
+      [1, 1, 3],
+      [2, 1, 3],
+      [3, 2, 3],
+      [4, 3, 3],
+      [8, 5, 4],
+      [9, 6, 5],
+      [10, 7, 5],
+      [12, 8, 6],
+      [16, 11, 8],
     ];
-    const ofProjects = (cores?: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => Object.fromEntries(projectsOf(APP_DIR, cores).map(({ test }) => [test?.name, { maxWorkers: test?.maxWorkers, groupOrder: test?.sequence?.groupOrder }]));
-    const given = (count: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => ({ logic: { maxWorkers: count, groupOrder: undefined }, process: { maxWorkers: count, groupOrder: undefined }, daemon: { maxWorkers: count, groupOrder: undefined }, pty: { maxWorkers: count, groupOrder: undefined }, app: { maxWorkers: 3, groupOrder: 1 } });
-    expect(counts.map(([cores]) => [cores, ofProjects(cores)])).toEqual(counts.map(([cores, count]) => [cores, given(count)]));
+    // An environment that names no counts, so a run that measures at counts of its own runs this case as any other run.
+    const ofProjects = (cores?: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => Object.fromEntries(projectsOf(APP_DIR, cores, {}).map(({ test }) => [test?.name, { maxWorkers: test?.maxWorkers, groupOrder: test?.sequence?.groupOrder }]));
+    const given = (count: number, app: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => ({ logic: { maxWorkers: count, groupOrder: undefined }, process: { maxWorkers: count, groupOrder: undefined }, daemon: { maxWorkers: count, groupOrder: undefined }, pty: { maxWorkers: count, groupOrder: undefined }, app: { maxWorkers: app, groupOrder: 1 } });
+    expect(counts.map(([cores]) => [cores, ofProjects(cores)])).toEqual(counts.map(([cores, count, app]) => [cores, given(count, app)]));
     // The configuration a run loads takes the machine's own cores, and two loads of it take one count.
-    expect([ofProjects(), ofProjects()]).toEqual([given(filesAtOnce(availableParallelism())), given(filesAtOnce(availableParallelism()))]);
+    const own = given(filesAtOnce(availableParallelism()), appFilesAtOnce(availableParallelism()));
+    expect([ofProjects(), ofProjects()]).toEqual([own, own]);
+    expect([countsAtOnce({}, 12), countsAtOnce({}, 3)]).toEqual([{ before: 8, app: 6 }, { before: 2, app: 3 }]);
+  });
+
+  it("takes the counts a run that measures names in `OWLERY_TEST_AT_ONCE`, two whole numbers from 1 to the machine's cores, and names the variable and its form for any other value (A5)", () => {
+    const ofProjects = (env: NodeJS.ProcessEnv, cores = 12): Record<string, unknown> => Object.fromEntries(projectsOf(APP_DIR, cores, env).map(({ test }) => [test?.name, test?.maxWorkers]));
+    expect(ofProjects({ OWLERY_TEST_AT_ONCE: "5,2" })).toEqual({ logic: 5, process: 5, daemon: 5, pty: 5, app: 2 });
+    expect(ofProjects({ OWLERY_TEST_AT_ONCE: "12,1" })).toEqual({ logic: 12, process: 12, daemon: 12, pty: 12, app: 1 });
+    expect(ofProjects({ OWLERY_TEST_AT_ONCE: "1,1" }, 1)).toEqual({ logic: 1, process: 1, daemon: 1, pty: 1, app: 1 });
+    expect([countsAtOnce({ OWLERY_TEST_AT_ONCE: "6,4" }, 12), atOnceProblem({}, 12), atOnceProblem({ OWLERY_TEST_AT_ONCE: "12,12" }, 12)]).toEqual([{ before: 6, app: 4 }, null, null]);
+    for (const value of ["", "5", "5,", ",2", "0,2", "5,0", "13,2", "5,13", "5;2", "5,2,1", " 5,2", "5, 2", "a,b", "2.5,2", "-1,2"]) {
+      const problem = `OWLERY_TEST_AT_ONCE holds ${JSON.stringify(value)}, and a run takes it only as <n>,<m>: two whole numbers from 1 to the machine's 12 cores, the files at once of the layers before the built app and the built-app files at once (scripts/layers.mjs).`;
+      expect(atOnceProblem({ OWLERY_TEST_AT_ONCE: value }, 12), value).toBe(problem);
+      expect(() => projectsOf(APP_DIR, 12, { OWLERY_TEST_AT_ONCE: value }), value).toThrow(problem);
+    }
   });
 });
 
@@ -116,7 +133,7 @@ describe("the guards of the layers", () => {
         'import { createRequire } from "node:module";',
         'import { spawn as spawnPty } from "node-pty";',
         'import { run } from "starts-a-process";',
-        'import { it } from "vitest";',
+        'import { beforeAll, describe, it } from "vitest";',
         `import { buildApp } from ${builtApp};`,
         'const required = createRequire(import.meta.url)("node:child_process");',
         `for (const name of ${JSON.stringify(STARTERS)}) {`,
@@ -124,9 +141,14 @@ describe("the guards of the layers", () => {
         '  it(`required ${name}`, () => { required[name]("/usr/bin/true", [], () => {}); });',
         "}",
         'it("a package Node loads", () => { run(); });',
+        // Twice, as a case whose code tries a command more than once does.
+        'it("logic: a process whose throw its code catches", () => { for (const _ of [1, 2]) { try { imported.execFileSync("/usr/bin/true"); } catch {} } });',
         'it("logic: a pty", () => { spawnPty("/bin/echo", [], {}); });',
         'it("logic: a pty whose throw its code catches", () => { try { spawnPty("/bin/echo", [], {}); } catch {} });',
         'it("logic: the built app", () => { buildApp(); });',
+        // A group whose setup starts a process, which the guard refuses before any case of the group runs, then a case of another group.
+        'describe("logic: a group whose setup starts a process", () => { beforeAll(() => { imported.execFileSync("/usr/bin/true"); }); it("logic: a case of that group", () => {}); });',
+        'it("logic: a case after a group whose setup was refused", () => {});',
         "",
       ].join("\n"),
       "test/process.test.ts": [
@@ -203,6 +225,20 @@ describe("the guards of the layers", () => {
       for (const how of ["imported", "required"]) expect(failure(`${how} ${name}`)).toBe(`Error: A case of a \`logic\` file started a process with ${name}. A file whose cases start git or another process opens with \`// layer: process\`.`);
     }
     expect(failure("a package Node loads")).toBe("Error: A case of a `logic` file started a process with execFileSync. A file whose cases start git or another process opens with `// layer: process`.");
+  });
+
+  it("fails a case of a `logic` file whose start of a process threw where the case's code caught the throw, naming the sentence once, adds no second failure to a case whose throw was not caught, and fails no case for a start refused outside it (A1)", () => {
+    const sentence = "A case of a `logic` file started a process with execFileSync. A file whose cases start git or another process opens with `// layer: process`.";
+    const caught = "logic: a process whose throw its code catches";
+    expect(failure(caught)).toBe(`Error: ${sentence}`);
+    // The case's code caught two throws of one sentence.
+    expect(ran.get(caught)?.failureMessages[0]?.split(sentence).length, caught).toBe(2);
+    for (const name of STARTERS) {
+      for (const how of ["imported", "required"]) expect(ran.get(`${how} ${name}`)?.failureMessages.length, `${how} ${name}`).toBe(1);
+    }
+    expect(ran.get("a package Node loads")?.failureMessages.length).toBe(1);
+    // A start refused in a group's setup, outside every case, fails no case of another group.
+    expect(ran.get("logic: a case after a group whose setup was refused")?.status, printed).toBe("passed");
   });
 
   it("lets a case of a `process` file start git and a case of a `daemon` file start a daemon and connect to it, and makes node-pty's `spawn` throw in a case of a `logic`, a `process` or a `daemon` file with the sentence that names `pty`", () => {
