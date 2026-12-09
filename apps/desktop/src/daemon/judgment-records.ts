@@ -1,0 +1,162 @@
+// What each judgment of a work item's chain writes into the work item's
+// record of decisions, the commit that carries it, and what a failed commit
+// takes back: the orchestrator's judgment of convergence, Owlery's decision
+// that the rounds are not converging, a round's settlement, the
+// orchestrator's fold, and its ruling on a stage's questions, with the role
+// a ruling's prompt names and the round its stage is listed at. Each
+// function takes the values the chain's run holds once the session's answer
+// is read (`daemon-chain-run.ts#ChainRunSubject`), and gives the writes in
+// their order, each with the sentence the stage stops with where it is not
+// written and whether the writes before it are then taken back, the files
+// and the subject of the commit, and whether a commit that fails takes back
+// every write. None of them writes the record, commits, starts a session or
+// reads a file: the run keeps each write, the commit, each take-back and
+// each throw, and their order
+// (`daemon-chain-run.ts#ChainRunSubject.recordJudgment`).
+import { join } from "node:path";
+import type { Ask } from "./chain/answers";
+import { carriedDecided, carriedHeavy } from "./chain/carried";
+import { type FindingChain, unconvergedGrounds } from "./chain/finding-chains";
+import { ORCHESTRATOR, type Ruling, convergenceDecided, foldDecided } from "./chain/judgments";
+import { INSPECTION_RULING_SUBJECT, ROUNDS_FOLDER, roundFile } from "./chain/record-names";
+import { followUpStep, settlementDecided, settlementGrounds, settlementHeavy } from "./chain/settlement";
+import type { Settled } from "./chain/step";
+import { OWLERY_DECIDES } from "./daemon-chain-stage";
+import type { RecordSubject } from "./daemon-record";
+import { RECORD_FILE } from "./decision-record";
+import type { Finding } from "./round-record";
+
+/** A decision as `daemon-record.ts#RecordSubject.decided` takes it. */
+export type DecisionWrite = Parameters<RecordSubject["decided"]>[1];
+
+/** A step left for the person as `daemon-record.ts#RecordSubject.leftStep` takes it. */
+export type StepWrite = Parameters<RecordSubject["leftStep"]>[1];
+
+/** One write of a judgment, a decision or a step, with the sentence the stage stops with where it is not written, and whether the writes made before it are then taken back. */
+export type JudgmentWrite = ({ is: "decision"; decision: DecisionWrite } | { is: "step"; step: StepWrite }) & { unwritten: string; withdraws: boolean };
+
+/** What a judgment writes into the record of decisions, in order, and the commit that carries it. */
+export interface JudgmentRecord {
+  writes: JudgmentWrite[];
+  /** The files the commit carries. */
+  files: readonly [string, ...string[]];
+  subject: string;
+  /** Whether a commit that fails takes every write back out of the record, so the judgment asked again writes its own. */
+  takesBack: boolean;
+}
+
+/** The ids of what a judgment's writes wrote, as `daemon-record.ts#RecordSubject.withdrawn` takes them back. */
+export interface Written {
+  decisions: number[];
+  steps: number[];
+}
+
+/** The subject of the commit of each judgment after a round, which `chain/record-names.ts#isRecordSubject` reads as a commit of the records alone. */
+function afterRoundSubject(round: number): string {
+  return `chore: record the orchestrator's judgment after round ${String(round)}`;
+}
+
+/** The subject of the commit of a ruling on a build's questions, during the build of the phase. */
+function duringBuildSubject(phase: number): string {
+  return `chore: record the orchestrator's judgment during the build of phase ${String(phase)}`;
+}
+
+/** The orchestrator's judgment of convergence after the round, as `chain/judgments.ts#convergenceOf` read it: a decision of the kind `route` by `orchestrator`, which a failed commit leaves written. */
+export function convergenceRecord(directory: string, round: number, judged: { converging: boolean; grounds: string }): JudgmentRecord {
+  return {
+    writes: [{ is: "decision", decision: { kind: "route", says: convergenceDecided(round, judged.converging), grounds: judged.grounds, by: ORCHESTRATOR.role }, unwritten: "its judgment was not written into the work item's record of decisions", withdraws: false }],
+    files: [join(directory, RECORD_FILE)],
+    subject: afterRoundSubject(round),
+    takesBack: false,
+  };
+}
+
+/** Owlery's decision that the rounds are not converging after the round, where open findings of it stand at a chain's third finding: the sentence of the orchestrator's `no`, with each such chain as its grounds, by `owlery`, under the judgments' subject. A failed commit takes it back, so the next start counts the chains again and writes it once. */
+export function unconvergedRecord(directory: string, round: number, chains: readonly FindingChain[]): JudgmentRecord {
+  return {
+    writes: [{ is: "decision", decision: { kind: "route", says: convergenceDecided(round, false), grounds: unconvergedGrounds(round, chains), by: OWLERY_DECIDES }, unwritten: "Owlery's decision that the review rounds are not converging was not written into the work item's record of decisions", withdraws: false }],
+    files: [join(directory, RECORD_FILE)],
+    subject: afterRoundSubject(round),
+    takesBack: true,
+  };
+}
+
+/** What a round's settlement is made of: the round, the findings settled and who settled them, the round's findings as its record holds them, the work item's directory and its folder from the worktree's top, and the work item's branch. */
+export interface SettlementGiven {
+  directory: string;
+  inside: string;
+  round: number;
+  settled: readonly Settled[];
+  by: string;
+  findings: readonly Pick<Finding, "number" | "heading">[];
+  branch: string;
+}
+
+/**
+ * A round's settlement: one decision of the kind `route` made by `by`, with
+ * each finding's value and grounds and the `heavy:` line of the deferred
+ * ones; then, where a finding is settled `follow-up`, the step that files
+ * the follow-up issues, made by `owlery`, which takes the decision back
+ * where it is not written. The commit carries the round's record, which
+ * takes the close blocks, and the record of decisions, under the
+ * judgments' subject, and a failed commit takes back the decision and the
+ * step.
+ */
+export function settlementRecord(given: SettlementGiven): JudgmentRecord {
+  const { directory, inside, round, settled, by, findings, branch } = given;
+  const followUp = followUpStep(round, settled, findings, join(inside, ROUNDS_FOLDER, roundFile(round)), branch);
+  const step: JudgmentWrite[] = followUp === null ? [] : [{ is: "step", step: { ...followUp, by: OWLERY_DECIDES }, unwritten: "the step that files the follow-up issues was not written into the work item's record of decisions", withdraws: true }];
+  return {
+    writes: [{ is: "decision", decision: { kind: "route", says: settlementDecided(round, settled), grounds: settlementGrounds(round, settled), heavy: settlementHeavy(round, settled), by }, unwritten: "its settlement was not written into the work item's record of decisions", withdraws: false }, ...step],
+    files: [join(directory, ROUNDS_FOLDER, roundFile(round)), join(directory, RECORD_FILE)],
+    subject: afterRoundSubject(round),
+    takesBack: true,
+  };
+}
+
+/** The orchestrator's fold of the round's open findings, as `chain/judgments.ts#foldOf` read it: a decision of the kind `fold` by `orchestrator`, which a failed commit leaves written. */
+export function foldRecord(directory: string, round: number, folded: { findings: readonly number[]; grounds: string }): JudgmentRecord {
+  return {
+    writes: [{ is: "decision", decision: { kind: "fold", says: foldDecided(round, folded.findings), grounds: folded.grounds, by: ORCHESTRATOR.role }, unwritten: "its fold was not written into the work item's record of decisions", withdraws: false }],
+    files: [join(directory, RECORD_FILE)],
+    subject: afterRoundSubject(round),
+    takesBack: false,
+  };
+}
+
+/** The stage whose answer asked the questions a ruling rules on: a build, a round, a fix pass, the pass of a batch of line comments among them, or the inspection. */
+export type Asker = "build" | "round" | "fix-pass" | "inspection";
+
+/** The role of the asking stage, which the ruling's prompt names, and the round the ruling's stage is listed at: round 0 for a build's, since no round has run, whose round is the phase. */
+export function rulingStage(asked: Asker, round: number): { by: "proofer" | "crafter" | "inspector"; round: number } {
+  return { by: asked === "round" ? "proofer" : asked === "inspection" ? "inspector" : "crafter", round: asked === "build" ? 0 : round };
+}
+
+/**
+ * The orchestrator's ruling on the questions a stage asked, as
+ * `chain/judgments.ts#rulingsOf` read it: for each ruling in order, a step
+ * left for the person, the carried question's decision of the kind `route`
+ * with `chain/carried.ts#carriedHeavy`'s line for a `defer`, or a decision of
+ * the ruling's kind with its `heavy:` line, each by `orchestrator`, and none
+ * taken back where a later one is not written. The commit's subject is the
+ * judgment during the build of the phase for a build's questions,
+ * `INSPECTION_RULING_SUBJECT` for an inspector's, and the judgment after the
+ * round otherwise. A failed commit takes the writes back only for an
+ * inspector's question, which the order reads from the commit subjects and
+ * asks again; the other askers are not asked again, and the next commit
+ * carries what they wrote.
+ */
+export function rulingRecord(directory: string, asked: Asker, round: number, rulings: readonly Ruling[], asks: readonly Pick<Ask, "asks">[]): JudgmentRecord {
+  const unwritten = "its rulings were not written into the work item's record of decisions";
+  const writes = rulings.map((ruling): JudgmentWrite => {
+    if (ruling.is === "step") return { is: "step", step: { does: ruling.does, how: ruling.how, grounds: ruling.grounds, by: ORCHESTRATOR.role }, unwritten, withdraws: false };
+    if (ruling.is === "defer") return { is: "decision", decision: { kind: "route", says: carriedDecided(asks[ruling.question - 1]?.asks ?? ""), grounds: ruling.grounds, heavy: carriedHeavy(), by: ORCHESTRATOR.role }, unwritten, withdraws: false };
+    return { is: "decision", decision: { kind: ruling.is, says: ruling.decided, grounds: ruling.grounds, heavy: ruling.heavy, by: ORCHESTRATOR.role }, unwritten, withdraws: false };
+  });
+  return {
+    writes,
+    files: [join(directory, RECORD_FILE)],
+    subject: asked === "inspection" ? INSPECTION_RULING_SUBJECT : asked === "build" ? duringBuildSubject(round) : afterRoundSubject(round),
+    takesBack: asked === "inspection",
+  };
+}

@@ -1,6 +1,7 @@
 // The chain as the store keeps it: how many of its stages a work item keeps,
-// the reading of a stored chain, which takes what an older build wrote, and
-// the stages the daemon's end cut.
+// its stages as a stage is listed on it under that bound, the reading of a
+// stored chain, which takes what an older build wrote, and the stages the
+// daemon's end cut.
 import { type Chain, type ChainStage, type ChainStageKind, type GateRun, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
 import { type RoleStage, roleStageOf } from "../../shared/protocol-roles";
 import { INSPECTOR } from "./prompts";
@@ -8,6 +9,16 @@ import { stageName } from "./says";
 
 /** How many of a chain's stages the daemon keeps with its work item, the newest. A chain of two rounds and one fix pass is three, and each round after them adds two or three. */
 export const CHAIN_STAGES_KEPT = 50;
+
+/** A chain's stages with `stage` listed as its newest, after the stages it holds, the newest `CHAIN_STAGES_KEPT` of them kept, so a stage listed on a chain that holds that many takes the oldest one's place. The stages given are left as they are. */
+export function withNewestStage(stages: readonly ChainStage[], stage: ChainStage): ChainStage[] {
+  return [...stages, stage].slice(-CHAIN_STAGES_KEPT);
+}
+
+/** A chain's stages with the listed stage `was`, that object itself and not a stage of the same fields, replaced by `by`, and every other stage in its place; the stages as they are where `was` is no longer listed. */
+export function withStageReplaced(stages: readonly ChainStage[], was: ChainStage, by: ChainStage): ChainStage[] {
+  return stages.map((stage) => (stage === was ? by : stage));
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";

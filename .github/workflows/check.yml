@@ -142,6 +142,7 @@ jobs:
         env:
           SHARDS: ${{ needs.changes.outputs.shards }}
           OWLERY_TEST_TIMES: ${{ runner.temp }}/test-times.json
+          OWLERY_CASE_TIMES: ${{ runner.temp }}/case-times.json
         run: |
           if [ -z "$SHARDS" ]; then
             pnpm --filter @owlery/desktop run test:unit --shard=${{ matrix.shard }}/3
@@ -162,6 +163,17 @@ jobs:
         with:
           name: test-times-unit-${{ matrix.shard }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/test-times.json
+          if-no-files-found: ignore
+
+      # The shard's record of each case's, hook's and wait's time, whether its
+      # step passed or failed, in an artifact of its own, since the deal reads
+      # the first `.json` file of each times artifact (issue #1141).
+      - name: keep the record of the cases' times
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: case-times-unit-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/case-times.json
           if-no-files-found: ignore
 
   app:
@@ -189,6 +201,7 @@ jobs:
       - name: the built-app files
         env:
           OWLERY_TEST_TIMES: ${{ runner.temp }}/test-times.json
+          OWLERY_CASE_TIMES: ${{ runner.temp }}/case-times.json
         run: pnpm --filter @owlery/desktop run test:app
 
       # The job's times record, whether its step passed or failed.
@@ -198,6 +211,16 @@ jobs:
         with:
           name: test-times-app-${{ github.run_attempt }}
           path: ${{ runner.temp }}/test-times.json
+          if-no-files-found: ignore
+
+      # The job's record of each case's, hook's and wait's time, whether its
+      # step passed or failed, in an artifact of its own (issue #1141).
+      - name: keep the record of the cases' times
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: case-times-app-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/case-times.json
           if-no-files-found: ignore
 
   # The one result. GitHub gives a matrix job one result, `success` only

@@ -4,7 +4,8 @@
 // a role's rule refused (`trail/refusals.md`), the round record a proofer's
 // answer holds (`roundRecordOf`), and the record a pass's closes make of a
 // round record or of a batch of line comments (`passedRecord`), with the
-// commits its close blocks name and what it is stopped with.
+// commits its close blocks name and what it is stopped with, and whether a
+// pass whose record is committed fails its stage (`passFails`).
 import { type ChainStageKind, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { PermissionAction } from "../adapters/adapter";
@@ -382,4 +383,11 @@ export function leftOpen(open: readonly number[]): string {
 /** What a second fix pass on one record that leaves findings open is stopped with, whatever it asks: the pass before it left them open too, and its question was decided or answered. */
 export function leftOpenAgain(open: readonly number[]): string {
   return `it left ${open.length === 1 ? "finding" : "findings"} ${listed(open)} open, as the fix pass before it on this record did`;
+}
+
+/** What a fix pass whose record is committed fails its stage with, or null where it does not fail: a second pass on one record that leaves findings open fails whatever it asks (`leftOpenAgain`), and a pass that leaves findings open and asks nothing fails (`leftOpen`); a pass that closes every finding, or leaves some open and asks a question, goes on. */
+export function passFails(open: readonly number[], asks: readonly Ask[], second: boolean): string | null {
+  if (open.length > 0 && second) return leftOpenAgain(open);
+  if (open.length > 0 && asks.length === 0) return leftOpen(open);
+  return null;
 }

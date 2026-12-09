@@ -2,7 +2,9 @@
 // every finding: why the order asks it and which values it offers after
 // which round, the open `should` findings Owlery settles `follow-up` itself
 // (`followUpsOf`) and the step it leaves the person for their follow-up
-// issues (`followUpStep`), the orchestrator's prompt for the others with
+// issues (`followUpStep`), the split of the open findings between Owlery
+// and the orchestrator and the whole settled in the order of the findings
+// (`settlementSplit`, `settledWhole`), the orchestrator's prompt for the others with
 // what the work item's stages have cost so far by the ledger, the reading of
 // its answer (`settlementOf`), and what the daemon records of it: one
 // decision, read back by `settlementsOf`, and the close blocks of the
@@ -46,6 +48,26 @@ export function followUpsOf(findings: readonly Pick<Finding, "number" | "severit
 /** Owlery's settlement of each open `should` of `followUp`, with its grounds, which the decision's `grounds:` line and the close block's `answer:` carry. */
 export function followUpSettled(followUp: readonly number[]): Settled[] {
   return followUp.map((finding) => ({ finding, settles: FOLLOW_UP, grounds: "a `should`, which goes to a follow-up issue once the rounds stop fixing every finding; Owlery leaves the person the step that files it." }));
+}
+
+/** How a round's open findings are split before its settlement: the findings Owlery settles `follow-up` itself, its settlement of them, the findings the orchestrator is asked to settle in the order `open` gives them, and whether Owlery settles the round alone, which starts no session. */
+export interface SettlementSplit {
+  followUp: number[];
+  owlery: Settled[];
+  asked: number[];
+  alone: boolean;
+}
+
+/** The split of a round's open findings `open`, from the round's findings as its record holds them: each open `should` to Owlery (`followUpsOf`, `followUpSettled`), and each other open finding to the orchestrator. */
+export function settlementSplit(findings: readonly Pick<Finding, "number" | "severity">[], open: readonly number[]): SettlementSplit {
+  const followUp = followUpsOf(findings, open);
+  const asked = open.filter((finding) => !followUp.includes(finding));
+  return { followUp, owlery: followUpSettled(followUp), asked, alone: asked.length === 0 };
+}
+
+/** The whole settlement of a round, from the orchestrator's part and Owlery's, in the order of the findings' numbers. */
+export function settledWhole(orchestrator: readonly Settled[], owlery: readonly Settled[]): Settled[] {
+  return [...orchestrator, ...owlery].sort((a, b) => a.finding - b.finding);
 }
 
 /**

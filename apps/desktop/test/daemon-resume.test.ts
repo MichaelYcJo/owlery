@@ -6,6 +6,11 @@
 // lifetime (#61, `frame/design.md` S1 to S9 and S15, *Done when* 1 and 7),
 // across an archive that removes the work item's folder and its restore
 // (#60) among them.
+// Each refusal of a resume, a bring-in and a change of account before its
+// place is read, and each arm of the checks the live listing stands between,
+// is a call of `src/daemon/conversation-start.ts` in
+// `conversation-start.test.ts`; the cases here read how the daemon hands
+// those checks what it read and when, and what it does with their answer.
 // Every pane starts through a stand-in for the person's shell, and no case
 // starts an agent.
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -351,7 +356,7 @@ describe("a Claude Code pane after its daemon", () => {
     }
   });
 
-  it("refuses a resume of a pane the daemon does not list, one whose process runs, a shell, and one whose agent named no conversation, and gives a shell pane no record (S9)", async () => {
+  it("refuses a resume of a pane the daemon does not list and of a shell, offers none on an ended pane whose agent named no conversation or on a shell, and gives a shell pane no record (S9)", async () => {
     const at = place();
     const staying = stayingShell();
     const { d, c } = await resuming(at, staying.shell);
@@ -359,19 +364,16 @@ describe("a Claude Code pane after its daemon", () => {
     await staying.launches(pane.id, 1);
     c.send({ type: "resume", requestId: 3, id: 999 });
     expect(await answer(c, 3)).toEqual({ type: "error", requestId: 3, message: "No pane 999 is open." });
-    c.send({ type: "resume", requestId: 4, id: pane.id });
-    expect(await answer(c, 4)).toEqual({ type: "error", requestId: 4, message: "The pane's process runs, so it has nothing to resume." });
     process.kill(staying.pidOf(pane.id), "SIGTERM");
     const ended = await until(c, pane.id, (session) => !session.alive);
     expect(ended.resume).toBeUndefined();
-    c.send({ type: "resume", requestId: 5, id: pane.id });
-    expect(await answer(c, 5)).toEqual({ type: "error", requestId: 5, message: "The pane's agent named no conversation, so there is none to resume." });
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 6, workItemId });
     const { session: shell } = await c.message("started", (m) => m.requestId === 6);
     await staying.launches(shell.id, 1);
     d.agentEvent(shell.id, "UserPromptSubmit", { session_id: CONVERSATION });
     process.kill(staying.pidOf(shell.id), "SIGTERM");
     expect((await until(c, shell.id, (session) => !session.alive)).resume).toBeUndefined();
+    // The one daemon read of the kinds the resume hands its check (`conversation-start.ts#resumeAsked`).
     c.send({ type: "resume", requestId: 7, id: shell.id });
     expect(await answer(c, 7)).toEqual({ type: "error", requestId: 7, message: "A pane of this kind does not start again on its conversation. Open a new pane." });
     expect(recordsIn(at.runDir)).toEqual([]);
@@ -474,16 +476,5 @@ describe("a Claude Code pane after its daemon", () => {
     const second = await resuming(at, stayingShell().shell, { paneKinds: PANE_KINDS.map(({ resumes: _resumes, ...kind }) => kind) });
     expect(second.c.messages.find((m): m is Extract<ServerMessage, { type: "ready" }> => m.type === "ready")?.sessions).toEqual([]);
     expect(recordsIn(at.runDir)).toEqual([expect.objectContaining({ conversation: CONVERSATION })]);
-  });
-
-  it("refuses a change of a pane's account where its kind declares no resume, though it continues (Scope item 8)", async () => {
-    const at = place();
-    const staying = stayingShell();
-    const kinds = PANE_KINDS.map(({ resumes: _resumes, ...kind }) => kind);
-    const { c } = await resuming(at, staying.shell, { paneKinds: kinds });
-    const { pane } = await claudePane(c, at.made, 1);
-    await staying.launches(pane.id, 1);
-    c.send({ type: "changeAccount", requestId: 3, id: pane.id, accountId: 1 });
-    expect(await answer(c, 3)).toEqual({ type: "error", requestId: 3, message: "A shell keeps the environment it started with, so its account is not changed. Open a new pane under the other account." });
   });
 });
