@@ -175,3 +175,31 @@ confirms: round-1#1
 confirms: round-1#2
 Verdict: cleared
 ```
+
+## Sixth run, at `810beea7`, after the merge of #1026's part 1
+
+The base now resolves to `origin/release/v0.6.0` at `db614094`. `207d5a03` commits the fifth block, which matches what the inspector wrote (`diff` printed nothing, executed). `331fd77b` merges `db614094`. `git show --remerge-diff --ignore-submodules=none --name-only 331fd77b` prints nothing, so git made the merge on its own (executed). `git diff --stat 13f1dbaa HEAD` names #1145's records and five test files: `fixture-projects.ts`, `fixture-projects.test.ts`, `running-case.test.ts`, `running-case-projects.test.ts` and `waits.test.ts`. Besides those it names only this work's `inspection.md` and `trail/gate.md`, and nothing under `docs/` or `apps/desktop/src` (executed). So no file of this work's code, tests or frame changed. `trail/gate.md`'s newest run is `331fd77b against db614094`, and only `810beea7` follows it, which touches `trail/gate.md` alone (executed). `agentic pr-body … --base db614094 --check` on the body file written again exited 0. `chain_check.py --inspecting` against `db614094` exited 0 (both executed).
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate passed at a commit that only records follow | `trail/gate.md`, `run: 331fd77b against db614094` | `git log --ignore-submodules=none --no-merges --name-only 331fd77b..HEAD ^db614094` | holds (executed) |
+| `## Rule changes` places after every merged design, #1026's among them | `frame/design.md` G9, its last paragraph | `xargs python3 -I <scratch>/inspector/test_tmp_rules_4.py < <scratch>/inspector/order-6.txt`. The list holds the nine designs in the order each reached `db614094`'s first-parent history, and this design is applied last | holds (executed): 2, 94, 6, 10, 4, 108, 28, 4 and #1026's 6 operations, then this design's 8, `refused 0` |
+| The #1026 row of *Overlap with the release*: whichever clears first, and the second merges the base | `frame/plan.md:45` | `git show --remerge-diff` of `331fd77b`; `git grep` of the row's `pause(500`, `pause(1500` and `commitPollMs: 60_000` | holds. #1026's part 1 merged first, and this branch took it by a clean merge (executed). The lines the row names still stand at `chain-pull-request.test.ts:370` and `:543`, and part 1 touched none of this work's files. The row is a reading dated 2026-12-08 at `e31be63e`, and nothing at HEAD contradicts it |
+| Round 1's closes and every earlier re-run | the earlier runs' tables | `git diff --stat 13f1dbaa HEAD` | hold: the merge changed no file any of them ran or read (executed) |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design, the plan, the build, the last round, the changelog, the orchestrator's part of the pull request body, `routing.md`, `gaps.md` | unchanged since the fifth run | HEAD at `810beea7`; the merged designs' operations | none: the merge brought no file of this work, and its operations place with this design's |
+
+The broad run was read at a commit that only records follow. The operations were applied again with every merged design, and each party was compared again.
+
+```iadd
+target: 810beea7 against db614094
+confirms: round-1#1
+confirms: round-1#2
+Verdict: cleared
+```
