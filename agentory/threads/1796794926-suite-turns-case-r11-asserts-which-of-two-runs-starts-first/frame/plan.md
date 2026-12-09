@@ -43,4 +43,4 @@ None. The work changes one test case. It adds no dependency, variable or migrati
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-09 | What did the reading of the frame against #1062 propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. The frame is taken as written: one phase changes R11 alone, and the launcher stays. Of *What the daemon could do beyond the issue*, the one part is filed as #1152 | The frame at `c9fd4d48`, read against #1062's two *Done when* items: G1 and G2 name the order R11 asserted as one no code sets, the forced-order probe reproduced the hosted value, and the class read finds `c.after` the one member; phase 1 shows the change red and green with the order forced both ways | `CLAUDE.md` *Framing and research*, and the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.52.0 |
