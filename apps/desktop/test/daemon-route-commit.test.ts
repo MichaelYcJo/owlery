@@ -15,7 +15,8 @@ import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { routingText } from "../src/daemon/chain/routing";
 import { branchOf, git } from "./repositories";
-import { client, heldGit, standing } from "./chain-run";
+import { client, heldGit, stageWorld, standing } from "./chain-run";
+import { world } from "./worlds";
 import { DIRECTORY, NAME, TODAY, commitAll, head, write } from "./chain-work-item";
 import { cleanups, withStoredWorkItems, storedWorlds, logged } from "./daemon-run";
 import { NOW, DAY, status, commitsIn, newest, storedItems, onOwlChain, QUICK, CHANGED, declared, change, lastOf, routeRests } from "./daemon-route-commit-cases";
@@ -154,10 +155,13 @@ describe("the commit of the person's change of the route in the work item's view
 });
 
 describe("the person's change of the route across a close of the daemon", () => {
+  /** The work item `Waiting work` as `standing` builds it, built once for the group. */
+  const waitingWork = world(() => stageWorld("built", ["Waiting work"]));
+
   const subject = (worktree: string): string => git(worktree, "log", "-1", "--format=%s").trim();
 
   it("keeps the change a working session held at the close, and the next daemon on the same run folder commits it once nothing works; a commit of the change that the close ended leaves `routing.md` as it stood and nothing staged, and the next daemon commits the change (#393 scenario 23)", async () => {
-    const stood = await standing(cleanups, ["Waiting work"], { roleAdapter: fakeAdapter({ delayMs: 3000 }), wordPassMs: 50, wordRetryMs: 200, commitCloseWaitMs: 300, readyMs: STATE_MS });
+    const stood = await standing(cleanups, ["Waiting work"], { world: waitingWork, roleAdapter: fakeAdapter({ delayMs: 3000 }), wordPassMs: 50, wordRetryMs: 200, commitCloseWaitMs: 300, readyMs: STATE_MS });
     const a = stood.workItems[0]!;
     mkdirSync(join(stood.made.repo, ".github", "workflows"), { recursive: true });
     writeFileSync(join(stood.made.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");

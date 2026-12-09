@@ -10,11 +10,17 @@ import { describe, expect, it } from "vitest";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { chainCommand } from "../src/daemon/chain-command";
 import { branchOf, git } from "./repositories";
-import { client, standing } from "./chain-run";
+import { client, stageWorld, standing } from "./chain-run";
+import { world } from "./worlds";
 import { NOW, VERSION } from "./chain-work-item";
 import { BUNDLE } from "./chain-command-run";
 import { commitInspection } from "./chain-roles";
 import { cleanups } from "./daemon-run";
+
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
+/** The work items `Cleared work` and `Lapsed work`, built once for the file. */
+const pairWork = world(() => stageWorld("built", ["Cleared work", "Lapsed work"]));
 
 describe("the record of the work items that cleared", () => {
   const NAME = "1795396351-cleared-work";
@@ -31,7 +37,7 @@ describe("the record of the work items that cleared", () => {
   };
 
   it("appends one line, mode 0600, when the daemon reads a work item's inspection as cleared, from its rounds in the ledger, appends none for a second daemon that reads the same commit, and the chain command's `models` then reads the record beside the ledger (issue #420)", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { commitPollMs: 50 });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 50 });
     const [item] = stood.workItems as [(typeof stood.workItems)[number]];
     const branch = branchOf(item);
     writeFileSync(join(stood.runDir, "ledger.jsonl"), rounds(stood.made, item.id, branch, ["sonnet", "sonnet", "sonnet"]).map((entry) => `${JSON.stringify(entry)}\n`).join(""));
@@ -62,7 +68,7 @@ describe("the record of the work items that cleared", () => {
   });
 
   it("writes no line for a work item whose ledger holds no round entry, none for one whose inspection is lapsed where the daemon first reads it, and none for a line of the file that is no whole record, which the reader skips (issue #420)", async () => {
-    const stood = await standing(cleanups, ["Cleared work", "Lapsed work"], { commitPollMs: 50 });
+    const stood = await standing(cleanups, ["Cleared work", "Lapsed work"], { world: pairWork, commitPollMs: 50 });
     const [a, b] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
     writeFileSync(join(stood.runDir, "ledger.jsonl"), rounds(stood.made, b.id, branchOf(b), ["sonnet"]).map((entry) => `${JSON.stringify(entry)}\n`).join(""));
     // The commits are made while no daemon reads, so the first read of each branch holds the inspection as the case left it.

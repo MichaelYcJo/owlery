@@ -34,6 +34,8 @@ const noBranch = world(() => noBranchWorld());
 
 /** The world of a work item whose chain cleared it, with a bare remote `origin`. */
 const clearedWork = world(() => stageWorld("cleared"));
+/** The work item `Held chain` as `standing` builds it, built once for this file. */
+const heldWork = world(() => stageWorld("built", ["Held chain"]));
 
 describe("the index acts over the daemon's socket", () => {
   it("stages one hunk of two and answers `indexChanged`, so the source `unstaged` read again holds the other alone, and unstages it from the source `staged` (scenarios 1 and 3)", async () => {
@@ -70,7 +72,7 @@ describe("the index acts over the daemon's socket", () => {
     cleanupsAfter.push(chainCleanups);
     let release = (): void => {};
     const held = new Promise<void>((resolve) => (release = resolve));
-    const { c, workItems } = await standing(chainCleanups, ["Held chain"], { roleAdapter: fakeAdapter({ work: () => held }) });
+    const { c, workItems } = await standing(chainCleanups, ["Held chain"], { world: heldWork, roleAdapter: fakeAdapter({ work: () => held }) });
     const { id, worktree } = workItems[0]!;
     expect(await c.startChain(id)).toBe("done");
     writeFileSync(join(worktree, "feature.txt"), "A greeting, changed\n");

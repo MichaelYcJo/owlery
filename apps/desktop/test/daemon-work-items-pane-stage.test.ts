@@ -10,8 +10,8 @@ import { describe, expect, it } from "vitest";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import type { PaneStage, WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf } from "./repositories";
-import { standing } from "./chain-run";
-import { commitAll, NOW, write } from "./chain-work-item";
+import { type StandingWorld, stageWorld, standing } from "./chain-run";
+import { type Cleanups, commitAll, NOW, write } from "./chain-work-item";
 import { routingText } from "../src/daemon/chain/routing";
 import { chainCommand } from "../src/daemon/chain-command";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
@@ -19,11 +19,19 @@ import { TURN_SOCKET, TurnServer } from "../src/daemon/turn-socket";
 import { BUNDLE } from "./chain-command-run";
 import { clean, givenRound } from "./chain-roles";
 import { VERSION } from "./chain-work-item";
+import { world } from "./worlds";
 import { cleanups } from "./daemon-run";
 
+/** The work item `Built work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built", ["Built work"]));
+/** The work items `Built work` and `Other work`, built once for the file. */
+const pairWork = world(() => stageWorld("built", ["Built work", "Other work"]));
+/** The work items `Built work`, `Other work` and `Third work`, built once for the file. */
+const threeWork = world(() => stageWorld("built", ["Built work", "Other work", "Third work"]));
+
 describe("the stage a pane's session runs", () => {
-  /** A daemon whose clock the case moves, with work items of these titles and no pass of reads while the case runs, and a pane's command the case names before each start. */
-  async function stagesOn(titles: string[], options: { linked?: boolean; apart?: boolean; endWaitMs?: number } = {}) {
+  /** A daemon whose clock the case moves, with work items of these titles and no pass of reads while the case runs, and a pane's command the case names before each start: on a copy of the world `world` names, or on a world of its own built with `linked` or `apart`. */
+  async function stagesOn(titles: string[], options: { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> }; linked?: boolean; apart?: boolean; endWaitMs?: number } = {}) {
     const clock = { now: NOW };
     const pane = { command: "sleep 30" };
     const stood = await standing(cleanups, titles, { ...options, commitPollMs: 60_000, now: () => clock.now, commandFor: () => ({ command: "/bin/sh", args: ["-c", pane.command], env: {} }) });
@@ -71,7 +79,7 @@ describe("the stage a pane's session runs", () => {
   });
 
   it("holds no stage told with the id of another work item's pane, of a pane whose process exited or of no pane, and none for a folder that is no work item's worktree (issue #223)", async () => {
-    const on = await stagesOn(["Built work", "Other work"]);
+    const on = await stagesOn(["Built work", "Other work"], { world: pairWork });
     const [a, b] = on.workItems as [(typeof on.workItems)[number], (typeof on.workItems)[number]];
     const other = await on.opened(b.id);
     on.pane.command = "exit 0";
@@ -121,7 +129,7 @@ describe("the stage a pane's session runs", () => {
   });
 
   it("drops the stage at a `stage-ended` line, and sends in the same lists the work item's records read again (issue #223)", async () => {
-    const on = await stagesOn(["Built work"]);
+    const on = await stagesOn(["Built work"], { world: builtWork });
     const [item] = on.workItems as [(typeof on.workItems)[number]];
     const pane = await on.opened(item.id);
     on.d.stageTold({ is: "stage", folder: item.worktree, pane, kind: "round", round: 1, model: null });
@@ -137,7 +145,7 @@ describe("the stage a pane's session runs", () => {
   });
 
   it("drops the stage a pane told once the pane is closed, and once its process exits (issue #223)", async () => {
-    const on = await stagesOn(["Built work"]);
+    const on = await stagesOn(["Built work"], { world: builtWork });
     const [item] = on.workItems as [(typeof on.workItems)[number]];
     const closed = await on.opened(item.id);
     on.d.stageTold({ is: "stage", folder: item.worktree, pane: closed, kind: "round", round: 1, model: null });
@@ -156,7 +164,7 @@ describe("the stage a pane's session runs", () => {
   });
 
   it("carries a broad gate that asks for its turn in the worktree as a stage of the kind `gate` of the rounds recorded, from its ask's time, while it waits and while it runs, over the stage the daemon holds, which stands again once the gate's turn ends (issue #223)", async () => {
-    const on = await stagesOn(["Built work"]);
+    const on = await stagesOn(["Built work"], { world: builtWork });
     const [item] = on.workItems as [(typeof on.workItems)[number]];
     write(item.worktree, "agentory/threads/1-work/routing.md", routingText("1-work", branchOf(item), "2026-11-26"));
     write(item.worktree, "agentory/threads/1-work/trail/rounds/round-1.md", "# Review round 1: 1-work\n");
@@ -181,7 +189,7 @@ describe("the stage a pane's session runs", () => {
     expect(await on.carried(item.id, (stage) => stage?.kind === "inspection")).toEqual({ kind: "inspection", round: 1, since: NOW });
   });
   it("enters one entry in the ledger for a stage the daemon is told ended, from the clock of the first line that held it to the clock of the line that ended it, with the model of the latest line and nothing the daemon cannot read from a pane (issue #418)", async () => {
-    const on = await stagesOn(["Built work"]);
+    const on = await stagesOn(["Built work"], { world: builtWork });
     const [item] = on.workItems as [(typeof on.workItems)[number]];
     const pane = await on.opened(item.id);
     on.d.stageTold({ is: "stage", folder: item.worktree, pane, kind: "round", round: 1, model: "opus" });
@@ -207,7 +215,7 @@ describe("the stage a pane's session runs", () => {
   });
 
   it("enters the stage a line of another kind or another round ends, and holds the new stage, whose own end enters it (issue #418)", async () => {
-    const on = await stagesOn(["Built work"]);
+    const on = await stagesOn(["Built work"], { world: builtWork });
     const [item] = on.workItems as [(typeof on.workItems)[number]];
     const pane = await on.opened(item.id);
     on.d.stageTold({ is: "stage", folder: item.worktree, pane, kind: "round", round: 1, model: "opus" });
@@ -223,7 +231,7 @@ describe("the stage a pane's session runs", () => {
   });
 
   it("enters no stage a pane did not end: not at the end of its pane, not at the work item's archive and not at the daemon's close (issue #418)", async () => {
-    const on = await stagesOn(["Built work", "Other work", "Third work"]);
+    const on = await stagesOn(["Built work", "Other work", "Third work"], { world: threeWork });
     const [a, b, c] = on.workItems as [(typeof on.workItems)[number], (typeof on.workItems)[number], (typeof on.workItems)[number]];
     const closed = await on.opened(a.id);
     const archived = await on.opened(b.id);
@@ -238,7 +246,7 @@ describe("the stage a pane's session runs", () => {
   });
 
   it("enters a null model where the line named none, as a chain command of an earlier build tells it (issue #418)", async () => {
-    const on = await stagesOn(["Built work"]);
+    const on = await stagesOn(["Built work"], { world: builtWork });
     const [item] = on.workItems as [(typeof on.workItems)[number]];
     const pane = await on.opened(item.id);
     on.d.stageTold({ is: "stage", folder: item.worktree, pane, kind: "inspection", round: 1, model: null });
@@ -247,7 +255,7 @@ describe("the stage a pane's session runs", () => {
     expect(on.ledger()[0]).toMatchObject({ stage: { role: "inspector", stage: "inspection" }, chain: { kind: "inspection", round: 1 }, model: null });
   });
   it("enters the stage the chain command's `owed` handed a pane's session, with the model it printed, once `round` records the proofer's answer: the promise of #418, over the turn socket of a daemon that holds the pane (issue #418)", async () => {
-    const on = await stagesOn(["Built work"]);
+    const on = await stagesOn(["Built work"], { world: builtWork });
     const [item] = on.workItems as [(typeof on.workItems)[number]];
     const pane = await on.opened(item.id);
     const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), on.d.turnGiver(), (line) => on.d.stageTold(line));

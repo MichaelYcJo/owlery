@@ -13,13 +13,15 @@ import { type ServerMessage } from "../src/shared/protocol";
 import { runsNothing } from "../src/main/daemon-client";
 import { temporaryRepository } from "./repositories";
 import { clean, roles } from "./chain-roles";
-import { client as chainClient, standing } from "./chain-run";
+import { GATE_GIVEN, client as chainClient, stageWorld, standing } from "./chain-run";
 import { cleanups, daemon, client, daemonWithWorkItem, PROOFER, proofersAnswer, withScratch, paneWorkWorld } from "./daemon-run";
 import { pause, until } from "./waits";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
 const paneWork = world(paneWorkWorld);
+/** The work item `Chained work`, whose broad gate runs the command a case gives the daemon it starts on a copy (`chain-run.ts#GATE_GIVEN`), built once for the file. */
+const chainedWork = world(() => stageWorld("built", ["Chained work"], { gate: GATE_GIVEN }));
 
 describe("the daemon's local server", () => {
   it("listens on the loopback address only", async () => {
@@ -229,7 +231,7 @@ describe("idle exit", () => {
 
   // The judgment of a load (src/main/daemon-client.ts, `runsNothing`) mirrors this exit over the lists a `ready` carries, so its cases read the lists the daemon really sends; those of a live pane stand in `daemon-panes-alive.test.ts`.
   it("sends in `ready` lists that a load reads as a daemon that runs something while a chain runs with no session of it working, and as one that runs nothing once the chain rests", async () => {
-    const stood = await standing(cleanups, ["Chained work"], { gate: "sleep 2", roleAdapter: roles({ proofer: clean }) });
+    const stood = await standing(cleanups, ["Chained work"], { world: chainedWork, gateCommand: "sleep 2", roleAdapter: roles({ proofer: clean }) });
     expect(await stood.c.startChain(1)).toBe("done");
     // The broad gate is the stage, and the round's session before it has finished.
     await stood.c.until(() => {
