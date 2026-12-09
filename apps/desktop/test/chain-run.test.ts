@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { stageWorld, standing } from "./chain-run";
 import type { Cleanups } from "./chain-work-item";
+import { recordReading } from "./recorded-times";
 import { STATE_MS } from "./waits";
 import { world } from "./worlds";
 
@@ -31,6 +32,7 @@ describe("the bound of each wait of the chain client", () => {
     const from = performance.now();
     await expect(standing(cleanups, ["Waiting work"], { world: waitingWork, token: "o".repeat(64), readyMs: SHORT_MS })).rejects.toThrow("timed out");
     const took = performance.now() - from;
+    recordReading("the milliseconds standing waited for a ready that never came, under the bound the case names", took);
     expect(took).toBeGreaterThanOrEqual(SHORT_MS);
     expect(took).toBeLessThan(DEFAULT_MS / 2);
   });

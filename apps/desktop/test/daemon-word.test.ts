@@ -16,6 +16,7 @@ import { readDecisionRecord, withBatchQuestion, withDecision, withStep } from ".
 import { CHAIN_RUNS_SAYS, RENAMED_ROUTING_SUBJECT } from "../src/daemon/work-item-setting";
 import { COMMIT_END_GRACE_MS } from "../src/daemon/worktree-stands";
 import type { WorkItem } from "../src/shared/protocol-work-item";
+import { recordReading } from "./recorded-times";
 import { branchOf, commitFile, git, runs } from "./repositories";
 import { heldGit } from "./chain-run";
 import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
@@ -481,6 +482,7 @@ describe("the commit of a person's word", () => {
     const from = Date.now();
     await d.close();
     const took = Date.now() - from;
+    recordReading("the milliseconds the daemon's close took with a pre-commit hook that never ends", took);
     // The close's one timer of the wait.
     expect(took).toBeGreaterThanOrEqual(leastSpan(WAIT_MS));
     expect(took).toBeLessThan(WAIT_MS + COMMIT_END_GRACE_MS);

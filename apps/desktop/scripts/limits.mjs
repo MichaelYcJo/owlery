@@ -59,6 +59,17 @@
 //   read as `limit` reads code, with vitest's names wherever the text does
 //   not import them, and for a call named `until` or `within` whose options
 //   name `ms`.
+// - `option`: a property whose name ends in `Ms` of an object literal a call
+//   or a `new` hands, where the checker resolves the property, in the type
+//   the argument's place expects, to a declaration under `apps/desktop/src`,
+//   as an option a case hands the daemon is (issue #1142). A literal handed
+//   as a variable, one another module exports among them, a spread, an `as`
+//   or a literal inside the literal is followed to the place that writes the
+//   property, and an option whose value is the
+//   handing function's own parameter, or is computed from it, is followed to
+//   its callers as `wait` follows a bound. A property declared under
+//   `apps/desktop/test` or `apps/desktop/scripts`, such as a field of the
+//   suite's own records, is none.
 // - `job`: a `timeout-minutes` of the workflow.
 //
 // It exits 0, or 1 where a file's parse gives a syntax error, after naming
@@ -76,7 +87,13 @@ export const READ = ["apps/desktop/test", "apps/desktop/scripts", "apps/desktop/
 export const FIXTURES = "apps/desktop/test/fixtures";
 
 /** The kinds of a place, in the order the places of one line and column sort. */
-export const KINDS = ["limit", "wait", "process", "timer", "figure", "clock", "text", "job"];
+export const KINDS = ["limit", "wait", "process", "timer", "figure", "clock", "text", "option", "job"];
+
+/** The folder whose declarations an option of the kind `option` resolves to: the app's own code, the daemon's among it. */
+const SOURCE = "apps/desktop/src/";
+
+/** The name of an option a case hands the daemon. */
+const OPTION = /Ms$/u;
 
 /** A file the parser reads. */
 const CODE = /\.(?:ts|mts|mjs|js)$/u;
@@ -201,6 +218,7 @@ export function places(texts, top, options) {
   }
   for (const [path, node] of followedPlaces(sources, calls, checker, waits)) found.push(placeOf("wait", path, node));
   for (const [path, node] of followedPlaces(sources, calls, checker, processes)) found.push(placeOf("process", path, node));
+  for (const [path, node] of optionPlaces(sources, calls, checker, join(top, SOURCE))) found.push(placeOf("option", path, node));
   for (const [path, text] of Object.entries(texts)) {
     if (!path.endsWith(".yml")) continue;
     text.split("\n").forEach((line, index) => {
@@ -266,7 +284,7 @@ function vitestNames(/** @type {ts.SourceFile} */ source) {
 }
 
 /** The name a chain of calls and properties, such as `it.each(cases)`, starts from. */
-function rootName(/** @type {ts.Expression} */ expression) {
+export function rootName(/** @type {ts.Expression} */ expression) {
   for (;;) {
     if (ts.isIdentifier(expression)) return expression.text;
     if (ts.isPropertyAccessExpression(expression) || ts.isCallExpression(expression)) expression = expression.expression;
@@ -275,7 +293,7 @@ function rootName(/** @type {ts.Expression} */ expression) {
 }
 
 /** The limits a call of a case or hook function gives: each `timeout` of an options object among its arguments, and each argument after its function. */
-function limitsOf(/** @type {ts.CallExpression} */ call) {
+export function limitsOf(/** @type {ts.CallExpression} */ call) {
   const body = call.arguments.findIndex((argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument));
   return call.arguments.flatMap((argument, index) => (ts.isObjectLiteralExpression(argument) ? named(argument, "timeout") : body >= 0 && index > body ? [argument] : []));
 }
@@ -450,6 +468,76 @@ function followedPlaces(sources, calls, checker, seeds) {
 }
 
 /**
+ * Each property whose name ends in `Ms` of an object literal that a call or
+ * a `new` of `sources` hands as an argument, where the checker resolves the
+ * property, in the type the argument's place expects, to a declaration under
+ * `source`, the folder of the app's own code, with its file's path. A literal
+ * handed as a variable, one another module exports among them, is followed to
+ * the variable's first value, a spread to what it spreads, an `as` or
+ * parentheses to what they hold, and a property whose value is a literal to
+ * that literal, in the type of the property. A property declared anywhere
+ * else, such as a field of a record of the suite's own, is no option. Where
+ * the option's
+ * value is the parameter of the function that hands it, or is computed from
+ * one, the option is followed as `wait` follows a bound (`followedPlaces`):
+ * each value the function's callers hand as that parameter, and its default,
+ * is a place, and an option that is that parameter itself is none.
+ *
+ * @param {Map<string, ts.SourceFile>} sources
+ * @param {Map<ts.CallExpression, ts.Declaration | undefined>} calls
+ * @param {ts.TypeChecker} checker
+ * @param {string} source
+ * @returns {[string, ts.Node][]}
+ */
+function optionPlaces(sources, calls, checker, source) {
+  /** @type {Set<ts.Node>} */
+  const found = new Set();
+  /** @type {[ts.Node, Slot][]} */
+  const seeds = [];
+  const symbolOf = valueSymbols(checker);
+  const pathOf = (/** @type {ts.Node} */ node) => [...sources].find(([, file]) => file === node.getSourceFile())?.[0];
+  /** @type {Set<ts.Node>} */
+  const seen = new Set();
+  const declaredIn = (/** @type {ts.Symbol | undefined} */ symbol) => (symbol?.declarations ?? []).some((declaration) => declaration.getSourceFile().fileName.startsWith(source));
+  /** The property `name` of `type`, or of each type a union of it joins. */
+  const propertiesOf = (/** @type {ts.Type} */ type, /** @type {string} */ name) => (type.isUnion() ? type.types : [type]).flatMap((each) => checker.getPropertyOfType(each, name) ?? []);
+  const follow = (/** @type {ts.Expression} */ expression, /** @type {ts.Type} */ type) => {
+    if (seen.has(expression)) return;
+    seen.add(expression);
+    if (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression) || ts.isSatisfiesExpression(expression)) follow(expression.expression, type);
+    else if (ts.isIdentifier(expression)) {
+      const symbol = checker.getSymbolAtLocation(expression);
+      // A name another module exports stands for that module's declaration.
+      const declaration = (symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(symbol) : symbol)?.valueDeclaration;
+      if (declaration !== undefined && ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) follow(declaration.initializer, type);
+    } else if (ts.isObjectLiteralExpression(expression))
+      for (const property of expression.properties) {
+        if (ts.isSpreadAssignment(property)) follow(property.expression, type);
+        if (!ts.isPropertyAssignment(property) && !ts.isShorthandPropertyAssignment(property)) continue;
+        const name = ts.isIdentifier(property.name) || ts.isStringLiteral(property.name) ? property.name.text : null;
+        if (name === null) continue;
+        const targets = propertiesOf(type, name);
+        if (OPTION.test(name) && targets.some(declaredIn)) {
+          if (pathOf(property) === undefined) continue;
+          const value = ts.isPropertyAssignment(property) ? property.initializer : property.name;
+          if (parameterOf(value, symbolOf) === null) found.add(property);
+          for (const { taker, slot } of takersOf(value, symbolOf)) seeds.push([taker, slot]);
+        } else if (ts.isPropertyAssignment(property)) for (const target of targets) follow(property.initializer, checker.getTypeOfSymbolAtLocation(target, property));
+      }
+  };
+  const visit = (/** @type {ts.Node} */ node) => {
+    if (ts.isCallExpression(node) || ts.isNewExpression(node))
+      for (const argument of node.arguments ?? []) {
+        const type = checker.getContextualType(argument);
+        if (type !== undefined) follow(argument, type);
+      }
+    ts.forEachChild(node, visit);
+  };
+  for (const file of sources.values()) visit(file);
+  return [...[...found].map((node) => /** @type {[string, ts.Node]} */ ([pathOf(node), node])), ...followedPlaces(sources, calls, checker, seeds)];
+}
+
+/**
  * Each function of `source` that computes a deadline by adding its own
  * parameter, a property of it or a name its patterns bind, alone or in an
  * expression, to a call of `Date.now` or `performance.now`, with the slot
@@ -527,10 +615,28 @@ function handedAt(call, slot) {
 function handedOn(call, slot, checker) {
   const handed = handedAt(call, slot);
   if (handed === null) return { takers: [], itself: false };
-  const symbolOf = (/** @type {ts.Node} */ node) => (ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node));
+  const symbolOf = valueSymbols(checker);
   const itself = parameterOf(handed.value, symbolOf);
   if (handed.whole) return itself === null || itself.slot.property !== null ? { takers: [], itself: false } : { takers: [{ taker: itself.taker, slot: { index: itself.slot.index, property: slot.property } }], itself: true };
   if (itself !== null) return { takers: [itself], itself: true };
+  return { takers: takersOf(handed.value, symbolOf), itself: false };
+}
+
+/** The symbol of a name, the value's where the name is a shorthand property's. */
+function valueSymbols(/** @type {ts.TypeChecker} */ checker) {
+  return (/** @type {ts.Node} */ node) => (ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node));
+}
+
+/**
+ * Each function whose own parameter `value` reads, with the slot that
+ * parameter is to it: where `value` is one `parameterOf` names, holds one, or
+ * names a variable whose first value reads one.
+ *
+ * @param {ts.Node} value
+ * @param {(node: ts.Node) => ts.Symbol | undefined} symbolOf
+ * @returns {Taker[]}
+ */
+function takersOf(value, symbolOf) {
   /** @type {Taker[]} */
   const takers = [];
   /** @type {Set<ts.Node>} */
@@ -545,8 +651,8 @@ function handedOn(call, slot, checker) {
       if (declaration !== undefined && ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) read(declaration.initializer);
     } else ts.forEachChild(node, read);
   };
-  read(handed.value);
-  return { takers, itself: false };
+  read(value);
+  return takers;
 }
 
 /**

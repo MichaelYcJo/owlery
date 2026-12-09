@@ -21,6 +21,7 @@ import { dayOf, routingText } from "../src/daemon/chain/routing";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { routingAnswer } from "../src/daemon/routing-declaration";
 import { PANES_FILE } from "../src/daemon/pane-records";
+import { recordReading } from "./recorded-times";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { judges, roles } from "./chain-roles";
@@ -69,7 +70,9 @@ describe("a work item made from an issue", () => {
     const before = Date.now();
     await d.close();
     // The close ends the read once its wait for the words and the commits is over, well inside the 5 s the app gives a daemon to stop, and not at gh's own limit.
-    expect(Date.now() - before).toBeLessThan(5000);
+    const took = Date.now() - before;
+    recordReading("the milliseconds the daemon's close took with a read of the issue held", took);
+    expect(took).toBeLessThan(5000);
     expect(gh.held().map(runs)).toEqual([false]);
     expect(git(repo, "worktree", "list", "--porcelain").match(/^worktree /gmu)).toHaveLength(1);
   });

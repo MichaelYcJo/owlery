@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BaseFetches, fetchBase } from "../src/daemon/worktree-bases";
 import { createWorktree } from "../src/daemon/worktrees";
+import { recordReading } from "./recorded-times";
 import { commitFile, git, lingeringOrigin, runs, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -174,7 +175,9 @@ describe("the fetch of a base", () => {
     for (const waitMs of [2000, 6000, 18_000]) {
       const began = Date.now();
       expect(await fetchBase(made.repo, "origin/main", { waitMs })).toEqual({ base: "origin/main", commit: held, fetch: "kept", failure: `origin did not answer in ${String(waitMs / 1000)} seconds`, since: null });
-      expect(Date.now() - began).toBeLessThan(2 * waitMs);
+      const took = Date.now() - began;
+      recordReading(`the milliseconds fetchBase took to give up a remote that does not answer within ${String(waitMs)} ms`, took);
+      expect(took).toBeLessThan(2 * waitMs);
       const locks = (readdirSync(join(made.repo, ".git"), { recursive: true }) as string[]).filter((file) => file.endsWith(".lock"));
       expect(locks).toEqual([]);
       if (standIn.started().length > 0) break;
@@ -192,14 +195,18 @@ describe("the fetch of a base", () => {
     cleanups.push(standIn.stop);
     const began = Date.now();
     expect(await fetchBase(made.repo, "origin/main", { waitMs: 5000 })).toEqual({ base: "origin/main", commit: moved, fetch: "fetched", failure: null, since: null });
-    expect(Date.now() - began).toBeLessThan(2500);
+    const took = Date.now() - began;
+    recordReading("the milliseconds the fetch took to end once git exited", took);
+    expect(took).toBeLessThan(2500);
     // The process left behind still runs, and so still holds the pipe, when the fetch has ended.
     expect(standIn.started()).toHaveLength(1);
     expect(standIn.started().every(runs)).toBe(true);
     renameSync(made.origin, `${made.origin}-away`);
     const again = Date.now();
     expect(await fetchBase(made.repo, "origin/main", { waitMs: 5000 })).toMatchObject({ commit: moved, fetch: "kept", failure: `fatal: '${made.origin}' does not appear to be a git repository` });
-    expect(Date.now() - again).toBeLessThan(2500);
+    const tookAgain = Date.now() - again;
+    recordReading("the milliseconds the fetch took to keep the commit once git exited with an error", tookAgain);
+    expect(tookAgain).toBeLessThan(2500);
     expect(standIn.started()).toHaveLength(2);
     expect(standIn.started().every(runs)).toBe(true);
   });

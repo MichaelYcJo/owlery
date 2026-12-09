@@ -20,6 +20,7 @@ import { type Workflow, WorkflowRefusal } from "../src/daemon/workflow";
 import type { WorkflowReader } from "../src/daemon/workflow-choice";
 import { closeFinding, commitInspection, inspectionWith, roundRecord } from "./chain-roles";
 import { type Cleanups, commitAll, head, write } from "./chain-work-item";
+import { recordReading } from "./recorded-times";
 import { git, temporaryRepository } from "./repositories";
 
 const cleanups: Cleanups = [];
@@ -383,6 +384,7 @@ describe("the inspection a branch's head holds", () => {
     const started = performance.now();
     const read = await workItemInspection(item, head(repo));
     const took = performance.now() - started;
+    recordReading("the milliseconds the head reading of 10 round records took", took);
     expect(read).toEqual({ state: "cleared", commit: target, why: null });
     expect(took, `the head reading of 10 round records took ${took.toFixed(0)} ms`).toBeLessThan(3000);
   });

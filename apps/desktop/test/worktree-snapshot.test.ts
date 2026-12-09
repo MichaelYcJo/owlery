@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { SNAPSHOT_END_GRACE_MS, snapshotWorktree } from "../src/daemon/worktree-snapshot";
 import { heldGit } from "./daemon-run";
+import { recordReading } from "./recorded-times";
 import { git } from "./repositories";
 import { until } from "./waits";
 import { cleanups, repository } from "./worktrees-cases";
@@ -159,7 +160,9 @@ describe("snapshotWorktree", () => {
     ended.abort();
     await expect(writing).rejects.toThrow("The operation was aborted");
     // SIGTERM ended the group, before the SIGKILL that comes after the grace.
-    expect(Date.now() - abortedAt).toBeLessThan(SNAPSHOT_END_GRACE_MS);
+    const took = Date.now() - abortedAt;
+    recordReading("the milliseconds the snapshot took to end at SIGTERM", took);
+    expect(took).toBeLessThan(SNAPSHOT_END_GRACE_MS);
     await bothEnded(ids, alive);
     expect(readdirSync(folder)).toEqual([]);
   });
@@ -196,6 +199,7 @@ describe("snapshotWorktree", () => {
     ended.abort();
     await expect(writing).rejects.toThrow("The operation was aborted");
     const took = Date.now() - abortedAt;
+    recordReading("the milliseconds the snapshot took to refuse at the SIGKILL after the grace", took);
     expect([took >= SNAPSHOT_END_GRACE_MS - 100, took < SNAPSHOT_END_GRACE_MS + 2000]).toEqual([true, true]);
     await until(() => (alive(ids()[1] ?? 0) ? undefined : true), "the end of the filter in git's group", { read: () => ids().map(alive) });
     // The filter in git's group ended; the process that left the group is out of the signal's reach, and the cleanups end it.

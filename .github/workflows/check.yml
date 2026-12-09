@@ -8,7 +8,10 @@
 # keeps its times record as an artifact of the run, and `changes` deals the
 # shards' files by the times of the newest earlier run that kept them.
 # The job `changes` also names each file past the guide that the change grew
-# (`scripts/file-sizes-notice.mjs`), which decides nothing.
+# (`scripts/file-sizes-notice.mjs`), which decides nothing. The job
+# `slowdowns` lists each file and case of the run that ran slower than its
+# usual time in earlier runs by more than the hosted runner's share
+# (`apps/desktop/scripts/slowdowns.mjs`, issue #1142), and fails nothing.
 # The suite runs in Electron's Node, the Node the daemon ships on, and the
 # built-app files start the app, so those jobs run on macOS, the one platform
 # the app is built for. Each is a job of its own, so `rerun-unstarted.yml`
@@ -222,6 +225,45 @@ jobs:
           name: case-times-app-${{ github.run_attempt }}
           path: ${{ runner.temp }}/case-times.json
           if-no-files-found: ignore
+
+  # What ran slower than usual: this run's records of its latest attempt,
+  # against those of the newest earlier runs of check that kept them, eight
+  # at most, found as the deal finds an earlier run and each downloaded in one
+  # call, read for two minutes at most so the step's three minutes hold the
+  # summary, written to the job's summary. It runs whatever `unit` and `app`
+  # gave, installs nothing, since the list runs on Node alone, and its steps
+  # fail it not: a list that cannot be read says so in the summary. The job
+  # `check` does not wait for it, so the list decides nothing.
+  slowdowns:
+    needs: [changes, unit, app]
+    if: always() && needs.changes.outputs.decision == 'suite'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: this run's records
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "*-times-*"
+          path: ${{ runner.temp }}/this-run
+
+      - name: what ran slower than usual
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: node apps/desktop/scripts/slowdowns.mjs --hosted --current="$RUNNER_TEMP/this-run" --records="$RUNNER_TEMP/earlier-runs" --repo="$REPO" --run="$RUN" --summary="$GITHUB_STEP_SUMMARY"
 
   # The one result. GitHub gives a matrix job one result, `success` only
   # where each of its jobs succeeded. A documents-only change skips `unit`

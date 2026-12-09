@@ -207,7 +207,7 @@ export class Received {
    * not with the next. Where they never came it answers with what there is.
    */
   async next(expected: number): Promise<Buffer> {
-    await within(() => (readFileSync(this.file).length - this.read >= expected ? true : undefined), { poll: 50 });
+    await within(() => (this.bytes().length - this.read >= expected ? true : undefined), { poll: 50 });
     // A wait that measures time on purpose: a byte sent after the expected ones is read with this line and not with the next.
     await pause(200, "a byte sent after the expected ones");
     return this.take();
@@ -220,7 +220,7 @@ export class Received {
    * with what there is.
    */
   async typed(ms: number): Promise<Buffer> {
-    await within(() => (readFileSync(this.file).subarray(this.read).includes(0x0d) ? true : undefined), { ms, poll: 50 });
+    await within(() => (this.bytes().subarray(this.read).includes(0x0d) ? true : undefined), { ms, poll: 50 });
     // A wait that measures time on purpose: a byte sent after the Enter is read with this line and not with the next.
     await pause(300, "a byte sent after the Enter");
     return this.take();
@@ -234,15 +234,29 @@ export class Received {
    */
   async through(last: string): Promise<Buffer> {
     const end = Buffer.from(last);
-    await within(() => (readFileSync(this.file).subarray(this.read).subarray(-end.length).equals(end) ? true : undefined));
+    await within(() => (this.bytes().subarray(this.read).subarray(-end.length).equals(end) ? true : undefined));
     return this.take();
   }
 
   private take(): Buffer {
-    const bytes = readFileSync(this.file);
+    const bytes = this.bytes();
     const got = bytes.subarray(this.read);
     this.read = bytes.length;
     return got;
+  }
+
+  /**
+   * The bytes in the receiver's file. The receiver writes its process id
+   * before `cat` opens the file, so a read between the two finds no file:
+   * it holds no bytes yet, and a wait polls again (#1170).
+   */
+  private bytes(): Buffer {
+    try {
+      return readFileSync(this.file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return Buffer.alloc(0);
+      throw error;
+    }
   }
 
   /** The receiver's process id, which it wrote beside its file. */

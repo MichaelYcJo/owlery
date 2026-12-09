@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { GATE_KILL_AFTER_MS, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, LISTING_LIMIT_MS, PATH_SCRIPT, loginPath, outputCut, runListing, startGate } from "../src/daemon/gate";
 import { alive } from "./built-app";
+import { recordReading } from "./recorded-times";
 import { removeFolder } from "./remove-folder";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -91,8 +92,10 @@ describe("a broad gate's command", () => {
     const before = Date.now();
     await gate.stop();
     // The wait is the one the caller gave, and not the two seconds of a daemon's stop.
-    expect(Date.now() - before).toBeGreaterThanOrEqual(190);
-    expect(Date.now() - before).toBeLessThan(1_500);
+    const took = Date.now() - before;
+    recordReading("the milliseconds the stop took to kill the group after the caller's wait", took);
+    expect(took).toBeGreaterThanOrEqual(190);
+    expect(took).toBeLessThan(1_500);
     expect(await gate.ended).toMatchObject({ exitCode: null, signal: "SIGKILL" });
     await gone(pids);
     expect([GATE_KILL_AFTER_MS, GATE_LIMIT_MS]).toEqual([2000, 60 * 60_000]);
@@ -102,7 +105,9 @@ describe("a broad gate's command", () => {
     const cwd = folder();
     const before = Date.now();
     const end = await startGate({ command: "(sleep 2; echo late) & echo $! > child; echo done", cwd, env: ENV }).ended;
-    expect(Date.now() - before).toBeLessThan(1_500);
+    const took = Date.now() - before;
+    recordReading("the milliseconds the gate took to end once the shell exited", took);
+    expect(took).toBeLessThan(1_500);
     expect(end).toEqual({ exitCode: 0, signal: null, error: null, output: "done\n" });
     await gone([Number(await written(join(cwd, "child")))]);
   });
@@ -133,7 +138,9 @@ describe("the listing of the test files that read given paths (#472)", () => {
     const running = runListing({ command: "sleep 20", paths: [], cwd, env: ENV, ended: ended.signal });
     setTimeout(() => ended.abort(), 200);
     expect(await running).toEqual({ exitCode: null, output: "" });
-    expect(Date.now() - started).toBeLessThan(15_000);
+    const took = Date.now() - started;
+    recordReading("the milliseconds two listings took, one ended at its limit and one at its signal", took);
+    expect(took).toBeLessThan(15_000);
     const marker = join(cwd, "started");
     expect(await runListing({ command: `touch ${marker}`, paths: [], cwd, env: ENV, ended: ended.signal })).toEqual({ exitCode: null, output: "" });
     expect(existsSync(marker)).toBe(false);
@@ -164,6 +171,8 @@ describe("a broad gate's environment", () => {
     expect(await loginPath({ SHELL: shell("printf '\\n__owlery_path=\\n'"), PATH: "/usr/bin:/bin" })).toBeNull();
     const before = Date.now();
     expect(await loginPath({ SHELL: shell("exec sleep 5"), PATH: "/usr/bin:/bin" }, 200)).toBeNull();
-    expect(Date.now() - before).toBeLessThan(3_000);
+    const took = Date.now() - before;
+    recordReading("the milliseconds loginPath took with a shell that sleeps past its limit of 200 ms", took);
+    expect(took).toBeLessThan(3_000);
   });
 });

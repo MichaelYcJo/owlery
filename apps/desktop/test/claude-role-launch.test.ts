@@ -16,6 +16,7 @@ import { repositoryModules } from "../src/daemon/inspector-repository";
 import { BUNDLE_MODULES, loadWorkflow, type Stage, stageFor } from "../src/daemon/workflow";
 import { repositoryWorkflowOf } from "../src/daemon/workflow-repository";
 import { cleanups, scratchBundle, script, stageOf, temporaryFolder } from "./claude-adapter-cases";
+import { recordReading } from "./recorded-times";
 import { until } from "./waits";
 
 afterEach(() => {
@@ -356,6 +357,7 @@ describe("the Claude adapter's role launch", () => {
       // A process ended by a signal has no code.
       { type: "exit", exitCode: 1, errorOutput: "still here\n" },
     ]);
+    recordReading("the milliseconds a role launch the adapter stopped ran, from its start", ms);
     // The CLI would work for 30 seconds, so a run that ends within 10 is one the adapter stopped. The time is counted from the run's start, the shell's start among it, so KILL_AFTER_MS is no bound for it under load.
     expect(ms).toBeLessThan(10_000);
   });
@@ -367,6 +369,7 @@ describe("the Claude adapter's role launch", () => {
       { type: "result", text: "the session did not say which agents it holds", isError: true, usage: null },
       { type: "exit", exitCode: 1, errorOutput: "" },
     ]);
+    recordReading("the milliseconds a role launch the adapter stopped ran, from its start", ms);
     // As above: the CLI would sleep for 30 seconds, and the time counts the run's start.
     expect(ms).toBeLessThan(10_000);
   });
@@ -402,7 +405,9 @@ describe("the Claude adapter's role launch", () => {
     await until(() => (events.length === 0 ? undefined : true), "the run's first event", { read: () => events });
     const at = Date.now();
     await started.stop();
-    expect(Date.now() - at).toBeLessThan(KILL_AFTER_MS);
+    const took = Date.now() - at;
+    recordReading("the milliseconds a caller's stop took after the run's failure", took);
+    expect(took).toBeLessThan(KILL_AFTER_MS);
     await until(() => (events.length < 2 ? undefined : true), "the stopped run's exit", { read: () => events });
     expect(events.map((event) => event.type)).toEqual(["result", "exit"]);
   });
