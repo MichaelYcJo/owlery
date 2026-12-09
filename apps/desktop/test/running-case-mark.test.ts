@@ -5,7 +5,7 @@
 // the hooks around it. `running-case-projects.test.ts` reads the mark in a
 // run of the configuration's projects, and `running-case.test.ts` at a call
 // of the built app.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runningCase, type RunningCase } from "./case-mark";
 
 describe("the mark of the case that runs (H4)", () => {
@@ -18,14 +18,57 @@ describe("the mark of the case that runs (H4)", () => {
     hooks.push(runningCase());
   });
 
-  it("marks the body with the case's full name, not ended, for each call it makes, a timer's among them", async (context) => {
+  it("marks the body with the case's full name, not ended, awaiting no wait, for each call it makes, a timer's among them", async (context) => {
     const mark = runningCase();
-    expect(mark).toEqual({ name: context.task.fullName, ended: false });
+    expect(mark).toEqual({ name: context.task.fullName, ended: false, awaiting: new Set() });
     expect(await new Promise((resolve) => setTimeout(() => resolve(runningCase()), 10))).toBe(mark);
   });
 
   it("gives the next case a mark of its own, and the hooks none", (context) => {
     expect(runningCase()?.name).toBe(context.task.fullName);
     expect(hooks).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe("the time of a case's body, which its limit bounds (H1 `cases[].ms`)", () => {
+  /** How long each case's `beforeEach` and its body await. */
+  const HOOK_MS = 150;
+  const BODY_MS = 40;
+  /** The time each case's body took, as its meta holds it once the body has settled. */
+  const bodies: unknown[] = [];
+  beforeEach(() => new Promise((resolve) => setTimeout(resolve, HOOK_MS)));
+  afterEach(({ task }) => {
+    bodies.push((task.meta as Record<string, unknown>).bodyMs);
+  });
+
+  it("awaits in its body", () => new Promise((resolve) => setTimeout(resolve, BODY_MS)));
+
+  it("holds the time of the body, from the call Vitest makes under the limit to its settle, and none of the case's hooks", () => {
+    const [body] = bodies;
+    expect(body).toBeGreaterThanOrEqual(BODY_MS - 5);
+    expect(body).toBeLessThan(HOOK_MS);
+    expect(Number.isInteger(body)).toBe(true);
+  });
+});
+
+describe("the time of a body that moves fake timers (H1 `cases[].ms`)", () => {
+  /** How far the body moves the faked clock. */
+  const MOVED_MS = 60_000;
+  /** The time each case's body took, as its meta holds it once the body has settled. */
+  const bodies: unknown[] = [];
+  afterEach(({ task }) => {
+    vi.useRealTimers();
+    bodies.push((task.meta as Record<string, unknown>).bodyMs);
+  });
+
+  it("fakes the clock and moves it", () => {
+    vi.useFakeTimers();
+    vi.advanceTimersByTime(MOVED_MS);
+  });
+
+  it("holds the time the body took, and not the span it moved the faked clock", () => {
+    const [body] = bodies;
+    expect(body).toBeGreaterThanOrEqual(0);
+    expect(body).toBeLessThan(MOVED_MS / 2);
   });
 });

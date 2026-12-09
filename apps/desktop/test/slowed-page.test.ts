@@ -8,9 +8,12 @@
 // the variable absent and reads that the page runs as it did before the
 // variable came. Each case that sets the page's throttle puts back the run's
 // rate, `runRate`, at its end. The cases of the slowing the environment asks
-// for, which start no app, stand in `slowed-page-setting.test.ts`.
+// for, which start no app, stand in `slowed-page-setting.test.ts`. Each
+// case records the time of each of its two loops and their ratio in the
+// run's record of times (`recorded-times.ts`, issue #1141).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BuiltApp, STOP_MS } from "./built-app";
+import { recordReading } from "./recorded-times";
 import { runRate, SLOW_VARIABLE, SLOWED } from "./slowed-page";
 
 /** The page's expression that settles with the time, in milliseconds, from a request of an animation frame to its callback. */
@@ -42,14 +45,19 @@ const LOOP = `(() => { const start = performance.now(); let value = 0; for (let 
  * How many times longer the fixed loop takes at the page's own rate than at
  * the throttle `other`, which the case sets for one loop and then puts back
  * at the run's rate. The loop runs once first, so the engine has compiled it
- * before either loop is timed.
+ * before either loop is timed. The time of each loop and the ratio are
+ * recorded as readings of the case.
  */
 async function timesLonger(app: BuiltApp, other: number): Promise<number> {
   await app.evaluate<number>(LOOP);
   const own = await app.evaluate<number>(LOOP);
+  recordReading("the fixed loop's milliseconds at the page's own rate", own);
   await app.cdp("Emulation.setCPUThrottlingRate", { rate: other });
   try {
-    return own / (await app.evaluate<number>(LOOP));
+    const throttled = await app.evaluate<number>(LOOP);
+    recordReading(`the fixed loop's milliseconds at the throttle ${String(other)}`, throttled);
+    recordReading(`times longer at the page's own rate than at the throttle ${String(other)}`, own / throttled);
+    return own / throttled;
   } finally {
     await app.cdp("Emulation.setCPUThrottlingRate", { rate: runRate() });
   }
