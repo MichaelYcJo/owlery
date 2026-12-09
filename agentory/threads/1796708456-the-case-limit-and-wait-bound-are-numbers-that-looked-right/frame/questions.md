@@ -1,18 +1,16 @@
 # Questions for the planner: the suite's case limits and wait bounds, set from what a hang is (#1026)
 
-What the issue left open and the tree or a probe answered, so that nobody reopens it:
+What the issue and the run left open that the tree, a run's log or a probe answered, so that nobody reopens it:
 
-- What a hang is, and what the suite needs to stop and name it: `frame/design.md` `## Rule changes`, the first paragraph the fifth operation adds, standing on G1, G3 and G7.
-- What produces the failures of a slow run that did not hang: `frame/design.md` G2.
-- Whether a limit of Vitest ends a case blocked in a synchronous start: G3, and the row of `frame/plan.md` *Alternatives considered* on a synchronous start.
-- How the members of the class are found, and why the issue's count is no list: G4, and H3.
-- How much room a figure leaves, and where its derivation stands: the rows of *Alternatives considered* on the room and on the figures' inputs.
-- How many measured runs each machine takes, and who takes them: H4, and the row of *Alternatives considered* on three runs.
-- Whether a hook that names no limit stands on a measurement: G2 (c), and *Scope* item 6.
-- Whether the slowed page's ratio stays a ratio: G2 (e), and the rows of *Alternatives considered* on its reading.
+- What produces A21's failures on the hosted runner: `frame/design.md` G12, and G2 (b).
+- Whether a limit of Vitest ends a fixture run blocked in its synchronous start: G3, and the row of `frame/plan.md` *Alternatives considered* that keeps that start.
+- Which bounds of a fixture run stand short of what they enclose: G15.
+- Whether #1030's record already holds each case's time: G13.
+- Whether this work sets how many built-app files run at once: G13, and the row of *Alternatives considered* on fewer files at once.
+- Whether R11 of `suite-turn.test.ts` is this work's: G14, and the row of *Alternatives considered* on R11.
+- Whether #1026 is cut, and where: the row of *Alternatives considered* on the cut, and `frame/design.md` *#1026's later parts*.
+
+No question of this work item waits on a person, a measurement or the work. `frame/questions.md` at `cbdbca1d` holds the later parts' questions, its Q2 and Q3, which the later parts' frames start from (`frame/design.md` *#1026's later parts*).
 
 | # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|---|
-| Q1 | Whether this work also sets how many built-app files run at once | Part of the hosted delay is the repository's own run: the `app` job runs three built-app files at once, a count measured on the owner's Mac and read from no runner's cores (`frame/design.md` G2 (f)). The frame derives the limits at the count the suite runs and leaves the count to #1011's work item (6) with #1030, which follows this work and measures what sets the run's wall time (`frame/plan.md` *Alternatives considered*). Does this work also set the count? The tree cannot answer it: the count trades `check`'s wall time, whose target the owner set, against the runner's load. | a person | **In #1011's work item (6) with #1030.** This work derives the limits at three files at once, and H1 hands that item the runner's cores and each built-app file's time; the limits stay longer than a lower count would need until that item sets one. **In this work.** A fourth phase reads the count from the machine's cores, measured on the hosted runner at each count it tries; the `app` job's time can rise past its target, and the measured runs of H4 are taken again at the count chosen. | **In #1011's work item (6) with #1030.** | open |
-| Q2 | Whether the complete quit that ran out its limit hung or ran slow | On 2026-12-08 the hosted `app` job cut `daemon-restart.test.ts`'s complete-quit case at 60 s, and the next attempt ran it in 3951 ms (`frame/design.md` G1). The failure named nothing, so the run cannot say whether the case hung. Phase 2 reads it from what the case names at its limit in H4's runs (*Scope* item 2). | the work | **A hang.** Phase 2 files an issue for it with what the case awaited, and its figure stands on its uncut runs. **A slow run.** Its figure stands at no less than 60 s times the room, as the rule on a cut member gives. | **A slow run.** | open |
-| Q3 | Who takes the runs on GitHub's runner | The hosted record (A4), the hosted half of H4's measured runs, and the hosted readings of A8 and A10 run on GitHub's macOS runner, which neither the build's machine nor the framer's environment has. | a person | **The orchestrator's draft pull request.** The orchestrator opens the branch as a draft pull request into the release branch, as `docs/testing.md` *`check` on GitHub* has it read a head on the runner before the inspection, runs the attempts again, and downloads H2's artifacts. **A person runs them.** The owner starts the attempts and hands the artifacts on. | **The orchestrator's draft pull request.** | open |
