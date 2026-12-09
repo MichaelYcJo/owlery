@@ -5,7 +5,7 @@ What the issue and its comments left open that the tree, the records or a probe 
 - What produces the symptom, and which part of it is this work's: `frame/design.md` G1.
 - How many places the class holds, and which outcome each group gets: G2.
 - Whether the suite's limits change, and on what grounds they stand: `frame/design.md` G12, after the owner's narrowing of 2026-12-09, and the first rows of `frame/plan.md` *Alternatives considered*.
-- What share names a run slower than usual, which runs give it and under what load: G5, the rows of *Alternatives considered* on the share, the usual time and the measured runs, and H4.
+- What share names a run slower than usual, which runs give it and under what load: G14, the rows of *Alternatives considered* on the share, the usual time and the measured runs, H4 and H10.
 - Where a run's earlier times are read, and who files an issue for what the list names: G13, H8, H9, and the rows of *Alternatives considered* on the hosted job, the gate's records and the daemon.
 - How a hang is told from a slow run: G4, and the row of *Alternatives considered* on a failure of a measured run.
 - Whether the complete quit cut at 60 s on 2026-12-08 hung or ran slow, which #1026's `frame/questions.md` Q2 at `cbdbca1d` left to the work: G4.
