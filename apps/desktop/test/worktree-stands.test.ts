@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { COMMIT_END_GRACE_MS, commitPaths, standsAt, whyNoCommit } from "../src/daemon/worktree-stands";
 import { createWorktree } from "../src/daemon/worktrees";
+import { recordReading } from "./recorded-times";
 import { git, runs, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { leastSpan } from "./timer-bounds";
@@ -138,6 +139,7 @@ describe("committing files of a worktree", () => {
     const hook = program(made, ".git/hooks/pre-commit", never(made));
     const commit = await timed(commitPaths(made.repo, "main", ["a.md"], "chore: record", [TRAILER], { limitMs: LIMIT_MS }));
     expect(commit.said).toBe("git commit did not end in 2 seconds and was ended");
+    recordReading("the milliseconds the commit took to end at its limit", commit.took);
     // The limit's one timer.
     expect(commit.took).toBeGreaterThanOrEqual(leastSpan(LIMIT_MS));
     // SIGTERM ends this hook, so no SIGKILL is waited for.
@@ -155,6 +157,7 @@ describe("committing files of a worktree", () => {
     write(filtered.repo, ".git/info/attributes", "a.md filter=never\n");
     const add = await timed(commitPaths(filtered.repo, "main", ["a.md"], "chore: record", [TRAILER], { limitMs: LIMIT_MS }));
     expect(add.said).toBe("git add did not end in 2 seconds and was ended");
+    recordReading("the milliseconds the add took to end at its limit", add.took);
     expect(add.took).toBeLessThan(LIMIT_MS + COMMIT_END_GRACE_MS);
     expect(filter()).toHaveLength(1);
     await gone(filter);
@@ -169,6 +172,7 @@ describe("committing files of a worktree", () => {
     const hook = program(made, ".git/hooks/pre-commit", `trap '' TERM\n${never(made)}`);
     const commit = await timed(commitPaths(made.repo, "main", ["a.md"], "chore: record", [TRAILER], { limitMs: LIMIT_MS }));
     expect(commit.said).toBe("git commit did not end in 2 seconds and was ended");
+    recordReading("the milliseconds the commit took to end at its limit and the grace after the signal", commit.took);
     // The limit's timer, and the grace's timer after the signal.
     expect(commit.took).toBeGreaterThanOrEqual(leastSpan(LIMIT_MS, COMMIT_END_GRACE_MS));
     expect(commit.took).toBeLessThan(LIMIT_MS + COMMIT_END_GRACE_MS + 3000);
@@ -186,6 +190,7 @@ describe("committing files of a worktree", () => {
     const hook = program(made, ".git/hooks/pre-commit", (noted) => `perl -MPOSIX -e '${holder}' '${noted}'\n${never(made)}`);
     const commit = await timed(commitPaths(made.repo, "main", ["a.md"], "chore: record", [TRAILER], { limitMs: LIMIT_MS }));
     expect(commit.said).toBe("git commit did not end in 2 seconds and was ended");
+    recordReading("the milliseconds the commit took to end at its limit, with a process of the hook out of its group", commit.took);
     expect(commit.took).toBeLessThan(LIMIT_MS + COMMIT_END_GRACE_MS + 3000);
     const [own, held] = hook();
     expect(held === undefined ? false : runs(held)).toBe(true);
@@ -216,7 +221,9 @@ describe("committing files of a worktree", () => {
     const endedAt = Date.now();
     ending.abort();
     expect((await commit).said).toBe("the commit was ended");
-    expect(Date.now() - endedAt).toBeLessThan(COMMIT_END_GRACE_MS);
+    const took = Date.now() - endedAt;
+    recordReading("the milliseconds the commit took to end at the caller's signal", took);
+    expect(took).toBeLessThan(COMMIT_END_GRACE_MS);
     await gone(hook);
     expect(commitsIn(made.repo)).toBe(1);
     expect(status(made.repo)).toEqual(["?? a.md"]);

@@ -36,7 +36,7 @@ const ROUTE = {
   ],
   default: "Whole Owl Chain",
 };
-/** A framer's question of the batch, as the frame's commit writes one: one option, `Default`, which is the default. */
+/** A framer's question of the batch, as the frame's commit writes one for a row whose options are not named: one option, `Default`, which is the default. */
 const framer = (asks: string, fallback: string) => ({ asks, grounds: `${asks} The issue does not say.`, by: "framer", options: [{ label: "Default", implies: fallback }], default: "Default" });
 const DRAFT = framer("Does the screen keep a draft?", "No draft is kept.");
 const DATES = framer("Which clock do the dates read?", "The clock of the machine.");

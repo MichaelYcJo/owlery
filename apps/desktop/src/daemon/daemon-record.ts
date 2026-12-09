@@ -11,18 +11,17 @@ import type { Decision, DecisionKind, LeftStep, Question, Unread } from "../shar
 import type { WorkItemIssue } from "../shared/protocol-github";
 import { NOTHING_RECORDED, readChainRecords } from "./chain-records";
 import { cutText } from "./daemon-text";
+import { decisionHanded } from "./decision-handed";
 import { RECORD_FILE, ROUTING_FILE, workItemDirectory, writeRecord } from "./decision-record";
 import { type DecisionRecord, readDecisionRecord, withDecision, withStep, withoutBlock } from "./decision-record-text";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import type { RecordTimes } from "./record-times";
+import { NO_BLOCKS, type RecordTaken, recordSent, timedBlocks } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { routeUnread } from "./routing-declaration";
 
-/** The kinds of a decision. */
-const DECISION_KINDS: readonly DecisionKind[] = ["route", "default", "scope", "answered", "chosen", "fold", "local"];
-
-/** What the daemon holds of one read of a work item's record and of its records of the chain, as a client is sent it. */
+/** What the daemon holds of one read of a work item's record and of its records of the chain, as a client is sent it (`records-sent.ts#recordSent`). */
 export interface RecordRead {
   decisions: Decision[];
   questions: Question[];
@@ -32,12 +31,6 @@ export interface RecordRead {
   unread: Unread[];
   issue: WorkItemIssue | null;
   recorded: Recorded;
-}
-
-/** What the records say of the chain as a client is sent it: a verdict's reason or question cut at `daemon-text.ts#STATE_TEXT_CHARS`. */
-function recordedOf(recorded: Recorded): Recorded {
-  const { verdict } = recorded;
-  return verdict === null ? recorded : { ...recorded, verdict: { ...verdict, says: cutText(verdict.says) } };
 }
 
 /** What a work item holds of its records where its worktree holds none. */
@@ -78,11 +71,10 @@ export class RecordSubject {
 
   /** Writes a decision made for a work item in place of asking the person into its record (`daemon.ts#Daemon.decided`). */
   decided(workItemId: number, decision: { kind: DecisionKind; says: string; grounds: string; heavy?: string | null; by?: string | null }): Decision | undefined {
-    const { kind, says, grounds, heavy = null, by = null } = (typeof decision === "object" && decision !== null ? decision : {}) as { kind?: unknown; says?: unknown; grounds?: unknown; heavy?: unknown; by?: unknown };
     const held = this.store.workItem(workItemId);
-    if (!held || !DECISION_KINDS.includes(kind as DecisionKind) || typeof says !== "string" || typeof grounds !== "string" || (heavy !== null && typeof heavy !== "string") || (by !== null && typeof by !== "string")) return undefined;
-    const kept = { kind: kind as DecisionKind, decided: cutText(says.trim()), grounds: cutText(grounds.trim()), heavy: heavy === null ? null : cutText(heavy.trim()), by: by === null ? null : cutText(by.trim()) };
-    if (kept.decided === "" || kept.grounds === "" || kept.heavy === "" || kept.by === "") return undefined;
+    // What is kept of the decision, and whether it is refused, is decided before the record's writer is asked (`decision-handed.ts#decisionHanded`).
+    const kept = decisionHanded(decision);
+    if (!held || kept === undefined) return undefined;
     const written = this.writtenRecord(held, (text) => withDecision(text, kept));
     const id = written?.decisions.at(-1)?.id;
     if (id === undefined) return undefined;
@@ -147,7 +139,7 @@ export class RecordSubject {
     return written;
   }
 
-  /** What the reader does not read of the `route` blocks of the routing in the work item's directory, each with `file` naming `routing.md` (`routing-declaration.ts#routeUnread`), and nothing where no directory or no routing stands or the routing cannot be read. */
+  /** What the reader does not read of the `route` blocks of the routing in the work item's directory (`routing-declaration.ts#routeUnread`), and nothing where no directory or no routing stands or the routing cannot be read. */
   private routeUnreadOf(directory: string | null): { line: number; why: string }[] {
     if (directory === null) return [];
     let text: string | null = null;
@@ -156,7 +148,7 @@ export class RecordSubject {
     } catch {
       text = null;
     }
-    return text === null ? [] : routeUnread(text).map(({ line, why }) => ({ line, why, file: ROUTING_FILE }));
+    return text === null ? [] : routeUnread(text);
   }
 
   /**
@@ -179,17 +171,19 @@ export class RecordSubject {
    * a record the reader refuses, or that cannot be read, is no issue, and the
    * log says why where the read changed. After the record's unread lines it
    * names each `route` block of the work item's routing that the reader does
-   * not read, as the worktree holds the routing (`routeUnreadOf`).
+   * not read, as the worktree holds the routing (`routeUnreadOf`). What it
+   * read is handed to `records-sent.ts#recordSent`, which gives what a client
+   * is sent of it.
    */
   readRecord({ item }: Held): boolean {
     const directory = workItemDirectory(item.worktree, item.branch);
-    let record: Pick<DecisionRecord, "decisions" | "questions" | "noBatch" | "steps" | "refusals" | "notices"> = { decisions: [], questions: [], noBatch: null, steps: [], refusals: [], notices: [] };
+    let record: RecordTaken = NO_BLOCKS;
     if (directory !== null) {
       try {
         const text = repositoryFileText(join(directory, RECORD_FILE));
         if (text !== null) record = readDecisionRecord(text);
       } catch (error) {
-        record = { ...record, refusals: [{ line: 1, why: `the record cannot be read: ${error instanceof Error ? error.message : String(error)}` }] };
+        record = { cannotRead: error instanceof Error ? error.message : String(error) };
       }
     }
     let issue: WorkItemIssue | null = null;
@@ -203,29 +197,8 @@ export class RecordSubject {
         issueUnread = error instanceof Error ? error.message : String(error);
       }
     }
-    const since = this.times.since(item.id, [...record.decisions, ...record.questions].map(({ id, state }) => ({ id, state: state.is })), (this.options.now ?? Date.now)());
-    const read: RecordRead = {
-      decisions: record.decisions.map(({ id, kind, decided, grounds, heavy, by, state }) => ({
-        id,
-        kind,
-        says: decided,
-        grounds,
-        // A decision with no weight carries no such field, as a daemon of an earlier build sent every decision.
-        ...(heavy === null ? {} : { heavy }),
-        by,
-        state: state.is,
-        reversal: state.is === "decided" ? null : state.message,
-        landed: state.is === "applied" ? state.commit : state.is === "carried" ? state.home : null,
-        since: since.get(id) ?? null,
-      })),
-      // A question of the batch says so, and a question that parks says nothing of it, as a daemon of an earlier build sent every question.
-      questions: record.questions.map(({ id, asks, grounds, by, asked, sets, options, default: taken, state }) => ({ id, asks, grounds, by, ...(asked === "batch" ? { asked, sets } : {}), options: options.map(({ label, implies }) => ({ label, implies })), default: taken, answer: state.is === "answered" ? state.answer : null, since: since.get(id) ?? null })),
-      ...(record.noBatch === null ? {} : { noBatch: record.noBatch }),
-      steps: record.steps.map(({ id, does, how, grounds, by, state }) => ({ id, does, how, grounds, by, state })),
-      unread: [...[...record.refusals, ...record.notices].map(({ line, why }) => ({ line, why })).sort((a, b) => a.line - b.line), ...this.routeUnreadOf(directory)],
-      issue,
-      recorded: recordedOf(readChainRecords(directory)),
-    };
+    const since = this.times.since(item.id, timedBlocks(record), (this.options.now ?? Date.now)());
+    const read = recordSent({ record, issue, routeUnread: this.routeUnreadOf(directory), recorded: readChainRecords(directory), since });
     const before = this.recordsRead.get(item.id);
     this.recordsRead.set(item.id, read);
     const changed = JSON.stringify(read) !== JSON.stringify(before ?? NO_RECORD);

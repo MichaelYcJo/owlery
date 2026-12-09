@@ -18,6 +18,7 @@ import type { PaneCommand } from "../src/daemon/daemon-panes";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { cleanups, client, daemon, heldGit, paneWorkWorld } from "./daemon-run";
 import { START } from "./daemon-inbox-cases";
+import { recordReading } from "./recorded-times";
 import { git } from "./repositories";
 import { pause } from "./waits";
 import { world } from "./worlds";
@@ -243,7 +244,9 @@ describe("the source turn on the real path", () => {
     await run.c.until(() => (held.waiting() ? true : undefined));
     await run.ended(prompted);
     // The relay ends at the bound, before the hook's own wait, while the snapshot's git is still held.
-    expect(Date.now() - sentAt).toBeLessThan(HOOK_WAIT_MS);
+    const took = Date.now() - sentAt;
+    recordReading("the milliseconds the prompt's relay took to end at the snapshot's bound", took);
+    expect(took).toBeLessThan(HOOK_WAIT_MS);
     held.release();
     expect(await run.turn()).toBe(`Owlery could not take the snapshot of the worktree when the turn started, so it cannot read the turn: ${snapshotOverSays(500)}`);
   });

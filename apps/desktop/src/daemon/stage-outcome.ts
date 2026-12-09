@@ -1,0 +1,96 @@
+// What a chain's stage decides, from the values its subject read
+// (`daemon-chain-stage.ts#ChainStageSubject.runStage`): the rank its session
+// waits for the machine with, the decision of the kind `local` an edit of an
+// ignored `.env` file owes, the change of the record of decisions the stage's
+// commit carries, the stage as it ends, and, for a stage that failed, the
+// commit of its own that records that decision. The subject keeps every read,
+// session, listing, commit and throw, and their order, and calls each of
+// these where it decided inline before.
+import { join } from "node:path";
+import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
+import type { HeadlessState } from "../shared/protocol-sessions";
+import type { QueueRank } from "./agent-queue";
+import type { LeavesStep } from "./chain/answers";
+import { ENV_HEAVY, envDecided, envEdits, stageName } from "./chain/says";
+import { RECORD_FILE } from "./decision-record";
+import { type NewDecision, withDecision, withStep } from "./decision-record-text";
+import type { RecordChange } from "./stage-commit";
+
+/** The grounds of a decision of the kind `local`. */
+export const ENV_GROUNDS = "Owlery read the hash of each ignored `.env` file of the worktree before the stage and after it.";
+
+/** Why a stage failed whose session ended other than `finished` and named no error of its own. */
+export const SESSION_FAILED = "the session failed";
+
+/** The subject of the commit that records a failed stage's edit of an ignored `.env` file, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
+const FAILED_STAGE_SUBJECT = "chore: record what a failed stage changed on the machine";
+
+/** A decision of the kind `local`, as a stage's edit of an ignored `.env` file owes it. */
+export type LocalDecision = NewDecision & { kind: "local" };
+
+/** The rank a stage's session waits for the machine with: behind the stages of chains that already started one in their run where its own chain did not (`staged`), and among them where it did (`agent-queue.ts`). */
+export function stageRank(staged: boolean): QueueRank {
+  return staged ? "running-chain" : "first-stage";
+}
+
+/**
+ * The decision of the kind `local` a stage owes, from the hashes of the
+ * ignored `.env` files of its worktree read before its session and after it
+ * (`commit-reads.ts#ignoredEnvFiles`): one that names each file the stage made,
+ * changed or removed (`chain/says.ts#envEdits`, `#envDecided`), by `by`, heavy
+ * by `chain/says.ts#ENV_HEAVY`. It is none where neither read changed a file,
+ * and where either read gave none, as for a role whose grant writes nowhere
+ * or a list git did not give.
+ */
+export function envDecision(before: ReadonlyMap<string, string> | null, after: ReadonlyMap<string, string> | null, kind: ChainStageKind, round: number, by: string): LocalDecision | null {
+  const edits = before === null || after === null ? [] : envEdits(before, after);
+  if (edits.length === 0) return null;
+  return { kind: "local", decided: envDecided(stageName(kind, round), edits), grounds: ENV_GROUNDS, heavy: ENV_HEAVY, by };
+}
+
+/**
+ * The change of the record of decisions a stage's commit carries
+ * (`stage-commit.ts#Place.left`): a step `left` for each action the answer
+ * leaves (`chain/answers.ts#leftStepsOf`), by the role, then the stage's
+ * decision of the kind `local` where it owes one; none where it owes
+ * neither. Applying the change calls `taken` where it writes the decision, so
+ * the subject knows the stage's own commit took the decision in, even where
+ * the stage fails after that commit.
+ */
+export function stageChange(steps: readonly LeavesStep[], role: string, local: LocalDecision | null, taken: () => void): RecordChange | null {
+  if (steps.length === 0 && local === null) return null;
+  return (text) => {
+    const stepped = steps.reduce((written, step) => withStep(written, { ...step, by: role }), text);
+    if (local === null) return stepped;
+    taken();
+    return withDecision(stepped, local);
+  };
+}
+
+/** Why a stage failed where its session ended in `state`, with the session's own error where it named one; none where the session finished. */
+export function sessionFailure(state: HeadlessState, error: string | null): string | null {
+  return state === "finished" ? null : (error ?? SESSION_FAILED);
+}
+
+/** Why a stage failed where what it left was refused or its commit threw `error`: the error's message, or the value as a text, with no full stop at its end, which the chain's sentence adds (`chain/says.ts#stoppedSays`). */
+export function afterFailure(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
+}
+
+/** The stage `listed` as it ends at `endedAt`: `finished` where it has no failure, and `failed` with it otherwise, with the count of the calls its role's rule refused. */
+export function stageEnded(listed: ChainStage, failure: string | null, endedAt: number, refusals: number): ChainStage {
+  return { ...listed, state: failure === null ? "finished" : "failed", failure, endedAt, refusals };
+}
+
+/**
+ * The commit of its own that records a failed stage's decision of the kind
+ * `local` in the record of decisions of the work item's `directory`, since the
+ * next stage's hash before it already holds the edit: none where the stage
+ * owes no such decision, where its own commit took the decision in before
+ * the stage failed (`taken`, which `stageChange` notes), and where the work
+ * item has no directory.
+ */
+export function failedStageCommit(local: LocalDecision | null, taken: boolean, directory: string | null): { directory: string; files: [string]; subject: string; left: RecordChange } | null {
+  if (local === null || taken || directory === null) return null;
+  return { directory, files: [join(directory, RECORD_FILE)], subject: FAILED_STAGE_SUBJECT, left: (text) => withDecision(text, local) };
+}

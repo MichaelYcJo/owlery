@@ -1,7 +1,8 @@
-// layer: pty
+// layer: daemon
 // The answer to a `readRecordFile`, the text a work item's branch head holds
-// in its directory (`src/daemon/daemon-reads.ts`). Every daemon runs on the
-// fake adapter, on a temporary repository, and no case starts an agent.
+// in its directory (`src/daemon/daemon-reads.ts`). Each work item is created
+// with no kind of pane, so no case starts one. Every daemon runs on the fake
+// adapter, on a temporary repository, and no case starts an agent.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

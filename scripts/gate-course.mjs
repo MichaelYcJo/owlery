@@ -55,6 +55,22 @@
 // The gate runs no file slowed, waits on no reading of the load, and makes no
 // third run.
 //
+// The first run of test files writes its records of the files' and the
+// cases' times (`OWLERY_TEST_TIMES`, `OWLERY_CASE_TIMES`), and the gate prints
+// after that run the list of each file and case that ran slower than its
+// usual time in the runs kept in the folder `owlery-run-times` of the clone's
+// shared git folder, which `git rev-parse --git-common-dir` names, by more
+// than the Mac's share (`apps/desktop/scripts/slowdowns.mjs`, H9 of #1142).
+// Only a run of every test file is kept: its records go to that folder as
+// `<start>-<process>-test-times.json` and `<start>-<process>-case-times.json`,
+// and the folder keeps the newest eight such runs. A run of the files that
+// read a change runs fewer files at once and reads times shorter, so its
+// records go to the gate's own folder, which goes at the gate's end, and it
+// is listed against the kept runs and kept as none (round 1 of #1142). The
+// list fails nothing. Where the folder cannot be made, the gate says so
+// in one line, names no record to the run and runs as before; where the run
+// wrote no record, it prints no list.
+//
 // A call of git that fails ends the gate at 1 with the call and what git
 // wrote, but for the questions `asked` puts, where a failure is the answer
 // no. A signal that ends the gate ends the command it waits on with it
@@ -63,8 +79,9 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { filesByLayer } from "../apps/desktop/scripts/layers.mjs";
+import { gateLines, keptNames } from "../apps/desktop/scripts/slowdowns.mjs";
 import { AGAIN, lineOf, linesIn, loadNow, loadOf, NO_BASE, since, written } from "./gate-record.mjs";
 import { SUITE_READS } from "./suite-reads.mjs";
 
@@ -419,6 +436,26 @@ async function taken(
 }
 
 /**
+ * The folder of the clone's shared git folder where the gate keeps its runs'
+ * records, and the names of this run's, or null after the line that says why
+ * none is kept. Nothing it meets ends the gate.
+ */
+function keeping(/** @type {(line: string) => void} */ say) {
+  const found = spawnSync("git", ["rev-parse", "--git-common-dir"], { encoding: "utf8" });
+  if (found.error !== undefined || found.status !== 0) {
+    say("The run's records could not be kept, since git rev-parse --git-common-dir failed, so the gate lists nothing slower than usual.");
+    return null;
+  }
+  const folder = join(resolve(found.stdout.trim()), "owlery-run-times");
+  try {
+    return { folder, names: keptNames(folder, new Date(), process.pid) };
+  } catch (error) {
+    say(`The run's records could not be kept in ${folder}: ${error instanceof Error ? error.message : String(error)}, so the gate lists nothing slower than usual.`);
+    return null;
+  }
+}
+
+/**
  * Runs the gate's course from its record, its last run and its change, and
  * gives its exit code. `say` prints a line.
  */
@@ -461,9 +498,20 @@ export async function course(/** @type {(line: string) => void} */ say) {
     if (plan.files !== "every" && plan.files.length === 0) return line({ head, typecheck: plan.typecheck, files: 0, range, failed: [], held: [], load: plan.typecheck ? loadOf(before, loadNow()) : "" }) ? 0 : 1;
     const first = join(folder, "first.json");
     const files = plan.files === "every" ? [] : plan.files.map((file) => file.slice(APP.length));
-    const ran = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "test", ...files], { ...process.env, [FAILURES_VARIABLE]: first });
+    const kept = keeping(say);
+    // Only a run of every test file gives a usual time, so a run of a few files writes its records in the gate's own folder.
+    const listing = kept === null ? null : { folder: kept.folder, names: plan.files === "every" ? kept.names : { testTimes: join(folder, "test-times.json"), caseTimes: join(folder, "case-times.json") } };
+    const timesOf = listing === null ? {} : { OWLERY_TEST_TIMES: listing.names.testTimes, OWLERY_CASE_TIMES: listing.names.caseTimes };
+    const ran = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "test", ...files], { ...process.env, ...timesOf, [FAILURES_VARIABLE]: first });
     const after = loadNow();
     if (ran.error !== null) throw new Refusal(`pnpm --filter ${APP_PACKAGE} run test could not start: ${ran.error.message}`);
+    if (listing !== null) {
+      try {
+        for (const listed of gateLines(listing.folder, listing.names)) say(listed);
+      } catch (error) {
+        say(`The list of what ran slower than usual could not be made: ${error instanceof Error ? error.message : String(error)}.`);
+      }
+    }
     const count = plan.files === "every" ? "every" : plan.files.length;
     if (ran.status === 0) return line({ head, typecheck: plan.typecheck, files: count, range, failed: [], held: [], load: loadOf(before, after) }) ? 0 : 1;
     const found = failing(first);

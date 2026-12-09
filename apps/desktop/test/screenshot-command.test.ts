@@ -1,6 +1,6 @@
-// layer: app
+// layer: logic
 // The cases of the screenshot command's own functions (./screenshots.ts),
-// which start no app: the themes a run is asked for, the file of each view,
+// which start no app and no process: the themes a run is asked for, the file of each view,
 // the run's folder, a PNG file's size, the pane a work item's events go to,
 // and the order of the scene's work items (./screenshots-scene.ts). The run
 // itself is ./screenshots.test.ts, and these cases are skipped where

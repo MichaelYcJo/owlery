@@ -1,76 +1,42 @@
-// layer: pty
+// layer: daemon
 // The commit of a person's word (`src/daemon/daemon-word.ts`): what it commits,
-// its pass and its retries, and what it waits for. Every daemon runs on the
-// fake adapter, on a temporary repository, and no case starts an agent.
+// its pass and its retries, and what it waits for. No case starts a pane: the
+// cases whose word waits for a pane stand in `daemon-word-panes.test.ts`. What
+// the commit's turn decides from what it read, and the commit's paths, subject
+// and trailer, are calls in `word-commit.test.ts`.
+// Every daemon runs on the fake adapter, on a temporary repository, and no
+// case starts an agent.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { Daemon } from "../src/daemon/daemon";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withBatchQuestion, withDecision, withStep } from "../src/daemon/decision-record-text";
+import { CHAIN_RUNS_SAYS, RENAMED_ROUTING_SUBJECT } from "../src/daemon/work-item-setting";
 import { COMMIT_END_GRACE_MS } from "../src/daemon/worktree-stands";
-import { interruptToolCall, sessionLog } from "./interrupted-turn";
-import type { ServerMessage } from "../src/shared/protocol";
 import type { WorkItem } from "../src/shared/protocol-work-item";
+import { recordReading } from "./recorded-times";
 import { branchOf, commitFile, git, runs } from "./repositories";
 import { heldGit } from "./chain-run";
-import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
+import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
+import { DEFAULT, WHO, QUICK, RECORD, commitsIn, newest, inboxItem, carried, rests, reversal } from "./daemon-word-cases";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
 import { leastSpan } from "./timer-bounds";
 import { pause, until } from "./waits";
 
-/** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
-const stored = storedWorlds(["Reversed"], ["Looked at"], ["First name"], ["Elsewhere"], ["Left"], ["In order"], ["Closing"], ["Worked in", "Quiet"], ["Chained"], ["Carried"], ["Both"], ["Interrupted", "Quiet"], ["Thrice"], ["Ignored"], ["Hooked"], ["Routed", "Unrouted"], ["Under way"], ["Exited"], ["Hung"], ["Closing on a hook"], ["Restarted"], ["A stage's blocks"]);
+/** The work items a case starts from, in a world this file builds once for each list of titles. */
+const stored = storedWorlds(["Reversed"], ["Looked at"], ["First name"], ["Elsewhere"], ["Left"], ["In order"], ["Closing"], ["Chained"], ["Thrice"], ["Ignored"], ["Hooked"], ["Routed", "Unrouted"], ["Under way"], ["Hung"], ["Closing on a hook"], ["Restarted"], ["A stage's blocks"]);
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
 
 describe("the commit of a person's word", () => {
-  const DEFAULT = { kind: "default", says: "Start from main.", grounds: "The default base." } as const;
-  const WHO = "Owlery Test <test@owlery.invalid>, Owlery Test <test@owlery.invalid>";
-  /** How many commits the worktree's branch holds. */
-  const commitsIn = (worktree: string): number => Number(git(worktree, "rev-list", "--count", "HEAD"));
-  /** The newest commit of the worktree's branch: its subject, the rest of its message, who wrote and who committed it, and the paths it changed. */
-  const newest = (worktree: string) => ({
-    subject: git(worktree, "log", "-1", "--format=%s").trim(),
-    body: git(worktree, "log", "-1", "--format=%b").trim(),
-    by: git(worktree, "log", "-1", "--format=%an <%ae>, %cn <%ce>").trim(),
-    paths: git(worktree, "show", "--name-only", "--format=", "HEAD").trim().split("\n"),
-  });
   /** What git says of the worktree's changes, a line for each path. */
   const status = (worktree: string): string[] => git(worktree, "status", "--porcelain", "--untracked-files=all").split("\n").filter((line) => line !== "").sort();
-  /** The pass over the owed words and the first wait of a retry, short, so a case waits on what happens. */
-  const QUICK = { wordPassMs: 50, wordRetryMs: 200 } as const;
   /** The limit the cases of a commit that does not end give, in milliseconds: long enough that git reaches the hook while other suites load the machine. */
   const LIMIT_MS = 2000;
-  /** The record's path in the worktree of a work item whose directory `withDirectory` made under its default name. */
-  const RECORD = "agentory/threads/1-item/decisions.md";
-  /** What a work item's word waits for while a pane or a headless session of it works. */
-  const WORKING = { waits: "session", why: "a session of the work item is working" } as const;
-  type Client = Awaited<ReturnType<typeof client>>;
-  /** The work item as an inbox carries it. */
-  const inboxItem = (m: ServerMessage, workItemId: number): WorkItem | undefined => (m.type === "inbox" ? m.workItems.find((each) => each.id === workItemId) : undefined);
-  /** Waits for an inbox, from the client's message `from` on, that carries this `wordOwed` for the work item. */
-  const carried = (c: Client, workItemId: number, wordOwed: WorkItem["wordOwed"], from: number): Promise<true> =>
-    c.until(() => (c.messages.slice(from).some((m) => JSON.stringify(inboxItem(m, workItemId)?.wordOwed) === JSON.stringify(wordOwed)) ? true : undefined));
-  /** Waits until the last inbox the client was sent carries this `wordOwed` for the work item. */
-  const rests = (c: Client, workItemId: number, wordOwed: WorkItem["wordOwed"]): Promise<true> =>
-    c.until(() => (JSON.stringify(inboxItem(c.messages.filter((m) => m.type === "inbox").at(-1) ?? c.messages[0]!, workItemId)?.wordOwed) === JSON.stringify(wordOwed) ? true : undefined));
-  /** A reversal of the decision, answered `done`. */
-  const reversal = async (c: Client, requestId: number, workItemId: number, decisionId: number): Promise<void> => {
-    c.send({ type: "reverseDecision", requestId, workItemId, decisionId, message: `Not ${String(decisionId)}.` });
-    expect(await c.message("done", (m) => m.requestId === requestId)).toEqual({ type: "done", requestId });
-  };
-  /** A pane of the work item whose agent says it is working, and its session's id. */
-  const workingPane = async (d: Daemon, c: Client, requestId: number, workItemId: number): Promise<number> => {
-    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId, workItemId });
-    const { session } = await c.message("started", (m) => m.requestId === requestId);
-    d.agentEvent(session.id, "UserPromptSubmit", {});
-    return session.id;
-  };
   /** Writes a hook of the repository, which its worktrees run, that notes its process id in a file beside the repository and then runs `body`, and gives the ids noted so far. The case's cleanup ends by its id each one that still runs. */
   const hook = (made: { base: string; repo: string }, name: string, body: string): (() => number[]) => {
     const noted = join(made.base, `${name}-pids.txt`);
@@ -122,7 +88,7 @@ describe("the commit of a person's word", () => {
     expect(status(a.worktree)).toEqual(left);
   });
 
-  it("commits a step the person marked taken as their word: `markStepTaken` is answered `done`, the record's step reads `taken` in a commit of the record alone whose subject names the step, and the inbox carries it; a step taken already and an id that names no step are refused in the window's words, with the record as it stood", async () => {
+  it("commits a step the person marked taken as their word: `markStepTaken` is answered `done`, the record's step reads `taken` in a commit of the record alone whose subject names the step, and the inbox carries it; a step taken already is refused in the window's words, with the record as it stood", async () => {
     const { c, workItems } = await withStoredWorkItems(stored(["Looked at"]));
     const a = workItems[0]!;
     const directory = withDirectory(a, "1795946049-looked-at");
@@ -143,13 +109,11 @@ describe("the commit of a person's word", () => {
     const stood = readFileSync(join(directory, RECORD_FILE), "utf8");
     c.send({ type: "markStepTaken", requestId: 2, workItemId: a.id, stepId: 2 });
     expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "Step 2 is taken already." });
-    c.send({ type: "markStepTaken", requestId: 3, workItemId: a.id, stepId: 1 });
-    expect(await c.message("error", (m) => m.requestId === 3)).toEqual({ type: "error", requestId: 3, message: "No step 1 stands in the work item's record." });
     expect(readFileSync(join(directory, RECORD_FILE), "utf8")).toBe(stood);
     expect(commitsIn(a.worktree)).toBe(before + 1);
   });
 
-  it("rewrites the `Branch` row of the work item's `routing.md` at a rename of its branch, in a commit of that file alone with the trailer that names the directory, so the work item still carries its decision at the reads after it; a rename of the name alone writes and commits nothing", async () => {
+  it("rewrites the `Branch` row of the work item's `routing.md` at a rename of its branch, in a commit of that file alone, so the work item still carries its decision at the reads after it", async () => {
     const { d, c, url, workItems } = await withStoredWorkItems(stored(["First name"]), { commitPollMs: 30 });
     const a = workItems[0]!;
     const directory = withDirectory(a, "1795388700-renamed");
@@ -157,18 +121,15 @@ describe("the commit of a person's word", () => {
     const stood = readFileSync(join(directory, "routing.md"), "utf8");
     d.decided(a.id, DEFAULT);
     await c.message("inbox", (m) => m.workItems[0]?.decisions.length === 1);
-
-    c.send({ type: "renameWorkItem", requestId: 1, id: a.id, title: "Another name", branch: false });
-    await c.message("done", (m) => m.requestId === 1);
-    await settled(c);
-    expect([readFileSync(join(directory, "routing.md"), "utf8"), commitsIn(a.worktree)]).toEqual([stood, 1]);
+    expect(commitsIn(a.worktree)).toBe(1);
 
     c.send({ type: "renameWorkItem", requestId: 2, id: a.id, title: "Second name", branch: true });
     await c.message("done", (m) => m.requestId === 2);
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(stood).toContain(`| Branch | ${a.branch} |\n`);
     expect(readFileSync(join(directory, "routing.md"), "utf8")).toBe(stood.replace(`| Branch | ${a.branch} |`, "| Branch | owlery/second-name |"));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: name the renamed branch in the work item's routing", body: "IADD-Routing: 1795388700-renamed", by: WHO, paths: [routing] });
+    // The commit's subject and its trailer are decided by `work-item-setting.ts#routingCommitTurn`; this case reads that the daemon's commit carries them.
+    expect(newest(a.worktree)).toEqual({ subject: RENAMED_ROUTING_SUBJECT, body: "IADD-Routing: 1795388700-renamed", by: WHO, paths: [routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
     expect(status(a.worktree)).toEqual(["?? agentory/README.md", "?? agentory/threads/1795388700-renamed/decisions.md"]);
     // A wait that measures time on purpose: the record is read again at each interval within it, by the branch's new name.
@@ -199,7 +160,7 @@ describe("the commit of a person's word", () => {
     expect(git(a.worktree, "symbolic-ref", "--short", "HEAD").trim()).toBe("owlery/second-name");
   });
 
-  it("refuses a rename of the branch while the work item's chain is running, with the branch, the routing and the name as they were, takes a rename of the name alone meanwhile, and renames the branch once the chain rests", async () => {
+  it("refuses a rename of the branch while the work item's chain is running, with the branch and the routing as they were, and renames the branch once the chain rests", async () => {
     // The fake proofer's answer holds no round record, so the chain stops when round 1's session ends.
     const { c, d, workItems } = await withStoredWorkItems(stored(["First name"]), { roleAdapter: fakeAdapter({ delayMs: 250 }) });
     const a = workItems[0]!;
@@ -213,12 +174,10 @@ describe("the commit of a person's word", () => {
 
     await d.startChain(a.id, true);
     c.send({ type: "renameWorkItem", requestId: 2, id: a.id, title: "Second name", branch: true });
-    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe("The work item's chain is running, and it finds the work item's records by the branch's name. Rename the branch once the chain rests.");
+    // The sentence, and the rename of the name alone taken meanwhile, are `work-item-setting.ts#renameTaken`'s, which `work-item-setting.test.ts` calls.
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe(CHAIN_RUNS_SAYS);
     expect(chainOf()?.state).toBe("running");
     expect([git(a.worktree, "symbolic-ref", "--short", "HEAD").trim(), readFileSync(join(directory, "routing.md"), "utf8"), commitsIn(a.worktree)]).toEqual([a.branch, stood, 2]);
-    c.send({ type: "renameWorkItem", requestId: 3, id: a.id, title: "Second name", branch: false });
-    await c.message("done", (m) => m.requestId === 3);
-    expect((await c.message("inbox", (m) => m.workItems[0]?.title === "Second name")).workItems[0]).toMatchObject({ title: "Second name", branch: a.branch });
 
     await c.until(() => (chainOf()?.state === "stopped" ? true : undefined));
     c.send({ type: "renameWorkItem", requestId: 4, id: a.id, title: "Second name", branch: true });
@@ -341,44 +300,6 @@ describe("the commit of a person's word", () => {
     expect(newest(a.worktree).subject).toBe("chore: record the person's reversal of decision 1");
   });
 
-  it("leaves the record written and not committed while a headless session of the work item is working, and while a pane of it is, with `wordOwed` saying so, and commits it within a turn of the pass once the session has stopped working, with no word sent after: a commit of the record alone with the subject and the trailer of the reversal, and `wordOwed` null; the other work item's word is committed meanwhile", async () => {
-    // The daemon reads the branches 30 ms apart, so the lists that say no word is owed after each commit come at once and not up to 3 s after it: the case asserts no interval of that read.
-    const { d, c, workItems } = await withStoredWorkItems(stored(["Worked in", "Quiet"]), { ...QUICK, roleAdapter: fakeAdapter({ delayMs: 400 }), commitPollMs: 30 });
-    const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
-    const directory = withDirectory(a);
-    withDirectory(b);
-    for (const says of ["One.", "Two."]) d.decided(a.id, { ...DEFAULT, says });
-    for (const says of ["One.", "Two."]) d.decided(b.id, { ...DEFAULT, says });
-
-    // A headless session works in the first work item, and none in the second.
-    await d.startRoleSession(a.id, "Quick?", PROOFER);
-    const from = c.messages.length;
-    await reversal(c, 2, a.id, 1);
-    await carried(c, a.id, WORKING, from);
-    await reversal(c, 3, b.id, 1);
-    await c.until(() => (commitsIn(b.worktree) === 2 ? true : undefined));
-    expect(newest(b.worktree).subject).toBe("chore: record the person's reversal of decision 1");
-    expect(commitsIn(a.worktree)).toBe(1);
-    await c.message("headless", (m) => m.headless.state === "finished");
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
-    await rests(c, a.id, null);
-
-    // A pane of the first work item says it is working, and then that its turn has ended, while its process stays.
-    const pane = await workingPane(d, c, 4, a.id);
-    const later = c.messages.length;
-    await reversal(c, 5, a.id, 2);
-    await carried(c, a.id, WORKING, later);
-    await reversal(c, 6, b.id, 2);
-    await c.until(() => (commitsIn(b.worktree) === 3 ? true : undefined));
-    expect(commitsIn(a.worktree)).toBe(2);
-    d.agentEvent(pane, "Stop", {});
-    await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 2", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
-    expect(git(a.worktree, "show", `HEAD:${RECORD}`)).toBe(readFileSync(join(directory, RECORD_FILE), "utf8"));
-    await rests(c, a.id, null);
-  });
-
   it("leaves the record written and not committed while the work item's chain is running, with `wordOwed` naming the chain, and commits it within a turn of the pass once the chain has stopped", async () => {
     // The fake proofer's answer holds no round record, so the chain stops when round 1's session ends.
     const { c, d, workItems } = await withStoredWorkItems(stored(["Chained"]), { ...QUICK, roleAdapter: fakeAdapter({ delayMs: 400 }) });
@@ -399,72 +320,6 @@ describe("the commit of a person's word", () => {
     await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
-  });
-
-  it("makes no commit of a word left for a working pane where a commit made in the worktree meanwhile carried it: once the pane has stopped working, `wordOwed` is null, no `git add` of a path runs at the turns of the pass, and the branch holds the worktree's commit alone", async () => {
-    const { d, c, made, workItems } = await withStoredWorkItems(stored(["Carried"]), QUICK);
-    const a = workItems[0]!;
-    withDirectory(a);
-    d.decided(a.id, DEFAULT);
-    const watched = watchedGit(made.base);
-    const pane = await workingPane(d, c, 1, a.id);
-    const from = c.messages.length;
-    await reversal(c, 2, a.id, 1);
-    await carried(c, a.id, WORKING, from);
-    // The session's own commit carries the record.
-    git(a.worktree, "add", RECORD);
-    git(a.worktree, "commit", "--quiet", "-m", "the session's commit");
-    // The word's commit adds its paths by name; the snapshot that ends the pane's turn adds the whole worktree to the daemon's own index (`worktree-snapshot.ts`), which commits nothing.
-    const addsOfPaths = (): number => watched.noted().filter((line) => line.startsWith("add -- ")).length;
-    const adds = addsOfPaths();
-    d.agentEvent(pane, "Stop", {});
-    await rests(c, a.id, null);
-    // A wait that measures time on purpose: each turn of the pass within it would try a word still owed.
-    await pause(20 * QUICK.wordPassMs, "twenty turns of the pass");
-    expect(addsOfPaths()).toBe(adds);
-    expect(git(a.worktree, "log", "--format=%s").trim().split("\n")).toEqual(["the session's commit", "first"]);
-  });
-
-  it("names the commit of a reversal and an answer owed together the person's word: a pane works while a decision is reversed and a question is answered, and once its turn has ended one commit carries both", async () => {
-    const { d, c, workItems } = await withStoredWorkItems(stored(["Both"]), QUICK);
-    const a = workItems[0]!;
-    const directory = withDirectory(a);
-    d.decided(a.id, DEFAULT);
-    await parkedByHand(c, a.id, directory, { by: "inspector", questions: [{ asks: "May the session push?", grounds: "A push needs the person's approval." }] });
-    const pane = await workingPane(d, c, 1, a.id);
-    await reversal(c, 2, a.id, 1);
-    c.send({ type: "answerQuestions", requestId: 3, workItemId: a.id, answers: [{ questionId: 2, answer: "Yes, push." }] });
-    await c.message("done", (m) => m.requestId === 3);
-    expect(commitsIn(a.worktree)).toBe(1);
-    d.agentEvent(pane, "Stop", {});
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's word", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
-    const committed = readDecisionRecord(git(a.worktree, "show", `HEAD:${RECORD}`));
-    expect([committed.decisions[0]?.state.is, committed.questions[0]?.state.is]).toEqual(["reversed", "answered"]);
-    expect(recordIn(directory)).toEqual(committed);
-  });
-
-  it("commits a word left while the work item's pane worked once the person interrupted the pane's turn, read from its session log, within a turn of the pass and with no word sent after", async () => {
-    const { d, c, workItems } = await withStoredWorkItems(stored(["Interrupted", "Quiet"]), QUICK);
-    const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
-    const directory = withDirectory(a);
-    withDirectory(b);
-    d.decided(a.id, DEFAULT);
-    d.decided(b.id, DEFAULT);
-
-    // A Claude Code pane of the first work item works.
-    const pane = await workingPane(d, c, 1, a.id);
-    await reversal(c, 2, a.id, 1);
-    await reversal(c, 3, b.id, 1);
-    await c.until(() => (commitsIn(b.worktree) === 2 ? true : undefined));
-    expect(commitsIn(a.worktree)).toBe(1);
-
-    // The person presses Esc during the pane's Bash call, and the pane's process stays.
-    await interruptToolCall(d, pane, sessionLog(cleanups));
-    await c.message("inbox", (m) => m.sessions.some((each) => each.id === pane && each.alive && each.state === "waiting"));
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
-    expect(newest(a.worktree).subject).toBe("chore: record the person's reversal of decision 1");
-    expect(recordIn(directory)).toEqual(readDecisionRecord(git(a.worktree, "show", `HEAD:${RECORD}`)));
   });
 
   it("makes the commits of one worktree one after another, each of the file as it stands at its turn: two reversals written while a commit is under way wait for it, the first of their turns commits both under the subject of the person's word, the second's turn commits nothing, and the log holds nothing", async () => {
@@ -570,7 +425,6 @@ describe("the commit of a person's word", () => {
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers and the work item's routing", body: "IADD-Routing: 1-routed", by: WHO, paths: [record, routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
-    expect(readFileSync(join(directory, "routing.md"), "utf8")).toContain("| Review | straight to the PR |");
     expect(status(a.worktree)).toEqual([]);
     // The second work item's answer rewrote a routing no commit holds, so its commit holds the record alone and leaves the routing as it stood, not committed.
     await c.until(() => (git(b.worktree, "log", "-1", "--format=%s").trim() === "chore: record the person's answers" ? true : undefined));
@@ -593,25 +447,6 @@ describe("the commit of a person's word", () => {
     expect(inboxItem(sent, a.id)?.wordOwed).toBeNull();
     held.release();
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
-    await rests(c, a.id, null);
-  });
-
-  it("commits a word left for a working pane once the pane's process exits while the pane still says it is working, within a turn of the pass: a pane that is not alive holds no word", async () => {
-    // A pane of the kind that reports its state ends by itself after a second and a half, and every other pane stays.
-    const commandFor = (kind: string) => (kind === "claude" ? { command: "/bin/sh", args: ["-c", "sleep 1.5"], env: {} } : silent());
-    const { d, c, workItems } = await withStoredWorkItems(stored(["Exited"]), { ...QUICK, commandFor });
-    const a = workItems[0]!;
-    withDirectory(a);
-    d.decided(a.id, DEFAULT);
-    const pane = await workingPane(d, c, 1, a.id);
-    const from = c.messages.length;
-    await reversal(c, 2, a.id, 1);
-    await carried(c, a.id, WORKING, from);
-    expect(commitsIn(a.worktree)).toBe(1);
-    // The exit leaves the pane's state as its agent last said it, working.
-    await c.message("exit", (m) => m.id === pane);
-    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
   });
 
@@ -647,6 +482,7 @@ describe("the commit of a person's word", () => {
     const from = Date.now();
     await d.close();
     const took = Date.now() - from;
+    recordReading("the milliseconds the daemon's close took with a pre-commit hook that never ends", took);
     // The close's one timer of the wait.
     expect(took).toBeGreaterThanOrEqual(leastSpan(WAIT_MS));
     expect(took).toBeLessThan(WAIT_MS + COMMIT_END_GRACE_MS);

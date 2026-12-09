@@ -3,7 +3,8 @@
 // (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`) and a person's
 // press (`daemon-open-pull-request.ts`) both call, so one cleared head is sent
 // with one body whichever of them sends it, and the check `inspection` gives
-// one verdict on both. The callers decide whether a head may be sent; this
+// one verdict on both. The callers decide whether a head may be sent, the
+// press through `pull-request-press.ts#pressPlan`; this
 // module pushes it and opens or ties its pull request. The watch
 // (`daemon-pull-request.ts#PullRequestSubject.followHead`) rewrites an open
 // pull request's sections here too, for a cleared head it did not push.

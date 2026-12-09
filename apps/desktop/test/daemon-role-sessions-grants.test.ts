@@ -1,11 +1,12 @@
-// layer: pty
+// layer: daemon
 // What a role session may do (`src/daemon/daemon-role-sessions.ts`): the
 // daemon's answer to a session's permission requests by its role's grant, end
 // to end, the folder a framer's writes land in and the framer it starts no
-// session of, and the features an adapter
-// must declare to start a role. Every daemon runs on the fake adapter, on a
-// temporary repository, and no case starts an agent. The answer to each kind
-// of request, by a call of the rule, stands in `role-grants.test.ts`.
+// session of, and the features an adapter must declare to start a role. Each
+// work item is created with no kind of pane, so no case starts one. Every
+// daemon runs on the fake adapter, on a temporary repository, and no case
+// starts an agent. The answer to each kind of request, by a call of the
+// rule, stands in `role-grants.test.ts`.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

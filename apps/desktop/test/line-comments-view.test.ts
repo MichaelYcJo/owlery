@@ -18,7 +18,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { looseSays } from "../src/daemon/daemon-line-comments";
+import { looseSays } from "../src/daemon/comment-send";
 import { sentSays, spanSays } from "../src/renderer/view/line-comments";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";

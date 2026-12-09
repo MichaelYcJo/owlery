@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The pull request check: the scripts under `pr-check/` at the top of the
 // repository, which the workflow of a connected repository fetches and runs
 // on GitHub. Each case runs the check as that workflow does, with `python3`
@@ -13,11 +13,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { roles, runSection } from "./chain-roles";
-import { standing } from "./chain-run";
+import { stageWorld, standing } from "./chain-run";
+import { world } from "./worlds";
 import { git } from "./repositories";
 import { check, cleanups, runsTheCheck } from "./pr-check-cases";
 
 runsTheCheck(__filename);
+
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
 
 describe("the pull request check", () => {
   afterEach(async () => {
@@ -61,7 +65,7 @@ describe("the pull request check", () => {
   });
 
   it("passes the records a cleared chain left after a fix pass over the bound of `Small change`, which round 2 read, with no confirms line (S11)", async () => {
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles() });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");

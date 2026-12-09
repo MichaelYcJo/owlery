@@ -1,15 +1,16 @@
 // layer: logic
 // What the role bundle tells the parties that review the work and answer a
-// review: the proofer's and the inspector's definitions, the review skill, the
-// round record's form and template, the fix pass's document, the inspection's
+// review: the proofer's and the inspector's definitions, the crafter's where
+// it binds a fix pass, the review skill, the round record's form and
+// template, the fix pass's document, the inspection's
 // form and its template, and what the bundle says of the check's body arm and
 // a pull request's body. Each case reads the bundle's files in the tree. What
 // the bundle tells the frame stage stands in `role-bundle-frame.test.ts`, and
-// the rest of its text in `role-bundle.test.ts`.
+// the rest of its text in `role-bundle-texts.test.ts`.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FIX_CLASS_SECTION, NOTE_RULE_LEAD } from "../src/daemon/chain/prompts";
+import { FIX_CLASS_SECTION, NOTE_RULE_LEAD, RECURRING_UNIT_SECTION } from "../src/daemon/chain/prompts";
 import { sectionOf } from "../src/daemon/inspection-records";
 import { FINDING_BLOCK } from "../src/daemon/record-blocks";
 import { ownPath } from "./own-repository";
@@ -328,6 +329,7 @@ describe("the role bundle", () => {
     for (const item of [
       "- `routing.md`;",
       "- of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data & interfaces*, `## Rule changes` and `## Removes`, and of `frame/plan.md`, the rows of *Alternatives considered* that fix a decision or leave a choice to the build, *Phases*, *Overlap with the release* and *Operational impact*;",
+      "- of `frame/design.md` and `frame/plan.md`, in any section, a sentence that says what the work does or concludes;",
       "- the rows of `frame/questions.md`;",
       "- a keep file of the frame;",
       "- `decisions.md`, where your prompt names it;",
@@ -350,5 +352,66 @@ describe("the role bundle", () => {
     }
     expect(read("skills/code-review/SKILL.md")).toContain("\n# code-review, compliance first, then quality\n");
     expect(read("skills/code-review/SKILL.md").replace(/\s+/gu, " ")).toContain("The proofer assumes the code has defects, and looks for them. A pass with no grounds is forbidden: where the proofer is unsure, it writes a question, not a pass.");
+  });
+
+  it("has the proofer raise a frame sentence the target contradicts as an `acted-on record` finding, since the inspector withholds on it, and has the round record's form say which sentence owes a finding (S2 and S4 of #1029)", () => {
+    const proofer = read("agents/proofer.md").replace(/\s+/gu, " ");
+    expect(proofer).toContain("The inspector is the reader of a frame sentence that says what the work does or concludes: `agents/inspector.md` *Order of work*, the step opening **The parties against each other**, withholds the inspection on such a sentence that the audited commit contradicts. So such a sentence that the target contradicts is a finding of the kind `acted-on record`, whatever the frame's other readers would do with it.");
+    const form = read("docs/forms/the-round-record.md").replace(/\s+/gu, " ");
+    for (const said of [
+      "A wrong sentence an agent reads and acts on is `should`. So is a wrong sentence of a work item's own record that a later step acts on, and a line of any record that a check reads and would refuse; the records a later step acts on are the list of `agents/proofer.md` *Rules*, in the rule that opens **A round reads the records a later step acts on**,",
+      "and the lines Owlery copies into the pull request's body join them: the changelog, a finding's heading with its close's verdict, the newest verdict block of `inspection.md`, the newest run of `trail/gate.md`, and a decision's words.",
+      "A sentence of a record no later step acts on is no finding where its only defect is that its wording differs from the code, and a sentence in any record that merely reads badly is not a finding.",
+    ])
+      expect(form, said).toContain(said);
+    expect(form).not.toContain("a line the check reads, a row a script reads, or a line Owlery copies");
+  });
+
+  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected", () => {
+    // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    for (const [file, said] of [
+      // The read binds a pane's session that makes the pass itself, and the text says what the crafter's Job and hand-back stand for there (issue #236).
+      ["skills/implement/fix-pass.md", "**Then whoever makes the pass makes the reading `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for: the crafter, and a pane's session that makes the pass itself and records it with `--by the session`.**"],
+      ["skills/implement/fix-pass.md", "Where a pane's session makes the pass, that rule's *Job* stands for the work item: a pane's session built the work and wrote the work item's records, so it corrects every statement HEAD contradicts in its range and in each file of the work item's directory that the rule names."],
+      ["skills/implement/fix-pass.md", "That rule's hand-back stands for the close blocks: each item the rule has the crafter write as a departure or name in its hand-back, a pane's session names in the `answer:` of the close block of the finding the item concerns, otherwise in the `answer:` of the last close block it hands back, and where it hands back none, in `gaps.md` `## Not done`."],
+      // A fact a finding corrects is corrected wherever it is stated, and the close block says how the places were found.
+      ["agents/crafter.md", "In a fix pass, a finding that corrects a fact, a statement of which things hold something, is corrected at every place that states that fact, and not at its `location:` lines alone."],
+      ["agents/crafter.md", "Find those places two ways: by the whole read above, which is a closed set, and by `git grep` across the tree on each name and word the fact carries, as contract rule 19 states, which is a sample and is called one."],
+      ["agents/crafter.md", "removed, by `git grep` on each name and word the rule carries, as contract rule 19 states, and by its `check:` target"],
+      // A crafter's fix pass corrects the frame's lines that state the fact, and puts in the close blocks what a hand-back would name, since nobody on the Owl Chain folds a fix pass's hand-back (round-1#2).
+      ["agents/crafter.md", "and in a fix pass one close block for each open finding you answer, handed back in your final message as `skills/implement/fix-pass.md` *The close blocks, last* shows it, never written into the round record, and each line of the three frame files that states the fact a finding corrects."],
+      ["agents/crafter.md", "You rewrite such a line to what HEAD gives, or remove it, and write no new account of what was built into it."],
+      ["agents/crafter.md", "Write each one that stands in a file you do not write, `routing.md` or a line of the frame your *Job* does not give you, as a departure with its coordinate and the fact HEAD gives, where the round reads it:"],
+      ["agents/crafter.md", "In a fix pass, a place in a line of the frame is corrected too, since your *Job* gives you that line."],
+      ["agents/crafter.md", "In a fix pass, each item this rule has you write as a departure or name in the hand-back goes instead into the `answer:` of the close block of the finding the item concerns, and otherwise into the `answer:` of the last close block you hand back, and where you hand back none, into `gaps.md` `## Not done`, since no party of the Owl Chain folds a fix pass's hand-back."],
+      ["skills/implement/fix-pass.md", "Where the finding corrects a fact, the `answer:` also names the search the pass ran for the other places that state the fact, and each place beyond the finding's `location:` lines that the pass corrected, or says that the search found none."],
+      ["skills/implement/fix-pass.md", "The search is the `git grep` that `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for, run on each name and word the fact carries, an identifier, a path, a value or a heading among them, and not on one wording of the fact, and the `answer:` calls it a sample."],
+    ] as const)
+      expect(flat(file), `${file}: ${said}`).toContain(said);
+  });
+
+  it("asks the proofer for a recurs line where a finding stands in a function or a method an earlier round's finding named, names the line in the form where the other references stand and shows it in the template; and tells the fix pass, under the heading its prompt cites, that such a finding owes its unit's whole class (S12 and S13 of #543)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    for (const [file, said] of [
+      ["skills/code-review/SKILL.md", "A finding carries a `recurs:` line where a place its `location:` names stands in a function or a method in which a place named by the `location:` of a finding of an earlier round of this work item also stood, each place judged in the code at its own round's `target:`."],
+      ["skills/code-review/SKILL.md", "It names the newest such earlier finding as `round-<N>#<n>`, and the lowest-numbered of them where its round holds several."],
+      ["skills/code-review/SKILL.md", "A finding none of whose places stands in a function or a method takes no `recurs:` line, and neither does any finding of round 1."],
+      ["skills/code-review/SKILL.md", "a `regression:` or `reopens:` line where one is owed, and a `recurs:` line where *Earlier rounds* owes one."],
+      ["docs/forms/the-round-record.md", "and at most one of a `regression:` and a `reopens:` line, and at most one `recurs:` line beside either."],
+      ["docs/forms/the-round-record.md", "names that finding as `round-<N>#<n>`, and closes nothing: a finding it alone names is still owed one of the three lines above."],
+      ["docs/forms/the-round-record.md", "Round 1 has no earlier record, so it writes no `confirms:`, `reopens:`, `regression:` or `recurs:` line."],
+      ["skills/implement/fix-pass.md", "the numbers of its open findings, each open finding whose `recurs:` line says its unit recurs, with that unit's earlier findings,"],
+      ["skills/implement/fix-pass.md", `**Where the pass closes such a finding \`fixed\`, it owes the unit's whole class, and not the coordinate the finding names**, whether or not its prompt names the finding.`],
+      ["skills/implement/fix-pass.md", "The pass lists every path into and out of the unit, read from the unit's code at the pass's HEAD: each way the unit is entered that its code tells apart, and each way it ends, with what it leaves behind."],
+      ["skills/implement/fix-pass.md", "It holds each path with one case, naming a case of the tree where one holds the path and writing one where none does, and fixes in the same pass each path whose case shows a defect."],
+      ["skills/implement/fix-pass.md", "Where a path takes an open set of inputs, one case holds the path, and the `answer:` states the rule the path decides by and lists no shapes. The close's `answer:` names each path with the case that holds it. A finding the pass closes `rejected` or `deferred` owes no list."],
+      ["agents/crafter.md", "each open finding whose `recurs:` line says its unit recurs, with that unit's earlier findings,"],
+      ["agents/crafter.md", `For each finding it names as recurring, the pass owes the unit's whole class, by \`skills/implement/fix-pass.md\` *${RECURRING_UNIT_SECTION}*.`],
+    ] as const)
+      expect(flat(file), `${file}: ${said}`).toContain(said);
+    // The heading the fix pass's prompt cites stands in the file, and the template's finding block shows the line after its regression.
+    expect(read("skills/implement/fix-pass.md").split("\n")).toContain(`## ${RECURRING_UNIT_SECTION}`);
+    expect(read("templates/records/sdd-round.md")).toContain("regression: round-1#1\nrecurs: round-1#1\n```");
   });
 });

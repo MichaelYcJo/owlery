@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The pull request check's body arm (`pr-check/`) over the body a daemon's
 // pull request stage wrote for a chain it ran to its rest on the fake
 // adapter: the one place where the daemon's body meets the check. The case
@@ -8,10 +8,14 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { roles } from "./chain-roles";
-import { standing } from "./chain-run";
+import { stageWorld, standing } from "./chain-run";
+import { world } from "./worlds";
 import { cleanups, run, runsTheCheck } from "./pr-check-cases";
 
 runsTheCheck(__filename);
+
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
 
 describe("the pull request check", () => {
   afterEach(async () => {
@@ -20,7 +24,7 @@ describe("the pull request check", () => {
 
   it("passes a ready pull request whose body is the one the daemon's pull request stage wrote for a cleared chain of two rounds and one fix pass, the back of the inspection with each stage's cost among it, and names no line of it", async () => {
     const usage = { costUsd: 0.25, converted: true, models: [{ model: "fake", inputTokens: 1000, outputTokens: 200, cacheReadTokens: 3000, cacheWriteTokens: 400, costUsd: 0.25 }] };
-    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({}, { usage: () => usage }) });
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}, { usage: () => usage }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");

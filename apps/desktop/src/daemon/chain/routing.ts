@@ -300,7 +300,7 @@ const ROUTE_ASKS = "Which route does this work item take?";
  * routing and takes its `route` block out with the models its `applies:` lines
  * named (`rerouted`), and one that names
  * the route the rows hold leaves the routing as it stands
- * (`daemon-route.ts#RouteSubject.reroutingOf`). It offers only the routes
+ * (`word-taken.ts#routeRewrite`). It offers only the routes
  * the work item's `skeleton` holds (`shared/protocol-skeletons.ts#SKELETONS`),
  * and asks nothing where the judged route is none of them.
  */

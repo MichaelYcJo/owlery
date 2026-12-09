@@ -1,9 +1,11 @@
-// layer: pty
-// The daemon's own server: its local server and the hello, the agent's notice,
-// the idle exit, and the counts its log of how it ended reads. The log's
-// lines are `stop-record.test.ts`'s, the output buffer `buffer.test.ts`'s and
-// discovery `discovery.test.ts`'s. Every daemon runs on the fake adapter, on
-// a temporary repository, and no case starts an agent.
+// layer: daemon
+// The daemon's own server: its local server and the hello, the kinds of pane
+// `ready` offers, a hook it carries as a neutral event, the agent's notice,
+// and the idle exit while no pane is alive. What it counts while a pane is
+// alive is `daemon-panes-alive.test.ts`'s, the log's lines
+// `stop-record.test.ts`'s, the output buffer `buffer.test.ts`'s and discovery
+// `discovery.test.ts`'s. Every daemon runs on the fake adapter, on a
+// temporary repository, and no case starts an agent or a pane.
 import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -11,13 +13,15 @@ import { type ServerMessage } from "../src/shared/protocol";
 import { runsNothing } from "../src/main/daemon-client";
 import { temporaryRepository } from "./repositories";
 import { clean, roles } from "./chain-roles";
-import { client as chainClient, standing } from "./chain-run";
+import { GATE_GIVEN, client as chainClient, stageWorld, standing } from "./chain-run";
 import { cleanups, daemon, client, daemonWithWorkItem, PROOFER, proofersAnswer, withScratch, paneWorkWorld } from "./daemon-run";
 import { pause, until } from "./waits";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
 const paneWork = world(paneWorkWorld);
+/** The work item `Chained work`, whose broad gate runs the command a case gives the daemon it starts on a copy (`chain-run.ts#GATE_GIVEN`), built once for the file. */
+const chainedWork = world(() => stageWorld("built", ["Chained work"], { gate: GATE_GIVEN }));
 
 describe("the daemon's local server", () => {
   it("listens on the loopback address only", async () => {
@@ -59,6 +63,24 @@ describe("the daemon's local server", () => {
     c.send({ type: "stopHeadless", requestId: 9, id: 99 });
     await c.message("error", (m) => m.requestId === 9);
     expect(c.messages.filter((m) => m.type !== "ready" && !(m.type === "error" && m.requestId === 9))).toEqual([{ type: "error", requestId: 7, unknown: true, message: `This daemon does not know the request "noSuchRequest".` }]);
+  });
+
+  it("offers in `ready` the kinds of pane it was given, each with its label, whether it reports state and whether it continues", async () => {
+    const paneKinds = [{ kind: "shell" as const, label: "A shell", reportsState: false, continues: true }];
+    const { url } = await daemon({ paneKinds });
+    expect((await (await client(url)).message("ready")).paneKinds).toEqual(paneKinds);
+  });
+});
+
+describe("agent events", () => {
+  it("carries a hook as a neutral event, with no field of the vendor's", async () => {
+    const { daemon: d, url } = await daemon();
+    const c = await client(url);
+    await c.message("ready");
+    d.agentEvent(4, "PreToolUse", { tool_name: "Bash", session_id: "s", tool_input: { command: "ls" } });
+    const event = await c.message("agent");
+    expect(Object.keys(event).sort()).toEqual(["at", "event", "id", "tool", "type"]);
+    expect(event).toMatchObject({ type: "agent", id: 4, event: "tool-start", tool: "Bash" });
   });
 });
 
@@ -169,7 +191,7 @@ describe("the agent's notice", () => {
     const { daemon: d, url } = await daemon({ worktreesRoot: made.root, roleAdapter });
     const c = await client(url);
     expect((await c.message("ready")).agentNotice).toBe(NOTICE);
-    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Asked in", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Asked in", cols: 80, rows: 24 });
     const { workItem } = await c.message("workItemCreated");
     await d.startRoleSession(workItem.id, "Which owl?", PROOFER);
     const { headless } = await c.message("headless", (m) => m.headless.state !== "working");
@@ -189,36 +211,16 @@ describe("idle exit", () => {
     expect(idle).toBe(1);
   });
 
-  it("stays while a session is alive, though no client is connected", async () => {
-    let idle = 0;
-    const { url } = await daemonWithWorkItem(paneWork, { idleExitMs: 100, onIdle: () => idle++ });
-    const c = await client(url);
-    await c.message("ready");
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
-    await c.message("started");
-    c.socket.close();
-    // A wait that measures time on purpose: the idle limit of 100 ms passes within it, and the daemon, which runs a pane, calls `onIdle` in none of it.
-    await pause(400, "the idle limit while a pane runs");
-    expect(idle).toBe(0);
-  });
-
   it("stays while a headless session is working, though no client is connected, and asks to exit once it has ended", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     let idle = 0;
-    // The pane ends at once, so only the headless session can keep the daemon.
-    const { daemon: d, url } = await daemon({
-      worktreesRoot: made.root,
-      idleExitMs: 100,
-      onIdle: () => idle++,
-      commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }),
-      roleAdapter: fakeAdapter({ delayMs: 300 }),
-    });
+    // The creation names no kind and opens no pane, so only the headless session can keep the daemon.
+    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, idleExitMs: 100, onIdle: () => idle++, roleAdapter: fakeAdapter({ delayMs: 300 }) });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Waited for", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Waited for", cols: 80, rows: 24 });
     const { workItem } = await c.message("workItemCreated");
-    await c.message("exit");
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     c.socket.close();
     // A wait that measures time on purpose: the text arrives 300 ms after the adapter's start and the result 300 ms after that, and the adapter starts only once git has named the repository's folder the proofer's commands are refused.
@@ -227,38 +229,9 @@ describe("idle exit", () => {
     await until(() => (idle === 1 ? true : undefined), "one call of onIdle once the session ended", { read: () => idle });
   });
 
-  // The judgment of a load (src/main/daemon-client.ts, `runsNothing`) mirrors this exit over the lists a `ready` carries, so its cases read the lists the daemon really sends.
-  it("sends in `ready` lists that a load reads as a daemon that runs something while a pane is alive", async () => {
-    const { url } = await daemonWithWorkItem(paneWork);
-    expect(runsNothing(await (await client(url)).message("ready"))).toBe(true);
-    const c = await client(url);
-    await c.message("ready");
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
-    await c.message("started");
-    expect(runsNothing(await (await client(url)).message("ready"))).toBe(false);
-  });
-
-  it("sends in `ready` lists that a load reads as a daemon that runs something while a headless session works, and as one that runs nothing once it and the work item's pane have ended", async () => {
-    const made = temporaryRepository();
-    cleanups.push(made.remove);
-    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), roleAdapter: fakeAdapter({ delayMs: 1500 }) });
-    const c = await client(url);
-    await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Asked", kind: "shell", cols: 80, rows: 24 });
-    const { workItem } = await c.message("workItemCreated");
-    await c.message("exit");
-    await d.startRoleSession(workItem.id, "Q", PROOFER);
-    const working = await (await client(url)).message("ready");
-    expect(working.headless.map((session) => session.state)).toEqual(["working"]);
-    expect(runsNothing(working)).toBe(false);
-    await c.message("headless", (m) => m.headless.state === "finished");
-    const ended = await (await client(url)).message("ready");
-    expect([ended.sessions.map((session) => session.alive), ended.headless.map((session) => session.state)]).toEqual([[false], ["finished"]]);
-    expect(runsNothing(ended)).toBe(true);
-  });
-
+  // The judgment of a load (src/main/daemon-client.ts, `runsNothing`) mirrors this exit over the lists a `ready` carries, so its cases read the lists the daemon really sends; those of a live pane stand in `daemon-panes-alive.test.ts`.
   it("sends in `ready` lists that a load reads as a daemon that runs something while a chain runs with no session of it working, and as one that runs nothing once the chain rests", async () => {
-    const stood = await standing(cleanups, ["Chained work"], { gate: "sleep 2", roleAdapter: roles({ proofer: clean }) });
+    const stood = await standing(cleanups, ["Chained work"], { world: chainedWork, gateCommand: "sleep 2", roleAdapter: roles({ proofer: clean }) });
     expect(await stood.c.startChain(1)).toBe("done");
     // The broad gate is the stage, and the round's session before it has finished.
     await stood.c.until(() => {
@@ -270,35 +243,5 @@ describe("idle exit", () => {
     expect(runsNothing(gating)).toBe(false);
     await stood.c.until(() => (stood.c.workItem(1)?.chain?.state === "rested" ? true : undefined));
     expect(runsNothing(await (await chainClient(stood.url, cleanups)).message("ready"))).toBe(true);
-  });
-});
-
-describe("the daemon's log of how a daemon ended", () => {
-  it("counts the panes that are alive, and the agents that work: a pane whose state is `working` and a headless session that works", async () => {
-    // The first pane exits at once, and every other stays. The role session started on "Held" works to the case's end, its work in the worktree never ending, and every other finishes.
-    // A proofer's adapter is given its prompt with the paragraph that names its scratch folder after it, so "Held" is matched with that paragraph. Matched alone, it never equals what the adapter is given, and the count then read a session that had finished or not by how long the daemon took to start it.
-    const adapter: ReturnType<typeof fakeAdapter> = fakeAdapter({
-      work: (_cwd, prompt) => (prompt === withScratch("Held", adapter.starts.at(-1)?.scratch ?? "") ? new Promise<void>(() => undefined) : undefined),
-    });
-    const { daemon: d, url } = await daemonWithWorkItem(paneWork, {
-      commandFor: (_kind, id) => ({ command: "/bin/sh", args: ["-c", id === 1 ? "exit 0" : "sleep 30"], env: {} }),
-      roleAdapter: adapter,
-    });
-    const c = await client(url);
-    await c.message("ready");
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
-    await c.message("exit");
-    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: 1 });
-    const { session } = await c.message("started", (m) => m.requestId === 2);
-    d.agentEvent(session.id, "UserPromptSubmit", {});
-    await c.message("inbox", (m) => m.sessions.find((s) => s.id === session.id)?.state === "working");
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 3, workItemId: 1 });
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 4, workItemId: 1 });
-    await c.message("started", (m) => m.requestId === 4);
-    const quick = await d.startRoleSession(1, "Quick", PROOFER);
-    await c.message("headless", (m) => m.headless.id === quick.id && m.headless.state === "finished");
-    const held = await d.startRoleSession(1, "Held", PROOFER);
-    await c.message("headless", (m) => m.headless.id === held.id && m.headless.state === "working");
-    expect(d.stopCounts()).toEqual({ panesAlive: 3, agentsWorking: 2 });
   });
 });

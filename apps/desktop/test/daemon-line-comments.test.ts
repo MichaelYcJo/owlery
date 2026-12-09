@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The line comments as a `Daemon` answers them over its socket
 // (`src/daemon/daemon-line-comments.ts`): the add, which reads a comment's
 // lines again from git, the edit and the removal, the comments a second
@@ -7,14 +7,18 @@
 // chain, the send's refusals, and the comments a delete drops. Every daemon
 // runs on the fake adapter, on a copy of a world of real git whose work item
 // stands built or cleared, and no case starts an agent. Starting a `Daemon`
-// needs this layer.
+// needs this layer. Whether a send is refused, from what the daemon reads,
+// and its batch's number are `comment-send.test.ts`'s
+// (`src/daemon/comment-send.ts`): a refusal here is one case of each read
+// the daemon hands that decision, end to end.
 import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
 import { batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
-import { ACROSS_HUNKS, CARRIAGE_RETURN, CHAIN_RUNS, DIRECT_ROUTE, LINES_GONE, NOTHING_PENDING, NO_RECORDS, NO_SPAN, NO_WORDS, SESSION_WORKS, batchOpenSays, looseSays, noFixPassSays, notPendingSays, paneStageSays, spanAddress, spanLines, tooManyChars, unlocatableSays } from "../src/daemon/daemon-line-comments";
+import { CHAIN_RUNS, DIRECT_ROUTE, NOTHING_PENDING, NO_RECORDS, SESSION_WORKS, batchOpenSays, looseSays, noFixPassSays, paneStageSays } from "../src/daemon/comment-send";
+import { ACROSS_HUNKS, CARRIAGE_RETURN, LINES_GONE, NO_SPAN, NO_WORDS, notPendingSays, tooManyChars, unlocatableSays } from "../src/daemon/daemon-line-comments";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { LINE_COMMENTS_FILE } from "../src/daemon/line-comments";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
@@ -283,10 +287,11 @@ describe("the pending line comments over the daemon's socket", () => {
     expect(status(a.worktree)).toEqual([]);
   });
 
-  it("refuses a send with the daemon's sentence and keeps the comments pending, for each cause the work item's state gives: no comment, no records, a change or an untracked file outside the directory, a worktree off its branch or in a merge, a broad gate that waits for its turn, and an open batch (acceptance row 9)", async () => {
+  it("refuses a send with the daemon's sentence and keeps the comments pending, for each read the daemon hands the send's decision: no comment, no records, an untracked file outside the directory, a worktree off its branch, a broad gate that waits for its turn, and an open batch (acceptance row 9)", async () => {
     const { c, d, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
     const a = workItems[0]!;
     const branch = branchOf(a);
+    // One refusal of each read reads that the daemon hands it to the send's decision; each other value of those reads is `comment-send.test.ts`'s.
     expect(await sent(c, a.id)).toBe(NOTHING_PENDING);
     await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
     expect(await sent(c, a.id)).toBe(NO_RECORDS);
@@ -295,19 +300,10 @@ describe("the pending line comments over the daemon's socket", () => {
     write(a.worktree, "stray.txt", "stray\n");
     expect(await sent(c, a.id)).toBe(looseSays(["stray.txt"]));
     rmSync(join(a.worktree, "stray.txt"));
-    write(a.worktree, "feature.txt", "A changed greeting\n");
-    write(a.worktree, `${DIRECTORY}/notes.txt`, "The directory's own.\n");
-    expect(await sent(c, a.id)).toBe(looseSays(["feature.txt"]));
-    git(a.worktree, "checkout", "--quiet", "--", "feature.txt");
-    rmSync(join(a.worktree, DIRECTORY, "notes.txt"));
 
     git(a.worktree, "checkout", "--quiet", "--detach");
     expect(await sent(c, a.id)).toBe(`Owlery cannot commit the batch in the worktree now: the worktree is not on the branch ${branch}.`);
     git(a.worktree, "checkout", "--quiet", branch);
-    const marker = git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim();
-    writeFileSync(resolve(a.worktree, marker), `${head(a.worktree)}\n`);
-    expect(await sent(c, a.id)).toBe("Owlery cannot commit the batch in the worktree now: a merge is under way in the worktree.");
-    rmSync(resolve(a.worktree, marker));
 
     const turn = await d.turnGiver().ask({ folder: a.worktree, name: "the broad gate", place: "gate", alone: false }).turn;
     expect(await sent(c, a.id)).toBe(paneStageSays({ kind: "gate", round: 0, since: 0 }));
@@ -333,19 +329,8 @@ describe("the pending line comments over the daemon's socket", () => {
     expect(git(a.worktree, "show", "--name-only", "--format=%s", "HEAD").trim()).toBe(`chore: record the person's line comments, batch 2\n\n${DIRECTORY}/trail/comments/batch-2.md`);
   });
 
-  it("refuses a send while the work item's chain runs and while a session of it works (acceptance row 9)", async () => {
-    let release = (): void => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    const adapter = fakeAdapter({ pieces: (prompt, role) => (role?.role === "proofer" ? ["The round found nothing."] : ["The session ends."]), work: async (_cwd, _prompt, role) => (role === undefined || role.role === "proofer" ? held : undefined) });
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
-    cleanups.push(release);
-    const a = workItems[0]!;
-    withRecords(a.worktree, branchOf(a));
-    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
-    expect(await c.startChain(a.id)).toBe("done");
-    expect(await sent(c, a.id)).toBe(CHAIN_RUNS);
-    release();
-
+  it("refuses a send while a session of the work item works (acceptance row 9)", async () => {
+    // The session's hold is read from a headless session the daemon started. A chain in the daemon's map refuses the send from the same read of what runs, which "reads what runs again in the worktree's turn" reads inside the turn, and each sentence of what runs is `comment-send.test.ts`'s.
     let releaseSession = (): void => {};
     const sessionHeld = new Promise<void>((resolve) => (releaseSession = resolve));
     const working = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: fakeAdapter({ work: () => sessionHeld }) });
@@ -417,7 +402,6 @@ describe("the pending line comments over the daemon's socket", () => {
     const { c, d, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
     const a = workItems[0]!;
     await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
-    expect(await sent(c, a.id)).toBe(NO_RECORDS);
     await d.close();
     const file = join(runDir, "repositories.json");
     const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; route?: unknown }[] }[] };
@@ -474,43 +458,5 @@ describe("the pending line comments over the daemon's socket", () => {
     expect((await c.asked({ type: "deleteWorkItem", requestId: nextRequest++, id: a.id, stamp, force: true, running: NONE_RUNNING })).type).toBe("done");
     expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toBe(`no work item ${String(a.id)}`);
     expect(JSON.parse(readFileSync(join(runDir, LINE_COMMENTS_FILE), "utf8"))).toEqual({ workItems: {} });
-  });
-});
-
-describe("the lines of a span", () => {
-  const body = {
-    kind: "text" as const,
-    hunks: [
-      { header: "@@ -1,3 +1,3 @@", oldStart: 1, oldLines: 3, newStart: 1, newLines: 3, lines: [{ kind: "context" as const, text: "a", old: 1, new: 1 }, { kind: "removed" as const, text: "b", old: 2, new: null }, { kind: "added" as const, text: "B", old: null, new: 2 }, { kind: "context" as const, text: "c", old: 3, new: 3 }] },
-      { header: "@@ -9 +9 @@", oldStart: 9, oldLines: 1, newStart: 9, newLines: 1, lines: [{ kind: "context" as const, text: "i", old: 9, new: 9 }] },
-    ],
-  };
-
-  const old = (line: number) => ({ side: "old" as const, line });
-  const now = (line: number) => ({ side: "new" as const, line });
-  const texts = (got: ReturnType<typeof spanLines>) => (typeof got === "string" ? got : got.map(({ text }) => text));
-
-  it("takes each drawn line from the span's start to its end, each end named by its side and number, so a span that starts or ends on a removed line holds it, and refuses an end not drawn, an end before the start and a span over two hunks (acceptance rows 2 and 3)", () => {
-    expect(texts(spanLines(body, now(1), now(2)))).toEqual(["a", "b", "B"]);
-    expect(texts(spanLines(body, old(2), old(3)))).toEqual(["b", "B", "c"]);
-    expect(texts(spanLines(body, now(2), now(2)))).toEqual(["B"]);
-    // A removed line at either end of the span is the person's selection, named by its old number.
-    expect(texts(spanLines(body, old(2), now(2)))).toEqual(["b", "B"]);
-    expect(texts(spanLines(body, now(1), old(2)))).toEqual(["a", "b"]);
-    expect(texts(spanLines(body, old(2), old(2)))).toEqual(["b"]);
-    expect(spanLines(body, now(4), now(4))).toBe("gone");
-    expect(spanLines(body, old(2), now(5))).toBe("gone");
-    expect(spanLines(body, now(2), now(1))).toBe("reversed");
-    expect(spanLines(body, now(2), old(2))).toBe("reversed");
-    expect(spanLines(body, now(3), now(9))).toBe("across");
-    expect(spanLines({ kind: "binary" }, now(1), now(1))).toBe("gone");
-  });
-
-  it("addresses a span on the new side, from its first to its last new-numbered line, where any of its lines has a new number, and on the old side otherwise (acceptance row 2)", () => {
-    const lines = body.hunks[0]!.lines;
-    expect(spanAddress(lines.slice(1, 3))).toEqual({ side: "new", first: 2, last: 2 });
-    expect(spanAddress(lines.slice(0, 2))).toEqual({ side: "new", first: 1, last: 1 });
-    expect(spanAddress(lines)).toEqual({ side: "new", first: 1, last: 3 });
-    expect(spanAddress(lines.slice(1, 2))).toEqual({ side: "old", first: 2, last: 2 });
   });
 });

@@ -1,14 +1,15 @@
 // layer: process
 // The reach to a repository's issues through the person's `gh`
-// (`src/daemon/issues.ts`): the readers of what `gh issue list` and
-// `gh issue view` print, each called with text, and the calls, the list, the
-// search and the reads, run on a stand-in for `gh` in a temporary
-// repository, which say each failure in one
-// sentence the person can act on. No case reaches GitHub.
+// (`src/daemon/issues.ts`): the calls, the list, the search and the reads,
+// run on a stand-in for `gh` in a temporary repository, which say each
+// failure in one sentence the person can act on. No case reaches GitHub. The
+// readers of what `gh issue list` and `gh issue view` print, each called with
+// text, are `issues-text.test.ts`'s.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ISSUES_LISTED, LIST_FIELDS, PICKED_FIELDS, VIEW_FIELDS, issueOf, issuesOf, listIssues, pickedOf, readIssue, readPickedIssue, searchIssues } from "../src/daemon/issues";
+import { ISSUES_LISTED, LIST_FIELDS, PICKED_FIELDS, VIEW_FIELDS, issuesOf, listIssues, readIssue, readPickedIssue, searchIssues } from "../src/daemon/issues";
+import { recordReading } from "./recorded-times";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -34,47 +35,6 @@ const LISTED = JSON.stringify([
   { number: 5, title: "An older one", url: "https://github.com/owner/project/issues/5", labels: [], assignees: [], updatedAt: "2026-11-01T00:00:00Z" },
 ]);
 const VIEWED = { number: 7, title: "Start from an issue", url: URL, state: "OPEN", labels: [], assignees: [], updatedAt: "2026-11-28T00:00:00Z" };
-
-describe("the readers of what gh prints", () => {
-  it("reads a list's issues in its order, each with its labels' names and its assignees' logins, and refuses a text that is no list or an issue with no number", () => {
-    expect(issuesOf(LISTED)).toEqual([
-      { number: 7, title: "Start from an issue", url: URL, labels: ["enhancement"], assignees: ["owner"], updatedAt: "2026-11-28T00:00:00Z" },
-      { number: 5, title: "An older one", url: "https://github.com/owner/project/issues/5", labels: [], assignees: [], updatedAt: "2026-11-01T00:00:00Z" },
-    ]);
-    expect(issuesOf("[]")).toEqual([]);
-    expect(() => issuesOf("To get started with GitHub CLI")).toThrow("gh issue list printed no list Owlery reads");
-    expect(() => issuesOf('[{"title":"x","url":"y"}]')).toThrow("gh issue list printed an issue with no number, no title or no address");
-  });
-
-  it("reads one issue with its state, a closed one among them, and refuses the answer gh gives a pull request's number, saying the number is a pull request's", () => {
-    expect(issueOf(JSON.stringify(VIEWED), 7)).toEqual({ number: 7, title: "Start from an issue", url: URL, labels: [], assignees: [], updatedAt: "2026-11-28T00:00:00Z", state: "open" });
-    expect(issueOf(JSON.stringify({ ...VIEWED, state: "CLOSED" }), 7).state).toBe("closed");
-    expect(() => issueOf(JSON.stringify({ ...VIEWED, number: 384, url: "https://github.com/owner/project/pull/384", state: "MERGED" }), 384)).toThrow("#384 is a pull request's number, and a work item starts from an issue");
-    expect(() => issueOf(JSON.stringify({ ...VIEWED, number: 8 }), 7)).toThrow("gh issue view printed issue #8, and #7 was asked");
-    expect(() => issueOf("null", 7)).toThrow("gh issue view printed no issue Owlery reads");
-  });
-
-  it("reads the picked issue's author, time, body and comments, each comment's author, association, time, text and whether GitHub hides it", () => {
-    const picked = pickedOf(
-      JSON.stringify({
-        ...VIEWED,
-        author: { login: "owner", name: "Owner", is_bot: false },
-        createdAt: "2026-11-20T09:00:00Z",
-        body: "Do the thing.",
-        comments: [
-          { author: { login: "reviewer" }, authorAssociation: "MEMBER", createdAt: "2026-11-22T07:19:51Z", body: "Carried.", isMinimized: false, minimizedReason: "" },
-          { author: { login: "" }, authorAssociation: "NONE", createdAt: "2026-11-23T00:00:00Z", body: "Spam.", isMinimized: true, minimizedReason: "spam" },
-        ],
-      }),
-      7,
-    );
-    expect(picked).toMatchObject({ author: "owner", createdAt: "2026-11-20T09:00:00Z", body: "Do the thing.", state: "open" });
-    expect(picked.comments).toEqual([
-      { author: "reviewer", association: "MEMBER", createdAt: "2026-11-22T07:19:51Z", body: "Carried.", hidden: false },
-      { author: null, association: "NONE", createdAt: "2026-11-23T00:00:00Z", body: "Spam.", hidden: true },
-    ]);
-  });
-});
 
 describe("the calls of gh issue", () => {
   /** A temporary repository and a stand-in for `gh` in it that notes its arguments, prints `out`, or `mine` for a call that asks for the issues assigned to the person where it is given, writes `err` and exits with `exit`. */
@@ -162,7 +122,9 @@ describe("the calls of gh issue", () => {
     const before = Date.now();
     ending.abort();
     expect(await reading).toBe("the signal SIGTERM ended gh issue view");
-    expect(Date.now() - before).toBeLessThan(5000);
+    const took = Date.now() - before;
+    recordReading("the milliseconds the read took to end after the caller's signal", took);
+    expect(took).toBeLessThan(5000);
     expect(await refusal(readPickedIssue({ ...cli, ended: ending.signal }, 7))).toBe("gh issue view did not start: it was ended before it started");
     expect(calls()).toHaveLength(1);
   });

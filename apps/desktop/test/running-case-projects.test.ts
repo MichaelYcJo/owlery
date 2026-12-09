@@ -11,7 +11,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { runUnderProjects, type FixtureRun } from "./fixture-projects";
+import { MARGIN_MS, runUnderProjects, type FixtureRun, VITEST_HOOK_MS } from "./fixture-projects";
+import { CASE_MS } from "./waits";
 
 const cleanups: (() => void)[] = [];
 afterAll(() => {
@@ -20,6 +21,10 @@ afterAll(() => {
 
 describe("the mark in a run of the configuration's projects (H4)", () => {
   let run: FixtureRun;
+  /** The limit of the case "first", which Vitest ends while its body and its timer run on. */
+  const FIRST_MS = 300;
+  /** The fixture run's timeout: past the limits of the hooks and cases the fixture runs in turn, the case "first", the cases "second" and "third" under `CASE_MS`, the hook after each of the three under Vitest's own limit, and the case of `logic.test.ts` under `CASE_MS` (`docs/testing.md` *Waits*). */
+  const RUN_MS = FIRST_MS + 2 * CASE_MS + 3 * VITEST_HOOK_MS + CASE_MS + MARGIN_MS;
 
   beforeAll(() => {
     const running = JSON.stringify(join(__dirname, "case-mark.ts"));
@@ -34,7 +39,7 @@ describe("the mark in a run of the configuration's projects (H4)", () => {
           "let runningCase: () => unknown = () => undefined;",
           'const note = (where: string): void => appendFileSync(join(process.env.FIXTURE_OUT ?? "", "notes"), `${where} ${JSON.stringify(runningCase() ?? null)}\\n`);',
           'afterEach(() => note("afterEach"));',
-          'it("first", { timeout: 300 }, async () => {',
+          `it("first", { timeout: ${FIRST_MS} }, async () => {`,
           `  ({ runningCase } = await import(${running}));`,
           '  setTimeout(() => note("first-timer"), 600);',
           "  await new Promise((resolve) => setTimeout(resolve, 900));",
@@ -63,8 +68,10 @@ describe("the mark in a run of the configuration's projects (H4)", () => {
         ].join("\n"),
       },
       cleanups,
+      { timeout: RUN_MS },
     );
-  }, 90_000);
+    // The hook encloses the fixture run's timeout.
+  }, RUN_MS + MARGIN_MS);
 
   it("reads a case ended once Vitest ended it at its limit or its body settled, from its body and its timers after the end, a case that runs not ended, and no case from a hook", () => {
     let notes: string[] = [];
@@ -73,8 +80,9 @@ describe("the mark in a run of the configuration's projects (H4)", () => {
     } catch {
       // The run wrote no note, which the assertion names with what it printed.
     }
-    const mark = (name: string, ended: boolean): string => JSON.stringify({ name: `test/marks.test.ts > ${name}`, ended });
-    expect(run.printed).toContain("Test timed out in 300ms");
+    // A mark's set of the waits its body awaits writes as `{}`.
+    const mark = (name: string, ended: boolean): string => JSON.stringify({ name: `test/marks.test.ts > ${name}`, ended, awaiting: new Set() });
+    expect(run.printed).toContain(`Test timed out in ${FIRST_MS}ms`);
     expect(notes, run.printed).toEqual([
       "afterEach null",
       "second-body " + mark("second", false),
@@ -86,6 +94,6 @@ describe("the mark in a run of the configuration's projects (H4)", () => {
       "afterEach null",
     ]);
     // A case of the layer `logic` is marked too; the layer `app` loads the same setup file, which `running-case.test.ts` reads.
-    expect(readFileSync(join(run.out, "logic"), "utf8"), run.printed).toBe(JSON.stringify({ name: "test/logic.test.ts > logic", ended: false }));
+    expect(readFileSync(join(run.out, "logic"), "utf8"), run.printed).toBe(JSON.stringify({ name: "test/logic.test.ts > logic", ended: false, awaiting: new Set() }));
   });
 });

@@ -10,7 +10,9 @@
 //
 // The module runs no session and no command, keeps no stage and no ledger,
 // and reads no stored work item: it is given a worktree, the work item's
-// directory, the standing the order was read from and the answer. Each
+// directory, the standing the order was read from and the answer, and for
+// the frame stage's choice of the work items beside the work item
+// (`workItemsBeside`), the store's work items. Each
 // refusal is thrown as a `ChainStop`, with nothing written, unless the
 // function says otherwise.
 import { existsSync } from "node:fs";
@@ -32,7 +34,7 @@ import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectories, writeRec
 import { ISSUE_FILE, issueRecordText } from "./issue-record";
 import type { RouteModels } from "./stage-models";
 import type { PickedIssue } from "./issues";
-import { gfmLines, stripped, walk } from "./markdown-walk";
+import { framerQuestions } from "./frame-questions";
 import { writeRecordFile } from "./record-writer";
 import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
@@ -81,80 +83,27 @@ export async function recordNoBatch(place: Place, inTurn: InTurn = AT_ONCE): Pro
   await commitRecords(place, [join(place.directory, RECORD_FILE)], BEFORE_BUILD_SUBJECT, { write }, inTurn);
 }
 
-/** The values a `Who can answer` cell of `frame/questions.md` takes, as the framer's form gives them. */
-const ANSWERERS = ["a person", "a measurement", "the work"] as const;
-
-/** The columns of the table of `frame/questions.md` the batch reads, by their heads. */
-const QUESTION_COLUMNS = ["Question", "Who can answer", "Options & what each implies", "Default until answered", "Status"] as const;
-
-/** The cells of a table's row, a line that opens with `|`, split at each `|` not written `\|`, with the white space at each cell's ends removed and each `\|` read as `|`. */
-function cellsOf(line: string): string[] {
-  const inner = stripped(line).replace(/^\|/u, "").replace(/(?<!\\)\|$/u, "");
-  return inner.split(/(?<!\\)\|/u).map((cell) => stripped(cell).replaceAll("\\|", "|"));
-}
-
-/**
- * The open rows a person answers in the tables of a `frame/questions.md`,
- * each with its `Question`, `Options & what each implies` and `Default until
- * answered` cells. A table is one whose head, a line a renderer shows
- * (`markdown-walk.ts#walk`), holds a `Who can answer` cell; its rows are the
- * lines that open with `|` after its delimiter line. It throws, naming the
- * 1-based line, where such a head lacks a column the batch reads, where a
- * row holds another count of cells than its head, and where a row's `Who can
- * answer` cell holds none of the form's three values.
- */
-function personRows(questions: string): { question: string; options: string; fallback: string }[] {
-  const lines = gfmLines(questions);
-  const { kinds } = walk(lines);
-  const rows: { question: string; options: string; fallback: string }[] = [];
-  for (let at = 0; at < lines.length; at += 1) {
-    const line = lines[at] ?? "";
-    if (kinds[at] !== "live" || !stripped(line).startsWith("|")) continue;
-    const head = cellsOf(line);
-    if (!head.includes("Who can answer")) continue;
-    const column = (name: (typeof QUESTION_COLUMNS)[number]): number => {
-      const index = head.indexOf(name);
-      if (index < 0) throw new Error(`line ${String(at + 1)} heads a table of questions with no \`${name}\` column`);
-      return index;
-    };
-    const [question, who, options, fallback, status] = QUESTION_COLUMNS.map(column) as [number, number, number, number, number];
-    // The delimiter line follows the head, and each line after it that opens with `|` is a row.
-    let row = at + 2;
-    for (; row < lines.length && kinds[row] === "live" && stripped(lines[row] ?? "").startsWith("|"); row += 1) {
-      const cells = cellsOf(lines[row] ?? "");
-      if (cells.length !== head.length) throw new Error(`line ${String(row + 1)} holds ${String(cells.length)} cells, and the table's head ${String(head.length)}`);
-      const answerer = cells[who] ?? "";
-      if (!(ANSWERERS as readonly string[]).includes(answerer)) throw new Error(`line ${String(row + 1)} answers \`Who can answer\` with ${answerer === "" ? "nothing" : `\`${answerer}\``}, and the cell takes \`a person\`, \`a measurement\` or \`the work\``);
-      if (answerer === "a person" && cells[status] === "open") rows.push({ question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" });
-    }
-    at = row - 1;
-  }
-  return rows;
-}
-
 /**
  * The record of decisions with the batch a design stage leaves, from the
  * record's text, the text of `frame/questions.md` and the routing the head
  * holds, or null where the record holds its batch already. It appends a
  * question of the batch (`decision-record-text.ts#withBatchQuestion`) for each
- * open row a person answers in the table of `frame/questions.md`
- * (`personRows`): what the `Question` cell asks, the `Options & what each
- * implies` cell as its grounds, or the `Question` cell where that one is
- * empty, by `framer`, with one option, `Default`, which implies the `Default
- * until answered` cell and is the default. It then appends the route
- * question where the routing holds a judgment of a route left to the
- * orchestrator (`chain/routing.ts#routeQuestion`, which offers the routes of
- * `skeleton`, the work item's), and after it a question of a
- * model for each recommendation the judged block holds
- * (`chain/routing.ts#modelQuestions`), and where it appended none of them,
- * the block `batch: none` with `FRAMED_NO_BATCH`. It throws what
- * `personRows` throws, what `chain/routing.ts#modelQuestions` throws for a
- * `recommends:` line that does not read, and what the writers throw.
+ * open row a person answers in the tables of `frame/questions.md`, as
+ * `frame-questions.ts#framerQuestions` reads it, with the framer's named
+ * options where the row names them. It then appends the route question
+ * where the routing holds a judgment of a route left to the orchestrator
+ * (`chain/routing.ts#routeQuestion`, which offers the routes of `skeleton`,
+ * the work item's), and after it a question of a model for each
+ * recommendation the judged block holds (`chain/routing.ts#modelQuestions`),
+ * and where it appended none of them, the block `batch: none` with
+ * `FRAMED_NO_BATCH`. It throws what `frame-questions.ts#framerQuestions`
+ * throws, what `chain/routing.ts#modelQuestions` throws for a `recommends:`
+ * line that does not read, and what the writers throw.
  */
 export function batchAtFrame(record: string, questions: string, routing: string, skeleton: SkeletonName = OWL_CHAIN_SKELETON): string | null {
   if (holdsBatch(readDecisionRecord(record))) return null;
   let next = record;
-  for (const row of personRows(questions)) next = withBatchQuestion(next, { asks: row.question, grounds: row.options === "" ? row.question : row.options, by: "framer", options: [{ label: "Default", implies: row.fallback }], default: "Default" });
+  for (const question of framerQuestions(questions)) next = withBatchQuestion(next, question);
   const route = routeQuestion(routing, skeleton);
   if (route !== null) for (const question of [route, ...modelQuestions(routing)]) next = withBatchQuestion(next, question);
   return next === record ? withNoBatch(record, FRAMED_NO_BATCH) : next;
@@ -460,17 +409,69 @@ function outsideFrame(loose: readonly string[], place: Pick<Place, "worktree" | 
   return outside.length === 0 ? null : `the worktree holds a change no commit holds outside the frame/ folder, at ${outside[0] ?? ""}${outside.length > 1 ? ` and ${String(outside.length - 1)} more` : ""}`;
 }
 
+/** A work item as the choice of the work items beside the frame reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
+export interface BesideItem {
+  id: number;
+  worktree: string;
+  branch: string | null;
+  baseBranch: string | null;
+  archivedAt: number | null;
+}
+
+/** Another work item the frame stage's prompt names: its branch, the folder of its directory from its worktree's top where its branch's head holds that directory's `routing.md`, and whether that head holds the directory's `frame/design.md`. */
+export interface Beside {
+  branch: string;
+  directory: string | null;
+  framed: boolean;
+}
+
+/** What the choice of the work items beside reads, each where `workItemsBeside` asks for it. */
+export interface BesideReads {
+  /** The store's work items with their repositories, in the store's order (`repositories.ts#RepositoryStore.workItems`). */
+  workItems: () => readonly { item: BesideItem; repository: { folder: string } }[];
+  /** The one directory of the worktree's records that names the branch, or null (`decision-record.ts#workItemDirectory`). */
+  directory: (worktree: string, branch: string) => string | null;
+  /** The text of a file at a commit, or null where the commit holds none (`commit-reads.ts#fileAt`). */
+  fileAt: (worktree: string, commit: string, path: string) => Promise<string | null>;
+}
+
+/**
+ * The other work items the frame stage's prompt names beside `item`
+ * (`frameStage`'s `others`), from the store's work items in the store's
+ * order: each of the repository `repo` whose base branch is the work item's,
+ * that is not the work item itself, is not archived and has a branch. A work
+ * item with no base branch has none beside it, and the store is not read for
+ * it. For each, the directory of its worktree's records that names
+ * its branch is read, and where one stands, the work item's own worktree
+ * reads at that branch whether it holds the directory's `routing.md`, and
+ * where it does, whether it holds its `frame/design.md`. The reads are taken
+ * in the store's order, and a work item passed over takes none.
+ */
+export async function workItemsBeside(item: Pick<BesideItem, "id" | "worktree" | "baseBranch">, repo: string, reads: BesideReads): Promise<Beside[]> {
+  if (item.baseBranch === null) return [];
+  const beside: Beside[] = [];
+  for (const other of reads.workItems()) {
+    const { branch } = other.item;
+    if (other.item.id === item.id || other.repository.folder !== repo || other.item.archivedAt !== null || other.item.baseBranch !== item.baseBranch || branch === null) continue;
+    const found = reads.directory(other.item.worktree, branch);
+    const folder = found === null ? null : relative(other.item.worktree, found);
+    const routed = folder !== null && (await reads.fileAt(item.worktree, branch, `${folder}/${ROUTING_FILE}`)) !== null;
+    beside.push({ branch, directory: routed ? folder : null, framed: routed && (await reads.fileAt(item.worktree, branch, `${folder}/${FRAME_FOLDER}/${DESIGN_FILE}`)) !== null });
+  }
+  return beside;
+}
+
 /**
  * The frame stage's prompt (`chain/prompts.ts#framePrompt`): the record of the
  * issue where the head holds one, the files of the `frame/` folder the
  * worktree holds and no commit does, which an earlier frame stage left, and
  * `others`, the other work items of the repository with the work item's base
- * branch. `name` is the work item's name, which the prompt gives where the
+ * branch (`workItemsBeside`). `name` is the work item's name, which the prompt gives where the
  * head holds no issue's record. It throws a `ChainStop` before the prompt is
  * built, so no session starts, where the frame's commit would refuse the
  * worktree as it stands (`outsideFrame`).
  */
-export async function frameStage(place: Place, standing: Standing, others: readonly { branch: string; directory: string | null; framed: boolean }[], name: string): Promise<StagePrompt> {
+export async function frameStage(place: Place, standing: Standing, others: readonly Beside[], name: string): Promise<StagePrompt> {
   const frame = frameFolder(standing);
   const loose = await uncommittedPaths(place.worktree);
   const outside = outsideFrame(loose, place, frame);

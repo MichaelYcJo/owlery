@@ -1,9 +1,12 @@
 // layer: pty
 // The accounts Owlery makes (`src/daemon/daemon-accounts.ts`): an account added with
-// or without a folder, its sign-in in a pane, its name, its removal, and the
-// folders whose first sign-in had not ended when the daemon stopped. Each case
-// starts a daemon.
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+// no folder, its sign-in in a pane, its name, its removal, and the folders
+// whose first sign-in had not ended when the daemon stopped. Each case starts a
+// daemon and reads a sign-in pane or a pane that runs under the account: its
+// end, the command it ran, or what the daemon keeps while it runs, so it needs
+// this layer. An account handed over by its folder, which no pane signs in,
+// stands in `daemon-accounts.test.ts`.
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { LoginStatus } from "../src/daemon/adapters/adapter";
@@ -11,17 +14,12 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { AccountStore } from "../src/daemon/accounts";
 import type { ServerMessage } from "../src/shared/protocol";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
-import { added, authStandIn, cleanups, client, type Client, contents, daemon, ended, handedFolder, linksIn, loginsOf, ownFolder, PROOFER, SYSTEM_DEFAULT, workItemIn } from "./accounts-cases";
+import { added, authStandIn, cleanups, client, contents, daemon, ended, firstListing, handedFolder, linksIn, loginsOf, ownFolder, PROOFER, workItemIn } from "./accounts-cases";
 import { pause } from "./waits";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
-
-/** The accounts message that first lists the account `id`, and nothing while none has. */
-function firstListing(c: Client, id: number): Extract<ServerMessage, { type: "accounts" }> | undefined {
-  return c.messages.find((m): m is Extract<ServerMessage, { type: "accounts" }> => m.type === "accounts" && m.accounts.some((account) => account.id === id));
-}
 
 /** What the daemon says where the sign-in of a folder it made ends with no login. */
 const NO_LOGIN = "The sign-in ended with no login, so no account was added.";
@@ -170,7 +168,7 @@ describe("the accounts Owlery makes", () => {
     expect(contents(own)).toEqual(before);
   });
 
-  it("refuses a removal while a pane or a working session runs under the account, naming each, for System default and an id it keeps none of, and where the sign-out fails, removing nothing (scenario 13's refusal)", async () => {
+  it("refuses a removal while a pane or a working session runs under the account, naming each, and where the sign-out fails, removing nothing (scenario 13's refusal)", async () => {
     const { cli, here, calls } = authStandIn();
     const { d, c, runDir } = await daemon({ roleAdapter: fakeAdapter({ logins: loginsOf(cli, () => null), delayMs: 300 }) });
     await added(c);
@@ -188,27 +186,8 @@ describe("the accounts Owlery makes", () => {
     writeFileSync(join(here, "refuse-logout"), "");
     expect(await c.request({ type: "removeAccount", id: 1 })).toMatchObject({ type: "error", message: "claude auth logout exited with 2: Logout failed." });
     expect(existsSync(work)).toBe(true);
-    expect(await c.request({ type: "removeAccount", id: SYSTEM_DEFAULT_ID })).toMatchObject({ type: "error", message: "System default is never removed." });
-    expect(await c.request({ type: "removeAccount", id: 9 })).toMatchObject({ type: "error", message: "No account 9 is kept." });
     expect(calls().slice(from)).toEqual([`auth logout|${work}`]);
     expect(JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8")).accounts).toHaveLength(1);
-  });
-
-  it("removes an account handed over by its folder without signing it out, and leaves the folder and every file in it (the removing half of scenario 7)", async () => {
-    const { cli, calls } = authStandIn();
-    const { d, c } = await daemon({ roleAdapter: fakeAdapter({ logins: loginsOf(cli, () => ownFolder()) }) });
-    const handed = handedFolder();
-    mkdirSync(join(handed, "projects"));
-    writeFileSync(join(handed, "projects", "a.jsonl"), "{}\n");
-    const before = contents(handed);
-    await c.request({ type: "addAccount", folder: handed });
-    const { workItemId } = await workItemIn(c);
-    await ended(d, c, workItemId, 1);
-    expect(await c.request({ type: "removeAccount", id: 1 })).toMatchObject({ type: "done" });
-    expect((await c.message("accounts", (m) => m.accounts.length === 1)).accounts).toEqual([{ ...SYSTEM_DEFAULT, conversations: null }]);
-    expect(contents(handed)).toEqual(before);
-    // The add asked the CLI of the folder's login, and nothing signed it out.
-    expect(calls()).toEqual([`auth status|${handed}`]);
   });
 
   it("adds an account at one press with no name: the daemon makes accounts/<id>, starts the CLI's sign-in in it at once and answers with the pane, lists no account of it while the login is held, and once the login ends keeps the folder as an account it made, signed in and named by the email the CLI names the login by, tells the client that asked after the accounts that carry it, and closes the pane; a login the CLI names no email for is named Account <id> (scenarios A and E)", async () => {
@@ -298,32 +277,6 @@ describe("the accounts Owlery makes", () => {
     ]);
     expect(readdirSync(join(runDir, "accounts")).sort()).toEqual(["1", "2"]);
     expect(calls().some((call) => call.startsWith("auth logout"))).toBe(false);
-  });
-
-  it("names an account handed over by the email of the login its folder holds and keeps it signed in, and one whose folder holds none, or whose login the CLI could not say of, by the folder's last name, changing nothing in the folder (scenario G and scope item 6)", async () => {
-    const { cli, calls } = authStandIn();
-    const stand = loginsOf(cli, () => null);
-    const unsaid = handedFolder("Unsaid");
-    const { c } = await daemon({ roleAdapter: fakeAdapter({ logins: { ...stand, status: (at) => (at === unsaid ? Promise.reject(new Error("claude auth status did not finish.")) : stand.status(at)) } }) });
-    const signed = handedFolder("Signed");
-    writeFileSync(join(signed, ".stand-in-login"), "");
-    const bare = handedFolder("Bare");
-    const before = [contents(signed), contents(bare), contents(unsaid)];
-    for (const at of [signed, bare, unsaid]) expect(await c.request({ type: "addAccount", folder: at })).toMatchObject({ type: "done" });
-    expect(firstListing(c, 1)?.accounts[1]).toEqual({ id: 1, name: "stand-in@example.com", made: false, folder: signed, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, conversations: null });
-    expect(firstListing(c, 2)?.accounts[2]).toMatchObject({ id: 2, name: "Bare", made: false, signedIn: false, loginEndsAt: null });
-    expect(firstListing(c, 3)?.accounts[3]).toMatchObject({ id: 3, name: "Unsaid", made: false, signedIn: null, loginEndsAt: null });
-    expect([contents(signed), contents(bare), contents(unsaid)]).toEqual(before);
-    // A folder the store refuses is refused before the CLI is asked of it, and one named with a slash at its end is asked of, and kept, without the slash.
-    for (const at of ["Signed", join(bare, "missing"), signed]) expect(await c.request({ type: "addAccount", folder: at })).toMatchObject({ type: "error" });
-    const slashed = handedFolder("Slashed");
-    expect(await c.request({ type: "addAccount", folder: `${slashed}/` })).toMatchObject({ type: "done" });
-    expect(firstListing(c, 4)?.accounts[4]).toMatchObject({ id: 4, name: "Slashed", folder: slashed });
-    expect(calls()).toEqual([`auth status|${signed}`, `auth status|${bare}`, `auth status|${slashed}`]);
-    // An adapter that signs no account in asks nothing, and names the account by its folder with its sign-in not read.
-    const plain = await daemon();
-    expect(await plain.c.request({ type: "addAccount", folder: handedFolder("Plain") })).toMatchObject({ type: "done" });
-    expect(firstListing(plain.c, 1)?.accounts[1]).toMatchObject({ name: "Plain", signedIn: null });
   });
 
   it("keeps an account handed over, and its folder, where its row's sign-in is cancelled or refused, and an account Owlery made where a later sign-in of it is refused (scenario H)", async () => {

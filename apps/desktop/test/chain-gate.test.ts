@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The broad gate of a work item's chain, which the daemon runs once the
 // rounds settle. Every session runs on the fake adapter, on a temporary
 // repository, and no case starts an agent.
@@ -7,14 +7,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, earlierRunSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain/says";
+import { GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, earlierRunSays, stoppedSays } from "../src/daemon/chain/says";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-chain";
 import { alive } from "./built-app";
 import { clean, fixes, gateRecord, noted, roles } from "./chain-roles";
-import { client, heldGit, standing, stageWorld } from "./chain-run";
+import { GATE_GIVEN, client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { recordReading } from "./recorded-times";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { BUNDLE, MODULE_M } from "./chain-command-run";
@@ -30,6 +31,14 @@ afterEach(async () => {
 const builtWork = world(() => stageWorld("built"));
 /** The same work item once its rounds settled, so a chain started on it runs the broad gate first. */
 const settledWork = world(() => stageWorld("settled"));
+/** Two work items as `standing` builds them, `Cleared work` and `Other work`, built once for the file. */
+const pairWork = world(() => stageWorld("built", ["Cleared work", "Other work"]));
+/** The work item `Cleared work` whose broad gate runs the command a case gives the daemon it starts on a copy (`chain-run.ts#GATE_GIVEN`). */
+const givenWork = world(() => stageWorld("built", ["Cleared work"], { gate: GATE_GIVEN }));
+/** The same once its rounds settled. */
+const givenSettled = world(() => stageWorld("settled", ["Cleared work"], { gate: GATE_GIVEN }));
+/** Two work items, `Calm work` and `Loaded work`, each in a repository of its own, whose broad gate runs the command a case gives. */
+const givenApart = world(() => stageWorld("built", ["Calm work", "Loaded work"], { apart: true, gate: GATE_GIVEN }));
 
 // Each gate is a stand-in command the case names, never a repository's own check.
 describe("the broad gate of a work item's chain", () => {
@@ -285,7 +294,7 @@ describe("the broad gate of a work item's chain", () => {
     it("stops the chain as before where the gate failed with the machine calm, and names both runs where the second run, alone, failed too (scenarios G and H)", async () => {
       const out = outside();
       const load = { now: 1 };
-      const stood = await standing(cleanups, ["Calm work", "Loaded work"], { apart: true, gate: "exit 3", gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), load: () => load.now, cores: 4 });
+      const stood = await standing(cleanups, ["Calm work", "Loaded work"], { world: givenApart, gateCommand: "exit 3", gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), load: () => load.now, cores: 4 });
       const { c } = stood;
       const [calm, loaded] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
       expect(await c.startChain(calm.id)).toBe("done");
@@ -298,7 +307,7 @@ describe("the broad gate of a work item's chain", () => {
       load.now = 9;
       expect(await c.startChain(loaded.id)).toBe("done");
       const twice = await c.chain(loaded.id, "stopped");
-      expect(twice.says).toBe(stoppedSays("gate", 1, twiceFailedWhy("the command exited with code 3", "the command exited with code 3")));
+      // The sentence of two runs is `gate-stage.test.ts`'s call of `gateAfterSecond`; the case reads the one the chain says.
       expect(twice.says).toBe("The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load, and the command exited with code 3 on its second, which ran alone.");
       expect(kinds(twice)).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "failed"]]);
       expect(await gateEntries(c, loaded.id, 12)).toMatchObject([{ state: "failed" }, { state: "failed" }]);
@@ -366,7 +375,7 @@ describe("the broad gate of a work item's chain", () => {
     const out = outside();
     // The shell replaces itself with a `sleep` that ignores the signal, so only the kill ends the group: a shell that rested on `wait` could see that builtin return and exit 0 on its own (#477).
     const gate = `trap '' TERM; sleep 30 & echo $! > "$OUT/child"; echo $$ > "$OUT/shell"; exec sleep 30`;
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, gateEnv: env({ OUT: out }), gateLimitMs: 300, roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: gate, gateEnv: env({ OUT: out }), gateLimitMs: 300, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const pids = await pidsIn(out);
@@ -380,17 +389,17 @@ describe("the broad gate of a work item's chain", () => {
     await gone(pids);
   });
 
-  it("refuses a start where the worktree's config.json names no command under the key, an empty one or one of white space alone: the answer names the key, no session starts and nothing is written", async () => {
-    for (const gate of [null, "", " \t"]) {
-      const { adapter, started } = noted(roles());
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, roleAdapter: adapter });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id), JSON.stringify(gate)).toBe('agentory/config.json of the worktree names no command under "Broad gate", so no broad gate can run on this branch and no inspection can be given. Name the repository\'s check there, and commit it.');
-      expect(started).toEqual([]);
-      expect(c.workItem(a.id)?.chain).toBeNull();
-      expect(subjects(a.worktree)).toEqual(["feat: greet"]);
-      expect(status(a.worktree)).toEqual([]);
-    }
+  it("refuses a start where the worktree's config.json names no command under the key: the answer names the key, no session starts and nothing is written", async () => {
+    // A key that names an empty command or one of white space alone is refused the same way (`chain-start-refusal.ts#whyNoStart`), which its calls in `chain-start-refusal.test.ts` read.
+    const gate = null;
+    const { adapter, started } = noted(roles());
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, roleAdapter: adapter });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id), JSON.stringify(gate)).toBe('agentory/config.json of the worktree names no command under "Broad gate", so no broad gate can run on this branch and no inspection can be given. Name the repository\'s check there, and commit it.');
+    expect(started).toEqual([]);
+    expect(c.workItem(a.id)?.chain).toBeNull();
+    expect(subjects(a.worktree)).toEqual(["feat: greet"]);
+    expect(status(a.worktree)).toEqual([]);
   });
 
   it("starts no command where the key lost its command on the branch since the start: the chain stops before the gate, and says so", async () => {
@@ -413,7 +422,7 @@ describe("the broad gate of a work item's chain", () => {
   it("starts no command where the head moved, or a change came to stand outside the work item's directory, while the records were read: the chain says which, and the command did not run", async () => {
     const unstarted = async (move: (worktree: string) => void): Promise<{ worktree: string; says: string }> => {
       const out = outside();
-      const stood = await standing(cleanups, ["Cleared work"], { gate: 'echo ran >> "$OUT/runs"; exit 1', gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
+      const stood = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: 'echo ran >> "$OUT/runs"; exit 1', gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
       const a = stood.workItems[0]!;
       expect(await stood.c.startChain(a.id)).toBe("done");
       await stood.c.chain(a.id, "stopped");
@@ -440,7 +449,7 @@ describe("the broad gate of a work item's chain", () => {
     const out = outside();
     // The first run prints and fails, the second prints and passes, and the third passes and prints nothing.
     const gate = 'n=$(cat "$OUT/n" 2>/dev/null || echo 0); echo $((n + 1)) > "$OUT/n"; [ "$n" -ge 2 ] || echo "run $((n + 1))"; [ "$n" -ge 1 ]';
-    const { c, runDir, workItems } = await standing(cleanups, ["Cleared work"], { gate, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
+    const { c, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: gate, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     expect((await c.chain(a.id, "stopped")).says).toBe("The broad gate failed: the command exited with code 1.");
@@ -459,7 +468,7 @@ describe("the broad gate of a work item's chain", () => {
     const out = outside();
     // The command says in `$OUT` where its notes file is and whether it stood, and writes into it the note `$OUT/note` holds.
     const gate = 'if [ -e "$OWLERY_GATE_NOTES" ]; then echo stood >> "$OUT/stood"; fi; echo "$OWLERY_GATE_NOTES" >> "$OUT/files"; cat "$OUT/note" > "$OWLERY_GATE_NOTES"';
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: gate, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     const base = a.baseCommit ?? "";
     writeFileSync(join(out, "note"), "A note.\n<!-- hidden -->\n");
@@ -484,7 +493,7 @@ describe("the broad gate of a work item's chain", () => {
   });
 
   it("keeps the last characters of a longer output, as many as its bound, and says that the text is cut", async () => {
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate: "printf abcdefghijklmno; exit 1", gateOutputChars: 8, roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: "printf abcdefghijklmno; exit 1", gateOutputChars: 8, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "stopped");
@@ -500,7 +509,9 @@ describe("the broad gate of a work item's chain", () => {
     const pids = await pidsIn(out);
     const before = Date.now();
     await stood.d.close();
-    expect(Date.now() - before).toBeLessThan(5_000);
+    const took = Date.now() - before;
+    recordReading("the milliseconds the daemon's close took with the gate's command running", took);
+    expect(took).toBeLessThan(5_000);
     await gone(pids);
     expect((JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain).toMatchObject({ state: "running", says: "The broad gate is running.", stages: [{ kind: "round" }, { kind: "gate", state: "working", pid: pids[1] }] });
     const ledger = (): { stage: unknown; state: string; stopped: string | null }[] => readFileSync(join(stood.runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { stage: unknown; state: string; stopped: string | null });
@@ -525,7 +536,7 @@ describe("the broad gate of a work item's chain", () => {
 
   it("ends a running command where the work item is archived, with what ended it in the chain's sentence, and removes what a work item's gate printed where the work item is deleted", async () => {
     const out = outside();
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await gateRuns(c, a.id);
@@ -534,7 +545,7 @@ describe("the broad gate of a work item's chain", () => {
     expect((await c.chain(a.id, "stopped")).says).toBe("The broad gate failed: the command was ended when the work item was archived.");
     await gone(pids);
 
-    const failing = await standing(cleanups, ["Cleared work"], { gate: "echo kept; exit 1", roleAdapter: roles({ proofer: clean }) });
+    const failing = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: "echo kept; exit 1", roleAdapter: roles({ proofer: clean }) });
     const b = failing.workItems[0]!;
     expect(await failing.c.startChain(b.id)).toBe("done");
     await failing.c.chain(b.id, "stopped");
@@ -545,6 +556,27 @@ describe("the broad gate of a work item's chain", () => {
     const stamp = loss.type === "workItemLoss" ? loss.loss.stamp : "";
     expect((await failing.c.asked({ type: "deleteWorkItem", requestId: 3, id: b.id, stamp, force: true, running: { panes: [], headless: [] } })).type).toBe("done");
     expect(existsSync(file)).toBe(false);
+  });
+
+  it("runs, on a copy of a world whose rounds settled, the command and the environment a case gives the daemon `standing` starts on it, with the copy at its world's stage before the gate, and the world's own command where the case gives none; a case that gives a command on a world that does not run one, with no environment for the gate, or on a world it builds, is refused (A2 of #1045)", async () => {
+    const out = outside();
+    const given = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: 'echo "$GREETING" > "$OUT/ran"', gateEnv: env({ OUT: out, GREETING: "hello" }), roleAdapter: roles() });
+    const a = given.workItems[0]!;
+    // The copy holds the commits of its world's stage and no change: the command reached the daemon alone.
+    expect([subjects(a.worktree), status(a.worktree)]).toEqual([TO_ROUND_1, []]);
+    expect(await given.c.startChain(a.id)).toBe("done");
+    const chain = await given.c.chain(a.id, "rested");
+    expect(readFileSync(join(out, "ran"), "utf8")).toBe("hello\n");
+    expect(chain.stages[0]).toEqual(gateStage({ gate: { command: GATE_GIVEN, exitCode: 0, output: false } }));
+
+    const plain = await standing(cleanups, ["Cleared work"], { world: givenSettled, roleAdapter: roles() });
+    const b = plain.workItems[0]!;
+    expect(await plain.c.startChain(b.id)).toBe("done");
+    expect((await plain.c.chain(b.id, "rested")).stages[0]).toEqual(gateStage({ gate: { command: GATE_GIVEN, exitCode: 0, output: false } }));
+
+    await expect(standing(cleanups, ["Cleared work"], { world: settledWork, gateCommand: "exit 3" })).rejects.toThrow(`A case gives its broad gate's command on a copy of a world whose config.json names ${JSON.stringify(GATE_GIVEN)} under "Broad gate", and this world's names "true": build it with \`gate: GATE_GIVEN\`.`);
+    await expect(standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: "exit 3", gateEnv: undefined })).rejects.toThrow("A case that gives its broad gate's command on a copy gives the gate an environment, which the command reaches the gate through, and this one names none.");
+    await expect(standing(cleanups, ["Cleared work"], { gateCommand: "exit 3" })).rejects.toThrow("A case that builds its own world gives its broad gate's command as `gate`, which its config.json then names, and `gateCommand` only on a copy of a world.");
   });
 
   describe("under a repository's module that names a check beyond the broad gate", () => {
@@ -574,7 +606,7 @@ describe("the broad gate of a work item's chain", () => {
 
     it("runs `lint` and then the broad gate as two stages of the kind gate, commits a block for each pass, `lint`'s naming it, and launches the inspection; stops before any command where config.json names no command for `lint`, naming the check and the key, and with a sentence that names `lint` where it fails, committing nothing (acceptance rows 2, 3 and 4 of #768)", async () => {
       const out = outside();
-      const stood = await standing(cleanups, ["Cleared work"], { gate: "true", gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), bundleDir: BUNDLE });
+      const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), bundleDir: BUNDLE });
       const { c, made } = stood;
       const a = stood.workItems[0]!;
       lintOnMain(made.repo, [a.worktree], {});
@@ -607,7 +639,7 @@ describe("the broad gate of a work item's chain", () => {
 
     it("stops the chain with a sentence that names `lint` where a request stops it, runs it no second time, and runs each work item's `lint` in a turn of its own under the entry's name, neither's run counting for the other (acceptance rows 9 and 12 of #768)", async () => {
       const out = outside();
-      const stood = await standing(cleanups, ["Cleared work", "Other work"], { gate: "true", gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), bundleDir: BUNDLE });
+      const stood = await standing(cleanups, ["Cleared work", "Other work"], { world: pairWork, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), bundleDir: BUNDLE });
       const { c, made } = stood;
       const [a, b] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
       const waits = `echo lint ran; if [ -e "$OUT/$(basename "$PWD").lint" ]; then exit 0; fi; ${SLEEPS}`;

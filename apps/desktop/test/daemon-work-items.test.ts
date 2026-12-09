@@ -1,9 +1,13 @@
-// layer: pty
+// layer: daemon
 // What a person sets on a work item (`src/daemon/daemon-work-items.ts`): its
 // pin, its mute and its group, and its rename, with its branch's or
-// without it. Every daemon runs on the fake adapter, on a temporary
-// repository, and no case starts an agent. The archive, the restore and
-// the delete of a work item stand in `daemon-work-items-archive.test.ts`,
+// without it. What the daemon decides of a setting and a rename from what
+// it read is called without a daemon in `work-item-setting.test.ts`, and
+// the cases here keep what needs one: the store, git and the order of the
+// daemon's answers and lists. Each work item is created with no kind of
+// pane, so no case starts one. Every daemon runs on the fake adapter, on a
+// temporary repository, and no case starts an agent. The archive, the
+// restore and the delete of a work item stand in `daemon-work-items-archive.test.ts`,
 // the stage a pane's session runs in it in
 // `daemon-work-items-pane-stage.test.ts`, and its creation in
 // `daemon-creation.test.ts` and `daemon-creation-issues.test.ts`.
@@ -23,7 +27,7 @@ const noBranch = world(() => noBranchWorld());
 describe("what a person sets on a work item", () => {
   it("pins and mutes a work item at a `setWorkItem`, answers before the inbox that carries it, and keeps both after the daemon starts again", async () => {
     const made = repository();
-    const { c, url, runDir, workItem } = await withWorkItem(made);
+    const { c, url, runDir, workItem } = await withWorkItem(made, {}, null);
     const other = await client(url);
     await other.message("ready");
     c.send({ type: "setWorkItem", requestId: 1, id: workItem.id, pinned: true });
@@ -44,7 +48,7 @@ describe("what a person sets on a work item", () => {
   });
 
   it("answers a `setWorkItem` that changes nothing, and sends no inbox for it", async () => {
-    const { c, workItem } = await withWorkItem(repository());
+    const { c, workItem } = await withWorkItem(repository(), {}, null);
     c.send({ type: "setWorkItem", requestId: 1, id: workItem.id, pinned: false, muted: false });
     expect(await c.message("done")).toEqual({ type: "done", requestId: 1 });
     // An inbox for it would have arrived before the refusal of a start sent after its answer.
@@ -52,21 +56,17 @@ describe("what a person sets on a work item", () => {
     expect(c.messages.map((m) => m.type)).toEqual(["done", "error"]);
   });
 
-  it("answers a `setWorkItem` that names no work item it holds, and one whose pin or mute is no boolean, with an error, and sets nothing", async () => {
-    const { c, url, workItem } = await withWorkItem(repository());
+  it("answers a `setWorkItem` that names no work item it holds with an error, and sets nothing", async () => {
+    const { c, url, workItem } = await withWorkItem(repository(), {}, null);
     c.send({ type: "setWorkItem", requestId: 1, id: 9, pinned: true });
     expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: "no work item 9" });
-    for (const [requestId, fields] of [[2, { pinned: "yes" }], [3, { muted: 1 }], [4, { pinned: true, muted: null }]] as const) {
-      c.send({ type: "setWorkItem", requestId, id: workItem.id, ...fields });
-      expect(await c.message("error", (m) => m.requestId === requestId)).toEqual({ type: "error", requestId, message: "a work item's pin and its mute are each true or false" });
-    }
-    expect(c.messages.map((m) => m.type)).toEqual(["error", "error", "error", "error"]);
+    expect(c.messages.map((m) => m.type)).toEqual(["error"]);
     expect((await (await client(url)).message("ready")).workItems).toMatchObject([{ id: workItem.id, pinned: false, muted: false }]);
   });
 
   it("adds a group to a repository at an `addGroup`, under the name without the white space at its ends and after the groups it has, answers before the inbox that carries it, and keeps it after the daemon starts again", async () => {
     const made = repository();
-    const { c, url, runDir } = await withWorkItem(made);
+    const { c, url, runDir } = await withWorkItem(made, {}, null);
     const other = await client(url);
     await other.message("ready");
     c.send({ type: "addGroup", requestId: 1, repoId: 1, name: "  Later " });
@@ -83,7 +83,7 @@ describe("what a person sets on a work item", () => {
   });
 
   it("answers an `addGroup` with an empty name, with a name that is no text, and one that names no repository it holds, with an error, and adds no group", async () => {
-    const { c, url } = await withWorkItem(repository());
+    const { c, url } = await withWorkItem(repository(), {}, null);
     for (const [requestId, name] of [[1, ""], [2, "   "]] as const) {
       c.send({ type: "addGroup", requestId, repoId: 1, name });
       expect(await c.message("error", (m) => m.requestId === requestId)).toEqual({ type: "error", requestId, message: "Give the group a name." });
@@ -98,7 +98,7 @@ describe("what a person sets on a work item", () => {
 
   it("moves a work item into a group of its repository at a `setWorkItem` with the group's id, and out of it with null, answers before the inbox that carries each, leaves the group at a set that names none, and keeps it after the daemon starts again", async () => {
     const made = repository();
-    const { c, runDir, workItem } = await withWorkItem(made);
+    const { c, runDir, workItem } = await withWorkItem(made, {}, null);
     c.send({ type: "addGroup", requestId: 1, repoId: workItem.repoId, name: "Later" });
     await c.message("inbox", (m) => m.repositories[0]?.groups.length === 1);
     c.messages.length = 0;
@@ -117,31 +117,9 @@ describe("what a person sets on a work item", () => {
     expect((await (await client(later.url)).message("ready")).workItems).toMatchObject([{ id: workItem.id, pinned: true, groupId: 1 }]);
   });
 
-  it("answers a `setWorkItem` whose group is a group of another repository, one no repository holds, or no id, with an error, and sets nothing of that message, its pin neither", async () => {
-    const made = repository();
-    const elsewhere = repository();
-    const { c, url, workItem } = await withWorkItem(made);
-    c.send({ type: "addRepository", requestId: 1, folder: elsewhere.repo });
-    await c.message("done", (m) => m.requestId === 1);
-    c.send({ type: "addGroup", requestId: 2, repoId: 2, name: "Theirs" });
-    await c.message("done", (m) => m.requestId === 2);
-    await c.message("inbox", (m) => m.repositories[1]?.groups.length === 1);
-    c.messages.length = 0;
-    for (const [requestId, groupId] of [[3, 1], [4, 9]] as const) {
-      c.send({ type: "setWorkItem", requestId, id: workItem.id, groupId, pinned: true });
-      expect(await c.message("error", (m) => m.requestId === requestId)).toEqual({ type: "error", requestId, message: `Group ${groupId} is no group of the work item's repository.` });
-    }
-    for (const [requestId, groupId] of [[5, "1"], [6, true]] as const) {
-      c.send({ type: "setWorkItem", requestId, id: workItem.id, groupId, pinned: true });
-      expect(await c.message("error", (m) => m.requestId === requestId)).toEqual({ type: "error", requestId, message: "a work item's group is a group's id, or null for none" });
-    }
-    expect(c.messages.map((m) => m.type)).toEqual(["error", "error", "error", "error"]);
-    expect((await (await client(url)).message("ready")).workItems).toMatchObject([{ id: workItem.id, pinned: false, groupId: null }]);
-  });
-
   it("renames a work item without its branch: the title is the name without the white space at its ends, and the branch and the folder are the ones they were", async () => {
     const made = repository();
-    const { c, runDir, workItem } = await withWorkItem(made);
+    const { c, runDir, workItem } = await withWorkItem(made, {}, null);
     c.send({ type: "renameWorkItem", requestId: 1, id: workItem.id, title: "  Second name ", branch: false });
     const inbox = await listedAfter(c, 1);
     expect(inbox.workItems).toEqual([{ ...workItem, title: "Second name" }]);
@@ -151,27 +129,19 @@ describe("what a person sets on a work item", () => {
     expect((await (await client(later.url)).message("ready")).workItems).toMatchObject([{ id: workItem.id, title: "Second name", branch: "owlery/first-name" }]);
   });
 
-  it("refuses an empty name, a name of white space, a name that is no string, a branch choice that is neither true nor false and a work item it does not hold, and renames nothing", async () => {
+  it("refuses an empty name, and renames nothing", async () => {
     const made = repository();
-    const { c, url, workItem } = await withWorkItem(made);
-    for (const [requestId, title] of [[1, ""], [2, "  \t "]] as const) {
-      c.send({ type: "renameWorkItem", requestId, id: workItem.id, title, branch: true });
-      expect(await c.message("error", (m) => m.requestId === requestId)).toEqual({ type: "error", requestId, message: "Give the work item a name." });
-    }
-    c.send({ type: "renameWorkItem", requestId: 3, id: workItem.id, title: 7, branch: false });
-    expect((await c.message("error", (m) => m.requestId === 3)).message).toBe("a rename needs the work item's new name, and whether its branch is renamed too");
-    c.send({ type: "renameWorkItem", requestId: 4, id: workItem.id, title: "Second name" });
-    expect((await c.message("error", (m) => m.requestId === 4)).message).toBe("a rename needs the work item's new name, and whether its branch is renamed too");
-    c.send({ type: "renameWorkItem", requestId: 5, id: 9, title: "Second name", branch: false });
-    expect((await c.message("error", (m) => m.requestId === 5)).message).toBe("no work item 9");
-    expect(c.messages.map((m) => m.type)).toEqual(["error", "error", "error", "error", "error"]);
+    const { c, url, workItem } = await withWorkItem(made, {}, null);
+    c.send({ type: "renameWorkItem", requestId: 1, id: workItem.id, title: "", branch: true });
+    expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: "Give the work item a name." });
+    expect(c.messages.map((m) => m.type)).toEqual(["error"]);
     expect((await (await client(url)).message("ready")).workItems).toMatchObject([{ id: workItem.id, title: "First name", branch: "owlery/first-name" }]);
     expect(git(made.repo, "branch", "--list", "owlery/*").trim()).toBe("+ owlery/first-name");
   });
 
   it("renames the branch too where the rename says so, on a branch with no upstream that no remote holds: the worktree's HEAD names owlery/<slug>, the folder is the one it was, and the branch's commits are still listed", async () => {
     const made = clone();
-    const { c, runDir, workItem } = await withWorkItem(made, { commitPollMs: 50 });
+    const { c, runDir, workItem } = await withWorkItem(made, { commitPollMs: 50 }, null);
     const commit = commitFile(workItem.worktree, "work.txt");
     await c.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
     c.messages.length = 0;
@@ -189,23 +159,20 @@ describe("what a person sets on a work item", () => {
     expect((await (await client(later.url)).message("ready")).workItems).toMatchObject([{ title: "Second name", branch: "owlery/second-name", newCommits: 2 }]);
   });
 
-  it("answers a rename of the branch with the reason, on a branch with an upstream and on one a remote holds under its name with no upstream, and the title and the branch are the ones they were", async () => {
+  it("answers a rename of the branch that git's plan blocks with the plan's reason, on a branch a remote holds under its name with no upstream, and the title and the branch are the ones they were", async () => {
     const made = clone();
-    const { c, url, workItem } = await withWorkItem(made);
+    const { c, url, workItem } = await withWorkItem(made, {}, null);
     git(made.repo, "push", "--quiet", "origin", branchOf(workItem));
     c.send({ type: "renameWorkItem", requestId: 1, id: workItem.id, title: "Second name", branch: true });
     expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: "The remote origin holds a branch owlery/first-name, so the branch keeps its name." });
-    git(made.repo, "branch", "--quiet", `--set-upstream-to=origin/${workItem.branch}`, branchOf(workItem));
-    c.send({ type: "renameWorkItem", requestId: 2, id: workItem.id, title: "Second name", branch: true });
-    expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "The branch owlery/first-name has an upstream, origin/owlery/first-name, so it keeps its name." });
-    expect(c.messages.map((m) => m.type)).toEqual(["error", "error"]);
+    expect(c.messages.map((m) => m.type)).toEqual(["error"]);
     expect((await (await client(url)).message("ready")).workItems).toMatchObject([{ id: workItem.id, title: "First name", branch: "owlery/first-name" }]);
     expect(git(made.repo, "branch", "--list", "owlery/*").trim()).toBe("+ owlery/first-name");
   });
 
   it("answers a `planRename` with the branch a rename would give, -2 where another branch bears the name, and the reason where the branch keeps its name, and renames nothing", async () => {
     const made = clone();
-    const { c, url, workItem } = await withWorkItem(made);
+    const { c, url, workItem } = await withWorkItem(made, {}, null);
     c.send({ type: "planRename", requestId: 1, id: workItem.id, title: "Second name" });
     expect(await c.message("renamePlan", (m) => m.requestId === 1)).toEqual({ type: "renamePlan", requestId: 1, branch: "owlery/second-name", blocked: null });
     git(made.repo, "branch", "--quiet", "owlery/second-name");
@@ -274,7 +241,7 @@ describe("what a person sets on a work item", () => {
   it("makes no branch for a work item archived while a read's turn to give it one waited behind a creation", async () => {
     const { c, made, worktree, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
     const held = heldGit(made.base);
-    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Beside it", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Beside it", cols: 80, rows: 24 });
     await c.until(() => (held.waiting() ? true : undefined));
     // The creation waits in `git worktree add`, and the reads' turns to give work item 1 a branch at this commit wait behind it.
     commitFile(worktree, "first.txt");
@@ -292,7 +259,7 @@ describe("what a person sets on a work item", () => {
     expect((await c.message("inbox", (m) => m.archived.length > 0)).archived).toMatchObject([{ id: 1, branch: null }]);
   });
 
-  it("answers a `planRename` and a rename of the branch of a work item on a branch Owlery did not make with the reason, renames nothing, and renames its name alone", async () => {
+  it("answers a `planRename` of a work item on a branch Owlery did not make with the reason, renames nothing, and keeps the branch as the person's at a rename of its name alone", async () => {
     const made = repository();
     const runDir = join(made.base, "run");
     mkdirSync(runDir);
@@ -305,8 +272,6 @@ describe("what a person sets on a work item", () => {
     const kept = "The branch picked is not one Owlery made, so it keeps its name.";
     c.send({ type: "planRename", requestId: 1, id: 1, title: "Second name" });
     expect(await c.message("renamePlan", (m) => m.requestId === 1)).toEqual({ type: "renamePlan", requestId: 1, branch: "owlery/second-name", blocked: kept });
-    c.send({ type: "renameWorkItem", requestId: 2, id: 1, title: "Second name", branch: true });
-    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe(kept);
     c.send({ type: "renameWorkItem", requestId: 3, id: 1, title: "Second name", branch: false });
     await c.message("done", (m) => m.requestId === 3);
     expect((await c.message("inbox", (m) => m.workItems[0]?.title === "Second name")).workItems[0]).toMatchObject({ branch: "picked", ownsBranch: false });
@@ -315,7 +280,7 @@ describe("what a person sets on a work item", () => {
 
   it("sends no list read from a branch's old name while the branch is being renamed", async () => {
     const made = repository();
-    const { c, workItem } = await withWorkItem(made, { commitPollMs: 20 });
+    const { c, workItem } = await withWorkItem(made, { commitPollMs: 20 }, null);
     commitFile(workItem.worktree, "work.txt");
     await c.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
     c.messages.length = 0;
@@ -339,7 +304,7 @@ describe("what a person sets on a work item", () => {
 
   it("drops a read of a branch's old name that began before the rename and ends after it", async () => {
     const made = repository();
-    const { c, workItem } = await withWorkItem(made, { commitPollMs: 20 });
+    const { c, workItem } = await withWorkItem(made, { commitPollMs: 20 }, null);
     commitFile(workItem.worktree, "work.txt");
     await c.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
     c.messages.length = 0;
@@ -360,10 +325,10 @@ describe("what a person sets on a work item", () => {
     cleanups.push(made.remove);
     git(made.origin, "branch", "--quiet", "owlery/taken-name");
     git(made.repo, "fetch", "--quiet", "origin");
-    const { c, workItem } = await withWorkItem(made);
+    const { c, workItem } = await withWorkItem(made, {}, null);
     const held = heldGit(made.base);
     // The creation checks out the remote's branch as a local branch of its name, the one the rename's name gives.
-    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Picked", branch: "origin/owlery/taken-name", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Picked", branch: "origin/owlery/taken-name", cols: 80, rows: 24 });
     c.send({ type: "renameWorkItem", requestId: 2, id: workItem.id, title: "Taken name", branch: true });
     // The creation made its branch and waits in `git worktree add`. A plan is a read, and does not wait behind it.
     c.send({ type: "planRename", requestId: 3, id: workItem.id, title: "Meanwhile" });

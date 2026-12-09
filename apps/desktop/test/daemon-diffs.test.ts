@@ -1,12 +1,15 @@
-// layer: pty
+// layer: daemon
 // The answers a `Daemon` sends over its socket to the reads of a work item's
 // Changes tab (`src/daemon/daemon-diffs.ts`): a source's files with their
 // sides, one file's hunks, a file as a commit holds it, and the refusal of
-// each in the daemon's words. Every daemon runs on the fake adapter, on a copy
+// each in the daemon's words, each source and path refused before the read it
+// feeds. Every daemon runs on the fake adapter, on a copy
 // of one world whose work item's branch merged its base and whose worktree
 // holds a staged change, an unstaged one, an untracked file and an ignored
 // one, and no case starts an agent. The daemon's close waits for a read
-// under way. What git gives each read is `diff-reads.test.ts`'s.
+// under way. What git gives each read is `diff-reads.test.ts`'s, and which
+// source and path a request may name, with the sentence of each refusal, is
+// `diff-request.test.ts`'s.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -105,17 +108,12 @@ describe("the reads of the Changes tab", () => {
     expect(await pathsOf(c, { kind: "branch" })).toEqual([]);
   });
 
-  it("refuses in its own words a work item it lists none under, a source it reads none of, a path that is no path inside the worktree, a name that is no commit's hash, a hash git reads no commit at, and a worktree that is gone, and draws nothing else (scenario 13)", async () => {
+  it("refuses in its own words a work item it lists none under, a path that is no path inside the worktree, a name that is no commit's hash, a hash git reads no commit at, and a worktree that is gone, and draws nothing else (scenario 13)", async () => {
     const { c, worktree } = await standing();
     expect(await pathsOf(c, { kind: "branch" }, 42)).toBe("no work item 42");
-    for (const source of [{ kind: "stage" }, { kind: "commit" }, { kind: "commit", commit: 7 }, "branch", null, [{ kind: "branch" }]]) {
-      expect(await pathsOf(c, source), JSON.stringify(source)).toBe(`Owlery reads no source ${JSON.stringify(source)} of a work item's changes.`);
-    }
-    for (const path of ["../outside.txt", "a/../b.txt", "/etc/passwd", "", "./own.txt", "a//b", 7]) {
-      const outside = `Owlery reads a file only by its path inside the work item's worktree, and \`${String(path)}\` is no such path.`;
-      expect(await asked(c, "diffFile", { type: "readDiffFile", workItemId: 1, source: { kind: "branch" }, path }), String(path)).toBe(outside);
-      expect(await asked(c, "fileAt", { type: "readFileAt", workItemId: 1, commit: "abcdef0", path }), String(path)).toBe(outside);
-    }
+    const outside = "Owlery reads a file only by its path inside the work item's worktree, and `../outside.txt` is no such path.";
+    expect(await asked(c, "diffFile", { type: "readDiffFile", workItemId: 1, source: { kind: "branch" }, path: "../outside.txt" })).toBe(outside);
+    expect(await asked(c, "fileAt", { type: "readFileAt", workItemId: 1, commit: "abcdef0", path: "../outside.txt" })).toBe(outside);
     expect(await pathsOf(c, { kind: "commit", commit: "HEAD" })).toBe("`HEAD` is no commit's hash.");
     expect(await asked(c, "fileAt", { type: "readFileAt", workItemId: 1, commit: 7, path: "own.txt" })).toBe("`7` is no commit's hash.");
     expect(await pathsOf(c, { kind: "commit", commit: "0123456789abcdef" })).toBe(`Git reads no commit at \`0123456789abcdef\` in the worktree ${worktree}.`);

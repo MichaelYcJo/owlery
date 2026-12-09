@@ -1,6 +1,7 @@
-// layer: pty
+// layer: daemon
 // The ledger's entry of each role session that ends
 // (`src/daemon/daemon-role-sessions.ts`), and the answer to a `readLedger`.
+// Each work item is created with no kind of pane, so no case starts one.
 // Every daemon runs on the fake adapter, on a temporary repository, and no
 // case starts an agent.
 import { appendFileSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -17,7 +18,7 @@ import type { Usage } from "../src/shared/protocol-ledger";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
-import { cleanups, daemon, client, PROOFER, startedWith } from "./daemon-run";
+import { cleanups, daemon, client, NONE_RUNNING, PROOFER, startedWith } from "./daemon-run";
 import { BUNDLE, withWorkItem } from "./daemon-role-sessions-cases";
 
 describe("headless sessions", () => {
@@ -214,13 +215,12 @@ describe("headless sessions", () => {
     it("keeps a deleted work item's entries in its file, and answers a read of the deleted work item with an error", async () => {
       const runDir = runFolder();
       const { daemon: d, c, workItem } = await withWorkItem({ runDir });
-      const { session } = await c.message("workItemCreated");
       await ended(d, c, workItem.id, "Q");
       const written = readFileSync(join(runDir, "ledger.jsonl"), "utf8");
       expect(written.split("\n").map((line) => (line === "" ? line : (JSON.parse(line) as { workItemId: number }).workItemId))).toEqual([workItem.id, ""]);
       c.send({ type: "readLoss", requestId: 2, id: workItem.id });
       const { loss } = await c.message("workItemLoss", (m) => m.requestId === 2);
-      c.send({ type: "deleteWorkItem", requestId: 3, id: workItem.id, stamp: loss.stamp, force: false, running: { panes: [session.id], headless: [] } });
+      c.send({ type: "deleteWorkItem", requestId: 3, id: workItem.id, stamp: loss.stamp, force: false, running: NONE_RUNNING });
       await c.message("done", (m) => m.requestId === 3);
       expect(readFileSync(join(runDir, "ledger.jsonl"), "utf8")).toBe(written);
       expect(await ledgerOf(c, workItem.id)).toMatchObject({ type: "error", message: `no work item ${workItem.id}` });
@@ -228,11 +228,10 @@ describe("headless sessions", () => {
 
     it("answers a read of an archived work item as of any other, and a read of an id it lists no work item under with an error", async () => {
       const { daemon: d, c, workItem } = await withWorkItem();
-      const { session } = await c.message("workItemCreated");
       await ended(d, c, workItem.id, "Q");
       const { entries } = (await ledgerOf(c, workItem.id)) as Extract<ServerMessage, { type: "ledger" }>;
       expect(entries).toHaveLength(1);
-      c.send({ type: "archiveWorkItem", requestId: 2, id: workItem.id, running: { panes: [session.id], headless: [] } });
+      c.send({ type: "archiveWorkItem", requestId: 2, id: workItem.id, running: NONE_RUNNING });
       await c.message("done", (m) => m.requestId === 2);
       expect(await ledgerOf(c, workItem.id)).toMatchObject({ type: "ledger", workItemId: workItem.id, entries, unread: 0 });
       expect(await ledgerOf(c, 42)).toMatchObject({ type: "error", message: "no work item 42" });

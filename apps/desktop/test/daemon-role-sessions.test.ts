@@ -1,10 +1,12 @@
-// layer: pty
+// layer: daemon
 // A role session, which the daemon runs headless
 // (`src/daemon/daemon-role-sessions.ts`): its start in the work item's
 // worktree, the places it may write and its scratch folder, the pair and the
 // model it is launched as, and what every client is told of its run and its
-// failure. Every daemon runs on the fake adapter, on a temporary repository,
-// and no case starts an agent.
+// failure. Each work item is created with no kind of pane, so no case starts
+// one: the ids counted apart from a pane's stand in
+// `daemon-role-sessions-panes.test.ts`. Every daemon runs on the fake
+// adapter, on a temporary repository, and no case starts an agent.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -320,14 +322,15 @@ describe("headless sessions", () => {
     await gone(scratch, "the stopped session");
   });
 
-  it("starts no role's session where git names no repository's folder for its worktree, and says so: a crafter's commands then have no place to write, and another role's cannot be refused that folder (#127)", async () => {
+  it("starts no role's session where git names no repository's folder for its worktree, and says so (#127)", async () => {
     const adapter = fakeAdapter();
     const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter });
     rmSync(join(workItem.worktree, ".git"));
-    for (const pair of ROLE_STAGES) {
+    // The sentence of each grant is a call (`role-grants.test.ts`); one role's session stays, listed and then failed.
+    for (const pair of ROLE_STAGES.filter((stage) => stage.role === "proofer")) {
       const started = await d.startRoleSession(workItem.id, "Q", pair);
       const { headless } = await c.message("headless", (m) => m.headless.id === started.id && m.headless.state !== "working");
-      const bound = pair.role === "crafter" ? "have no place to write" : "cannot be refused the repository's git folder";
+      const bound = "cannot be refused the repository's git folder";
       expect([headless.state, headless.error?.startsWith(`git named no repository's folder for the worktree, so the ${pair.role}'s commands ${bound}: `)], pair.role).toEqual(["failed", true]);
     }
     expect(adapter.starts).toEqual([]);
@@ -468,16 +471,6 @@ describe("headless sessions", () => {
     expect(headless).toEqual({ id: 1, workItemId: workItem.id, prompt: "Remembered?", state: "finished", answer: proofersAnswer(withScratch("Remembered?", adapter.starts[0]?.scratch ?? "")), error: null, usage: null, startedAt: 1234, errorOutput: "", stopped: null, role: PROOFER, accountId: 0 });
   });
 
-  it("lists no headless session where none was started, and counts them apart from the panes", async () => {
-    const { daemon: d, c, url, workItem } = await withWorkItem();
-    // The work item's pane already holds the pane id 1.
-    expect((await (await client(url)).message("ready")).headless).toEqual([]);
-    expect((await d.startRoleSession(workItem.id, "One", PROOFER)).id).toBe(1);
-    expect((await d.startRoleSession(workItem.id, "Two", PROOFER)).id).toBe(2);
-    await c.message("headless", (m) => m.headless.id === 2 && m.headless.state === "finished");
-    expect((await (await client(url)).message("ready")).headless.map((h) => [h.id, h.prompt, h.state])).toEqual([[1, "One", "finished"], [2, "Two", "finished"]]);
-  });
-
   it("carries only the fields the protocol names, the adapter's name not among them, and a usage only with its mark", async () => {
     const usage: Usage = { costUsd: 0.5, converted: true, models: [{ model: "owl-1", inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, costUsd: 0.5 }] };
     const { daemon: d, c, url, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ usage: () => usage }) });
@@ -499,11 +492,9 @@ describe("headless sessions", () => {
   it("refuses a session it cannot start with a sentence, and starts nothing", async () => {
     const { adapter, seen } = watched();
     const { daemon: d, c, url, workItem } = await withWorkItem({ roleAdapter: adapter });
+    // The refusals of an account not kept and a gone folder are calls (`daemon-accounts.ts#AccountsSubject.accountSetting`, `work-item-start.test.ts`); the work item not listed and the empty prompt stay, with nothing started.
     await expect(d.startRoleSession(42, "Q", PROOFER)).rejects.toThrow("no work item 42");
     await expect(d.startRoleSession(workItem.id, " \n", PROOFER)).rejects.toThrow("asking needs a work item and a prompt");
-    await expect(d.startRoleSession(workItem.id, "Q", PROOFER, 9)).rejects.toThrow("No account 9 is kept.");
-    rmSync(workItem.worktree, { recursive: true, force: true });
-    await expect(d.startRoleSession(workItem.id, "Q", PROOFER)).rejects.toThrow(`the folder of work item ${workItem.id} is gone: ${workItem.worktree}`);
     expect(seen.started).toEqual([]);
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
     expect((await (await client(url)).message("ready")).headless).toEqual([]);

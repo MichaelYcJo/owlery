@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The press of the way back to a cleared inspection through the daemon's
 // socket (#66, H1): a client's `startInspection` starts the work item's
 // chain on the person's word where the work item offers a new or a first
@@ -9,7 +9,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DIRECT_NO_INSPECTION } from "../src/daemon/daemon-chain-start";
+import { DIRECT_NO_INSPECTION } from "../src/daemon/chain-start-refusal";
 import { UNREAD_LINE } from "../src/daemon/chain/prompts";
 import { inspectionOffer } from "../src/shared/new-inspection";
 import type { Chain } from "../src/shared/protocol-chain";

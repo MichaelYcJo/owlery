@@ -1,12 +1,16 @@
 // layer: pty
-// What the daemon sends its clients of their lists (`src/daemon/daemon-clients.ts`):
-// the inbox every client is told of a change, the answer before it, a
-// pane's end, name and colour, the counts read at a hello, the lists a
-// client asks for again, the last look, and the state of each work item's
-// line the lists carry (`src/shared/line-state.ts`). Every daemon runs on the fake
-// adapter, on a temporary repository, and no case starts an agent. The
-// other cases of the group "the inbox" stand in
-// `daemon-panes-agent-state.test.ts` and `daemon-reads-branches.test.ts`.
+// What the daemon sends its clients of their lists where a case reads a pane
+// (`src/daemon/daemon-clients.ts`): the inbox every client is told of a pane
+// and of a state that changes, the answer before it, a pane's end, name and
+// colour, the last look that keeps a pane, and the state of each work item's
+// line as its pane gives it (`src/shared/line-state.ts`). Each case reads a
+// pane's output, its input, its exit or what the daemon keeps of it while it
+// runs, so it needs this layer. The counts read at a hello, the lists a
+// client asks for again and the look with no pane stand in
+// `daemon-inbox-reads.test.ts`. Every daemon runs on the fake adapter, on a
+// temporary repository, and no case starts an agent. The other cases of the
+// group "the inbox" stand in `daemon-panes-agent-state.test.ts` and
+// `daemon-reads-branches.test.ts`.
 import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,11 +23,12 @@ import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { temporaryRepository } from "./repositories";
-import { ASLEEP, TOKEN, NO_MARKS, UNSET, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, runFolderWithWorkItem, branchedByRename, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
+import { ASLEEP, TOKEN, NO_MARKS, cleanups, daemon, client, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
 import { stageWorld, standing } from "./chain-run";
 import { world } from "./worlds";
-import { type Inbox, START, repository, commit, inboxes, stateOf } from "./daemon-inbox-cases";
+import { type Inbox, START, repository, inboxes, stateOf, looked, lookNow } from "./daemon-inbox-cases";
 import { pause } from "./waits";
+
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
 const paneWork = world(paneWorkWorld);
@@ -186,7 +191,7 @@ describe("the inbox", () => {
     expect(await set(8, { name: ` ${"a".repeat(60)} ` })).toMatchObject({ name: "a".repeat(60) });
   });
 
-  it("refuses at `setPane`, with its reason and setting nothing of the message, an id it lists no pane under, a name past 60 characters once trimmed, a colour that is none of the tabs' colours, and a name or a colour of another type", async () => {
+  it("refuses at `setPane`, with its reason and setting nothing of the message, a colour that is none of the tabs' colours beside a name that is right", async () => {
     const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
     const c = await client(url);
     await c.message("ready");
@@ -199,178 +204,14 @@ describe("the inbox", () => {
       c.send({ type: "setPane", requestId, id: session.id, ...fields });
       return ((await answerTo(c, requestId)) as { type: string; message?: string }).message;
     };
-    expect(await refused(3, { id: session.id + 100, name: "lost" })).toBe(`No pane ${String(session.id + 100)} is open.`);
-    expect(await refused(4, { name: "b".repeat(61), colour: "blue" })).toBe("A pane's name is 60 characters at most.");
+    // Each refusal and its sentence is a call (`pane-tab.test.ts`). This one names a name that is right and a colour that is not, so a name set before the colour's check stands in the panes read after it.
     expect(await refused(5, { name: "lost", colour: "orange" })).toBe("A tab's colour is green, blue or pink, or null for none.");
-    expect(await refused(6, { name: 7 })).toBe("A pane's name is a text, or null for none.");
-    expect(await refused(7, { colour: 1 })).toBe("A tab's colour is green, blue or pink, or null for none.");
     expect((await (await client(url)).message("ready")).sessions).toEqual(before);
     expect(before.find((s) => s.id === session.id)).toMatchObject({ name: "kept", colour: "green" });
-  });
-
-  it("reads no count while no client is connected, and reads them at the next hello, so its `ready` carries the commits made meanwhile", async () => {
-    const { repo, root, base } = repository();
-    // The wait is long, so that the first run of the watched git, which the system checks, ends inside it.
-    const { daemon: d, url } = await daemon({ worktreesRoot: root, commitPollMs: 20, readyWaitMs: 5000 });
-    const first = await client(url);
-    await first.message("ready");
-    first.send({ type: "createWorkItem", requestId: 1, repo, title: "Unwatched", kind: "shell", cols: 80, rows: 24 });
-    const { workItem } = await first.message("workItemCreated");
-    first.socket.close();
-    // A read that began before the daemon saw the close runs its git in series and may count on after it, under load for longer than any fixed wait (issue #291). No message tells of its end, so the case reads the daemon's own fields by name, which the typecheck reads: once no client is connected no read begins, and the one under way is waited for.
-    await first.until(() => (d["clients"].size === 0 ? true : undefined));
-    await d["readingCommits"];
-    const watched = watchedGit(base);
-    commit(workItem.worktree, "one.txt");
-    expect(watched.calls("commit")).toBe(1);
-    // A wait that measures time on purpose: it holds ten intervals and more with nobody connected, and the pane still alive.
-    await pause(200, "ten intervals with nobody connected");
-    expect(watched.calls("rev-list")).toBe(0);
-    const second = await client(url);
-    expect((await second.message("ready")).workItems[0]?.newCommits).toBe(1);
-  });
-
-  it("reads the counts between two hellos at most once per interval, and tells the other clients, in an inbox, of a count a hello's read changed", async () => {
-    const { repo, root } = repository();
-    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 60_000, readyWaitMs: 5000 });
-    const first = await client(url);
-    await first.message("ready");
-    first.send({ type: "createWorkItem", requestId: 1, repo, title: "Read once", kind: "shell", cols: 80, rows: 24 });
-    // A rename gives the work item its branch, so a read of the commit makes none.
-    const workItem = await branchedByRename(first, (await first.message("workItemCreated")).workItem, 2);
-    first.messages.length = 0;
-    commit(workItem.worktree, "one.txt");
-    // A wait that measures time on purpose: the interval is not over within it, so nothing reads the commit.
-    await pause(300, "a span inside the interval");
-    // No inbox: the interval is not over, so nothing read the commit.
-    expect(inboxes(first)).toEqual([]);
-    const second = await client(url);
-    expect((await second.message("ready")).workItems[0]?.newCommits).toBe(1);
-    await first.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
-    // A wait that measures time on purpose: an inbox for the count would have come within it.
-    await pause(100, "no inbox for the count");
-    // The client that said hello has the count in its `ready`, and is sent no inbox for it, before or after.
-    expect(second.messages.map((m) => m.type)).toEqual(["ready"]);
-  });
-
-  it("sends `ready` with the counts it holds where the read takes longer than its wait, and the read's counts in an inbox after it", async () => {
-    const made = repository();
-    const { runDir } = await runFolderWithWorkItem(made, "Slow to count");
-    // Each git call waits half a second, ten times the daemon's wait; a count reads the base's ref, then counts.
-    watchedGit(made.base, 0.5);
-    const { url } = await daemon({ runDir, worktreesRoot: made.root, readyWaitMs: 50, commitPollMs: 60_000 });
-    const c = await client(url);
-    // A daemon that just started holds no count.
-    expect((await c.message("ready")).workItems[0]?.newCommits).toBeNull();
-    expect((await c.message("inbox")).workItems[0]?.newCommits).toBe(1);
-    expect(c.messages.map((m) => m.type)).toEqual(["ready", "inbox"]);
-  });
-
-  /** The four lists as the newest `ready` or `inbox` a client got holds them. */
-  const listsIn = (c: { messages: ServerMessage[] }) => {
-    const newest = c.messages.filter((m) => m.type === "ready" || m.type === "inbox").at(-1) as Inbox | undefined;
-    return newest && { sessions: newest.sessions, repositories: newest.repositories, workItems: newest.workItems, archived: newest.archived };
-  };
-
-  it("answers a `readLists` with the four lists in an inbox to the client that asked alone, though nothing changed, and then `done`, with no wait where no pull request is watched", async () => {
-    const made = repository();
-    const { runDir } = await runFolderWithWorkItem(made, "Asked again");
-    // An answer that waited for the bound on the pull requests would come after the case's wait for `done`.
-    const { url } = await daemon({ runDir, worktreesRoot: made.root, commitPollMs: 60_000, listsWaitMs: 60_000 });
-    const c = await client(url);
-    const other = await client(url);
-    await other.message("ready");
-    await c.until(() => (listsIn(c)?.workItems[0]?.newCommits === 1 ? true : undefined));
-    const lists = listsIn(c);
-    const [from, otherFrom] = [c.messages.length, other.messages.length];
-    c.send({ type: "readLists", requestId: 1 });
-    await c.message("done", (m) => m.requestId === 1);
-    expect(c.messages.slice(from)).toEqual([{ type: "inbox", ...lists }, { type: "done", requestId: 1 }]);
-    // A wait that measures time on purpose: an inbox for the other client would have come within it.
-    await pause(100, "no inbox for the other client");
-    expect(other.messages.slice(otherFrom)).toEqual([]);
-  });
-
-  it("reads git again for a `readLists` once the read under way has ended, so its answer holds a commit made while that read ran", async () => {
-    const made = repository();
-    const { runDir, workItem } = await runFolderWithWorkItem(made, "Read again");
-    const { url } = await daemon({ runDir, worktreesRoot: made.root, readyWaitMs: 50, commitPollMs: 60_000 });
-    // The hello's read waits, at the one process that reads the branch's head and its counts (`branch-since-base.ts#readBranches`), until the release.
-    const held = heldGit(made.base, READ_OF_THE_BRANCHES);
-    const c = await client(url);
-    expect((await c.message("ready")).workItems[0]?.newCommits).toBeNull();
-    await c.until(() => (held.waiting() ? true : undefined));
-    commit(workItem.worktree, "two.txt");
-    c.send({ type: "readLists", requestId: 1 });
-    // A wait that measures time on purpose: the `readLists` arrives within it, while the read is held.
-    await pause(100, "the readLists's arrival while the read is held");
-    held.release();
-    await c.message("done", (m) => m.requestId === 1);
-    const answer = c.messages.at(-2) as Inbox;
-    expect([answer.type, answer.workItems[0]?.newCommits]).toEqual(["inbox", 2]);
-  });
-
-  it("waits at its close for the read of git under way, so a case that removes its repository once the close has ended leaves no git at work there", async () => {
-    const made = repository();
-    const { runDir } = await runFolderWithWorkItem(made, "Read at the close");
-    const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, commitPollMs: 60_000 });
-    // The hello's read waits at the read of the branch's head and its counts until the release.
-    const held = heldGit(made.base, READ_OF_THE_BRANCHES);
-    const c = await client(url);
-    await c.until(() => (held.waiting() ? true : undefined));
-    let closed = false;
-    const closing = d.close().then(() => {
-      closed = true;
-    });
-    // A wait that measures time on purpose: a close that does not wait for the read resolves well within it.
-    await pause(300, "a close that waits for no read");
-    expect(closed).toBe(false);
-    held.release();
-    await closing;
-  });
-
-  it("answers a `readLists` whose read throws with an `error` that says why, and sends no inbox", async () => {
-    const made = repository();
-    const { runDir } = await runFolderWithWorkItem(made, "Unread");
-    let fails = false;
-    // The clock is read for each work item's record in the pass, so a clock that throws fails the read.
-    const now = (): number => {
-      if (fails) throw new Error("the clock cannot be read.");
-      return Date.now();
-    };
-    const { url } = await daemon({ runDir, worktreesRoot: made.root, commitPollMs: 60_000, now });
-    const c = await client(url);
-    await c.until(() => (listsIn(c)?.workItems[0]?.newCommits === 1 ? true : undefined));
-    fails = true;
-    const from = c.messages.length;
-    c.send({ type: "readLists", requestId: 1 });
-    expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: "The work items were not read again: the clock cannot be read." });
-    // A wait that measures time on purpose: a message beyond the error would have come within it.
-    await pause(100, "no message beyond the error");
-    expect(c.messages.slice(from).map((m) => m.type)).toEqual(["error"]);
-  });
-
-  it("handles nothing of a client that left before its `ready`: a pane it asked for is not started", async () => {
-    const made = repository();
-    const { runDir } = await runFolderWithWorkItem(made, "Left early");
-    // The read takes long enough for the client to ask and leave before it ends, and the wait is longer still.
-    const watched = watchedGit(made.base, 0.2);
-    const { url } = await daemon({ runDir, worktreesRoot: made.root, readyWaitMs: 5000 });
-    const c = await client(url);
-    c.send({ ...START, kind: "shell", requestId: 1, workItemId: 1 });
-    c.socket.close();
-    await c.until(() => c.closed());
-    watched.stop();
-    // The hello of the next client is answered after the read the first one started.
-    const ready = await (await client(url)).message("ready");
-    expect(ready.workItems[0]?.newCommits).toBe(1);
-    expect(ready.sessions).toEqual([]);
-    expect(c.messages).toEqual([]);
   });
 });
 
 describe("the last look", () => {
-  type Client = Awaited<ReturnType<typeof client>>;
   const stateOf = (m: Extract<ServerMessage, { type: "inbox" }>, id: number) => m.sessions.find((s) => s.id === id)?.state;
 
   function repository() {
@@ -379,30 +220,10 @@ describe("the last look", () => {
     return made;
   }
 
-  /**
-   * Sends `looked`, which has no answer, and after it a start the daemon
-   * refuses: the refusal arrives once the daemon has handled both, and starts nothing.
-   */
-  let refused = 900;
-  async function looked(c: Client): Promise<void> {
-    const requestId = refused++;
-    c.send({ type: "looked" });
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId, workItemId: 999 });
-    await c.message("error", (m) => m.requestId === requestId);
-  }
-
-  /** The look a client that says hello now is given. */
-  const lookNow = async (url: string) => (await (await client(url)).message("ready")).lastLook;
   /** The state of the line of a work item whose one pane works since 1234, as the lists carried it at the look, which the look keeps. */
   const PANE_WORKS = { is: "working", why: "pane", since: 1234 } as const;
   /** A work item as the look keeps it: without what its records say of the chain, of the issue it was picked from or of the steps left for the person, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch, without the stage a pane's session runs, without the work its branch took from another work item's branch, without who plans and who builds it, without how many of its commits are not the records' alone, without its hotfix reading, without when an archive removed its folder and without the ports it holds, which the look does not keep, and with its inspection reading. */
   const asLooked = ({ recorded: _recorded, issue: _issue, steps: _steps, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, routeOwed: _routeOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, lineComments: _lineComments, took: _took, roles: _roles, skeleton: _skeleton, buildCommits: _built, hotfix: _hotfix, folderRemoved: _folderRemoved, ports: _ports, ...kept }: WorkItem): WorkItem => kept;
-
-  it("gives a client no look where no client ever sent `looked`", async () => {
-    const { url } = await daemon();
-    expect((await (await client(url)).message("ready")).lastLook).toBeNull();
-    expect(await lookNow(url)).toBeNull();
-  });
 
   it("keeps the time and both lists of the moment a client sends `looked`, and gives them to a client that connects afterwards", async () => {
     const { repo, root } = repository();
@@ -440,35 +261,6 @@ describe("the last look", () => {
     expect(await lookNow(url)).toEqual({ at: 200, sessions: [lookedSession], workItems: [expect.objectContaining({ id: 1 })] });
   });
 
-  it("tells a client of the look only in its `ready`: a `looked` is answered with nothing and sent to nobody", async () => {
-    const { url } = await daemon();
-    const one = await client(url);
-    const other = await client(url);
-    await one.message("ready");
-    await other.message("ready");
-    await looked(one);
-    expect(one.messages.map((m) => m.type)).toEqual(["ready", "error"]);
-    expect(other.messages.map((m) => m.type)).toEqual(["ready"]);
-  });
-
-  it("handles what a client sends after its hello only once its `ready` is sent: a look sent at once is taken after the counts were read, and is not the look that `ready` carries", async () => {
-    const made = repository();
-    const { runDir, workItem } = await runFolderWithWorkItem(made, "Looked at early");
-    // The read takes long enough for both messages to arrive before it ends, and the wait is longer still.
-    watchedGit(made.base, 0.2);
-    const { url } = await daemon({ runDir, worktreesRoot: made.root, readyWaitMs: 5000, now: () => 1234 });
-    const c = await client(url);
-    c.send({ type: "looked" });
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 7, workItemId: 999 });
-    const ready = await c.message("ready");
-    expect(ready.lastLook).toBeNull();
-    expect(ready.workItems[0]?.newCommits).toBe(1);
-    await c.message("error", (m) => m.requestId === 7);
-    expect(c.messages.map((m) => m.type)).toEqual(["ready", "error"]);
-    // The look holds the work item as it is sent, the commit read at the hello among it, and the head read with no inspection, and keeps nothing of the issue it was picked from.
-    expect(await lookNow(url)).toEqual({ at: 1234, sessions: [], workItems: [{ ...workItem, repoId: 1, repoName: "project", ...UNSET, decisions: [], questions: [], unread: [], aheadOfBase: 1, behindBase: 0, newCommits: 1, commits: [expect.objectContaining({ subject: "one" })], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, state: ASLEEP }] });
-  });
-
   it("gives after a restart the look taken before it, from a file the user alone can read", async () => {
     const { repo, root, base } = repository();
     const runDir = join(base, "run");
@@ -490,23 +282,8 @@ describe("the last look", () => {
     expect(ready.lastLook).toEqual({ at: 1234, sessions: [{ id: session.id, kind: "claude", alive: true, workItemId: workItem.id, state: "working", stateSince: 1234, stateText: null, stateTool: null, stateQuestions: null }], workItems: [{ ...asLooked(workItem), state: PANE_WORKS }] });
     expect(ready.sessions).toEqual([]);
   });
-
-  it("stays up and holds the look where its run folder cannot be written, and says so in its log", async () => {
-    const { base } = repository();
-    const said: unknown[][] = [];
-    const error = console.error;
-    console.error = (...args: unknown[]) => void said.push(args);
-    cleanups.push(() => {
-      console.error = error;
-    });
-    const { url } = await daemon({ runDir: join(base, "removed"), now: () => 1234 });
-    const c = await client(url);
-    await c.message("ready");
-    await looked(c);
-    expect(await lookNow(url)).toEqual({ at: 1234, sessions: [], workItems: [] });
-    expect(said.map((args) => String(args[0]))).toEqual([expect.stringMatching(/^the last look was not written: /)]);
-  });
 });
+
 
 /** The world of a work item whose branch is built and whose chain has not run (`chain-run.ts#stageWorld`), built once for this file. */
 const builtWork = world(() => stageWorld("built"));

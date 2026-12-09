@@ -2,9 +2,13 @@
 // module, from what a source holds at a commit and what the checkout's
 // commit holds (docs/iadd.md, *Where a workflow is stored, and how one is
 // shared*): what a source lists, which files a commit adds, changes and
-// removes, each refusal, and a copy's state against its source. It reads no
-// process and no file of a repository: the trees come from
-// `source-reads.ts`, and the loaders read the bundle alone.
+// removes, each refusal, why a plan is blocked, the first part of a path the
+// working tree holds as a link where the commit writes, and a copy's state
+// against its source. It reads no process and no file of a repository: the
+// trees come from `source-reads.ts`, git's status and each `lstat` come from
+// the subject (`daemon-adoptions.ts#AdoptionsSubject`) as functions it calls
+// at the point the subject reads them, and the loaders read the bundle
+// alone.
 //
 // A copy of the workflow or module `<name>` adopted at a source's commit is
 // the file at the same path, holding the source's file's keys and values
@@ -229,6 +233,64 @@ export function planOf(source: Tree, checkout: Tree, kind: SharedKind, name: str
 export function subjectOf(offer: "adopt" | "update", kind: SharedKind, name: string, module: string | null, address: string): string {
   const what = module === null ? `the ${kindSaid(kind)} ${name}` : `the workflow ${name} and its inspector module ${module}`;
   return `chore: ${offer} ${what} from ${address}`;
+}
+
+/** The names in a sentence: one, two with "and", or more with commas and "and". */
+function named(names: readonly string[]): string {
+  return names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+}
+
+/** What a plan reads to know whether it is blocked, each where `planBlocked` asks for it. */
+export interface BlockReads {
+  /** The paths of those given at which the checkout differs from its commit, each once, as git's status names them. */
+  differing: (paths: readonly string[]) => Promise<string[]>;
+}
+
+/** Why a plan that writes a file is blocked where no branch is checked out. */
+export const NO_BRANCH_SAYS = "No branch is checked out in this repository, so the commit has no branch to land on. Check a branch out and read the plan again.";
+
+/**
+ * Why the plan of an adoption or an update is blocked, or null where it is
+ * not, from the listing's refusal, the paths the plan writes and the branch
+ * the checkout stands on. The listing's refusal blocks it, and a plan that
+ * writes no path is blocked by nothing more; neither reads git's status.
+ * Otherwise it asks git's status of the paths, and is blocked first where the
+ * checkout differs from its commit at one of them, naming each, and then
+ * where no branch is checked out.
+ */
+export async function planBlocked(refused: string | null, paths: readonly string[], branch: string | null, reads: BlockReads): Promise<string | null> {
+  if (refused !== null || paths.length === 0) return refused;
+  const differing = await reads.differing(paths);
+  if (differing.length > 0) return `This checkout does not hold ${named(differing.map((path) => `\`${path}\``))} as the commit it stands at does, and the commit writes there. Commit what is named or put it back as the commit has it, and read the plan again.`;
+  if (branch === null) return NO_BRANCH_SAYS;
+  return null;
+}
+
+/** What an `lstat` of a path of the working tree answers, as the link check reads it: whether the path is a link, and whether it is a folder; null where nothing stands there. */
+export type Lstated = { link: boolean; folder: boolean } | null;
+
+/**
+ * The first path from the repository's top down to `path` that the working
+ * tree holds as a link, or that stands above `path` as no folder, or null
+ * where none is. A write, a read, a removal and a change of mode each follow
+ * a link at the path or at a folder above it, so the commit refuses to make
+ * one there. It asks `lstat` of each part in that order, and stops at the
+ * first part where nothing stands, since nothing stands under it.
+ */
+export function linkAbove(path: string, lstat: (at: string) => Lstated): string | null {
+  const parts = path.split("/");
+  for (let depth = 1; depth <= parts.length; depth++) {
+    const at = parts.slice(0, depth).join("/");
+    const held = lstat(at);
+    if (held === null) return null;
+    if (held.link || (depth < parts.length && !held.folder)) return at;
+  }
+  return null;
+}
+
+/** The sentence a commit is refused with where the working tree holds `link` as `linkAbove` names it. */
+export function linkSays(link: string): string {
+  return `This checkout holds \`${link}\` as a link, or as no folder where the commit writes under it, so the commit would write through it to wherever it leads. Remove it, or put it back as the commit has it, and read the plan again.`;
 }
 
 /** A text that differs wherever the checkout's commit, its branch, the source's commit, or a path, an action, a mode or the bytes of a file of the plan differ. */

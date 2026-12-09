@@ -1,19 +1,24 @@
 // layer: process
 // The broad gate's second run of the test files that failed in a run, and the
 // line of each run (`scripts/gate-course.mjs` and `scripts/gate-record.mjs`,
-// which `scripts/gate.mjs` runs; rows R5 to R7 of #1011). Each case takes a
-// copy of one repository built once for the file: a commit on `main`, a
+// which `scripts/gate.mjs` runs; rows R5 to R7 of #1011), and the records of
+// the times of its runs of every test file it keeps, with the list of what
+// ran slower than usual of each of its runs (H9 and A17 of #1142). Each case
+// takes a copy of one repository built once for the file: a commit on `main`, a
 // release branch one commit further on, with remote-tracking branches of
 // `origin` for both, and the branch `topic` cut from it, whose working tree
 // changes code, so that the gate, with no last run, runs the typecheck and
 // every test file. The gate's commands are a stand-in `pnpm` first on PATH:
 // the typecheck passes, and the `n`-th run of test files notes the record's
 // path it was given, copies the record `PNPM_RECORD_<n>` names to the file
-// `OWLERY_TEST_FAILURES` names, and exits with `PNPM_EXIT_<n>`.
+// `OWLERY_TEST_FAILURES` names, copies the records `PNPM_CASE_TIMES_<n>` and
+// `PNPM_TEST_TIMES_<n>` name to the files `OWLERY_CASE_TIMES` and
+// `OWLERY_TEST_TIMES` name, and exits with `PNPM_EXIT_<n>`.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { SHARES } from "../scripts/slowdowns.mjs";
 import { CALM, CALM_LOAD } from "./gate-load-lines";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
@@ -48,8 +53,10 @@ function commitAll(repo: string, subject: string): string {
  * The stand-in `pnpm`: it notes each call; the typecheck passes; the `n`-th
  * run of test files notes the record's path it was given, ends the gate by a
  * signal where it is the second and `PNPM_ENDS_GATE` is set, copies the
- * record `PNPM_RECORD_<n>` names where one is named, and exits with
- * `PNPM_EXIT_<n>`.
+ * record `PNPM_RECORD_<n>` names where one is named, notes the paths of the
+ * records of times it was given where `PNPM_TIMES` names a file, copies the
+ * records `PNPM_CASE_TIMES_<n>` and `PNPM_TEST_TIMES_<n>` name to them, and
+ * exits with `PNPM_EXIT_<n>`.
  */
 const PNPM = [
   'printf "%s\\n" "$*" >> "$PNPM_CALLS"',
@@ -60,6 +67,11 @@ const PNPM = [
   'eval "record=\\${PNPM_RECORD_$n-}"',
   'eval "code=\\${PNPM_EXIT_$n:-0}"',
   'if [ -n "$record" ]; then cp "$record" "$OWLERY_TEST_FAILURES"; fi',
+  'if [ -n "$PNPM_TIMES" ]; then printf "%s %s\\n" "${OWLERY_CASE_TIMES-unset}" "${OWLERY_TEST_TIMES-unset}" >> "$PNPM_TIMES"; fi',
+  'eval "caseTimes=\\${PNPM_CASE_TIMES_$n-}"',
+  'eval "testTimes=\\${PNPM_TEST_TIMES_$n-}"',
+  'if [ -n "$caseTimes" ]; then cp "$caseTimes" "$OWLERY_CASE_TIMES"; fi',
+  'if [ -n "$testTimes" ]; then cp "$testTimes" "$OWLERY_TEST_TIMES"; fi',
   'exit "$code"',
 ].join("\n");
 
@@ -106,7 +118,9 @@ type Ran = { status: number | null; signal: NodeJS.Signals | null; said: string;
  * its top, on the machine `CALM` gives it, with the record of each run of
  * test files `records` gives, in their order, and `env`. `said` is what it
  * printed after the line that says what the run takes. The variables of this
- * run's vitest are left out, as the gate's runner leaves them.
+ * run's vitest are left out, as the gate's runner leaves them, and so are the
+ * records of times a broad gate names to the run of this file, which the gate
+ * under test would otherwise hand its own run.
  */
 function gate(copy: Copy, records: unknown[], env: Record<string, string> = {}, timeout = 60_000): Ran {
   const calls = join(copy.base, "pnpm-calls");
@@ -120,7 +134,7 @@ function gate(copy: Copy, records: unknown[], env: Record<string, string> = {}, 
     writeFileSync(file, typeof record === "string" ? record : JSON.stringify(record));
     given[`PNPM_RECORD_${index + 1}`] = file;
   });
-  const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !["OWLERY_TEST_LAYER", "NODE_ENV", "TEST", "OWLERY_GATE_NOTES"].includes(name)));
+  const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !["OWLERY_TEST_LAYER", "NODE_ENV", "TEST", "OWLERY_GATE_NOTES", "OWLERY_TEST_TIMES", "OWLERY_CASE_TIMES"].includes(name)));
   const ran = spawnSync(process.execPath, [GATE], {
     cwd: copy.repo,
     encoding: "utf8",
@@ -290,5 +304,96 @@ describe("a gate ended while its second run runs (R7)", () => {
     expect(readFileSync(notes, "utf8")).toBe(`${firstLine(copy, `failed in \`${A}\``)}\n`);
     expect(ran.records).toHaveLength(2);
     for (const path of ran.records) expect(existsSync(dirname(path))).toBe(false);
+  });
+});
+
+describe("the records of the runs' times and the list of what ran slower than usual (H9, A17 of #1142)", () => {
+  /** A record of the cases' times in which `test/a.test.ts > one` took `ms`, and one of the files' times in which `test/a.test.ts` took `ms`. */
+  const times = (ms: number) => ({
+    cases: { ended: "passed", loadAtStart: 1, loadAtEnd: 1, cases: [{ file: "test/a.test.ts", name: "one", ms, limitMs: 60_000, state: "passed" }], hooks: [], waits: [], readings: [] },
+    files: { wallMs: ms, files: [{ file: "test/a.test.ts", layer: "process", ms }] },
+  });
+  /** The gate's run of `copy` whose first run of test files passes and writes the records of `ms`, with the paths of the records each run was given. */
+  function timed(copy: Copy, ms: number): Ran & { given: string[] } {
+    const record = times(ms);
+    writeFileSync(join(copy.base, "case-times.json"), JSON.stringify(record.cases));
+    writeFileSync(join(copy.base, "test-times.json"), JSON.stringify(record.files));
+    const given = join(copy.base, "times-given");
+    writeFileSync(given, "");
+    const ran = gate(copy, [], { PNPM_EXIT_1: "0", PNPM_TIMES: given, PNPM_CASE_TIMES_1: join(copy.base, "case-times.json"), PNPM_TEST_TIMES_1: join(copy.base, "test-times.json") });
+    return { ...ran, given: readFileSync(given, "utf8").split("\n").filter((line) => line !== "") };
+  }
+
+  it("keeps the records of a run of every test file in the clone's shared git folder, prints after the run the list of the run against the earlier runs kept there, keeps the newest eight runs' records, and exits as before", async () => {
+    const copy = await changed();
+    const folder = join(copy.repo, ".git", "owlery-run-times");
+    mkdirSync(folder);
+    for (let run = 1; run <= 9; run += 1) {
+      const record = times(1000);
+      writeFileSync(join(folder, `2026120${String(run)}T000000Z-1-case-times.json`), JSON.stringify(record.cases));
+      writeFileSync(join(folder, `2026120${String(run)}T000000Z-1-test-times.json`), JSON.stringify(record.files));
+    }
+    // A hundred times the usual time, past any share the Mac's runs give.
+    const ran = timed(copy, 100_000);
+    expect([ran.status, ran.pnpm]).toEqual([0, [TYPECHECK, run()]]);
+    const [caseTimes, testTimes] = (ran.given[0] ?? "").split(" ");
+    expect([caseTimes, testTimes]).toEqual([expect.stringMatching(new RegExp(`^${folder}/[0-9]{8}T[0-9]{6}Z-[0-9]+-case-times\\.json$`, "u")), (caseTimes ?? "").replace(/case-times\.json$/u, "test-times.json")]);
+    expect(ran.said).toContain(
+      [`slower than usual on mac, past a share of ${String(SHARES.mac.percent)} %, against 8 earlier runs`, "slower\ttest/a.test.ts\t-\t100000\t1000\t8\t9900", "slower\ttest/a.test.ts\tone\t100000\t1000\t8\t9900", firstLine(copy, "passed")].join("\n"),
+    );
+    expect(readdirSync(folder).filter((name) => name.endsWith("-case-times.json")).sort()).toEqual([...[3, 4, 5, 6, 7, 8, 9].map((run) => `2026120${String(run)}T000000Z-1-case-times.json`), (caseTimes ?? "").slice(folder.length + 1)]);
+  });
+
+  /** A copy whose change since the gate's last run is that run's line alone, so the gate runs the file that run failed in, and not every test file. */
+  async function partial(): Promise<Copy> {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "agentory/threads/1-x/routing.md", "# Routing: 1-x\n\n| Axis | Answer |\n|---|---|\n| Branch | topic |\n");
+    const routed = commitAll(copy.repo, "chore: the work item's routing");
+    write(copy.repo, "agentory/threads/1-x/trail/gate.md", `# Broad gate: 1-x\n\nThe gate at ${routed.slice(0, 12)} ran the typecheck and every test file for the change since ${RELEASE} at ${copy.release.slice(0, 12)}: failed in \`${A}\`.${CALM_LOAD}\n`);
+    commitAll(copy.repo, "chore: the gate's record");
+    return copy;
+  }
+
+  /** Writes into `folder` the records of the kept runs of every test file that started on the days `days` of December 2026, in each of which `test/a.test.ts > one` took 1000 ms. */
+  function kept(folder: string, days: number[]): void {
+    mkdirSync(folder, { recursive: true });
+    for (const day of days) {
+      const record = times(1000);
+      writeFileSync(join(folder, `2026120${String(day)}T000000Z-1-case-times.json`), JSON.stringify(record.cases));
+      writeFileSync(join(folder, `2026120${String(day)}T000000Z-1-test-times.json`), JSON.stringify(record.files));
+    }
+  }
+
+  it("lists a run of the files that read a change against the kept runs of every test file and keeps it nowhere, its records standing in the gate's own folder, which goes at the gate's end", async () => {
+    const copy = await partial();
+    const folder = join(copy.repo, ".git", "owlery-run-times");
+    kept(folder, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    const ran = timed(copy, 100_000);
+    expect([ran.status, ran.pnpm]).toEqual([0, [run("test/a.test.ts")]]);
+    const [caseTimes = "", testTimes = ""] = (ran.given[0] ?? "").split(" ");
+    expect([dirname(testTimes) === dirname(caseTimes), dirname(caseTimes) === folder, existsSync(dirname(caseTimes))]).toEqual([true, false, false]);
+    expect(ran.said).toContain([`slower than usual on mac, past a share of ${String(SHARES.mac.percent)} %, against 8 earlier runs`, "slower\ttest/a.test.ts\t-\t100000\t1000\t8\t9900", "slower\ttest/a.test.ts\tone\t100000\t1000\t8\t9900", "The gate at "].join("\n"));
+    // The kept runs are the newest eight runs of every test file, and none of this run.
+    expect(readdirSync(folder).filter((name) => name.endsWith("-case-times.json")).sort()).toEqual([2, 3, 4, 5, 6, 7, 8, 9].map((day) => `2026120${String(day)}T000000Z-1-case-times.json`));
+  });
+
+  it("names nothing where fewer than three runs of every test file are kept, and says against how many it compared", async () => {
+    const copy = await partial();
+    kept(join(copy.repo, ".git", "owlery-run-times"), [1, 2]);
+    const ran = timed(copy, 100_000);
+    expect(ran.status).toBe(0);
+    expect(ran.said).toContain(`slower than usual on mac, past a share of ${String(SHARES.mac.percent)} %, against 2 earlier runs\nThe gate at `);
+  });
+
+  it("says that it compared nothing where no earlier run's records stand, and where it cannot make the folder says so, names no record to the run and exits as before", async () => {
+    const first = await changed();
+    const ran = timed(first, 20_000);
+    expect(ran.status).toBe(0);
+    expect(ran.said).toContain(`slower than usual on mac: no earlier run's records, so nothing is compared\n${firstLine(first, "passed")}`);
+    const blocked = await changed();
+    writeFileSync(join(blocked.repo, ".git", "owlery-run-times"), "a file where the folder would stand\n");
+    const refused = timed(blocked, 20_000);
+    expect([refused.status, refused.given]).toEqual([0, ["unset unset"]]);
+    expect(refused.said).toMatch(new RegExp(`^The run's records could not be kept in ${join(blocked.repo, ".git", "owlery-run-times")}: .+, so the gate lists nothing slower than usual\\.\n${firstLine(blocked, "passed").replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\n`, "u"));
   });
 });

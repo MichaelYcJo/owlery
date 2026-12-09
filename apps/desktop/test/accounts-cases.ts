@@ -1,18 +1,20 @@
 // What the cases of the accounts' test files share: the cleanups each file
 // runs after a case, the folders a case makes, a person's own config folder,
 // the stand-in for `claude auth` and Claude Code's part of the accounts on it,
-// and a daemon on a run folder of its own with a client of it.
+// a daemon on a run folder of its own with a client of it, a work item, an
+// adapter that notes its starts, and the accounts messages a client was sent.
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
-import type { AccountLogins } from "../src/daemon/adapters/adapter";
+import type { AccountLogins, RoleAdapter } from "../src/daemon/adapters/adapter";
 import { claudeEnv } from "../src/daemon/adapters/claude";
 import { claudeLogins } from "../src/daemon/adapters/claude-accounts";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { ServerMessage } from "../src/shared/protocol";
+import type { Account } from "../src/shared/protocol-accounts";
 import type { HeadlessInfo, SessionInfo } from "../src/shared/protocol-sessions";
 import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
@@ -135,17 +137,31 @@ export async function daemon(options: Partial<DaemonOptions> = {}) {
   return { d, c, ready, runDir: options.runDir ?? runDir, url: `ws://127.0.0.1:${String(port)}` };
 }
 
-/** A work item in a repository of its own, and that repository's id. */
-export async function workItemIn(c: Client): Promise<{ workItemId: number; repositoryId: number }> {
+/** A work item in a repository of its own, and that repository's id. Its creation names no kind of pane, so it opens none (`daemon-creation-no-pane.test.ts`), unless `kind` names one. */
+export async function workItemIn(c: Client, kind?: "shell"): Promise<{ workItemId: number; repositoryId: number }> {
   const made = temporaryRepository();
   cleanups.push(made.remove);
-  const answer = await c.request({ type: "createWorkItem", repo: made.repo, title: "A work item", kind: "shell", cols: 80, rows: 24 });
+  const answer = await c.request({ type: "createWorkItem", repo: made.repo, title: "A work item", ...(kind === undefined ? {} : { kind }), cols: 80, rows: 24 });
   if (answer.type !== "workItemCreated") throw new Error(`no work item: ${JSON.stringify(answer)}`);
   return { workItemId: answer.workItem.id, repositoryId: answer.workItem.repoId };
 }
 
 /** The role the cases start a headless session as. */
 export const PROOFER = { role: "proofer", stage: "round" } as const;
+
+/** An adapter that notes the options of each start, and starts the fake adapter's session. */
+export function noted(inner: RoleAdapter = fakeAdapter()): { adapter: RoleAdapter; started: object[] } {
+  const started: object[] = [];
+  return { adapter: { ...inner, start: (options, listener) => (started.push(options), inner.start(options, listener)) }, started };
+}
+
+/** The accounts message after `from` in which `where` holds of the account `id`. */
+export const accountsAfter = (c: Client, from: number, id: number, where: (account: Account) => boolean) => c.until(() => c.messages.slice(from).find((m): m is Extract<ServerMessage, { type: "accounts" }> => m.type === "accounts" && m.accounts.some((account) => account.id === id && where(account))));
+
+/** The accounts message that first lists the account `id`, and nothing while none has. */
+export function firstListing(c: Client, id: number): Extract<ServerMessage, { type: "accounts" }> | undefined {
+  return c.messages.find((m): m is Extract<ServerMessage, { type: "accounts" }> => m.type === "accounts" && m.accounts.some((account) => account.id === id));
+}
 
 /** Starts a proofer's session in the work item, with the session's own account where one is given, and gives the session once it has ended. */
 export async function ended(d: Daemon, c: Client, workItemId: number, accountId?: number): Promise<HeadlessInfo> {

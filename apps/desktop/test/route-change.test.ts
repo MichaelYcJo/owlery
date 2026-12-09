@@ -1,0 +1,306 @@
+// layer: logic
+// The person's change of a work item's route, decided from what the route's
+// subject reads (`src/daemon/route-change.ts`): whether a change in the work
+// item's view is taken, what the commit of a stored change does at its turn
+// and what it writes, whether a pane's answer is kept, and what a change
+// waits for as the lists carry it. Each case gives the functions what the
+// subject reads, notes each read a function asks for, and reads what they
+// answer; none starts a command. The cases that run the route end to end
+// through a daemon stand in `daemon-route-commit.test.ts`,
+// `daemon-route-commit-panes.test.ts`, `daemon-route-work-item.test.ts`,
+// `daemon-route-work-item-panes.test.ts` and `chain-pane.test.ts`.
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { changedInView, dayOf, routingText } from "../src/daemon/chain/routing";
+import { readDecisionRecord, withAnswer, withBatchQuestion } from "../src/daemon/decision-record-text";
+import type { RouteChange, StoredRoute } from "../src/daemon/repositories";
+import { routeRows, withRouteJudgment } from "../src/daemon/routing-declaration";
+import { type ChangeReads, type ChangedHeld, type RoutedItem, type TurnReads, changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, sameRoute } from "../src/daemon/route-change";
+import type { WhatRuns, WordTries } from "../src/daemon/word-tries";
+
+const NOW = Date.UTC(2026, 10, 30, 12);
+const DAY = dayOf(NOW);
+const WORKTREE = "/worktrees/routed";
+const BRANCH = "owlery/routed";
+const NAME = "1795925900-routed";
+const PLACE = `agentory/threads/${NAME}`;
+const DIRECTORY = join(WORKTREE, PLACE);
+const FILE = join(DIRECTORY, "routing.md");
+/** A routing that declares the whole Owl Chain and "Open the pull request", as a first chain start writes it. */
+const ROUTED = routingText(NAME, BRANCH, DAY, null, { route: "whole", destination: "pull-request", answered: DAY });
+const WHOLE: StoredRoute = { route: "whole", destination: "pull-request", answeredAt: 0 };
+const ITEM: RoutedItem = { id: 7, archivedAt: null, branch: BRANCH, worktree: WORKTREE, pullRequest: null, route: WHOLE, routeChange: null };
+const INSPECTION = { route: "inspection", destination: "pull-request" } as const;
+const CHANGE: RouteChange = { grounds: "One file of copy.", at: NOW };
+/** The sentence of a choice that names no route, as the view's change is refused with it. */
+const namesNoRoute = (route: unknown): string => `${JSON.stringify(route)} names no route of a work item, so the route was not changed.`;
+
+/** What a change's decision reads, as the subject would read it, with each read it asks for noted in `read` by its name. */
+const changeReads = (read: string[], given: { item?: Partial<RoutedItem> | null; onOwlChain?: boolean; directories?: string[]; questions?: string; text?: string | null } = {}): ChangeReads<ChangedHeld> => {
+  const directories = given.directories ?? [DIRECTORY];
+  return {
+    workItem: (id) => {
+      read.push("workItem");
+      return given.item === null || id !== ITEM.id ? undefined : { item: { ...ITEM, ...given.item }, repository: { folder: "/repo" } };
+    },
+    onOwlChain: () => (read.push("onOwlChain"), given.onOwlChain ?? true),
+    directories: () => (read.push("directories"), directories),
+    directory: () => (read.push("directory"), directories.length === 1 ? directories[0]! : null),
+    record: () => (read.push("record"), given.questions === undefined ? null : readDecisionRecord(given.questions)),
+    fileText: (file) => (read.push(`fileText ${file}`), given.text === undefined ? ROUTED : given.text),
+    now: () => (read.push("now"), NOW),
+  };
+};
+/** The person's change of the route as the view sends it. */
+const message = (route: unknown, grounds: unknown = "One file of copy.", workItemId: unknown = ITEM.id) => ({ workItemId, route, grounds });
+
+describe("whether the person's change of the route in the work item's view is taken", () => {
+  it("refuses a message of another shape and a choice that names no route, and grounds that are empty once trimmed, before it reads the work item", () => {
+    const read: string[] = [];
+    for (const route of [{ route: "chain", destination: "stop" }, { route: "review", destination: "pull-request" }, { route: "direct", destination: "stop" }, "whole"]) {
+      expect(changeTaken(message(route), changeReads(read))).toEqual({ refused: namesNoRoute(route) });
+    }
+    expect(changeTaken(message(INSPECTION, "g", "7"), changeReads(read))).toEqual({ refused: namesNoRoute(INSPECTION) });
+    expect(changeTaken(message(INSPECTION, "  \n "), changeReads(read))).toEqual({ refused: "Say why the route changes." });
+    expect(changeTaken(message(INSPECTION, 3), changeReads(read))).toEqual({ refused: "Say why the route changes." });
+    expect(read).toEqual([]);
+  });
+
+  it("refuses a work item the daemon keeps not, an archived one and one with no branch, reading nothing after the work item", () => {
+    const refusals = [
+      [null, "no work item 7"],
+      [{ archivedAt: 1 }, "Work item 7 is archived. Restore it to change its route."],
+      [{ branch: null }, "Nothing was written: the work item has no branch yet."],
+    ] as const;
+    for (const [item, says] of refusals) {
+      const read: string[] = [];
+      expect(changeTaken(message(INSPECTION), changeReads(read, { item }))).toEqual({ refused: says });
+      expect(read).toEqual(["workItem"]);
+    }
+  });
+
+  it("refuses a repository off the Owl Chain, and a work item whose pull request merged, before it reads the worktree's records", () => {
+    const off: string[] = [];
+    expect(changeTaken(message(INSPECTION), changeReads(off, { onOwlChain: false }))).toEqual({ refused: "The repository is not on the Owl Chain, so the work item has no route to change." });
+    const merged: string[] = [];
+    expect(changeTaken(message(INSPECTION), changeReads(merged, { item: { pullRequest: { state: "merged", number: 4 } } }))).toEqual({ refused: "The work item's pull request #4 merged, so no step of its route is left to run." });
+    expect([off, merged]).toEqual([["workItem", "onOwlChain"], ["workItem", "onOwlChain"]]);
+    expect(changeTaken(message(INSPECTION), changeReads([], { item: { pullRequest: { state: "open", number: 4 } } }))).toMatchObject({ route: INSPECTION });
+  });
+
+  it("refuses the direct route where the records stand, and two directories that name the branch, naming them, before it reads the record", () => {
+    const direct: string[] = [];
+    expect(changeTaken(message({ route: "direct", destination: null }), changeReads(direct))).toEqual({ refused: `The work item's records stand in ${PLACE}, and the direct route makes none, so Owlery does not change it to the direct route.` });
+    const earlier = join(WORKTREE, "agentory", "threads", "1795000000-earlier");
+    const two: string[] = [];
+    expect(changeTaken(message(INSPECTION), changeReads(two, { directories: [earlier, DIRECTORY] }))).toEqual({ refused: `Two directories of the worktree's records name the branch ${BRANCH}: agentory/threads/1795000000-earlier and ${PLACE}. Owlery cannot tell which is the work item's, so it does not change its route.` });
+    expect([direct, two]).toEqual([["workItem", "onOwlChain", "directories"], ["workItem", "onOwlChain", "directories"]]);
+  });
+
+  it("refuses where the record holds an open question of the batch that sets the route, which the person answers there, before it reads the routing, and takes the change once that question stands answered", () => {
+    const question = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
+    const read: string[] = [];
+    expect(changeTaken(message(INSPECTION), changeReads(read, { questions: withBatchQuestion("", question) }))).toEqual({ refused: "The work item's batch asks its route. Answer it there." });
+    expect(read).toEqual(["workItem", "onOwlChain", "directories", "directory", "record"]);
+    // A question of the batch that sets something else is no refusal.
+    expect(changeTaken(message(INSPECTION), changeReads([], { questions: withBatchQuestion("", { ...question, sets: null }) }))).toMatchObject({ route: INSPECTION });
+    // The batch's answer took the question, so the person's change of the view is the next word on the route.
+    expect(changeTaken(message(INSPECTION), changeReads([], { questions: withAnswer(withBatchQuestion("", question), 1, "Whole Owl Chain") }))).toMatchObject({ route: INSPECTION });
+  });
+
+  it("refuses a routing in the worktree the writer cannot rewrite, with the writer's reason", () => {
+    const twice = ROUTED.replace("| Merge | the person |\n", "| Merge | the person |\n| Merge | Owlery |\n");
+    expect(changeTaken(message(INSPECTION), changeReads([], { text: twice }))).toEqual({ refused: `${PLACE}/routing.md cannot take the change: the routing's rows cannot be rewritten to the route: a row is written twice, or stands where a renderer hides it.` });
+  });
+
+  it("refuses a choice whose rows, `route` block and destination the routing holds already, with the merge granted in the stored route as the choice grants it (#393 scenario 30)", () => {
+    expect(changeTaken(message({ route: "whole", destination: "pull-request" }), changeReads([]))).toEqual({ refused: 'The work item\'s route is already "Whole Owl Chain" and "Open the pull request".' });
+    // A route left to the orchestrator holds the block that waits for the judgment, so once written the same change again is none.
+    const left = changedInView(ROUTED, { route: "left", destination: "pull-request" }, "The orchestrator reads the diff.", DAY);
+    expect(changeTaken(message({ route: "left", destination: "pull-request" }), changeReads([], { text: left }))).toEqual({ refused: 'The work item\'s route is already "Leave it to the orchestrator" and "Open the pull request".' });
+    // A judged block is never the same as the one the change writes, which asks the judgment again.
+    const judged = withRouteJudgment(left, { review: "through the review chain", inspection: "the inspector" }, { day: DAY, read: "0123456789abcdef0123456789abcdef01234567", by: "orchestrator", grounds: "One heading's words change." });
+    expect(changeTaken(message({ route: "left", destination: "pull-request" }), changeReads([], { text: judged }))).toMatchObject({ route: { route: "left" } });
+    // The view's writer never writes a judged block, so only two readings that each hold one show that such a block is never the same.
+    expect([sameRoute(routeRows(judged), routeRows(judged)), sameRoute(routeRows(left), routeRows(left)), sameRoute(null, routeRows(left))]).toEqual([false, true, false]);
+    // The merge reads the stored answer alone: the same rows are a change where the stored route does not grant what the choice grants.
+    const merging = changedInView(ROUTED, { route: "whole", destination: "merge" }, "Merge once it clears.", DAY);
+    const toMerge = message({ route: "whole", destination: "merge" });
+    expect(changeTaken(toMerge, changeReads([], { text: merging, item: { route: { ...WHOLE, destination: "merge" } } }))).toEqual({ refused: 'The work item\'s route is already "Whole Owl Chain" and "Merge into the work item\'s base".' });
+    expect(changeTaken(toMerge, changeReads([], { text: merging }))).toMatchObject({ route: { destination: "merge" } });
+    // Where the run opens the pull request, a `Merge` row the routing holds otherwise is a change, whatever the stored route grants.
+    expect(changeTaken(toMerge, changeReads([], { item: { route: { ...WHOLE, destination: "merge" } } }))).toMatchObject({ route: { destination: "merge" } });
+  });
+
+  it("refuses where no directory stands a choice the stored route holds already, the direct route named by its label alone, and takes the same route with another destination", () => {
+    const none: string[] = [];
+    expect(changeTaken(message({ route: "whole", destination: "pull-request" }), changeReads(none, { directories: [] }))).toEqual({ refused: 'The work item\'s route is already "Whole Owl Chain" and "Open the pull request".' });
+    expect(none).toEqual(["workItem", "onOwlChain", "directories", "directory", "record"]);
+    expect(changeTaken(message({ route: "direct", destination: null }), changeReads([], { directories: [], item: { route: { route: "direct", destination: null, answeredAt: 0 } } }))).toEqual({ refused: 'The work item\'s route is already "Direct, no records".' });
+    expect(changeTaken(message(INSPECTION), changeReads([], { directories: [] }))).toMatchObject({ route: INSPECTION });
+    expect(changeTaken(message(INSPECTION), changeReads([], { directories: [], item: { route: null } }))).toMatchObject({ route: INSPECTION });
+    expect(changeTaken(message({ route: "whole", destination: "stop" }), changeReads([], { directories: [] }))).toMatchObject({ route: { route: "whole", destination: "stop" } });
+  });
+
+  it("takes a change, with the work item and the grounds trimmed, after reading the routing of the work item's directory and the clock", () => {
+    const read: string[] = [];
+    const taken = changeTaken(message(INSPECTION, "  One file of copy.\n "), changeReads(read));
+    expect(taken).toEqual({ held: { item: ITEM, repository: { folder: "/repo" } }, route: INSPECTION, said: "One file of copy." });
+    expect(read).toEqual(["workItem", "onOwlChain", "directories", "directory", "record", `fileText ${FILE}`, "now"]);
+  });
+});
+
+describe("what the commit's turn does before git says where the worktree stands", () => {
+  const OWED: RoutedItem = { ...ITEM, routeChange: CHANGE };
+  const IDLE: WhatRuns = { chain: false, works: false, paneStage: null };
+  /** What the turn reads, with each read it asks for noted in `read` by its name. */
+  const turnReads = (read: string[], item: RoutedItem | undefined, given: { closing?: boolean; whyNoRun?: string | null; runs?: Partial<WhatRuns> } = {}): TurnReads<{ item: RoutedItem }> => ({
+    held: item === undefined ? undefined : { item },
+    closing: () => (read.push("closing"), given.closing ?? false),
+    whyNoRun: () => (read.push("whyNoRun"), given.whyNoRun ?? null),
+    runs: () => (read.push("runs"), { ...IDLE, ...given.runs }),
+  });
+
+  it("owes nothing where the store holds no work item or no change of it, reading nothing more", () => {
+    const read: string[] = [];
+    expect([commitTurn(turnReads(read, undefined), false), commitTurn(turnReads(read, ITEM), false)]).toEqual([{ is: "owed-none" }, { is: "owed-none" }]);
+    expect(read).toEqual([]);
+  });
+
+  it("leaves the change where the daemon's close began, without asking why nothing runs, and where nothing starts in the work item, an archived one among them", () => {
+    const closing: string[] = [];
+    expect(commitTurn(turnReads(closing, OWED, { closing: true }), false)).toEqual({ is: "left" });
+    const archived: string[] = [];
+    expect(commitTurn(turnReads(archived, { ...OWED, archivedAt: 1 }, { whyNoRun: "Work item 7 is archived." }), false)).toEqual({ is: "left" });
+    expect([closing, archived]).toEqual([["closing"], ["closing", "whyNoRun"]]);
+  });
+
+  it("drops a change whose pull request merged at the change's clock, before it reads what runs", () => {
+    const read: string[] = [];
+    expect(commitTurn(turnReads(read, { ...OWED, pullRequest: { state: "merged", number: 4 } }), false)).toEqual({ is: "dropped", at: NOW });
+    expect(read).toEqual(["closing", "whyNoRun"]);
+  });
+
+  it("leaves a change of a work item with no branch or no route, which no taken change stores", () => {
+    expect([commitTurn(turnReads([], { ...OWED, branch: null }), false), commitTurn(turnReads([], { ...OWED, route: null }), false)]).toEqual([{ is: "left" }, { is: "left" }]);
+  });
+
+  it("holds the change where a session of the work item works, where a pane's stage stands, and where the chain runs outside the chain's own turn", () => {
+    for (const runs of [{ works: true }, { paneStage: { kind: "gate", round: 1, since: 0 } as const }, { chain: true }]) {
+      expect(commitTurn(turnReads([], OWED, { runs }), false)).toEqual({ is: "held" });
+    }
+  });
+
+  it("is due where nothing holds it, and at the chain's own turn while the chain runs, with the work item and its change", () => {
+    const read: string[] = [];
+    const due = { is: "due", held: { item: OWED }, branch: BRANCH, route: WHOLE, change: CHANGE };
+    expect(commitTurn(turnReads(read, OWED), false)).toEqual(due);
+    expect(commitTurn(turnReads([], OWED, { runs: { chain: true } }), true)).toEqual(due);
+    expect(read).toEqual(["closing", "whyNoRun", "runs"]);
+  });
+});
+
+describe("what the commit of a change that is due writes", () => {
+  const DUE = { worktree: WORKTREE, branch: BRANCH, route: INSPECTION };
+  /** What the plan reads in the worktree, with each read it asks for noted in `read`. */
+  const planReads = (read: string[], text: string | null | Error = ROUTED, directories: string[] = []) => ({
+    fileText: (file: string) => {
+      read.push(`fileText ${file}`);
+      if (text instanceof Error) throw text;
+      return text;
+    },
+    directories: () => (read.push("directories"), directories),
+  });
+  const WRITTEN = "| Review | straight to the PR |\n| Destination | open the pull request |\n| Inspection | the inspector |\n";
+  const SAID = `Changed ${DAY} by the person, in the work item's view: "Inspection only" and "Open the pull request". Grounds: One file of copy.\n`;
+
+  it("fails with git's reason the worktree takes no commit, reading nothing of it", () => {
+    const read: string[] = [];
+    expect(commitPlan(DUE, CHANGE, DIRECTORY, "a rebase is under way in the worktree", planReads(read))).toEqual({ is: "failed", said: "a rebase is under way in the worktree" });
+    expect(read).toEqual([]);
+  });
+
+  it("writes nothing for the direct route, which makes no records, where a directory stands and where none does", () => {
+    const read: string[] = [];
+    const direct = { ...DUE, route: { route: "direct", destination: null } as const };
+    expect([commitPlan(direct, CHANGE, DIRECTORY, null, planReads(read)), commitPlan(direct, CHANGE, null, null, planReads(read))]).toEqual([{ is: "none" }, { is: "none" }]);
+    expect(read).toEqual([]);
+  });
+
+  it("writes the change over the routing as the worktree holds it, an edit no commit holds and a rename's `Branch` row staying under it, with the text before, the subject and the trailer that names the directory (#393 scenario 19)", () => {
+    const read: string[] = [];
+    const edited = `${ROUTED}A note the person wrote.\n`;
+    const plan = commitPlan(DUE, CHANGE, DIRECTORY, null, planReads(read, edited));
+    expect(plan).toMatchObject({ is: "write", file: FILE, before: edited, path: `${PLACE}/routing.md`, subject: "chore: record the person's change of the work item's route", trailer: `IADD-Routing: ${NAME}` });
+    const text = plan.is === "write" ? plan.text : "";
+    expect([text.includes(WRITTEN), text.includes(`\nA note the person wrote.\n\n${SAID}`)]).toEqual([true, true]);
+    expect(read).toEqual([`fileText ${FILE}`]);
+    const renamed = routingText(NAME, "owlery/second-name", DAY, null, { route: "whole", destination: "pull-request", answered: DAY });
+    const over = commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], renamed));
+    expect(over.is === "write" ? [over.text.includes("| Branch | owlery/second-name |\n"), over.text.includes(WRITTEN)] : over).toEqual([true, true]);
+  });
+
+  it("writes the change over a routing a pane declared with the old answer while the change waited, naming the change's day and grounds (#393 scenario 27)", () => {
+    const declaredByPane = routingText(NAME, BRANCH, DAY, null, { route: "whole", destination: "pull-request", answered: DAY, in: "pane" });
+    const plan = commitPlan(DUE, { grounds: CHANGE.grounds, at: NOW + 86_400_000 }, DIRECTORY, null, planReads([], declaredByPane));
+    const text = plan.is === "write" ? plan.text : "";
+    expect([text.includes(WRITTEN), text.includes(`Changed ${dayOf(NOW + 86_400_000)} by the person, in the work item's view: "Inspection only" and "Open the pull request". Grounds: One file of copy.\n`)]).toEqual([true, true]);
+  });
+
+  it("fails where the writer cannot rewrite the routing the worktree holds, and where its read throws, with the writer's or the read's reason", () => {
+    const twice = ROUTED.replace("| Merge | the person |\n", "| Merge | the person |\n| Merge | the person |\n");
+    expect(commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], twice))).toEqual({ is: "failed", said: `${PLACE}/routing.md cannot take the change: the routing's rows cannot be rewritten to the route: a row is written twice, or stands where a renderer hides it.` });
+    expect(commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], new Error("the file is a link.\n")))).toEqual({ is: "failed", said: `${PLACE}/routing.md cannot take the change: the file is a link.` });
+  });
+
+  it("fails where no one directory names the branch and two do, which a directory written after the change was stored makes (#393 round 1, finding 2)", () => {
+    const read: string[] = [];
+    expect(commitPlan(DUE, CHANGE, null, null, planReads(read, ROUTED, [DIRECTORY, `${DIRECTORY}-again`]))).toEqual({ is: "failed", said: `two directories of the worktree's records name the branch ${BRANCH}` });
+    expect(read).toEqual(["directories"]);
+  });
+
+  it("declares the directory where none names the branch, with the new answer given in the view on the change's day and its grounds", () => {
+    const read: string[] = [];
+    expect(commitPlan(DUE, CHANGE, null, null, planReads(read))).toEqual({ is: "declare", answer: { route: "inspection", destination: "pull-request", answered: DAY, in: "view" }, grounds: "One file of copy." });
+    expect(read).toEqual(["directories"]);
+  });
+});
+
+describe("whether a pane's answer is kept as the work item's route", () => {
+  it("refuses a choice that names no route, whether or not a route stands, and the merge, which only Owlery's window grants (scenario 5)", () => {
+    expect(paneAnswerTaken(null, { route: "review", destination: "pull-request" })).toEqual({ refused: '{"route":"review","destination":"pull-request"} names no route of a work item, so no route is kept.' });
+    expect(paneAnswerTaken(WHOLE, { route: "chain", destination: "stop" })).toEqual({ refused: '{"route":"chain","destination":"stop"} names no route of a work item, so no route is kept.' });
+    expect(paneAnswerTaken(null, { route: "whole", destination: "merge" })).toEqual({ refused: "Owlery merges a pull request only where the person chose it in Owlery's window, so a pane keeps no merge." });
+    expect(noRouteKeptSays({ route: "whole", destination: "stop" })).toBe('{"route":"whole","destination":"stop"} names no route of a work item, so no route is kept.');
+  });
+
+  it("refuses where a route stands, naming it by its label and the menu's \"Route…\" (scenario 5)", () => {
+    expect(paneAnswerTaken({ route: "review", destination: "stop", answeredAt: 0, in: "pane" }, { route: "whole", destination: "pull-request" })).toEqual({ refused: 'The work item\'s route stands: "Review only". The person changes it with "Route…" in the work item\'s menu.' });
+    expect(paneAnswerTaken({ route: "direct", destination: null, answeredAt: 0 }, { route: "inspection", destination: "stop" })).toEqual({ refused: 'The work item\'s route stands: "Direct, no records". The person changes it with "Route…" in the work item\'s menu.' });
+  });
+
+  it("keeps the choice where no route stands", () => {
+    expect(paneAnswerTaken(null, { route: "review", destination: "stop" })).toEqual({ choice: { route: "review", destination: "stop" } });
+    expect(paneAnswerTaken(null, { route: "direct", destination: null })).toEqual({ choice: { route: "direct", destination: null } });
+  });
+});
+
+describe("what a change of the route waits for, as the lists carry it", () => {
+  const TRIED: WordTries = { failures: 1, said: "the hook says no.", why: "the hook says no", due: 1000, text: "", head: null };
+  const IDLE: WhatRuns = { chain: false, works: false, paneStage: null };
+
+  it("waits for nothing where no change is owed and where the work item is archived, reading nothing of what runs (#393 scenario 33)", () => {
+    const runs = (): WhatRuns => {
+      throw new Error("what runs was read");
+    };
+    expect([routeOwed({ archivedAt: null, routeChange: null }, runs, TRIED), routeOwed({ archivedAt: 1, routeChange: CHANGE }, runs, TRIED)]).toEqual([null, null]);
+  });
+
+  it("waits for a session while one works, for the last failed try's reason, and for nothing before a try failed", () => {
+    const owed = { archivedAt: null, routeChange: CHANGE };
+    expect(routeOwed(owed, () => ({ ...IDLE, works: true }), TRIED)).toEqual({ waits: "session", why: "a session of the work item is working" });
+    expect(routeOwed(owed, () => ({ ...IDLE, chain: true }), undefined)).toEqual({ waits: "session", why: "a stage of the work item's chain is running" });
+    expect(routeOwed(owed, () => IDLE, TRIED)).toEqual({ waits: "retry", why: "the hook says no" });
+    expect(routeOwed(owed, () => IDLE, undefined)).toBeNull();
+  });
+});

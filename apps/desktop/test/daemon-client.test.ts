@@ -1,4 +1,10 @@
 // layer: process
+// The app's client of the daemon (`src/main/daemon-client.ts`) with a
+// stand-in daemon: the start of a daemon and its refusals, the stop of the
+// one a run folder's `daemon.json` names, and the choice at a load to keep or
+// replace a daemon of another build. Each case starts the stand-in as a
+// process of its own. The reads that start no process are
+// `daemon-client-reads.test.ts`'s.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -7,8 +13,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildOf, readDiscovery } from "../src/daemon/discovery";
-import { daemonForLoad, ensureDaemon, otherBuild, runsNothing, stopDaemon } from "../src/main/daemon-client";
+import { daemonForLoad, ensureDaemon, otherBuild, stopDaemon } from "../src/main/daemon-client";
 import { alive } from "./built-app";
+import { recordReading } from "./recorded-times";
 import { pause, until } from "./waits";
 
 const dirs: string[] = [];
@@ -72,6 +79,7 @@ describe("ensureDaemon", () => {
     const dir = scratch();
     const daemon = script(dir, `console.error("starting"); console.error("listen EINVAL: no socket\\n"); process.exit(3);`);
     const { message, ms } = await refusal(dir, daemon);
+    recordReading("the milliseconds ensureDaemon took to reject a daemon that exited before it answered", ms);
     expect(message).toBe(`the daemon did not start: listen EINVAL: no socket (exit code 3); see ${join(dir, "daemon.log")}`);
     expect(ms).toBeLessThan(3000);
   });
@@ -101,6 +109,7 @@ describe("ensureDaemon", () => {
     const { message, ms } = await refusal(dir, daemon, 600);
     pids.push(Number(readFileSync(join(dir, "pid"), "utf8")));
     expect(message).toBe(`the daemon did not start; see ${join(dir, "daemon.log")}`);
+    recordReading("the milliseconds ensureDaemon took to reject a daemon at its limit of 600 ms", ms);
     expect(ms).toBeGreaterThanOrEqual(600);
     expect(ms).toBeLessThan(3000);
   });
@@ -171,25 +180,6 @@ function names(dir: string, discovery: { port: number; token: string; pid: numbe
   writeFileSync(join(dir, "daemon.json"), JSON.stringify(discovery));
 }
 
-describe("otherBuild", () => {
-  // The SHA-256 of the bytes `abc`, which the script below holds.
-  const ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-
-  it("is false where the daemon's daemon.json holds the build of the script the app would start", () => {
-    const dir = scratch();
-    expect(otherBuild({ port: 1, token: "t", pid: 2, build: ABC }, script(dir, "abc"))).toBe(false);
-  });
-
-  it("is true where the daemon's daemon.json holds no build, as a daemon of an earlier build leaves it, or one that differs", () => {
-    const dir = scratch();
-    const file = script(dir, "abc");
-    expect(otherBuild({ port: 1, token: "t", pid: 2 }, file)).toBe(true);
-    expect(otherBuild({ port: 1, token: "t", pid: 2, build: ABC.replace("ba", "ab") }, file)).toBe(true);
-    // Neither side could read its script: nothing says the two are one build.
-    expect(otherBuild({ port: 1, token: "t", pid: 2 }, join(dir, "no-such.cjs"))).toBe(true);
-  });
-});
-
 describe("stopDaemon", () => {
   it("ends the process the run folder's daemon.json names, where a daemon answers at the file's address with the file's token", async () => {
     const dir = scratch();
@@ -207,10 +197,6 @@ describe("stopDaemon", () => {
     // A wait that measures time on purpose: a signal that was sent has ended the process within it, since the stop waits for the process it signalled.
     await pause(300, "a signal the stop sent");
     expect(alive(pid)).toBe(true);
-  });
-
-  it("is done at once where the run folder holds no daemon.json", async () => {
-    await expect(stopDaemon(scratch())).resolves.toBeUndefined();
   });
 
   it("signals nobody where the daemon at the file's address does not answer the file's token", async () => {
@@ -258,30 +244,6 @@ const RUNS: [string, object][] = [
   ["a queued headless session", { ...IDLE, headless: [...IDLE.headless, { id: 3, state: "queued" }] }],
   ["a running chain", { ...IDLE, workItems: [...IDLE.workItems, { id: 5, chain: { state: "running" } }] }],
 ];
-
-describe("runsNothing", () => {
-  it("is true of lists that hold no live pane, no headless session but one that finished or failed, and no running chain, and of empty lists", () => {
-    expect(runsNothing({ type: "ready", ...IDLE })).toBe(true);
-    expect(runsNothing({ type: "ready", sessions: [], headless: [], workItems: [] })).toBe(true);
-  });
-
-  it.each(RUNS)("is false of lists that hold %s", (_what, lists) => {
-    expect(runsNothing({ type: "ready", ...lists })).toBe(false);
-  });
-
-  it("is false where one of the three lists is missing or no list, as a daemon of a build before the repositories sends them", () => {
-    expect(runsNothing({ type: "ready" })).toBe(false);
-    expect(runsNothing({ type: "ready", ...IDLE, sessions: undefined })).toBe(false);
-    expect(runsNothing({ type: "ready", ...IDLE, headless: {} })).toBe(false);
-    expect(runsNothing({ type: "ready", ...IDLE, workItems: "none" })).toBe(false);
-  });
-
-  it("counts an entry that is not of the shape it reads as one that runs", () => {
-    for (const sessions of [[{ id: 1 }], [{ id: 1, alive: "no" }], [null]]) expect(runsNothing({ type: "ready", ...IDLE, sessions }), JSON.stringify(sessions)).toBe(false);
-    for (const headless of [[{ id: 1 }], [7]]) expect(runsNothing({ type: "ready", ...IDLE, headless }), JSON.stringify(headless)).toBe(false);
-    for (const workItems of [[{ id: 1 }], [{ id: 1, chain: {} }], [{ id: 1, chain: "stopped" }], ["work"]]) expect(runsNothing({ type: "ready", ...IDLE, workItems }), JSON.stringify(workItems)).toBe(false);
-  });
-});
 
 /**
  * The script the app would start, in a stand-in: it notes that it started,

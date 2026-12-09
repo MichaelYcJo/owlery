@@ -1,75 +1,27 @@
-// layer: pty
+// layer: daemon
 // The person's own git acts in a work item's Changes tab, as a `Daemon`
 // answers them over its socket (`src/daemon/daemon-hand-git.ts`): a file or a
 // hunk staged or unstaged, the index committed and the branch pushed, each in
 // the worktree's turn, and each refusal in the daemon's words, for what holds
 // the work item and for a work item or a worktree that cannot take the act.
 // Every daemon runs on the fake adapter, on a temporary repository, and no
-// case starts an agent. What git does with each act is `index-acts.test.ts`'s,
-// `hand-commit.test.ts`'s and `hand-push.test.ts`'s.
+// case starts an agent or a pane; the refusals while a pane works stand in
+// `daemon-hand-git-pane.test.ts`. What git does with each act is
+// `index-acts.test.ts`'s, `hand-commit.test.ts`'s and `hand-push.test.ts`'s,
+// and whether each act is taken, from what the daemon reads, is
+// `hand-git-act.test.ts`'s (`src/daemon/hand-git-act.ts`): a refusal here is
+// one case of each read the daemon hands that decision, end to end.
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import type { Daemon } from "../src/daemon/daemon";
-import type { ServerMessage } from "../src/shared/protocol";
-import type { DiffHunk } from "../src/shared/protocol-diff";
 import { bareRemote, stageWorld, standing } from "./chain-run";
-import { type Client, client, daemonWithoutBranch, heldGit, noBranchWorld, PROOFER, withStoredWorkItems, storedWorlds } from "./daemon-run";
+import { client, daemonWithoutBranch, heldGit, noBranchWorld } from "./daemon-run";
+import { asked, changed, committed, hunksOf, inIndex, nextRequestId, pushed, withTwoHunks } from "./hand-git-cases";
 import { git } from "./repositories";
 import { pause } from "./waits";
 import { world } from "./worlds";
-
-/** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: a case that reads a pane starts its own. */
-const stored = storedWorlds(["Staged by hand"], ["Folder gone"]);
-
-/** Twelve lines, so a change of the second and of the eleventh are two hunks of three lines of context. */
-const LINES = Array.from({ length: 12 }, (_, at) => `line ${String(at + 1)}`);
-
-/** Commits `two.txt` of `LINES` and `.gitignore` naming `.env` on the work item's branch, then changes the second and the eleventh line of `two.txt` and writes `.env`, neither staged. */
-function twoHunks(worktree: string): void {
-  writeFileSync(join(worktree, "two.txt"), `${LINES.join("\n")}\n`);
-  writeFileSync(join(worktree, ".gitignore"), ".env\n");
-  git(worktree, "add", "two.txt", ".gitignore");
-  git(worktree, "commit", "--quiet", "-m", "files");
-  writeFileSync(join(worktree, "two.txt"), `${LINES.map((line, at) => (at === 1 || at === 10 ? `${line}, changed` : line)).join("\n")}\n`);
-  writeFileSync(join(worktree, ".env"), "SECRET=1\n");
-}
-
-let nextRequest = 1000;
-
-type Answer<K extends ServerMessage["type"]> = Extract<ServerMessage, { type: K }>;
-
-/** Sends a request, as whatever the case gives, and gives the answer the daemon sent it: its kind's message, or the error's sentence. */
-async function asked<K extends ServerMessage["type"]>(c: Pick<Client, "send" | "until" | "messages">, answer: K, request: Record<string, unknown>): Promise<Answer<K> | string> {
-  const requestId = nextRequest++;
-  c.send({ ...request, requestId });
-  const got: ServerMessage = await c.until(() => c.messages.find((m) => (m.type === answer || m.type === "error") && "requestId" in m && m.requestId === requestId));
-  return got.type === "error" ? got.message : (got as Answer<K>);
-}
-
-/** The hunks of a path in a source, as the daemon sends them to the Changes tab. */
-async function hunksOf(c: Client, workItemId: number, kind: "staged" | "unstaged", path: string): Promise<DiffHunk[]> {
-  const got = await asked(c, "diffFile", { type: "readDiffFile", workItemId, source: { kind }, path });
-  if (typeof got === "string" || got.body.kind !== "text") throw new Error(`${path} reads as ${JSON.stringify(got)}`);
-  return got.body.hunks;
-}
-
-/** Sends a `changeIndex`, and gives the daemon's answer or the error's sentence. */
-const changed = (c: Pick<Client, "send" | "until" | "messages">, workItemId: number, act: unknown, path: unknown, hunk: unknown): Promise<Answer<"indexChanged"> | string> => asked(c, "indexChanged", { type: "changeIndex", workItemId, act, path, hunk });
-
-/** What the index holds against `HEAD` at the paths given, or at every path where none is given, as `git diff --cached` prints it with no context. */
-const inIndex = (worktree: string, ...paths: string[]): string => git(worktree, "diff", "--cached", "--unified=0", "--no-color", "--", ...paths);
-
-/** A work item with two unstaged hunks of `two.txt`, on a daemon of its own, and the first hunk as the daemon sends it. */
-async function withTwoHunks(options: Parameters<typeof withStoredWorkItems>[1] = {}) {
-  const given = await withStoredWorkItems(stored(["Staged by hand"]), options);
-  const a = given.workItems[0]!;
-  twoHunks(a.worktree);
-  const [first, second] = await hunksOf(given.c, a.id, "unstaged", "two.txt");
-  return { ...given, a, first: first!, second: second! };
-}
 
 /** The cleanups of the cases that build a world through `chain-run.ts`, run after each case. */
 const cleanupsAfter: (() => Promise<void> | void)[][] = [];
@@ -82,15 +34,8 @@ const noBranch = world(() => noBranchWorld());
 
 /** The world of a work item whose chain cleared it, with a bare remote `origin`. */
 const clearedWork = world(() => stageWorld("cleared"));
-
-/** A pane of the work item whose agent says it is working, and its session's id. */
-async function workingPane(d: Daemon, c: Client, workItemId: number): Promise<number> {
-  const requestId = nextRequest++;
-  c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId, workItemId });
-  const { session } = await c.message("started", (m) => m.requestId === requestId);
-  d.agentEvent(session.id, "UserPromptSubmit", {});
-  return session.id;
-}
+/** The work item `Held chain` as `standing` builds it, built once for this file. */
+const heldWork = world(() => stageWorld("built", ["Held chain"]));
 
 describe("the index acts over the daemon's socket", () => {
   it("stages one hunk of two and answers `indexChanged`, so the source `unstaged` read again holds the other alone, and unstages it from the source `staged` (scenarios 1 and 3)", async () => {
@@ -109,49 +54,16 @@ describe("the index acts over the daemon's socket", () => {
     expect(inIndex(a.worktree)).toBe("");
   });
 
-  it("refuses a path the ignore rules name, a request of another shape and a work item it lists none under, each in its own words, and stages nothing (scenario 6)", async () => {
-    const { c, a, first } = await withTwoHunks();
+  it("refuses a path the ignore rules name, an act, a path and a hunk of another shape and a work item it lists none under, each in its own words, and stages nothing (scenario 6)", async () => {
+    const { c, a } = await withTwoHunks();
     expect(await changed(c, a.id, "stage", ".env", null)).toBe("Nothing was staged: the repository's ignore rules name `.env`, and Owlery stages no path they name.");
     const envHunk = { header: "@@ -0,0 +1 @@", oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, lines: [{ kind: "added", text: "SECRET=1", old: null, new: 1 }] };
     expect(await changed(c, a.id, "stage", ".env", envHunk)).toBe("Nothing was staged: the repository's ignore rules name `.env`, and Owlery stages no path they name.");
+    // One request of each part of another shape reads that the subject hands the part to the request's check; every other shape is `hand-git-act.test.ts`'s.
     expect(await changed(c, a.id, "add", "two.txt", null)).toBe('Owlery knows no index act "add": it stages and unstages.');
-    for (const path of ["../outside.txt", "/etc/passwd", "", "a//b", 7]) expect(await changed(c, a.id, "stage", path, null), String(path)).toBe(`Owlery stages a file only by its path inside the work item's worktree, and \`${String(path)}\` is no such path.`);
-    for (const hunk of [7, { ...first, lines: "none" }, { ...first, oldStart: -1 }, { ...first, lines: [{ kind: "moved", text: "x" }] }, undefined]) expect(await changed(c, a.id, "stage", "two.txt", hunk), JSON.stringify(hunk)).toBe("The request names no hunk as the Changes tab reads one, nor null for the whole file.");
+    expect(await changed(c, a.id, "stage", "../outside.txt", null)).toBe("Owlery stages a file only by its path inside the work item's worktree, and `../outside.txt` is no such path.");
+    expect(await changed(c, a.id, "stage", "two.txt", 7)).toBe("The request names no hunk as the Changes tab reads one, nor null for the whole file.");
     expect(await changed(c, 42, "stage", "two.txt", null)).toBe("no work item 42");
-    expect(inIndex(a.worktree)).toBe("");
-  });
-
-  it("refuses staging and unstaging while a live pane of the work item works, while a headless session of it works, while a pane's stage stands and while the worktree's broad gate holds its turn, naming which, and changes nothing (scenario 7)", async () => {
-    let release = (): void => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    const { d, c, a, first } = await withTwoHunks({ roleAdapter: fakeAdapter({ work: () => held }) });
-    const refusals: string[] = [];
-    const refused = async (): Promise<void> => {
-      refusals.push(String(await changed(c, a.id, "stage", "two.txt", first)), String(await changed(c, a.id, "unstage", "two.txt", null)));
-    };
-    const pane = await workingPane(d, c, a.id);
-    await refused();
-    // The session asks the person for a permission in the middle of the round, so it is not working, and its stage stands.
-    d.stageTold({ is: "stage", folder: a.worktree, pane, kind: "round", round: 1, model: null });
-    d.agentEvent(pane, "PermissionRequest", { tool_name: "Bash" });
-    await refused();
-    d.stageTold({ is: "stage-ended", folder: a.worktree });
-    const gate = await d.turnGiver().ask({ folder: a.worktree, name: "the broad gate", place: "gate", alone: true }).turn;
-    await refused();
-    gate?.end();
-    await d.startRoleSession(a.id, "Quick?", PROOFER);
-    await refused();
-    release();
-    expect(refusals).toEqual([
-      "Nothing was staged: a session of the work item is working. Stage it once that has ended.",
-      "Nothing was unstaged: a session of the work item is working. Unstage it once that has ended.",
-      "Nothing was staged: a pane of the work item is running a stage of its chain. Stage it once that has ended.",
-      "Nothing was unstaged: a pane of the work item is running a stage of its chain. Unstage it once that has ended.",
-      "Nothing was staged: the worktree's broad gate is running or waits for its turn. Stage it once that has ended.",
-      "Nothing was unstaged: the worktree's broad gate is running or waits for its turn. Unstage it once that has ended.",
-      "Nothing was staged: a session of the work item is working. Stage it once that has ended.",
-      "Nothing was unstaged: a session of the work item is working. Unstage it once that has ended.",
-    ]);
     expect(inIndex(a.worktree)).toBe("");
   });
 
@@ -160,7 +72,7 @@ describe("the index acts over the daemon's socket", () => {
     cleanupsAfter.push(chainCleanups);
     let release = (): void => {};
     const held = new Promise<void>((resolve) => (release = resolve));
-    const { c, workItems } = await standing(chainCleanups, ["Held chain"], { roleAdapter: fakeAdapter({ work: () => held }) });
+    const { c, workItems } = await standing(chainCleanups, ["Held chain"], { world: heldWork, roleAdapter: fakeAdapter({ work: () => held }) });
     const { id, worktree } = workItems[0]!;
     expect(await c.startChain(id)).toBe("done");
     writeFileSync(join(worktree, "feature.txt"), "A greeting, changed\n");
@@ -170,7 +82,7 @@ describe("the index acts over the daemon's socket", () => {
     expect(inIndex(worktree, "feature.txt")).toBe("");
   });
 
-  it("refuses staging in a work item whose folder is gone, that is archived or has no branch, staging where the worktree is not on the branch, and unstaging where a merge is under way, with the sentence why (scenario 8)", async () => {
+  it("refuses staging in a work item that is archived or has no branch, staging where the worktree is not on the branch, and unstaging where a merge is under way, with the sentence why (scenario 8)", async () => {
     const { c, a, first } = await withTwoHunks();
     git(a.worktree, "checkout", "--quiet", "-b", "elsewhere");
     expect(await changed(c, a.id, "stage", "two.txt", first)).toBe(`Nothing was staged: the worktree is not on the branch ${a.branch ?? ""}.`);
@@ -182,11 +94,6 @@ describe("the index acts over the daemon's socket", () => {
     expect(await asked(c, "done", { type: "archiveWorkItem", id: a.id, running: { panes: [], headless: [] } })).toMatchObject({ type: "done" });
     expect(await changed(c, a.id, "stage", "two.txt", first)).toBe(`Nothing was staged: work item ${String(a.id)} is archived, restore it first.`);
     expect(inIndex(a.worktree)).toBe("");
-
-    const other = await withStoredWorkItems(stored(["Folder gone"]));
-    const b = other.workItems[0]!;
-    rmSync(b.worktree, { recursive: true, force: true });
-    expect(await changed(other.c, b.id, "stage", "two.txt", null)).toBe(`Nothing was staged: the folder of work item ${String(b.id)} is gone: ${b.worktree}.`);
 
     const branchless = await daemonWithoutBranch(noBranch);
     expect(await changed(branchless.c, 1, "stage", "lone.txt", null)).toBe("Nothing was staged: the work item has no branch yet.");
@@ -215,12 +122,6 @@ describe("the index acts over the daemon's socket", () => {
   });
 });
 
-
-/** Sends a `commitStaged`, and gives the daemon's answer or the error's sentence. */
-const committed = (c: Pick<Client, "send" | "until" | "messages">, workItemId: number, message: unknown): Promise<Answer<"committed"> | string> => asked(c, "committed", { type: "commitStaged", workItemId, message });
-
-/** Sends a `pushWorkItem`, and gives the daemon's answer or the error's sentence. */
-const pushed = (c: Pick<Client, "send" | "until" | "messages">, workItemId: number): Promise<Answer<"pushed"> | string> => asked(c, "pushed", { type: "pushWorkItem", workItemId });
 
 /** Writes a hook of the repository the worktree belongs to, as a `/bin/sh` script. */
 function hook(worktree: string, name: string, body: string): void {
@@ -296,24 +197,7 @@ describe("the commit and the push over the daemon's socket", () => {
     expect(git(bare, "for-each-ref", "refs/heads").trim()).toBe("");
   });
 
-  it("refuses a commit while a pane of the work item works and while the worktree's broad gate holds its turn, naming which, and pushes under both (rows 4 and 7)", async () => {
-    const { d, c, a, made, first } = await withTwoHunks();
-    bareRemote(made.base, made.repo);
-    expect(await changed(c, a.id, "stage", "two.txt", first)).toMatchObject({ type: "indexChanged" });
-    const head = git(a.worktree, "rev-parse", "HEAD").trim();
-    const pane = await workingPane(d, c, a.id);
-    expect(await committed(c, a.id, "Held")).toBe("Nothing was committed: a session of the work item is working. Commit once that has ended.");
-    expect(await pushed(c, a.id)).toMatchObject({ type: "pushed", commit: head, upToDate: false });
-    d.agentEvent(pane, "Stop", {});
-    const gate = await d.turnGiver().ask({ folder: a.worktree, name: "the broad gate", place: "gate", alone: true }).turn;
-    expect(await committed(c, a.id, "Held")).toBe("Nothing was committed: the worktree's broad gate is running or waits for its turn. Commit once that has ended.");
-    expect(await pushed(c, a.id)).toMatchObject({ type: "pushed", commit: head, upToDate: true });
-    gate?.end();
-    expect(git(a.worktree, "rev-parse", "HEAD").trim()).toBe(head);
-    expect(inIndex(a.worktree)).toContain("+line 2, changed\n");
-  });
-
-  it("refuses a commit of an empty message and of nothing staged, a commit where the worktree is not on the branch, both acts in a work item that is archived or has no branch, and a commit of no message at all, with the sentence why (rows 8 and 9)", async () => {
+  it("refuses a commit of an empty message and of nothing staged, a commit where the worktree is not on the branch, both acts in a work item that is archived, a push in one that has no branch, and a commit of no message at all, with the sentence why (rows 8 and 9)", async () => {
     const { c, a } = await withTwoHunks();
     expect(await committed(c, a.id, " \n")).toBe("Nothing was committed: the message is empty.");
     expect(await committed(c, a.id, "Nothing staged")).toBe("Nothing was committed: nothing is staged.");
@@ -326,7 +210,6 @@ describe("the commit and the push over the daemon's socket", () => {
     expect(await pushed(c, a.id)).toBe(`Nothing was pushed: work item ${String(a.id)} is archived, restore it first.`);
     expect(await pushed(c, 42)).toBe("no work item 42");
     const branchless = await daemonWithoutBranch(noBranch);
-    expect(await committed(branchless.c, 1, "No branch")).toBe("Nothing was committed: the work item has no branch yet.");
     expect(await pushed(branchless.c, 1)).toBe("Nothing was pushed: the work item has no branch yet.");
   });
 
@@ -337,7 +220,7 @@ describe("the commit and the push over the daemon's socket", () => {
     hook(a.worktree, "pre-commit", `touch "${holding}"; sleep 30`);
     expect(await changed(c, a.id, "stage", "two.txt", first)).toMatchObject({ type: "indexChanged" });
     const [head, index] = [git(a.worktree, "rev-parse", "HEAD").trim(), inIndex(a.worktree)];
-    const requestId = nextRequest++;
+    const requestId = nextRequestId();
     c.send({ type: "commitStaged", requestId, workItemId: a.id, message: "Ended by the close" });
     await c.until(() => (existsSync(holding) ? true : undefined));
     await d.close();

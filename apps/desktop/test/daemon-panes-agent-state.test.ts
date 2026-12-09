@@ -6,7 +6,7 @@
 // repository, and no case starts an agent. The other cases of the group
 // "the inbox" stand in `daemon-inbox.test.ts` and
 // `daemon-reads-branches.test.ts`, and the cut of a state's text, by a call,
-// in `daemon-text.test.ts`.
+// in `daemon-text.test.ts` and `agent-state.test.ts`.
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -21,12 +21,6 @@ import { pause } from "./waits";
 const paneWork = world(paneWorkWorld);
 
 describe("the inbox", () => {
-  it("offers in `ready` the kinds of pane it was given, each with its label, whether it reports state and whether it continues", async () => {
-    const paneKinds = [{ kind: "shell" as const, label: "A shell", reportsState: false, continues: true }];
-    const { url } = await daemon({ paneKinds });
-    expect((await (await client(url)).message("ready")).paneKinds).toEqual(paneKinds);
-  });
-
   it("tells a session's state as its agent's events arrive: working, then waiting, then finished", async () => {
     const { repo, root } = repository();
     const { daemon: d, url } = await daemon({ worktreesRoot: root });

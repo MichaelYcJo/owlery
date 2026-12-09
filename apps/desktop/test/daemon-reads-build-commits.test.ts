@@ -1,12 +1,12 @@
-// layer: pty
+// layer: daemon
 // How many of a work item's commits are not the records' alone, as the
 // daemon sends it in the work item's `buildCommits`
 // (`src/daemon/daemon-reads.ts`): read once for each head, at the head's
 // commit, with one git process, from the commits the tree's own writers
 // made. Every daemon runs on the fake adapter, on a temporary repository,
-// and no case starts an agent. The rule each commit is judged by is
-// `records-commits.test.ts`'s, and the git that reads the paths is
-// `branch-since-base.test.ts`'s.
+// and no case starts a pane or an agent. The rule each commit is judged by is
+// `records-commits.test.ts`'s, and the git that reads the paths, with the
+// commits it counts at a head, is `branch-since-base.test.ts`'s.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -18,7 +18,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { TODAY, commitAll, write } from "./chain-work-item";
 import { READ_OF_THE_BRANCHES, cleanups, client, daemon, heldGit, logged, watchedGit } from "./daemon-run";
-import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
+import { branchedWorktree, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
@@ -72,22 +72,6 @@ describe("the build's commits", () => {
     const { listed } = await started();
     const read = await listed((item) => item.buildCommits !== undefined);
     expect(read).toMatchObject({ newCommits: 2, buildCommits: 0, roles: { planning: "framer", implementation: "crafter" } });
-  });
-
-  it("counts a commit of code beside the records', the base's commit and the merge that brought it, and no commit of the records made after them (scenarios 3 and 4)", async () => {
-    const { c, listed, worktree, repo } = await started();
-    await listed((item) => item.buildCommits === 0);
-    write(worktree, "src/dates.ts", "export const zone = 'local';\n");
-    commitAll(worktree, "feat: read the person's time zone");
-    expect(await listed((item) => item.newCommits === 3)).toMatchObject({ buildCommits: 1 });
-    write(repo, "main.txt", "main\n");
-    commitAll(repo, "chore: on main");
-    git(worktree, "merge", "--quiet", "--no-ff", "-m", "Merge main", "main");
-    expect(await listed((item) => item.newCommits === 5)).toMatchObject({ buildCommits: 3 });
-    write(worktree, `${DIRECTORY}/trail/phases/phase-1.md`, "# Phase 1\n");
-    commitAll(worktree, "docs: record phase 1");
-    expect(await listed((item) => item.newCommits === 6)).toMatchObject({ buildCommits: 3 });
-    expect(c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems.map((item) => item.buildCommits) : [])).filter((count) => count !== undefined)).not.toContain(2);
   });
 
   it("gives every commit where the worktree holds no records root, as `newCommits` counts them (scenario 5)", async () => {
