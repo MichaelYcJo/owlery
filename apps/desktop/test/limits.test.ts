@@ -288,10 +288,10 @@ describe("the places the lister lists", () => {
     ]);
   });
 
-  it("lists as `option` each property whose name ends in `Ms` of an object literal a call or a `new` hands, where the checker resolves it to a declaration under `apps/desktop/src`, through a type that maps or joins the declaring one, a variable, a spread and a literal inside the literal, and no property declared under `apps/desktop/test`, no other name, no literal handed to nothing; and through a function that hands its own parameter on as the option, or a value computed from it, each value its callers hand and each default of that parameter, as `wait` follows a bound", () => {
+  it("lists as `option` each property whose name ends in `Ms` of an object literal a call or a `new` hands, where the checker resolves it to a declaration under `apps/desktop/src`, through a type that maps, joins or is one of a union of the declaring one, a variable, a spread, an `as` and a literal inside the literal, under a name written as a string too, and no property declared under `apps/desktop/test`, no name that holds `Ms` short of its end, no literal handed to nothing; and through a function that hands its own parameter on as the option, or a value computed from it, each value its callers hand and each default of that parameter, as `wait` follows a bound", () => {
     const texts = {
       "apps/desktop/src/daemon/daemon.ts": [
-        "export interface DaemonOptions { commitPollMs?: number; readyWaitMs?: number; worktreesRoot?: string; pollms?: number; adapter?: { delayMs?: number } }",
+        "export interface DaemonOptions { commitPollMs?: number; readyWaitMs?: number; worktreesRoot?: string; pollms?: number; pollMsCap?: number; adapter?: { delayMs?: number } }",
         "export class Daemon { constructor(readonly options: DaemonOptions) {} }",
         "export function startDaemon(options: DaemonOptions) { return new Daemon(options); }",
         "",
@@ -304,11 +304,12 @@ describe("the places the lister lists", () => {
         "export type Times = { budgetMs: number; longestMs: number };",
         "export function timesOf(times: Times) { return times; }",
         "export function polled(options: { pollMs?: number } = {}, readyMs = 500) { return daemon({ commitPollMs: options.pollMs ?? 20, readyWaitMs: readyMs }); }",
+        "export function either(options: Partial<DaemonOptions> | { world: string }) { return options; }",
         "",
       ].join("\n"),
       "apps/desktop/test/o.test.ts": [
-        'import { Daemon } from "../src/daemon/daemon";',
-        'import { daemon, polled, standing, timesOf } from "./daemon-run";',
+        'import { Daemon, type DaemonOptions } from "../src/daemon/daemon";',
+        'import { daemon, either, polled, standing, timesOf } from "./daemon-run";',
         "daemon({ commitPollMs: 60_000, readyWaitMs: 5000 });",
         "new Daemon({ commitPollMs: 20 });",
         'standing({ commitPollMs: 600_000, readyMs: 2_000, world: "built" });',
@@ -324,6 +325,9 @@ describe("the places the lister lists", () => {
         "export { loose };",
         "polled({ pollMs: 60_000 });",
         "polled({}, 900);",
+        'daemon({ "readyWaitMs": 30, pollMsCap: 3 });',
+        "daemon({ commitPollMs: 1 } as DaemonOptions);",
+        "either({ commitPollMs: 8 });",
         "",
       ].join("\n"),
     };
@@ -340,6 +344,9 @@ describe("the places the lister lists", () => {
       "option\tapps/desktop/test/o.test.ts:14\tdelayMs: 40",
       "option\tapps/desktop/test/o.test.ts:16\tpollMs: 60_000",
       "option\tapps/desktop/test/o.test.ts:17\t900",
+      'option\tapps/desktop/test/o.test.ts:18\t"readyWaitMs": 30',
+      "option\tapps/desktop/test/o.test.ts:19\tcommitPollMs: 1",
+      "option\tapps/desktop/test/o.test.ts:20\tcommitPollMs: 8",
     ]);
   });
 
@@ -424,6 +431,16 @@ describe("the command", () => {
       ].join(""),
       err: "",
     });
+  });
+
+  it("lists no option whose place stands under `apps/desktop/src`, which the command does not read, where a case hands a variable of that folder", () => {
+    const top = tree({
+      ...FILES,
+      "apps/desktop/src/daemon.ts": "export interface Options { commitPollMs?: number }\nexport const DEFAULTS = { commitPollMs: 5 };\nexport function start(options: Options) { return options; }\n",
+      "apps/desktop/test/o.test.ts": 'import { DEFAULTS, start } from "../src/daemon";\nstart(DEFAULTS);\nstart({ commitPollMs: 7 });\n',
+    });
+    const { code, out } = ran(top);
+    expect({ code, options: out.split("\n").filter((line) => line.startsWith("option\t")) }).toEqual({ code: 0, options: ["option\tapps/desktop/test/o.test.ts:3\tcommitPollMs: 7"] });
   });
 
   it("names on its error stream each file whose parse gives a syntax error, still prints the places of the others, and exits 1", () => {
