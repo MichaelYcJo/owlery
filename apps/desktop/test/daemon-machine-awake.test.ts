@@ -105,7 +105,7 @@ describe("keeping the Mac awake", () => {
     expect((await (await client(url)).message("ready")).keepAwake).toEqual({ choice: "always", held: true });
   });
 
-  it("tells no client and writes no file for a choice that is none of the three, and for the choice that already stands", async () => {
+  it("tells no client and writes no file for the choice that already stands, and takes one of the three after it", async () => {
     const runDir = runFolder();
     const { both, seen, sendAndWait } = await held({ runDir });
     // A choice that is none of the three and an absent one are refused by `keep-awake-store.test.ts`'s call of `keepAwakeTaken`; the case reads the refusal of the one that stands.

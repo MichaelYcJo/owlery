@@ -166,7 +166,7 @@ describe("the stages in force", () => {
     expect(stagesInForce(null, new Map(), () => null, () => null).map(({ stage }) => stage)).toEqual(ROLE_STAGES.map(({ stage }) => stage));
   });
 
-  it("are each stage's model in the workflow the work item runs, with the workflow's rung, the inspection's from the stage the workflow's inspector module gives it, as the judgment of a route left to the orchestrator is given them (acceptance row 12 of #347, row 11 of #348)", () => {
+  it("are each stage's model in the workflow the work item runs, with the workflow's rung, the inspection's among them, as the judgment of a route left to the orchestrator is given them (acceptance row 12 of #347, row 11 of #348)", () => {
     const owlChain = loadWorkflow(BUNDLE);
     // The workflow `mine` as `workflow-choice.ts#workItemWorkflow` reads it: its round on sonnet, and the inspection of its module `m`, whose stage names sonnet.
     const mine = { ...owlChain, workflow: "mine", inspector: "m", stages: { ...owlChain.stages, "proofer at round": { ...owlChain.stages["proofer at round"]!, model: "sonnet" }, "inspector at inspection": { ...owlChain.stages["inspector at inspection"]!, model: "sonnet" } } };
