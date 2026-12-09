@@ -44,15 +44,14 @@
 // the reading's start where less is left, and none is made once none is left;
 // a call that runs out its time ends the reading, and the list is then of the
 // runs read, after a line that says why the reading ended. It prints the list
-// and appends it to `--summary` as a table. The broad gate keeps the records of its runs of
-// every test file in the folder `owlery-run-times` of the clone's shared git
-// folder, and lists each of its runs against them, a run of a few files
-// among them, which it keeps as none (`keptNames`, `gateLines`,
-// `scripts/gate-course.mjs`). The module imports nothing
-// outside Node's own modules, so a job that installs nothing runs it. It
-// exits 0, or 1 where the call names no machine or no current run, or a
-// record the share cannot read. The cases
-// stand in `apps/desktop/test/slowdowns.test.ts`.
+// and appends it to `--summary` as a table. The broad gate keeps the records
+// of its runs of every test file in the folder `owlery-run-times` of the
+// clone's shared git folder, and lists each of its runs against them, a run
+// of a few files among them, which it keeps as none (`keptNames`,
+// `gateLines`, `scripts/gate-course.mjs`). The module imports nothing outside
+// Node's own modules, so a job that installs nothing runs it. It exits 0, or
+// 1 where the call names no machine or no current run, or a record the share
+// cannot read. The cases stand in `apps/desktop/test/slowdowns.test.ts`.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
