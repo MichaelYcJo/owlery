@@ -9,7 +9,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DIRECT_NO_INSPECTION } from "../src/daemon/daemon-chain-start";
+import { DIRECT_NO_INSPECTION } from "../src/daemon/chain-start-refusal";
 import { UNREAD_LINE } from "../src/daemon/chain/prompts";
 import { inspectionOffer } from "../src/shared/new-inspection";
 import type { Chain } from "../src/shared/protocol-chain";

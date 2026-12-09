@@ -5,13 +5,21 @@
 // temporary repository, and no case starts an agent or a pane. Why a branch
 // has no base to be read against, which `chain/standing.ts` decides, stands
 // in `chain-standing.test.ts`, and a start refused while a pane of the work
-// item works in `chain-pane.test.ts`.
+// item works in `chain-pane.test.ts`. Which reason refuses a start, in which
+// order and with which sentence, is decided in
+// `src/daemon/chain-start-refusal.ts`, whose cases are calls in
+// `chain-start-refusal.test.ts`; a refused start here keeps one arm end to
+// end for each read the start hands that decision. How a request holds its
+// work items, the hold's sentences and who leaves a request among it, is
+// decided in `src/daemon/request-hold.ts`, whose cases are calls in
+// `request-hold.test.ts`; the cases here keep the reads of the records, the
+// store's writes and the starts that only a running daemon shows.
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { routingText } from "../src/daemon/chain/routing";
-import { withBatchQuestion, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record-text";
+import { withBatchQuestion, withDecision, withNoBatch } from "../src/daemon/decision-record-text";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { builds, planOf, clean, judges, roles } from "./chain-roles";
 import { client, standing } from "./chain-run";
@@ -131,36 +139,19 @@ describe("a work item's chain", () => {
       expect(stood.c.messages.some((m) => m.type === "headless")).toBe(false);
     });
 
-    it("refuses a work item with no branch yet, with what makes one, and writes nothing", async () => {
-      const stood = await standing(cleanups, ["No branch yet"], { branchless: true });
-      const a = stood.workItems[0]!;
-      await refusedWith(stood, a.id, "The work item has no branch yet. Owlery makes one at the first commit in its worktree, or when it is renamed.", stands(a.worktree));
-    });
-
-    it("refuses a worktree that is not on the work item's branch, and one with a merge under way", async () => {
+    it("refuses a worktree that is not on the work item's branch", async () => {
       const stood = await standing(cleanups, ["Detached"]);
       const a = stood.workItems[0]!;
       git(a.worktree, "checkout", "--quiet", "--detach");
       await refusedWith(stood, a.id, `Owlery cannot commit a record in the worktree now: the worktree is not on the branch ${a.branch}.`, stands(a.worktree));
-      git(a.worktree, "checkout", "--quiet", branchOf(a));
-      writeFileSync(join(git(a.worktree, "rev-parse", "--absolute-git-dir").trim(), "MERGE_HEAD"), `${head(a.worktree)}\n`);
-      await refusedWith(stood, a.id, "Owlery cannot commit a record in the worktree now: a merge is under way in the worktree.", stands(a.worktree));
     });
 
-    it("refuses a worktree that holds a tracked file with a change no commit holds, or an untracked file, outside the work item's directory, and takes one whose only such file is inside it", async () => {
+    it("refuses a worktree that holds a tracked file with a change no commit holds outside the work item's directory, and takes one whose only such file is inside it", async () => {
       const stood = await standing(cleanups, ["Changed"], { roleAdapter: roles() });
       const a = stood.workItems[0]!;
       writeFileSync(join(a.worktree, "feature.txt"), "A greeting, changed\n");
       await refusedWith(stood, a.id, "The worktree holds a change no commit holds, at feature.txt. A round reads a committed tree: commit the change or remove it first.", stands(a.worktree));
-      writeFileSync(join(a.worktree, "notes.txt"), "notes\n");
-      await refusedWith(stood, a.id, "The worktree holds a change no commit holds, at feature.txt and 1 more. A round reads a committed tree: commit the change or remove it first.", stands(a.worktree));
       git(a.worktree, "checkout", "--quiet", "--", "feature.txt");
-      await refusedWith(stood, a.id, "The worktree holds a change no commit holds, at notes.txt. A round reads a committed tree: commit the change or remove it first.", stands(a.worktree));
-      rmSync(join(a.worktree, "notes.txt"));
-      // With no directory of the work item yet, a file under the records root is outside it too.
-      write(a.worktree, "agentory/threads/9-other/notes.md", "notes\n");
-      await refusedWith(stood, a.id, /^The worktree holds a change no commit holds, at agentory\/threads\/9-other\/notes\.md\./u, stands(a.worktree));
-      rmSync(join(a.worktree, "agentory/threads/9-other"), { recursive: true });
       // Inside the work item's directory a file no commit holds refuses nothing.
       write(a.worktree, "agentory/threads/1795388700-changed/routing.md", routingText("1795388700-changed", branchOf(a), TODAY));
       commitAll(a.worktree, "chore: declare the routing by hand");
@@ -169,20 +160,13 @@ describe("a work item's chain", () => {
       await stood.c.chain(a.id, "rested");
     });
 
-    it("refuses a worktree with no records root, and one in which two directories name the branch", async () => {
+    it("refuses a worktree with no records root", async () => {
       const bare = await standing(cleanups, ["Rootless"], { root: false });
       const a = bare.workItems[0]!;
       await refusedWith(bare, a.id, "The worktree holds no place for work records, so a round's record has nowhere to stand. Set up the records in the repository, and bring them onto this branch.", stands(a.worktree));
-
-      const stood = await standing(cleanups, ["Twice named"]);
-      const b = stood.workItems[0]!;
-      write(b.worktree, "agentory/threads/1-one/routing.md", routingText("1-one", branchOf(b), TODAY));
-      write(b.worktree, "agentory/threads/2-two/routing.md", routingText("2-two", branchOf(b), TODAY));
-      commitAll(b.worktree, "chore: declare the routing twice");
-      await refusedWith(stood, b.id, `Two directories of the worktree's records name the branch ${b.branch}: agentory/threads/1-one and agentory/threads/2-two. Owlery cannot tell which is the work item's.`, stands(b.worktree));
     });
 
-    it("refuses a worktree whose records stand in the earlier form, a root of it in place of the records root or the work item's own directory under one, with the sentence that names the chain command's `migrate`", async () => {
+    it("refuses a worktree whose records stand in the earlier form, a root of it in place of the records root, with the sentence that names the chain command's `migrate`", async () => {
       const migrate = "The chain command's `migrate` moves them to IADD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.";
       const bare = await standing(cleanups, ["Earlier root"], { root: false });
       const a = bare.workItems[0]!;
@@ -190,12 +174,6 @@ describe("a work item's chain", () => {
       write(a.worktree, "seal/config.json", '{ "Broad gate": "true" }\n');
       commitAll(a.worktree, "chore: the plugin's root");
       await refusedWith(bare, a.id, `The worktree's work records stand in seal/, in the form the AgenticSeal plugin wrote, which Owlery reads no record of. ${migrate}`, stands(a.worktree));
-
-      const stood = await standing(cleanups, ["Kept under the earlier root"]);
-      const b = stood.workItems[0]!;
-      write(b.worktree, "seal/threads/1-kept/routing.md", routingText("1-kept", branchOf(b), TODAY));
-      commitAll(b.worktree, "chore: the routing a merge left under the earlier root");
-      await refusedWith(stood, b.id, `This work item's records stand in seal/threads/1-kept/, in the form the AgenticSeal plugin wrote, and the branch's records root is agentory/. ${migrate}`, stands(b.worktree));
     });
 
     it("refuses a work item with no base commit, and one whose branch holds no commit after its base", async () => {
@@ -212,7 +190,7 @@ describe("a work item's chain", () => {
       await refusedWith(second, b.id, "The branch holds no commit after its base, so a round has nothing to read.", stands(b.worktree));
     });
 
-    it("refuses where the adapter does not declare both features of a role, and where the work item's record holds an open question", async () => {
+    it("refuses where the adapter does not declare both features of a role, and where the work item's record stands and cannot be read", async () => {
       const lacking = await standing(cleanups, ["No role"], { roleAdapter: fakeAdapter({ features: ["role-tools"] }) });
       const a = lacking.workItems[0]!;
       await refusedWith(lacking, a.id, "the fake adapter cannot launch a role: it does not declare permission-requests", stands(a.worktree));
@@ -222,10 +200,7 @@ describe("a work item's chain", () => {
       const directory = "agentory/threads/1795388700-parked";
       write(b.worktree, `${directory}/routing.md`, routingText("1795388700-parked", branchOf(b), TODAY));
       commitAll(b.worktree, "chore: declare the routing by hand");
-      write(b.worktree, `${directory}/decisions.md`, withQuestion("", { asks: "May the pass change the protocol?", grounds: "The frame names no such change.", by: "crafter" }));
-      await refusedWith(stood, b.id, "The work item waits for the answers to its open questions. Answer them first.", stands(b.worktree));
       // A record that stands and cannot be read refuses the start with the reader's own reason.
-      rmSync(join(b.worktree, directory, "decisions.md"));
       symlinkSync(join(b.worktree, "feature.txt"), join(b.worktree, directory, "decisions.md"));
       await refusedWith(stood, b.id, /decisions\.md is a link, and Owlery reads it only as a file of its own/u, stands(b.worktree));
       expect(stood.c.messages.some((m) => m.type === "headless")).toBe(false);

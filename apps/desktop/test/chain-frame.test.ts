@@ -4,7 +4,9 @@
 // session runs on the fake adapter, on a temporary repository, and no case
 // starts an agent. The frame's commit, its prompt and the reframe, which the
 // stage's functions decide, stand in `stages-before-build.test.ts`, and the
-// framer's mark and the frame's batch in `frame-batch.test.ts`.
+// framer's mark, the frame's batch and the work items its prompt names beside
+// the work item (`src/daemon/stages-before-build.ts#workItemsBeside`) in
+// `frame-batch.test.ts`.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";

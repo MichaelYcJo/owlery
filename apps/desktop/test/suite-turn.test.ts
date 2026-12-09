@@ -1,10 +1,11 @@
 // layer: process
 // The machine's slots a run of the launcher `scripts/test-in-electron.mjs`
 // takes before it starts vitest, one for each file of the layers `process`,
-// `daemon`, `pty` and `app` it runs at once (`scripts/suite-turn.mjs`). The
-// count a run asks and the slots' own arms are calls in the case's process,
-// which stand in `apps/desktop/test/suite-turn-slots.test.ts`, but for the
-// calls beside a launcher's run in the cases of a turn's port it cannot hold.
+// `daemon`, `pty` and `app` it runs at once, and every slot for a run that
+// measures (`scripts/suite-turn.mjs`). The count a run asks and the slots'
+// own arms are calls in the case's process, which stand in
+// `apps/desktop/test/suite-turn-slots.test.ts`, but for the calls beside a
+// launcher's run in the cases of a turn's port it cannot hold.
 // Each case that starts the launcher starts it in a process of its own, with
 // a turn's port of the case's own and the slots after it, an environment that
 // holds no variable of Owlery's but the ones the case names, and a stand-in
@@ -17,7 +18,7 @@ import { createConnection, createServer, type Server, type Socket } from "node:n
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { filesAtOnce, filesByLayer } from "../scripts/layers.mjs";
+import { appFilesAtOnce, atOnceProblem, filesAtOnce, filesByLayer } from "../scripts/layers.mjs";
 import { takeSlots } from "../scripts/suite-turn.mjs";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
@@ -32,8 +33,8 @@ const CORES = availableParallelism();
 /** The slots a run of the layers `process`, `daemon` and `pty` alone asks, the configuration's count of files at once. */
 const WHOLE = filesAtOnce(CORES);
 
-/** The slots a run of every file asks, the larger of that count and the built-app files' three, at most the cores. */
-const ALL = Math.min(Math.max(WHOLE, 3), CORES);
+/** The slots a run of every file asks, the larger of that count and the built-app files' count, at most the cores. */
+const ALL = Math.min(Math.max(WHOLE, appFilesAtOnce(CORES)), CORES);
 
 /** The words of a launcher's run of every file of the layer `pty`, which asks `WHOLE` slots; its sentences call it `--project pty`. */
 const UNIT = ["--project", "pty", "--all"];
@@ -133,8 +134,9 @@ function lineOn(port: number): Promise<unknown> {
  * looks under ELECTRON_OVERRIDE_DIST_PATH: the package's path.txt where that
  * stands, and `electron` where it does not. The stand-in is one run of
  * vitest named by `$MARK`. It writes in `$OUT` its process id, the mark of
- * a held turn it was given, a file `<mark>.after` where `$AFTER` names a file
- * that stands at its start, and then `<mark>.started`. It waits until
+ * a held turn it was given, the slot wait it was given in `<mark>.wait`, a
+ * file `<mark>.after` where `$AFTER` names a file that stands at its start,
+ * and then `<mark>.started`. It waits until
  * `<mark>.go` stands or `$OUT` is gone, writes `<mark>.ended` and exits with
  * `$STATUS`. At `SIGTERM` or `SIGHUP` it writes `<mark>.signalled`, waits
  * for `<mark>.letgo` in the same way, writes `<mark>.ended` and exits with 7.
@@ -150,6 +152,7 @@ function electronStandIn(): string {
       'mark="$OUT/$MARK"',
       'echo $$ > "$mark.pid"',
       `printf '%s' "\${OWLERY_TEST_TURN-}" > "$mark.turn"`,
+      `printf '%s' "\${OWLERY_TEST_SLOT_WAIT_MS-}" > "$mark.wait"`,
       'if [ -n "${AFTER-}" ] && [ -e "$OUT/$AFTER" ]; then : > "$mark.after"; fi',
       `trap '[ -d "$OUT" ] && : > "$mark.signalled"; while [ -d "$OUT" ] && [ ! -e "$mark.letgo" ]; do sleep 0.05; done; [ -d "$OUT" ] && : > "$mark.ended"; exit 7' TERM HUP`,
       ': > "$mark.started"',
@@ -282,6 +285,51 @@ describe("the launcher's slots", () => {
     expect(readFileSync(join(out, "a.turn"), "utf8")).toBe("held");
     writeFileSync(join(out, "a.go"), "");
     expect(await run.exit).toEqual({ code: 0, signal: null });
+  });
+
+  it("gives vitest the time it waited for its slots, in milliseconds, for the reporter's record (A1)", async () => {
+    const { out, dist, port, marked } = await runs();
+    // A run of `logic` files alone takes no slot, and still gives the time it spent finding so.
+    const [logic = ""] = filesByLayer(APP_DIR).logic;
+    for (const [mark, words] of [["a", ["--all"]], ["b", [logic]]] as const) {
+      const run = launch([...words], { port, dist, out, mark });
+      await until(() => (marked(`${mark}.started`) ? true : undefined));
+      expect([mark, readFileSync(join(out, `${mark}.wait`), "utf8")]).toEqual([mark, expect.stringMatching(/^[0-9]+$/u)]);
+      writeFileSync(join(out, `${mark}.go`), "");
+      expect(await run.exit).toEqual({ code: 0, signal: null });
+    }
+  });
+
+  it("holds every slot of the machine for a run that measures, of `logic` files alone too, and a run started meanwhile waits for it and says so (A4)", async () => {
+    const { out, dist, port, marked } = await runs();
+    const files = filesByLayer(APP_DIR);
+    const [logic = ""] = files.logic;
+    const [pty = ""] = files.pty;
+    const alone = launch([logic], { port, dist, out, mark: "a", env: { OWLERY_TEST_ALONE: "1" } });
+    await until(() => (marked("a.started") ? true : undefined));
+    const slots = Array.from({ length: CORES }, (_, at) => port + 1 + at);
+    expect(await Promise.all(slots.map((slot) => lineOn(slot)))).toEqual(slots.map(() => ({ is: "suite-turn", pid: alone.child.pid, folder: APP_DIR, words: [logic], since: expect.any(Number) })));
+    const later = launch([pty], { port, dist, out, mark: "b" });
+    await until(() => (later.said().length > 0 ? true : undefined));
+    expect([marked("b.started"), later.said()]).toEqual([false, [expect.stringMatching(waitsForSlots(pty, 1, logic, CORES))]]);
+    writeFileSync(join(out, "a.go"), "");
+    expect(await alone.exit).toEqual({ code: 0, signal: null });
+    await until(() => (marked("b.started") ? true : undefined));
+    writeFileSync(join(out, "b.go"), "");
+    expect([await later.exit, later.said()]).toEqual([{ code: 0, signal: null }, [expect.stringMatching(waitsForSlots(pty, 1, logic, CORES)), expect.stringMatching(starts(pty))]]);
+  });
+
+  it("holds the counts a run names, and ends with 1 before it takes a slot or starts vitest where they are no counts, naming the variable and its form (A5)", async () => {
+    const { out, dist, port, marked } = await runs();
+    const run = launch(["--all"], { port, dist, out, mark: "a", env: { OWLERY_TEST_AT_ONCE: "1,1" } });
+    await until(() => (marked("a.started") ? true : undefined));
+    expect(await lineOn(port + 1)).toMatchObject({ is: "suite-turn", pid: run.child.pid });
+    await free(port, port + 2);
+    writeFileSync(join(out, "a.go"), "");
+    expect(await run.exit).toEqual({ code: 0, signal: null });
+    const held = await occupy(port);
+    const refused = launch(["--all"], { port, dist, out, mark: "b", env: { OWLERY_TEST_AT_ONCE: "0,3" } });
+    expect([await refused.exit, refused.said(), held.connections(), marked("b.started")]).toEqual([{ code: 1, signal: null }, [atOnceProblem({ OWLERY_TEST_AT_ONCE: "0,3" }, CORES)], 0, false]);
   });
 
   it("asks no daemon: a pane's variables change nothing", async () => {

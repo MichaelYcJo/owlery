@@ -1,0 +1,301 @@
+// layer: logic
+// What a turn of a work item's chain does, decided from what the chain's run
+// reads (`src/daemon/chain-turn.ts`): whether the run ends, the chain stops
+// or waits at the top of a turn and once the route's change is committed,
+// the sentence of the wait, what a step owes, and the rest after the
+// judgment of the route. Each case gives the functions what the run reads,
+// notes each read a function asks for, and reads what they answer and which
+// reads they took; none starts a command. Cases that run a turn end to end
+// through a daemon, the order of its reads, commits, starts and rests among
+// them, stand in `chain-start.test.ts`, `chain-start-stopped.test.ts`,
+// `chain-workflow.test.ts`, `chain-handover.test.ts`,
+// `chain-handover-models.test.ts`, `chain-handover-pane.test.ts` and
+// `chain-pull-request.test.ts`, among other daemon files.
+import { describe, expect, it } from "vitest";
+import { routeJudgedSays } from "../src/daemon/chain/judgments";
+import { ChainStop, PARKED_SAYS, ROUTE_NOT_OWED_SAYS, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays } from "../src/daemon/chain/says";
+import type { Step } from "../src/daemon/chain/step";
+import { type ActGiven, type ActReads, type OpenReads, type StandsReads, type TurnHeld, type TurnItem, judgedAct, stepAct, turnOpens, turnStands, waitSays } from "../src/daemon/chain-turn";
+import { NO_BRANCH_FOR_CHAIN } from "../src/daemon/daemon-chain-branch";
+import type { Stands } from "../src/daemon/worktree-stands";
+
+const ID = 7;
+const WORKTREE = "/worktrees/turned";
+const BRANCH = "owlery/turned";
+const HEAD = "a".repeat(40);
+const ITEM: TurnItem = { worktree: WORKTREE, branch: BRANCH, baseBranch: "main", setup: null };
+const STANDS: Stands = { head: HEAD, full: `refs/heads/${BRANCH}`, short: BRANCH, under: null, base: "b".repeat(40) };
+const COMMAND = "pnpm install";
+
+type OpenGiven = { closed?: boolean; gone?: string | null; works?: boolean; held?: TurnHeld | null };
+
+/** What the top of a turn reads, with each read it asks for noted in `read` by its name, and the values each was handed in `handed`. */
+const openReads = (read: string[], given: OpenGiven = {}, handed: Record<string, unknown[]> = {}): OpenReads<TurnHeld> => {
+  const note = <T>(name: string, value: T, ...args: unknown[]): T => {
+    read.push(name);
+    handed[name] = args;
+    return value;
+  };
+  return {
+    closed: () => note("closed", given.closed ?? false),
+    whyNoRun: (id) => note("whyNoRun", given.gone ?? null, id),
+    works: (id) => note("works", given.works ?? false, id),
+    workItem: (id) => note("workItem", given.held === null ? undefined : (given.held ?? { item: ITEM }), id),
+  };
+};
+
+/** What the top of a turn decides with what is given, and the reads it took. */
+const opened = (given: OpenGiven = {}): [ReturnType<typeof turnOpens>, string[]] => {
+  const read: string[] = [];
+  return [turnOpens(ID, openReads(read, given)), read];
+};
+
+/** A work item whose worktree's setup stands in the state given, with the command given. */
+const withSetup = (state: "running" | "succeeded" | "failed", command: string | null = COMMAND): TurnHeld => ({ item: { ...ITEM, setup: { state, command } } });
+
+describe("the top of a turn of a work item's chain", () => {
+  it("reads on with the work item as the store held it, with each read once, in the order of its checks, each handed the work item's id", () => {
+    const read: string[] = [];
+    const handed: Record<string, unknown[]> = {};
+    const held = { item: ITEM };
+    const turned = turnOpens(ID, openReads(read, { held }, handed));
+    expect(turned).toEqual({ is: "reads on", held });
+    expect(turned.is === "reads on" && turned.held).toBe(held);
+    expect(read).toEqual(["closed", "whyNoRun", "works", "workItem"]);
+    expect(handed).toEqual({ closed: [], whyNoRun: [ID], works: [ID], workItem: [ID] });
+  });
+
+  it("ends the run where the daemon closed, before any later read", () => {
+    expect(opened({ closed: true, gone: "archived", works: true })).toEqual([{ is: "ends" }, ["closed"]]);
+  });
+
+  it("stops the chain with the reason `whyNoRun` gives, before it reads the sessions or the store", () => {
+    const gone = "work item 7 is archived, restore it first";
+    expect(opened({ gone, works: true })).toEqual([{ is: "stops", says: gone }, ["closed", "whyNoRun"]]);
+  });
+
+  it("waits where a session of the work item works, before it reads the store", () => {
+    expect(opened({ works: true, held: withSetup("succeeded") })).toEqual([{ is: "waits" }, ["closed", "whyNoRun", "works"]]);
+  });
+
+  it("waits where the worktree's setup command runs and no session works, and reads on where the setup ended or none stands", () => {
+    expect(opened({ held: withSetup("running") })).toEqual([{ is: "waits" }, ["closed", "whyNoRun", "works", "workItem"]]);
+    for (const held of [withSetup("succeeded"), withSetup("failed"), { item: ITEM }]) {
+      expect(opened({ held })[0]).toEqual({ is: "reads on", held });
+    }
+  });
+
+  it("ends the run where the store no longer holds the work item", () => {
+    expect(opened({ held: null })).toEqual([{ is: "ends" }, ["closed", "whyNoRun", "works", "workItem"]]);
+  });
+});
+
+describe("the sentence of a chain that waits", () => {
+  /** The sentence at one ask of the wait, and the reads it took. */
+  const said = (works: boolean, held: TurnHeld | null): [string, string[]] => {
+    const read: string[] = [];
+    const handed: Record<string, unknown[]> = {};
+    const { workItem, works: worksRead } = openReads(read, { works, held }, handed);
+    const says = waitSays(ID, { workItem, works: worksRead });
+    expect(handed).toEqual({ workItem: [ID], works: [ID] });
+    return [says, read];
+  };
+
+  it("names the setup's command where the setup alone holds the chain, reading the setup before the sessions", () => {
+    expect(said(false, withSetup("running"))).toEqual([paneWorksSays(COMMAND), ["workItem", "works"]]);
+    expect(paneWorksSays(COMMAND)).toContain(COMMAND);
+  });
+
+  it("names no command where a session works, whatever the setup, and where the setup names none or the store holds no work item", () => {
+    expect(said(true, withSetup("running"))).toEqual([paneWorksSays(), ["workItem", "works"]]);
+    expect(said(false, withSetup("running", null))[0]).toBe(paneWorksSays());
+    expect(said(false, null)[0]).toBe(paneWorksSays());
+    expect(paneWorksSays()).not.toBe(paneWorksSays(COMMAND));
+  });
+});
+
+type StandsGiven = { closed?: boolean; held?: TurnHeld | null; stands?: Stands | null; why?: string | null };
+
+/** What a turn reads once the route's change is committed, with each read noted in `read` by its name, and the values each was handed in `handed`. */
+const standsReads = (read: string[], given: StandsGiven = {}, handed: Record<string, unknown[]> = {}): StandsReads<TurnHeld> => {
+  const note = <T>(name: string, value: T, ...args: unknown[]): T => {
+    read.push(name);
+    handed[name] = args;
+    return value;
+  };
+  return {
+    closed: () => note("closed", given.closed ?? false),
+    workItem: (id) => note("workItem", given.held === null ? undefined : (given.held ?? { item: ITEM }), id),
+    stands: (worktree, base) => Promise.resolve(note("stands", given.stands === undefined ? STANDS : given.stands, worktree, base)),
+    whyNoCommit: (worktree, branch, stands) => Promise.resolve(note("whyNoCommit", given.why ?? null, worktree, branch, stands)),
+  };
+};
+
+/** What a turn decides once the route's change is committed with what is given, and the reads it took. */
+const stood = async (given: StandsGiven = {}): Promise<[Awaited<ReturnType<typeof turnStands>>, string[]]> => {
+  const read: string[] = [];
+  return [await turnStands(ID, standsReads(read, given)), read];
+};
+
+describe("a turn once the person's change of the route is committed", () => {
+  it("reads on with the work item, its branch and where its worktree stands, with each read once, in the order of its checks, each handed what the reads before it gave", async () => {
+    const read: string[] = [];
+    const handed: Record<string, unknown[]> = {};
+    const held = { item: ITEM };
+    expect(await turnStands(ID, standsReads(read, { held }, handed))).toEqual({ is: "reads on", held, branch: BRANCH, stands: STANDS });
+    expect(read).toEqual(["closed", "workItem", "stands", "whyNoCommit"]);
+    expect(handed).toEqual({ closed: [], workItem: [ID], stands: [WORKTREE, "main"], whyNoCommit: [WORKTREE, BRANCH, STANDS] });
+  });
+
+  it("reads where the worktree stands with no base where the work item stores none, and hands on a worktree that stands nowhere", async () => {
+    const read: string[] = [];
+    const handed: Record<string, unknown[]> = {};
+    const held = { item: { ...ITEM, baseBranch: null } };
+    expect(await turnStands(ID, standsReads(read, { held, stands: null }, handed))).toEqual({ is: "reads on", held, branch: BRANCH, stands: null });
+    expect([handed.stands, handed.whyNoCommit]).toEqual([[WORKTREE, undefined], [WORKTREE, BRANCH, null]]);
+  });
+
+  it("ends the run where the daemon closed during the commit, before any later read, and where the store no longer holds the work item, before git", async () => {
+    expect(await stood({ closed: true })).toEqual([{ is: "ends" }, ["closed"]]);
+    expect(await stood({ held: null })).toEqual([{ is: "ends" }, ["closed", "workItem"]]);
+  });
+
+  it("stops the chain with the reason the worktree cannot take a commit", async () => {
+    const why = `the worktree is not on the branch ${BRANCH}`;
+    expect(await stood({ why })).toEqual([{ is: "stops", says: why }, ["closed", "workItem", "stands", "whyNoCommit"]]);
+  });
+
+  it("throws the stop of a work item with no branch before it reads git", async () => {
+    const read: string[] = [];
+    const thrown = await turnStands(ID, standsReads(read, { held: { item: { ...ITEM, branch: null } } })).catch((error: unknown) => error);
+    expect([thrown instanceof ChainStop, (thrown as Error).message]).toEqual([true, NO_BRANCH_FOR_CHAIN]);
+    expect(read).toEqual(["closed", "workItem"]);
+  });
+});
+
+/** A step of each kind, as `chain/step.ts#stepOwed` gives it. */
+const STEPS = {
+  parked: { is: "parked" },
+  route: { is: "route", built: false },
+  frame: { is: "frame" },
+  framed: { is: "framed" },
+  comments: { is: "comments", batch: 1, open: [1] },
+  build: { is: "build", phase: 1, of: 2, last: false },
+  unplanned: { is: "unplanned" },
+  round: { is: "round", round: 1, target: HEAD, from: null },
+  "fix-pass": { is: "fix-pass", round: 1, open: [1], reversals: [] },
+  gate: { is: "gate", round: 2, head: HEAD, check: "owl-chain" },
+  inspection: { is: "inspection", round: 2, commit: HEAD, run: 1, owed: [] },
+  cleared: { is: "cleared", round: 2, at: "c".repeat(40) },
+  reviewed: { is: "reviewed", round: 2 },
+} satisfies Record<Step["is"], Step>;
+/** The steps that write a request's batch first, rest on its hold and start its others before their act. */
+const BUILDING = ["build", "comments", "round", "fix-pass", "gate", "inspection", "cleared"] as const;
+/** The steps whose act is a stage. */
+const STAGED = ["frame", "build", "comments", "round", "fix-pass", "gate", "inspection"] as const;
+
+type ActWith = { accepted?: Error; owed?: boolean; held?: string | null };
+const GIVEN: ActGiven = { routeOnly: false, released: false, request: null };
+
+/** What a step's act reads, with each read noted in `read`. */
+const actReads = (read: string[], given: ActWith = {}): ActReads => ({
+  accepted: () => {
+    read.push("accepted");
+    return given.accepted === undefined ? Promise.resolve() : Promise.reject(given.accepted);
+  },
+  batchOwed: () => (read.push("batchOwed"), given.owed ?? false),
+  batchHeld: () => (read.push("batchHeld"), given.held ?? null),
+});
+
+/** The act of the step given, and the reads it took. */
+const acted = async (step: Step, given: Partial<ActGiven> = {}, reads: ActWith = {}): Promise<[Awaited<ReturnType<typeof stepAct>>, string[]]> => {
+  const read: string[] = [];
+  return [await stepAct(step, { ...GIVEN, ...given }, actReads(read, reads)), read];
+};
+
+describe("what the step a turn read owes", () => {
+  it("rests parked with the sentence of open questions before any read, a run for the judgment alone among them", async () => {
+    for (const routeOnly of [false, true]) expect(await acted(STEPS.parked, { routeOnly })).toEqual([{ is: "rests", state: "parked", says: PARKED_SAYS }, []]);
+  });
+
+  it("rests a run for the judgment of the route alone at every other step but `route`, with no read", async () => {
+    for (const step of Object.values(STEPS).filter(({ is }) => is !== "parked" && is !== "route")) {
+      expect(await acted(step, { routeOnly: true }), step.is).toEqual([{ is: "rests", state: "rested", says: ROUTE_NOT_OWED_SAYS }, []]);
+    }
+  });
+
+  it("owes the judgment of the route after the accepted inspectors' guard, in a run for the judgment alone too, and reads neither the batch nor the hold", async () => {
+    for (const routeOnly of [false, true]) {
+      expect(await acted(STEPS.route, { routeOnly, request: 4 })).toEqual([{ is: "judges", step: STEPS.route }, ["accepted"]]);
+    }
+  });
+
+  it("rests at `reviewed` at the end of the route, and at `framed` and `unplanned` with no mark, each with its sentence and with no read of the guard, the batch or the hold", async () => {
+    const given = { request: 4 };
+    expect(await acted(STEPS.reviewed, given)).toEqual([{ is: "rests", state: "rested", says: reviewedSays(2), marks: { atEnd: true } }, []]);
+    expect(await acted(STEPS.framed, given)).toEqual([{ is: "rests", state: "rested", says: framedSays() }, []]);
+    expect(await acted(STEPS.unplanned, given)).toEqual([{ is: "rests", state: "rested", says: unplannedSays() }, []]);
+  });
+
+  it("throws the accepted inspectors' refusal at every step that reads the guard, before it reads the batch or the hold", async () => {
+    const refusal = new ChainStop("The list of accepted inspectors leaves m out.");
+    for (const step of Object.values(STEPS).filter(({ is }) => is !== "parked" && is !== "reviewed" && is !== "framed" && is !== "unplanned")) {
+      const read: string[] = [];
+      await expect(stepAct(step, { ...GIVEN, request: 4 }, actReads(read, { accepted: refusal, owed: true })), step.is).rejects.toBe(refusal);
+      expect(read, step.is).toEqual(["accepted"]);
+    }
+  });
+
+  it("owes the batch's write at each step that builds where the batch is owed, after the guard and before the hold", async () => {
+    for (const step of BUILDING) expect(await acted(STEPS[step], { request: 4 }, { owed: true, held: "held" }), step).toEqual([{ is: "writes batch" }, ["accepted", "batchOwed"]]);
+  });
+
+  it("rests at each step that builds on the request's hold with the hold's sentence and the mark of the request, and starts no other", async () => {
+    const held = "The work item waits for its request's other work items to be framed: Second.";
+    for (const step of BUILDING) {
+      expect(await acted(STEPS[step], { request: 4 }, { held }), step).toEqual([{ is: "rests", state: "rested", says: held, marks: { waits: "request" } }, ["accepted", "batchOwed", "batchHeld"]]);
+    }
+  });
+
+  it("starts the request's others at the first pass of its hold in the run, and none once the run asked, or for a work item of no request", async () => {
+    for (const step of BUILDING) {
+      const [first, read] = await acted(STEPS[step], { request: 4 });
+      expect([first.is === "runs" || first.is === "pull request" ? first.starts : "no act", read], step).toEqual([4, ["accepted", "batchOwed", "batchHeld"]]);
+      const [again] = await acted(STEPS[step], { request: 4, released: true });
+      const [alone] = await acted(STEPS[step], { request: null });
+      expect([again, alone].map((act) => (act.is === "runs" || act.is === "pull request" ? act.starts : "no act")), step).toEqual([null, null]);
+    }
+  });
+
+  it("owes at `cleared` the pull request stage, with the sentence of the inspector's clear for a stage that gives none", async () => {
+    expect(await acted(STEPS.cleared)).toEqual([{ is: "pull request", step: STEPS.cleared, says: clearedSays(2, "c".repeat(40)), starts: null }, ["accepted", "batchOwed", "batchHeld"]]);
+  });
+
+  it("owes the stage of each other step, the gate's with the module's unchanged guard first, and reads the batch and the hold only at a step that builds", async () => {
+    for (const step of STAGED) {
+      expect(await acted(STEPS[step], { request: 4 }), step).toEqual([{ is: "runs", step: STEPS[step], starts: step === "frame" ? null : 4, unchanged: step === "gate" }, step === "frame" ? ["accepted"] : ["accepted", "batchOwed", "batchHeld"]]);
+    }
+  });
+});
+
+describe("what the chain does after the judgment of a route", () => {
+  it("parks with the route asked where the judgment's commit wrote the route question, built or not, in a run for the judgment alone too", () => {
+    for (const built of [false, true]) {
+      for (const routeOnly of [false, true]) {
+        expect(judgedAct({ route: "whole", asked: true }, built, "framer", routeOnly)).toEqual({ is: "rests", state: "parked", says: routeJudgedSays("whole", built, true) });
+      }
+    }
+  });
+
+  it("rests after a run for the judgment alone, and where nothing is built and the routing names no framer, with the route judged", () => {
+    expect(judgedAct({ route: "review", asked: false }, true, "framer", true)).toEqual({ is: "rests", state: "rested", says: routeJudgedSays("review", true, false) });
+    for (const planning of ["the session", null] as const) {
+      expect(judgedAct({ route: "inspection", asked: false }, false, planning, false)).toEqual({ is: "rests", state: "rested", says: routeJudgedSays("inspection", false, false) });
+    }
+  });
+
+  it("turns on to the step the judged rows owe where the routing names a framer, and where the branch holds a build", () => {
+    expect(judgedAct({ route: "whole", asked: false }, false, "framer", false)).toEqual({ is: "turns" });
+    for (const planning of ["framer", "the session", null] as const) expect(judgedAct({ route: "direct", asked: false }, true, planning, false)).toEqual({ is: "turns" });
+  });
+});

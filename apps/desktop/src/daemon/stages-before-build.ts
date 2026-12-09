@@ -10,7 +10,9 @@
 //
 // The module runs no session and no command, keeps no stage and no ledger,
 // and reads no stored work item: it is given a worktree, the work item's
-// directory, the standing the order was read from and the answer. Each
+// directory, the standing the order was read from and the answer, and for
+// the frame stage's choice of the work items beside the work item
+// (`workItemsBeside`), the store's work items. Each
 // refusal is thrown as a `ChainStop`, with nothing written, unless the
 // function says otherwise.
 import { existsSync } from "node:fs";
@@ -407,17 +409,69 @@ function outsideFrame(loose: readonly string[], place: Pick<Place, "worktree" | 
   return outside.length === 0 ? null : `the worktree holds a change no commit holds outside the frame/ folder, at ${outside[0] ?? ""}${outside.length > 1 ? ` and ${String(outside.length - 1)} more` : ""}`;
 }
 
+/** A work item as the choice of the work items beside the frame reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
+export interface BesideItem {
+  id: number;
+  worktree: string;
+  branch: string | null;
+  baseBranch: string | null;
+  archivedAt: number | null;
+}
+
+/** Another work item the frame stage's prompt names: its branch, the folder of its directory from its worktree's top where its branch's head holds that directory's `routing.md`, and whether that head holds the directory's `frame/design.md`. */
+export interface Beside {
+  branch: string;
+  directory: string | null;
+  framed: boolean;
+}
+
+/** What the choice of the work items beside reads, each where `workItemsBeside` asks for it. */
+export interface BesideReads {
+  /** The store's work items with their repositories, in the store's order (`repositories.ts#RepositoryStore.workItems`). */
+  workItems: () => readonly { item: BesideItem; repository: { folder: string } }[];
+  /** The one directory of the worktree's records that names the branch, or null (`decision-record.ts#workItemDirectory`). */
+  directory: (worktree: string, branch: string) => string | null;
+  /** The text of a file at a commit, or null where the commit holds none (`commit-reads.ts#fileAt`). */
+  fileAt: (worktree: string, commit: string, path: string) => Promise<string | null>;
+}
+
+/**
+ * The other work items the frame stage's prompt names beside `item`
+ * (`frameStage`'s `others`), from the store's work items in the store's
+ * order: each of the repository `repo` whose base branch is the work item's,
+ * that is not the work item itself, is not archived and has a branch. A work
+ * item with no base branch has none beside it, and the store is not read for
+ * it. For each, the directory of its worktree's records that names
+ * its branch is read, and where one stands, the work item's own worktree
+ * reads at that branch whether it holds the directory's `routing.md`, and
+ * where it does, whether it holds its `frame/design.md`. The reads are taken
+ * in the store's order, and a work item passed over takes none.
+ */
+export async function workItemsBeside(item: Pick<BesideItem, "id" | "worktree" | "baseBranch">, repo: string, reads: BesideReads): Promise<Beside[]> {
+  if (item.baseBranch === null) return [];
+  const beside: Beside[] = [];
+  for (const other of reads.workItems()) {
+    const { branch } = other.item;
+    if (other.item.id === item.id || other.repository.folder !== repo || other.item.archivedAt !== null || other.item.baseBranch !== item.baseBranch || branch === null) continue;
+    const found = reads.directory(other.item.worktree, branch);
+    const folder = found === null ? null : relative(other.item.worktree, found);
+    const routed = folder !== null && (await reads.fileAt(item.worktree, branch, `${folder}/${ROUTING_FILE}`)) !== null;
+    beside.push({ branch, directory: routed ? folder : null, framed: routed && (await reads.fileAt(item.worktree, branch, `${folder}/${FRAME_FOLDER}/${DESIGN_FILE}`)) !== null });
+  }
+  return beside;
+}
+
 /**
  * The frame stage's prompt (`chain/prompts.ts#framePrompt`): the record of the
  * issue where the head holds one, the files of the `frame/` folder the
  * worktree holds and no commit does, which an earlier frame stage left, and
  * `others`, the other work items of the repository with the work item's base
- * branch. `name` is the work item's name, which the prompt gives where the
+ * branch (`workItemsBeside`). `name` is the work item's name, which the prompt gives where the
  * head holds no issue's record. It throws a `ChainStop` before the prompt is
  * built, so no session starts, where the frame's commit would refuse the
  * worktree as it stands (`outsideFrame`).
  */
-export async function frameStage(place: Place, standing: Standing, others: readonly { branch: string; directory: string | null; framed: boolean }[], name: string): Promise<StagePrompt> {
+export async function frameStage(place: Place, standing: Standing, others: readonly Beside[], name: string): Promise<StagePrompt> {
   const frame = frameFolder(standing);
   const loose = await uncommittedPaths(place.worktree);
   const outside = outsideFrame(loose, place, frame);
