@@ -319,7 +319,7 @@ So a later work lowers this wall time only by changing those: fewer or shorter w
 
 ### Issue #1030's hosted runs
 
-Issue #1030's `frame/design.md` *Scope* item 12 hands these runs to this record. They are copied from the closed row of `agentory/threads/1796721120-the-suites-wall-time-and-the-gate-and-load-after-the-cases-moved/gaps.md` that names them: two runs of `check` on the draft pull request #1066 at `afc0db43`, which the orchestrator of issue #1030 read with `gh api` of each run, each job and its log, and with `gh run download` of each record.
+Issue #1030's `frame/design.md` *Scope* item 12 hands these runs to this record. They are copied from the closed row of the closing memo of issue #1030's work item that named them, as pull request #1066 merged it at `5680d284`, before the settle of release 0.6.0 removed the work item's records: two runs of `check` on the draft pull request #1066 at `afc0db43`, which the orchestrator of issue #1030 read with `gh api` of each run, each job and its log, and with `gh run download` of each record.
 
 | Run | What the deal read | `unit (1)` | `unit (2)` | `unit (3)` | `app` | `check` |
 |---|---|---|---|---|---|---|
