@@ -20,3 +20,10 @@ The gate at 80519f89ad26 ran the typecheck and 3 test files for the change since
 run: 80519f89 against a79eae63
 plugin: 0.52.0
 ```
+
+The gate at 331fd77b323b ran the typecheck and 6 test files for the change since its last run at 80519f89ad26: passed. The 1-minute load was 5.10 when the run started and 5.84 when it ended, on 12 cores.
+
+```iadd
+run: 331fd77b against db614094
+plugin: 0.52.0
+```
