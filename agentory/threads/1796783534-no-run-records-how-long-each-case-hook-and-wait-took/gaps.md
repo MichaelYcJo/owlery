@@ -11,6 +11,6 @@
 
 Phase 1 left four sets of places out of the lister, each because H3 of `frame/design.md` named no kind for it. The fold of 2026-12-09 at `5072e5ff` decided each in `frame/plan.md` *Alternatives considered*:
 
-- A `timeout` a helper hands on to a call of `node:child_process`, as `gate` of `apps/desktop/test/gate-reruns.test.ts` hands its parameter `timeout = 60_000`, and a timer written in a string that a case hands the built app's page, as in `apps/desktop/test/built-app-presses.test.ts`, are phase 4's, and that phase has not been built.
+- A `timeout` a helper hands on to a call of `node:child_process`, as `gate` of `apps/desktop/test/gate-reruns.test.ts` hands its parameter `timeout = 60_000`, and a timer written in a string that a case hands the built app's page, as in `apps/desktop/test/built-app-presses.test.ts`, were phase 4's, and the lister lists them from `74f186a1` (`trail/phases/phase-4.md`).
 - The calls of `pause` stay unlisted, since a pause measures time on purpose and stops no hang.
 - An option whose name ends in `Ms` that a case hands the daemon, such as `commitPollMs: 20`, is #1142's to read, one option at a time.
