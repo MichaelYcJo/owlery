@@ -71,3 +71,36 @@ The base `origin/release/v0.6.0` now resolves to `a9e51f27` (#1158). HEAD has no
 target: 6673500a against a9e51f27
 Verdict: cleared
 ```
+
+## Run 3: the audit at `ce022c5e`
+
+The base `origin/release/v0.6.0` resolves to `bc67b4d6`. Step 1 holds. The newest gate run is `d4562b93`, the merge of `bc67b4d6`. One commit follows it, `ce022c5e`, which changes only `frame/plan.md` and `trail/gate.md` of this work item (`git log --no-merges --name-only d4562b93..HEAD ^bc67b4d6`). Step 2 holds: `agentic pr-body <item> --body <file> --base bc67b4d6 --check` exited 0. The merge brought #1158, #1159 and #1147 (#1141) into this branch. Of those, #1147 changed `apps/desktop/test/waits.ts`, `running-case.ts`, `vitest.config.mts` and `setup-again.test.ts`, which R11 runs under. This run reads the merge row, re-runs R11 on the merged tree, and reads the parties again. The merge did not change `suite-turn.test.ts`.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| `d4562b93` is the only merge since the inspection at `6673500a` | `frame/plan.md` *Judgments of the run*, merge row of `ce022c5e` | `git log --merges --oneline 6673500a..HEAD` | Holds (executed). It lists `d4562b93` alone, with parents `d50feed2` and `bc67b4d6`. |
+| `git show --remerge-diff d4562b93` prints no path | the merge row | `git show --remerge-diff --ignore-submodules=none --format= --name-only d4562b93` | Holds (executed). No path. |
+| The broad run passed at `d4562b93` over every test file for the change since `bed1787c` | the merge row; `trail/gate.md` | The kept output `agentic-gate-lra9h6q5/suite.txt` was read. Its `chain.txt` names `--baseline bc67b4d6` and `owlery-wt-1062`. | Holds (read). The output names `.github/workflows/check.yml` and `apps/desktop/scripts/case-times.mjs` as the change, and gives `Test Files 444 passed | 7 skipped (451)`. |
+| R11 holds on the merged tree in the gate | the spawn prompt; `trail/gate.md` | The same kept output | Holds (read). `✓ |process| test/suite-turn.test.ts (21 tests) 22005ms`, R11 listed `✓ … (R11) 1329ms`. `suite-turn-slots.test.ts` and `setup-again.test.ts` passed too. |
+| R11 still passes under both forced orders on the merged tree | `frame/design.md` row *Either order of the starts passes* | The scratch clone moved to `ce022c5e`, with the same forcing line, checked by a script that asserts one match. `FORCE_SLOW=b`, then `FORCE_SLOW=c`, then the file restored and one unforced run, each `node scripts/test-in-electron.mjs test/suite-turn.test.ts --testNamePattern=R11` | Holds (executed). All three exited 0 with R11 passing. The merge changed no `package.json` and no `pnpm-lock.yaml`, so the linked `node_modules` stand. |
+| `until` keeps the shape R11 calls | `frame/plan.md` *Overlap with the release*, the #1141 row | `git grep` of `waits.ts` at HEAD | Holds (executed). `until<T>(find, what: string, options: Wait<T> = {})`. R11 calls it through the file's own `until` wrapper, and the gate's typecheck passed. |
+| The merge row says `## Rule changes` leaves nothing to place | the merge row | `test_tmp_rule_parse.py` in the scratch folder: `rule_changes.parse` of `frame/design.md` at HEAD | Holds (executed). `Parsed(ops=[], errors=[], unread=[])`. This design adds no operation, so where it falls among the merged designs moves no section. |
+| Neither chain check finds a close owed | `skills/code-review/scripts/chain_check.py`; `pr-check/skills/code-review/scripts/chain_check.py` | Both with `--baseline bc67b4d6 --root <wt> --inspecting`, the repository's copy with `PYTHONDONTWRITEBYTECODE=1` | Holds (executed). Both exited 0. Each names only the inspection lapsed by `ce022c5e`, which this block answers. |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | The same as in run 1 | the diff, now merged over `bc67b4d6`, and the re-runs on the merged tree | None |
+| the build | The same as in run 1 | the diff and the re-runs | None in a record a later step acts on |
+| the last round | No finding | the merged tree's gate and re-runs | None |
+| the changelog | The same as in run 1 | the build and the re-runs | None |
+| the orchestrator's part of the pull request body | The same as in run 2, unchanged since | `phase-1.md`, the comment on #1062, and the issue | None |
+| the orchestrator's merge row (`ce022c5e`) | It names one merge, no resolved path, and the broad run passed at `d4562b93`. It says `## Rule changes` is nothing, so nothing is placed. | The merge list, the remerge diff, the kept gate output, and the settle parser | None. *Overlap with the release* ordered #1062 before #1147. The order went the other way, and the branch took #1147 by merging the base with no resolved path. The row is dated to its reading of `164a5c46`, and nothing in it states the present. |
+
+```iadd
+target: ce022c5e against bc67b4d6
+Verdict: cleared
+```
