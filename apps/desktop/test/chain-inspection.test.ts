@@ -29,6 +29,8 @@ afterEach(async () => {
 
 /** The same work item once its broad gate passed, so a chain started on it runs the inspection first, and the inspector is the case's first session. */
 const gatedWork = world(() => stageWorld("gated"));
+/** The work items `Cleared work` and `Other work` as `standing` builds them, built once for the file. */
+const pairWork = world(() => stageWorld("built", ["Cleared work", "Other work"]));
 
 // A chain that starts from the gated world runs the inspection first, and one that starts from the built world runs a round and a gate's command before it, beside the rest of the suite.
 describe("the inspection of a work item's chain", () => {
@@ -249,7 +251,7 @@ describe("the inspection of a work item's chain", () => {
 
   it("reads a chain an earlier build stored as reviewed as no chain: the daemon lists every repository and every work item of the file, and a start runs the step the records owe", async () => {
     const { adapter, started } = noted(roles({ proofer: clean }));
-    const stood = await standing(cleanups, ["Cleared work", "Other work"], { roleAdapter: adapter });
+    const stood = await standing(cleanups, ["Cleared work", "Other work"], { world: pairWork, roleAdapter: adapter });
     const [a, b] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
     // The records of a branch whose chain an earlier build rested: one round and the gate's run, and no inspection.
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));

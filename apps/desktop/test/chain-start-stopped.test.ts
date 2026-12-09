@@ -22,10 +22,11 @@ import { routingText } from "../src/daemon/chain/routing";
 import { withBatchQuestion, withDecision, withNoBatch } from "../src/daemon/decision-record-text";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { builds, planOf, clean, judges, roles } from "./chain-roles";
-import { client, standing } from "./chain-run";
+import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, writeStore } from "./repositories";
 import { requestBatch } from "../src/shared/batch";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -34,9 +35,13 @@ afterEach(async () => {
 
 describe("a work item's chain", () => {
   describe("a stage that fails or is stopped", () => {
+    /** The work item `Stopped here`, built once for the group. */
+    const stoppedWork = world(() => stageWorld("built", ["Stopped here"]));
+    /** The work items `Stopped here` and `Goes on`, built once for the group. */
+    const besideWork = world(() => stageWorld("built", ["Stopped here", "Goes on"]));
     /** Two work items whose chains run side by side: the first one's round 1 goes as `first` has it, and the second one's chain is the plain one. */
     const beside = async (options: Parameters<typeof standing>[2]) => {
-      const stood = await standing(cleanups, ["Stopped here", "Goes on"], options);
+      const stood = await standing(cleanups, ["Stopped here", "Goes on"], { ...options, world: besideWork });
       const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
       return { ...stood, a, b };
     };
@@ -81,7 +86,7 @@ describe("a work item's chain", () => {
     });
 
     it("stops the chain where a round's session reaches its time limit", async () => {
-      const { c, workItems } = await standing(cleanups, ["Stopped here"], { headlessLimitMs: 60, roleAdapter: roles({}, { delayMs: 300 }) });
+      const { c, workItems } = await standing(cleanups, ["Stopped here"], { world: stoppedWork, headlessLimitMs: 60, roleAdapter: roles({}, { delayMs: 300 }) });
       const a = workItems[0]!;
       expect(await c.startChain(a.id)).toBe("done");
       const chain = await c.chain(a.id, "stopped");
@@ -92,7 +97,7 @@ describe("a work item's chain", () => {
 
     it("stops the chain where a round's answer holds no record, and where an archive ends the round's session", async () => {
       let answer = "I read the branch and have nothing to add.";
-      const { c, workItems } = await standing(cleanups, ["Stopped here"], { roleAdapter: roles({ proofer: () => answer }, { delayMs: 60 }) });
+      const { c, workItems } = await standing(cleanups, ["Stopped here"], { world: stoppedWork, roleAdapter: roles({ proofer: () => answer }, { delayMs: 60 }) });
       const a = workItems[0]!;
       expect(await c.startChain(a.id)).toBe("done");
       const chain = await c.chain(a.id, "stopped");
@@ -115,6 +120,14 @@ describe("a work item's chain", () => {
   });
 
   describe("a start that is refused", () => {
+    /** The work item `Alone`, built once for the group. */
+    const aloneWork = world(() => stageWorld("built", ["Alone"]));
+    /** The work item `Rootless`, in a repository with no records root, built once for the group. */
+    const rootlessWork = world(() => stageWorld("built", ["Rootless"], { root: false }));
+    /** The work items `Framed first` and `Still framing`, built once for the group. */
+    const pairWork = world(() => stageWorld("built", ["Framed first", "Still framing"]));
+    /** The work items `Framed first`, `Still framing` and `Archived`, built once for the group. */
+    const threeWork = world(() => stageWorld("built", ["Framed first", "Still framing", "Archived"]));
     /** Asserts that the start was refused with the sentence, and that it started no session and wrote and committed nothing. */
     const refusedWith = async (stood: Awaited<ReturnType<typeof standing>>, id: number, says: string | RegExp, before: { status: string[]; head: string }): Promise<void> => {
       const { c, workItems } = stood;
@@ -128,7 +141,7 @@ describe("a work item's chain", () => {
     const stands = (worktree: string) => ({ status: status(worktree), head: head(worktree) });
 
     it("refuses a work item it does not list, an archived one and one whose folder is gone", async () => {
-      const stood = await standing(cleanups, ["Archived", "Gone"]);
+      const stood = await standing(cleanups, ["Framed first", "Still framing"], { world: pairWork });
       const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
       await refusedWith(stood, 77, "no work item 77", stands(a.worktree));
       stood.c.send({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] } });
@@ -140,35 +153,35 @@ describe("a work item's chain", () => {
     });
 
     it("refuses a worktree that is not on the work item's branch", async () => {
-      const stood = await standing(cleanups, ["Detached"]);
+      const stood = await standing(cleanups, ["Alone"], { world: aloneWork });
       const a = stood.workItems[0]!;
       git(a.worktree, "checkout", "--quiet", "--detach");
       await refusedWith(stood, a.id, `Owlery cannot commit a record in the worktree now: the worktree is not on the branch ${a.branch}.`, stands(a.worktree));
     });
 
     it("refuses a worktree that holds a tracked file with a change no commit holds outside the work item's directory, and takes one whose only such file is inside it", async () => {
-      const stood = await standing(cleanups, ["Changed"], { roleAdapter: roles() });
+      const stood = await standing(cleanups, ["Alone"], { world: aloneWork, roleAdapter: roles() });
       const a = stood.workItems[0]!;
       writeFileSync(join(a.worktree, "feature.txt"), "A greeting, changed\n");
       await refusedWith(stood, a.id, "The worktree holds a change no commit holds, at feature.txt. A round reads a committed tree: commit the change or remove it first.", stands(a.worktree));
       git(a.worktree, "checkout", "--quiet", "--", "feature.txt");
       // Inside the work item's directory a file no commit holds refuses nothing.
-      write(a.worktree, "agentory/threads/1795388700-changed/routing.md", routingText("1795388700-changed", branchOf(a), TODAY));
+      write(a.worktree, "agentory/threads/1795388700-alone/routing.md", routingText("1795388700-alone", branchOf(a), TODAY));
       commitAll(a.worktree, "chore: declare the routing by hand");
-      write(a.worktree, "agentory/threads/1795388700-changed/notes.md", "notes\n");
+      write(a.worktree, "agentory/threads/1795388700-alone/notes.md", "notes\n");
       expect(await stood.c.startChain(a.id)).toBe("done");
       await stood.c.chain(a.id, "rested");
     });
 
     it("refuses a worktree with no records root", async () => {
-      const bare = await standing(cleanups, ["Rootless"], { root: false });
+      const bare = await standing(cleanups, ["Rootless"], { world: rootlessWork });
       const a = bare.workItems[0]!;
       await refusedWith(bare, a.id, "The worktree holds no place for work records, so a round's record has nowhere to stand. Set up the records in the repository, and bring them onto this branch.", stands(a.worktree));
     });
 
     it("refuses a worktree whose records stand in the earlier form, a root of it in place of the records root, with the sentence that names the chain command's `migrate`", async () => {
       const migrate = "The chain command's `migrate` moves them to IADD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.";
-      const bare = await standing(cleanups, ["Earlier root"], { root: false });
+      const bare = await standing(cleanups, ["Rootless"], { world: rootlessWork });
       const a = bare.workItems[0]!;
       write(a.worktree, "seal/README.md", "# What AgenticSeal maintains in seal/\n");
       write(a.worktree, "seal/config.json", '{ "Broad gate": "true" }\n');
@@ -177,7 +190,7 @@ describe("a work item's chain", () => {
     });
 
     it("refuses a work item with no base commit, and one whose branch holds no commit after its base", async () => {
-      const stood = await standing(cleanups, ["No base", "Nothing new"]);
+      const stood = await standing(cleanups, ["Framed first", "Still framing"], { world: pairWork });
       const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
       // The run folder as a build before the base commit was recorded wrote it, read by a second daemon.
       await stood.d.close();
@@ -191,14 +204,14 @@ describe("a work item's chain", () => {
     });
 
     it("refuses where the adapter does not declare both features of a role, and where the work item's record stands and cannot be read", async () => {
-      const lacking = await standing(cleanups, ["No role"], { roleAdapter: fakeAdapter({ features: ["role-tools"] }) });
+      const lacking = await standing(cleanups, ["Alone"], { world: aloneWork, roleAdapter: fakeAdapter({ features: ["role-tools"] }) });
       const a = lacking.workItems[0]!;
       await refusedWith(lacking, a.id, "the fake adapter cannot launch a role: it does not declare permission-requests", stands(a.worktree));
 
-      const stood = await standing(cleanups, ["Parked"], { roleAdapter: roles() });
+      const stood = await standing(cleanups, ["Alone"], { world: aloneWork, roleAdapter: roles() });
       const b = stood.workItems[0]!;
-      const directory = "agentory/threads/1795388700-parked";
-      write(b.worktree, `${directory}/routing.md`, routingText("1795388700-parked", branchOf(b), TODAY));
+      const directory = "agentory/threads/1795388700-alone";
+      write(b.worktree, `${directory}/routing.md`, routingText("1795388700-alone", branchOf(b), TODAY));
       commitAll(b.worktree, "chore: declare the routing by hand");
       // A record that stands and cannot be read refuses the start with the reader's own reason.
       symlinkSync(join(b.worktree, "feature.txt"), join(b.worktree, directory, "decisions.md"));
@@ -208,18 +221,18 @@ describe("a work item's chain", () => {
     });
 
     it("refuses a work item whose record holds an open question of its batch, and one whose request's other work item holds one, each with its sentence, and neither once the batch is answered", async () => {
-      const stood = await standing(cleanups, ["Asked", "Handed over with it", "Apart"], { roleAdapter: roles() });
+      const stood = await standing(cleanups, ["Framed first", "Still framing", "Archived"], { world: threeWork, roleAdapter: roles() });
       const [a, b, apart] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0], (typeof stood.workItems)[0]];
       const route = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
-      for (const [item, name] of [[a, "1795388700-asked"], [b, "1795388701-handed-over-with-it"], [apart, "1795388702-apart"]] as const) {
+      for (const [item, name] of [[a, "1795388700-framed-first"], [b, "1795388701-still-framing"], [apart, "1795388702-archived"]] as const) {
         write(item.worktree, `agentory/threads/${name}/routing.md`, routingText(name, branchOf(item), TODAY));
         commitAll(item.worktree, "chore: declare the routing by hand");
       }
       // The record of the batch stands written and not committed, as a creation's daemon leaves it until the commit of its turn.
-      write(a.worktree, "agentory/threads/1795388700-asked/decisions.md", withBatchQuestion("", route));
-      write(b.worktree, "agentory/threads/1795388701-handed-over-with-it/decisions.md", withNoBatch("", "The person chose the route in the form, and the route runs no design stage."));
+      write(a.worktree, "agentory/threads/1795388700-framed-first/decisions.md", withBatchQuestion("", route));
+      write(b.worktree, "agentory/threads/1795388701-still-framing/decisions.md", withNoBatch("", "The person chose the route in the form, and the route runs no design stage."));
       // The third holds an open question of the batch in a request of its own, so it holds neither of the two.
-      write(apart.worktree, "agentory/threads/1795388702-apart/decisions.md", withBatchQuestion("", route));
+      write(apart.worktree, "agentory/threads/1795388702-archived/decisions.md", withBatchQuestion("", route));
       // The run folder as a creation of the first two from two issues leaves it, read by a second daemon.
       await stood.d.close();
       writeStore(stood.runDir, stood.made.repo, stood.workItems.map(({ id, title, createdAt, worktree, baseCommit, baseBranch, branch }) => ({ id, title, createdAt, worktree, baseCommit, baseBranch, branch, ownsBranch: true, request: id === apart.id ? 2 : 1 })));
@@ -227,13 +240,13 @@ describe("a work item's chain", () => {
       await c.message("ready");
       const second = { ...stood, c };
       await refusedWith(second, a.id, "The work item waits for the answers of its batch, on the question screen.", stands(a.worktree));
-      await refusedWith(second, b.id, "The work item waits for its request's answers: Asked.", stands(b.worktree));
+      await refusedWith(second, b.id, "The work item waits for its request's answers: Framed first.", stands(b.worktree));
       // The lists carry the grounds of a batch that held no question, and nothing of it for a work item whose batch held one.
       expect([c.workItem(b.id)?.noBatch, c.workItem(a.id)?.noBatch]).toEqual(["The person chose the route in the form, and the route runs no design stage.", undefined]);
       c.send({ type: "answerBatch", requestId: 50, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Whole Owl Chain" }] });
       await c.message("done", (m) => m.requestId === 50);
       // The route answered is the one the routing holds, and no block leaves it to the orchestrator, so the routing is the one it was.
-      expect(readFileSync(join(a.worktree, "agentory/threads/1795388700-asked/routing.md"), "utf8")).toBe(routingText("1795388700-asked", branchOf(a), TODAY));
+      expect(readFileSync(join(a.worktree, "agentory/threads/1795388700-framed-first/routing.md"), "utf8")).toBe(routingText("1795388700-framed-first", branchOf(a), TODAY));
       expect(await c.startChain(b.id)).toBe("done");
       expect(await c.startChain(a.id)).toBe("done");
       // Each holds its batch and the batch holds no open question, so neither waits for the other, and each runs its round.
@@ -248,7 +261,7 @@ describe("a work item's chain", () => {
 
     /** Two work items of one request, each with a routing committed by hand and the record given, written and not committed, read by a second daemon from a run folder that holds the request, and the person's ranges given where `ranges` names any. */
     const handedOver = async (roleAdapter: ReturnType<typeof roles>, given: { routing: (name: string, branch: string) => string; issue: boolean; record: string | null }[], ranges: object | null = null) => {
-      const stood = await standing(cleanups, ["Framed first", "Still framing"], { roleAdapter });
+      const stood = await standing(cleanups, ["Framed first", "Still framing"], { world: pairWork, roleAdapter });
       const names = ["1795388700-framed-first", "1795388701-still-framing"];
       for (const [at, item] of stood.workItems.entries()) {
         const { routing, issue, record } = given[at]!;
@@ -334,7 +347,7 @@ describe("a work item's chain", () => {
     });
 
     it("gives a work item whose chain was stored stopped in its request and holds no batch a request of its own at the next daemon's start, before any client reads it, so the request it left holds no other work item for it, and a later start gives it no other; one that holds its batch and one archived keep theirs (scenario 14)", async () => {
-      const stood = await standing(cleanups, ["Framed first", "Still framing", "Archived"], { roleAdapter: roles() });
+      const stood = await standing(cleanups, ["Framed first", "Still framing", "Archived"], { world: threeWork, roleAdapter: roles() });
       const [a, b, archived] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0], (typeof stood.workItems)[0]];
       const left = (name: string, branch: string): string => routingText(name, branch, TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }, 7);
       for (const [item, name, routing] of [[a, "1795388700-framed-first", plain], [b, "1795388701-still-framing", left], [archived, "1795388702-archived", plain]] as const) {
@@ -405,7 +418,7 @@ describe("a work item's chain", () => {
     });
 
     it("writes before its round the batch of a work item that holds none and owes a round where its request holds no other work item, and runs round 1, since nothing of the request waits on it", async () => {
-      const stood = await standing(cleanups, ["Alone"], { roleAdapter: roles() });
+      const stood = await standing(cleanups, ["Alone"], { world: aloneWork, roleAdapter: roles() });
       const a = stood.workItems[0]!;
       write(a.worktree, "agentory/threads/1795388700-alone/routing.md", plain("1795388700-alone", branchOf(a)));
       commitAll(a.worktree, "chore: declare the routing by hand");
@@ -421,7 +434,7 @@ describe("a work item's chain", () => {
     });
 
     it("writes before a phase's build the batch of a work item that holds none and whose routing names a crafter, and builds the phase after it, on a branch whose plan a person committed after a commit outside the directory, which is the phase's start (Scope items 7 and 10 of #54)", async () => {
-      const stood = await standing(cleanups, ["Alone"], { roleAdapter: roles({ proofer: clean, crafter: builds }) });
+      const stood = await standing(cleanups, ["Alone"], { world: aloneWork, roleAdapter: roles({ proofer: clean, crafter: builds }) });
       const a = stood.workItems[0]!;
       write(a.worktree, "agentory/threads/1795388700-alone/routing.md", plain("1795388700-alone", branchOf(a)).replace("| Implementation | the session |", "| Implementation | crafter |"));
       commitAll(a.worktree, "chore: declare the routing by hand");

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { clean, roles } from "./chain-roles";
-import { type GhAnswer, PULL_REQUEST_URL, standing } from "./chain-run";
+import { type GhAnswer, PULL_REQUEST_URL, type StandingWorld, standing } from "./chain-run";
 import { type Cleanups, NOW } from "./chain-work-item";
 import { git, writeStore } from "./repositories";
 
@@ -18,9 +18,11 @@ import { git, writeStore } from "./repositories";
  * `standing` started is closed, the store is given the route and the
  * base, and a daemon started again writes them into the routing at the
  * chain's first start, so round 1 targets `release/x` and `Merge` answers
- * `Owlery` where the destination is the merge.
+ * `Owlery` where the destination is the merge. `world` is the work item
+ * `Merged work` as `standing` builds it, which the case's file built once
+ * (`worlds.ts#world`), and the daemon starts on a copy of it.
  */
-export async function delegated(cleanups: Cleanups, options: Partial<DaemonOptions>, destination = "merge", route = "whole") {
+export async function delegated(cleanups: Cleanups, options: Partial<DaemonOptions> & { world: { copy(cleanups: Cleanups): Promise<StandingWorld> } }, destination = "merge", route = "whole") {
   const stood = await standing(cleanups, ["Merged work"], { roleAdapter: roles({ proofer: clean }), ...options });
   await stood.d.close();
   git(stood.made.repo, "branch", "release/x", "main");

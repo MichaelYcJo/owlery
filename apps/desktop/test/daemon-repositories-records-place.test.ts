@@ -11,8 +11,14 @@ import { describe, expect, it } from "vitest";
 import { SUBJECT, workflowText } from "../src/daemon/records-place";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { commitInspection, roundRecord } from "./chain-roles";
-import { standing } from "./chain-run";
+import { stageWorld, standing } from "./chain-run";
 import { NO_RECORDS, cleanups, daemon, client } from "./daemon-run";
+import { world } from "./worlds";
+
+/** The work item `Unread work` as `standing` builds it, built once for the file. */
+const unreadWork = world(() => stageWorld("built", ["Unread work"]));
+/** The work items `Refused work` and `Plain work`, built once for the file. */
+const pairWork = world(() => stageWorld("built", ["Refused work", "Plain work"]));
 
 describe("the records place of a repository", () => {
   const WORKFLOW = ".github/workflows/owlery-inspection.yml";
@@ -177,7 +183,7 @@ describe("the records place of a repository", () => {
 
   it("names, in a plan that moves the check, each work item of the repository whose records at its branch's head the daemon's readers refuse, by its id and title with the reader's sentence, and not one whose head holds no records; a plan that moves nothing names none", async () => {
     const NAME = "1795696248-refused-records";
-    const { made, c, workItems } = await standing(cleanups, ["Refused work", "Plain work"], { version: "1.2.3", commitPollMs: 50 });
+    const { made, c, workItems } = await standing(cleanups, ["Refused work", "Plain work"], { world: pairWork, version: "1.2.3", commitPollMs: 50 });
     const [a] = workItems as [(typeof workItems)[number]];
     commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit, inspection: false });
     const record = `agentory/threads/${NAME}/trail/rounds/round-2.md`;
@@ -202,7 +208,7 @@ describe("the records place of a repository", () => {
 
   it("names, in a plan that moves the check, a work item whose records git could not read at its branch's head, with git's words, so the dialog does not say that the readers refuse none", async () => {
     const NAME = "1795696248-unreadable-records";
-    const { made, c, workItems } = await standing(cleanups, ["Unreadable work"], { version: "1.2.3", commitPollMs: 50 });
+    const { made, c, workItems } = await standing(cleanups, ["Unread work"], { world: unreadWork, version: "1.2.3", commitPollMs: 50 });
     const [a] = workItems as [(typeof workItems)[number]];
     commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit, inspection: false });
     const head = git(a.worktree, "rev-parse", "HEAD").trim();
@@ -219,12 +225,12 @@ describe("the records place of a repository", () => {
     // Git's words for the broken link differ between git's versions, so the case reads them from the same git, by the command the daemon's reading of the records runs first (`filesAt`).
     const said = spawnSync("git", ["ls-tree", "-z", "--name-only", head, "--", `agentory/threads/${NAME}/trail/rounds/`], { cwd: a.worktree, encoding: "utf8" }).stderr.trim();
     expect(said).toMatch(/^fatal: /u);
-    expect(moving.plan.unread).toEqual([{ id: a.id, title: "Unreadable work", why: `Owlery could not read these records, so whether the moved check refuses them is not known: ${said}` }]);
+    expect(moving.plan.unread).toEqual([{ id: a.id, title: "Unread work", why: `Owlery could not read these records, so whether the moved check refuses them is not known: ${said}` }]);
   });
 
   it("names, in a plan that moves the check, a work item whose worktree's folder is gone after the daemon read its branch's head, with the sentence that the folder is gone, though the branch still holds its records", async () => {
     const NAME = "1795696248-records-of-a-gone-folder";
-    const { made, c, workItems } = await standing(cleanups, ["Gone work"], { version: "1.2.3", commitPollMs: 50 });
+    const { made, c, workItems } = await standing(cleanups, ["Unread work"], { world: unreadWork, version: "1.2.3", commitPollMs: 50 });
     const [a] = workItems as [(typeof workItems)[number]];
     commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit, inspection: false });
     const head = git(a.worktree, "rev-parse", "HEAD").trim();
@@ -238,11 +244,11 @@ describe("the records place of a repository", () => {
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
     expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true });
-    expect(moving.plan.unread).toEqual([{ id: a.id, title: "Gone work", why: `Owlery could not read these records, so whether the moved check refuses them is not known: the folder of work item ${String(a.id)} is gone: ${a.worktree}` }]);
+    expect(moving.plan.unread).toEqual([{ id: a.id, title: "Unread work", why: `Owlery could not read these records, so whether the moved check refuses them is not known: the folder of work item ${String(a.id)} is gone: ${a.worktree}` }]);
   });
 
   it("names, in a plan that moves the check, a work item with a branch whose head the daemon holds no reading of, with the sentence that its records were not read, so the dialog does not say that the readers refuse none", async () => {
-    const { made, c, workItems } = await standing(cleanups, ["Unread work"], { version: "1.2.3", commitPollMs: 50 });
+    const { made, c, workItems } = await standing(cleanups, ["Unread work"], { world: unreadWork, version: "1.2.3", commitPollMs: 50 });
     const [a] = workItems as [(typeof workItems)[number]];
     const branch = branchOf(a);
     const head = commitFile(a.worktree, "work.ts");

@@ -28,6 +28,8 @@ afterEach(async () => {
 
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
+/** The work items `Cleared work` and `Other work`, built once for the file. */
+const pairWork = world(() => stageWorld("built", ["Cleared work", "Other work"]));
 
 describe("a work item's chain", () => {
   /** A stage as a chain lists one that ended. */
@@ -139,7 +141,7 @@ describe("a work item's chain", () => {
 
     it("names in the frame stage's prompt the other work items of the repository with the work item's base branch: the branch, and the directory with whether its head holds a frame, where the branch's head holds that directory's routing (scenario 2, under Q1's default)", async () => {
       const { adapter, started } = framer(FRAME);
-      const { c, workItems } = await standing(cleanups, ["Cleared work", "Other work"], { roleAdapter: adapter });
+      const { c, workItems } = await standing(cleanups, ["Cleared work", "Other work"], { world: pairWork, roleAdapter: adapter });
       const [a, other] = [workItems[0]!, workItems[1]!];
       unbuilt(a);
       const otherDirectory = "agentory/threads/1795388800-other-work";

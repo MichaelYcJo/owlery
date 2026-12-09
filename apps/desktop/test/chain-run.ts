@@ -335,7 +335,9 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
   const made = { ...built.made, remove: () => removeFolder(built.base) };
   const gh = ghStandInAt(built.gh, cleanups);
   const start = async (more: Partial<DaemonOptions> = {}) => {
-    const gateEnv = more.gateEnv ?? daemonOptions.gateEnv ?? { PATH: process.env.PATH ?? "/usr/bin:/bin" };
+    // A case that names `gateEnv` as undefined has the daemon read the login shell's environment (`DaemonOptions.gateEnv`), and a command it gives on a copy has no environment to reach the gate through.
+    const gateEnv = "gateEnv" in more ? more.gateEnv : "gateEnv" in daemonOptions ? daemonOptions.gateEnv : { PATH: process.env.PATH ?? "/usr/bin:/bin" };
+    if (gateCommand !== undefined && gateEnv === undefined) throw new Error("A case that gives its broad gate's command on a copy gives the gate an environment, which the command reaches the gate through, and this one names none.");
     const d = new Daemon({
       token: TOKEN,
       paneKinds: PANE_KINDS,
