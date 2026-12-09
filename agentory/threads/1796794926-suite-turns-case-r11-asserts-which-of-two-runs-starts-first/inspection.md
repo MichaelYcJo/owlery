@@ -38,3 +38,36 @@ The frame was read against the issue and found to follow it. `routing.md`'s `Imp
 target: 94290dd8 against 8d402b6f
 Verdict: withheld reason: the orchestrator's prefix row in `frame/plan.md` *Judgments of the run* (Grounds cell), quoted as the second line of `pr.md`, says R11 was "red before the change with the later run's start delayed". In these records the later run is run c (`frame/design.md` *Scope* item 2, `changelog.md`). The old case was red with b's (the waiting run's) start delayed, and with c's start delayed it passed (`trail/phases/phase-1.md:22`; re-run here twice with `FORCE_SLOW=c`, exit 0). The same cell says every *Done when* item of #1062 is met, but #1062 holds no record of the consecutive whole runs that its *Done when* asks for. Also in the orchestrator's `gaps.md` `## Not verified`: row 1 gives the reason every file ran as "this diff holds a test file of the harness's turn", where the gate printed "the gate has no last run in this work item". Row 2 is closed while its cell says the hosted run is "named in the rows above", when row 3 below names it, and while it leaves the third run and the record on #1062 to a later act. Row 3 says the run "passed every job", but its `inspection` job concluded `neutral`
 ```
+
+## Run 2: the audit at `6673500a`
+
+The base `origin/release/v0.6.0` now resolves to `a9e51f27` (#1158). HEAD has not merged it, and the merge base is still `8d402b6f`. Step 1 holds. The newest gate run is `bed1787c`. After it come `94290dd8`, `0f5747f1`, `9a2daaae` and `6673500a`, and `git log --no-merges --name-only bed1787c..HEAD ^a9e51f27` lists only paths under this work item. Step 2 holds: `agentic pr-body <item> --body <file> --base a9e51f27 --check` exited 0. The code is the same as at `94290dd8`: the commits since then touch only records. So this run re-runs no case. It re-reads the records the three commits changed and the runs they name.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The prefix Grounds and the `pr.md` quote now give the red run as "the waiting run's start delayed" | `frame/plan.md` *Judgments of the run*, prefix row; `pr.md` line 4 | `git diff 0f5747f1..HEAD -- <item>/`, then `agentic pr-body --check` | Holds (executed). This matches `phase-1.md:22` and run 1's re-run under `FORCE_SLOW=b`. |
+| The record of the consecutive whole runs stands on #1062 | the Grounds cell; `gaps.md` row 2 | `gh api repos/…/issues/comments/7543313231` | Holds (executed). The comment was posted 2026-12-09T07:08:18Z. Its table holds the gate at `9654abea` and runs 48242095365 and 48247153838, each with its R11 line. |
+| Run 48247153838 at `9a2daaae` passed `suite-turn.test.ts` unskipped. Its `app` job failed in `slowed-page.test.ts`, which #1142 holds | `gaps.md` row 2 | `gh run view --job` for each `unit` and `app` job of the run | Holds (executed). The `unit (3)` log reads `✓ process test/suite-turn.test.ts (21 tests) 16289ms`, and every `unit` job succeeded. The `app` job reads `Files 1 failed | 38 passed | 5 skipped (44)`, and the failing cases are in `slowed-page.test.ts`. #1142's thread names that file's failures on hosted runs. |
+| The two hosted runs are consecutive: no run of the branch in between failed R11 | `gaps.md` row 2 | `gh run list --branch <branch>`, then the logs of the `unit` jobs of runs 48246115693 (`94290dd8`) and 48247093792 (`0f5747f1`) | Holds (executed). Both runs between them were cancelled. The `unit` jobs of 48246115693 end in `The operation was canceled.` with no `suite-turn.test.ts` line. The jobs of 48247093792 were cancelled. |
+| Row 1's reason is the gate's own | `gaps.md` row 1 | Read against the kept output `agentic-gate-lg81t3zh/suite.txt` | Holds (read). "the gate has no last run in this work item". |
+| Row 3 now says the `inspection` check was `neutral` | `gaps.md` row 3 | `gh run view 48242095365 --json jobs` | Holds (executed). The `inspection` job was `neutral`, and every other job succeeded. |
+| No record still holds the four phrasings run 1 named | the records at HEAD | `git grep -n -F` for "later run's start delayed", "rows above", "harness's turn" and "Each *Done when* item" over `HEAD -- <item>/`, leaving out `inspection.md` | Holds (executed). No match. |
+| Neither chain check finds a close owed | `skills/code-review/scripts/chain_check.py`; `pr-check/skills/code-review/scripts/chain_check.py` | Both with `--baseline a9e51f27 --root <wt> --inspecting`, the repository's copy with `PYTHONDONTWRITEBYTECODE=1` | Holds (executed). Both exited 0. Their lines name only the inspection behind HEAD and run 1's `withheld` verdict, which this block answers. |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | The same as in run 1 | the diff, the build, the round, the changelog | None |
+| the build | The same as in run 1 | the diff, and run 1's re-runs | None in a record a later step acts on |
+| the last round | No finding | the diff, and both hosted 3-core runs | None |
+| the changelog | The same as in run 1 | the build and run 1's re-runs | None |
+| the orchestrator's part of the pull request body | `test:`, closing #1062. *Done when* item 1 is met. Item 2's case asserts only the launcher's order, and its record stands on #1062. R11 was red with the waiting run's start delayed. | `phase-1.md`, run 1's re-runs, the comment on #1062, and the issue's two *Done when* items | None |
+| the orchestrator's closed rows | Row 1: the gate, with the gate's own reason. Row 2: two hosted runs in a row, with the record on #1062. Row 3: the 3-core run, with `inspection` `neutral`. | The kept gate output, the logs of runs 48242095365 and 48247153838, the run list, and the comment | None. Each cell names what its run showed, and row 2 names the failing `app` job and its issue. |
+
+```iadd
+target: 6673500a against a9e51f27
+Verdict: cleared
+```
