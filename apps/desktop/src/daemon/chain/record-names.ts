@@ -110,7 +110,7 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
  * of line comments (`commentsSubject`) and
  * `comment-stages.ts#recordComments`, and the daemon's
  * subjects of the person's words (`word-commit.ts#wordSubject`), of a renamed branch's
- * routing (`work-item-setting.ts#RENAMED_ROUTING_SUBJECT`), of the judgment of convergence, of a ruling (`daemon-chain-run.ts#ChainRunSubject.runConvergence`, `#runRuling`) and of a failed
+ * routing (`work-item-setting.ts#RENAMED_ROUTING_SUBJECT`), of each judgment after a round or during the build of a phase (`judgment-records.ts#convergenceRecord`, `#rulingRecord`) and of a failed
  * stage's edit of an ignored `.env` (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
  * the commits of its phase through it (`build-stages.ts#phaseCommits`): a
  * commit that carries such a subject and changes no path outside the work

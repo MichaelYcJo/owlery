@@ -5,7 +5,8 @@
 // daemon writes of such a decision and the reading of the record of
 // decisions that finds each back (`carriedOf`), which the inspections after
 // it name in their prompts (`prompts.ts#inspectionPrompt`). It starts no
-// process and reads no file. The run of the ruling stands in
+// process and reads no file. The ruling's record of such a decision stands
+// in `judgment-records.ts#rulingRecord`, and its run in
 // `daemon-chain-run.ts#ChainRunSubject.runRuling`.
 import type { DecisionBlock } from "../decision-record-text";
 import type { Carried } from "./step";

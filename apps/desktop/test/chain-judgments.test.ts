@@ -2,9 +2,11 @@
 // A work item's chain where its rounds and fix passes are judged: a round whose
 // record the check would refuse, a fix pass held to its record, and the
 // orchestrator's judgments. What `recordRound` and `recordFixPass` refuse
-// of a round or a pass stands in `build-stages.test.ts`, and how the
-// standing reads a settlement, the chains and a verdict in
-// `chain-standing.test.ts`. Every session runs on the fake adapter, on a
+// of a round or a pass stands in `build-stages.test.ts`, how the standing
+// reads a settlement, the chains and a verdict in `chain-standing.test.ts`,
+// and what each judgment writes into the record of decisions, the subject of
+// its commit and what a failed commit takes back in
+// `judgment-records.test.ts`. Every session runs on the fake adapter, on a
 // temporary repository, and no case starts an agent.
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
