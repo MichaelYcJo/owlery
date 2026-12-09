@@ -37,9 +37,9 @@
 // is the job `slowdowns` of `.github/workflows/check.yml`: `<folder>` holds
 // this run's artifacts `test-times-*` and `case-times-*`, one folder each, as
 // `actions/download-artifact` leaves them, and the newest earlier completed
-// runs of `check` that kept such artifacts, `EARLIER_RUNS` at most, are
-// downloaded under `--records` with GitHub's `gh`, as `shards.mjs` reads an
-// earlier run, one download for each run. The step has three minutes, so
+// runs of `check` that kept such artifacts, `EARLIER_RUNS` at most, found as
+// `shards.mjs` finds an earlier run, are downloaded under `--records` with
+// GitHub's `gh`, one download for each run. The step has three minutes, so
 // the reading reaches no further run two minutes in, and a call of `gh` that
 // runs past 60 s ends it too; the list is then of the runs read, and a line
 // says why the reading ended. It prints the list and appends it to
