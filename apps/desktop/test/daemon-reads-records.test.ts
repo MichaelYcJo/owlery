@@ -28,7 +28,7 @@ import { world } from "./worlds";
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
 /** The work item `Cleared work` as `standing` builds it, built once for this file. */
-const clearedWork = world(() => stageWorld("built"));
+const builtWork = world(() => stageWorld("built"));
 /** The work items `Cleared work` and `Plain work`, built once for this file. */
 const pairWork = world(() => stageWorld("built", ["Cleared work", "Plain work"]));
 /** The work items `Cleared work`, `No directory` and `Gone branch`, built once for this file. */
@@ -38,7 +38,7 @@ describe("the inspection a work item's head holds", () => {
   const NAME = "1795396351-cleared-work";
   /** A daemon whose one work item's branch the case clears by committing the records, and the work item once the lists carry its inspection as `cleared`. */
   async function cleared() {
-    const { made, c, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedWork, commitPollMs: 50 });
+    const { made, c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 50 });
     const a = workItems[0]!;
     const gate = commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit });
     // The case sends nothing from here on: what the lists carry, the daemon read by itself.
@@ -49,7 +49,7 @@ describe("the inspection a work item's head holds", () => {
   const lapsed = (c: Awaited<ReturnType<typeof cleared>>["c"], id: number) => c.until(() => (c.workItem(id)?.inspection?.state === "lapsed" ? c.workItem(id)?.inspection : undefined));
 
   it("sends the route left to the orchestrator with no judgment while the routing's block holds none, and with the judgment once a commit of the judged routing stands at the head, a judged direct as direct", async () => {
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedWork, commitPollMs: 50 });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 50 });
     const a = workItems[0]!;
     const routing = `agentory/threads/${NAME}/routing.md`;
     const left = routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
@@ -145,7 +145,7 @@ describe("the inspection a work item's head holds", () => {
 
 describe("the work a branch took from another work item's branch", () => {
   it("sends `took` at the head that merged another work item's branch the base does not hold, with the merge, the commit it took, its work item and the sentence, and null once the branch is reset to the commit before the merge (scenario 5 of #457)", async () => {
-    const { made, c, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedWork, commitPollMs: 50 });
+    const { made, c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 50 });
     const a = workItems[0]!;
     const NAME = "1795396351-cleared-work";
     write(a.worktree, `agentory/threads/${NAME}/routing.md`, routingText(NAME, branchOf(a), TODAY));
@@ -178,7 +178,7 @@ describe("the work a branch took from another work item's branch", () => {
   });
 
   it("still names the merge where the stored base branch names no commit any more, as after it was renamed, since the base commit alone bounds the reading, as it bounds the chain's (scenario 5 of #457)", async () => {
-    const { made, c, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedWork, commitPollMs: 50 });
+    const { made, c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 50 });
     const a = workItems[0]!;
     expect(a.baseBranch).toBe("main");
     const NAME = "1795396351-cleared-work";
@@ -240,7 +240,7 @@ describe("the records of the back of an inspection", () => {
   });
 
   it("names the commit that lapsed an inspection, read with the inspection the head holds, and sends a finding's words cut at 2000 characters", async () => {
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedWork, commitPollMs: 60_000 });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 60_000 });
     const a = workItems[0]!;
     commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit });
     writeFileSync(join(a.worktree, "feature.txt"), "A greeting, changed after the inspection\n");
