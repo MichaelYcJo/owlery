@@ -496,7 +496,7 @@ describe("the pull request stage of a work item's chain", () => {
     standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), "exit 1");
     onOwlChain(stood.made.repo);
     expect(await c.asked({ type: "changeRoute", requestId: 7, workItemId: a.id, route: { route: "whole", destination: "pull-request" }, grounds: "The person merges this one." })).toEqual({ type: "done", requestId: 7 });
-    // GitHub's view now holds every arm the merge reads but the person's choice: a cleared head into release/x, every check passed. That the stored route and not the routing at the head says whether the person chose the merge, and the hold `mergeOwed` gives where the person did not, are calls in `pull-request-watch.test.ts` and `pull-request.test.ts`.
+    // GitHub's view now holds every arm the merge reads but the person's choice: a cleared head into release/x, every check passed. That the stored route and not the routing at the head says whether the person chose the merge, and the hold `mergeOwed` gives where the person did not, are calls in `pull-request-watch.test.ts` and `pull-request-owed.test.ts`.
     stood.gh.answer("view", viewAt(at));
     const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
     const seen = views();
@@ -567,7 +567,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect((await c.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
     const at = head(a.worktree);
     expect(git(a.worktree, "show", `${at}:agentory/threads/${name}/routing.md`)).toContain("| Merge | Owlery |");
-    // GitHub's view holds every arm the merge reads but the person's choice: a cleared head into release/x, every check passed. The hold of the routing's Merge Owlery where the person chose to open the pull request is a call in `pull-request-watch.test.ts` and `pull-request.test.ts`, and the merge it holds across the watch's reads stands end to end in the first reads of the case that sends no merge while the person's change of the route to the merge is stored.
+    // GitHub's view holds every arm the merge reads but the person's choice: a cleared head into release/x, every check passed. The hold of the routing's Merge Owlery where the person chose to open the pull request is a call in `pull-request-watch.test.ts` and `pull-request-owed.test.ts`, and the merge it holds across the watch's reads stands end to end in the first reads of the case that sends no merge while the person's change of the route to the merge is stored.
     stood.gh.answer("view", viewAt(at));
     // The person's own answer in the window grants the merge, though the routing's rows already answer Merge Owlery: nothing runs in the worktree, so the change is committed at the message. The view reads the base against the clone's default branch, as the form's plan does, which the remote's HEAD names.
     onOwlChain(stood.made.repo);
