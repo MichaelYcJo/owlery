@@ -59,9 +59,11 @@ describe("what the gate's stage decides", () => {
 
   it("stops the chain after a first run that failed and is owed no second, with its failure, runs a second given the first's sentence where one is owed, and names both runs where the second failed too", () => {
     expect(gateAfterFirst(BROAD_GATE, { failure: "the command exited with code 3", again: null })).toEqual({ stops: "The broad gate failed: the command exited with code 3." });
+    expect(gateAfterFirst("lint", { failure: "the command exited with code 3", again: null })).toEqual({ stops: "The check lint failed: the command exited with code 3." });
     const first = { failure: "the command exited with code 3", again: "The first run failed while the machine was over its load." };
     expect(gateAfterFirst("lint", first)).toEqual({ again: "The first run failed while the machine was over its load." });
     expect(gateAfterSecond("lint", first, null)).toBeNull();
+    expect(gateAfterSecond("lint", first, { failure: "the command exited with code 4", again: null })).toMatch(/^The check lint failed: /u);
     expect(gateAfterSecond(BROAD_GATE, first, { failure: "the command exited with code 4", again: null })).toBe("The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load, and the command exited with code 4 on its second, which ran alone.");
   });
 });
