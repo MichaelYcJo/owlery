@@ -1,4 +1,5 @@
-import type { AgentEvent, AgentState } from "../shared/protocol-sessions";
+import type { AgentEvent, AgentState, AskedQuestion, SessionInfo } from "../shared/protocol-sessions";
+import { cutText } from "./daemon-text";
 
 /**
  * What a session's agent is doing, judged from its last event: working once
@@ -31,4 +32,20 @@ export function agentStateAfter(event: AgentEvent, asks = false, interrupted = f
     case "session-start":
       return null;
   }
+}
+
+/**
+ * The fields of a session's state that what its agent said leaves, each
+ * text cut to its first `daemon-text.ts#STATE_TEXT_CHARS` characters: the
+ * text, the tool as said, and each question's text, each option's label and
+ * what each option implies, with whether the question takes several choices.
+ * The panes' subject writes them on the pane at a change of its state
+ * (`daemon-panes.ts#PanesSubject.deliverEvent`).
+ */
+export function stateFields(said: { text: string | null; tool: string | null; questions: AskedQuestion[] | null }): Pick<SessionInfo, "stateText" | "stateTool" | "stateQuestions"> {
+  return {
+    stateText: cutText(said.text),
+    stateTool: said.tool,
+    stateQuestions: said.questions && said.questions.map(({ asks, options, multiple }) => ({ asks: cutText(asks), options: options.map(({ label, implies }) => ({ label: cutText(label), implies: cutText(implies) })), multiple })),
+  };
 }

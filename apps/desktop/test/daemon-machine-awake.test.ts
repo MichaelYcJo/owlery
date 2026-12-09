@@ -105,11 +105,10 @@ describe("keeping the Mac awake", () => {
     expect((await (await client(url)).message("ready")).keepAwake).toEqual({ choice: "always", held: true });
   });
 
-  it("tells no client and writes no file for a choice that is none of the three, and for the choice that already stands", async () => {
+  it("tells no client and writes no file for the choice that already stands, and takes one of the three after it", async () => {
     const runDir = runFolder();
     const { both, seen, sendAndWait } = await held({ runDir });
-    await sendAndWait({ type: "setKeepAwake", choice: "sometimes" });
-    await sendAndWait({ type: "setKeepAwake" });
+    // A choice that is none of the three and an absent one are refused by `keep-awake-store.test.ts`'s call of `keepAwakeTaken`; the case reads the refusal of the one that stands.
     await sendAndWait({ type: "setKeepAwake", choice: "working" });
     for (const each of both) expect(told(each)).toEqual([]);
     expect(existsSync(join(runDir, "keep-awake.json"))).toBe(false);
