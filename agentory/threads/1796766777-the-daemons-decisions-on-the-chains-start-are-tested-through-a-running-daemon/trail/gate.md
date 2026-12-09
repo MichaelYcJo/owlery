@@ -13,3 +13,10 @@ The gate at c351de58aef9 ran the typecheck and 153 test files for the change sin
 run: c351de58 against 044d29ff
 plugin: 0.52.0
 ```
+
+The gate at 1af5466413fd ran the typecheck and every test file for the change since its last run at c351de58aef9: passed. The 1-minute load was 12.51 when the run started and 8.60 when it ended, on 12 cores.
+
+```iadd
+run: 1af54664 against 5680d284
+plugin: 0.52.0
+```
