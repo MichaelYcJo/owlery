@@ -27,7 +27,7 @@ import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { clean, judges, noted, roles, roundRecord, runSection } from "./chain-roles";
-import { delegated, delegatedWorld, onOwlChain, viewAt } from "./chain-delegated";
+import { delegated, onOwlChain, viewAt } from "./chain-delegated";
 import { GATE_GIVEN, PULL_REQUEST_URL, client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
@@ -52,8 +52,6 @@ const clearedFailingLater = world(() => stageWorld("cleared", ["Cleared work"], 
 const givenWork = world(() => stageWorld("built", ["Cleared work"], { gate: GATE_GIVEN }));
 /** The work item `Merged work` as `standing` builds it, which `chain-delegated.ts#delegated` starts its daemon on. */
 const mergedWork = world(() => stageWorld("built", ["Merged work"]));
-/** The same work item once the daemon's own chain cleared it on the route `delegated` gives it, so a chain started on it runs the pull request stage first (`chain-delegated.ts#delegatedWorld`). */
-const delegatedCleared = world(delegatedWorld);
 
 describe("the pull request stage of a work item's chain", () => {
   const INSPECTION = `${DIRECTORY}/inspection.md`;
@@ -346,7 +344,7 @@ describe("the pull request stage of a work item's chain", () => {
 
   it("merges, with no client connected, the cleared pull request a pane's session opened into a base the person does not merge: it finds it through gh pr list, merges it once with the repository's default method and --match-head-commit at the head it read the inspection at, and keeps it as merged (scenario 9)", async () => {
     // The chain clears with no gh on its PATH, so its pull request stage stores no pull request, as a pane's chain leaves it.
-    const stood = await delegated(cleanups, { world: delegatedCleared, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
+    const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
     const a = stood.workItems[0]!;
     const first = await client(await stood.start(), cleanups);
     await first.message("ready");
@@ -382,7 +380,7 @@ describe("the pull request stage of a work item's chain", () => {
   });
 
   it("merges nothing the person delegated while the commit of a step the person marked taken is held, runs the inspection and the pull request stage again once that commit lands, since it owes the inspection again, and merges at the head they pushed once the person's look holds the heavy decision (#55, Scope item 10, scenarios 9 and 10)", async () => {
-    const stood = await delegated(cleanups, { world: delegatedCleared });
+    const stood = await delegated(cleanups, { world: mergedWork });
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
     const c = await client({ url, d }, cleanups);
@@ -434,7 +432,7 @@ describe("the pull request stage of a work item's chain", () => {
 
   it("makes no merge where git cannot name the base the person chose as GitHub names it, as in a clone whose remote was removed, and keeps the pull request it found with no sentence of a hold (scenario 9)", async () => {
     // The chain clears with no gh on its PATH, so its pull request stage stores no pull request, as a pane's chain leaves it.
-    const stood = await delegated(cleanups, { world: delegatedCleared, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
+    const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
     const a = stood.workItems[0]!;
     const first = await client(await stood.start(), cleanups);
     await first.message("ready");
@@ -458,7 +456,7 @@ describe("the pull request stage of a work item's chain", () => {
   });
 
   it("keeps on the pull request the hold of a merge GitHub refused across the watch's reads, asks that merge once with --match-head-commit at the head, asks it again once the checks changed, and clears the hold once it went through (scenario 9)", async () => {
-    const stood = await delegated(cleanups, { world: delegatedCleared });
+    const stood = await delegated(cleanups, { world: mergedWork });
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
     const c = await client({ url, d }, cleanups);
@@ -487,7 +485,7 @@ describe("the pull request stage of a work item's chain", () => {
   });
 
   it("merges nothing from the person's change away from the merge on, while its commit waits and the routing at the head still answers Merge Owlery, commits the change once nothing refuses it, and closes no pull request the change leaves open (#393 scenario 32)", async () => {
-    const stood = await delegated(cleanups, { world: delegatedCleared });
+    const stood = await delegated(cleanups, { world: mergedWork });
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
     const c = await client({ url, d }, cleanups);
