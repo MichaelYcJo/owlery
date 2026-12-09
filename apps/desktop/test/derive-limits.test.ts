@@ -95,13 +95,14 @@ const SOURCES = {
   // A file of the layer `app` whose suites register hooks the command cannot count where they are written: one by a
   // function a module's function hands back, some by a function the file calls in a loop, one under a condition, some by
   // two functions that call each other, each called from a suite, and some in loops of hooks of either kind of limit. It
-  // calls one of those functions in a suite of `describe.each`, whose name it does not write, so the hook enters none of
-  // its suites and not the file.
+  // calls one of those functions in a suite of `describe.each`, which the command does not read even where each of its
+  // suites takes the name the source writes, and at its top a function that opens a suite.
   "test/g.test.ts": [
     "// layer: app",
     'import { beforeAll, describe, it } from "vitest";',
-    'import { handed, ping, pong } from "./handed";',
+    'import { handed, opens, ping, pong } from "./handed";',
     "const go = handed();",
+    "opens();",
     "function limited(limit: number): void {",
     "  beforeAll(() => undefined, limit);",
     "}",
@@ -120,7 +121,7 @@ const SOURCES = {
     "  beforeAll(() => undefined);",
     '  it("one", () => undefined);',
     "});",
-    'describe.each([5_000])("each %s", (limit) => {',
+    'describe.each([5_000])("each", (limit) => {',
     "  limited(limit);",
     '  it("one", () => undefined);',
     "});",
@@ -142,9 +143,14 @@ const SOURCES = {
     "",
   ].join("\n"),
   "test/handed.ts": [
-    'import { beforeAll } from "vitest";',
+    'import { beforeAll, describe } from "vitest";',
     "export function handed(): () => void {",
     "  return () => beforeAll(() => undefined, 120_000);",
+    "}",
+    "export function opens(): void {",
+    '  describe("opened", () => {',
+    "    beforeAll(() => undefined, 7_000);",
+    "  });",
     "}",
     "export function ping(depth: number): void {",
     "  if (depth > 0) pong(depth - 1);",
@@ -326,12 +332,13 @@ describe("the hooks a module under `apps/desktop/test` registers", () => {
 
   it("names as unplaced, in no layer's figure, each hook it cannot place in a run: one the sources register nowhere it can count, one of a file with no source, and one where hooks of more than one limit stand in a count it cannot know, as those of a loop, a condition, functions that call each other, or a function handed back; and places from either end the hooks around such a count", () => {
     const at = (suite: string | null, order: number, ms: number) => hook(ms, { file: "test/g.test.ts", at: suite, order });
-    const hooks = [at(null, 0, 50), at("late", 0, 36_000), at("twice", 0, 300), at("twice", 1, 4000), at("twice", 2, 4100), at("twice", 3, 350), at("maybe", 0, 450), at("ping", 0, 4200), at("pong", 0, 4300), at("pong", 1, 4400), at("pong", 2, 320), at("count", 0, 100), at("count", 1, 110), at("count", 2, 120)];
+    const hooks = [at(null, 0, 50), at("late", 0, 36_000), at("twice", 0, 300), at("twice", 1, 4000), at("twice", 2, 4100), at("twice", 3, 350), at("maybe", 0, 450), at("ping", 0, 4200), at("pong", 0, 4300), at("pong", 1, 4400), at("pong", 2, 320), at("count", 0, 100), at("count", 1, 110), at("count", 2, 120), at("each", 0, 140), at("opened", 0, 3000)];
     // The third run's loop of the suite `count` registered one hook more, and a hook of a file the tree does not hold was cut in each run.
     const cut = hook(9000, { file: "test/z.test.ts", at: "gone", state: "cut" });
     expect(hookLines([...hooks, cut], [...hooks, at("count", 3, 130), cut])).toEqual([
       "HOOK_MS\tapp\t900\thook test/g.test.ts > maybe beforeAll 0\tmac\tlongest 450 ms",
       "own\t260\thook test/g.test.ts > count beforeAll 3\tmac\tlongest 130 ms",
+      "own\t6000\thook test/g.test.ts > opened beforeAll 0\tmac\tlongest 3000 ms",
       "own\t8400\thook test/g.test.ts > ping beforeAll 0\tmac\tlongest 4200 ms",
       "own\t8600\thook test/g.test.ts > pong beforeAll 0\tmac\tlongest 4300 ms",
       "own\t8800\thook test/g.test.ts > pong beforeAll 1\tmac\tlongest 4400 ms",
@@ -340,6 +347,7 @@ describe("the hooks a module under `apps/desktop/test` registers", () => {
       "unplaced\thook test/g.test.ts > count beforeAll 0\tmac\tlongest 100 ms",
       "unplaced\thook test/g.test.ts > count beforeAll 1\tmac\tlongest 110 ms",
       "unplaced\thook test/g.test.ts > count beforeAll 2\tmac\tlongest 120 ms",
+      "unplaced\thook test/g.test.ts > each beforeAll 0\tmac\tlongest 140 ms",
       "unplaced\thook test/g.test.ts > late beforeAll 0\tmac\tlongest 36000 ms",
       "unplaced\thook test/g.test.ts > the file beforeAll 0\tmac\tlongest 50 ms",
       "unplaced\thook test/z.test.ts > gone beforeAll 0\tnone",
