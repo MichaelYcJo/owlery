@@ -165,6 +165,18 @@ describe("the stages in force", () => {
     expect(stagesInForce(owlChain, routed, () => null, () => null).map(({ stage }) => stage)).toEqual(ROLE_STAGES.map(({ stage }) => stage));
     expect(stagesInForce(null, new Map(), () => null, () => null).map(({ stage }) => stage)).toEqual(ROLE_STAGES.map(({ stage }) => stage));
   });
+
+  it("are each stage's model in the workflow the work item runs, with the workflow's rung, the inspection's among them, as the judgment of a route left to the orchestrator is given them (acceptance row 12 of #347, row 11 of #348)", () => {
+    const owlChain = loadWorkflow(BUNDLE);
+    // The workflow `mine` as `workflow-choice.ts#workItemWorkflow` reads it: its round on sonnet, and the inspection of its module `m`, whose stage names sonnet.
+    const mine = { ...owlChain, workflow: "mine", inspector: "m", stages: { ...owlChain.stages, "proofer at round": { ...owlChain.stages["proofer at round"]!, model: "sonnet" }, "inspector at inspection": { ...owlChain.stages["inspector at inspection"]!, model: "sonnet" } } };
+    const stages = stagesInForce(mine, new Map(), () => null, () => null);
+    expect(stages.filter(({ stage }) => ["build", "round", "inspection"].includes(stage))).toEqual([
+      { role: "crafter", stage: "build", model: "opus", from: "workflow" },
+      { role: "proofer", stage: "round", model: "sonnet", from: "workflow" },
+      { role: "inspector", stage: "inspection", model: "sonnet", from: "workflow" },
+    ]);
+  });
 });
 
 describe("the record of the models the stages ran on", () => {

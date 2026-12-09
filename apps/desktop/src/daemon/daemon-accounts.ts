@@ -13,6 +13,7 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo, SessionInfo } from "../share
 import type { RoleStage } from "../shared/protocol-roles";
 import type { Usage } from "../shared/protocol-ledger";
 import type { AccountLogins, LoginCommand, LoginStatus, RoleAdapter, RoleEvent, RoleRun } from "./adapters/adapter";
+import { addAsked, checkNothingRunsUnder, removalAsked, runningUnder } from "./account-requests";
 import type { AccountStore, StoredAccount } from "./accounts";
 import type { RepositoryStore } from "./repositories";
 
@@ -199,14 +200,15 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
     return this.accounts.setLogin(account.id, status);
   }
 
-  /** What runs under an account now, each as a person reads it: a live pane, its sign-in pane among them, a headless session that works or waits for the machine, by its role, and a refresh of its usage. */
+  /** What runs under an account now, each as a person reads it: a live pane, its sign-in pane among them, a headless session that works or waits for the machine, by its role, and a refresh of its usage, as `account-requests.ts#runningUnder` words it. */
   private runningUnder(id: number): string[] {
-    const titleOf = (workItemId: number | null): string => (workItemId === null ? "" : (this.store.workItem(workItemId)?.item.title ?? ""));
-    const panes = [...this.sessions.values()]
-      .filter(({ info }) => info.alive && info.accountId === id)
-      .map(({ info }) => (info.signsIn === id ? "its sign-in pane" : `the ${this.options.paneKinds.find((offered) => offered.kind === info.kind)?.label ?? info.kind} pane in "${titleOf(info.workItemId)}"`));
-    const headless = [...this.headless.values()].filter(({ info }) => (info.state === "working" || info.state === "queued") && info.accountId === id).map(({ info, role }) => `the ${role.role}'s session in "${titleOf(info.workItemId)}"`);
-    return [...panes, ...headless, ...(this.refreshes.get(id)?.state === "running" ? ["a refresh of its usage"] : [])];
+    return runningUnder(id, {
+      panes: this.sessions.values(),
+      headless: this.headless.values(),
+      refreshing: this.refreshes.get(id)?.state === "running",
+      kinds: this.options.paneKinds,
+      titleOf: (workItemId) => (workItemId === null ? "" : (this.store.workItem(workItemId)?.item.title ?? "")),
+    });
   }
 
   /**
@@ -222,14 +224,12 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
    */
   async addAccount(socket: WebSocket, message: Extract<ClientMessage, { type: "addAccount" }>): Promise<void> {
     try {
-      const { folder, cols, rows } = message as { folder?: unknown; cols?: unknown; rows?: unknown };
-      const shape = "An account is added with the absolute path of its folder where the person hands one over, and otherwise with the size of its sign-in pane.";
       const adapter = this.options.roleAdapter;
-      const { logins } = adapter;
-      if (folder !== undefined) {
-        if (typeof folder !== "string") throw new Error(shape);
+      const asked = addAsked(message, adapter.logins);
+      if ("folder" in asked) {
+        const { logins } = adapter;
         // The store refuses any folder but one that stands and is no account's yet, in its own words, before the agent is asked of it.
-        const path = this.accounts.handedPath(folder);
+        const path = this.accounts.handedPath(asked.folder);
         const login = logins === undefined ? undefined : await logins.status(path).catch(() => undefined);
         this.accounts.addHanded(login?.name ?? (basename(path) || path), path, adapter.name, login ?? { signedIn: null, loginEndsAt: null });
         // The answer first, so the client that asked knows its request was carried out when the accounts carry the change.
@@ -237,8 +237,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
         this.broadcastAccounts();
         return;
       }
-      if (typeof cols !== "number" || typeof rows !== "number") throw new Error(shape);
-      if (logins === undefined) throw new Error("This agent signs no account in here, so Owlery makes no folder for one. Use an existing folder.");
+      const { cols, rows, logins } = asked;
       const made = this.accounts.beginMade();
       let info: SessionInfo;
       try {
@@ -324,19 +323,14 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
    */
   async removeAccount(socket: WebSocket, message: Extract<ClientMessage, { type: "removeAccount" }>): Promise<void> {
     try {
-      const { id } = message as { id: unknown };
-      if (typeof id !== "number") throw new Error("An account is named by its id.");
-      if (id === SYSTEM_DEFAULT_ID) throw new Error(`${SYSTEM_DEFAULT_NAME} is never removed.`);
-      const account = this.accounts.account(id);
-      if (account === undefined) throw new Error(`No account ${String(id)} is kept.`);
-      const refused = (running: string[]): Error => new Error(`"${account.name}" is not removed while something runs under it: ${running.join("; ")}.`);
-      if (this.runningUnder(id).length > 0) throw refused(this.runningUnder(id));
+      const { id, account } = removalAsked((message as { id: unknown }).id, (named) => this.accounts.account(named));
+      checkNothingRunsUnder(account.name, this.runningUnder(id));
       if (account.made) {
         const { logins } = this.options.roleAdapter;
         // A folder the daemon made was signed in through the adapter, and is signed out the same way before it goes, so no login of it is left behind.
         if (logins === undefined) throw new Error("This agent signs no account out here, so the account's folder stays.");
         await logins.signOut(account.folder);
-        if (this.runningUnder(id).length > 0) throw refused(this.runningUnder(id));
+        checkNothingRunsUnder(account.name, this.runningUnder(id));
         if (this.accounts.account(id) !== account) throw new Error(`No account ${String(id)} is kept.`);
       }
       this.accounts.remove(id);
