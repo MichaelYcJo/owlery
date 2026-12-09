@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The pull request check's body arm (`pr-check/`) over the body a daemon's
 // pull request stage wrote for a chain it ran to its rest on the fake
 // adapter: the one place where the daemon's body meets the check. The case

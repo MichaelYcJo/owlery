@@ -405,7 +405,7 @@ describe("the batch of a work item's record", () => {
     const MEASURED = "| Q3 | Does the replay compose? | a measurement | | The replay. | open |";
     const WORK = "| Q4 | Where does the case stand? | the work | | Phase 3. | open |";
 
-    it("writes a question of the batch for each open row a person answers, by the framer, with one option `Default` that implies the row's default, then the route question where the routing holds a judgment", () => {
+    it("writes a question of the batch for each open row a person answers, by the framer, with one option `Default` that implies the row's default where the row names no options in bold, then the route question where the routing holds a judgment", () => {
       const record = batchAtFrame(HEAD, questions(PERSON, ANSWERED_ROW, MEASURED, WORK, "| Q5 | Is the pipe \\| read as words? | a person | | Yes. | open |"), leftRouting("whole"));
       expect(record).not.toBeNull();
       const read = readDecisionRecord(record!);

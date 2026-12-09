@@ -8,56 +8,18 @@
 // keeps it, after the checks a resume takes (#61, `frame/design.md` S11, S12
 // and S7, H4, H5 and H7). The adapter is the fake, whose conversations are
 // stand-in transcripts, and every pane starts through a stand-in for the
-// person's shell, so no case starts an agent.
-import { mkdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+// person's shell, so no case starts an agent. Each case reads a pane: its
+// start, its launch or the conversation it runs. The cases that start no pane
+// stand in `daemon-conversations-no-pane.test.ts`.
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RunningConversation } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import type { ServerMessage } from "../src/shared/protocol";
 import { logged } from "./daemon-run";
-import { answer, claudePane, type Client, place, recordsIn, resuming, stayingShell, until } from "./daemon-resume-cases";
+import { ARCHIVED, INTO, MAIN, OUTSIDE, ROLE, SUB, UNREAD, WORK, brought, kept, listing, minutesAgo, secondAccount } from "./daemon-conversations-cases";
+import { answer, claudePane, place, recordsIn, resuming, stayingShell, until } from "./daemon-resume-cases";
 import { git } from "./repositories";
-
-/** Conversations' ids, as Claude Code names them. */
-const MAIN = "11111111-1111-4111-8111-111111111111";
-const WORK = "22222222-2222-4222-8222-222222222222";
-const SUB = "33333333-3333-4333-8333-333333333333";
-const INTO = "44444444-4444-4444-8444-444444444444";
-const OUTSIDE = "55555555-5555-4555-8555-555555555555";
-const ROLE = "66666666-6666-4666-8666-666666666666";
-const ARCHIVED = "77777777-7777-4777-8777-777777777777";
-const UNREAD = "88888888-8888-4888-8888-888888888888";
-
-/** When the cases' transcripts were last written: each a minute before the one after it. */
-const NOW = Date.UTC(2026, 11, 5, 10, 0);
-const minutesAgo = (n: number): number => NOW - n * 60_000;
-
-/** Writes a stand-in transcript of the conversation into a project folder of the config folder's `projects`, each line an object, last written at `at`. */
-function kept(config: string, conversation: string, lines: readonly Record<string, unknown>[], at: number, project = "-a-project"): void {
-  mkdirSync(join(config, "projects", project), { recursive: true });
-  const path = join(config, "projects", project, `${conversation}.jsonl`);
-  writeFileSync(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
-  utimesSync(path, at / 1000, at / 1000);
-}
-
-/** Adds a config folder of its own as a second account, and gives the account's id. */
-async function secondAccount(c: Client, folder: string, requestId: number): Promise<number> {
-  mkdirSync(join(folder, "projects"), { recursive: true });
-  c.send({ type: "addAccount", requestId, folder });
-  const { accounts } = await c.message("accounts", (m) => m.accounts.length === 2);
-  return accounts.find((account) => account.folder === folder)?.id ?? -1;
-}
-
-/** The answer of a `conversations`. */
-function listing(c: Client, requestId: number): Promise<Extract<ServerMessage, { type: "conversations" }> | Extract<ServerMessage, { type: "error" }>> {
-  return c.until(() => c.messages.find((m): m is Extract<ServerMessage, { type: "conversations" | "error" }> => (m.type === "conversations" || m.type === "error") && m.requestId === requestId));
-}
-
-/** The answer of a `bringIn`. */
-function brought(c: Client, requestId: number): Promise<Extract<ServerMessage, { type: "started" }> | Extract<ServerMessage, { type: "error" }>> {
-  return c.until(() => c.messages.find((m): m is Extract<ServerMessage, { type: "started" | "error" }> => (m.type === "started" || m.type === "error") && m.requestId === requestId));
-}
 
 describe("the conversations of a repository", () => {
   it("lists each conversation a kept account's folder keeps whose newest folder is the repository's main checkout, a folder under it or a work item's worktree, archived ones among them, newest first, with its folder, branch, title and accounts, marks a gone folder, a gone branch and the pane that runs one, leaves out a role session's and one outside the repository, and counts the transcripts it could not read (S11; Scope item 4; H4)", async () => {
@@ -126,15 +88,6 @@ describe("the conversations of a repository", () => {
     ]);
     c.send({ type: "conversations", requestId: 9, repoId: 99 });
     expect(await listing(c, 9)).toEqual({ type: "error", requestId: 9, message: "No repository 99 is kept." });
-  });
-
-  it("answers no conversation where the adapter lists none", async () => {
-    const at = place([]);
-    kept(at.config, MAIN, [{ cwd: at.made.repo, title: "In the main checkout" }], minutesAgo(1));
-    const { c } = await resuming(at, stayingShell().shell, { roleAdapter: { ...fakeAdapter({ defaultLoginFolder: at.config }), listConversations: undefined } });
-    await claudePane(c, at.made, 1);
-    c.send({ type: "conversations", requestId: 3, repoId: 1 });
-    expect(await listing(c, 3)).toEqual({ type: "conversations", requestId: 3, conversations: [], unread: 0 });
   });
 });
 
@@ -208,32 +161,6 @@ describe("bringing a conversation into a work item", () => {
     c.send({ type: "resume", requestId: 4, id });
     expect(await answer(c, 4)).toEqual({ type: "done", requestId: 4 });
     expect((await staying.launches(id, 3))[2]).toContain(`--resume '${MAIN}'`);
-  });
-
-  it("refuses a bring-in whose account was removed while the live listing ran, and starts nothing under another account's folder", async () => {
-    const at = place([]);
-    const handed = join(at.made.base, "Handed");
-    const staying = stayingShell();
-    const gate = { asked: 0, release: () => {} };
-    const { c } = await resuming(at, staying.shell, {
-      roleAdapter: fakeAdapter({
-        defaultLoginFolder: at.config,
-        running: () => {
-          gate.asked += 1;
-          return new Promise((resolve) => (gate.release = () => resolve([])));
-        },
-      }),
-    });
-    const other = await secondAccount(c, handed, 1);
-    const { workItemId } = await claudePane(c, at.made, 2);
-    // Only the second account's folder keeps the conversation, so the bring-in takes that account.
-    kept(handed, INTO, [{ cwd: at.made.repo }], minutesAgo(1));
-    c.send({ type: "bringIn", requestId: 4, workItemId, conversation: INTO, cols: 80, rows: 24 });
-    await c.until(() => (gate.asked > 0 ? true : undefined));
-    c.send({ type: "removeAccount", requestId: 5, id: other });
-    expect(await answer(c, 5)).toEqual({ type: "done", requestId: 5 });
-    gate.release();
-    expect(await brought(c, 4)).toEqual({ type: "error", requestId: 4, message: `No account ${String(other)} is kept, so the conversation is not brought in.` });
   });
 
   it("refuses, with a sentence and nothing started, a text that is no conversation's id, a conversation no kept account's folder keeps, one a live pane runs, one the live listing names, a listing that cannot be read, an archived work item and a work item whose branch is gone, and of two bring-ins of one conversation sent at once starts one (S12, S7, S8)", async () => {

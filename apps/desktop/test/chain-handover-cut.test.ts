@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // A hand-over (#55) whose chain the daemon's end cut, and which the next
 // daemon's start starts again from the records (Scope item 8, scenario 7).
 // Each case starts a daemon on a copy of a world that holds the records root

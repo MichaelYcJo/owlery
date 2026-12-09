@@ -1,9 +1,9 @@
-// layer: pty
+// layer: daemon
 // The records place of a repository (`src/daemon/daemon-repositories.ts`):
 // its plan and its setup, what the daemon reads of it at a repository's
 // addition and at each pass over the branches, and the work items a plan
-// that moves the check names. Every daemon runs on the fake adapter, on a
-// temporary repository, and no case starts an agent.
+// that moves the check names. No case starts a pane. Every daemon runs on
+// the fake adapter, on a temporary repository, and no case starts an agent.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -152,7 +152,8 @@ describe("the records place of a repository", () => {
     const { url } = await daemon({ worktreesRoot: made.root, commitPollMs: 60_000 });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "First", kind: "shell", cols: 80, rows: 24 });
+    // The creation names no kind of pane, so it opens none.
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "First", cols: 80, rows: 24 });
     expect((await c.message("inbox")).repositories[0]?.records).toEqual({ root: "agentory", check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: { is: "unset" }, hotfix: { is: "unset", prefix: "hotfix/" } });
   });
 

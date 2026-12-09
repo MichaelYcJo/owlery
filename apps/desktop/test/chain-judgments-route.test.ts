@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // A work item's chain whose route is left to the orchestrator: the chain
 // that runs the route it judged, as the daemon runs it from
 // `Daemon#startChain`. The judgment of the route as it is written into the

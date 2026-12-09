@@ -43,8 +43,8 @@
 // any depth, or a folder that holds one, the listing names every file of
 // that project, read from the projects vitest resolves for the
 // configuration: a change of `apps/desktop/test/slowed-process.ts` names
-// every file of the layers `process` and `pty`, and a change of a setup file
-// of every project names the whole suite (issue #977).
+// every file of the layers `process`, `daemon` and `pty`, and a change of a
+// setup file of every project names the whole suite (issue #977).
 //
 // For a given path that names no file or folder of the repository, the
 // command says so in one line on its error stream and goes on with the

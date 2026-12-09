@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The build stage of a work item's chain (#54) and the heavy runs a crafter's
 // prompt names (#472), as the daemon runs them from `Daemon#startChain`, which
 // each case calls through its client. Every session runs on the fake adapter,

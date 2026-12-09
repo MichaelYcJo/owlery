@@ -526,7 +526,8 @@ const HANDLERS: Handlers = {
     // A base that could not be fetched, where the form said so only after the person pressed Create, is said here: the work item was cut where the clone held that base.
     tell(message.requestId === formRequest ? createdSays : "");
     takeCreated(message);
-    takeStarted(message.session);
+    // A creation that named no kind of pane carries none.
+    if (message.session !== null) takeStarted(message.session);
     // The setup pane's output is sent to this window too, and drawn only once its tab is pressed, from the replay.
     const setupPane = message.workItem.setup?.paneId ?? null;
     if (setupPane !== null) detachUnshown(setupPane);

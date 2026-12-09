@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The frame stage of a work item's chain (#52), as the daemon runs it from
 // `Daemon#startChain`, which each case calls through its client. Every
 // session runs on the fake adapter, on a temporary repository, and no case

@@ -1,10 +1,12 @@
-// layer: pty
+// layer: daemon
 // A person's press that opens a work item's pull request
 // (`src/daemon/daemon-open-pull-request.ts`, H3 to H6 of #64). Each case
 // starts a daemon on a world of real git with a bare remote the world made
 // and a stand-in for `gh`, asks it over its socket, and reads the calls `gh`
 // was given, the remote's branches and what the daemon stored and sent. No
-// case starts an agent, and nothing reaches GitHub.
+// case starts a pane: the press refused while a pane's stage stands is in
+// `daemon-open-pull-request-pane.test.ts`. No case starts an agent, and
+// nothing reaches GitHub.
 import { readFileSync, readdirSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -77,7 +79,8 @@ describe("a person's press that opens a work item's pull request", () => {
   });
 
   it("opens a ready pull request on a hotfix branch whose head holds no inspection, with the hotfix body and no inspection section, keeps it with the repository and counts it, and the lists carry the branch's hotfix reading from the base (acceptance rows 4 and 5, H3, H6)", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    // The daemon reads the branches 50 ms apart, so the base's move is read at once and not up to 3 s after it: the case asserts no interval of that read.
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 50 });
     const a = stood.workItems[0]!;
     expect(stood.c.workItem(a.id)?.hotfix).toBeNull();
     prefixOnMain(stood, PREFIX);
@@ -195,19 +198,6 @@ describe("a person's press that opens a work item's pull request", () => {
     await stood.c.chain(1, "rested");
   });
 
-  it("refuses while a stage of a pane's chain stands in the work item, since that chain opens the pull request, and calls neither git's push nor gh, though the head is cleared (acceptance row 9)", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
-    const a = stood.workItems[0]!;
-    // A pane of the work item whose chain command tells the daemon the stage it runs, as `daemon-work-items-pane-stage.test.ts` has one tell it.
-    stood.c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 70, workItemId: a.id });
-    const pane = (await stood.c.message("started", (m) => m.requestId === 70)).session.id;
-    stood.d.stageTold({ is: "stage", folder: a.worktree, pane, kind: "inspection", round: 1, model: null });
-    await stood.c.until(() => (stood.c.workItem(a.id)?.paneStage ? true : undefined));
-    expect(await press(stood, a.id)).toEqual({ type: "error", requestId: 90, message: `The pull request does not open: a stage of a pane's chain stands in work item ${String(a.id)}, and that chain opens the pull request.` });
-    expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
-    expect(stood.c.workItem(a.id)?.pullRequest).toBeNull();
-  });
-
   it("reads the inspection at the head again at the press, and refuses a head a commit lapsed after the daemon's last read of the branch, calling neither git's push nor gh (H5, acceptance row 3)", async () => {
     // The daemon reads the branch at its start and then at its commit poll alone, which this case sets past its length, so the reading it holds when the press comes is the cleared one.
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, commitPollMs: 60_000 });
@@ -271,7 +261,8 @@ describe("a person's press that opens a work item's pull request", () => {
    * was given.
    */
   async function pressedForTheWatch(restMs = 100) {
-    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: restMs });
+    // The daemon reads the branches 50 ms apart, so each commit the case makes is read at once and not up to 3 s after it: no case asserts an interval of that read.
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: restMs, commitPollMs: 50 });
     const { worktree } = stood.workItems[0]!;
     const first = head(worktree);
     const carries = (at: string, body: string): void => {

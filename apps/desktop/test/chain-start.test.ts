@@ -1,14 +1,15 @@
-// layer: pty
+// layer: daemon
 // A work item's chain as the daemon runs it from `Daemon#startChain`, which
 // each case calls through its client: a chain run to its rest, the stages it
 // starts and the order they wait for the machine and end in, what it reads of
 // the worktree and commits between stages, and a chain that starts again from
 // the records. Its
 // build stage stands in `chain-build.test.ts`, its frame stage in
-// `chain-frame.test.ts`, and a stage that fails and a start that is refused
-// in `chain-start-stopped.test.ts`. Every session runs on the fake adapter,
-// on a temporary repository, the gate's command is a stand-in the case
-// names, and no case starts an agent.
+// `chain-frame.test.ts`, a stage that fails and a start that is refused
+// in `chain-start-stopped.test.ts`, and a stage that waits behind a pane of
+// the work item in `chain-pane.test.ts`. Every session runs on the fake
+// adapter, on a temporary repository, the gate's command is a stand-in the
+// case names, and no case starts an agent or a pane.
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -212,33 +213,6 @@ describe("a work item's chain", () => {
     expect(round).toMatchObject({ queuedAt: 1_000, startedAt: 5_000 });
     const ledger = await c.asked({ type: "readLedger", requestId: 3, workItemId: b.id });
     expect(ledger.type === "ledger" ? ledger.entries.find(({ chain }) => chain?.kind === "round")?.startedAt : ledger).toBe(5_000);
-  });
-
-  it("waits as a chain's first stage again where the chain is started anew after it stopped, behind a first stage that joined before it", async () => {
-    const machine: MachineReader = { read: () => ({ memoryBytes: 36 * 1024 ** 3, cores: 12, performanceCores: 6, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
-    const { c, workItems } = await standing(cleanups, ["First", "Second"], { roleAdapter: roles(), machine });
-    const [a, b] = workItems as [(typeof workItems)[number], (typeof workItems)[number]];
-    expect(await c.asked({ type: "setCaps", requestId: 1, agents: 1 })).toMatchObject({ type: "done" });
-    // A Claude Code pane takes the one place, so every stage waits.
-    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: a.id });
-    await c.message("machine", (m) => m.machine.agents.running === 1);
-    /** The newest queue every client was told, once it holds `length` sessions and none of `gone`. */
-    const queueOf = (length: number, gone: number[] = []) =>
-      c.until(() => {
-        const newest = c.messages.findLast((m) => m.type === "machine");
-        const queue = newest?.type === "machine" ? newest.machine.agents.queue : [];
-        return queue.length === length && !queue.some((id) => gone.includes(id)) ? queue : undefined;
-      });
-    expect(await c.startChain(a.id)).toBe("done");
-    const [round] = (await queueOf(1)) as [number];
-    // The person stops the waiting round, and the chain stops with it.
-    expect(await c.asked({ type: "stopHeadless", requestId: 3, id: round })).toMatchObject({ type: "done" });
-    await c.chain(a.id, "stopped");
-    expect(await c.startChain(b.id)).toBe("done");
-    const [second] = (await queueOf(1, [round])) as [number];
-    expect(await c.startChain(a.id)).toBe("done");
-    const queue = await queueOf(2);
-    expect(queue[0]).toBe(second);
   });
 
   it("goes on with no client connected: the chain is cleared after the client left, the daemon asks for no exit before it rests and holds the Mac awake from the start to the rest with no gap, the display too while the broad gate holds its turn, and a client that connects later is sent the chain in its ready", async () => {

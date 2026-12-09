@@ -1,4 +1,4 @@
-// layer: pty
+// layer: daemon
 // The person's answers to a work item's questions (`src/daemon/daemon-word.ts`):
 // the questions an earlier build parked a work item with, and the batch of
 // a request. Every daemon runs on the fake adapter, on a temporary

@@ -1,17 +1,20 @@
-// layer: pty
+// layer: daemon
 // What the inbox says of a work item's branch (`src/daemon/daemon-reads.ts`):
 // its new commits and changes, how far it is ahead of its base and behind
 // it, and the branch the read makes for a work item that has none yet.
-// Every daemon runs on the fake adapter, on a temporary repository, and no
-// case starts an agent. The other cases of the group "the inbox" stand in
-// `daemon-inbox.test.ts` and `daemon-panes-agent-state.test.ts`, and the 20
-// newest commits a branch lists, by a call, in `branch-since-base.test.ts`.
+// Each creation names no kind of pane, so no case starts one: the commit
+// read beside the agent state of the work item's shell pane stands in
+// `daemon-reads-branches-pane.test.ts`. Every daemon runs on the fake
+// adapter, on a temporary repository, and no case starts an agent. The other
+// cases of the group "the inbox" stand in `daemon-inbox.test.ts` and
+// `daemon-panes-agent-state.test.ts`, and the 20 newest commits a branch
+// lists, by a call, in `branch-since-base.test.ts`.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchedWorktree, branchOf, commitFile, git } from "./repositories";
-import { ASLEEP, NOTHING_NEW, daemon, client, watchedGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld } from "./daemon-run";
+import { daemon, client, watchedGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
 import { type Inbox, repository, commit, inboxes } from "./daemon-inbox-cases";
 import { pause } from "./waits";
@@ -22,36 +25,12 @@ const noBranch = world(() => noBranchWorld());
 const oddTitle = world(() => noBranchWorld("?!"));
 
 describe("the inbox", () => {
-  it("shows a commit made in a work item's worktree as one new commit, with its hash, its subject, its time, its lines and the file it changed, on the branch the read makes at it, and no agent state for its shell pane", async () => {
-    const { repo, root } = repository();
-    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 40 });
-    const c = await client(url);
-    await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Committed to", kind: "shell", cols: 80, rows: 24 });
-    const { workItem, session } = await c.message("workItemCreated");
-    expect(workItem).toMatchObject(NOTHING_NEW);
-    /** The newest commit of the worktree's branch, as the daemon lists one that adds a file of one line. */
-    const newest = (subject: string) => ({ hash: git(workItem.worktree, "rev-parse", "--short", "HEAD").trim(), subject, at: Number(git(workItem.worktree, "log", "-1", "--format=%ct").trim()) * 1000, added: 1, removed: 0 });
-    commit(workItem.worktree, "one.txt");
-    const one = newest("add one.txt");
-    // The work item has no branch until a read finds the commit, and the read makes it there. The branch's making and the read's counts each send an inbox, in either order.
-    const inbox = await c.message("inbox", (m) => m.workItems[0]?.commits?.length === 1 && m.workItems[0].aheadOfBase === 1 && m.workItems[0].branch !== null);
-    expect(inbox.workItems).toEqual([{ ...workItem, branch: "owlery/committed-to", ownsBranch: true, aheadOfBase: 1, newCommits: 1, buildCommits: 1, commits: [one], changes: { files: 1, added: 1, removed: 0, list: [{ path: "one.txt", added: 1, removed: 0 }] }, state: ASLEEP }]);
-    expect(inbox.sessions).toEqual([{ ...session, state: null }]);
-    commit(workItem.worktree, "two.txt");
-    const two = newest("add two.txt");
-    const later = await c.message("inbox", (m) => m.workItems[0]?.newCommits === 2);
-    // Newest first.
-    expect(later.workItems[0]?.commits).toEqual([two, one]);
-    expect(later.workItems[0]?.changes).toEqual({ files: 2, added: 2, removed: 0, list: [{ path: "one.txt", added: 1, removed: 0 }, { path: "two.txt", added: 1, removed: 0 }] });
-  });
-
   it("asks git for a branch's log and diff only where its head moved since it last read them, and tells every client of a head that moved though the count stayed", async () => {
     const { repo, root, base } = repository();
     const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Amended", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Amended", cols: 80, rows: 24 });
     // A rename gives the work item its branch, so each read is of the branch.
     const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     const watched = watchedGit(base);
@@ -113,7 +92,7 @@ describe("the inbox", () => {
     const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Ahead", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Ahead", cols: 80, rows: 24 });
     // A rename gives the work item its branch, which the base later merges.
     const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     expect([workItem.baseBranch, workItem.aheadOfBase, workItem.behindBase]).toEqual(["main", 0, 0]);
@@ -139,7 +118,7 @@ describe("the inbox", () => {
     const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Ahead of the remote", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Ahead of the remote", cols: 80, rows: 24 });
     // A rename gives the work item its branch, which the remote later pulls.
     const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     expect([workItem.baseBranch, workItem.aheadOfBase, workItem.behindBase]).toEqual(["origin/main", 0, 0]);
@@ -163,11 +142,11 @@ describe("the inbox", () => {
     const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo, title: "From a commit", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "From a commit", cols: 80, rows: 24 });
     const detached = (await c.message("workItemCreated", (m) => m.requestId === 1)).workItem;
     expect([detached.baseBranch, detached.aheadOfBase, detached.behindBase]).toEqual([null, null, null]);
     git(repo, "checkout", "--quiet", "-b", "feature");
-    c.send({ type: "createWorkItem", requestId: 2, repo, title: "From a feature", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 2, repo, title: "From a feature", cols: 80, rows: 24 });
     const cut = (await c.message("workItemCreated", (m) => m.requestId === 2)).workItem;
     expect([cut.baseBranch, cut.aheadOfBase, cut.behindBase]).toEqual(["feature", 0, 0]);
     commit(detached.worktree, "one.txt");
@@ -182,7 +161,7 @@ describe("the inbox", () => {
     const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Removed", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Removed", cols: 80, rows: 24 });
     // A rename gives the work item its branch, which the case then removes.
     const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     commit(workItem.worktree, "one.txt");
@@ -206,7 +185,7 @@ describe("the inbox", () => {
     const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Removed from a commit", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Removed from a commit", cols: 80, rows: 24 });
     // A rename gives the work item its branch, which the case then removes.
     const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     expect([workItem.baseBranch, workItem.aheadOfBase, workItem.behindBase]).toEqual([null, null, null]);
@@ -284,7 +263,7 @@ describe("the inbox", () => {
     const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Urgent", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Urgent", cols: 80, rows: 24 });
     const { workItem } = await c.message("workItemCreated");
     expect([workItem.branch, workItem.hotfix]).toEqual([null, null]);
     git(workItem.worktree, "switch", "--quiet", "-c", "hotfix/x");
@@ -322,7 +301,7 @@ describe("the inbox", () => {
     const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Quiet", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Quiet", cols: 80, rows: 24 });
     // A rename gives the work item its branch, so the commit's read makes none and sends no inbox for one.
     const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     c.messages.length = 0;

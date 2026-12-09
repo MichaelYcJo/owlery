@@ -113,6 +113,20 @@ describe("the report of a run's times", () => {
     );
   });
 
+  it("prints the layer `daemon` between `process` and `pty` with its budget of 60 s a file, and names a `daemon` file past it (A4)", async () => {
+    const modules = [module("test/a.test.ts", "process", 3_000), module("test/b.test.ts", "daemon", 61_000), module("test/c.test.ts", "daemon", 2_000), module("test/d.test.ts", "pty", 4_000)];
+    expect(await report({}, modules, 70_000)).toBe(
+      [
+        "Test times against each layer's file budget, in a run of 70.0 s (scripts/layers.mjs):",
+        "  process  1 file, 3.0 s in all, the longest 3.0 s, test/a.test.ts; budget 60.0 s a file",
+        "  daemon   2 files, 63.0 s in all, the longest 61.0 s, test/b.test.ts; budget 60.0 s a file",
+        "  pty      1 file, 4.0 s in all, the longest 4.0 s, test/d.test.ts; budget 60.0 s a file",
+        "  past its budget: test/b.test.ts, 61.0 s of the daemon layer's 60.0 s",
+        "",
+      ].join("\n"),
+    );
+  });
+
   it("writes nothing for GitHub off GitHub, and prints no line past a budget where every file is within its own", async () => {
     const summary = join(folder(), "summary.md");
     const printed = await report({ GITHUB_STEP_SUMMARY: summary }, [module("test/a.test.ts", "logic", 5_000)], 5_100);

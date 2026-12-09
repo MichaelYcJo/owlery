@@ -35,10 +35,10 @@ function appFolder(files: Record<string, string>): string {
 }
 
 describe("the layer line", () => {
-  it("is read in one spelling, `// layer: ` and one of the four names, and in no other", () => {
+  it("is read in one spelling, `// layer: ` and one of the five names, and in no other", () => {
     for (const layer of LAYERS) expect(layerOf(`// layer: ${layer}`)).toBe(layer);
-    expect(LAYERS).toEqual(["logic", "process", "pty", "app"]);
-    for (const line of ["//layer: logic", "// layer:logic", "// layer: Logic", "// Layer: pty", "// layer: logic ", " // layer: logic", "// layer: unit", "// layer: logic\r", "/* layer: logic */", "// layer: app, pty", ""]) expect(layerOf(line)).toBeNull();
+    expect(LAYERS).toEqual(["logic", "process", "daemon", "pty", "app"]);
+    for (const line of ["//layer: logic", "// layer:logic", "// layer: Logic", "// Layer: pty", "// layer: logic ", " // layer: logic", "// layer: unit", "// layer: logic\r", "/* layer: logic */", "// layer: app, pty", "// layer: Daemon", "// layer: daemons", ""]) expect(layerOf(line)).toBeNull();
   });
 
   it("puts each test file of the folder `test` in the layer its first line names, in its subfolders too, and reads no file that is no test file", () => {
@@ -47,13 +47,14 @@ describe("the layer line", () => {
       "test/b.test.ts": "// layer: app\n",
       "test/c.test.ts": "// layer: process\n// layer: app\n",
       "test/inner/d.test.ts": "// layer: pty\n",
+      "test/e.test.ts": "// layer: daemon\n",
       "test/helper.ts": "export {};\n",
       "test/fixtures/stand-in": "#!/bin/sh\n",
     });
-    expect(filesByLayer(root)).toEqual({ logic: ["test/a.test.ts"], process: ["test/c.test.ts"], pty: ["test/inner/d.test.ts"], app: ["test/b.test.ts"] });
+    expect(filesByLayer(root)).toEqual({ logic: ["test/a.test.ts"], process: ["test/c.test.ts"], daemon: ["test/e.test.ts"], pty: ["test/inner/d.test.ts"], app: ["test/b.test.ts"] });
   });
 
-  it("stops, naming each test file whose first line is no layer line and the four lines it reads", () => {
+  it("stops, naming each test file whose first line is no layer line and the five lines it reads", () => {
     const root = appFolder({
       "test/named.test.ts": "// layer: logic\n",
       "test/second.test.ts": "// What these cases hold.\n// layer: logic\n",
@@ -67,13 +68,13 @@ describe("the layer line", () => {
       message = (error as Error).message;
     }
     expect(message).toBe(
-      "These test files open with no layer line: test/empty.test.ts, test/inner/unit.test.ts, test/second.test.ts. A test file's first line names its layer, and is one of `// layer: logic`, `// layer: process`, `// layer: pty` and `// layer: app`. docs/testing.md *The layers* says what a case of each layer may do.",
+      "These test files open with no layer line: test/empty.test.ts, test/inner/unit.test.ts, test/second.test.ts. A test file's first line names its layer, and is one of `// layer: logic`, `// layer: process`, `// layer: daemon`, `// layer: pty` and `// layer: app`. docs/testing.md *The layers* says what a case of each layer may do.",
     );
   });
 });
 
 describe("the count of files at once", () => {
-  it("gives the projects `logic`, `process` and `pty` one count, two thirds of the cores rounded and never under 1, and the built-app files three, in a group after theirs, on a machine of any count of cores (R14)", () => {
+  it("gives the projects `logic`, `process`, `daemon` and `pty` one count, two thirds of the cores rounded and never under 1, and the built-app files three, in a group after theirs, on a machine of any count of cores (R14)", () => {
     const counts: [number, number][] = [
       [1, 1],
       [2, 1],
@@ -85,7 +86,7 @@ describe("the count of files at once", () => {
       [16, 11],
     ];
     const ofProjects = (cores?: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => Object.fromEntries(projectsOf(APP_DIR, cores).map(({ test }) => [test?.name, { maxWorkers: test?.maxWorkers, groupOrder: test?.sequence?.groupOrder }]));
-    const given = (count: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => ({ logic: { maxWorkers: count, groupOrder: undefined }, process: { maxWorkers: count, groupOrder: undefined }, pty: { maxWorkers: count, groupOrder: undefined }, app: { maxWorkers: 3, groupOrder: 1 } });
+    const given = (count: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => ({ logic: { maxWorkers: count, groupOrder: undefined }, process: { maxWorkers: count, groupOrder: undefined }, daemon: { maxWorkers: count, groupOrder: undefined }, pty: { maxWorkers: count, groupOrder: undefined }, app: { maxWorkers: 3, groupOrder: 1 } });
     expect(counts.map(([cores]) => [cores, ofProjects(cores)])).toEqual(counts.map(([cores, count]) => [cores, given(count)]));
     // The configuration a run loads takes the machine's own cores, and two loads of it take one count.
     expect([ofProjects(), ofProjects()]).toEqual([given(filesAtOnce(availableParallelism())), given(filesAtOnce(availableParallelism()))]);
@@ -103,6 +104,8 @@ describe("the guards of the layers", () => {
 
   beforeAll(() => {
     const builtApp = JSON.stringify(join(APP_DIR, "test", "built-app"));
+    const daemonRun = JSON.stringify(join(APP_DIR, "test", "daemon-run"));
+    const repositories = JSON.stringify(join(APP_DIR, "test", "repositories"));
     const root = appFolder({
       // A package of the fixture's own, which vitest leaves to Node to load, as it does each package of `node_modules`.
       "node_modules/starts-a-process/package.json": JSON.stringify({ name: "starts-a-process", type: "module", exports: "./index.js" }),
@@ -113,7 +116,7 @@ describe("the guards of the layers", () => {
         'import { createRequire } from "node:module";',
         'import { spawn as spawnPty } from "node-pty";',
         'import { run } from "starts-a-process";',
-        'import { it } from "vitest";',
+        'import { beforeAll, describe, it } from "vitest";',
         `import { buildApp } from ${builtApp};`,
         'const required = createRequire(import.meta.url)("node:child_process");',
         `for (const name of ${JSON.stringify(STARTERS)}) {`,
@@ -121,8 +124,14 @@ describe("the guards of the layers", () => {
         '  it(`required ${name}`, () => { required[name]("/usr/bin/true", [], () => {}); });',
         "}",
         'it("a package Node loads", () => { run(); });',
+        // Twice, as a case whose code tries a command more than once does.
+        'it("logic: a process whose throw its code catches", () => { for (const _ of [1, 2]) { try { imported.execFileSync("/usr/bin/true"); } catch {} } });',
         'it("logic: a pty", () => { spawnPty("/bin/echo", [], {}); });',
+        'it("logic: a pty whose throw its code catches", () => { try { spawnPty("/bin/echo", [], {}); } catch {} });',
         'it("logic: the built app", () => { buildApp(); });',
+        // A group whose setup starts a process, which the guard refuses before any case of the group runs, then a case of another group.
+        'describe("logic: a group whose setup starts a process", () => { beforeAll(() => { imported.execFileSync("/usr/bin/true"); }); it("logic: a case of that group", () => {}); });',
+        'it("logic: a case after a group whose setup was refused", () => {});',
         "",
       ].join("\n"),
       "test/process.test.ts": [
@@ -133,7 +142,34 @@ describe("the guards of the layers", () => {
         `import { buildApp } from ${builtApp};`,
         'it("process: git", () => { expect(execFileSync("git", ["--version"], { encoding: "utf8" })).toMatch(/^git version /); });',
         'it("process: a pty", () => { spawnPty("/bin/echo", [], {}); });',
+        'it("process: a pty whose throw its code catches", () => { try { spawnPty("/bin/echo", [], {}); } catch {} });',
         'it("process: the built app", () => { buildApp(); });',
+        "",
+      ].join("\n"),
+      "test/daemon.test.ts": [
+        "// layer: daemon",
+        'import { writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        'import { spawn as spawnPty } from "node-pty";',
+        'import { it } from "vitest";',
+        `import { buildApp } from ${builtApp};`,
+        `import { cleanups, client, daemon } from ${daemonRun};`,
+        `import { temporaryRepository } from ${repositories};`,
+        'it("daemon: a daemon and its client", async () => { const { url } = await daemon(); const c = await client(url); await c.message("ready"); });',
+        'it("daemon: a pty", () => { spawnPty("/bin/echo", [], {}); });',
+        'it("daemon: a pty whose throw its code catches", () => { try { spawnPty("/bin/echo", [], {}); } catch {} });',
+        // The daemon catches the throw of the setup pane's start, and records a failed setup, and the throw of the session pane's, which it answers with an `error`; the case reads either answer and asserts nothing else.
+        "it(\"daemon: a creation whose setup runs a command\", async () => {",
+        "  const made = temporaryRepository();",
+        "  cleanups.push(made.remove);",
+        '  writeFileSync(join(made.repo, ".worktreesetup"), "true");',
+        "  const { url } = await daemon({ worktreesRoot: made.root });",
+        "  const c = await client(url);",
+        '  await c.message("ready");',
+        '  c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", kind: "shell", cols: 80, rows: 24, setupCommand: "true" });',
+        '  await c.until(() => c.messages.find((m) => (m.type === "workItemCreated" || m.type === "error") && m.requestId === 1));',
+        "});",
+        'it("daemon: the built app", () => { buildApp(); });',
         "",
       ].join("\n"),
       "test/pty.test.ts": [
@@ -174,13 +210,39 @@ describe("the guards of the layers", () => {
     expect(failure("a package Node loads")).toBe("Error: A case of a `logic` file started a process with execFileSync. A file whose cases start git or another process opens with `// layer: process`.");
   });
 
-  it("lets a case of a `process` file start git, and makes node-pty's `spawn` throw in a case of a `logic` or a `process` file with the sentence that names `pty`", () => {
+  it("fails a case of a `logic` file whose start of a process threw where the case's code caught the throw, naming the sentence once, adds no second failure to a case whose throw was not caught, and fails no case for a start refused outside it (A1)", () => {
+    const sentence = "A case of a `logic` file started a process with execFileSync. A file whose cases start git or another process opens with `// layer: process`.";
+    const caught = "logic: a process whose throw its code catches";
+    expect(failure(caught)).toBe(`Error: ${sentence}`);
+    // The case's code caught two throws of one sentence.
+    expect(ran.get(caught)?.failureMessages[0]?.split(sentence).length, caught).toBe(2);
+    for (const name of STARTERS) {
+      for (const how of ["imported", "required"]) expect(ran.get(`${how} ${name}`)?.failureMessages.length, `${how} ${name}`).toBe(1);
+    }
+    expect(ran.get("a package Node loads")?.failureMessages.length).toBe(1);
+    // A start refused in a group's setup, outside every case, fails no case of another group.
+    expect(ran.get("logic: a case after a group whose setup was refused")?.status, printed).toBe("passed");
+  });
+
+  it("lets a case of a `process` file start git and a case of a `daemon` file start a daemon and connect to it, and makes node-pty's `spawn` throw in a case of a `logic`, a `process` or a `daemon` file with the sentence that names `pty`", () => {
     expect(ran.get("process: git")?.status, printed).toBe("passed");
-    for (const layer of ["logic", "process"]) expect(failure(`${layer}: a pty`)).toBe(`Error: A case of a \`${layer}\` file started a pty. A file whose cases start a Daemon, a pane or a pty opens with \`// layer: pty\`.`);
+    expect(ran.get("daemon: a daemon and its client")?.status, printed).toBe("passed");
+    for (const layer of ["logic", "process", "daemon"]) expect(failure(`${layer}: a pty`)).toBe(`Error: A case of a \`${layer}\` file started a pty. A file whose cases start a pane or a pty opens with \`// layer: pty\`.`);
+    // A throw the case did not catch fails it once, and the guard's end of the case adds no second failure of the same sentence.
+    for (const layer of ["logic", "process", "daemon"]) expect(ran.get(`${layer}: a pty`)?.failureMessages.length, layer).toBe(1);
+  });
+
+  it("fails a case of a `logic`, a `process` or a `daemon` file whose pty's start threw where the case's code or the daemon caught the throw, as the daemon catches the setup pane's start of a creation, naming the sentence once (A2)", () => {
+    const sentence = (layer: string): string => `A case of a \`${layer}\` file started a pty. A file whose cases start a pane or a pty opens with \`// layer: pty\`.`;
+    for (const layer of ["logic", "process", "daemon"]) expect(failure(`${layer}: a pty whose throw its code catches`), layer).toBe(`Error: ${sentence(layer)}`);
+    // The creation's setup pane and its session pane each threw, and the daemon caught both.
+    const creation = "daemon: a creation whose setup runs a command";
+    expect(failure(creation)).toBe(`Error: ${sentence("daemon")}`);
+    expect(ran.get(creation)?.failureMessages[0]?.split(sentence("daemon")).length, creation).toBe(2);
   });
 
   it("makes `buildApp` and `BuiltApp.start` throw in a case of any layer but `app`, with the sentence that names `app`", () => {
-    for (const layer of ["logic", "process", "pty"]) expect(failure(`${layer}: the built app`)).toBe(`Error: A case of a \`${layer}\` file started the built app with buildApp. A file whose cases start the built app opens with \`// layer: app\`.`);
+    for (const layer of ["logic", "process", "daemon", "pty"]) expect(failure(`${layer}: the built app`)).toBe(`Error: A case of a \`${layer}\` file started the built app with buildApp. A file whose cases start the built app opens with \`// layer: app\`.`);
     expect(failure("pty: a start of the built app")).toBe("Error: A case of a `pty` file started the built app with BuiltApp.start. A file whose cases start the built app opens with `// layer: app`.");
   });
 });
