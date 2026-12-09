@@ -20,9 +20,10 @@ import { git, writeStore } from "./repositories";
  * chain's first start, so round 1 targets `release/x` and `Merge` answers
  * `Owlery` where the destination is the merge. `world` is the work item
  * `Merged work` as `standing` builds it, which the case's file built once
- * (`worlds.ts#world`), and the daemon starts on a copy of it.
+ * (`worlds.ts#world`), and the daemon starts on a copy of it; where none is
+ * given, `standing` builds the work item for the case.
  */
-export async function delegated(cleanups: Cleanups, options: Partial<DaemonOptions> & { world: { copy(cleanups: Cleanups): Promise<StandingWorld> } }, destination = "merge", route = "whole") {
+export async function delegated(cleanups: Cleanups, options: Partial<DaemonOptions> & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> } }, destination = "merge", route = "whole") {
   const stood = await standing(cleanups, ["Merged work"], { roleAdapter: roles({ proofer: clean }), ...options });
   await stood.d.close();
   git(stood.made.repo, "branch", "release/x", "main");

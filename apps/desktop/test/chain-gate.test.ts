@@ -555,7 +555,7 @@ describe("the broad gate of a work item's chain", () => {
     expect(existsSync(file)).toBe(false);
   });
 
-  it("runs, on a copy of a world whose rounds settled, the command and the environment a case gives the daemon `standing` starts on it, with the copy at its world's stage before the gate, and the world's own command where the case gives none; a case that gives a command on a world that does not run one, or on a world it builds, is refused (A2 of #1045)", async () => {
+  it("runs, on a copy of a world whose rounds settled, the command and the environment a case gives the daemon `standing` starts on it, with the copy at its world's stage before the gate, and the world's own command where the case gives none; a case that gives a command on a world that does not run one, with no environment for the gate, or on a world it builds, is refused (A2 of #1045)", async () => {
     const out = outside();
     const given = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: 'echo "$GREETING" > "$OUT/ran"', gateEnv: env({ OUT: out, GREETING: "hello" }), roleAdapter: roles() });
     const a = given.workItems[0]!;
@@ -572,6 +572,7 @@ describe("the broad gate of a work item's chain", () => {
     expect((await plain.c.chain(b.id, "rested")).stages[0]).toEqual(gateStage({ gate: { command: GATE_GIVEN, exitCode: 0, output: false } }));
 
     await expect(standing(cleanups, ["Cleared work"], { world: settledWork, gateCommand: "exit 3" })).rejects.toThrow(`A case gives its broad gate's command on a copy of a world whose config.json names ${JSON.stringify(GATE_GIVEN)} under "Broad gate", and this world's names "true": build it with \`gate: GATE_GIVEN\`.`);
+    await expect(standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: "exit 3", gateEnv: undefined })).rejects.toThrow("A case that gives its broad gate's command on a copy gives the gate an environment, which the command reaches the gate through, and this one names none.");
     await expect(standing(cleanups, ["Cleared work"], { gateCommand: "exit 3" })).rejects.toThrow("A case that builds its own world gives its broad gate's command as `gate`, which its config.json then names, and `gateCommand` only on a copy of a world.");
   });
 
