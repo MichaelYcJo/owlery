@@ -47,8 +47,8 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
           'import { join } from "node:path";',
           'import { afterEach, it } from "vitest";',
           limit("process").split("\n").slice(4).join("\n"),
-          "// The meta of each case Vitest ends, which the run's record of times reads.",
-          'afterEach(({ task }) => { if (task.name.startsWith("is ended")) appendFileSync(join(process.env.FIXTURE_OUT ?? "", "awaiting"), `${JSON.stringify({ name: task.name, awaiting: (task.meta as Record<string, unknown>).awaiting })}\\n`); });',
+          "// The meta of each case Vitest ends, which the run's record of times reads, and the message of each case's failure, whichever reporters the run prints with.",
+          'afterEach(({ task }) => { appendFileSync(join(process.env.FIXTURE_OUT ?? "", "awaiting"), `${JSON.stringify({ name: task.name, awaiting: (task.meta as Record<string, unknown>).awaiting, messages: (task.result?.errors ?? []).map((error) => error.message) })}\\n`); });',
           'const reads = join(process.env.FIXTURE_OUT ?? "", "reads");',
           'const count = (): number => readFileSync(reads, "utf8").split("\\n").length - 1;',
           "// Each case loads the module of waits within its body, so the mark its wait reads is the setup file's.",
@@ -102,9 +102,13 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
     const site = `test/ended.test.ts:${String(endedLines.join("\n").split("\n").findIndex((line) => line.includes("await until(")) + 1)}`;
     expect(run.printed).toMatch(new RegExp(`Test timed out in ${ENDED_MS}ms\\.\\n[^\\n]*\\nThe case still awaited these waits of waits\\.ts when Vitest ended it:\\nuntil at ${site.replaceAll(".", "\\.")}, waiting for a state that never comes, for \\d+ ms; the last value read was undefined`, "u"));
     expect(run.printed).toMatch(new RegExp(`Test timed out in ${ENDED_MS}ms\\.\\n[^\\n]*\\nThe case awaited no wait of waits\\.ts when Vitest ended it\\.`, "u"));
-    expect(run.printed).toContain("a failure of its own");
-    expect(run.printed.match(/when Vitest ended it/gu)?.length, run.printed).toBe(2);
-    const metas = wrote("awaiting").trim().split("\n").map((line) => JSON.parse(line) as { name: string; awaiting: { site: string; what: string | null; waitedMs: number }[] });
+    const failures = wrote("awaiting").trim().split("\n").map((line) => JSON.parse(line) as { name: string; awaiting?: { site: string; what: string | null; waitedMs: number }[]; messages: string[] });
+    // Each failure's own message, as the case's process holds it: a run on GitHub adds a reporter that prints each failure once more (#1147's `unit (2)`, run 48227939437).
+    const messageOf = (name: string): string[] => failures.find((failure) => failure.name === name)?.messages ?? [];
+    expect(messageOf("fails of its own"), run.printed).toEqual(["a failure of its own"]);
+    expect(messageOf("is ended at its limit while its wait polls").map((message) => message.match(/when Vitest ended it/gu)?.length), run.printed).toEqual([1]);
+    expect(messageOf("is ended at its limit awaiting no wait").map((message) => message.match(/when Vitest ended it/gu)?.length), run.printed).toEqual([1]);
+    const metas = failures.filter((failure) => failure.name.startsWith("is ended")).map(({ name, awaiting = [] }) => ({ name, awaiting }));
     expect(metas.map(({ name, awaiting }) => ({ name, awaiting: awaiting.map(({ site: at, what }) => ({ site: at, what })) })), run.printed).toEqual([
       { name: "is ended at its limit while its wait polls", awaiting: [{ site, what: "a state that never comes" }] },
       { name: "is ended at its limit awaiting no wait", awaiting: [] },
