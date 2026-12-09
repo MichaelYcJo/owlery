@@ -1,10 +1,14 @@
 // layer: logic
-// The units of `src/daemon/stages-before-build.ts` that read text alone: the
+// The units of `src/daemon/stages-before-build.ts` that read text alone, or
+// reads handed to them: the
 // framer's mark at a design's foot (`frameMarkOf`, which reads the foot as
 // `chain/record-names.ts#frameFoot` does) and the batch a frame leaves in the
 // record of decisions (`batchAtFrame`), with the framer's questions it asks
-// as `src/daemon/frame-questions.ts` reads them from `frame/questions.md`.
-// Each case calls the unit with the text it is given, and starts no process.
+// as `src/daemon/frame-questions.ts` reads them from `frame/questions.md`;
+// and the work items the frame stage's prompt names beside a work item
+// (`workItemsBeside`), whose reads of the store, the directories and git
+// each case hands it as functions and notes. Each case calls the unit with
+// what it is given, and starts no process.
 // The units of the module that read a repository stand in
 // `stages-before-build.test.ts`, the frame stage the daemon runs in
 // `chain-frame.test.ts`, and the batch's reading of a table in the older form,
@@ -13,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import { frameFoot } from "../src/daemon/chain/record-names";
 import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
-import { batchAtFrame, frameMarkOf } from "../src/daemon/stages-before-build";
+import { type BesideItem, type BesideReads, batchAtFrame, frameMarkOf, workItemsBeside } from "../src/daemon/stages-before-build";
 import { NAME, TODAY } from "./chain-work-item";
 
 /** The design a framer writes, with its mark as its last line unless `mark` gives another. */
@@ -159,5 +163,65 @@ describe("the framer's questions the batch asks", () => {
         default: "Fast",
       },
     ]);
+  });
+});
+
+describe("the work items the frame stage's prompt names beside a work item", () => {
+  const REPO = "/repo";
+  const OWN = "/worktrees/framing";
+  const ITEM = { id: 1, worktree: OWN, baseBranch: "main" };
+  /** A stored work item of the repository given, beside the one framed unless `given` says otherwise. */
+  const other = (id: number, given: Partial<BesideItem> = {}, folder = REPO): { item: BesideItem; repository: { folder: string } } => ({ item: { id, worktree: `/worktrees/${String(id)}`, branch: `owlery/${String(id)}`, baseBranch: "main", archivedAt: null, ...given }, repository: { folder } });
+  /** The directory of a work item's records, as the store's worktree holds it. */
+  const directoryOf = (id: number): string => `/worktrees/${String(id)}/agentory/threads/179538880${String(id)}-other`;
+
+  /** What the choice reads, with each read noted in `read`: the store gives `held`, `directories` the directory of each worktree, and `files` the paths each branch holds. */
+  const besideReads = (read: string[], held: ReturnType<typeof other>[], directories: Record<string, string>, files: Record<string, string[]>): BesideReads => ({
+    workItems: () => (read.push("workItems"), held),
+    directory: (worktree, branch) => (read.push(`directory ${worktree} ${branch}`), directories[worktree] ?? null),
+    fileAt: (worktree, commit, path) => (read.push(`fileAt ${worktree} ${commit} ${path}`), Promise.resolve(files[commit]?.includes(path) === true ? "text" : null)),
+  });
+
+  it("names none for a work item with no base branch, before it reads the store", async () => {
+    const read: string[] = [];
+    expect(await workItemsBeside({ ...ITEM, baseBranch: null }, REPO, besideReads(read, [other(2, { baseBranch: null })], {}, {}))).toEqual([]);
+    expect(read).toEqual([]);
+  });
+
+  it("passes over the work item itself, another repository's, an archived one, one of another base branch and one with no branch, each with no read of its own", async () => {
+    const read: string[] = [];
+    const held = [other(1, { worktree: OWN, branch: "owlery/framing" }), other(3, {}, "/elsewhere"), other(4, { archivedAt: 5 }), other(5, { baseBranch: "release" }), other(6, { branch: null })];
+    expect(await workItemsBeside(ITEM, REPO, besideReads(read, held, {}, {}))).toEqual([]);
+    expect(read).toEqual(["workItems"]);
+  });
+
+  it("names each other work item of the repository and base branch in the store's order, with its directory from its worktree's top where its branch holds the routing, and whether its branch holds the design, read in the framed work item's worktree", async () => {
+    const read: string[] = [];
+    const folder = (id: number): string => `agentory/threads/179538880${String(id)}-other`;
+    const held = [other(7), other(2), other(8)];
+    const directories = { "/worktrees/2": directoryOf(2), "/worktrees/7": directoryOf(7), "/worktrees/8": directoryOf(8) };
+    const files = { "owlery/7": [`${folder(7)}/routing.md`, `${folder(7)}/frame/design.md`], "owlery/2": [`${folder(2)}/routing.md`], "owlery/8": [`${folder(8)}/frame/design.md`] };
+    expect(await workItemsBeside(ITEM, REPO, besideReads(read, held, directories, files))).toEqual([
+      { branch: "owlery/7", directory: folder(7), framed: true },
+      { branch: "owlery/2", directory: folder(2), framed: false },
+      { branch: "owlery/8", directory: null, framed: false },
+    ]);
+    expect(read).toEqual([
+      "workItems",
+      `directory /worktrees/7 owlery/7`,
+      `fileAt ${OWN} owlery/7 ${folder(7)}/routing.md`,
+      `fileAt ${OWN} owlery/7 ${folder(7)}/frame/design.md`,
+      `directory /worktrees/2 owlery/2`,
+      `fileAt ${OWN} owlery/2 ${folder(2)}/routing.md`,
+      `fileAt ${OWN} owlery/2 ${folder(2)}/frame/design.md`,
+      `directory /worktrees/8 owlery/8`,
+      `fileAt ${OWN} owlery/8 ${folder(8)}/routing.md`,
+    ]);
+  });
+
+  it("names a work item whose worktree's records name its branch in no one directory with no directory, and reads no file at its branch", async () => {
+    const read: string[] = [];
+    expect(await workItemsBeside(ITEM, REPO, besideReads(read, [other(2)], {}, { "owlery/2": [`agentory/threads/1795388802-other/frame/design.md`] }))).toEqual([{ branch: "owlery/2", directory: null, framed: false }]);
+    expect(read).toEqual(["workItems", "directory /worktrees/2 owlery/2"]);
   });
 });

@@ -16,7 +16,7 @@ import { type Ask, leftOpen, leftOpenAgain, undecidedAsk } from "./chain/answers
 import { ORCHESTRATOR, convergenceDecided, convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, type OrchestratorRoute, routeHistory, routeJudgmentOf, rulingPrompt, rulingsOf } from "./chain/judgments";
 import { carriedDecided, carriedHeavy } from "./chain/carried";
 import { INSPECTOR } from "./chain/prompts";
-import { INSPECTION_RULING_SUBJECT, DESIGN_FILE, FRAME_FOLDER, ROUNDS_FOLDER, roundFile } from "./chain/record-names";
+import { INSPECTION_RULING_SUBJECT, ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { dayOf, type RouteAnswer } from "./chain/routing";
 import { ChainStop, StageStopped, chainStoppedSays, withheldSays } from "./chain/says";
 import { followUpSettled, followUpStep, followUpsOf, settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementWhy, withSettlementCloses, workItemCost } from "./chain/settlement";
@@ -38,12 +38,12 @@ import type { RecordSubject } from "./daemon-record";
 import type { RouteSubject } from "./daemon-route";
 import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { RECORD_FILE, ROUTING_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
+import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
 import type { Ledger } from "./ledger";
 import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore } from "./repositories";
 import { inspectionStage, recordVerdict } from "./stage-records";
-import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage } from "./stages-before-build";
+import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
 import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
 
 /** The options of the daemon the chain's run reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -441,7 +441,9 @@ export class ChainRunSubject {
    * work item's directory, the `frame/` folder its file tools write in, the
    * issue's record where the head holds one, the draft an earlier frame
    * stage left, and the other work items of the repository with the work
-   * item's base branch (`stages-before-build.ts#frameStage`, `framesBeside`).
+   * item's base branch (`stages-before-build.ts#frameStage`,
+   * `stages-before-build.ts#workItemsBeside`, which the run hands the
+   * store's work items, the directory's read and git's read of a file).
    * Once the session has ended, the daemon reads the three files of the
    * frame and commits them (`stages-before-build.ts#recordFrame`), and where
    * one check does not hold it commits nothing and the stage fails with a
@@ -449,7 +451,7 @@ export class ChainRunSubject {
    */
   private async runFrame({ item, repository }: Held, directory: string, standing: Standing): Promise<void> {
     const place = this.placeOf(item, directory);
-    const prompt = await frameStage(place, standing, await this.framesBeside(item, repository.folder), item.title);
+    const prompt = await frameStage(place, standing, await workItemsBeside(item, repository.folder, { workItems: () => this.store.workItems(), directory: workItemDirectory, fileAt }), item.title);
     const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
     await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), null, skeleton));
   }
@@ -475,29 +477,6 @@ export class ChainRunSubject {
     const prompt = await buildStage(place, standing, step, base, this.listing());
     const { asks } = await this.runStage(item.id, "build", step.phase, { role: "crafter", stage: "build" }, item.worktree, prompt, (answer, refused, named, left) => recordBuild({ ...place, left }, standing, step, { answer, builtBy: named?.id ?? null, refused }, this.turnOf(item)));
     return asks;
-  }
-
-  /**
-   * The other work items of the repository `repo` whose base branch is the
-   * work item's, for the frame stage's prompt, each with a branch, in the
-   * store's order: its branch, the folder of its directory from its
-   * worktree's top where its branch's head holds that directory's
-   * `routing.md`, and whether that head holds the directory's
-   * `frame/design.md`. A work item with no base branch has none beside it,
-   * and an archived one is none.
-   */
-  private async framesBeside(item: Held["item"], repo: string): Promise<{ branch: string; directory: string | null; framed: boolean }[]> {
-    if (item.baseBranch === null) return [];
-    const beside: { branch: string; directory: string | null; framed: boolean }[] = [];
-    for (const other of this.store.workItems()) {
-      const { branch } = other.item;
-      if (other.item.id === item.id || other.repository.folder !== repo || other.item.archivedAt !== null || other.item.baseBranch !== item.baseBranch || branch === null) continue;
-      const found = workItemDirectory(other.item.worktree, branch);
-      const folder = found === null ? null : relative(other.item.worktree, found);
-      const held = folder !== null && (await fileAt(item.worktree, branch, `${folder}/${ROUTING_FILE}`)) !== null;
-      beside.push({ branch, directory: held ? folder : null, framed: held && (await fileAt(item.worktree, branch, `${folder}/${FRAME_FOLDER}/${DESIGN_FILE}`)) !== null });
-    }
-    return beside;
   }
 
   /**
