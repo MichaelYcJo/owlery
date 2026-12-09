@@ -356,7 +356,7 @@ describe("a Claude Code pane after its daemon", () => {
     }
   });
 
-  it("refuses a resume of a pane the daemon does not list, offers none on an ended pane whose agent named no conversation or on a shell, and gives a shell pane no record (S9)", async () => {
+  it("refuses a resume of a pane the daemon does not list and of a shell, offers none on an ended pane whose agent named no conversation or on a shell, and gives a shell pane no record (S9)", async () => {
     const at = place();
     const staying = stayingShell();
     const { d, c } = await resuming(at, staying.shell);
@@ -373,6 +373,9 @@ describe("a Claude Code pane after its daemon", () => {
     d.agentEvent(shell.id, "UserPromptSubmit", { session_id: CONVERSATION });
     process.kill(staying.pidOf(shell.id), "SIGTERM");
     expect((await until(c, shell.id, (session) => !session.alive)).resume).toBeUndefined();
+    // The one daemon read of the kinds the resume hands its check (`conversation-start.ts#resumeAsked`).
+    c.send({ type: "resume", requestId: 7, id: shell.id });
+    expect(await answer(c, 7)).toEqual({ type: "error", requestId: 7, message: "A pane of this kind does not start again on its conversation. Open a new pane." });
     expect(recordsIn(at.runDir)).toEqual([]);
   });
 
