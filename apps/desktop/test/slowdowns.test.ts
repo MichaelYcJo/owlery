@@ -103,6 +103,57 @@ describe("what the list names", () => {
   });
 });
 
+describe("the share each machine takes (H10)", () => {
+  /**
+   * Three runs of 202 cases of a second each: `big` took four times its median in the first run, eight cases `s1` to `s8`
+   * half as long again there, a case under a second took any time, a hook took thirty times its median, and in the
+   * second run `test/f.test.ts` failed a case, beside its case `late` that took nine times its median.
+   */
+  function runs(dir: string): string[] {
+    return [1, 2, 3].map((run) => {
+      const times: Record<string, number> = { "test/a.test.ts > big": run === 1 ? 4000 : 1000, "test/a.test.ts > tiny": run * 300, "test/f.test.ts > late": run === 2 ? 9000 : 1000 };
+      for (let index = 1; index <= 8; index += 1) times[`test/a.test.ts > s${String(index)}`] = run === 1 ? 1500 : 1000;
+      for (let index = 0; index < 191; index += 1) times[`test/b.test.ts > n${String(index).padStart(3, "0")}`] = 1000;
+      const record = { ...caseTimes(times, run === 2 ? ["test/f.test.ts"] : []), hooks: [{ file: "test/a.test.ts", at: null, kind: "beforeAll", order: 0, ms: run === 1 ? 30_000 : 1000, state: "passed" }] };
+      const path = join(dir, `run-${String(run)}.json`);
+      writeFileSync(path, JSON.stringify(record));
+      return path;
+    });
+  }
+
+  it("prints the share as the ratio ninety-nine in a hundred of the ratios do not pass, less one, rounded up to the whole percent, with the count of ratios, the ratio at that hundredth and the largest, each with its member and its run; a ratio being a case's or a file's time in one run against its median in the machine's other runs, over members of a median of a second or more whose file failed nothing in those runs, and no hook", () => {
+    const dir = folder();
+    const [one, two, three] = runs(dir);
+    let out = "";
+    expect(main(["--share", "--machine=mac", one ?? "", two ?? "", three ?? ""], { gh: () => "", write: (line: string) => void (out += `${line}\n`) })).toBe(0);
+    // 200 cases in three runs, and `late` in the two runs its file failed nothing in: 602 ratios, the 596th of which is 1.50.
+    expect(out).toBe(["share\t50\tmac\t602 ratios", `99th hundredth\t1.50\tcase test/a.test.ts > s3\t${one ?? ""}`, `largest\t4.00\tcase test/a.test.ts > big\t${one ?? ""}`, ""].join("\n"));
+  });
+
+  it("reads a file's time, and a run given as its record files, as the list does", () => {
+    const dir = folder();
+    const file = (name: string, record: unknown): string => {
+      writeFileSync(join(dir, name), JSON.stringify(record));
+      return join(dir, name);
+    };
+    const words = [1000, 1000, 3000].map((ms, run) => `${file(`c${String(run)}.json`, caseTimes({}))},${file(`t${String(run)}.json`, testTimes({ "test/a.test.ts": ms }))}`);
+    let out = "";
+    expect(main(["--share", "--machine=hosted", ...words], { gh: () => "", write: (line: string) => void (out += `${line}\n`) })).toBe(0);
+    expect(out.split("\n")[0]).toBe("share\t200\thosted\t3 ratios");
+    expect(out.split("\n")[2]).toBe(`largest\t3.00\tfile test/a.test.ts\t${words[2] ?? ""}`);
+  });
+
+  it("names a record it cannot read, or a call with no machine, and exits 1", () => {
+    let out = "";
+    const write = (line: string) => void (out += `${line}\n`);
+    expect(main(["--share", "--machine=mac", "/no/such/record.json"], { gh: () => "", write })).toBe(1);
+    expect(out).toBe("/no/such/record.json could not be read, so no share is printed.\n");
+    out = "";
+    expect(main(["--share", "a.json"], { gh: () => "", write })).toBe(1);
+    expect(out).toBe("The share takes --share --machine=<mac|hosted> <record>[,<record>] …, one argument for each measured run.\n");
+  });
+});
+
 describe("the records the broad gate keeps (H9)", () => {
   /** Writes the pair of records of a gate's run that started at `stamp`. */
   const pair = (dir: string, stamp: string, ms: number): void => {

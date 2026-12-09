@@ -17,6 +17,17 @@
 // cannot be read is named in one line and passed over, and a run none of
 // whose records can be read is no earlier run.
 //
+// A machine's share is read from its measured runs by `--share`: each case's
+// and each file's time in one run against its median in the other runs gives
+// a ratio, and the share is the ratio ninety-nine in a hundred of them do not
+// pass, less one (`shareOf`), so no one member sets it and the spread alone
+// names about one member in a hundred.
+//
+//   node apps/desktop/scripts/slowdowns.mjs --share --machine=<mac|hosted> <record>[,<record>] …
+//
+// prints it, with the count of ratios, the ratio at that hundredth and the
+// largest, each with its member and its run.
+//
 //   node apps/desktop/scripts/slowdowns.mjs --machine=<mac|hosted> --current=<file>[,<file>] [--earlier=<file>[,<file>]]…
 //
 // lists a run given as its record files against each earlier run given so.
@@ -33,7 +44,8 @@
 // the clone's shared git folder and lists its run against them (`keptNames`,
 // `gateLines`, `scripts/gate-course.mjs`). The module imports nothing
 // outside Node's own modules, so a job that installs nothing runs it. It
-// exits 0, or 1 where the call names no machine or no current run. The cases
+// exits 0, or 1 where the call names no machine or no current run, or a
+// record the share cannot read. The cases
 // stand in `apps/desktop/test/slowdowns.test.ts`.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -41,16 +53,21 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /**
- * Each machine's share, in whole percent: the machine's room less one,
- * rounded up, as `derive-limits.mjs` prints the room over that machine's
- * measured runs of #1142's H4, or null where no run of the machine has been
- * measured yet. The Mac's room over the three whole runs at `c289c621`
- * (H4) is 8.86, set by the `beforeAll` of A21 in `running-case.test.ts`,
- * which took 33938 ms in the first run against 3831 ms and 3705 ms.
+ * Each machine's share, in whole percent, as `--share` (`shareOf`) prints it
+ * over that machine's measured runs, or null where no run of the machine has
+ * been measured. The Mac's stands on the three whole runs of #1142's H4 at
+ * `c289c621`: 1477 ratios, the 99th hundredth 1.27, the largest 3.04,
+ * `inspection-sheet-view.test.ts`'s case in the second run. The hosted
+ * runner's stands on the forty-four hosted records of #1142's G3, of nine runs
+ * of `check` at other heads, and the four records of H4's attempt 4 of run
+ * 48306255526 at `c289c621`, which passed every job: 8289 ratios, the 99th
+ * hundredth 2.15, the largest 4.99, `daemon-restart.test.ts`'s case of a plain
+ * Quit. Attempts 1 and 3 left no record, since GitHub keeps a run's artifacts
+ * of its latest attempt alone, and attempt 2 failed a case (#1169).
  */
 export const SHARES = {
-  mac: { percent: 786, runs: "the three whole runs of #1142's H4 on the owner's Mac at c289c621, room 8.86" },
-  hosted: { percent: /** @type {number | null} */ (null), runs: "#1142's H4 attempts on the hosted runner, not yet measured" },
+  mac: { percent: /** @type {number | null} */ (28), runs: "the three whole runs of #1142's H4 on the owner's Mac at c289c621: 1477 ratios, the 99th hundredth 1.27" },
+  hosted: { percent: /** @type {number | null} */ (116), runs: "#1142's G3 hosted records of nine runs of check and H4's attempt 4 of run 48306255526 at c289c621: 8289 ratios, the 99th hundredth 2.15" },
 };
 
 /** The least usual time of a member the list compares: a member under a second spends its time in starts and the scheduler's turns. */
@@ -252,6 +269,48 @@ function option(/** @type {readonly string[]} */ words, /** @type {string} */ na
 /** The value of each word `--<name>=<value>` among `words`. */
 const options = (/** @type {readonly string[]} */ words, /** @type {string} */ name) => words.filter((word) => word.startsWith(`--${name}=`)).map((word) => word.slice(name.length + 3));
 
+/** The hundredth of the ratios the share stands at: ninety-nine in a hundred of them do not pass it. */
+const SHARE_HUNDREDTH = 99;
+
+/**
+ * The share the measured runs `runs` give, each run its records: each case's
+ * and each file's time in one run against its median in the other runs that
+ * hold it and in which its file failed nothing, where that median is
+ * `LEAST_USUAL_MS` or more and the file failed nothing in the run itself,
+ * gives a ratio. The share is the ratio `SHARE_HUNDREDTH` in a hundred of
+ * them do not pass, less one, rounded up to the whole percent, so no one
+ * member sets it. No hook gives a ratio, since the list compares none. Each
+ * ratio named comes with its member and the index of its run.
+ *
+ * @param {readonly (readonly unknown[])[]} runs
+ */
+export function shareOf(runs) {
+  const read = runs.map(runOf);
+  /** @type {{ ratio: number, label: string, run: number }[]} */
+  const ratios = [];
+  /** @type {Map<string, { file: string, label: string, timeIn: (run: Run) => number | undefined }>} */
+  const members = new Map();
+  for (const run of read) {
+    for (const file of run.files.keys()) members.set(`file\0${file}`, { file, label: `file ${file}`, timeIn: (each) => each.files.get(file) });
+    for (const [key, { file, name }] of run.cases) members.set(`case\0${key}`, { file, label: `case ${file} > ${name}`, timeIn: (each) => each.cases.get(key)?.ms });
+  }
+  for (const { file, label, timeIn } of members.values())
+    read.forEach((run, index) => {
+      const ms = timeIn(run);
+      if (ms === undefined || run.failed.has(file)) return;
+      const others = read.filter((other, at) => at !== index && !other.failed.has(file)).flatMap((other) => timeIn(other) ?? []);
+      if (others.length === 0) return;
+      const usual = medianOf(others);
+      if (usual >= LEAST_USUAL_MS) ratios.push({ ratio: ms / usual, label, run: index });
+    });
+  ratios.sort((a, b) => a.ratio - b.ratio || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+  const at = ratios[Math.ceil((ratios.length * SHARE_HUNDREDTH) / 100) - 1];
+  return { percent: at === undefined ? null : Math.max(0, Math.ceil(Math.round((at.ratio - 1) * 1e6) / 1e4)), count: ratios.length, at, largest: ratios.at(-1) };
+}
+
+/** The line a call of the share the command cannot take gives. */
+const SHARE_USAGE = "The share takes --share --machine=<mac|hosted> <record>[,<record>] …, one argument for each measured run.";
+
 /** The line a call the command cannot take gives. */
 const USAGE = "The list takes --machine=<mac|hosted> --current=<file>[,<file>] [--earlier=<file>[,<file>]]…, or --hosted --current=<folder> --records=<folder> --repo=<owner/name> --run=<id> [--summary=<file>].";
 
@@ -263,6 +322,24 @@ const USAGE = "The list takes --machine=<mac|hosted> --current=<file>[,<file>] [
  * @param {{ gh: (args: string[]) => string, write: (line: string) => void, shares?: Record<string, Share> }} given
  */
 export function main(words, { gh, write, shares = SHARES }) {
+  if (words.includes("--share")) {
+    const machine = option(words, "machine");
+    const given = words.filter((word) => !word.startsWith("--"));
+    if (machine === undefined || !(machine in shares) || given.length === 0) {
+      write(SHARE_USAGE);
+      return 1;
+    }
+    const runs = given.map((list) => readable(list.split(",")));
+    const unread = runs.flatMap((run) => run.said);
+    if (unread.length > 0) {
+      for (const line of unread) write(line.replace("so the list passes over it.", "so no share is printed."));
+      return 1;
+    }
+    const { percent, count, at, largest } = shareOf(runs.map((run) => run.records));
+    write(`share\t${percent === null ? "none" : String(percent)}\t${machine}\t${String(count)} ratios`);
+    for (const [name, ratio] of /** @type {const} */ ([["99th hundredth", at], ["largest", largest]])) if (ratio !== undefined) write(`${name}\t${ratio.ratio.toFixed(2)}\t${ratio.label}\t${given[ratio.run] ?? ""}`);
+    return 0;
+  }
   const current = option(words, "current");
   if (words.includes("--hosted") && current !== undefined) {
     /** @type {string[]} */
