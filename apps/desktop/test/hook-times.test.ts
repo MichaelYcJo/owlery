@@ -113,6 +113,7 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
     const [cut] = held("cut", "beforeAll");
     expect(cut, run.printed).toMatchObject({ of: "test/hooks.test.ts > cut", order: 0, state: "cut" });
     expect(cut?.ms, run.printed).toBeGreaterThanOrEqual(CUT_MS - 5);
+    expect(Number.isInteger(cut?.ms), run.printed).toBe(true);
     expect(held("throws", "beforeEach").map(({ of, state, ms }) => ({ of, state, timed: typeof ms === "number" })), run.printed).toEqual([{ of: "test/hooks.test.ts > throws > fails in its hook", state: "failed", timed: true }]);
   });
 
