@@ -6,3 +6,12 @@ The gate at 417423a26208 ran the typecheck and every test file for the change si
 run: 417423a2 against b458d483
 plugin: 0.52.0
 ```
+
+The gate at e819be4ae38c ran the typecheck and every test file for the change since its last run at 417423a26208: failed in `apps/desktop/test/suite-turn.test.ts`. The 1-minute load was 6.88 when the run started and 10.28 when it ended, on 12 cores.
+
+The gate at e819be4ae38c ran 1 test file again, since the run before failed: passed. The 1-minute load was 10.28 when the run started and 13.48 when it ended, on 12 cores.
+
+```iadd
+run: e819be4a against 3cad5ca9
+plugin: 0.52.0
+```
