@@ -7,41 +7,41 @@
 // own: the failed tries of its commits, which the pass over the person's
 // words reads too, are the root's (`RouteUses.routeTries`). What the
 // person's change of the route decides from what it reads stands in
-// `route-change.ts`; the subject reads, writes, commits and answers, in the
-// order each method's docstring gives.
+// `route-change.ts`, and what a batch's answers to the route and to the
+// questions of a model decide stands in `word-taken.ts`; the subject reads,
+// writes, commits and answers, in the order each method's docstring gives.
 import type { WebSocket } from "ws";
 import { readdirSync, rmdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type StageModels, type StageName } from "../shared/stage-models";
+import type { StageModels, StageName } from "../shared/stage-models";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
-import { JUDGED_LABEL } from "../shared/protocol-route";
 import { ROLE_STAGES } from "../shared/protocol-roles";
 import type { BatchItem } from "../shared/batch";
-import { type BatchRoute, dayOf, rerouted, routeChoiceOf } from "./chain/routing";
+import { dayOf } from "./chain/routing";
 import type { WordSubject } from "./daemon-word";
 import { realPathOf } from "./daemon-folders";
 import { ROUTING_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
 import type { DecisionRecord } from "./decision-record-text";
-import { chosenModels, routeRows, withModels } from "./routing-declaration";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
 import { onOwlChain } from "./records-place";
 import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
-import { type RouteModels, type StageModelsStore, modelFor, modelRecord, stageModelsOf, stagesInForce } from "./stage-models";
+import { type RouteModels, type StageModelsStore, modelRecord, stageModelsOf, stagesInForce } from "./stage-models";
 import { type StageRangesStore, stageChangeOf } from "./stage-ranges";
 import { stagesOpen } from "./judged-models";
 import type { StageRange } from "../shared/stage-ranges";
 import { declaredDirectory } from "./stages-before-build";
 import type { RouteLine, RouteReply } from "./turn-socket";
-import { type Workflow, holdsStage, stageFor } from "./workflow";
+import { type Workflow, stageFor } from "./workflow";
 import type { WorkflowReader } from "./workflow-choice";
 import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
 import { worktreeHead } from "./commit-reads";
 import { type WordTries, triedAgain } from "./word-tries";
 import { changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed } from "./route-change";
+import { type ModelAnswered, modelsChosen, modelsWritten, routeRewrite } from "./word-taken";
 
 /** The options of the daemon the route reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface RouteOptions {
@@ -446,39 +446,25 @@ export class RouteSubject {
   /**
    * The rewrite of a work item's routing the person's answers to the
    * questions of a model owe (`chain/routing.ts#modelQuestions`), after the
-   * rewrite `before` the route's answer owes where it owes one. Each answer is
-   * an option's label, read back to its model through `MODEL_WORDS`. The
-   * routing's choice, as the route's answer leaves it, takes each answered
-   * stage on the answer's model where that differs from the model the stage
-   * runs on without a row, the person's default or the model of the stage in
-   * the work item's workflow, read as the worktree's head holds it, inside
-   * the person's range (`stage-models.ts#modelFor`), and leaves the stage out where it is that
-   * model, so the row holds only what the person moved
-   * (`routing-declaration.ts#withModels`). It reads the routing of the
-   * directory as its worktree holds it and rewrites it once here, so a
-   * routing whose `Models` row does not read throws its sentence before
-   * anything is written, and so does one that declares no route, and a
-   * workflow that does not read throws its refusal's sentence.
+   * rewrite `before` the route's answer owes where it owes one. It reads the
+   * work item's workflow as the worktree's head holds it, then the models the
+   * answers choose (`word-taken.ts#modelsChosen`), reading the person's
+   * default and range of each stage an answer names, and throws the refusal
+   * of an answer that names no model. It reads the routing of the directory
+   * as its worktree holds it and rewrites it once here
+   * (`word-taken.ts#modelsWritten`), so a routing whose `Models` row does not
+   * read throws its sentence before anything is written, and so does one
+   * that declares no route, and a workflow that does not read throws its
+   * refusal's sentence.
    */
-  async modelsAnsweredOf(worktree: string, directory: string, before: ((text: string) => string) | undefined, answered: readonly { stage: StageName; label: string }[]): Promise<(text: string) => string> {
+  async modelsAnsweredOf(worktree: string, directory: string, before: ((text: string) => string) | undefined, answered: readonly ModelAnswered[]): Promise<(text: string) => string> {
     const workflow = await this.workflowOf(worktree, directory, await worktreeHead(worktree));
-    const chosen = answered.map(({ stage, label }) => {
-      const model = MODEL_CHOICES.find((choice) => MODEL_WORDS[choice] === label);
-      const pair = ROLE_STAGES.find((each) => each.stage === stage);
-      if (model === undefined || pair === undefined) throw new Error(`The answer ${label} names no model a stage runs on: ${MODEL_CHOICES.map((choice) => MODEL_WORDS[choice]).join(", ")}.`);
-      // A stage the work item's skeleton does not run has no model in its workflow, and a choice of one reads as before and changes no launch (`stage-models.ts#stagesInForce`).
-      const fallback = modelFor(workflow === null || !holdsStage(workflow, pair) ? { model: null } : stageFor(workflow, pair), null, this.stageModels.get(stage), this.stageRanges.get(stage)).model;
-      return { stage, model, kept: model === fallback };
-    });
+    const models = modelsChosen(answered, workflow, (stage) => this.stageModels.get(stage), (stage) => this.stageRanges.get(stage));
+    if ("refused" in models) throw new Error(models.refused);
     const apply = (text: string): string => {
-      const rows = routeRows(text);
-      if (rows === null) throw new Error("The routing declares no route, so no model of a stage is written into it.");
-      const choice = new Map(chosenModels(rows.models));
-      for (const { stage, model, kept } of chosen) {
-        if (kept) choice.delete(stage);
-        else choice.set(stage, model);
-      }
-      return withModels(text, choice);
+      const written = modelsWritten(text, models.chosen);
+      if ("refused" in written) throw new Error(written.refused);
+      return written.text;
     };
     const text = repositoryFileText(join(directory, ROUTING_FILE)) ?? "";
     apply(before === undefined ? text : before(text));
@@ -493,31 +479,16 @@ export class RouteSubject {
 
   /**
    * The rewrite of a work item's routing a person's answer to the route
-   * question of the batch owes, or undefined where it owes none: where the
-   * routing's rows hold the route the answer names, whether or not a `route`
-   * block stands. The answer then takes the orchestrator's judgment as
-   * given, and the block stays with it, so a judgment of the inspection
-   * alone or of direct made with nothing built is made again on the built
-   * diff, and a judged direct leaves the step of the person's look there
-   * (`frame/plan.md` *Alternatives considered* row 5h). An answer that names
-   * another route is the person stepping in, and the rewrite takes the
-   * block out, and the `Models` row's models its `applies:` lines named
-   * (`chain/routing.ts#rerouted`). It reads the routing of the directory as its
-   * worktree holds it and rewrites it once here, so a routing that refuses
-   * the route throws before anything is written. The answer is read back to
-   * its route through the route's words of
-   * `shared/protocol-route.ts#JUDGED_LABEL`, the words the route question's
-   * options carry (`chain/routing.ts#routeQuestion`), and it throws where the
-   * answer names none of them.
+   * question of the batch owes, or undefined where it owes none, as
+   * `word-taken.ts#routeRewrite` decides it from the routing of the directory
+   * as its worktree holds it, read only for an answer that names a route. It
+   * throws that decision's refusal, so a routing that refuses the route
+   * throws before anything is written.
    */
   reroutingOf(directory: string, label: string, day: string): ((text: string) => string) | undefined {
-    const chosen = (Object.keys(JUDGED_LABEL) as BatchRoute[]).find((route) => JUDGED_LABEL[route] === label);
-    if (chosen === undefined) throw new Error(`The answer ${label} names no route the batch rewrites a routing to: ${Object.values(JUDGED_LABEL).join(", ")}.`);
-    const text = repositoryFileText(join(directory, ROUTING_FILE)) ?? "";
-    const rows = routeRows(text);
-    if (rows !== null && routeChoiceOf(rows).route === chosen) return undefined;
-    rerouted(text, chosen, day);
-    return (now) => rerouted(now, chosen, day);
+    const owed = routeRewrite(label, () => repositoryFileText(join(directory, ROUTING_FILE)) ?? "", day);
+    if ("refused" in owed) throw new Error(owed.refused);
+    return owed.rewrite ?? undefined;
   }
 
   /** The stages with the person's default and range of each and its model in the Owl Chain's workflow, as a client is sent them. */
