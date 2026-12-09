@@ -482,8 +482,8 @@ describe("the commit of a person's word", () => {
     const from = Date.now();
     await d.close();
     const took = Date.now() - from;
-    // The close's one timer of the wait.
     recordReading("the milliseconds the daemon's close took with a pre-commit hook that never ends", took);
+    // The close's one timer of the wait.
     expect(took).toBeGreaterThanOrEqual(leastSpan(WAIT_MS));
     expect(took).toBeLessThan(WAIT_MS + COMMIT_END_GRACE_MS);
     await gone(started);

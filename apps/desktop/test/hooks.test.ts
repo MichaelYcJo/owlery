@@ -70,8 +70,8 @@ describe("HookServer", () => {
       last_assistant_message: "끝났습니다",
     });
     expect(result.status).toBe(0);
-    // A hook whose listener gives no promise holds the session for nothing; only the prompt's waits, for its turn's start snapshot.
     recordReading("the milliseconds the hook's command held the session", result.ms);
+    // A hook whose listener gives no promise holds the session for nothing; only the prompt's waits, for its turn's start snapshot.
     expect(result.ms).toBeLessThan(1000);
     const event = await received;
     expect(event.paneId).toBe(7);
@@ -160,8 +160,8 @@ describe("HookServer", () => {
     const events: HookEvent[] = [];
     server.onEvent((e) => events.push(e));
     const result = await runCommand(`printf '3\\nnot json' | /usr/bin/nc -U "${server.socketPath}"`, {}, "");
-    // A bad payload must not hold the hook either.
     recordReading("the milliseconds the hook's command took over a bad payload", result.ms);
+    // A bad payload must not hold the hook either.
     expect(result.ms).toBeLessThan(2000);
     expect(events).toEqual([]);
     await server.close();

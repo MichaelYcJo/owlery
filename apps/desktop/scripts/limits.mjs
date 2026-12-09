@@ -63,8 +63,9 @@
 //   or a `new` hands, where the checker resolves the property, in the type
 //   the argument's place expects, to a declaration under `apps/desktop/src`,
 //   as an option a case hands the daemon is (issue #1142). A literal handed
-//   as a variable, a spread or a literal inside the literal is followed to
-//   the place that writes the property, and an option whose value is the
+//   as a variable, one another module exports among them, a spread, an `as`
+//   or a literal inside the literal is followed to the place that writes the
+//   property, and an option whose value is the
 //   handing function's own parameter, or is computed from it, is followed to
 //   its callers as `wait` follows a bound. A property declared under
 //   `apps/desktop/test` or `apps/desktop/scripts`, such as a field of the
@@ -471,11 +472,12 @@ function followedPlaces(sources, calls, checker, seeds) {
  * a `new` of `sources` hands as an argument, where the checker resolves the
  * property, in the type the argument's place expects, to a declaration under
  * `source`, the folder of the app's own code, with its file's path. A literal
- * handed as a variable is followed to the variable's first value, a spread to
- * what it spreads, and a property whose value is a literal to that literal,
- * in the type of the property, a name another module exports among the
- * variables. A property declared anywhere else, such as a
- * field of a record of the suite's own, is no option. Where the option's
+ * handed as a variable, one another module exports among them, is followed to
+ * the variable's first value, a spread to what it spreads, an `as` or
+ * parentheses to what they hold, and a property whose value is a literal to
+ * that literal, in the type of the property. A property declared anywhere
+ * else, such as a field of a record of the suite's own, is no option. Where
+ * the option's
  * value is the parameter of the function that hands it, or is computed from
  * one, the option is followed as `wait` follows a bound (`followedPlaces`):
  * each value the function's callers hand as that parameter, and its default,

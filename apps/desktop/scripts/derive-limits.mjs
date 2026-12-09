@@ -50,13 +50,13 @@
 // for each failure, with its record, in the order the records are named;
 // and `no layer` for each test file whose first line names no layer, whose
 // members enter no figure of a layer. Each figure line names the member and
-// the machine that gave it, or `none` where no member gave one: `ROOM` is then
-// 1.00, `STATE_MS` 0, and a layer's limits the bound for a state. A case a run skipped enters nothing, and a
-// member no run gave a time, as a wait none of whose calls came, gets a
-// figure only from a slow run of its own. It exits 0, or 1 where a record
-// cannot be read or an argument names no machine, after naming each on its
-// error stream and printing nothing. The cases stand in
-// `apps/desktop/test/derive-limits.test.ts`.
+// the machine that gave it, or `none` where no member gave one: `ROOM` is
+// then 1.00, `STATE_MS` 0, and a layer's limits the bound for a state. A case
+// a run skipped enters nothing, and a member no run gave a time, as a wait
+// none of whose calls came, gets a figure only from a slow run of its own. It
+// exits 0, or 1 where a record cannot be read or an argument names no
+// machine, after naming each on its error stream and printing nothing. The
+// cases stand in `apps/desktop/test/derive-limits.test.ts`.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";

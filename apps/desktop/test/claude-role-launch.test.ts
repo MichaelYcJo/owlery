@@ -357,8 +357,8 @@ describe("the Claude adapter's role launch", () => {
       // A process ended by a signal has no code.
       { type: "exit", exitCode: 1, errorOutput: "still here\n" },
     ]);
-    // The CLI would work for 30 seconds, so a run that ends within 10 is one the adapter stopped. The time is counted from the run's start, the shell's start among it, so KILL_AFTER_MS is no bound for it under load.
     recordReading("the milliseconds a role launch the adapter stopped ran, from its start", ms);
+    // The CLI would work for 30 seconds, so a run that ends within 10 is one the adapter stopped. The time is counted from the run's start, the shell's start among it, so KILL_AFTER_MS is no bound for it under load.
     expect(ms).toBeLessThan(10_000);
   });
 
@@ -369,8 +369,8 @@ describe("the Claude adapter's role launch", () => {
       { type: "result", text: "the session did not say which agents it holds", isError: true, usage: null },
       { type: "exit", exitCode: 1, errorOutput: "" },
     ]);
-    // As above: the CLI would sleep for 30 seconds, and the time counts the run's start.
     recordReading("the milliseconds a role launch the adapter stopped ran, from its start", ms);
+    // As above: the CLI would sleep for 30 seconds, and the time counts the run's start.
     expect(ms).toBeLessThan(10_000);
   });
 

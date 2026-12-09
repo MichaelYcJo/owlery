@@ -1,7 +1,8 @@
 // layer: logic
 // The lister `apps/desktop/scripts/limits.mjs`, which prints each place of
-// the suite that sets a limit, a bound, a timeout or a timer, or reads a
-// clock (issue #1141). The cases hand `places` sources of their own under a
+// the suite that sets a limit, a bound, a timeout or a timer, reads a clock
+// (issue #1141), or hands the app's code an option whose name ends in `Ms`
+// (issue #1142). The cases hand `places` sources of their own under a
 // top that stands nowhere, with no library of the language, so each call a
 // case resolves is a call of a function its sources declare, and the last
 // cases run `main` over a folder of their own. The run over this

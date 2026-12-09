@@ -39,7 +39,7 @@ function record({ cases = [] as unknown[], hooks = [] as unknown[], waits = [] a
   return { ended: "passed", loadAtStart: 2.5, loadAtEnd: 3.5, cases, hooks, waits, readings: [] };
 }
 
-/** The test files of the cases, by their path from `apps/desktop`: a file of the layer `logic` with a hook that names its own limit, one of `process`, one of `daemon`, and one whose first line names no layer. */
+/** The test files of the cases, by their path from `apps/desktop`: a file of the layer `logic` whose hooks name limits of their own at the file and in a suite, one of `process`, one of `daemon`, and one whose first line names no layer. */
 const SOURCES = {
   "test/a.test.ts": [
     "// layer: logic",
@@ -109,7 +109,7 @@ describe("the figures the command derives", () => {
     expect(opening(ran(top, [...machines, ...hosted].map((arg) => arg.replace("=", `=${top}/`))).lines, "ROOM")).toEqual(["ROOM\t4.34\tcase test/a.test.ts > group > three\thosted\tlongest 13000 ms, median 3000 ms, 4 runs"]);
   });
 
-  it("prints as `STATE_MS` the longest time a wait under the bound for a state took, times the room, with its site, where a wait that takes the bound or names the bound the runs took is under it; prints the figure of each wait that names a bound of its own; and gives no figure to a wait none of whose calls came; and takes no time of a wait in a run where a file failed, unless its site stands in a test file of that run that failed nothing", () => {
+  it("prints as `STATE_MS` the longest time a wait under the bound for a state took, times the room, with its site, where a wait that takes the bound or names the bound the runs took is under it; prints the figure of each wait that names a bound of its own, and none for a wait none of whose calls came; and takes no time of a wait in a run where a file failed, unless its site stands in a test file of that run that failed nothing", () => {
     const top = tree({
       "m1.json": record({ cases: [ROOM_OF_TWO[0]], waits: [wait("test/a.test.ts:10", 1200), wait("test/helper.ts:5", 1500, { kind: "within", boundMs: 30_000 }), wait("test/a.test.ts:12", 4000, { boundMs: 45_000 }), wait("test/a.test.ts:14", null, { boundMs: 50_000 })] }),
       "m2.json": record({ cases: [ROOM_OF_TWO[1]], waits: [wait("test/a.test.ts:10", 800)] }),
