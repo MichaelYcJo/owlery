@@ -45,7 +45,7 @@ A mutant of `STRING_TIMER` that changed two things at once was replaced by two o
 
 ## The seven files the broad gate skipped, run under their own variables
 
-The inspection at `cb8b789e` withheld partly because seven files of the listing that the broad gate skipped load this work's `hook-times.ts` and `running-case.ts`: `role-session`, `screenshots`, `pane-session`, `launch` and `memory` (`app`), and `pane-memory` and `pane-first-start` (`pty`). Each runs only under a variable of its own. Each file below was run at `81f62c7c`, in `apps/desktop`, with `OWLERY_CASE_TIMES` naming a file of the crafter's scratch folder (executed). Each record read `ended` `passed`. Each held its cases, the hooks of its setup files and of the file, and its waits, and every hook time was a whole number.
+The inspection at `cb8b789e` withheld partly because seven files of the listing that the broad gate skipped load this work's `hook-times.ts` and `running-case.ts`: `role-session`, `screenshots`, `pane-session`, `launch` and `memory` (`app`), and `pane-memory` and `pane-first-start` (`pty`). Each runs only under a variable of its own. Each file below was run on the code of `81f62c7c`, which `95849de8` follows by a change to `pr.md` alone, in `apps/desktop`, with `OWLERY_CASE_TIMES` naming a file of the crafter's scratch folder (executed). Each record read `ended` `passed`. Each held its cases, the hooks of its setup files and of the file, and its waits, and every hook time was a whole number.
 
 | File | Command | `Test Files` / `Tests` | What ran |
 |---|---|---|---|
