@@ -6,25 +6,25 @@
 //
 //   {"ended": "passed" | "failed" | "interrupted", "loadAtStart": <1-minute load>, "loadAtEnd": <1-minute load>,
 //    "cases": [{"file", "name", "ms", "limitMs", "state": "passed" | "failed" | "cut" | "skipped", "awaiting"?: [{"site", "what", "waitedMs"}]}],
-//    "hooks": [{"file", "of", "kind", "ms", "state": "passed" | "failed" | "cut"}],
+//    "hooks": [{"file", "of", "at", "kind", "order", "ms", "state": "passed" | "failed" | "cut"}],
 //    "waits": [{"site", "kind", "boundMs", "calls", "longestMs", "ranOut", "pending"}],
 //    "readings": [{"file", "name", "what", "value"}]}
 //
 // Each `file` is the test file's path from the run's root, as the record of
 // `test-times.mjs` names it, and the record holds no field of that record.
-// A case is `cut` where Vitest ended it at its limit, which its error's
-// message says in Vitest's own words, and its `awaiting` is the list the
-// setup file `test/running-case.ts` put on its meta. A case with no result,
-// as one an interrupted run never ended, is `skipped`, with no time. A hook's
-// time runs from Vitest's report of the start of its kind on a file, a suite
-// or a case to its report of their end, on this reporter's clock, and Vitest
-// reports no end where one of them failed: such a hook is `cut` where its
-// file's, suite's or case's errors hold Vitest's message of a hook's limit,
-// and `failed` otherwise. The waits and readings are what each test file's
-// process recorded (`test/recorded-times.ts`) and handed on the file's meta,
-// the waits of all files joined by their site, kind and bound. A case's
-// `name`, and a reading's, is the case's full name with no file, which
-// `file` holds.
+// A case's `ms` is its longest try of its body, which the setup file
+// `test/running-case.ts` timed and put on its meta, so it is the time its
+// limit bounds. A case is `cut` where Vitest ended it at its limit, which its
+// error's message says in Vitest's own words, and its `awaiting` is the list
+// the same setup file put on its meta. A case with no result, as one a run
+// Vitest cancelled never ended, is `skipped`, with no time. The hooks, the
+// waits and the readings are what each test file's process recorded
+// (`test/recorded-times.ts`) and handed on the file's meta: one entry for
+// each run of a hook, which `test/hook-times.ts` timed from its call to its
+// settle or its cut, and the waits of all files joined by their site, kind
+// and bound. A case's `name`, and each other full name, is the full name with
+// no file, which `file` holds. A run a signal ends calls no reporter's end,
+// so it writes no record.
 //
 // It takes the variable out of the process's environment when vitest makes
 // it, before vitest builds the environment of the run's workers, so a vitest
@@ -38,30 +38,23 @@ import { relative } from "node:path";
 /** The opening of the message of the error Vitest ends a case with at its limit. */
 const CASE_CUT = "Test timed out in ";
 
-/** The opening of the message of the error Vitest ends a hook with at its limit. */
-const HOOK_CUT = "Hook timed out in ";
-
 /**
  * @typedef {{ message: string }} Failure
  * @typedef {{ type: "test", id: string, fullName: string, module: { moduleId: string }, options: { timeout: number | undefined }, meta: () => Record<string, unknown>, result: () => { state: string, errors: readonly Failure[] | undefined }, diagnostic: () => { duration: number } | undefined }} Case
- * @typedef {{ type: "suite", id: string, fullName: string, module: { moduleId: string }, errors: () => readonly Failure[] }} Suite
- * @typedef {{ type: "module", id: string, moduleId: string, meta: () => Record<string, unknown>, errors: () => readonly Failure[], children: { allTests: () => Iterable<Case> } }} Module
- * @typedef {{ name: "beforeAll" | "afterAll" | "beforeEach" | "afterEach", entity: Case | Suite | Module }} HookContext
+ * @typedef {{ moduleId: string, meta: () => Record<string, unknown>, children: { allTests: () => Iterable<Case> } }} Module
  * @typedef {{ site: string, kind: string, boundMs: number | null, calls: number, longestMs: number | null, ranOut: number, pending: number }} Wait
+ * @typedef {{ of: string | null, at: string | null, kind: string, order: number, ms: number | null, state: string }} Hook
  */
 
 export default class CaseTimes {
-  /** @param {{ env?: Record<string, string | undefined>, write?: (text: string) => void, now?: () => number, load?: () => number }} options */
-  constructor({ env = process.env, write = (text) => void process.stderr.write(text), now = Date.now, load = () => /** @type {number} */ (loadavg()[0]) } = {}) {
+  /** @param {{ env?: Record<string, string | undefined>, write?: (text: string) => void, load?: () => number }} options */
+  constructor({ env = process.env, write = (text) => void process.stderr.write(text), load = () => /** @type {number} */ (loadavg()[0]) } = {}) {
     this.target = env.OWLERY_CASE_TIMES;
     delete env.OWLERY_CASE_TIMES;
     this.write = write;
-    this.now = now;
     this.load = load;
     this.root = process.cwd();
     this.loadAtStart = /** @type {number | null} */ (null);
-    /** Each kind of hook on each file, suite or case, by the entity's id and the kind, with when its start and its end came. @type {Map<string, { context: HookContext, start: number, end: number | null }>} */
-    this.hooks = new Map();
   }
 
   /** @param {{ config: { root: string } }} vitest */
@@ -71,17 +64,6 @@ export default class CaseTimes {
 
   onTestRunStart() {
     this.loadAtStart = this.load();
-  }
-
-  /** @param {HookContext} context */
-  onHookStart(context) {
-    this.hooks.set(`${context.entity.id}\0${context.name}`, { context, start: this.now(), end: null });
-  }
-
-  /** @param {HookContext} context */
-  onHookEnd(context) {
-    const hook = this.hooks.get(`${context.entity.id}\0${context.name}`);
-    if (hook !== undefined) hook.end = this.now();
   }
 
   /**
@@ -118,27 +100,27 @@ export default class CaseTimes {
     /** @type {Map<string, Wait>} */
     const waits = new Map();
     const readings = [];
+    const hooks = [];
     for (const testModule of testModules) {
       const file = fileOf(testModule.moduleId);
       for (const testCase of testModule.children.allTests()) {
         const { state, errors } = testCase.result();
-        const entry = { file, name: testCase.fullName, ms: state === "passed" || state === "failed" ? (testCase.diagnostic()?.duration ?? null) : null, limitMs: testCase.options.timeout, state: state === "passed" ? "passed" : state === "failed" ? (cut(errors, CASE_CUT) ? "cut" : "failed") : "skipped" };
+        const bodyMs = testCase.meta().bodyMs;
+        const entry = { file, name: testCase.fullName, ms: (state === "passed" || state === "failed") && typeof bodyMs === "number" ? bodyMs : null, limitMs: testCase.options.timeout, state: state === "passed" ? "passed" : state === "failed" ? (cut(errors, CASE_CUT) ? "cut" : "failed") : "skipped" };
         cases.push(entry.state === "cut" ? { ...entry, awaiting: testCase.meta().awaiting ?? [] } : entry);
       }
-      const times = /** @type {{ waits?: Wait[], readings?: { name: string | null, what: string, value: number }[] } | undefined} */ (testModule.meta().owleryTimes);
+      const times = /** @type {{ waits?: Wait[], hooks?: Hook[], readings?: { name: string | null, what: string, value: number }[] } | undefined} */ (testModule.meta().owleryTimes);
+      // A process names a suite or a case as its task does, with the file in front, which `file` holds and a case's entry leaves out.
+      const named = (/** @type {string | null} */ name) => (name?.startsWith(`${file} > `) ? name.slice(file.length + 3) : name);
+      for (const hook of times?.hooks ?? []) hooks.push({ file, of: named(hook.of), at: named(hook.at), kind: hook.kind, order: hook.order, ms: hook.ms, state: hook.state });
       for (const wait of times?.waits ?? []) {
         const key = `${wait.site}\0${wait.kind}\0${String(wait.boundMs)}`;
         const joined = waits.get(key);
         if (joined === undefined) waits.set(key, { ...wait });
         else waits.set(key, { ...joined, calls: joined.calls + wait.calls, longestMs: wait.longestMs === null ? joined.longestMs : Math.max(joined.longestMs ?? 0, wait.longestMs), ranOut: joined.ranOut + wait.ranOut, pending: joined.pending + wait.pending });
       }
-      // A reading names its case as the case's mark does, with the file in front, which `file` holds and a case's entry leaves out.
-      for (const reading of times?.readings ?? []) readings.push({ file, ...reading, name: reading.name?.startsWith(`${file} > `) ? reading.name.slice(file.length + 3) : reading.name });
+      for (const reading of times?.readings ?? []) readings.push({ file, ...reading, name: named(reading.name) });
     }
-    const hooks = [...this.hooks.values()].map(({ context: { name, entity }, start, end }) => {
-      const errors = entity.type === "test" ? entity.result().errors : entity.errors();
-      return { file: fileOf(entity.type === "module" ? entity.moduleId : entity.module.moduleId), of: entity.type === "module" ? null : entity.fullName, kind: name, ms: end === null ? null : end - start, state: end !== null ? "passed" : cut(errors, HOOK_CUT) ? "cut" : "failed" };
-    });
     return { ended: reason, loadAtStart: this.loadAtStart, loadAtEnd: this.load(), cases, hooks, waits: [...waits.values()], readings };
   }
 }

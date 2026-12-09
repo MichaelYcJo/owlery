@@ -29,3 +29,23 @@ describe("the mark of the case that runs (H4)", () => {
     expect(hooks).toEqual([undefined, undefined, undefined]);
   });
 });
+
+describe("the time of a case's body, which its limit bounds (H1 `cases[].ms`)", () => {
+  /** How long each case's `beforeEach` and its body await. */
+  const HOOK_MS = 150;
+  const BODY_MS = 40;
+  /** The time each case's body took, as its meta holds it once the body has settled. */
+  const bodies: unknown[] = [];
+  beforeEach(() => new Promise((resolve) => setTimeout(resolve, HOOK_MS)));
+  afterEach(({ task }) => {
+    bodies.push((task.meta as Record<string, unknown>).bodyMs);
+  });
+
+  it("awaits in its body", () => new Promise((resolve) => setTimeout(resolve, BODY_MS)));
+
+  it("holds the time of the body, from the call Vitest makes under the limit to its settle, and none of the case's hooks", () => {
+    const [body] = bodies;
+    expect(body).toBeGreaterThanOrEqual(BODY_MS - 5);
+    expect(body).toBeLessThan(HOOK_MS);
+  });
+});

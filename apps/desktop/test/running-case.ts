@@ -18,7 +18,8 @@
 //
 // Where Vitest ends a case at its limit, its failure keeps Vitest's message
 // and names after it each wait of `waits.ts` the body still awaited, and the
-// case's meta holds them for the run's record of times. The module also hands
+// case's meta holds them for the run's record of times, with the time of the
+// case's longest try of its body, which its limit bounds. The module also hands
 // that record, `recorded-times.ts`, to the reporter on the test file's meta,
 // at the file's first hook (issue #1141).
 //
@@ -64,7 +65,8 @@ beforeAll(({}, file) => {
  * error of the case's limit, the error names each wait the mark still holds
  * (`waits.ts#awaitedLines`), and the case's meta holds them as `awaiting`. The hooks
  * run outside that context. A case Vitest tries again is wrapped again, and
- * its body reads the mark of the try that runs it.
+ * its body reads the mark of the try that runs it. The case's meta holds the
+ * time of its longest try as `bodyMs`.
  */
 beforeEach((context) => {
   const task = context.task;
@@ -72,6 +74,7 @@ beforeEach((context) => {
   if (typeof body !== "function") throw new Error(`running-case.ts found no function for the case "${task.fullName}": the @vitest/runner it loaded is not the copy vitest runs`);
   const marked = async (): Promise<void> => {
     const mark = { name: task.fullName, ended: false, awaiting: new Set<AwaitedWait>() };
+    const began = Date.now();
     try {
       await marks.run(mark, body);
     } catch (error) {
@@ -84,6 +87,9 @@ beforeEach((context) => {
       throw error;
     } finally {
       mark.ended = true;
+      // The call Vitest makes under the case's limit, so its time is the time the limit bounds, the case's hooks outside it; a case tried again keeps its longest try.
+      const meta = task.meta as Record<string, unknown>;
+      meta.bodyMs = Math.max(typeof meta.bodyMs === "number" ? meta.bodyMs : 0, Date.now() - began);
     }
   };
   setFn(task, marked);

@@ -1,9 +1,9 @@
 // layer: logic
 // The record the reporter `scripts/case-times.mjs` writes of how long each
 // case, hook and wait of a run took, to the file `OWLERY_CASE_TIMES` names
-// (H1 of issue #1141). Each case hands the reporter the modules and the
-// hooks' reports vitest would, an environment and a clock of its own, and
-// starts no process. What a test file's process records of its waits and
+// (H1 of issue #1141). Each case hands the reporter the modules vitest
+// would, with the meta their processes put on them, and an environment of
+// its own, and starts no process. What a test file's process records of its waits and
 // readings, and hands the reporter on the file's meta, stands in
 // `apps/desktop/test/waits-calls.test.ts`, and the naming of a cut case's
 // waits in `apps/desktop/test/waits.test.ts`.
@@ -33,17 +33,17 @@ function folder(): string {
 
 type Errors = { message: string }[];
 
-/** A case as vitest hands it inside a module. */
-function testCase(moduleId: string, fullName: string, { state = "passed", ms = 12, timeout = 60_000, errors = [] as Errors, meta = {} as Record<string, unknown> } = {}) {
+/** A case as vitest hands it inside a module, whose body took `ms` as its process timed it, where Vitest's own duration, which holds its hooks, is longer. */
+function testCase(moduleId: string, fullName: string, { state = "passed", ms = 12 as number | null, timeout = 60_000, errors = [] as Errors, meta = {} as Record<string, unknown> } = {}) {
   return {
     type: "test",
     id: `${moduleId}:${fullName}`,
     fullName,
     module: { moduleId },
     options: { timeout },
-    meta: () => meta,
+    meta: () => (ms === null || state === "skipped" ? meta : { bodyMs: ms, ...meta }),
     result: () => ({ state, errors: state === "passed" || state === "failed" ? errors : undefined }),
-    diagnostic: () => (state === "skipped" ? undefined : { duration: ms }),
+    diagnostic: () => (state === "skipped" ? undefined : { duration: (ms ?? 0) + 800 }),
   };
 }
 
@@ -59,28 +59,13 @@ function module(moduleId: string, cases: ReturnType<typeof testCase>[], meta: Re
   };
 }
 
-/** A suite as vitest hands it to a hook's report. */
-function suite(moduleId: string, fullName: string, errors: Errors = []) {
-  return { type: "suite", id: `${moduleId}>${fullName}`, fullName, module: { moduleId }, errors: () => errors };
-}
-
-type Entity = ReturnType<typeof testCase> | ReturnType<typeof module> | ReturnType<typeof suite>;
-type Hook = { kind: "start" | "end"; name: string; entity: Entity; at: number };
-
-/** Runs the reporter over a run: its start at 0 ms, each hook's report at its time, and its end over `modules`, and gives what it printed. */
-function report(env: Record<string, string | undefined>, { modules = [] as unknown[], hooks = [] as Hook[], reason = "passed", loads = [0.5, 1.5] } = {}): string {
+/** Runs the reporter over a run that ends over `modules`, and gives what it printed. */
+function report(env: Record<string, string | undefined>, { modules = [] as unknown[], reason = "passed", loads = [0.5, 1.5] } = {}): string {
   const printed: string[] = [];
-  let now = 0;
   const load = [...loads];
-  const reporter = new CaseTimes({ env, write: (text: string) => printed.push(text), now: () => now, load: () => load.shift() ?? -1 });
+  const reporter = new CaseTimes({ env, write: (text: string) => printed.push(text), load: () => load.shift() ?? -1 });
   reporter.onInit({ config: { root: ROOT } });
   reporter.onTestRunStart();
-  for (const hook of hooks) {
-    now = hook.at;
-    const context = { name: hook.name, entity: hook.entity } as Parameters<CaseTimes["onHookStart"]>[0];
-    if (hook.kind === "start") reporter.onHookStart(context);
-    else reporter.onHookEnd(context);
-  }
   reporter.onTestRunEnd(modules as Parameters<CaseTimes["onTestRunEnd"]>[0], [], reason as Parameters<CaseTimes["onTestRunEnd"]>[2]);
   return printed.join("");
 }
@@ -89,10 +74,9 @@ function report(env: Record<string, string | undefined>, { modules = [] as unkno
 const record = (path: string) => JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
 
 const TIMED_OUT = "Test timed out in 300ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".";
-const HOOK_TIMED_OUT = "Hook timed out in 10000ms.\nIf this is a long-running hook, pass a timeout value as the last argument or configure it globally with \"hookTimeout\".";
 
 describe("the record of each case's, hook's and wait's time (A2, A3)", () => {
-  it("names each case by its file from the run's root and its full name, with its time, its limit and its state, a cut case with the waits it awaited, and a skipped case with no time", () => {
+  it("names each case by its file from the run's root and its full name, with the time of its body its process timed, its limit and its state, a cut case with the waits it awaited, and a skipped case and a case whose body never ran with no time", () => {
     const target = join(folder(), "cases.json");
     const awaiting = [{ site: "test/a.test.ts:12", what: "the window", waitedMs: 290 }];
     const printed = report(
@@ -105,6 +89,7 @@ describe("the record of each case's, hook's and wait's time (A2, A3)", () => {
             testCase(`${ROOT}/test/a.test.ts`, "a group > fails", { state: "failed", ms: 5, errors: [{ message: "timed out after 30000 ms waiting for the window; the last value read was undefined" }] }),
             testCase(`${ROOT}/test/a.test.ts`, "is cut", { state: "failed", ms: 301, timeout: 300, errors: [{ message: TIMED_OUT }], meta: { awaiting } }),
             testCase(`${ROOT}/test/a.test.ts`, "is skipped", { state: "skipped" }),
+            testCase(`${ROOT}/test/a.test.ts`, "fails in its hook", { state: "failed", ms: null, errors: [{ message: "the hook threw" }] }),
           ]),
         ],
         reason: "failed",
@@ -120,6 +105,7 @@ describe("the record of each case's, hook's and wait's time (A2, A3)", () => {
         { file: "test/a.test.ts", name: "a group > fails", ms: 5, limitMs: 60_000, state: "failed" },
         { file: "test/a.test.ts", name: "is cut", ms: 301, limitMs: 300, state: "cut", awaiting },
         { file: "test/a.test.ts", name: "is skipped", ms: null, limitMs: 60_000, state: "skipped" },
+        { file: "test/a.test.ts", name: "fails in its hook", ms: null, limitMs: 60_000, state: "failed" },
       ],
       hooks: [],
       waits: [],
@@ -145,40 +131,37 @@ describe("the record of each case's, hook's and wait's time (A2, A3)", () => {
     });
   });
 
-  it("times each kind of hook on a file, a suite or a case from its start to its end on the reporter's clock, a hook with no end as cut where its entity's errors hold Vitest's message of a hook's limit, and as failed otherwise", () => {
+  it("names each run of a hook its process timed by its file, the suite or case it ran for, the suite that holds it, its kind, its place, its time and its state, each full name without the file", () => {
     const target = join(folder(), "cases.json");
-    const a = `${ROOT}/test/a.test.ts`;
-    const passes = testCase(a, "a group > passes");
-    const cutHook = testCase(a, "a group > its hook is cut", { state: "failed", errors: [{ message: HOOK_TIMED_OUT }] });
-    const failedHook = testCase(a, "a group > its hook fails", { state: "failed", errors: [{ message: "the hook threw" }] });
-    const group = suite(a, "a group");
-    const file = module(a, [passes, cutHook, failedHook], {}, [{ message: HOOK_TIMED_OUT }]);
+    const hook = (of: string | null, at: string | null, kind: string, order: number, ms: number | null, state: string) => ({ of, at, kind, order, ms, state });
     report(
       { OWLERY_CASE_TIMES: target },
       {
-        modules: [file],
-        hooks: [
-          { kind: "start", name: "beforeAll", entity: file, at: 100 },
-          { kind: "end", name: "beforeAll", entity: file, at: 1_100 },
-          { kind: "start", name: "beforeAll", entity: group, at: 1_200 },
-          { kind: "end", name: "beforeAll", entity: group, at: 1_250 },
-          { kind: "start", name: "beforeEach", entity: passes, at: 1_300 },
-          { kind: "end", name: "beforeEach", entity: passes, at: 1_400 },
-          // An end whose start the reporter never read is no hook of the record.
-          { kind: "end", name: "afterEach", entity: passes, at: 1_450 },
-          { kind: "start", name: "afterEach", entity: cutHook, at: 1_500 },
-          { kind: "start", name: "beforeEach", entity: failedHook, at: 11_600 },
-          { kind: "start", name: "afterAll", entity: file, at: 11_700 },
+        modules: [
+          module(`${ROOT}/test/a.test.ts`, [], {
+            owleryTimes: {
+              waits: [],
+              hooks: [
+                hook(null, null, "beforeAll", 1, 1_500, "passed"),
+                hook("test/a.test.ts > a group > a case", null, "beforeEach", 3, 300, "passed"),
+                hook("test/a.test.ts > a group > a case", "test/a.test.ts > a group", "beforeEach", 0, 0, "passed"),
+                hook("test/a.test.ts > a group", "test/a.test.ts > a group", "beforeAll", 0, 10_000, "cut"),
+                hook("test/a.test.ts > a group > a case", "test/a.test.ts > a group", "afterEach", 0, 2, "failed"),
+                hook(null, null, "afterAll", 2, null, "failed"),
+              ],
+              readings: [],
+            },
+          }),
         ],
       },
     );
     expect(record(target).hooks).toEqual([
-      { file: "test/a.test.ts", of: null, kind: "beforeAll", ms: 1_000, state: "passed" },
-      { file: "test/a.test.ts", of: "a group", kind: "beforeAll", ms: 50, state: "passed" },
-      { file: "test/a.test.ts", of: "a group > passes", kind: "beforeEach", ms: 100, state: "passed" },
-      { file: "test/a.test.ts", of: "a group > its hook is cut", kind: "afterEach", ms: null, state: "cut" },
-      { file: "test/a.test.ts", of: "a group > its hook fails", kind: "beforeEach", ms: null, state: "failed" },
-      { file: "test/a.test.ts", of: null, kind: "afterAll", ms: null, state: "cut" },
+      { file: "test/a.test.ts", ...hook(null, null, "beforeAll", 1, 1_500, "passed") },
+      { file: "test/a.test.ts", ...hook("a group > a case", null, "beforeEach", 3, 300, "passed") },
+      { file: "test/a.test.ts", ...hook("a group > a case", "a group", "beforeEach", 0, 0, "passed") },
+      { file: "test/a.test.ts", ...hook("a group", "a group", "beforeAll", 0, 10_000, "cut") },
+      { file: "test/a.test.ts", ...hook("a group > a case", "a group", "afterEach", 0, 2, "failed") },
+      { file: "test/a.test.ts", ...hook(null, null, "afterAll", 2, null, "failed") },
     ]);
   });
 

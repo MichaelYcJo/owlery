@@ -1,8 +1,9 @@
 // What a test file's process records for the run's record of times, which
 // the reporter `apps/desktop/scripts/case-times.mjs` writes where
 // `OWLERY_CASE_TIMES` names a file (issue #1141): each call of a wait of
-// `waits.ts`, joined by its site, its kind and the bound it named, and each
-// reading a case names. A wait made in a case, in a hook or by a module as it
+// `waits.ts`, joined by its site, its kind and the bound it named, each run
+// of a hook, which the setup file `hook-times.ts` times, and each reading a
+// case names. A wait made in a case, in a hook or by a module as it
 // loads is recorded alike. The setup file `running-case.ts` hands this
 // record to the reporter on the test file's meta at the file's first hook,
 // and the reporter reads it once the run has ended, so a wait the run left
@@ -26,11 +27,21 @@ export type WaitRecord = {
   pending: number;
 };
 
+/** A run of a hook: the full name of the suite or case it ran for and of the suite that holds it, each null for the file, its kind, its place among that suite's hooks of its kind, its time from its call to its settle or its cut, null where it has not settled, and how it ended. */
+export type HookRecord = {
+  of: string | null;
+  at: string | null;
+  kind: "beforeAll" | "afterAll" | "beforeEach" | "afterEach";
+  order: number;
+  ms: number | null;
+  state: "passed" | "failed" | "cut";
+};
+
 /** A number a case read and names, such as a loop's time, with the case's full name. */
 export type Reading = { name: string | null; what: string; value: number };
 
 /** A test file's process's record. */
-export type Recorded = { waits: WaitRecord[]; readings: Reading[] };
+export type Recorded = { waits: WaitRecord[]; hooks: HookRecord[]; readings: Reading[] };
 
 /** What a call of a wait tells its record once it ends: its state came after `ms`, it ran out, or its find threw. */
 export type WaitCall = { came(ms: number): void; ranOut(): void; threw(): void };
@@ -39,7 +50,7 @@ export type WaitCall = { came(ms: number): void; ranOut(): void; threw(): void }
 const STORE = Symbol.for("owlery.recordedTimes");
 
 /** This process's record. */
-export const recorded = ((globalThis as Record<symbol, unknown>)[STORE] ??= { waits: [], readings: [] }) as Recorded;
+export const recorded = ((globalThis as Record<symbol, unknown>)[STORE] ??= { waits: [], hooks: [], readings: [] }) as Recorded;
 
 /** The folder a site's path is named from: the run's root, which the launcher and a fixture run start vitest in, as the reporter names a test file from it. */
 const ROOT = process.cwd();
