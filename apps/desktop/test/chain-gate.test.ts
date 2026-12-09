@@ -374,7 +374,7 @@ describe("the broad gate of a work item's chain", () => {
     const out = outside();
     // The shell replaces itself with a `sleep` that ignores the signal, so only the kill ends the group: a shell that rested on `wait` could see that builtin return and exit 0 on its own (#477).
     const gate = `trap '' TERM; sleep 30 & echo $! > "$OUT/child"; echo $$ > "$OUT/shell"; exec sleep 30`;
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: gate, gateEnv: env({ OUT: out }), gateLimitMs: 300, roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: gate, gateEnv: env({ OUT: out }), gateLimitMs: 300, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const pids = await pidsIn(out);
@@ -492,7 +492,7 @@ describe("the broad gate of a work item's chain", () => {
   });
 
   it("keeps the last characters of a longer output, as many as its bound, and says that the text is cut", async () => {
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: "printf abcdefghijklmno; exit 1", gateOutputChars: 8, roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: "printf abcdefghijklmno; exit 1", gateOutputChars: 8, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "stopped");
@@ -533,7 +533,7 @@ describe("the broad gate of a work item's chain", () => {
 
   it("ends a running command where the work item is archived, with what ended it in the chain's sentence, and removes what a work item's gate printed where the work item is deleted", async () => {
     const out = outside();
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await gateRuns(c, a.id);
@@ -542,7 +542,7 @@ describe("the broad gate of a work item's chain", () => {
     expect((await c.chain(a.id, "stopped")).says).toBe("The broad gate failed: the command was ended when the work item was archived.");
     await gone(pids);
 
-    const failing = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: "echo kept; exit 1", roleAdapter: roles({ proofer: clean }) });
+    const failing = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: "echo kept; exit 1", roleAdapter: roles({ proofer: clean }) });
     const b = failing.workItems[0]!;
     expect(await failing.c.startChain(b.id)).toBe("done");
     await failing.c.chain(b.id, "stopped");

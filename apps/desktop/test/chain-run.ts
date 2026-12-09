@@ -456,12 +456,17 @@ const STAGE_SUBJECTS: Record<Stage, string> = { built: "feat: greet", settled: "
  * from the records. It throws where a worktree's last commit is not the
  * stage's or a worktree holds a change. `building` is what `standingWorld`
  * is given, a broad gate that passes on the build's run among it.
+ * `prepare`, where given at a stage after `built`, runs on what
+ * `standingWorld` built before the build's daemon starts, as a case's helper prepares its work items, a run
+ * folder's store among them; what it writes in the run folder goes with the
+ * rest of the build's run folder.
  */
-export async function stageWorld(stage: Stage, titles = ["Cleared work"], building: BuildOptions = {}): Promise<StandingWorld> {
+export async function stageWorld(stage: Stage, titles = ["Cleared work"], building: BuildOptions = {}, prepare?: (built: StandingWorld) => void): Promise<StandingWorld> {
   const built = await standingWorld(titles, building);
   try {
     if (stage === "built") return built;
     const kept = new Map(readdirSync(built.runDir).map((name) => [name, readFileSync(join(built.runDir, name))]));
+    prepare?.(built);
     const cleanups: Cleanups = [];
     try {
       const d = new Daemon({

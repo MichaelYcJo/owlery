@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { clean, roles } from "./chain-roles";
-import { type GhAnswer, PULL_REQUEST_URL, type StandingWorld, standing } from "./chain-run";
+import { type GhAnswer, PULL_REQUEST_URL, type StandingWorld, stageWorld, standing } from "./chain-run";
 import { type Cleanups, NOW } from "./chain-work-item";
 import { git, writeStore } from "./repositories";
 
@@ -20,21 +20,40 @@ import { git, writeStore } from "./repositories";
  * chain's first start, so round 1 targets `release/x` and `Merge` answers
  * `Owlery` where the destination is the merge. `world` is the work item
  * `Merged work` as `standing` builds it, which the case's file built once
- * (`worlds.ts#world`), and the daemon starts on a copy of it; where none is
- * given, `standing` builds the work item for the case.
+ * (`worlds.ts#world`), or `delegatedWorld`'s, and the daemon starts on a
+ * copy of it; where none is given, `standing` builds the work item for the
+ * case.
  */
 export async function delegated(cleanups: Cleanups, options: Partial<DaemonOptions> & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> } }, destination = "merge", route = "whole") {
   const stood = await standing(cleanups, ["Merged work"], { roleAdapter: roles({ proofer: clean }), ...options });
   await stood.d.close();
-  git(stood.made.repo, "branch", "release/x", "main");
+  delegate(stood, destination, route);
+  return stood;
+}
+
+/** Gives the first work item of what `standingWorld` built the base `release/x`, which it makes where the repository holds none, and the route and the destination in the run folder's store. */
+function delegate(built: Pick<StandingWorld, "made" | "runDir" | "workItems">, destination: string, route: string): void {
+  if (git(built.made.repo, "branch", "--list", "release/x").trim() === "") git(built.made.repo, "branch", "release/x", "main");
   // A daemon that changed nothing wrote no store of its own, and reads the work items `standing` listed.
-  const file = join(stood.runDir, "repositories.json");
-  if (!existsSync(file)) writeStore(stood.runDir, stood.made.repo, stood.workItems);
+  const file = join(built.runDir, "repositories.json");
+  if (!existsSync(file)) writeStore(built.runDir, built.made.repo, built.workItems);
   const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
   const [repository] = stored.repositories;
   repository!.workItems[0] = { ...repository!.workItems[0], baseBranch: "release/x", route: { route, destination, answeredAt: NOW } };
   writeFileSync(file, JSON.stringify(stored), { mode: 0o600 });
-  return stood;
+}
+
+/**
+ * The work item `Merged work` as `delegated` gives it a route, the whole Owl
+ * Chain with the merge into `release/x`, once the daemon's own chain cleared
+ * it under the proofer that finds nothing (`chain-run.ts#stageWorld`): the
+ * routing that names `Merge` as `Owlery`, round 1, the broad gate's run and
+ * the inspector's verdict, each against `release/x`, with the run folder
+ * the build started from. A chain started on a copy runs the pull request
+ * stage first.
+ */
+export function delegatedWorld(): Promise<StandingWorld> {
+  return stageWorld("cleared", ["Merged work"], {}, (built) => delegate(built, "merge", "whole"));
 }
 
 /** What gh pr view answers for the pull request at the head given, into `release/x`, each check named passed, `inspection` alone where none are named. */
