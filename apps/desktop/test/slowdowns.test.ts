@@ -106,14 +106,14 @@ describe("what the list names", () => {
 describe("the share each machine takes (H10)", () => {
   /**
    * Three runs of 202 cases of a second each: `big` took four times its median in the first run, eight cases `s1` to `s8`
-   * half as long again there, a case under a second took any time, a hook took thirty times its median, and in the
+   * 1.504 times theirs there, a case under a second took any time, a hook took thirty times its median, and in the
    * second run `test/f.test.ts` failed a case, beside its case `late` that took a tenth of its median. The cases `s8`
    * to `s1` are written in that order, so a tie of their ratios is broken by their names and not by their order.
    */
   function runs(dir: string): string[] {
     return [1, 2, 3].map((run) => {
       const times: Record<string, number> = { "test/a.test.ts > big": run === 1 ? 4000 : 1000, "test/a.test.ts > tiny": run * 300, "test/f.test.ts > late": run === 2 ? 100 : 1000 };
-      for (let index = 8; index >= 1; index -= 1) times[`test/a.test.ts > s${String(index)}`] = run === 1 ? 1500 : 1000;
+      for (let index = 8; index >= 1; index -= 1) times[`test/a.test.ts > s${String(index)}`] = run === 1 ? 1504 : 1000;
       for (let index = 0; index < 191; index += 1) times[`test/b.test.ts > n${String(index).padStart(3, "0")}`] = 1000;
       const record = { ...caseTimes(times, run === 2 ? ["test/f.test.ts"] : []), hooks: [{ file: "test/a.test.ts", at: null, kind: "beforeAll", order: 0, ms: run === 1 ? 30_000 : 1000, state: "passed" }] };
       const path = join(dir, `run-${String(run)}.json`);
@@ -127,8 +127,8 @@ describe("the share each machine takes (H10)", () => {
     const [one, two, three] = runs(dir);
     let out = "";
     expect(main(["--share", "--machine=mac", one ?? "", two ?? "", three ?? ""], { gh: () => "", write: (line: string) => void (out += `${line}\n`) })).toBe(0);
-    // 200 cases in three runs, and `late` in the two runs its file failed nothing in: 602 ratios, the 596th of which is 1.50.
-    expect(out).toBe(["share\t50\tmac\t602 ratios", `99th hundredth\t1.50\tcase test/a.test.ts > s3\t${one ?? ""}`, `largest\t4.00\tcase test/a.test.ts > big\t${one ?? ""}`, ""].join("\n"));
+    // 200 cases in three runs, and `late` in the two runs its file failed nothing in: 602 ratios, the 596th of which is 1.504, a share of 50.4 % rounded up.
+    expect(out).toBe(["share\t51\tmac\t602 ratios", `99th hundredth\t1.50\tcase test/a.test.ts > s3\t${one ?? ""}`, `largest\t4.00\tcase test/a.test.ts > big\t${one ?? ""}`, ""].join("\n"));
   });
 
   it("reads a file's time, and a run given as its record files, as the list does", () => {
