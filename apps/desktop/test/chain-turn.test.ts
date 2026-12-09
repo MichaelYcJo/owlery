@@ -344,6 +344,8 @@ describe("the act a turn owes at the step `fix-pass`", () => {
     expect(fixPassAct(pass(1, []), [stage("round", 1), stage("fix-pass", 1), stage("ruling", 1)], 6, RUN, unframed)).toEqual({ is: "pass", second: true });
     expect(fixPassAct(pass(1), [stage("round", 1), stage("fix-pass", 1), stage("ruling", 1)], 6, RUN, unframed)).toEqual({ is: "pass", second: true });
     expect(fixPassAct(pass(1), [stage("round", 1), stage("fix-pass", 1, "failed")], 6, RUN, unframed)).toEqual({ is: "pass", second: false });
+    // A pass that finished on the record owes the gate nothing more: no judgment and no fold is asked before the second.
+    expect(fixPassAct(pass(2), [stage("round", 2), stage("fix-pass", 2)], 6, RUN, FRAMED)).toEqual({ is: "pass", second: true });
     expect(fixPassAct(pass(2), [stage("round", 1), stage("fix-pass", 1), stage("round", 2)], 6, { ...RUN, judged: 2 }, unframed)).toEqual({ is: "pass", second: false });
   });
 });
