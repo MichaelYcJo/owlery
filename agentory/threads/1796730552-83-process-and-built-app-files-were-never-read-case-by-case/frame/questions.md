@@ -1,0 +1,12 @@
+# Questions for the planner: the `process` files of #1011's work item (5) read case by case, and the `process` cases that need only `logic` moved (#1043)
+
+The judgments the issue left open that the tree answered:
+- Whether a `process` case that needs only `logic` moves or stays: `frame/plan.md` *Alternatives considered*, the row that keeps such cases in their `process` files.
+- Whether a pass under the guard of `logic` shows that a case needs only `logic`: `frame/design.md` G4.
+- What a move to `logic` saves: `frame/design.md` G3.
+- Whether the seven files #1020's phase 7 sorted are sorted again: `frame/design.md` *Scope* item 3 and its last item of Out.
+- What produces the files left unread and the cases left in `process`: `frame/design.md` G2.
+
+| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
+|---|---|---|---|---|---|---|
+| Q1 | Cut the 31 built-app files into an issue of their own | #1043 names 83 files. Should its 31 built-app files leave this work item for an issue of their own, so that this pull request finishes the 52 `process` files and the cases that need only `logic`? The tree cannot answer it: the cut changes what #1043 promises, which the owner set when #1020 was cut on 2026-12-08, and no run measures what a person wants of an issue. | a person | **Cut**: the frame as written. This work item holds the 52 `process` files and the cases that need only `logic`, in five phases (`frame/plan.md` *Phases*). The orchestrator files the built-app part as an issue: each case of the 31 built-app files of #1020's `trail/phases/phase-7.md` *The files left* read at its body and sorted in the form of `frame/design.md` H1, each case whose body opens no window moved to the lightest layer it needs, and each row `after a split` left to #1044's parts. That issue stands on nothing of this work and shares no test file with it, so its frame waits for nothing of this work. Its own frame reads #1026, whose figures stand in ten of its files, and #1045, which takes two (`frame/design.md` G9). The orchestrator narrows #1043's first *Done when* item to the `process` files, and this pull request carries `Closes #1043`. **Whole**: the framer folds the 31 files into this frame as two more phases after phase 5, each read by body alone, since no guard run sorts them. The pull request waits for seven phases, and its built-app phases meet #1026's and #1045's changes of their files. | **Cut** | open |

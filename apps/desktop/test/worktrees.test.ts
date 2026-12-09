@@ -1,15 +1,16 @@
 // layer: process
 // The making of a work item's worktree (`src/daemon/worktrees.ts`): the
-// slug and the folder of a creation, the base it starts at, a branch the
-// person picked, and the naming, the renaming and the making of the work
-// item's branch. A case that runs git runs it in a temporary repository or
-// clone.
+// folder of a creation, the base it starts at, a branch the person picked,
+// and the naming, the renaming and the making of the work item's branch. A
+// case that runs git runs it in a temporary repository or clone. The slug a
+// title gives and the folder the worktrees stand under, which start no
+// process, are `worktrees-folder.test.ts`'s.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { branchHead } from "../src/daemon/branch-since-base";
-import { branchName, createWorktree, headStands, makeBranch, planBranchMaking, planBranchRename, planWorktree, renameBranch, slugFor, worktreesRoot } from "../src/daemon/worktrees";
+import { branchName, createWorktree, headStands, makeBranch, planBranchMaking, planBranchRename, planWorktree, renameBranch } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
 import { branchedWorktree, commitFile, git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -28,36 +29,6 @@ function localBranches(repo: string): string[] {
 function detachedFolders(repo: string): string[] {
   return git(repo, "worktree", "list", "--porcelain").split("\n\n").flatMap((block) => (block.split("\n").includes("detached") ? [block.split("\n")[0]!.slice("worktree ".length)] : []));
 }
-
-describe("slugFor", () => {
-  it("lower-cases the title and turns each run of other characters into one dash", () => {
-    expect(slugFor("Fix the login bug")).toBe("fix-the-login-bug");
-    expect(slugFor("Add OAuth2 -- (again)!")).toBe("add-oauth2-again");
-  });
-
-  it("trims the dashes at both ends", () => {
-    expect(slugFor("  [urgent] crash on start?  ")).toBe("urgent-crash-on-start");
-  });
-
-  it("cuts the slug to 40 characters, and leaves no dash where it cut", () => {
-    expect(slugFor("a".repeat(60))).toBe("a".repeat(40));
-    expect(slugFor(`${"a".repeat(39)} bcd`)).toBe("a".repeat(39));
-  });
-
-  it("leaves nothing of a title with no letter or digit of its own", () => {
-    expect(slugFor("")).toBe("");
-    expect(slugFor("로그인 버그")).toBe("");
-    expect(slugFor(" -- ")).toBe("");
-  });
-});
-
-describe("worktreesRoot", () => {
-  it("is OWLERY_WORKTREES when set, and ~/.owlery/worktrees otherwise", () => {
-    expect(worktreesRoot({ OWLERY_WORKTREES: "/somewhere/else" })).toBe("/somewhere/else");
-    expect(worktreesRoot({})).toBe(join(homedir(), ".owlery", "worktrees"));
-    expect(worktreesRoot({ OWLERY_WORKTREES: "" })).toBe(join(homedir(), ".owlery", "worktrees"));
-  });
-});
 
 describe("createWorktree", () => {
   it("checks out a worktree in <root>/<repo name>/<slug> detached at the default base, and the repository gains no branch", async () => {
