@@ -10,7 +10,8 @@ What the issue left open and the tree or a probe answered, so that nobody reopen
 - Where a case's pending waits are read once Vitest ends it: G5, and the row on the mark.
 - How the class of places that set a limit is listed whole, and which kinds the one command prints: G6, H3, and the row on the kinds.
 - Which clock readings this work records, and which it leaves to #1142: *Scope* item 5, and the rows on the readings.
-- Whether the phase that builds the record waits for #1026's part 1: `frame/plan.md` *Overlap with the release*.
+- How the phase that builds the record stands on #1026's part 1, merged as #1145: `frame/plan.md` *Overlap with the release*.
+- Which of the places phase 1's `gaps.md` *Not done* named the lister takes, and which it leaves to #1142: the rows of `frame/plan.md` *Alternatives considered* on a helper's timeout, a string's timer, `pause` and a daemon's option.
 
 | # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|---|
