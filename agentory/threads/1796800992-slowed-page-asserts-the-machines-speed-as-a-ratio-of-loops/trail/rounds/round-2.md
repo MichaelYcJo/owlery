@@ -51,6 +51,12 @@ Attempt 5 was never taken by a runner: its check run carries "The job was not ac
 
 The cell's earlier sentence "the last four consecutive after attempt 5" stands on the same cause, and the same fix owes it. The fix pass reads it against the text above. `frame/plan.md`'s judgment row of 2026-12-09 on the prefix, and `pr.md`'s copy of it, say "the file passed every attempt that ran to its end". That holds, and they need no change.
 
+```iadd
+verdict: fixed 128ba5bb
+answer: the hosted row of `gaps.md` takes the round's text in place of the sentences on attempt 5 and the conclusion drawn from them: attempt 5 was never acquired by a runner and ran no case, so the eight attempts a runner took passed the file in a row, and the whole job passed seven in a row. The orchestrator reads a run no runner took as no run, so it breaks no consecutive count
+location: `agentory/threads/1796800992-slowed-page-asserts-the-machines-speed-as-a-ratio-of-loops/gaps.md:7`
+```
+
 ## Confirmations
 
 ```iadd
