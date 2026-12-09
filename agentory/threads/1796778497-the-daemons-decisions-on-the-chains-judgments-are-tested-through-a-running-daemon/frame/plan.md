@@ -76,3 +76,4 @@ None. No migration, environment variable or dependency, and the records' forms a
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-12-09 | What did the reading of the frame against #1060 propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject | The frame at `813747b8`, read against #1060's two *Done when* items and its row of #1044's G2: the class is #1059's G1 count of 27 rows, all kept with the wiring each alone reads; O1 to O8 probed, O8 unpinned at the base and on #1074; what #1059 hands it read from #1059's H5; and each of the two phases one spawn; the build waits for #1059's merge | `CLAUDE.md` *Work items across sessions and machines*, the paragraph opening **A unit of work stays small enough**; the plugin's `skills/implement/SKILL.md` *The frame is judged before it is built to*, AgenticSeal 0.52.0 |
