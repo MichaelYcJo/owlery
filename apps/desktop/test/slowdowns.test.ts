@@ -270,41 +270,62 @@ describe("the command", () => {
       expect(calls.filter((args) => args[0] === "run" && args[1] === "download")).toEqual([100, 98, 97, 96, 95, 94, 93, 92].map((run) => ["run", "download", String(run), "--repo=owner/name", "--pattern=*-times-*", `--dir=${join(dir, "earlier", String(run))}`]));
     });
 
-    /** The command's call over this run's records, in which `test/z.test.ts > app` took 30000 ms, against the runs 100 to 92, each of whose one artifact gives it 10000 ms, with `gh` doing `act` at each download; what it printed, and the summary. */
-    const read = (act: (run: string) => void, now: () => number): { out: string; summary: string } => {
+    /** The command's call over this run's records, in which `test/z.test.ts > app` took 30000 ms, against the runs 100 to 92, each of whose one artifact gives it 10000 ms, with `gh` doing `act` at each call of `api` and of `run download`, given the call and the limit of time the command gave it; what it printed, the summary, and the limit given to each call of `gh`. */
+    const read = (act: (call: { kind: string; run: string }, limit: number | undefined) => void, now: () => number): { out: string; summary: string; limits: (number | undefined)[] } => {
       const dir = folder();
       artifacts(join(dir, "current"), { "case-times-app-1": caseTimes({ "test/z.test.ts > app": 30_000 }) });
-      const gh = (args: string[]): string => {
+      const limits: (number | undefined)[] = [];
+      const gh = (args: string[], limit?: number): string => {
+        limits.push(limit);
         if (args[0] === "run" && args[1] === "list") return JSON.stringify([100, 99, 98, 97, 96, 95, 94, 93, 92].map((databaseId) => ({ databaseId })));
-        if (args[0] === "api") return "case-times-app-1\n";
-        act(args[2] ?? "");
+        if (args[0] === "api") {
+          act({ kind: "api", run: /runs\/([0-9]+)\//u.exec(args[1] ?? "")?.[1] ?? "" }, limit);
+          return "case-times-app-1\n";
+        }
+        act({ kind: "download", run: args[2] ?? "" }, limit);
         artifacts((args.find((arg) => arg.startsWith("--dir=")) ?? "").slice(6), { "case-times-app-1": caseTimes({ "test/z.test.ts > app": 10_000 }) });
         return "";
       };
       let out = "";
       const summary = join(dir, "summary.md");
       expect(main(["--hosted", `--current=${join(dir, "current")}`, `--records=${join(dir, "earlier")}`, "--repo=owner/name", "--run=101", `--summary=${summary}`], { gh, write: (line: string) => void (out += `${line}\n`), shares: GIVEN, now })).toBe(0);
-      return { out, summary: readFileSync(summary, "utf8") };
+      return { out, summary: readFileSync(summary, "utf8"), limits };
     };
 
-    it("stops reading earlier runs at two minutes, and lists against those it read, saying so in the summary", () => {
-      // Each download takes 40 s, so the fourth run is reached at the deadline itself and read, and the fifth past it.
+    /** The lines of a reading that ended after `runs` runs, since `why`, and of the list against them. */
+    const ended = (runs: number, why: string): string[] => [
+      `The reading of earlier runs ended after ${String(runs)} run${runs === 1 ? "" : "s"} that kept records, since ${why}, so the list compares against those.`,
+      `slower than usual on hosted, past a share of 10 %, against ${String(runs)} earlier runs`,
+      ...(runs >= 3 ? [`slower\ttest/z.test.ts\tapp\t30000\t10000\t${String(runs)}\t200`] : []),
+    ];
+
+    it("gives each call of gh 60 s, or the time left before two minutes from the start where less is left, makes no call once none is left, and lists against the runs it read, saying so in the summary", () => {
+      // Each call of `api` takes 10 s and each download 30 s: the third run's calls are given the 40 s and then the 30 s left, and the fourth run's call none.
       let clock = 0;
-      const { out, summary } = read(() => void (clock += 40_000), () => clock);
-      const lines = ["The reading of earlier runs ended after 4 runs that kept records, since it reached its deadline of 120 s, so the list compares against those.", "slower than usual on hosted, past a share of 10 %, against 4 earlier runs", "slower\ttest/z.test.ts\tapp\t30000\t10000\t4\t200"];
+      const { out, summary, limits } = read(({ kind }) => void (clock += kind === "api" ? 10_000 : 30_000), () => clock);
+      expect(limits).toEqual([60_000, 60_000, 60_000, 60_000, 60_000, 40_000, 30_000]);
+      const lines = ended(3, "it reached its deadline of 120 s");
       expect(out).toBe(`${lines.join("\n")}\n`);
       expect(summary).toBe(summaryOf(lines));
       expect(summary).toContain(`\n${lines[0] ?? ""}\n`);
     });
 
-    it("stops reading earlier runs where a call of gh runs past its time, and lists against those it read, saying so in the summary", () => {
-      const { out, summary } = read((run) => {
-        if (run === "99") throw Object.assign(new Error("spawnSync gh ETIMEDOUT"), { code: "ETIMEDOUT" });
+    it("reads a call of gh that runs out the time left before the deadline as the deadline, and one that runs out its own 60 s as the call's", () => {
+      // The third run's call of `api` is given the 20 s left, and runs it out.
+      let clock = 0;
+      const atDeadline = read(({ kind }, limit) => {
+        if (limit !== undefined && limit < 60_000) throw Object.assign(new Error("spawnSync gh ETIMEDOUT"), { code: "ETIMEDOUT" });
+        clock += kind === "api" ? 0 : 50_000;
+      }, () => clock);
+      expect(atDeadline.limits.at(-1)).toBe(20_000);
+      expect(atDeadline.out).toBe(`${ended(2, "it reached its deadline of 120 s").join("\n")}\n`);
+      const ownLimit = read(({ kind, run }) => {
+        if (kind === "download" && run === "99") throw Object.assign(new Error("spawnSync gh ETIMEDOUT"), { code: "ETIMEDOUT" });
       }, () => 0);
-      const lines = ["The reading of earlier runs ended after 1 run that kept records, since a call of gh ran past its 60 s, so the list compares against those.", "slower than usual on hosted, past a share of 10 %, against 1 earlier runs"];
-      expect(out).toBe(`${lines.join("\n")}\n`);
-      expect(summary).toBe(summaryOf(lines));
-      expect(summary).toContain(`\n${lines[0] ?? ""}\n`);
+      const lines = ended(1, "a call of gh ran past its 60 s");
+      expect(ownLimit.out).toBe(`${lines.join("\n")}\n`);
+      expect(ownLimit.summary).toBe(summaryOf(lines));
+      expect(ownLimit.summary).toContain(`\n${lines[0] ?? ""}\n`);
     });
 
     it("writes to the summary, and exits 0, where this run kept no record, where no earlier run kept one, and where gh fails", () => {

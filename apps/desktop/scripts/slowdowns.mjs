@@ -40,9 +40,10 @@
 // runs of `check` that kept such artifacts, `EARLIER_RUNS` at most, found as
 // `shards.mjs` finds an earlier run, are downloaded under `--records` with
 // GitHub's `gh`, one download for each run. The step has three minutes, so
-// the reading reaches no further run two minutes in, and a call of `gh` that
-// runs past 60 s ends it too; the list is then of the runs read, and a line
-// says why the reading ended. It prints the list and appends it to
+// each call of `gh` is given 60 s, or the time left before two minutes from
+// the reading's start where less is left, and none is made once none is left;
+// a call that runs out its time ends the reading, and the list is then of the
+// runs read, after a line that says why the reading ended. It prints the list and appends it to
 // `--summary` as a table. The broad gate keeps the records of its runs of
 // every test file in the folder `owlery-run-times` of the clone's shared git
 // folder, and lists each of its runs against them, a run of a few files
@@ -251,32 +252,40 @@ function latestRecords(/** @type {string} */ dir) {
  * other than the run `runId`, among the newest `RUNS_READ`, that kept
  * artifacts of records, `EARLIER_RUNS` at most, each run's as one list of
  * each job's latest attempt, downloaded under `dir`, with why the reading
- * ended before them, or null. The job's step has three minutes, so the
- * reading reaches no further run two minutes in by `now`, and a call of `gh`
- * that runs past its 60 s ends it too; it then gives the runs it read.
+ * ended before them, or null. The job's step has three minutes, so no call
+ * of `gh` runs past two minutes from the start by `now`: each is given 60 s,
+ * or the time left where less is left, and none is made once none is left. A
+ * call that runs out the time left ends the reading at its deadline, one
+ * that runs out its own 60 s ends it as the call's, and either gives the runs
+ * read.
  *
- * @param {{ gh: (args: string[]) => string, repo: string, runId: number, dir: string, now: () => number }} given
+ * @param {{ gh: (args: string[], timeoutMs: number) => string, repo: string, runId: number, dir: string, now: () => number }} given
  */
 function earlierRuns({ gh, repo, runId, dir, now }) {
   const until = now() + 120_000;
   /** @type {string[][]} */
   const found = [];
+  let limit = 60_000;
+  const call = (/** @type {string[]} */ args) => {
+    limit = Math.min(60_000, until - now());
+    if (limit <= 0) throw Object.assign(new Error("no time is left before the deadline"), { code: "ETIMEDOUT" });
+    return gh(args, limit);
+  };
   try {
-    const runs = /** @type {{ databaseId: number }[]} */ (JSON.parse(gh(["run", "list", `--repo=${repo}`, "--workflow=check.yml", "--status=completed", `--limit=${String(RUNS_READ)}`, "--json=databaseId"])));
+    const runs = /** @type {{ databaseId: number }[]} */ (JSON.parse(call(["run", "list", `--repo=${repo}`, "--workflow=check.yml", "--status=completed", `--limit=${String(RUNS_READ)}`, "--json=databaseId"])));
     for (const { databaseId: run } of runs) {
       if (run === runId) continue;
       if (found.length === EARLIER_RUNS) break;
-      if (now() > until) return { found, ended: "it reached its deadline of 120 s" };
-      const names = latestOf(gh(["api", `repos/${repo}/actions/runs/${String(run)}/artifacts`, "--paginate", "--jq=.artifacts[] | select(.expired | not) | .name"]).split("\n"));
+      const names = latestOf(call(["api", `repos/${repo}/actions/runs/${String(run)}/artifacts`, "--paginate", "--jq=.artifacts[] | select(.expired | not) | .name"]).split("\n"));
       if (names.length === 0) continue;
       const into = join(dir, String(run));
       // One download of the run: each artifact of records lands in a folder of its name, every attempt's, and `latestRecords` takes each job's latest.
-      gh(["run", "download", String(run), `--repo=${repo}`, "--pattern=*-times-*", `--dir=${into}`]);
+      call(["run", "download", String(run), `--repo=${repo}`, "--pattern=*-times-*", `--dir=${into}`]);
       found.push(latestRecords(into));
     }
   } catch (error) {
     if (/** @type {{ code?: unknown }} */ (error)?.code !== "ETIMEDOUT") throw error;
-    return { found, ended: "a call of gh ran past its 60 s" };
+    return { found, ended: limit < 60_000 ? "it reached its deadline of 120 s" : "a call of gh ran past its 60 s" };
   }
   return { found, ended: null };
 }
@@ -338,7 +347,7 @@ const USAGE = "The list takes --machine=<mac|hosted> --current=<file>[,<file>] [
  * it to the summary, and gives the exit code.
  *
  * @param {readonly string[]} words
- * @param {{ gh: (args: string[]) => string, write: (line: string) => void, shares?: Record<string, Share>, now?: () => number }} given
+ * @param {{ gh: (args: string[], timeoutMs: number) => string, write: (line: string) => void, shares?: Record<string, Share>, now?: () => number }} given
  */
 export function main(words, { gh, write, shares = SHARES, now: clock = Date.now }) {
   if (words.includes("--share")) {
@@ -395,7 +404,7 @@ export function main(words, { gh, write, shares = SHARES, now: clock = Date.now 
 
 // The workflow runs this module as a script, and a test file imports it.
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  // A call that runs past 60 s is ended, and `earlierRuns` reads its ETIMEDOUT as the end of the reading.
-  const gh = (/** @type {string[]} */ args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
+  // A call that runs past the time `earlierRuns` gives it is ended, and `earlierRuns` reads its ETIMEDOUT as the end of the reading.
+  const gh = (/** @type {string[]} */ args, /** @type {number} */ timeoutMs) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs });
   process.exit(main(process.argv.slice(2), { gh, write: (line) => process.stdout.write(`${line}\n`) }));
 }
