@@ -284,8 +284,8 @@ describe("a work item's chain under a repository's own workflow", () => {
     await c.chain(a.id, "parked");
     const prompt = noting.started[0]?.prompt ?? "";
     expect(prompt.startsWith("The judgment of the route")).toBe(true);
+    // The round's model is the workflow `mine`'s, read at the head and handed to the judgment; each stage's model in force is `stage-models.test.ts`'s call of `stagesInForce`.
     expect(prompt).toContain("\n- `round`, the proofer's: `sonnet`, the workflow's; it has no range, so the batch asks your choice\n");
-    expect(prompt).toContain("\n- `build`, the crafter's: `opus`, the workflow's; it has no range, so the batch asks your choice\n");
   });
 
   describe("under a workflow of the skeleton `inspection-alone`", () => {
@@ -726,27 +726,5 @@ describe("a work item's chain under a repository's own inspector module", { time
     await later.message("ready");
     await later.chain(a.id, "rested");
     expect([inspected(next), namedLines(a.worktree)]).toEqual([[underModule("n", "haiku")], "\nworkflow: mine\ninspector: n\n"]);
-  });
-
-  it("gives the judgment of a route left to the orchestrator the inspection's model in force from the module the work item's workflow names (acceptance row 11 of #348)", async () => {
-    const judgesInspection = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "I read the issue and the diff.\n\n```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n" : judges(prompt));
-    const noting = noted(roles({ orchestrator: judgesInspection }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter, bundleDir: BUNDLE });
-    const a = workItems[0]!;
-    // Nothing is built, and the judged route is asked in the work item's batch, so the chain parks once the route is judged.
-    git(a.worktree, "reset", "--quiet", "--hard", "HEAD~1");
-    write(a.worktree, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", inspector: "m" }));
-    write(a.worktree, "agentory/inspectors/m.json", JSON.stringify(MODULE_M));
-    write(a.worktree, GUIDE_M, "# The guide of m\n");
-    write(a.worktree, RECORD_M, recordOf("m"));
-    keyed(a.worktree, "mine");
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }));
-    write(a.worktree, `${DIRECTORY}/issue.md`, "# Issue #7: run under the module m\n");
-    commitAll(a.worktree, "chore: leave the route to the orchestrator under the module m");
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "parked");
-    const prompt = noting.started[0]?.prompt ?? "";
-    expect(prompt.startsWith("The judgment of the route")).toBe(true);
-    expect(prompt).toContain("\n- `inspection`, the inspector's: `sonnet`, the workflow's; it has no range, so the batch asks your choice\n");
   });
 });

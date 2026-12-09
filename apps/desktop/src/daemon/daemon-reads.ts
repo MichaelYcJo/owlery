@@ -10,7 +10,6 @@
 import type { WebSocket } from "ws";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { BackRecords } from "../shared/protocol-back-records";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
@@ -32,6 +31,7 @@ import { routeAt, workItemInspection } from "./inspection-state";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
 import { basePrefix } from "./hotfix-prefix";
+import { backRecordsSent } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WorkflowReader } from "./workflow-choice";
 import { branchName, headStands, makeBranch } from "./worktrees";
@@ -47,30 +47,6 @@ export interface ReadsOptions {
   now?: () => number;
   commitPollMs?: number;
   gateOutputChars?: number;
-}
-
-/** What the records say for the inspection sheet as a client is sent it: each string cut at `daemon-text.ts#STATE_TEXT_CHARS`. */
-function backRecordsOf(records: BackRecords): BackRecords {
-  const { record, lapsedBy } = records;
-  return {
-    head: records.head,
-    record: record === null ? null : { ...record, commit: cutText(record.commit), branch: cutText(record.branch), base: cutText(record.base), item: cutText(record.item), gate: cutText(record.gate), builtBy: record.builtBy.map(cutText), inspectedBy: cutText(record.inspectedBy), model: cutText(record.model), rules: cutText(record.rules) },
-    lapsedBy: lapsedBy === null ? null : { commit: lapsedBy.commit, subject: cutText(lapsedBy.subject) },
-    ...(records.earlier === undefined ? {} : { earlier: records.earlier.map((earlier) => ({ ...earlier, lapsedBy: earlier.lapsedBy === null ? null : { ...earlier.lapsedBy, subject: cutText(earlier.lapsedBy.subject) } })) }),
-    rounds: records.rounds.map((round) => ({
-      ...round,
-      findings: round.findings.map((finding) => ({
-        ...finding,
-        says: cutText(finding.says),
-        severity: cutText(finding.severity),
-        places: finding.places.map(({ path, lines }) => ({ path: cutText(path), lines: cutText(lines) })),
-        close: finding.close === null ? null : { ...finding.close, home: cutText(finding.close.home), answer: cutText(finding.close.answer) },
-      })),
-    })),
-    refusals: records.refusals,
-    unreadRefusals: records.unreadRefusals,
-    left: records.left.map((stage) => ({ ...stage, paths: stage.paths.map(cutText), read: cutText(stage.read) })),
-  };
 }
 
 /** The commit a work item's records are read at for its inspection sheet: its branch's head, or its worktree's `HEAD` for a work item with no branch yet. It throws the sentence that names the head it cannot read. */
@@ -470,7 +446,7 @@ export class ReadsSubject {
         const directory = workItemDirectory(item.worktree, item.branch);
         // The inspection the records are read with is the one the head holds, read again, so the commit that lapsed it is named for that head.
         const records = directory === null ? noBackRecords(head) : await backRecords(item.worktree, directory, head, await workItemInspection(item, head, this.workflowOf));
-        this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records: backRecordsOf(records) });
+        this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records: backRecordsSent(records) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }

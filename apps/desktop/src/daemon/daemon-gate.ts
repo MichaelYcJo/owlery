@@ -5,17 +5,17 @@
 // read. The root (`daemon.ts#Daemon`) builds it once, and passes it by name
 // the state it reads that other subjects share and the acts of other
 // subjects it calls (`GateUses`). What it alone reads and writes stands
-// here.
+// here, and what it decides from those values stands in `gate-stage.ts`.
 import type { WebSocket } from "ws";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { ChainStage, GateRun } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
-import { ChainStop, GATE_STOPPED_BEFORE_START, StageStopped, gateAgainSays, gateNotRunSays, gateRunningSays, gateStoppedSays, gateWaitsSays, twiceFailedWhy, withGateInput } from "./chain/says";
+import { ChainStop, StageStopped, gateNotRunSays, gateRunningSays, withGateInput } from "./chain/says";
 import type { ChainBase } from "./chain/standing";
 import type { Standing } from "./chain/step";
-import { CHAIN_STAGES_KEPT } from "./chain/store";
+import { withNewestStage, withStageReplaced } from "./chain/store";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import { type ChainStartSubject, withoutPid } from "./daemon-chain-start";
 import type { MachineSubject } from "./daemon-machine";
@@ -24,11 +24,11 @@ import { cutText } from "./daemon-text";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateNotes, type GateProcess, gateNotes, outputCut, startGate } from "./gate";
 import { GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
+import { type GateStop, gateAfterFirst, gateAfterSecond, gateEnded, gateInputUnread, gateRereadOwed, gateRereadRefused, gateUnstarted, gateUnstartedStage, gateWaiting, stopKept } from "./gate-stage";
 import { watchMemory } from "./heavy-runs";
 import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
 import { gateOwed, recordGate } from "./stage-records";
-import { BROAD_GATE_CHECK } from "./workflow";
 import type { GivenTurn } from "./turn-socket";
 import { writeWholeFile } from "./whole-file";
 
@@ -37,7 +37,7 @@ interface RunningGate {
   process: GateProcess | undefined;
   asking: AbortController;
   limit: NodeJS.Timeout | undefined;
-  stopped: { by: "limit" | "request" | "daemon"; why: string } | null;
+  stopped: GateStop | null;
 }
 
 /** The options of the daemon the gate reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -201,9 +201,11 @@ export class GateSubject {
   async runGate(held: Held, directory: string, standing: Standing, round: number, base: ChainBase, check: string): Promise<void> {
     const first = await this.gateRun(held, directory, standing, round, base, check, null);
     if (first === null) return;
-    if (first.again === null) throw new StageStopped(gateStoppedSays(check, first.failure));
-    const second = await this.gateRun(held, directory, standing, round, base, check, first.again);
-    if (second !== null) throw new StageStopped(gateStoppedSays(check, twiceFailedWhy(first.failure, second.failure)));
+    const next = gateAfterFirst(check, first);
+    if ("stops" in next) throw new StageStopped(next.stops);
+    const second = await this.gateRun(held, directory, standing, round, base, check, next.again);
+    const stops = gateAfterSecond(check, first, second);
+    if (stops !== null) throw new StageStopped(stops);
   }
 
   /**
@@ -221,7 +223,7 @@ export class GateSubject {
     const now = this.options.now ?? Date.now;
     const place = this.placeOf(item, directory);
     // The sentence of why the declaration of the check's input was not read, beside each of the chain's sentences of the run.
-    const unread = check === BROAD_GATE_CHECK.name ? standing.gateInputUnread : (standing.beyond.find(({ name }) => name === check)?.inputUnread ?? null);
+    const unread = gateInputUnread(standing, check);
     let owed: Awaited<ReturnType<typeof gateOwed>>;
     try {
       owed = await gateOwed(place, standing, base, check);
@@ -248,31 +250,34 @@ export class GateSubject {
       }
       // A check takes its turn under its `config` name in the place of a broad gate, so a check of another work item that runs the same command waits for it.
       const asked = this.machine.turnGiver().ask({ folder: worktree, name: owed.check.command.config, place: "gate", alone: earlier !== null, gone: gate.asking.signal });
-      const listed: ChainStage | undefined = asked.waits ? { kind: "gate", round, state: "working", failure: null, startedAt: now(), endedAt: null, headlessId: null, refusals: 0, gate: { command: cutText(owed.command), check, exitCode: null, output: false, waits: true } } : undefined;
-      if (listed !== undefined) this.chainStart.chainSet(item.id, { ...before, says: withGateInput(earlier === null ? gateWaitsSays(check) : gateAgainSays(check), unread, check), stages: [...before.stages, listed].slice(-CHAIN_STAGES_KEPT) });
+      const waiting = gateWaiting(asked.waits, { round, command: owed.command, check, startedAt: now(), earlier, unread });
+      const listed = waiting?.stage;
+      if (waiting !== null) this.chainStart.chainSet(item.id, { ...before, says: waiting.says, stages: withNewestStage(before.stages, waiting.stage) });
       /** Fails the stage that waited, which no command ran for, with why. */
       const unstarted = (failure: string): void => {
         const chain = this.store.workItem(item.id)?.item.chain;
-        if (chain && listed !== undefined) this.chainStart.chainSet(item.id, { ...chain, stages: chain.stages.map((stage) => (stage === listed ? { ...listed, state: "failed", failure, endedAt: now(), gate: { command: cutText(owed.command), check, exitCode: null, output: false } } : stage)) });
+        if (chain && listed !== undefined) this.chainStart.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, listed, gateUnstartedStage(listed, failure, now(), owed.command, check)) });
       };
       // Read through a call, since a stop sets it while the gate waits.
       const stopped = (): boolean => gate.stopped !== null;
       turn = await asked.turn;
-      if (listed !== undefined && turn !== null && !stopped()) {
+      if (gateRereadOwed(listed !== undefined, turn !== null, stopped())) {
         try {
           owed = await gateOwed(place, standing, base, check);
         } catch (error) {
-          const why = error instanceof Error ? error.message : String(error);
+          const refused = gateRereadRefused(error instanceof Error ? error.message : String(error), check);
           if (this.closed) throw new ChainStop("the daemon closed");
-          unstarted(why.replace(/\.+$/u, ""));
-          throw new StageStopped(gateNotRunSays(why, check));
+          unstarted(refused.failure);
+          throw new StageStopped(refused.says);
         }
       }
       if (this.closed) throw new ChainStop("the daemon closed");
-      if (turn === null || stopped()) {
-        unstarted(GATE_STOPPED_BEFORE_START);
-        throw new StageStopped(gateStoppedSays(check, GATE_STOPPED_BEFORE_START));
+      const ended = gateUnstarted(turn, stopped(), check);
+      if (!("turn" in ended)) {
+        unstarted(ended.failure);
+        throw new StageStopped(ended.says);
       }
+      const given = ended.turn;
       const { command } = owed;
       const listing = this.store.workItem(item.id)?.item.chain;
       if (!listing) throw new ChainStop("the daemon no longer keeps the work item");
@@ -286,10 +291,10 @@ export class GateSubject {
       // The stage holds the id of the shell that leads the command's process group, which the next daemon reads where this one ends before the command does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
       const working: ChainStage = { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: run, ...(started.pid === undefined ? {} : { pid: started.pid }) };
       // The stage that waited becomes the one that runs, and a gate whose turn came at once is listed as it starts.
-      this.chainStart.chainSet(item.id, { ...listing, says: withGateInput(gateRunningSays(check), unread, check), stages: listed === undefined ? [...listing.stages, working].slice(-CHAIN_STAGES_KEPT) : listing.stages.map((stage) => (stage === listed ? working : stage)) });
+      this.chainStart.chainSet(item.id, { ...listing, says: withGateInput(gateRunningSays(check), unread, check), stages: listed === undefined ? withNewestStage(listing.stages, working) : withStageReplaced(listing.stages, listed, working) });
       // The command's process has exited before anything else of the chain happens in the worktree.
       const end = await started.ended;
-      const ran = this.machine.turnGiver().ran(asked, turn, { exitCode: end.exitCode, peakMemory: memory.stop() });
+      const ran = this.machine.turnGiver().ran(asked, given, { exitCode: end.exitCode, peakMemory: memory.stop() });
       clearTimeout(gate.limit);
       this.gates.delete(item.id);
       const endedAt = now();
@@ -300,7 +305,7 @@ export class GateSubject {
       }
       const output = this.keepGateOutput(item.id, end.output);
       // A first run that ended with a code or a signal while the machine was over its load runs once more, named by the outcome's `again`.
-      const outcome = gateOutcome({ end, stop: gate.stopped?.why ?? null, first: earlier === null, over: ran.over, commit: owed.head, load: turn.load, cores: this.options.cores ?? null, beside: ran.beside });
+      const outcome = gateOutcome({ end, stop: gate.stopped?.why ?? null, first: earlier === null, over: ran.over, commit: owed.head, load: given.load, cores: this.options.cores ?? null, beside: ran.beside });
       const { again } = outcome;
       let { failure } = outcome;
       if (failure === null) {
@@ -311,10 +316,10 @@ export class GateSubject {
           failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
         }
       }
-      const done: ChainStage = { ...withoutPid(working), state: failure === null ? "finished" : "failed", failure, endedAt, gate: { ...run, exitCode: end.exitCode, output } };
-      enter(done.state === "finished" ? "finished" : "failed", gate.stopped?.by ?? null);
+      const done = gateEnded(withoutPid(working), run, failure, endedAt, end.exitCode, output, gate.stopped);
+      enter(done.state, done.stopped);
       const chain = this.store.workItem(item.id)?.item.chain;
-      if (chain) this.chainStart.chainSet(item.id, { ...chain, stages: chain.stages.map((stage) => (stage === working ? done : stage)) });
+      if (chain) this.chainStart.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, working, done.stage) });
       return failure === null ? null : { failure, again };
     } finally {
       turn?.end();
@@ -337,7 +342,7 @@ export class GateSubject {
   stopGate(workItemId: number, by: "limit" | "request" | "daemon", why: string): Promise<void> | undefined {
     const gate = this.gates.get(workItemId);
     if (gate === undefined) return undefined;
-    gate.stopped ??= { by, why };
+    gate.stopped = stopKept(gate.stopped, { by, why });
     if (gate.process === undefined) {
       gate.asking.abort();
       return Promise.resolve();

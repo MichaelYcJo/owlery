@@ -1,11 +1,12 @@
 // layer: logic
 // A work item's chain as the store keeps it: what the store's readers make
-// of a stored chain, an older build's among them, and the sentences a chain
-// says of its stages and of what it waits for. Each case calls the reader or
-// the sentence with the value it is given.
+// of a stored chain, an older build's among them, the sentences a chain
+// says of its stages and of what it waits for, and its stages as a stage is
+// listed on it under the bound. Each case calls the reader, the sentence or
+// the list with the value it is given.
 import { describe, expect, it } from "vitest";
 import { heavyUnreadSays, ignoredSentSays, cutNotResumedSays, notRestartedSays, paneWorksSays, pullRequestCarriesSays, pullRequestOpenSays, runningSays, clearedSays, stoppedSays, withheldSays } from "../src/daemon/chain/says";
-import { chainRead, cutStageRuns, isChain, type WrittenChain } from "../src/daemon/chain/store";
+import { CHAIN_STAGES_KEPT, chainRead, cutStageRuns, isChain, withNewestStage, withStageReplaced, type WrittenChain } from "../src/daemon/chain/store";
 import { refusalsText } from "../src/daemon/chain/answers";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { NAME } from "./chain-work-item";
@@ -184,5 +185,27 @@ describe("a chain as the store reads it", () => {
     for (const wrong of [null, {}, { ...chain(), state: "reviewing" }, { ...chain(), says: 1 }, { ...chain(), reviewedAt: 1 }, { ...chain(), state: "reviewed", reviewedAt: 1 }, { ...chain(), stages: "none" }, { ...chain(), since: "5" }, { ...chain(), since: null }, chain({ stages: [stage({ kind: "audit" as "round" })] }), chain({ stages: [stage({ state: "stopped" as "failed" })] }), chain({ stages: [{ ...stage(), refusals: "0" } as unknown as ChainStage] }), chain({ stages: [{ ...stage(), round: null } as unknown as ChainStage] })]) {
       expect(isChain(wrong), JSON.stringify(wrong)).toBe(false);
     }
+  });
+});
+
+describe("a chain's stages as a stage is listed", () => {
+  const stage = (round: number, more: Partial<ChainStage> = {}): ChainStage => ({ kind: "round", round, state: "finished", failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null, ...more });
+
+  it("lists a stage as the chain's newest, after the stages it holds, and keeps the newest as many as the bound, so a stage listed on a chain that holds that many takes the oldest one's place", () => {
+    expect(withNewestStage([stage(1)], stage(2))).toEqual([stage(1), stage(2)]);
+    expect(withNewestStage([], stage(1))).toEqual([stage(1)]);
+    const full = Array.from({ length: CHAIN_STAGES_KEPT }, (_, index) => stage(index));
+    const listed = withNewestStage(full, stage(CHAIN_STAGES_KEPT));
+    expect([listed.length, listed[0]?.round, listed.at(-1)?.round]).toEqual([CHAIN_STAGES_KEPT, 1, CHAIN_STAGES_KEPT]);
+    // The chain the stage was listed on keeps its stages as they were.
+    expect(full.length).toBe(CHAIN_STAGES_KEPT);
+  });
+
+  it("replaces the one listed stage given, the same object and not a stage of the same fields, and keeps every other stage in its place, and replaces none where that stage is no longer listed", () => {
+    const was = stage(2, { state: "working", endedAt: null });
+    const twin = { ...was };
+    const by = stage(2);
+    expect(withStageReplaced([stage(1), was, twin], was, by)).toEqual([stage(1), by, twin]);
+    expect(withStageReplaced([stage(1), twin], was, by)[1]).toBe(twin);
   });
 });

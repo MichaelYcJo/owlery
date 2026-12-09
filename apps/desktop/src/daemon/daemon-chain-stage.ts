@@ -10,25 +10,22 @@
 // reads that other subjects share and the acts of other subjects it calls
 // (`ChainStageUses`). The loop over the steps (`daemon-chain-run.ts`) and
 // the gate (`daemon-gate.ts`) call it.
-import { join } from "node:path";
 import type { StageName } from "../shared/stage-models";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { RoleStage } from "../shared/protocol-roles";
 import type { SkeletonName } from "../shared/protocol-skeletons";
-import { CHAIN_STAGES_KEPT } from "./chain/store";
+import { withNewestStage, withStageReplaced } from "./chain/store";
 import { skeletonOf } from "./chain/skeletons";
-import { ChainStop, ENV_HEAVY, StageStopped, envDecided, envEdits, runningSays, stageName, stoppedSays } from "./chain/says";
+import { ChainStop, StageStopped, runningSays, stoppedSays } from "./chain/says";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { type StageRefusals, leftStepsOf } from "./chain/answers";
-import type { QueueRank } from "./agent-queue";
 import { chainBranch } from "./daemon-chain-branch";
 import { type ChainStartSubject, withoutPid } from "./daemon-chain-start";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import { type HeadlessSession, type LaunchReads, NO_FRAME_FOLDER, type RoleSessionsSubject } from "./daemon-role-sessions";
 import type { WordSubject } from "./daemon-word";
-import { RECORD_FILE, workItemDirectory } from "./decision-record";
+import { workItemDirectory } from "./decision-record";
 import { ModelsRowRefusal } from "./routing-declaration";
-import { withDecision, withStep } from "./decision-record-text";
 import { runListing } from "./gate";
 import type { Held, RepositoryStore } from "./repositories";
 import { grantOf } from "./role-grants";
@@ -42,12 +39,10 @@ import { type InTurn, type Place, type RecordChange, commitRecords } from "./sta
 import type { Lists } from "./build-stages";
 import type { CommitBounds } from "./worktree-stands";
 import { type BaseReads, ignoredEnvFiles, worktreeHead } from "./commit-reads";
+import { SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
 
 /** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree, and the decision that the rounds are not converging and the `follow-up` of a settlement, from its count of the round records (`daemon-chain-run.ts`). */
 export const OWLERY_DECIDES = "owlery";
-
-/** The grounds of a decision of the kind `local`. */
-const ENV_GROUNDS = "Owlery read the hash of each ignored `.env` file of the worktree before the stage and after it.";
 
 /** The options of the daemon the chain's stage reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ChainStageOptions {
@@ -164,9 +159,11 @@ export class ChainStageSubject {
    * commit of `after` took in is recorded as the same decision in a commit
    * of the record of decisions alone, before the throw, since the next
    * stage's hash before it already holds the edit; a commit that fails is
-   * logged. A stage the daemon's end cut leaves its edit unmarked: its
-   * hashes end with the daemon. A daemon that closed meanwhile throws too, and stores
-   * nothing. A role that writes the frame, where the worktree holds no
+   * logged. Each of these is decided from what the stage read
+   * (`stage-outcome.ts`), and the stage is listed under the bound on a
+   * chain's stages (`chain/store.ts#withNewestStage`). A stage the daemon's
+   * end cut leaves its edit unmarked: its hashes end with the daemon. A
+   * daemon that closed meanwhile throws too, and stores nothing. A role that writes the frame, where the worktree holds no
    * directory for the branch, starts no session: it throws a `ChainStop`
    * with `NO_FRAME_FOLDER`, and the chain lists no stage. Where the work
    * item's `Models` row or its workflow does not read, it starts no session
@@ -184,7 +181,7 @@ export class ChainStageSubject {
     // A role whose grant writes may edit an ignored `.env` file, which no commit carries: its files are read before the session and after it.
     const envBefore = grantOf(role).writes === "nowhere" ? null : await this.envFiles(worktree);
     // A chain's first stage waits for the machine after a stage of a chain that already ran one in its run.
-    const rank: QueueRank = this.chainStaged.has(workItemId) ? "running-chain" : "first-stage";
+    const rank = stageRank(this.chainStaged.has(workItemId));
     this.chainStaged.add(workItemId);
     // The stage as the chain lists it. Where the session waited for the machine, its start replaces the stage with one whose `startedAt` is the start's.
     let working!: ChainStage;
@@ -194,62 +191,54 @@ export class ChainStageSubject {
       const was = working;
       if (run?.pid === undefined || !chain?.stages.includes(was)) return;
       working = { ...was, pid: run.pid };
-      this.chainStart.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === was ? working : stage)) });
+      this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
     };
     const session = this.roleSessions.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, read, (info) => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       const was = working;
       working = { ...was, startedAt: info.startedAt };
-      if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === was ? working : stage)) });
+      if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
       void session.started.then(holdsPid);
     });
     working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null };
-    this.chainStart.chainSet(workItemId, { ...before, says: runningSays(kind, round), stages: [...before.stages, working].slice(-CHAIN_STAGES_KEPT) });
+    this.chainStart.chainSet(workItemId, { ...before, says: runningSays(kind, round), stages: withNewestStage(before.stages, working) });
     void session.started.then(holdsPid);
     await Promise.race([session.ended, this.closes]);
     // The stage's process is ended before the next stage starts, and before the daemon reads or commits what the stage left.
     await (await session.started)?.stop();
     if (this.closed) throw new ChainStop("the daemon closed");
-    let failure: string | null = null;
     let left: { gave: T } | undefined;
     const envAfter = envBefore === null ? null : await this.envFiles(worktree);
     if (this.closed) throw new ChainStop("the daemon closed");
     // The edits of ignored `.env` files are read whether or not the stage finished: the next stage's hash before it already holds them.
-    const edits = envBefore === null || envAfter === null ? [] : envEdits(envBefore, envAfter);
-    const local = edits.length === 0 ? null : { kind: "local" as const, decided: envDecided(stageName(kind, round), edits), grounds: ENV_GROUNDS, heavy: ENV_HEAVY, by: OWLERY_DECIDES };
+    const local = envDecision(envBefore, envAfter, kind, round, OWLERY_DECIDES);
     // Whether the stage's own commit took the decision in: `after` may throw after that commit.
     let marked = false;
-    if (session.info.state !== "finished") failure = session.info.error ?? "the session failed";
-    else {
+    let failure = sessionFailure(session.info.state, session.info.error);
+    if (failure === null) {
       try {
-        const steps = leftStepsOf(session.info.answer);
-        const change: RecordChange | null =
-          steps.length === 0 && local === null
-            ? null
-            : (text) => {
-                const stepped = steps.reduce((written, step) => withStep(written, { ...step, by: role.role }), text);
-                if (local === null) return stepped;
-                marked = true;
-                return withDecision(stepped, local);
-              };
+        const change = stageChange(leftStepsOf(session.info.answer), role.role, local, () => {
+          marked = true;
+        });
         left = { gave: await after(session.info.answer, { kind, round, role: role.role, calls: session.refusals }, session.named, change) };
       } catch (error) {
         if (this.closed) throw error;
-        failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
+        failure = afterFailure(error);
       }
     }
     const listed = working;
-    const ended: ChainStage = { ...withoutPid(listed), state: failure === null ? "finished" : "failed", failure, endedAt: (this.options.now ?? Date.now)(), refusals: session.refusals.length };
+    const ended = stageEnded(withoutPid(listed), failure, (this.options.now ?? Date.now)(), session.refusals.length);
     const chain = this.store.workItem(workItemId)?.item.chain;
-    if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === listed ? ended : stage)) });
+    if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, listed, ended) });
     if (left === undefined) {
-      // A stage that failed commits nothing of its own, so its edit of an ignored `.env` is recorded in a commit of its own, which `chain/record-names.ts#isRecordSubject` reads as Owlery's.
-      if (local !== null && !marked && directory !== null) {
-        await this.chainCommit(held.item, directory, [join(directory, RECORD_FILE)], "chore: record what a failed stage changed on the machine", { left: (text) => withDecision(text, local) }).catch((error: unknown) => {
+      // A stage that failed commits nothing of its own, so its edit of an ignored `.env` is recorded in a commit of its own (`stage-outcome.ts#failedStageCommit`).
+      const own = failedStageCommit(local, marked, directory);
+      if (own !== null) {
+        await this.chainCommit(held.item, own.directory, own.files, own.subject, { left: own.left }).catch((error: unknown) => {
           console.error(`the edit of an ignored file by a failed stage of work item ${String(workItemId)} was not recorded: ${error instanceof Error ? error.message : String(error)}`);
         });
       }
-      throw new StageStopped(stoppedSays(kind, round, failure ?? "the session failed"));
+      throw new StageStopped(stoppedSays(kind, round, failure ?? SESSION_FAILED));
     }
     return left.gave;
   }

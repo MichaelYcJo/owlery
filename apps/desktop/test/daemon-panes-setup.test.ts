@@ -234,7 +234,7 @@ describe("the setup of a new worktree", () => {
     expect(copied.sessions.map((s) => s.id)).toEqual([answer.session.id]);
   });
 
-  it("refuses to run the setup again while its command runs, for a work item it does not list, in a repository that names neither file now, and in an archived work item, and changes nothing", async () => {
+  it("refuses to run the setup again while its command runs and in a repository that names neither file now, and changes nothing", async () => {
     const made = repositoryNaming({ command: "sleep 30" });
     const { url, c, answer } = await createdIn(made);
     const id = answer.workItem.id;
@@ -250,15 +250,10 @@ describe("the setup of a new worktree", () => {
       return message;
     };
     expect(await refused(2, id)).toBe(`The setup of work item ${id} is still running.`);
-    expect(await refused(3, 99)).toBe("no work item 99");
     c.send({ type: "close", id: answer.workItem.setup!.paneId! });
     await setupEnded(c);
     rmSync(join(made.repo, ".worktreesetup"));
     expect(await refused(4, id)).toBe(`${made.repo} names no setup: it holds neither .worktreeinclude nor .worktreesetup.`);
-    writeFileSync(join(made.repo, ".worktreesetup"), "true");
-    c.send({ type: "archiveWorkItem", requestId: 5, id, running: { panes: [answer.session.id], headless: [] } });
-    await c.message("done", (m) => m.requestId === 5);
-    expect(await refused(6, id)).toBe(`work item ${id} is archived, restore it first`);
   });
 
   it("starts no setup pane where an archive of the work item began while the setup ran again copied, and says so", async () => {

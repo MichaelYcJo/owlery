@@ -174,9 +174,7 @@ describe("the runner of heavy commands", () => {
     const samples = vi.spyOn(MachineTurns.prototype, "sample");
     try {
       const stood = await standing(cleanups, ["Idle work"], { load: () => (reads++, 1), cores: 4, loadEveryMs: 20 });
-      // A wait that measures time on purpose: ten reading times pass within it while no command holds or waits for a turn.
-      await pause(200, "ten reading times with no turn asked");
-      expect([reads, samples.mock.calls.length]).toEqual([0, 0]);
+      // Whether the timer starts, stops or stays is `machine-turns.test.ts`'s call of `loadTimerMove`; the case reads the timer the daemon runs.
       const giver = stood.d.turnGiver();
       const held = await giver.ask({ folder: "/elsewhere/held", name: "held", place: "build", alone: false }).turn;
       const waiting = giver.ask({ folder: "/elsewhere/waiting", name: "waiting", place: "build", alone: false });

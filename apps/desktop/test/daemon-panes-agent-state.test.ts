@@ -6,7 +6,7 @@
 // repository, and no case starts an agent. The other cases of the group
 // "the inbox" stand in `daemon-inbox.test.ts` and
 // `daemon-reads-branches.test.ts`, and the cut of a state's text, by a call,
-// in `daemon-text.test.ts`.
+// in `daemon-text.test.ts` and `agent-state.test.ts`.
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
