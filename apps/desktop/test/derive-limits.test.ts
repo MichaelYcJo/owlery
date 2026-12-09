@@ -89,18 +89,24 @@ const opening = (lines: string[], ...openings: string[]): string[] => lines.filt
 const ROOM_OF_TWO = [1000, 1000, 2000].map((ms) => kase("group > one", ms));
 
 describe("the figures the command derives", () => {
-  it("prints as `ROOM` the largest ratio of one member's longest time to its median on one machine, over the members whose median is a second or more, with the member and the machine that gave it, and leaves out each time of a file in a run where that file failed a case", () => {
+  it("prints as `ROOM` the largest ratio of one member's longest time to its median on one machine, over the members whose median is a second or more, rounded up to hundredths, with the member and the machine that gave it, and leaves out each time of a file in a run where that file failed a case", () => {
     const top = tree({
       "m1.json": record({ cases: [kase("group > one", 1000), kase("group > two", 100)] }),
       "m2.json": record({ cases: [kase("group > one", 1000), kase("group > two", 500)] }),
       "m3.json": record({ cases: [kase("group > one", 3000), kase("group > two", 5000)] }),
       "m4.json": record({ cases: [kase("group > one", 9000), kase("group > broken", 100, { state: "failed" })] }),
-      "h1.json": record({ cases: [kase("group > one", 2000)] }),
-      "h2.json": record({ cases: [kase("group > one", 2000)] }),
+      "h1.json": record({ cases: [kase("group > one", 2000), kase("group > three", 1000)] }),
+      "h2.json": record({ cases: [kase("group > one", 2000), kase("group > three", 2000)] }),
+      "h3.json": record({ cases: [kase("group > three", 4000)] }),
+      "h4.json": record({ cases: [kase("group > three", 13_000)] }),
     });
-    const { code, lines } = ran(top, ["mac=m1.json", "mac=m2.json", "mac=m3.json", "mac=m4.json", "hosted=h1.json", "hosted=h2.json"].map((arg) => arg.replace("=", `=${top}/`)));
+    const machines = ["mac=m1.json", "mac=m2.json", "mac=m3.json", "mac=m4.json"];
+    const { code, lines } = ran(top, machines.map((arg) => arg.replace("=", `=${top}/`)));
     expect(code).toBe(0);
     expect(opening(lines, "ROOM")).toEqual(["ROOM\t3.00\tcase test/a.test.ts > group > one\tmac\tlongest 3000 ms, median 1000 ms, 3 runs"]);
+    // Over four runs the median is the mean of the middle two, 3000 ms, and 13000 / 3000 rounds up to 4.34.
+    const hosted = ["hosted=h1.json", "hosted=h2.json", "hosted=h3.json", "hosted=h4.json"];
+    expect(opening(ran(top, [...machines, ...hosted].map((arg) => arg.replace("=", `=${top}/`))).lines, "ROOM")).toEqual(["ROOM\t4.34\tcase test/a.test.ts > group > three\thosted\tlongest 13000 ms, median 3000 ms, 4 runs"]);
   });
 
   it("prints as `STATE_MS` the longest time a wait under the bound for a state took, times the room, with its site, where a wait that takes the bound or names the bound the runs took is under it; prints the figure of each wait that names a bound of its own; and takes no time of a wait in a run where a file failed, unless its site stands in a test file of that run that failed nothing", () => {
