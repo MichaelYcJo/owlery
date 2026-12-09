@@ -55,13 +55,14 @@ const SOURCES = {
   "test/b.test.ts": ["// layer: process", 'import { it } from "vitest";', ""].join("\n"),
   "test/d.test.ts": ["// layer: daemon", 'import { beforeAll } from "vitest";', "beforeAll(() => undefined);", ""].join("\n"),
   "test/c.test.ts": ['import { it } from "vitest";', ""].join("\n"),
-  // A file of the layer `app` that loads, in this order, two modules for their types alone, which load nothing, a module
-  // that names its hook functions by names of its own, loads another module and registers a hook with a limit of its own
-  // as it loads, and that other module again.
-  "test/e.test.ts": ["// layer: app", 'import { beforeAll } from "vitest";', 'import type { Shared } from "./typed";', 'import { type Other } from "./typed-too";', 'import { shared } from "./loaded";', 'import "./loaded-too";', "beforeAll(() => undefined);", ""].join("\n"),
+  // A file of the layer `app` that loads, in this order, a module outside `test/`, two modules for their types alone, which
+  // load nothing, a module that names its hook functions by names of its own, loads another module and registers a hook
+  // with a limit of its own as it loads, and that other module again.
+  "test/e.test.ts": ["// layer: app", 'import { beforeAll } from "vitest";', 'import "../src/outside";', 'import type { Shared } from "./typed";', 'import { type Other } from "./typed-too";', 'import { shared } from "./loaded";', 'import "./loaded-too";', "beforeAll(() => undefined);", ""].join("\n"),
   "test/loaded.ts": ['import { beforeAll as before } from "vitest";', 'import "./loaded-too";', "before(() => undefined, 120_000);", "export const shared = 1;", ""].join("\n"),
   "test/loaded-too.ts": ['import { beforeAll } from "vitest";', "beforeAll(() => undefined);", ""].join("\n"),
   "test/typed.ts": ['import { beforeAll } from "vitest";', "beforeAll(() => undefined, 90_000);", "export type Shared = number;", ""].join("\n"),
+  "src/outside.ts": ['import { beforeAll } from "vitest";', "beforeAll(() => undefined, 60_000);", ""].join("\n"),
   "test/typed-too.ts": ['import { beforeAll } from "vitest";', "beforeAll(() => undefined, 90_000);", "export type Other = number;", ""].join("\n"),
   // A file of the layer `app` that calls in its suite, by a name of its own, a function of a module. The function registers
   // a hook with a limit of its own, calls a function of its module and one it declares, each of which registers another,
@@ -91,7 +92,8 @@ const SOURCES = {
   ].join("\n"),
   // A file of the layer `app` whose suites register hooks the command cannot count where they are written: one by a
   // function a module's function hands back, some by a function the file calls in a loop, one under a condition, and some
-  // by a function that calls itself.
+  // by a function that calls itself. It calls one of those functions in a suite of `describe.each`, whose name it does not
+  // write, so the hook enters none of its suites and not the file.
   "test/g.test.ts": [
     "// layer: app",
     'import { beforeAll, describe, it } from "vitest";',
@@ -113,6 +115,10 @@ const SOURCES = {
     'describe("maybe", () => {',
     "  if (process.env.OWLERY_NEVER !== undefined) beforeAll(() => undefined, 7_000);",
     "  beforeAll(() => undefined);",
+    '  it("one", () => undefined);',
+    "});",
+    'describe.each([5_000])("each %s", (limit) => {',
+    "  limited(limit);",
     '  it("one", () => undefined);',
     "});",
     'describe("again", () => {',
@@ -293,7 +299,7 @@ describe("the hooks a module under `apps/desktop/test` registers", () => {
 
   it("reads a hook a function of a module registers, where the file calls that function in a suite, in that suite in the call's place, or in a suite the function opens there, under the limit that hook names, with the hooks of the functions that function calls, and none a function registers that nothing calls", () => {
     const at = (ms: number, { at = "menus" as string | null, kind = "beforeAll", order = 0 } = {}) => hook(ms, { file: "test/f.test.ts", at, kind, order });
-    expect(hookLines([at(50, { at: null }), at(36_039), at(200, { order: 1 }), at(25_000, { kind: "afterAll" }), at(700, { kind: "afterEach" }), at(600, { at: "menus > inner", kind: "beforeEach" })])).toEqual([
+    expect(hookLines([at(50, { at: null }), at(40, { at: null, kind: "afterAll" }), at(36_039), at(200, { order: 1 }), at(25_000, { kind: "afterAll" }), at(700, { kind: "afterEach" }), at(600, { at: "menus > inner", kind: "beforeEach" })])).toEqual([
       "HOOK_MS\tapp\t400\thook test/f.test.ts > menus beforeAll 1\tmac\tlongest 200 ms",
       "own\t1200\thook test/f.test.ts > menus > inner beforeEach 0\tmac\tlongest 600 ms",
       "own\t50000\thook test/f.test.ts > menus afterAll 0\tmac\tlongest 25000 ms",
