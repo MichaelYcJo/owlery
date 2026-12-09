@@ -23,12 +23,14 @@
 //   parameter. The checker resolves each call to the function it calls, so a
 //   helper is followed by what it is and not by its name. A function hands a
 //   parameter on where the bound it hands names the parameter, a property of
-//   it, or a name the parameter's pattern, or a pattern of the function's
-//   body that binds from the parameter, binds; where it hands the options it
-//   was given whole; and where the bound is computed from such a name,
-//   directly or through a variable's first value, as a deadline is. A bound
-//   that is the parameter itself is no place of its own, and a bound
-//   computed from it is one.
+//   it, or a name the parameter's object pattern, or an object pattern of the
+//   function's body that binds from the parameter, binds; where it hands the
+//   options it was given whole; and where the bound is computed from such a
+//   name, directly or through a variable's first value, as a deadline is. A
+//   bound that is the parameter itself is no place of its own, and a bound
+//   computed from it is one. A bound taken from anything else, such as an
+//   element of an array or a module's constant, is a place of its own, and
+//   the lister follows it no further.
 // - `process`: a `timeout` option of a call of `node:child_process`.
 // - `timer`: a call of `setTimeout`, `setInterval` or `AbortSignal.timeout`,
 //   as a declaration file declares them, under any name it is called by.
@@ -502,7 +504,6 @@ function parameterOf(node, symbolOf) {
     property = node.name.text;
     node = node.expression;
   }
-  if (!ts.isIdentifier(node)) return null;
   const declaration = symbolOf(node)?.valueDeclaration;
   if (declaration === undefined) return null;
   if (ts.isParameter(declaration)) return { taker: declaration.parent, slot: { index: declaration.parent.parameters.indexOf(declaration), property } };

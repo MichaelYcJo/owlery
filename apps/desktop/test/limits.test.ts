@@ -78,7 +78,7 @@ describe("the places the lister lists", () => {
     ]);
   });
 
-  it("lists as `wait` each bound handed to `until` or `within` of `waits.ts`, directly or through a function that hands its own parameter on as that bound or as a bound computed from it, with each default of such a parameter, and no forward, no call that names no bound and no call of another function of the same name", () => {
+  it("lists as `wait` each bound handed to `until` or `within` of `waits.ts`, directly or through a function that hands its own parameter on as that bound or as a bound computed from it, with each default of such a parameter, and no forward, no call that names no bound and no call of another function of the same name; a bound a function takes from anything but its own parameter or a property of it is a place of its own", () => {
     const texts = {
       "apps/desktop/test/waits.ts": WAITS,
       "apps/desktop/test/helpers.ts": [
@@ -89,7 +89,7 @@ describe("the places the lister lists", () => {
         "  until(what: string, bound = STATE_MS) { return waited(() => what, bound); }",
         "}",
         "export const client = { until: (find: () => unknown, ms?: number) => waited(find, ms) };",
-        'export function late(ms = STATE_MS) { const deadline = ms * 2; return until(() => 1, "late", { ms: deadline - 1 }); }',
+        'export function late(ms = STATE_MS) { const deadline = ms * 2; return until(() => 1, "late", { ms: deadline - Date.now() }); }',
         "export function standing(find: () => unknown, options: { readyMs?: number; other?: number } = {}) {",
         "  const { readyMs = 1_000, other } = options;",
         "  return waited(find, readyMs) ?? other;",
@@ -97,6 +97,10 @@ describe("the places the lister lists", () => {
         "export function boxed(find: () => unknown, { ms = 2_500 }: { ms?: number } = {}) { return within(find, { ms }); }",
         "export function viaProperty(find: () => unknown, opts: { ms: number }) { return within(find, { ms: opts.ms }); }",
         "export function nested(find: () => unknown, opts: { inner: { ms?: number } }) { return within(find, opts.inner); }",
+        "export function boxedRead(find: () => unknown, options: { box: { ms: number } }) { const { box } = options; return within(find, { ms: box.ms }); }",
+        "export function first(find: () => unknown, bounds: number[]) { const [ms] = bounds; return within(find, { ms }); }",
+        "const SETTINGS = { ms: 3_500 };",
+        "export function fromSettings(find: () => unknown) { const { ms } = SETTINGS; return within(find, { ms }); }",
         "",
       ].join("\n"),
       "apps/desktop/test/b.test.ts": [
@@ -134,10 +138,13 @@ describe("the places the lister lists", () => {
       "wait\tapps/desktop/test/helpers.ts:2\tms = STATE_MS",
       "wait\tapps/desktop/test/helpers.ts:5\tbound = STATE_MS",
       "wait\tapps/desktop/test/helpers.ts:8\tms = STATE_MS",
-      "wait\tapps/desktop/test/helpers.ts:8\tms: deadline - 1",
+      "wait\tapps/desktop/test/helpers.ts:8\tms: deadline - Date.now()",
       "wait\tapps/desktop/test/helpers.ts:10\treadyMs = 1_000",
       "wait\tapps/desktop/test/helpers.ts:13\tms = 2_500",
       "wait\tapps/desktop/test/helpers.ts:15\topts.inner",
+      "wait\tapps/desktop/test/helpers.ts:16\tms: box.ms",
+      "wait\tapps/desktop/test/helpers.ts:17\tms",
+      "wait\tapps/desktop/test/helpers.ts:19\tms",
       "wait\tapps/desktop/test/waits.ts:2\tms = STATE_MS",
       "wait\tapps/desktop/test/waits.ts:3\tms = STATE_MS",
     ]);
