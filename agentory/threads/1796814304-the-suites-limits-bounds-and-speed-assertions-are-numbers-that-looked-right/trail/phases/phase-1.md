@@ -16,6 +16,8 @@ The build made these statements of the frame untrue, or found that the frame lea
 6. **A gap of H7: the bound the runs took for a state.** A record does not hold `STATE_MS`, and a wait that named 30000 is under the state bound only while `STATE_MS` is 30000. Once phase 2 sets another `STATE_MS`, the command run over H4's records would read those calls as waits with a bound of their own. The build adds `--state-ms=<ms>`, the bound the runs took, which defaults to `STATE_MS` of `apps/desktop/scripts/state-bound.mjs`. Phase 2, the proofer and #1166 name `--state-ms=30000` over H4's records once `STATE_MS` has changed. The exit codes stay H7's: an argument it cannot take exits 1.
 7. **A choice the frame names nowhere: how the command tells a hook that names a limit of its own.** G7 says that no reader of the run reads a hook's limit. H7 asks the command for each hook that names one. The build reads the test file's source at the tree the command runs on. Each call of vitest's `beforeAll`, `afterAll`, `beforeEach` and `afterEach`, by the names the file imports them by, is taken in order, by the suite whose name the source writes as plain text, and is marked by whether it gives a limit (`limitsOf` of `limits.mjs`). The setup files' hooks of a kind on the file come first, so the source's hooks are the last orders the record holds for that suite and kind. A probe at `9159caa5` read the 74 hook calls with a limit of their own in the test files, and the command placed each of them (executed: `test_tmp_hooks.mjs` in the builder's scratch folder). A case is read against its record instead: it names a limit of its own where its `limitMs` is not the limit most cases of its layer had in that run, the smaller where two are held by equally many. Reading cases by the record and hooks by the tree means this: once phase 2 removes a hook's own limit, the command over H4's records reads that hook under its layer, and it reads a case whose own limit phase 2 removed as its own still. Its reader is phase 2.
 
+8. **The longest `app` case under the layer's limit in G3's records took 30713 ms, not 36443 ms.** G3 gives 36443 ms, and the chosen row of *Alternatives considered* on a limit for each layer gives "36 s". That time is `pane-links.test.ts`'s case after its failed case, in run 48282618876 attempt 1, whose file failed in that run; the case after it in attempt 9 of 48263925065 took 36417 ms. The rule leaves a failed file's times out, and G4 reads those 36 s as the failure's. The command's longest is `new-inspection-view.test.ts`'s case at 30713 ms. This goes to the framer, for the fold of G3 and of that row.
+
 The kind `option` follows a literal through an imported name as well as a variable of the same file. H3 says that a literal handed through a variable is followed, and the first build missed one that a helper module exports, because the checker gives an imported name the import's own symbol. A case holds it.
 
 ### The kind `option` (H3; A13)
@@ -72,7 +74,7 @@ hang	case test/pane-links.test.ts > a terminal pane's basics in the built app > 
 
 A member is a case that asserts an upper bound on a time it read of a clock. I read every `clock` line the lister printed at `0621b6c0`, 229 of them, and none was left unread. A probe, run once (`test_tmp_speed.mjs` in the builder's scratch folder), sorted them by place: 83 stand in the body of a case that calls `toBeLessThan`, `toBeLessThanOrEqual`, `toBeGreaterThan` or `toBeGreaterThanOrEqual`; 58 stand in a case's body that calls none of them; and 88 stand outside any case. I read each line of the first group with the assertion it feeds. I read each line of the second group for an assertion written another way, as `worktree-snapshot.test.ts` asserts `took < …` inside `toEqual`. For each line of the third group I read the helper that holds it and each case that bounds what the helper gives back, as `timed` of `worktree-stands.test.ts`, `runCommand` of `hooks.test.ts`, `refusal` of `daemon-client.test.ts` and `run` of `claude-role-launch.test.ts` give a time their cases bound. The class therefore is the `clock` lines' whole set, not a sample. A reading of a clock that the lister does not print is outside it, as H3 bounds the class.
 
-Each member now holds its reading in a name, hands it to `recordReading` of `apps/desktop/test/recorded-times.ts` under words that say what it reads, and asserts on that name. Where a case asserts both a lower and an upper bound on one reading, as `gate.test.ts` does, the reading is recorded once. The places at `2cdf573b`, with the file's layer, the reading's words, and whether G2's search for an order matcher within 12 lines of a `clock` line counted it:
+Each member now holds its reading in a name, hands it to `recordReading` of `apps/desktop/test/recorded-times.ts` under words that say what it reads, and asserts on that name. Where a case asserts both a lower and an upper bound on one reading, as `gate.test.ts` does, the reading is recorded once. The places at `3e52fe10`, with the file's layer, the reading's words, and whether G2's search for an order matcher within 12 lines of a `clock` line counted it:
 
 | Place of the call | Layer | What the reading is | G2's search |
 |---|---|---|---|
@@ -83,24 +85,24 @@ Each member now holds its reading in a name, hands it to `recordReading` of `app
 | `claude-adapter.test.ts:397` | process | the milliseconds the stop took, the kill KILL_AFTER_MS after the signal among them | missed |
 | `claude-adapter.test.ts:420` | process | the milliseconds from the run's start to its reported exit | counted |
 | `claude-adapter.test.ts:489` | process | the milliseconds the notice took with a CLI that hangs, under a lookup limit of 1000 ms | counted |
-| `claude-role-launch.test.ts:361` | process | the milliseconds a role launch the adapter stopped ran, from its start | missed |
-| `claude-role-launch.test.ts:373` | process | the milliseconds a role launch the adapter stopped ran, from its start | missed |
+| `claude-role-launch.test.ts:360` | process | the milliseconds a role launch the adapter stopped ran, from its start | missed |
+| `claude-role-launch.test.ts:372` | process | the milliseconds a role launch the adapter stopped ran, from its start | missed |
 | `claude-role-launch.test.ts:409` | process | the milliseconds a caller's stop took after the run's failure | counted |
 | `daemon-client.test.ts:82` | process | the milliseconds ensureDaemon took to reject a daemon that exited before it answered | missed |
 | `daemon-client.test.ts:112` | process | the milliseconds ensureDaemon took to reject a daemon at its limit of 600 ms | missed |
 | `daemon-creation-issues.test.ts:74` | daemon | the milliseconds the daemon's close took with a read of the issue held | counted |
 | `daemon-open-pull-request.test.ts:226` | daemon | the milliseconds the daemon's close took with a gh that hangs | counted |
 | `daemon-repositories-panes.test.ts:57` | pty | the milliseconds the removal took to be answered once the pane's process exited | counted |
-| `daemon-word.test.ts:486` | daemon | the milliseconds the daemon's close took with a pre-commit hook that never ends | missed |
+| `daemon-word.test.ts:485` | daemon | the milliseconds the daemon's close took with a pre-commit hook that never ends | missed |
 | `gate.test.ts:96` | process | the milliseconds the stop took to kill the group after the caller's wait | counted |
 | `gate.test.ts:109` | process | the milliseconds the gate took to end once the shell exited | counted |
 | `gate.test.ts:142` | process | the milliseconds two listings took, one ended at its limit and one at its signal | counted |
 | `gate.test.ts:175` | process | the milliseconds loginPath took with a shell that sleeps past its limit of 200 ms | counted |
 | `heavy-run-command.test.ts:162` | process | the milliseconds the tell took to settle at its own wait of 300 ms | counted |
-| `hooks.test.ts:74` | process | the milliseconds the hook's command held the session | missed |
+| `hooks.test.ts:73` | process | the milliseconds the hook's command held the session | missed |
 | `hooks.test.ts:132` | process | the milliseconds the Stop hook's command took | missed |
 | `hooks.test.ts:151` | process | the milliseconds the hook's command waited for the relay | missed |
-| `hooks.test.ts:164` | process | the milliseconds the hook's command took over a bad payload | missed |
+| `hooks.test.ts:163` | process | the milliseconds the hook's command took over a bad payload | missed |
 | `inspection-state.test.ts:387` | process | the milliseconds the head reading of 10 round records took | counted |
 | `issues.test.ts:126` | process | the milliseconds the read took to end after the caller's signal | counted |
 | `pull-request.test.ts:140` | process | the milliseconds gh pr list took to be stopped at its limit, with a child of its shell | counted |
@@ -113,15 +115,15 @@ Each member now holds its reading in a name, hands it to `recordReading` of `app
 | `worktree-repository.test.ts:104` | process | the milliseconds repositoryOfSync waited in all for a folder git does not answer for | missed |
 | `worktree-snapshot.test.ts:164` | process | the milliseconds the snapshot took to end at SIGTERM | counted |
 | `worktree-snapshot.test.ts:202` | process | the milliseconds the snapshot took to refuse at the SIGKILL after the grace | missed |
-| `worktree-stands.test.ts:143` | process | the milliseconds the commit took to end at its limit | missed |
+| `worktree-stands.test.ts:142` | process | the milliseconds the commit took to end at its limit | missed |
 | `worktree-stands.test.ts:160` | process | the milliseconds the add took to end at its limit | missed |
-| `worktree-stands.test.ts:176` | process | the milliseconds the commit took to end at its limit and the grace after the signal | missed |
+| `worktree-stands.test.ts:175` | process | the milliseconds the commit took to end at its limit and the grace after the signal | missed |
 | `worktree-stands.test.ts:193` | process | the milliseconds the commit took to end at its limit, with a process of the hook out of its group | missed |
 | `worktree-stands.test.ts:225` | process | the milliseconds the commit took to end at the caller's signal | counted |
 
 The *Alternatives considered* row on the speed class leaves this list to the build, and its reader is the proofer. G2's search counted 25 places and each of them is a member. It missed 17, where the reading is held in a name before its assertion, as `took` and `waited`, or a helper gives the reading back, as `result.ms` and `commit.took`. No `clock` line of the files only a person's command runs feeds an upper bound: `role-session.test.ts` writes `enteredMs` into the measurement it reports and asserts no bound on it, `memory.ts` compares a reading only to pace its sampling, and `laps` of `launch.ts` gives the times a person's run reports (read). `slowed-page.test.ts` is no member (`frame/design.md` *Scope*, Out), and its two calls of `recordReading` stand as #1160 left them. The 13 lines G2 gives as a lower bound on a reading, as `daemon-client.test.ts`'s `toBeGreaterThanOrEqual(400)`, bound nothing from above, and their cases record nothing.
 
-`OWLERY_CASE_TIMES=<scratch>/case-times-phase.json node scripts/test-in-electron.mjs <the 26 files below>`, in `apps/desktop` at `9159caa5`, passed and wrote a record whose `ended` is `passed` (executed). Its `readings` hold 45 entries: one for each call of the table, plus one for each further run of a call. `claude-role-launch.test.ts:361` stands in a case that `it.each` runs four times. Each entry names its file and its case's full name, and no entry's `name` is null. This run is A14's real path for each layer the phase changes, `process`, `daemon` and `pty`: the launcher, the reporter and the record, as H4's runs take them.
+`OWLERY_CASE_TIMES=<scratch>/case-times-phase.json node scripts/test-in-electron.mjs <the 26 files tests-reading.mjs named, *The runs of the phase*>`, in `apps/desktop` at `9159caa5`, passed and wrote a record whose `ended` is `passed` (executed). Its `readings` hold 45 entries: one for each call of the table, plus one for each further run of a call. `claude-role-launch.test.ts:360` stands in a case that `it.each` runs four times. Each entry names its file and its case's full name, and no entry's `name` is null. This run is A14's real path for each layer the phase changes, `process`, `daemon` and `pty`: the launcher, the reporter and the record, as H4's runs take them.
 
 ### Seen red, and what mutation took out
 
@@ -132,7 +134,7 @@ Each case of this phase was seen red before its code stood (executed):
 
 The other assertions these cases gained stood green against the code they pin, and each was shown red by one mutant of `agentic mutate`, committed first (executed, each call's last line quoted):
 
-- `agentic mutate scripts/derive-limits.mjs`, 26 mutants over `node scripts/test-in-electron.mjs test/derive-limits.test.ts`: `21 red, 5 SURVIVED`. The five were redone after the cases and code below: `4 mutants, 4 red`, then `5 mutants, 1 red, 4 SURVIVED`, then `4 mutants, 4 red`. Each of these mutants went red:
+- `agentic mutate scripts/derive-limits.mjs`, over `node scripts/test-in-electron.mjs test/derive-limits.test.ts`, in four calls. The first took 26 mutants: `21 red, 5 SURVIVED`. Of the five, one was the guard the build then removed, one is equivalent (below), and three went red once the cases held the inputs they changed. The second call took those three and the check of a pass that stood alone once the guard went: `4 mutants, 4 red`. The third took five guards no mutant had touched: `5 mutants, 1 red, 4 SURVIVED`. After `d82080ae` and its cases, the fourth took three of those four and the new guard on a member with no time: `4 mutants, 4 red`. Each of these mutants went red:
   - a failed file's case times counted;
   - the median threshold dropped;
   - `Math.round` for `Math.ceil`;
@@ -161,7 +163,7 @@ The other assertions these cases gained stood green against the code they pin, a
   - a passed hook of a failed file timed;
   - a member with no time given a figure;
   - a case's `limit` words dropped from its `own` line.
-- `agentic mutate scripts/limits.mjs`, 14 mutants over `test/limits.test.ts`: `8 red, 6 SURVIVED`. After the cases below, `5 mutants, 4 red, 1 SURVIVED`, then, after the import fix, `2 mutants, 2 red`. Each of these mutants went red:
+- `agentic mutate scripts/limits.mjs`, over `node scripts/test-in-electron.mjs test/limits.test.ts`, in three calls. The first took 14 mutants: `8 red, 6 SURVIVED`. Of the six, one is equivalent (below). The second took the other five after the cases gained their inputs: `5 mutants, 4 red, 1 SURVIVED`. The one that survived showed that the walk followed no imported name, and the third, after that fix, took it and the fix: `2 mutants, 2 red`. Each of these mutants went red:
   - the name's `Ms` filter dropped;
   - the declaration's folder unread;
   - spreads, variables, nested literals and parameter seeds each unfollowed;
@@ -188,7 +190,8 @@ The guard of `derive-limits.mjs` that kept a member of a file with no layer from
 - `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs <the 18 changed files of process and pty>`, in `apps/desktop` at `9159caa5`, passed: `Test Files 18 passed (18)`, `Tests 221 passed (221)` (executed). The changed files of `daemon` are not owed a slowed run.
 - The code changed after `9159caa5` in `derive-limits.mjs` and its cases alone. `tests-reading.mjs` over those two paths printed `citations.test.ts`, `derive-limits.test.ts` and `file-sizes.test.ts`, and their run at `2cdf573b` passed: `Test Files 3 passed (3)`, `Tests 30 passed (30)` (executed).
 - One case alone, `node scripts/test-in-electron.mjs test/derive-limits.test.ts '--testNamePattern=reads each case or hook a run failed or cut'` at `2cdf573b`: `Tests 1 passed | 5 skipped (6)` (executed).
-- `pnpm run typecheck` in `apps/desktop` before each commit of code, and at `2cdf573b`: exit 0 (executed).
+- `pnpm run typecheck` in `apps/desktop` before each commit of code, the last before `3e52fe10`: exit 0 (executed).
+- `3e52fe10` corrected what the read of the range found: comments, two texts of the derivation's cases, and six calls of `recordReading` moved above the comment of their assertion. `tests-reading.mjs` over its paths printed 8 files, and their run passed: `Test Files 8 passed (8)`, `Tests 108 passed (108)` (executed). The derivation over G3's records and the lister's `option` lines at `3e52fe10` printed what they printed before, byte for byte (`cmp` and `diff`, executed).
 - `node scripts/file-sizes-notice.mjs --grew origin/release/v0.6.0` at `9159caa5` named no file past the guide (executed).
 - The whole suite, the lint and the broad gate ran in no form (`unverified`; the orchestrator's, contract rule 2). A change under `apps/desktop/scripts/` runs every test file at the broad gate (G8).
 
