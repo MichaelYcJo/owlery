@@ -136,3 +136,42 @@ confirms: round-1#1
 confirms: round-1#2
 Verdict: withheld reason: the design's ## Rule changes no longer places after the merge of the base: four of its eight operations (frame/design.md:173, :178, :183, :188, the check: lines of The check posts its verdict and A review that does not converge, both editions) are refused because #1043's merged operations rewrote those lines and each from still quotes them before #1043, and the operations on A review that does not converge, with G9 at frame/design.md:97 and :99 and changelog.md:11, still name pull-request.test.ts for mergeOwed's holds, which #1043 moved to pull-request-owed.test.ts, though frame/plan.md:44 says that where #1043 merges first they name pull-request-owed.test.ts; a fold by the framer owes each from written as #1043's to, the file swap, and a fresh reading of G9's none for rule 7
 ```
+
+## Fifth run, at `13f1dbaa`
+
+The base still resolves to `origin/release/v0.6.0` at `a79eae63`. `cb42e387` commits the fourth block, which matches what the inspector wrote (`diff` printed nothing, executed). The repair has two commits.
+- `b4d4068a` is the framer's fold of `frame/design.md` and `frame/plan.md`.
+- `80519f89` corrects `changelog.md`, `gaps.md`, `trail/phases/phase-2.md`, and two comments in `apps/desktop/test/chain-pull-request.test.ts` at `:499` and `:570`.
+
+`trail/gate.md`'s newest run is `80519f89 against a79eae63`, and only `13f1dbaa` follows it, which touches `trail/gate.md` alone (executed). `agentic pr-body … --base a79eae63 --check` on the body file written again exited 0 (executed).
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate passed at a commit that only records follow | `trail/gate.md`, `run: 80519f89 against a79eae63` | `git log --ignore-submodules=none --no-merges --name-only 80519f89..HEAD ^a79eae63` | holds (executed) |
+| `## Rule changes` places after the 256 merged operations | `frame/design.md` G9, its last paragraph | `python3 -I <scratch>/inspector/test_tmp_rules_4.py` with the eight merged designs in merge order, then this one | holds (executed): 2, 94, 6, 10, 4, 108, 28 and 4 operations, then this design's 8, `refused 0` |
+| The operations on **A review that does not converge** add `pull-request-owed.test.ts` and `pull-request-watch.test.ts`, and G9 cites `pull-request-owed.test.ts` for `mergeOwed`'s holds | `frame/design.md:97`, `:99`, `## Rule changes` | `git diff --word-diff 0b69b97b HEAD` of the records; `grep` of `pull-request-owed.test.ts` | holds. Each `from` now carries #1043's files, and each `to` adds this work's files (executed). `pull-request-owed.test.ts:63` holds `mergeOwed`'s hold where the person did not choose the merge, and `:104` its hold on what the person has not read or taken (read) |
+| Rule 7's `none` stands, since #1043's operations put `pull-request-owed.test.ts` on its line | `frame/design.md:99` | #1043's design, the operation on *What holds for every workflow* | holds (read): its `to` at `agentory/threads/1796730552-…/frame/design.md:562` names `pull-request-owed.test.ts` |
+| No record that a later step acts on still places `mergeOwed`'s cases in `pull-request.test.ts` as the tree stands | `frame/design.md`, `frame/plan.md`, `changelog.md`, `gaps.md` | `grep -n -o` of `` `pull-request.test.ts` `` with its context over those files | holds (executed; a sample under rules 12 and 19, built from the file's name). The matches left are G3 item 1's case "pushes the commit it is given, by its id", which still stands at `pull-request.test.ts:194`; G4, which is dated `545e37ce`; the #1043 row of *Overlap*, which names the move; and a closed `## Not done` row of `gaps.md` that records phase 2 |
+| `80519f89`'s change to the test file is two comments | the commit | `git diff 0b69b97b HEAD -- apps` | holds (executed). The broad gate at `80519f89` passed the 3 files its course chose. *A small change*: no finding names this change. It alters no behaviour, so no case is owed to hold it, and it alters no format another program reads (read) |
+| `chain_check.py --inspecting` | the chain | `python3 …/chain_check.py --baseline a79eae63 --root <worktree> --inspecting` | holds (executed): exit 0, and it names no confirmation owed beyond round 1's |
+| Round 1's closes | `trail/rounds/round-1.md:42`, `:74` | as the first run re-ran them | hold: the comments at `:499` and `:570` changed, and no line that either close's mutant reaches changed (executed) |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | `## Rule changes` on #1043's merged lines. G9 cites `pull-request-owed.test.ts` for `mergeOwed`'s holds | HEAD, the merged operations, and #1043's line for rule 7 | none |
+| `frame/plan.md` *Overlap with the release* | #1043 merged first, and this design writes each `from` as #1043's `to`, with `pull-request-owed.test.ts` for `mergeOwed`'s cases | the design and HEAD | none |
+| the changelog | the policy documents gain this work's files, and `pull-request-owed.test.ts`, which holds the merge's own holds | the design | none |
+| the build, the last round, the orchestrator's part of the pull request body, `routing.md`, `gaps.md` | the phase record and `gaps.md` name both dates of where `mergeOwed`'s cases stood | the earlier tables; HEAD | none |
+
+The broad run was read at a commit that only records follow. The sampled claims stand at HEAD, the operations were applied again, and each party was compared again.
+
+```iadd
+target: 13f1dbaa against a79eae63
+confirms: round-1#1
+confirms: round-1#2
+Verdict: cleared
+```
