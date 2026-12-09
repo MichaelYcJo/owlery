@@ -107,12 +107,13 @@ describe("the share each machine takes (H10)", () => {
   /**
    * Three runs of 202 cases of a second each: `big` took four times its median in the first run, eight cases `s1` to `s8`
    * half as long again there, a case under a second took any time, a hook took thirty times its median, and in the
-   * second run `test/f.test.ts` failed a case, beside its case `late` that took nine times its median.
+   * second run `test/f.test.ts` failed a case, beside its case `late` that took a tenth of its median. The cases `s8`
+   * to `s1` are written in that order, so a tie of their ratios is broken by their names and not by their order.
    */
   function runs(dir: string): string[] {
     return [1, 2, 3].map((run) => {
-      const times: Record<string, number> = { "test/a.test.ts > big": run === 1 ? 4000 : 1000, "test/a.test.ts > tiny": run * 300, "test/f.test.ts > late": run === 2 ? 9000 : 1000 };
-      for (let index = 1; index <= 8; index += 1) times[`test/a.test.ts > s${String(index)}`] = run === 1 ? 1500 : 1000;
+      const times: Record<string, number> = { "test/a.test.ts > big": run === 1 ? 4000 : 1000, "test/a.test.ts > tiny": run * 300, "test/f.test.ts > late": run === 2 ? 100 : 1000 };
+      for (let index = 8; index >= 1; index -= 1) times[`test/a.test.ts > s${String(index)}`] = run === 1 ? 1500 : 1000;
       for (let index = 0; index < 191; index += 1) times[`test/b.test.ts > n${String(index).padStart(3, "0")}`] = 1000;
       const record = { ...caseTimes(times, run === 2 ? ["test/f.test.ts"] : []), hooks: [{ file: "test/a.test.ts", at: null, kind: "beforeAll", order: 0, ms: run === 1 ? 30_000 : 1000, state: "passed" }] };
       const path = join(dir, `run-${String(run)}.json`);
@@ -136,11 +137,12 @@ describe("the share each machine takes (H10)", () => {
       writeFileSync(join(dir, name), JSON.stringify(record));
       return join(dir, name);
     };
-    const words = [1000, 1000, 3000].map((ms, run) => `${file(`c${String(run)}.json`, caseTimes({}))},${file(`t${String(run)}.json`, testTimes({ "test/a.test.ts": ms }))}`);
+    // Over two runs each ratio's median is the other run's time alone: 1000 / 3000 and 3000 / 1000.
+    const words = [1000, 3000].map((ms, run) => `${file(`c${String(run)}.json`, caseTimes({}))},${file(`t${String(run)}.json`, testTimes({ "test/a.test.ts": ms }))}`);
     let out = "";
     expect(main(["--share", "--machine=hosted", ...words], { gh: () => "", write: (line: string) => void (out += `${line}\n`) })).toBe(0);
-    expect(out.split("\n")[0]).toBe("share\t200\thosted\t3 ratios");
-    expect(out.split("\n")[2]).toBe(`largest\t3.00\tfile test/a.test.ts\t${words[2] ?? ""}`);
+    expect(out.split("\n")[0]).toBe("share\t200\thosted\t2 ratios");
+    expect(out.split("\n")[2]).toBe(`largest\t3.00\tfile test/a.test.ts\t${words[1] ?? ""}`);
   });
 
   it("names a record it cannot read, or a call with no machine, and exits 1", () => {
