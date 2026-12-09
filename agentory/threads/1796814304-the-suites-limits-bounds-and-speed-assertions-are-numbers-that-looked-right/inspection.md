@@ -137,3 +137,30 @@ Since the block at `fc58d186`, `8d365b60` commits that block, `3d8018c0` fixes #
 target: 9ddf14c5 against 57e7f676
 Verdict: withheld reason: frame/plan.md, the row of 2026-12-10 on #1170, says check on #1167 failed its app job in four attempts, each on find-bar.test.ts's A3, where GitHub's run 48346923257 ran the app job once, in attempt 1 from 16:22:26 to 16:29:13 UTC, and attempts 2 to 4 reran the cancelled unit shards and carried that failed app job over with the same start and end, so A3 failed in one run of the job
 ```
+
+## Claims re-run at `fe9faa2b`
+
+`fe9faa2b` changes the #1170 row of `frame/plan.md` *Judgments of the run* and `inspection.md` alone, so this run reads that row, the recomposed body and the parties again. The code and the other records stand as the block at `9ddf14c5` read them.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Only the records follow the broad gate's run at `3d8018c0`, and the base has not moved | `trail/gate.md`, its last `run:` line | `git log --no-merges --name-only 9ddf14c5..HEAD`; `git fetch origin`, `git rev-parse origin/release/v0.6.0` | holds: `fe9faa2b` touches `frame/plan.md` and `inspection.md`; the base stands at `57e7f676` (executed) |
+| Run 48346923257 ran its `app` job once, in attempt 1 from 16:22:26 to 16:29:13 UTC, failing A3; attempts 2 to 4 reran only the `unit` shards no runner took and carried that job over with the same times | `frame/plan.md`, the row of 2026-12-10 on #1170 | the jobs of each attempt, read in the block at `9ddf14c5`; `gh api repos/{owner}/{repo}/check-runs/<id>/annotations` for the cancelled `unit` jobs of attempts 1 to 4 | holds: each cancelled shard reads `The job was not acquired by Runner of type hosted even after multiple attempts` (executed) |
+| The recomposed body matches the records | the body file the prompt names | `agentic pr-body <item> --body <file> --base 57e7f676 --check` | holds: exit 0, `matches` (executed) |
+| No commit after the last round record owes a confirmation or a round | `skills/code-review/scripts/chain_check.py#records` | `python3 skills/code-review/scripts/chain_check.py --baseline 57e7f676 --root <worktree> --inspecting` | holds: it prints only the inspection arm's lines, that this inspection is owed again at HEAD (executed) |
+
+## The parties at `fe9faa2b`
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as at `9ddf14c5` | the issue, the diff, the changelog | none |
+| the build | as at `9ddf14c5`, with `3d8018c0`'s fix of #1170 | the re-runs of the block at `9ddf14c5` | none |
+| the last round | round 3; `3d8018c0` is read by the block at `9ddf14c5` in its place | the code at HEAD | none |
+| the changelog | unchanged | the design and the build | none |
+| the orchestrator's part of the pull request body | unchanged, its closing line `#1142`'s alone | the issue and the frame | none |
+| the orchestrator's row on #1170 | #1170 is fixed here in one commit, and closed by hand after the merge; the `app` job ran and failed A3 once, and the later attempts carried it over | GitHub's run 48346923257, the diff and the red and green runs | none |
+
+```iadd
+target: fe9faa2b against 57e7f676
+Verdict: cleared
+```
