@@ -342,6 +342,47 @@ describe("the records of the runs' times and the list of what ran slower than us
     expect(readdirSync(folder).filter((name) => name.endsWith("-case-times.json")).sort()).toEqual([...[3, 4, 5, 6, 7, 8, 9].map((run) => `2026120${String(run)}T000000Z-1-case-times.json`), (caseTimes ?? "").slice(folder.length + 1)]);
   });
 
+  /** A copy whose change since the gate's last run is that run's line alone, so the gate runs the file that run failed in, and not every test file. */
+  async function partial(): Promise<Copy> {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "agentory/threads/1-x/routing.md", "# Routing: 1-x\n\n| Axis | Answer |\n|---|---|\n| Branch | topic |\n");
+    const routed = commitAll(copy.repo, "chore: the work item's routing");
+    write(copy.repo, "agentory/threads/1-x/trail/gate.md", `# Broad gate: 1-x\n\nThe gate at ${routed.slice(0, 12)} ran the typecheck and every test file for the change since ${RELEASE} at ${copy.release.slice(0, 12)}: failed in \`${A}\`.${CALM_LOAD}\n`);
+    commitAll(copy.repo, "chore: the gate's record");
+    return copy;
+  }
+
+  /** Writes into `folder` the records of the kept runs of every test file that started on the days `days` of December 2026, in each of which `test/a.test.ts > one` took 1000 ms. */
+  function kept(folder: string, days: number[]): void {
+    mkdirSync(folder, { recursive: true });
+    for (const day of days) {
+      const record = times(1000);
+      writeFileSync(join(folder, `2026120${String(day)}T000000Z-1-case-times.json`), JSON.stringify(record.cases));
+      writeFileSync(join(folder, `2026120${String(day)}T000000Z-1-test-times.json`), JSON.stringify(record.files));
+    }
+  }
+
+  it("lists a run of the files that read a change against the kept runs of every test file and keeps it nowhere, its records standing in the gate's own folder, which goes at the gate's end", async () => {
+    const copy = await partial();
+    const folder = join(copy.repo, ".git", "owlery-run-times");
+    kept(folder, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    const ran = timed(copy, 100_000);
+    expect([ran.status, ran.pnpm]).toEqual([0, [run("test/a.test.ts")]]);
+    const [caseTimes = "", testTimes = ""] = (ran.given[0] ?? "").split(" ");
+    expect([dirname(testTimes) === dirname(caseTimes), dirname(caseTimes) === folder, existsSync(dirname(caseTimes))]).toEqual([true, false, false]);
+    expect(ran.said).toContain([`slower than usual on mac, past a share of ${String(SHARES.mac.percent)} %, against 8 earlier runs`, "slower\ttest/a.test.ts\t-\t100000\t1000\t8\t9900", "slower\ttest/a.test.ts\tone\t100000\t1000\t8\t9900", "The gate at "].join("\n"));
+    // The kept runs are the newest eight runs of every test file, and none of this run.
+    expect(readdirSync(folder).filter((name) => name.endsWith("-case-times.json")).sort()).toEqual([2, 3, 4, 5, 6, 7, 8, 9].map((day) => `2026120${String(day)}T000000Z-1-case-times.json`));
+  });
+
+  it("names nothing where fewer than three runs of every test file are kept, and says against how many it compared", async () => {
+    const copy = await partial();
+    kept(join(copy.repo, ".git", "owlery-run-times"), [1, 2]);
+    const ran = timed(copy, 100_000);
+    expect(ran.status).toBe(0);
+    expect(ran.said).toContain(`slower than usual on mac, past a share of ${String(SHARES.mac.percent)} %, against 2 earlier runs\nThe gate at `);
+  });
+
   it("says that it compared nothing where no earlier run's records stand, and where it cannot make the folder says so, names no record to the run and exits as before", async () => {
     const first = await changed();
     const ran = timed(first, 20_000);

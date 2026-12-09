@@ -40,16 +40,17 @@
 // runs of `check` that kept such artifacts, `EARLIER_RUNS` at most, are
 // downloaded under `--records` with GitHub's `gh`, as `shards.mjs` reads an
 // earlier run. It prints the list and appends it to `--summary` as a table.
-// The broad gate keeps its runs' records in the folder `owlery-run-times` of
-// the clone's shared git folder and lists its run against them (`keptNames`,
-// `gateLines`, `scripts/gate-course.mjs`). The module imports nothing
+// The broad gate keeps the records of its runs of every test file in the
+// folder `owlery-run-times` of the clone's shared git folder, and lists each
+// of its runs against them, a run of a few files among them, which it keeps
+// as none (`keptNames`, `gateLines`, `scripts/gate-course.mjs`). The module imports nothing
 // outside Node's own modules, so a job that installs nothing runs it. It
 // exits 0, or 1 where the call names no machine or no current run, or a
 // record the share cannot read. The cases
 // stand in `apps/desktop/test/slowdowns.test.ts`.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /**
@@ -76,7 +77,7 @@ export const LEAST_USUAL_MS = 1000;
 /** The least count of earlier runs whose times give a member's usual time. */
 export const LEAST_EARLIER = 3;
 
-/** How many earlier runs the list reads, and how many runs' records the broad gate keeps. */
+/** How many earlier runs the list reads, and how many runs of every test file the broad gate keeps. */
 export const EARLIER_RUNS = 8;
 
 /** How many of the newest completed runs of `check` are read for those that kept records. */
@@ -189,7 +190,9 @@ export function keptNames(/** @type {string} */ folder, /** @type {Date} */ star
  * The list of the gate's run whose records `kept` names, against each earlier
  * run whose records stand in `folder`, the newest `EARLIER_RUNS`, or no line
  * where the run wrote no record; it then removes the records of all runs but
- * the newest `EARLIER_RUNS`, the run's own among them.
+ * the newest `EARLIER_RUNS`, the run's own among them where it stands in
+ * `folder`. A run of a few files names records outside `folder`, so it is
+ * listed and kept as none.
  *
  * @param {string} folder
  * @param {{ testTimes: string, caseTimes: string }} kept
@@ -198,7 +201,7 @@ export function keptNames(/** @type {string} */ folder, /** @type {Date} */ star
 export function gateLines(folder, kept, shares = SHARES) {
   const own = [kept.testTimes, kept.caseTimes].filter((path) => existsSync(path));
   if (own.length === 0) return [];
-  const ownRun = KEPT.exec(own[0]?.slice(folder.length + 1) ?? "")?.[1];
+  const ownRun = KEPT.exec(basename(own[0] ?? ""))?.[1];
   /** @type {Map<string, string[]>} */
   const runs = new Map();
   for (const name of readdirSync(folder)) {

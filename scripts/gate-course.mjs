@@ -56,14 +56,18 @@
 // third run.
 //
 // The first run of test files writes its records of the files' and the
-// cases' times (`OWLERY_TEST_TIMES`, `OWLERY_CASE_TIMES`) to the folder
-// `owlery-run-times` of the clone's shared git folder, which
-// `git rev-parse --git-common-dir` names, as `<start>-<process>-test-times.json`
-// and `<start>-<process>-case-times.json`, and the gate prints after that run
-// the list of each file and case that ran slower than its usual time in the
-// earlier runs kept there by more than the Mac's share, and keeps the newest
-// eight runs' records (`apps/desktop/scripts/slowdowns.mjs`, H9 of #1142).
-// The list fails nothing. Where the folder cannot be made, the gate says so
+// cases' times (`OWLERY_TEST_TIMES`, `OWLERY_CASE_TIMES`), and the gate prints
+// after that run the list of each file and case that ran slower than its
+// usual time in the runs kept in the folder `owlery-run-times` of the clone's
+// shared git folder, which `git rev-parse --git-common-dir` names, by more
+// than the Mac's share (`apps/desktop/scripts/slowdowns.mjs`, H9 of #1142).
+// Only a run of every test file is kept: its records go to that folder as
+// `<start>-<process>-test-times.json` and `<start>-<process>-case-times.json`,
+// and the folder keeps the newest eight such runs. A run of the files that
+// read a change runs fewer files at once and reads times shorter, so its
+// records go to the gate's own folder, which goes at the gate's end, and it
+// is listed against the kept runs and kept as none (round 1 of #1142). The
+// list fails nothing. Where the folder cannot be made, the gate says so
 // in one line, names no record to the run and runs as before; where the run
 // wrote no record, it prints no list.
 //
@@ -495,13 +499,15 @@ export async function course(/** @type {(line: string) => void} */ say) {
     const first = join(folder, "first.json");
     const files = plan.files === "every" ? [] : plan.files.map((file) => file.slice(APP.length));
     const kept = keeping(say);
-    const timesOf = kept === null ? {} : { OWLERY_TEST_TIMES: kept.names.testTimes, OWLERY_CASE_TIMES: kept.names.caseTimes };
+    // Only a run of every test file gives a usual time, so a run of a few files writes its records in the gate's own folder.
+    const names = kept === null ? null : plan.files === "every" ? kept.names : { testTimes: join(folder, "test-times.json"), caseTimes: join(folder, "case-times.json") };
+    const timesOf = names === null ? {} : { OWLERY_TEST_TIMES: names.testTimes, OWLERY_CASE_TIMES: names.caseTimes };
     const ran = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "test", ...files], { ...process.env, ...timesOf, [FAILURES_VARIABLE]: first });
     const after = loadNow();
     if (ran.error !== null) throw new Refusal(`pnpm --filter ${APP_PACKAGE} run test could not start: ${ran.error.message}`);
-    if (kept !== null) {
+    if (kept !== null && names !== null) {
       try {
-        for (const listed of gateLines(kept.folder, kept.names)) say(listed);
+        for (const listed of gateLines(kept.folder, names)) say(listed);
       } catch (error) {
         say(`The list of what ran slower than usual could not be made: ${error instanceof Error ? error.message : String(error)}.`);
       }
