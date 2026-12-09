@@ -41,3 +41,29 @@ The audit read HEAD `f11501b5` against the release branch at `3b132ab8`, the bas
 target: f11501b5 against 3b132ab8
 Verdict: withheld reason: `changelog.md`, the item opening **The daemon's cases keep what needs a running daemon** (written at `24faf605`), says "Each read and effect was replaced by a mutant before and after the cut, and each mutant failed a case at both", which is wider than the runs: `trail/phases/phase-2.md` *Seen red and mutation (H3)* ran 18 wiring mutants of `daemon-line-comments.ts` at `3d156f9f` and 21 at `0f55004a`, three of which (the count of pending comments handed to `sendRefused`, the throw of its refusal, and O6) ran at `0f55004a` alone, so the throw of the send's refusal, which stood before the cut, was taken out by no mutant before it, and those three failed a case at one commit, not at both
 ```
+
+## Re-audit at `bd79a1f9`
+
+The commits since the block above's target `f11501b5` are `145da6c4`, which commits `inspection.md`, and `bd79a1f9`, which rewrites one sentence of `changelog.md`. Neither touches a path outside the work item's directory, so this audit re-runs the claims whose coordinates they touched and reads the parties again. Every other row above stands as it was audited at `f11501b5`, against the same base `3b132ab8`.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate ran at `47cd5088`, and only records follow it | `trail/gate.md`, the `run:` line | `git log --ignore-submodules=none --no-merges --name-only 47cd5088..HEAD ^3b132ab8` | holds (executed): `7305dcce`, `f11501b5`, `145da6c4` and `bd79a1f9` follow it, each touching `trail/gate.md`, `gaps.md`, `inspection.md` or `changelog.md` of the work item's directory alone |
+| The pull request body, written again at HEAD, is `pr.md` above the line and the records below it | the body file the prompt names | `agentic pr-body <item> --body <file> --base 3b132ab8 --check` | holds (executed): exit 0, "matches"; the body carries the rewritten sentence |
+| For the git acts, 22 mutants of the reads and effects ran before the cut and again after it, and each failed a case both times | `changelog.md`, the item opening **The daemon's cases keep what needs a running daemon** | read against `trail/phases/phase-1.md` *Seen red and mutation (H3)* | holds (read): 19 mutants of `daemon-hand-git.ts` and 3 of `daemon.ts`, each red, at `0cde8432` before the cut and at `397cf460` after it |
+| For the send, 18 mutants ran before the split and the cut and each failed a case; after the cut the same 18 ran at their new places with three more that ran only there, the count handed to `sendRefused`, the throw of its refusal and the comments let go before the worktree's turn; each of the 21 failed a case, one only on a second run with a longer time limit, after it ran out of time with the load near 60 | the same item | read against `trail/phases/phase-2.md` *Seen red and mutation (H3)* | holds (read): "At `3d156f9f`, on the code and the cases before the split, there were 18 mutants: `18 red`"; "At `0f55004a` there were 21, each the same read or effect at its new place, with three more: the count of pending comments handed to `sendRefused`, the throw of its refusal, and O6", with "`20 red`, `1 with no verdict`", which timed out at 400 s "with the machine's 1-minute load near 60" and went red alone with a bound of 900 s |
+| No other record states the withdrawn sentence | rule 19 of the agent contract | `git grep -n -F 'before and after the cut' -- agentory/threads/<item>/` | holds (executed): it stands only in the block above of this file, which quotes it as withheld |
+| The chain of records needs no confirmation of the inspector | `agents/inspector.md` step 4 | `python3 skills/code-review/scripts/chain_check.py --baseline 3b132ab8 --root <worktree> --inspecting` | holds (executed): exit 0, no finding owed a confirmation |
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as above | as above | none |
+| the build | as above | as above | none |
+| the last round | as above | as above | none |
+| the changelog | as above, with the mutants' counts for each subject in place of "each read and effect … at both" | the phases' H1, H2 and H3; the re-runs above | none |
+| the orchestrator's part of the pull request body | as above | as above | none |
+
+```iadd
+target: bd79a1f9 against 3b132ab8
+Verdict: cleared
+```
