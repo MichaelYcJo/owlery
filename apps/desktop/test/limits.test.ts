@@ -183,7 +183,7 @@ describe("the places the lister lists", () => {
   it("lists as `timer` each call of `setTimeout`, `setInterval` and `AbortSignal.timeout` in code, under any name it is called by, and each line of a string that calls `setTimeout` or `setInterval`, and no other call of `AbortSignal`, no call of a function of the same name a source declares and no comment", () => {
     const texts = {
       "node_modules/@types/node/globals.d.ts": TIMERS,
-      "apps/desktop/test/t.test.ts": ["setTimeout(() => undefined, 500);", "const later = setInterval;", "later(() => undefined, 50);", "AbortSignal.timeout(1_000);", "AbortSignal.abort();", "timeout(5);", 'const page = "setTimeout(() => done(true), 600)";', "const script = `", "  const id = setInterval(tick, 50);", "  clearTimeout(id);", "`;", "// setTimeout(later, 10) in a comment sets no timer.", ""].join("\n"),
+      "apps/desktop/test/t.test.ts": ["setTimeout(() => undefined, 500);", "const later = setInterval;", "later(() => undefined, 50);", "AbortSignal.timeout(1_000);", "AbortSignal.abort();", "timeout(5);", 'const page = "setTimeout(() => done(true), 600)";', "const script = `", "  const id = setInterval(tick, 50);", "  clearTimeout(id);", "`;", "// setTimeout(later, 10) in a comment sets no timer.", 'const words = "the page\'s own setTimeout, which the case leaves";', 'const other = "window.resetTimeout(5)";', ""].join("\n"),
       "apps/desktop/test/u.test.ts": ["export {};", "function setTimeout(ms: number) { return ms; }", "setTimeout(5);", ""].join("\n"),
     };
     expect(listed(texts, "timer")).toEqual([
