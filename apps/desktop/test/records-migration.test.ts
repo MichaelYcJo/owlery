@@ -4,14 +4,15 @@
 // plan names, what the one commit holds, how each record is rewritten, what
 // blocks the move, and what is read of a root in the earlier form. Each case
 // runs in a temporary repository, never in Owlery's own, whose records stay in
-// the earlier form until its own move.
+// the earlier form until its own move. The rewrites of each record from its
+// text stand in `records-migration-texts.test.ts`.
 import { mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readRefusals } from "../src/daemon/chain/answers";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { readGate, readInspection } from "../src/daemon/inspection-records";
-import { EARLIER_MARKER, MIGRATE_SUBJECT, decisionsMoved, earlierRecordsSays, earlierRootOf, heavyCommandsOf, inspectionFromGuarantee, migrateRecords, planMigration, readmeMoved, refusalsMoved } from "../src/daemon/records-migration";
+import { EARLIER_MARKER, MIGRATE_SUBJECT, earlierRecordsSays, earlierRootOf, heavyCommandsOf, migrateRecords, planMigration } from "../src/daemon/records-migration";
 import { readRecordsPlace, rootOf, workflowText } from "../src/daemon/records-place";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
@@ -220,20 +221,6 @@ describe("the move of the records from the earlier form", () => {
     expect([decisions.refusals, decisions.decisions.map((decision) => decision.by), decisions.questions.map((question) => question.by)]).toEqual([[], ["orchestrator"], ["inspector"]]);
     expect(readRefusals(text("agentory/threads/1-x/trail/refusals.md"))).toEqual({ refusals: [{ kind: "inspection", round: 2, rule: "no-write" }, { kind: "round", round: 1, rule: "no-write" }], unread: 0 });
     expect(heavyCommandsOf(repo)).toEqual({ root: "agentory", commands: { test: "make test" } });
-  });
-
-  it("rewrites the inspection's record, the decisions and the refused calls, and moves an opener of the earlier form alone where it opens a fence, keeping each line's own end", () => {
-    expect(inspectionFromGuarantee(GUARANTEE)).toBe(INSPECTION);
-    // A file of Windows keeps its carriage returns, the two lines it gains among them.
-    expect(inspectionFromGuarantee(GUARANTEE.replaceAll("\n", "\r\n"))).toBe(INSPECTION.replaceAll("\n", "\r\n"));
-    expect(decisionsMoved(DECISIONS)).toBe(DECISIONS.replaceAll(`${F}seal`, `${F}iadd`).replace("by: sealer", "by: inspector"));
-    expect(refusalsMoved(REFUSALS)).toBe(REFUSALS.replace("| seal 2 | sealer |", "| inspection 2 | inspector |"));
-    // A cell of another width keeps its spaces, a row of other cells is not read, and a word that is not the whole cell stays.
-    expect(refusalsMoved("|  seal 12  |sealer| x | y | z |\n| seal 1 | sealer |\n| sealed 1 | the sealer | x | y | z |\n")).toBe("|  inspection 12  |inspector| x | y | z |\n| seal 1 | sealer |\n| sealed 1 | the sealer | x | y | z |\n");
-    expect(readmeMoved(README)).toBe(`${MARKER}\n\nThe plugin keeps its records here.\n`);
-    // An opener inside another fence, and a fence with more after `seal`, are no block of the earlier form and stay.
-    const nested = ["# Guarantee: 1-x", "", "````md", `${F}seal`, "Verdict: sealed", F, "````", "", `${F}seal decision`, "x", F, ""].join("\n");
-    expect(inspectionFromGuarantee(nested)).toBe(nested.replace("# Guarantee: ", "# Inspection: "));
   });
 
   it("blocks the plan and commits nothing where the earlier grammar refuses a line of a record, naming the file and the line, or where a record would read otherwise in IADD's form", async () => {

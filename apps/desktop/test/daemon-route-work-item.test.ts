@@ -8,7 +8,15 @@
 // person's change that a decision gives from values stand in
 // `src/daemon/route-change.ts`, whose cases are calls in
 // `route-change.test.ts`, and one refusal of each stays here end to end,
-// with nothing stored. Each creation the daemon makes names no kind of
+// with nothing stored. Whether Owlery merges into a base is decided in
+// `src/daemon/merge-into-base.ts`, the patterns a setting takes in
+// `src/daemon/repository-settings.ts`, and a route that names none in
+// `src/daemon/creation-checks.ts`, whose cases are calls in
+// `merge-into-base.test.ts`, `repository-settings.test.ts` and
+// `creation-checks.test.ts`; the cases here keep one refused merge with
+// nothing made, the merge refused where git's plan of a repository with no
+// commit gives no base, the patterns a setting stores read at the next
+// creation and plan, and the merges taken. Each creation the daemon makes names no kind of
 // pane, so no case starts one: the cases that read the route a pane is
 // started with, or the route sent while the commit of the person's change
 // waits for a working pane, stand in `daemon-route-work-item-panes.test.ts`.
@@ -51,7 +59,7 @@ describe("the route of a work item", () => {
     expect(d.routeAsked(workItem.worktree)).toEqual({ is: "route", stands: null });
   });
 
-  it("refuses a route that does not read, a merge into a base the branches the person merges match and a merge into the default branch, and creates nothing; takes a merge into any other base (scenario 6)", async () => {
+  it("refuses a merge into a base the branches the person merges match, and creates nothing; takes a merge into any other base, and reads at the next creation the patterns a setting set (scenario 6)", async () => {
     const made = clone();
     git(made.repo, "branch", "release/v1", "main");
     git(made.repo, "branch", "feature/y", "main");
@@ -63,13 +71,8 @@ describe("the route of a work item", () => {
       return await c.until(() => c.messages.find((m) => (m.type === "error" || m.type === "workItemCreated") && m.requestId === requestId));
     };
     const folders = () => (existsSync(join(made.root, "project")) ? readdirSync(join(made.root, "project")) : []);
-    for (const [at, route] of [{ route: "review", destination: "pull-request" }, { route: "direct", destination: "stop" }, { route: "chain", destination: "stop" }, "whole"].entries()) {
-      expect(await create(10 + at, { route })).toEqual({ type: "error", requestId: 10 + at, message: `${JSON.stringify(route)} names no route of a work item, so no work item was created.` });
-    }
-    // The clone's default branch is `main`, which the default pattern names, read with and without its remote's name.
-    for (const [at, base] of ["origin/main", "main"].entries()) {
-      expect(await create(20 + at, { base, route: { route: "whole", destination: "merge" } })).toEqual({ type: "error", requestId: 20 + at, message: `${base} matches the branches you merge (~DEFAULT_BRANCH) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.` });
-    }
+    // The clone's default branch is `main`, which the default pattern names, read from the clone at the creation.
+    expect(await create(20, { base: "origin/main", route: { route: "whole", destination: "merge" } })).toEqual({ type: "error", requestId: 20, message: `origin/main matches the branches you merge (~DEFAULT_BRANCH) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.` });
     expect(folders()).toEqual([]);
     const merged = await create(30, { base: "release/v1", route: { route: "inspection", destination: "merge" } });
     expect(merged.type === "workItemCreated" && merged.workItem.route).toEqual({ route: "inspection", destination: "merge" });
@@ -78,14 +81,10 @@ describe("the route of a work item", () => {
     c.send({ type: "setRepository", requestId: 40, id: repoId, personMerges: ["release/*"] });
     await c.message("done", (m) => m.requestId === 40);
     expect(await create(41, { base: "release/v1", route: { route: "whole", destination: "merge" } })).toMatchObject({ type: "error", message: `release/v1 matches the branches you merge (release/*) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.` });
-    // The default branch stays the person's to merge though the patterns leave it out.
-    for (const [at, base] of ["main", "origin/main"].entries()) {
-      expect(await create(42 + at, { base, route: { route: "whole", destination: "merge" } })).toMatchObject({ type: "error", message: `${base} is the repository's default branch, which Owlery never merges into, whatever the branches you merge hold. Choose "Open the pull request" or another base.` });
-    }
     expect(await create(44, { base: "feature/y", route: { route: "whole", destination: "merge" } })).toMatchObject({ type: "workItemCreated" });
   });
 
-  it("refuses a merge where the work item would start from no branch, and where Owlery cannot tell the repository's default branch, each naming the form's \"Open the pull request\", and creates nothing (scenario 6)", async () => {
+  it("refuses a merge where the work item would start from no branch, as in a repository with no commit, naming the form's \"Open the pull request\" (scenario 6)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const empty = join(made.base, "empty");
@@ -94,20 +93,12 @@ describe("the route of a work item", () => {
     const { url } = await daemon({ worktreesRoot: made.root });
     const c = await client(url);
     await c.message("ready");
-    const create = async (requestId: number, repo: string, fields: object): Promise<ServerMessage> => {
-      c.send({ type: "createWorkItem", requestId, repo, title: `Work ${String(requestId)}`, cols: 80, rows: 24, route: { route: "whole", destination: "merge" }, ...fields });
-      return await c.until(() => c.messages.find((m) => (m.type === "error" || m.type === "workItemCreated") && m.requestId === requestId));
-    };
-    expect(await create(1, empty, {})).toEqual({ type: "error", requestId: 1, message: 'The work item would start from no branch, so Owlery has no base to merge its pull request into. Choose "Open the pull request" or a base.' });
-    // A repository with no remote names no default branch, which the default pattern then reads as every branch, so the patterns leave it out.
-    git(made.repo, "branch", "feature/z", "main");
-    const registered = await create(2, made.repo, { route: { route: "whole", destination: "pull-request" } });
-    c.send({ type: "setRepository", requestId: 3, id: registered.type === "workItemCreated" ? registered.workItem.repoId : 0, personMerges: ["release/*"] });
-    await c.message("done", (m) => m.requestId === 3);
-    expect(await create(4, made.repo, { base: "feature/z" })).toEqual({ type: "error", requestId: 4, message: 'Owlery cannot tell the repository\'s default branch, which it never merges into, so it merges into no base. Choose "Open the pull request".' });
+    // The plan of a repository with no commit names no default base, which only git's answer gives.
+    c.send({ type: "createWorkItem", requestId: 1, repo: empty, title: "Work 1", cols: 80, rows: 24, route: { route: "whole", destination: "merge" } });
+    expect(await c.until(() => c.messages.find((m) => (m.type === "error" || m.type === "workItemCreated") && m.requestId === 1))).toEqual({ type: "error", requestId: 1, message: 'The work item would start from no branch, so Owlery has no base to merge its pull request into. Choose "Open the pull request" or a base.' });
   });
 
-  it("keeps the patterns of the branches the person merges a setting sets, sends them on the repository and in a plan, reads none and an empty list as the default, and refuses one that is no list of texts (scenario 6)", async () => {
+  it("keeps the patterns of the branches the person merges a setting sets, and sends them on the repository and in a plan (scenario 6)", async () => {
     const made = clone();
     const { url } = await daemon({ worktreesRoot: made.root });
     const c = await client(url);
@@ -127,16 +118,13 @@ describe("the route of a work item", () => {
     expect(await set(3, [" main ", "release/*", "", "main"])).toMatchObject({ type: "done" });
     await c.until(() => (c.messages.some((m) => m.type === "inbox" && m.repositories[0]?.personMerges?.join() === "main,release/*") ? true : undefined));
     expect((await plan(4)).personMerges).toEqual(["main", "release/*"]);
-    expect(await set(5, [])).toMatchObject({ type: "done" });
-    expect((await plan(6)).personMerges).toEqual(["~DEFAULT_BRANCH"]);
-    expect(await set(7, "main")).toEqual({ type: "error", requestId: 7, message: "the branches you merge are a list of patterns, each a text" });
     // The plan says whether the main checkout is on the owl chain.
     mkdirSync(join(made.repo, ".github", "workflows"), { recursive: true });
     writeFileSync(join(made.repo, WORKFLOW), "name: inspection\n");
     expect((await plan(8)).owl).toBe(true);
   });
 
-  it("refuses a setting whose patterns hold a part of the ruleset syntax Owlery does not read, naming each such pattern, and keeps the patterns the repository held (scenario 11)", async () => {
+  it("refuses a setting whose patterns hold a part of the ruleset syntax Owlery does not read, and keeps the patterns the repository held (scenario 11)", async () => {
     const made = clone();
     const { url } = await daemon({ worktreesRoot: made.root });
     const c = await client(url);
@@ -148,7 +136,7 @@ describe("the route of a work item", () => {
       return await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === requestId));
     };
     expect(await set(2, ["hotfix/**"])).toMatchObject({ type: "done" });
-    expect(await set(3, ["release/*", "release/v?", "~ALL"])).toEqual({ type: "error", requestId: 3, message: "Owlery does not read release/v?, ~ALL: of a GitHub ruleset's syntax it reads *, ** and ~DEFAULT_BRANCH, and no ?, no [ ], no backslash, no other ~ name and no refs/heads/. The settings were not changed." });
+    expect(await set(3, ["release/*", "release/v?", "~ALL"])).toMatchObject({ type: "error", requestId: 3 });
     c.send({ type: "planWorkItem", requestId: 4, repo: made.repo, title: "Planned" });
     expect((await c.message("workItemPlan", (m) => m.requestId === 4)).personMerges).toEqual(["hotfix/**"]);
   });
