@@ -6,7 +6,7 @@ Issue #1141, part 2 of issue #1026. The case limit of 60 s, the bound of 30 s an
   - each case's longest try of its body, which is the time its limit bounds, and the limit itself;
   - each run of each hook, timed in its own test file's process from its call to its settle, so a hook that blocks its process with `spawnSync` is timed whole;
   - for each site of a wait for a state, the number of calls, the longest a state took to come, and how many calls ran out or were left pending;
-  - the readings a case names, which `slowed-page.test.ts` gives for its two loops and their ratio;
+  - the readings a case names, which `slowed-page.test.ts` gives for each run of its loops;
   - the machine's load at the run's start and end.
 
   The times are read on `performance` of `node:perf_hooks`, which a case's fake timers leave in place, and are whole milliseconds. The record is written at the run's end whether the run passed, failed or was cancelled by `--bail`. A run ended by a signal writes none, and so does a run whose command line names `--reporter`. A vitest run that a case starts adds nothing to the outer run's record. Without the variable a run writes nothing more.
