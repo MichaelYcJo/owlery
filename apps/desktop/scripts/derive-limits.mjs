@@ -85,7 +85,7 @@ const HOOKS = new Set(["beforeAll", "afterAll", "beforeEach", "afterEach"]);
 const SUITES = new Set(["describe", "suite"]);
 
 /**
- * @typedef {{ at: string | null, kind: string, own: boolean | null, many: boolean }} Registered
+ * @typedef {{ at: string | null, kind: string, own: boolean, many: boolean }} Registered
  * @typedef {{ source: ts.SourceFile, vitest: Map<string, string>, imports: Map<string, { path: string, name: string }>, loads: string[] }} Module
  * @typedef {{ file: string, name: string, ms: number | null, limitMs: number, state: string }} CaseEntry
  * @typedef {{ file: string, at: string | null, kind: string, order: number, ms: number | null, state: string }} HookEntry
@@ -119,12 +119,12 @@ export function recordOf(/** @type {string} */ text) {
  * function of the file or of such a module, run where the function is
  * called. The reading gives, for each test file, each hook in the order the
  * sources register it, by the full name of its suite, null for the file, and
- * its kind, as `<at>\0<kind>`: whether it names a limit of its own, null
- * where that is not known, and whether it stands for a count the sources do
- * not give, as a hook in a loop, under a condition, or in a function run
- * where it is not called, as a callback or a function handed back. A hook in
- * a suite whose name the source does not write as a plain text, as one of
- * `describe.each` is, is left out.
+ * its kind, as `<at>\0<kind>`: whether it names a limit of its own, and
+ * whether it stands for a count the sources do not give, as a hook in a loop,
+ * under a condition, in a function that comes back to itself, or in a function
+ * run where it is not called, as a callback or a function handed back. A hook
+ * in a suite whose name the source does not write as a plain text, or in one
+ * of `describe.each` or `describe.for`, is left out.
  *
  * @param {(path: string) => string | null} sourceOf
  * @returns {(file: string) => Map<string, Registered[]>}
@@ -210,7 +210,7 @@ export function hookReader(sourceOf) {
         if (called !== undefined && HOOKS.has(called) && ts.isIdentifier(node.expression)) into.push({ at, kind: called, own: limitsOf(node).length > 0, many });
         if (called !== undefined && SUITES.has(called)) {
           const [first] = node.arguments;
-          // A suite whose name the source does not write gives no name its hooks can be read by.
+          // A suite whose name the source does not write as a plain text, or one of a table whose rows may each name it, is not read.
           if (first === undefined || !(ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) || /\.(?:each|for)\b/u.test(node.expression.getText(module.source))) return;
           const inner = at === null ? first.text : `${at} > ${first.text}`;
           for (const argument of node.arguments) visit(ts.isArrowFunction(argument) || ts.isFunctionExpression(argument) ? argument.body : argument, inner, many);
@@ -281,7 +281,7 @@ function ownOf(/** @type {Registered[]} */ registered, /** @type {number[]} */ o
   const fromEnd = orders.length - 1 - orders.indexOf(order);
   if (fromEnd < registered.length - 1 - last) return /** @type {Registered} */ (registered[registered.length - 1 - fromEnd]).own;
   const between = registered.slice(first, last + 1).map(({ own }) => own);
-  return between.every((own) => own === between[0]) ? /** @type {boolean | null} */ (between[0]) : null;
+  return between.every((own) => own === between[0]) ? /** @type {boolean} */ (between[0]) : null;
 }
 
 /** The median of `times`, which holds one at least. */

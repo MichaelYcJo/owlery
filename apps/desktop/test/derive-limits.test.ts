@@ -39,7 +39,7 @@ function record({ cases = [] as unknown[], hooks = [] as unknown[], waits = [] a
   return { ended: "passed", loadAtStart: 2.5, loadAtEnd: 3.5, cases, hooks, waits, readings: [] };
 }
 
-/** The test files of the cases, by their path from `apps/desktop`: a file of the layer `logic` whose hooks name limits of their own at the file and in a suite, one of `process`, one of `daemon`, and one whose first line names no layer. */
+/** The test files of the cases, by their path from `apps/desktop`: a file of the layer `logic` whose hooks name limits of their own at the file and in a suite, one of `process`, one of `daemon`, one whose first line names no layer, and the files and modules of the cases of the hooks a module registers, each named where it stands. */
 const SOURCES = {
   "test/a.test.ts": [
     "// layer: logic",
@@ -66,8 +66,8 @@ const SOURCES = {
   "test/typed-too.ts": ['import { beforeAll } from "vitest";', "beforeAll(() => undefined, 90_000);", "export type Other = number;", ""].join("\n"),
   // A file of the layer `app` that calls in its suite, by a name of its own, a function of a module. The function registers
   // a hook with a limit of its own, calls a function of its module and one it declares, each of which registers another,
-  // and registers one in a suite inside a suite it opens. The module declares a function it never calls, and the file imports a module
-  // the tree does not hold.
+  // and registers one in a suite inside a suite it opens. The module declares a function it never calls, and the file
+  // imports a module the tree does not hold.
   "test/f.test.ts": ["// layer: app", 'import { beforeAll, describe, it } from "vitest";', 'import "./absent";', 'import { startApp as start } from "./started";', 'describe("menus", () => {', "  start();", "  beforeAll(() => undefined);", '  it("one", () => undefined);', "});", ""].join("\n"),
   "test/started.ts": [
     'import { afterAll, afterEach, beforeAll, beforeEach, describe } from "vitest";',
