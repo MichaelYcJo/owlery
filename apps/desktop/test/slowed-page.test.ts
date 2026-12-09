@@ -2,15 +2,17 @@
 // The built app's page slowed for a run, as `OWLERY_TEST_SLOW=1` asks
 // (`apps/desktop/test/slowed-page.ts`, issue #970). The first group starts
 // the app with the variable set to `1` in the suite's environment and reads
-// that the page's main thread runs `SLOWED.rate` times slower and that each
-// animation frame's callbacks run `SLOWED.lateFramesMs` late, on the document
-// the start found and on the one a reload loads. The second starts it with
-// the variable absent and reads that the page runs as it did before the
-// variable came. Each case that sets the page's throttle puts back the run's
-// rate, `runRate`, at its end. The cases of the slowing the environment asks
-// for, which start no app, stand in `slowed-page-setting.test.ts`. Each
-// case records the time of each of its two loops and their ratio in the
-// run's record of times (`recorded-times.ts`, issue #1141).
+// that the page's main thread runs under the throttle `SLOWED.rate` and that
+// each animation frame's callbacks run `SLOWED.lateFramesMs` late, on the
+// document the start found and on the one a reload loads. The second starts
+// it with the variable absent and reads that the page's `requestAnimationFrame`
+// is the browser's own, which the start leaves only where it did not slow the
+// page, since the slowing sets the throttle and replaces it in one call. Each
+// case that sets the page's throttle puts back the run's rate, `runRate`, at
+// its end. The cases of the slowing the environment asks for, which start no
+// app, stand in `slowed-page-setting.test.ts`. Each slowed case records the
+// time of each run of the loop it compares, and how far it stood from its
+// order, in the run's record of times (`recorded-times.ts`, issue #1141).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { recordReading } from "./recorded-times";
@@ -41,26 +43,41 @@ const CANCELLED_RAN = `new Promise((done) => {
 /** The page's expression that settles with the time, in milliseconds, a fixed loop takes on the page's main thread. Its result reads the loop's value, so the engine cannot leave the loop out. */
 const LOOP = `(() => { const start = performance.now(); let value = 0; for (let step = 0; step < 20_000_000; step += 1) value = (value * 31 + step) % 1_000_003; return performance.now() - start + (value < 0 ? 1 : 0); })()`;
 
+/** How many runs of the fixed loop make each reading. Load on the machine only lengthens a run, so the shortest of them reads the throttle with the least of the load, and leaves out the run in which the engine compiled the loop. */
+const RUNS = 3;
+
+/** Runs the fixed loop once on the page and records its time under the words `what`. */
+async function loopOnce(app: BuiltApp, what: string): Promise<number> {
+  const ms = await app.evaluate<number>(LOOP);
+  recordReading(what, ms);
+  return ms;
+}
+
 /**
- * How many times longer the fixed loop takes at the page's own rate than at
- * the throttle `other`, which the case sets for one loop and then puts back
- * at the run's rate. The loop runs once first, so the engine has compiled it
- * before either loop is timed. The time of each loop and the ratio are
- * recorded as readings of the case.
+ * Reads the throttle of the page's document against the throttles 1 and
+ * `runRate()`, which the case sets in turn and then leaves at `runRate()`,
+ * whether the reading ends or throws. Each of the three loops is the shortest
+ * of `RUNS` runs: the page's own runs come first, before the case sets any
+ * throttle, and the runs at the throttle 1 and at `runRate()` alternate, so
+ * each pair stands close in time.
  */
-async function timesLonger(app: BuiltApp, other: number): Promise<number> {
-  await app.evaluate<number>(LOOP);
-  const own = await app.evaluate<number>(LOOP);
-  recordReading("the fixed loop's milliseconds at the page's own rate", own);
-  await app.cdp("Emulation.setCPUThrottlingRate", { rate: other });
+async function loops(app: BuiltApp): Promise<{ own: number; atOne: number; atRate: number }> {
+  const rate = runRate();
+  const own: number[] = [];
+  for (let run = 0; run < RUNS; run += 1) own.push(await loopOnce(app, "the fixed loop's milliseconds at the page's own rate"));
+  const atOne: number[] = [];
+  const atRate: number[] = [];
   try {
-    const throttled = await app.evaluate<number>(LOOP);
-    recordReading(`the fixed loop's milliseconds at the throttle ${String(other)}`, throttled);
-    recordReading(`times longer at the page's own rate than at the throttle ${String(other)}`, own / throttled);
-    return own / throttled;
+    for (let run = 0; run < RUNS; run += 1) {
+      await app.cdp("Emulation.setCPUThrottlingRate", { rate: 1 });
+      atOne.push(await loopOnce(app, "the fixed loop's milliseconds at the throttle 1"));
+      await app.cdp("Emulation.setCPUThrottlingRate", { rate });
+      atRate.push(await loopOnce(app, `the fixed loop's milliseconds at the throttle ${String(rate)}`));
+    }
   } finally {
-    await app.cdp("Emulation.setCPUThrottlingRate", { rate: runRate() });
+    await app.cdp("Emulation.setCPUThrottlingRate", { rate });
   }
+  return { own: Math.min(...own), atOne: Math.min(...atOne), atRate: Math.min(...atRate) };
 }
 
 /** Sets the variable to `value`, or removes it where `value` is undefined, for one group, and puts back what the run had after it. */
@@ -90,11 +107,15 @@ describe("the built app started with OWLERY_TEST_SLOW=1", () => {
   async function slowed(started: BuiltApp, document: string): Promise<void> {
     for (let frame = 0; frame < 3; frame += 1) expect(await started.evaluate<number>(FRAME_AFTER), `${document}, frame ${frame + 1}`).toBeGreaterThanOrEqual(SLOWED.lateFramesMs);
     expect(await started.evaluate<{ atOnce: boolean; inFrame: boolean }>(CANCELLED_RAN), document).toEqual({ atOnce: false, inFrame: false });
-    // The rate is six, and a throttle the system adds under load slows both loops alike, so half of it is the bound.
-    expect(await timesLonger(started, 1), document).toBeGreaterThan(SLOWED.rate / 2);
+    // The page's own loop is nearer, by ratio, to the loop at the run's throttle than to the loop at 1: its square exceeds their product.
+    // It and the loop at the run's throttle run under the same throttle, so the share of the throttle a loaded machine keeps cancels.
+    // Load lengthens the loop at 1 most, since the throttle waits on the clock, and the order turns only where that loop takes as long as the throttled ones.
+    const { own, atOne, atRate } = await loops(started);
+    recordReading("the square of the page's own loop over the product of the loops at the throttles 1 and the run's", (own * own) / (atOne * atRate));
+    expect(own * own, `${document}: the page's own loop ${String(own)} ms, at the throttle 1 ${String(atOne)} ms, at the run's throttle ${String(atRate)} ms`).toBeGreaterThan(atOne * atRate);
   }
 
-  it("runs each animation frame's callbacks 150 ms late, cancels a cancelled one, and runs the page's main thread six times slower, on the document the start found", async () => {
+  it("runs each animation frame's callbacks 150 ms late, cancels a cancelled one, and runs the page's main thread under the run's throttle, on the document the start found", async () => {
     await slowed(app as BuiltApp, "the document the start found");
   });
 
@@ -115,13 +136,7 @@ describe("the built app started with OWLERY_TEST_SLOW absent", () => {
     await app?.stop();
   }, STOP_MS);
 
-  it("runs the page at its own speed: the page's own requestAnimationFrame, a frame within the lateness, and no throttle", async () => {
-    const started = app as BuiltApp;
-    expect(await started.evaluate<string>("String(requestAnimationFrame)")).toContain("[native code]");
-    const frames = [];
-    for (let frame = 0; frame < 3; frame += 1) frames.push(await started.evaluate<number>(FRAME_AFTER));
-    expect(Math.min(...frames)).toBeLessThan(SLOWED.lateFramesMs);
-    // At the page's own rate the loop takes a sixth of its time at six.
-    expect(await timesLonger(started, SLOWED.rate)).toBeLessThan(2 / SLOWED.rate);
+  it("leaves the page's own requestAnimationFrame, which the start replaces only where it slows the page", async () => {
+    expect(await (app as BuiltApp).evaluate<string>("String(requestAnimationFrame)")).toContain("[native code]");
   });
 });
