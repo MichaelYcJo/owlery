@@ -216,7 +216,7 @@ export async function stepAct(step: Step, given: ActGiven, reads: ActReads): Pro
     if (reads.batchOwed()) return { is: "writes batch" };
     const waits = reads.batchHeld();
     if (waits !== null) return { is: "rests", state: "rested", says: waits, marks: { waits: "request" } };
-    if (!given.released && given.request !== null) starts = given.request;
+    if (!given.released) starts = given.request;
   }
   if (step.is === "cleared") return { is: "pull request", step, says: clearedSays(step.round, step.at), starts };
   if (step.is === "reviewed") return { is: "rests", state: "rested", says: reviewedSays(step.round), marks: { atEnd: true } };
