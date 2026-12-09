@@ -68,8 +68,8 @@ export function projectsOf(root: string, cores = availableParallelism(), env: No
 export default defineConfig({
   test: {
     projects: projectsOf(here),
-    // A run given `--reporter` on its command line replaces all three, as Vitest does, prints no report of its times and
-    // writes no record of its failures.
-    reporters: ["default", join(here, "scripts", "test-times.mjs"), join(here, "scripts", "test-failures.mjs")],
+    // A run given `--reporter` on its command line replaces the reporters named here, as Vitest does, so it prints no report
+    // of its times and writes no record of its failures or of its cases', hooks' and waits' times.
+    reporters: ["default", join(here, "scripts", "test-times.mjs"), join(here, "scripts", "test-failures.mjs"), join(here, "scripts", "case-times.mjs")],
   },
 });

@@ -3,7 +3,8 @@
 // under the configuration's own projects in a vitest of their own
 // (`fixture-projects.ts`): a case of each layer reads its own limit, and a
 // case that Vitest ends at its limit while a wait
-// of the module still polls is followed by a case that counts the polls. The
+// of the module still polls is followed by a case that counts the polls, and
+// the failure of each case Vitest ends names the waits it still awaited. The
 // wait for a state, the wait that measures time on purpose and the waits of
 // the daemon's client, read in the case's own process, stand in
 // `apps/desktop/test/waits-calls.test.ts`.
@@ -22,8 +23,10 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
   let run: FixtureRun;
   /** The limit of the case Vitest ends while its wait polls. */
   const ENDED_MS = 300;
-  /** The fixture run's timeout: past the limits of the cases the fixture runs in turn, the case of each of the four layers that reads its limit and the case that counts the polls, each under `CASE_MS`, and the case Vitest ends; the fixture holds no hook (`docs/testing.md` *Waits*). */
-  const RUN_MS = 4 * CASE_MS + CASE_MS + ENDED_MS + MARGIN_MS;
+  /** The fixture run's timeout: past the limits of the cases the fixture runs in turn, the case of each of the four layers that reads its limit, the case that counts the polls and the case that fails of its own, each under `CASE_MS`, and the two cases Vitest ends; the fixture holds no hook (`docs/testing.md` *Waits*). */
+  const RUN_MS = 4 * CASE_MS + 2 * CASE_MS + 2 * ENDED_MS + MARGIN_MS;
+  /** The lines of the fixture file whose cases Vitest ends. */
+  let endedLines: string[] = [];
   /** What the fixture's cases wrote, by name. */
   const wrote = (name: string): string => {
     try {
@@ -36,12 +39,7 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
   beforeAll(() => {
     const waits = JSON.stringify(join(__dirname, "waits.ts"));
     const limit = (layer: string): string => [`// layer: ${layer}`, 'import { writeFileSync } from "node:fs";', 'import { join } from "node:path";', 'import { it } from "vitest";', `it("reads its limit", (context) => writeFileSync(join(process.env.FIXTURE_OUT ?? "", "${layer}-limit"), String(context.task.timeout)));`, ""].join("\n");
-    run = runUnderProjects(
-      {
-        "limit.test.ts": limit("pty"),
-        "app-limit.test.ts": limit("app"),
-        "logic-limit.test.ts": limit("logic"),
-        "ended.test.ts": [
+    endedLines = [
           "// layer: process",
           'import { appendFileSync, readFileSync, writeFileSync } from "node:fs";',
           'import { join } from "node:path";',
@@ -60,8 +58,20 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
           '  await pause(1_000, "the span in which the ended case\'s wait would poll fifty times");',
           '  writeFileSync(join(process.env.FIXTURE_OUT ?? "", "counted"), `${before} ${count()}`);',
           "});",
+          `it("is ended at its limit awaiting no wait", { timeout: ${ENDED_MS} }, async () => {`,
+          "  await new Promise((resolve) => setTimeout(resolve, 2_000));",
+          "});",
+          'it("fails of its own", () => {',
+          '  throw new Error("a failure of its own");',
+          "});",
           "",
-        ].join("\n"),
+    ];
+    run = runUnderProjects(
+      {
+        "limit.test.ts": limit("pty"),
+        "app-limit.test.ts": limit("app"),
+        "logic-limit.test.ts": limit("logic"),
+        "ended.test.ts": endedLines.join("\n"),
       },
       cleanups,
       { timeout: RUN_MS },
@@ -82,5 +92,13 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
     expect(before, run.printed).toBeGreaterThan(0);
     expect(before, run.printed).toBeLessThanOrEqual(ENDED_MS / POLL_MS + 1);
     expect(after, run.printed).toBe(before);
+  });
+
+  it("names in the failure of a case Vitest ended at its limit, after Vitest's line, each wait the case still awaited, with its site, what it waited for, how long and the last value it read, says that none was pending where none was, and adds nothing to a failure of a case's own", () => {
+    const site = `test/ended.test.ts:${String(endedLines.join("\n").split("\n").findIndex((line) => line.includes("await until(")) + 1)}`;
+    expect(run.printed).toMatch(new RegExp(`Test timed out in ${ENDED_MS}ms\\.\\n[^\\n]*\\nThe case still awaited these waits of waits\\.ts when Vitest ended it:\\nuntil at ${site.replaceAll(".", "\\.")}, waiting for a state that never comes, for \\d+ ms; the last value read was undefined`, "u"));
+    expect(run.printed).toMatch(new RegExp(`Test timed out in ${ENDED_MS}ms\\.\\n[^\\n]*\\nThe case awaited no wait of waits\\.ts when Vitest ended it\\.`, "u"));
+    expect(run.printed).toContain("a failure of its own");
+    expect(run.printed.match(/when Vitest ended it/gu)?.length, run.printed).toBe(2);
   });
 });

@@ -18,9 +18,9 @@ describe("the mark of the case that runs (H4)", () => {
     hooks.push(runningCase());
   });
 
-  it("marks the body with the case's full name, not ended, for each call it makes, a timer's among them", async (context) => {
+  it("marks the body with the case's full name, not ended, awaiting no wait, for each call it makes, a timer's among them", async (context) => {
     const mark = runningCase();
-    expect(mark).toEqual({ name: context.task.fullName, ended: false });
+    expect(mark).toEqual({ name: context.task.fullName, ended: false, awaiting: new Set() });
     expect(await new Promise((resolve) => setTimeout(() => resolve(runningCase()), 10))).toBe(mark);
   });
 

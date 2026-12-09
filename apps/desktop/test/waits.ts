@@ -11,11 +11,14 @@
 // runs out names what it read before Vitest ends the case. The bound and the
 // case limit stand in `apps/desktop/scripts/state-bound.mjs`, which the
 // configuration reads, and this module gives them on. A wait reads nothing
-// more once Vitest has ended the case that made it (`running-case.ts`). The
-// cases that call the waits stand in `apps/desktop/test/waits-calls.test.ts`,
-// and those of the limit in a run of each layer in
-// `apps/desktop/test/waits.test.ts`.
-import { runningCase } from "./case-mark";
+// more once Vitest has ended the case that made it (`running-case.ts`). Each
+// call of a wait for a state is recorded for the run's record of times
+// (`recorded-times.ts`), and stands on its case's mark while it waits, so a
+// case Vitest ends at its limit names it (issue #1141). The cases that call
+// the waits stand in `apps/desktop/test/waits-calls.test.ts`, and those of
+// the limit in a run of each layer in `apps/desktop/test/waits.test.ts`.
+import { type AwaitedWait, runningCase } from "./case-mark";
+import { siteOf, waitBegun } from "./recorded-times";
 import { STATE_MS } from "../scripts/state-bound.mjs";
 
 export { CASE_LIMIT_RATIO, CASE_MS, STATE_MS } from "../scripts/state-bound.mjs";
@@ -39,7 +42,7 @@ export type Wait<T> = {
 };
 
 /** A value as a message names it: its JSON, cut to its last 3000 characters. */
-function shown(value: unknown): string {
+export function shown(value: unknown): string {
   if (value === undefined) return "undefined";
   const text = JSON.stringify(value) ?? String(value);
   return text.length > 3000 ? `…${text.slice(-3000)}` : text;
@@ -54,8 +57,9 @@ function shown(value: unknown): string {
  * its limit or otherwise, it reads nothing more and never settles, so the
  * ended body stops there and acts no more under the cases after it.
  */
-export async function until<T>(find: () => T | undefined | Promise<T | undefined>, what: string, { ms = STATE_MS, poll = POLL_MS, read, fails }: Wait<T> = {}): Promise<T> {
-  const found = await polled(find, ms, poll);
+export async function until<T>(find: () => T | undefined | Promise<T | undefined>, what: string, options: Wait<T> = {}): Promise<T> {
+  const { ms = STATE_MS, poll = POLL_MS, read, fails } = options;
+  const found = await polled(find, { kind: "until", site: siteOf(new Error()), boundMs: options.ms ?? null, what, read }, ms, poll);
   if (found.came) return found.value;
   throw new Error(fails === undefined ? `timed out after ${ms} ms waiting for ${what}; the last value read was ${shown(read === undefined ? found.value : read())}` : await fails(found.value));
 }
@@ -66,20 +70,49 @@ export async function until<T>(find: () => T | undefined | Promise<T | undefined
  * such as a stop's grace for a process before it kills it, or a read that
  * answers with what there is.
  */
-export async function within<T>(find: () => T | undefined | Promise<T | undefined>, { ms = STATE_MS, poll = POLL_MS }: Pick<Wait<T>, "ms" | "poll"> = {}): Promise<T | undefined> {
-  return (await polled(find, ms, poll)).value;
+export async function within<T>(find: () => T | undefined | Promise<T | undefined>, options: Pick<Wait<T>, "ms" | "poll"> = {}): Promise<T | undefined> {
+  const { ms = STATE_MS, poll = POLL_MS } = options;
+  return (await polled(find, { kind: "within", site: siteOf(new Error()), boundMs: options.ms ?? null, what: null }, ms, poll)).value;
 }
 
-/** The loop of `until` and `within`: the find's value once it gives one, or its last value once `ms` have passed, and no answer ever once the case whose body made the call has ended. It reads the case's mark at its call. */
-async function polled<T>(find: () => T | undefined | Promise<T | undefined>, ms: number, poll: number): Promise<{ came: true; value: T } | { came: false; value: T | undefined }> {
+/** A call of a wait, as its record and its case's mark name it: its kind, its site, the bound it named or null for `STATE_MS`, what it waits for where it names it, and what its message names as the last value read. */
+type Call<T> = { kind: AwaitedWait["kind"]; site: string; boundMs: number | null; what: string | null; read?: (() => unknown) | undefined };
+
+/**
+ * The loop of `until` and `within`: the find's value once it gives one, or
+ * its last value once `ms` have passed, and no answer ever once the case
+ * whose body made the call has ended. It reads the case's mark at its call,
+ * stands on it while it waits, and records the call as it ends; a call its
+ * ended case leaves stands on the mark and in the record as pending.
+ */
+async function polled<T>(find: () => T | undefined | Promise<T | undefined>, call: Call<T>, ms: number, poll: number): Promise<{ came: true; value: T } | { came: false; value: T | undefined }> {
   const made = runningCase();
-  const deadline = Date.now() + ms;
-  for (;;) {
-    if (made?.ended === true) return new Promise(() => undefined);
-    const last = await find();
-    if (last !== undefined) return { came: true, value: last };
-    if (Date.now() >= deadline) return { came: false, value: last };
-    await new Promise((resolve) => setTimeout(resolve, poll));
+  const began = Date.now();
+  const recorded = waitBegun(call.kind, call.site, call.boundMs);
+  let last: T | undefined;
+  const awaited: AwaitedWait = { kind: call.kind, site: call.site, what: call.what, since: began, last: () => (call.read === undefined ? last : call.read()) };
+  made?.awaiting.add(awaited);
+  const deadline = began + ms;
+  try {
+    for (;;) {
+      if (made?.ended === true) return new Promise(() => undefined);
+      last = await find();
+      if (last !== undefined) {
+        recorded.came(Date.now() - began);
+        made?.awaiting.delete(awaited);
+        return { came: true, value: last };
+      }
+      if (Date.now() >= deadline) {
+        recorded.ranOut();
+        made?.awaiting.delete(awaited);
+        return { came: false, value: last };
+      }
+      await new Promise((resolve) => setTimeout(resolve, poll));
+    }
+  } catch (error) {
+    recorded.threw();
+    made?.awaiting.delete(awaited);
+    throw error;
   }
 }
 

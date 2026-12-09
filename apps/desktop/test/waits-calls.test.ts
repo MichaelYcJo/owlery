@@ -5,9 +5,14 @@
 // case's own. A case that reads a bound moves `Date` alone, so the bound is
 // read without waiting it out. The run of fixture files under the
 // configuration's own projects stands in `apps/desktop/test/waits.test.ts`.
+// The record each call of a wait and each reading leaves in the process,
+// `recorded-times.ts`, is read here too; the reporter that joins the
+// records of a run stands in `apps/desktop/test/case-times.test.ts`.
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
+import { marks, runningCase } from "./case-mark";
 import { client as daemonClient } from "./daemon-run";
+import { recorded, recordReading } from "./recorded-times";
 import { pause, POLL_MS, STATE_MS, until, within } from "./waits";
 
 const cleanups: (() => void)[] = [];
@@ -93,5 +98,50 @@ describe("the wait that measures time on purpose", () => {
     await pause(200, "a timer of 200 ms the case asserts has passed");
     expect(performance.now() - from).toBeGreaterThanOrEqual(195);
     expect(() => pause(10, " ")).toThrow("a wait of 10 ms that measures time on purpose names no reason");
+  });
+});
+
+/** The line of this file the caller stands on, as a wait's call names its site: `test/waits-calls.test.ts:<line>`. */
+function here(): string {
+  const line = /waits-calls\.test\.ts:(\d+):\d+/u.exec(new Error().stack?.split("\n")[2] ?? "")?.[1];
+  return `test/waits-calls.test.ts:${String(line)}`;
+}
+
+/** The record of the waits called at `site`. */
+const waitsAt = (site: string) => recorded.waits.filter((wait) => wait.site === site);
+
+describe("the record a test file's process keeps of its waits and readings (H1)", () => {
+  it("records each call of a wait by its site, its kind and the bound it named, with the count of calls, the longest a state took to come, and the calls that ran out", async () => {
+    let reads = 0;
+    let namedReads = 0;
+    const comes = here(); await until(() => ((reads += 1) >= 3 ? true : undefined), "the third read");
+    const runsOut = here(); await expect(until(() => undefined, "nothing", { ms: 50 })).rejects.toThrow("timed out after 50 ms");
+    const resultless = here(); for (let call = 0; call < 2; call += 1) expect(await within(() => undefined, { ms: 30 })).toBeUndefined();
+    const named = here(); await within(() => ((namedReads += 1) >= 2 ? true : undefined), { ms: 45_000 });
+    const [came] = waitsAt(comes);
+    expect(came).toMatchObject({ site: comes, kind: "until", boundMs: null, calls: 1, ranOut: 0, pending: 0 });
+    expect(came?.longestMs).toBeGreaterThanOrEqual(2 * POLL_MS - 5);
+    expect(waitsAt(runsOut)).toEqual([{ site: runsOut, kind: "until", boundMs: 50, calls: 1, longestMs: null, ranOut: 1, pending: 0 }]);
+    expect(waitsAt(resultless)).toEqual([{ site: resultless, kind: "within", boundMs: 30, calls: 2, longestMs: null, ranOut: 2, pending: 0 }]);
+    expect(waitsAt(named)).toMatchObject([{ site: named, kind: "within", boundMs: 45_000, calls: 1, ranOut: 0, pending: 0 }]);
+  });
+
+  it("holds a call on its case's mark while it waits, with its site, what it waits for and the last value it read, and counts as pending a call whose case ended before its state came", async () => {
+    let reads = 0;
+    const site = here(); const waiting = until(() => ((reads += 1) >= 3 ? "done" : undefined), "the third read", { read: () => `read ${String(reads)} times` });
+    const held = [...(runningCase()?.awaiting ?? [])];
+    expect(held.map(({ kind, site: at, what }) => ({ kind, site: at, what }))).toEqual([{ kind: "until", site, what: "the third read" }]);
+    expect(held[0]?.last()).toBe("read 1 times");
+    expect(await waiting).toBe("done");
+    expect([...(runningCase()?.awaiting ?? [])]).toEqual([]);
+    const ended = { name: "an ended case", ended: true, awaiting: new Set() } as Parameters<typeof marks.run>[0];
+    const stuck = here(); void marks.run(ended, () => within(() => undefined));
+    expect(waitsAt(stuck)).toEqual([{ site: stuck, kind: "within", boundMs: null, calls: 1, longestMs: null, ranOut: 0, pending: 1 }]);
+    expect([...ended.awaiting].map(({ kind, site: at, what }) => ({ kind, site: at, what }))).toEqual([{ kind: "within", site: stuck, what: null }]);
+  });
+
+  it("records each reading a case names, with the case's full name", (context) => {
+    recordReading("a loop's milliseconds", 41.5);
+    expect(recorded.readings.filter(({ name }) => name === context.task.fullName)).toEqual([{ name: context.task.fullName, what: "a loop's milliseconds", value: 41.5 }]);
   });
 });
