@@ -1,0 +1,204 @@
+// layer: logic
+// The command `apps/desktop/scripts/derive-limits.mjs`, which derives the
+// suite's figures from records of measured runs (H7 of issue #1142): the room,
+// the bound for a state, each layer's case limit and hook limit, the figure of
+// each case, hook and wait that names a limit of its own, and each failure of
+// a run read as a hang or a slow run. Each case writes records of its own, in
+// the shape `apps/desktop/scripts/case-times.mjs` writes, and test files of
+// its own under a top of its own, and runs `main` over them. The run over the
+// records of real runs is the command's own, from the repository's top, and
+// no case here reads them.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { main } from "../scripts/derive-limits.mjs";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+/** A case of a record: its file, its full name with no file, its body's time, its limit and how it ended. */
+function kase(name: string, ms: number | null, { file = "test/a.test.ts", limitMs = 60_000, state = "passed" } = {}) {
+  return { file, name, ms, limitMs, state };
+}
+
+/** A run of a hook of a record. */
+function hook(ms: number | null, { file = "test/a.test.ts", at = null as string | null, kind = "beforeAll", order = 0, state = "passed" } = {}) {
+  return { file, of: at, at, kind, order, ms, state };
+}
+
+/** The calls of a wait at one site of a record, the longest of which took `longestMs` for its state to come. */
+function wait(site: string, longestMs: number | null, { kind = "until", boundMs = null as number | null } = {}) {
+  return { site, kind, boundMs, calls: 1, longestMs, ranOut: 0, pending: 0 };
+}
+
+/** A record of a run, as `case-times.mjs` writes it. */
+function record({ cases = [] as unknown[], hooks = [] as unknown[], waits = [] as unknown[] }) {
+  return { ended: "passed", loadAtStart: 2.5, loadAtEnd: 3.5, cases, hooks, waits, readings: [] };
+}
+
+/** The test files of the cases, by their path from `apps/desktop`: a file of the layer `logic` with a hook that names its own limit, one of `process`, one of `daemon`, and one whose first line names no layer. */
+const SOURCES = {
+  "test/a.test.ts": [
+    "// layer: logic",
+    'import { beforeAll, describe, it } from "vitest";',
+    "beforeAll(() => undefined);",
+    'describe("group", () => {',
+    "  beforeAll(() => undefined, 90_000);",
+    "  beforeAll(() => undefined);",
+    '  it("one", () => undefined);',
+    "});",
+    "",
+  ].join("\n"),
+  "test/b.test.ts": ["// layer: process", 'import { it } from "vitest";', ""].join("\n"),
+  "test/d.test.ts": ["// layer: daemon", 'import { beforeAll } from "vitest";', "beforeAll(() => undefined);", ""].join("\n"),
+  "test/c.test.ts": ['import { it } from "vitest";', ""].join("\n"),
+};
+
+/** A folder holding the test files of `SOURCES` under `apps/desktop`, and each record of `records` as a file by its name. */
+function tree(records: Record<string, unknown>): string {
+  const top = mkdtempSync(join(tmpdir(), "owlery-derive-limits-"));
+  cleanups.push(() => rmSync(top, { recursive: true, force: true }));
+  for (const [path, text] of Object.entries(SOURCES)) {
+    mkdirSync(dirname(join(top, "apps/desktop", path)), { recursive: true });
+    writeFileSync(join(top, "apps/desktop", path), text);
+  }
+  for (const [name, written] of Object.entries(records)) writeFileSync(join(top, name), typeof written === "string" ? written : JSON.stringify(written));
+  return top;
+}
+
+/** What `main` printed for `args` over `top`, as lines, and its exit code. */
+function ran(top: string, args: string[]): { code: number; lines: string[]; err: string } {
+  let out = "";
+  let err = "";
+  const code = main(
+    args,
+    top,
+    (text: string) => void (out += text),
+    (text: string) => void (err += text),
+  );
+  return { code, lines: out.split("\n").filter((line) => line !== ""), err };
+}
+
+/** The lines of `lines` that open with one of `openings`. */
+const opening = (lines: string[], ...openings: string[]): string[] => lines.filter((line) => openings.some((each) => line.startsWith(`${each}\t`)));
+
+/** Three runs on the Mac in which the case `group > one` took 1000, 1000 and 2000 ms, which give a room of 2. */
+const ROOM_OF_TWO = [1000, 1000, 2000].map((ms) => kase("group > one", ms));
+
+describe("the figures the command derives", () => {
+  it("prints as `ROOM` the largest ratio of one member's longest time to its median on one machine, over the members whose median is a second or more, with the member and the machine that gave it, and leaves out each time of a file in a run where that file failed a case", () => {
+    const top = tree({
+      "m1.json": record({ cases: [kase("group > one", 1000), kase("group > two", 100)] }),
+      "m2.json": record({ cases: [kase("group > one", 1000), kase("group > two", 500)] }),
+      "m3.json": record({ cases: [kase("group > one", 3000), kase("group > two", 5000)] }),
+      "m4.json": record({ cases: [kase("group > one", 9000), kase("group > broken", 100, { state: "failed" })] }),
+      "h1.json": record({ cases: [kase("group > one", 2000)] }),
+      "h2.json": record({ cases: [kase("group > one", 2000)] }),
+    });
+    const { code, lines } = ran(top, ["mac=m1.json", "mac=m2.json", "mac=m3.json", "mac=m4.json", "hosted=h1.json", "hosted=h2.json"].map((arg) => arg.replace("=", `=${top}/`)));
+    expect(code).toBe(0);
+    expect(opening(lines, "ROOM")).toEqual(["ROOM\t3.00\tcase test/a.test.ts > group > one\tmac\tlongest 3000 ms, median 1000 ms, 3 runs"]);
+  });
+
+  it("prints as `STATE_MS` the longest time a wait under the bound for a state took, times the room, with its site, where a wait that takes the bound or names the bound the runs took is under it; prints the figure of each wait that names a bound of its own; and takes no time of a wait in a run where a file failed, unless its site stands in a test file of that run that failed nothing", () => {
+    const top = tree({
+      "m1.json": record({ cases: [ROOM_OF_TWO[0]], waits: [wait("test/a.test.ts:10", 1200), wait("test/helper.ts:5", 1500, { kind: "within", boundMs: 30_000 }), wait("test/a.test.ts:12", 4000, { boundMs: 45_000 })] }),
+      "m2.json": record({ cases: [ROOM_OF_TWO[1]], waits: [wait("test/a.test.ts:10", 800)] }),
+      "m3.json": record({ cases: [ROOM_OF_TWO[2]], waits: [wait("test/a.test.ts:10", 1000), wait("test/a.test.ts:20", null)] }),
+      "m4.json": record({ cases: [kase("group > one", 1000), kase("broken", 50, { file: "test/b.test.ts", state: "failed" })], waits: [wait("test/helper.ts:5", 9000, { kind: "within", boundMs: 30_000 }), wait("test/b.test.ts:3", 7000), wait("test/a.test.ts:10", 1100)] }),
+    });
+    const args = ["m1.json", "m2.json", "m3.json", "m4.json"].map((name) => `mac=${join(top, name)}`);
+    const { code, lines } = ran(top, args);
+    expect(code).toBe(0);
+    expect(opening(lines, "ROOM", "STATE_MS", "own")).toEqual([
+      "ROOM\t2.00\tcase test/a.test.ts > group > one\tmac\tlongest 2000 ms, median 1000 ms, 4 runs",
+      "STATE_MS\t3000\twait test/helper.ts:5 within under 30000 ms\tmac\tlongest 1500 ms",
+      "own\t8000\twait test/a.test.ts:12 until under 45000 ms\tmac\tlongest 4000 ms",
+    ]);
+    expect(opening(ran(top, ["--state-ms=45000", ...args]).lines, "STATE_MS", "own")).toEqual([
+      "STATE_MS\t8000\twait test/a.test.ts:12 until under 45000 ms\tmac\tlongest 4000 ms",
+      "own\t3000\twait test/helper.ts:5 within under 30000 ms\tmac\tlongest 1500 ms",
+    ]);
+  });
+
+  it("prints for each layer, read from its file's first line, its case limit and its hook limit: the longest time a case or a hook under the layer's limit took, times the room, plus the bound for a state; prints the figure of each case and each hook that names a limit of its own, a case by its record's limit and a hook by its file's source; and names each file whose first line names no layer", () => {
+    const runs = [0, 1, 2].map((index) =>
+      record({
+        cases: [ROOM_OF_TWO[index], kase("group > two", 100), kase("group > slow", 10_000, { limitMs: 120_000 }), kase("fast", 300, { file: "test/b.test.ts" }), kase("unlayered", 50_000, { file: "test/c.test.ts" })],
+        hooks: [hook(5, { order: 1 }), hook(700, { order: 2 }), hook(5000, { at: "group", order: 0 }), hook(400, { at: "group", order: 1 })],
+        waits: [wait("test/a.test.ts:10", 1000)],
+      }),
+    );
+    const top = tree({ "m1.json": runs[0], "m2.json": runs[1], "m3.json": runs[2] });
+    const { code, lines } = ran(
+      top,
+      ["m1.json", "m2.json", "m3.json"].map((name) => `mac=${join(top, name)}`),
+    );
+    expect(code).toBe(0);
+    expect(opening(lines, "STATE_MS", "CASE_MS", "HOOK_MS", "own", "no layer")).toEqual([
+      "STATE_MS\t2000\twait test/a.test.ts:10 until under the state bound\tmac\tlongest 1000 ms",
+      "CASE_MS\tlogic\t6000\tcase test/a.test.ts > group > one\tmac\tlongest 2000 ms",
+      "CASE_MS\tprocess\t2600\tcase test/b.test.ts > fast\tmac\tlongest 300 ms",
+      "CASE_MS\tdaemon\t2000\tnone",
+      "CASE_MS\tpty\t2000\tnone",
+      "CASE_MS\tapp\t2000\tnone",
+      "HOOK_MS\tlogic\t3400\thook test/a.test.ts > the file beforeAll 2\tmac\tlongest 700 ms",
+      "HOOK_MS\tprocess\t2000\tnone",
+      "HOOK_MS\tdaemon\t2000\tnone",
+      "HOOK_MS\tpty\t2000\tnone",
+      "HOOK_MS\tapp\t2000\tnone",
+      "own\t22000\tcase test/a.test.ts > group > slow\tmac\tlongest 10000 ms, limit 120000 ms",
+      "own\t12000\thook test/a.test.ts > group beforeAll 0\tmac\tlongest 5000 ms",
+      "no layer\ttest/c.test.ts",
+    ]);
+  });
+
+  it("reads each case or hook a run failed or cut as a hang where it passed in each other run of its machine that it did not fail, one at least, within the time it ran, divided by the room, and enters it in no figure; reads it otherwise as a slow run, whose member's figure is no less than that time, times the room; and enters nothing of a case a run skipped", () => {
+    const at = (name: string, ms: number | null, state = "passed") => kase(name, ms, { file: "test/b.test.ts", state });
+    const top = tree({
+      "m1.json": record({ cases: [ROOM_OF_TWO[0], at("flaky", 300), at("slowish", 8000), at("never ran", null, "skipped")], hooks: [hook(200, { file: "test/d.test.ts" })] }),
+      "m2.json": record({ cases: [ROOM_OF_TWO[1], at("flaky", 400), at("slowish", 9000)], hooks: [hook(300, { file: "test/d.test.ts" })] }),
+      "m3.json": record({ cases: [ROOM_OF_TWO[2], at("flaky", 30_000, "failed"), at("slowish", 9500)], hooks: [hook(10_000, { file: "test/d.test.ts", state: "cut" })] }),
+      "m4.json": record({ cases: [at("alone", 70_000, "cut"), at("flaky", 31_000, "failed")] }),
+      "h1.json": record({ cases: [at("slowish", 60_000, "cut")] }),
+      "h2.json": record({ cases: [at("slowish", 50_000)] }),
+    });
+    const path = (name: string): string => join(top, name);
+    const { code, lines } = ran(top, [...["m1.json", "m2.json", "m3.json", "m4.json"].map((name) => `mac=${path(name)}`), `hosted=${path("h1.json")}`, `hosted=${path("h2.json")}`]);
+    expect(code).toBe(0);
+    expect(opening(lines, "hang", "slow", "CASE_MS", "HOOK_MS", "own").filter((line) => !line.endsWith("\tnone"))).toEqual([
+      "CASE_MS\tlogic\t4000\tcase test/a.test.ts > group > one\tmac\tlongest 2000 ms",
+      "CASE_MS\tprocess\t140000\tcase test/b.test.ts > alone\tmac\tno less than 140000 ms for its slow run in " + `mac=${path("m4.json")}`,
+      "HOOK_MS\tdaemon\t600\thook test/d.test.ts > the file beforeAll 0\tmac\tlongest 300 ms",
+      `hang\tcase test/b.test.ts > flaky\tmac=${path("m3.json")}\t30000 ms, and in each of 2 other runs it passed within 15000 ms: 400 ms at most`,
+      `hang\thook test/d.test.ts > the file beforeAll 0\tmac=${path("m3.json")}\t10000 ms, and in each of 2 other runs it passed within 5000 ms: 300 ms at most`,
+      `slow\tcase test/b.test.ts > alone\tmac=${path("m4.json")}\t70000 ms, and it passed in no other run of its machine`,
+      `hang\tcase test/b.test.ts > flaky\tmac=${path("m4.json")}\t31000 ms, and in each of 2 other runs it passed within 15500 ms: 400 ms at most`,
+      `slow\tcase test/b.test.ts > slowish\thosted=${path("h1.json")}\t60000 ms, and in 1 other run it passed in more than 30000 ms`,
+    ]);
+    expect(lines.join("\n")).not.toContain("never ran");
+  });
+});
+
+describe("the command", () => {
+  it("names on its error stream each record it cannot read and each argument that names no machine, prints nothing, and exits 1", () => {
+    const top = tree({ "good.json": record({ cases: ROOM_OF_TWO }), "broken.json": "{ not json", "shapeless.json": { cases: "none" } });
+    const { code, lines, err } = ran(top, [`mac=${join(top, "good.json")}`, `mac=${join(top, "missing.json")}`, `hosted=${join(top, "broken.json")}`, `mac=${join(top, "shapeless.json")}`, "linux=x.json", "--state-ms=soon"]);
+    expect({ code, lines }).toEqual({ code: 1, lines: [] });
+    expect(err.split("\n").filter((line) => line !== "")).toEqual([
+      `${join(top, "missing.json")} could not be read: ENOENT: no such file or directory, open '${join(top, "missing.json")}'`,
+      `${join(top, "broken.json")} could not be read: it holds no JSON`,
+      `${join(top, "shapeless.json")} could not be read: it holds no lists \`cases\`, \`hooks\` and \`waits\` of a record of times`,
+      "linux=x.json names no machine: each record is given as mac=<file> or hosted=<file>",
+      "--state-ms=soon names no bound: it is given as --state-ms=<milliseconds>",
+    ]);
+  });
+
+  it("names on its error stream a call that gives no record, and exits 1", () => {
+    const { code, lines, err } = ran(tree({}), []);
+    expect({ code, lines, err }).toEqual({ code: 1, lines: [], err: "Name each record of a measured run as mac=<file> or hosted=<file>.\n" });
+  });
+});

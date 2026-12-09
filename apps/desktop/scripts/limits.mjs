@@ -283,7 +283,7 @@ function vitestNames(/** @type {ts.SourceFile} */ source) {
 }
 
 /** The name a chain of calls and properties, such as `it.each(cases)`, starts from. */
-function rootName(/** @type {ts.Expression} */ expression) {
+export function rootName(/** @type {ts.Expression} */ expression) {
   for (;;) {
     if (ts.isIdentifier(expression)) return expression.text;
     if (ts.isPropertyAccessExpression(expression) || ts.isCallExpression(expression)) expression = expression.expression;
@@ -292,7 +292,7 @@ function rootName(/** @type {ts.Expression} */ expression) {
 }
 
 /** The limits a call of a case or hook function gives: each `timeout` of an options object among its arguments, and each argument after its function. */
-function limitsOf(/** @type {ts.CallExpression} */ call) {
+export function limitsOf(/** @type {ts.CallExpression} */ call) {
   const body = call.arguments.findIndex((argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument));
   return call.arguments.flatMap((argument, index) => (ts.isObjectLiteralExpression(argument) ? named(argument, "timeout") : body >= 0 && index > body ? [argument] : []));
 }
