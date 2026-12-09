@@ -31,9 +31,15 @@
 //   computed from it is one. A bound taken from anything else, such as an
 //   element of an array or a module's constant, is a place of its own, and
 //   the lister follows it no further.
-// - `process`: a `timeout` option of a call of `node:child_process`.
+// - `process`: a `timeout` option of a call of `node:child_process`, the
+//   `timeout` of the argument its declaration names `options`, directly or
+//   through each function that hands its own parameter on as that option,
+//   followed as `wait` follows a bound, with the default of each such
+//   parameter.
 // - `timer`: a call of `setTimeout`, `setInterval` or `AbortSignal.timeout`,
-//   as a declaration file declares them, under any name it is called by.
+//   as a declaration file declares them, under any name it is called by; and
+//   a line of a string or a template literal that calls `setTimeout` or
+//   `setInterval`, such as a script a case hands the built app's page.
 // - `figure`: a constant, or a parameter's default, whose name ends in `MS`
 //   or `Ms` and whose value is written at the place: numbers and names
 //   joined by arithmetic, with a number or a name in capitals among them, and
@@ -92,6 +98,9 @@ const VITEST = new Set(["it", "test", "describe", "suite", "beforeAll", "beforeE
 
 /** The configuration's limits. */
 const CONFIGURED = new Set(["testTimeout", "hookTimeout"]);
+
+/** A call of a timer in a line of a string. */
+const STRING_TIMER = /\b(?:setTimeout|setInterval)\s*\(/u;
 
 /** A read of a clock in a line. */
 const CLOCK = /\b(?:performance\.now|Date\.now|process\.hrtime)\b/u;
@@ -159,7 +168,6 @@ export function places(texts, top, options) {
         const called = checker.getResolvedSignature(node)?.declaration;
         calls.set(node, called);
         if (vitest.has(rootName(node.expression) ?? "")) for (const limit of limitsOf(node)) add("limit", limit);
-        if (called?.getSourceFile().fileName.endsWith("/@types/node/child_process.d.ts")) for (const timeout of optionsNamed(node, "timeout")) add("process", timeout);
         if (called !== undefined && isTimer(called)) add("timer", node);
       }
       if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && CONFIGURED.has(node.name.getText(source))) add("limit", node);
@@ -167,10 +175,25 @@ export function places(texts, top, options) {
       ts.forEachChild(node, visit);
     };
     visit(source);
-    for (const line of clockLines(source)) found.push(lineAt("clock", path, source, line));
+    for (const line of literalLines(source, CLOCK)) found.push(lineAt("clock", path, source, line));
+    for (const line of literalLines(source, STRING_TIMER)) found.push(lineAt("timer", path, source, line));
     for (const line of textLines(source)) found.push(lineAt("text", path, source, line));
   }
-  for (const [path, node] of waitPlaces(sources, calls, checker)) found.push(placeOf("wait", path, node));
+  /** @type {[ts.Node, Slot][]} */
+  const waits = [];
+  for (const statement of sources.get(WAITS)?.statements ?? []) {
+    const slot = ts.isFunctionDeclaration(statement) && statement.name !== undefined ? WAIT_SLOTS.get(statement.name.text) : undefined;
+    if (slot !== undefined) waits.push([statement, slot]);
+  }
+  /** @type {[ts.Node, Slot][]} */
+  const processes = [];
+  for (const called of calls.values()) {
+    if (called === undefined || !called.getSourceFile().fileName.endsWith("/@types/node/child_process.d.ts") || !ts.isFunctionLike(called)) continue;
+    const index = called.parameters.findIndex((parameter) => parameter.name.getText() === "options");
+    if (index >= 0) processes.push([called, { index, property: "timeout" }]);
+  }
+  for (const [path, node] of followedPlaces(sources, calls, checker, waits)) found.push(placeOf("wait", path, node));
+  for (const [path, node] of followedPlaces(sources, calls, checker, processes)) found.push(placeOf("process", path, node));
   for (const [path, text] of Object.entries(texts)) {
     if (!path.endsWith(".yml")) continue;
     text.split("\n").forEach((line, index) => {
@@ -250,11 +273,6 @@ function limitsOf(/** @type {ts.CallExpression} */ call) {
   return call.arguments.flatMap((argument, index) => (ts.isObjectLiteralExpression(argument) ? named(argument, "timeout") : body >= 0 && index > body ? [argument] : []));
 }
 
-/** Each property named `name` of each object written in place among `call`'s arguments. */
-function optionsNamed(/** @type {ts.CallExpression} */ call, /** @type {string} */ name) {
-  return call.arguments.flatMap((argument) => (ts.isObjectLiteralExpression(argument) ? named(argument, name) : []));
-}
-
 /** The properties of `object` named `name`, written with a value or as a shorthand. */
 function named(/** @type {ts.ObjectLiteralExpression} */ object, /** @type {string} */ name) {
   return object.properties.filter((property) => (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) && property.name.getText() === name);
@@ -299,16 +317,20 @@ function written(/** @type {ts.Expression} */ expression) {
   return holds(expression) && anchored;
 }
 
-/** The lines, from 0, of `source` that read a clock, each once: in code, by the expression, and in a literal, by its text. */
-function clockLines(/** @type {ts.SourceFile} */ source) {
+/**
+ * The lines, from 0, of `source` that `pattern` finds in the text of a
+ * string or a template literal, each once; for `CLOCK`, also each line whose
+ * code reads a clock, by the expression.
+ */
+function literalLines(/** @type {ts.SourceFile} */ source, /** @type {RegExp} */ pattern) {
   /** @type {number[]} */
   const lines = [];
   const visit = (/** @type {ts.Node} */ node) => {
-    if (ts.isPropertyAccessExpression(node) && CLOCK_READ.test(node.getText(source).replace(/\s+/gu, ""))) lines.push(source.getLineAndCharacterOfPosition(node.getStart(source)).line);
+    if (pattern === CLOCK && ts.isPropertyAccessExpression(node) && CLOCK_READ.test(node.getText(source).replace(/\s+/gu, ""))) lines.push(source.getLineAndCharacterOfPosition(node.getStart(source)).line);
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
       const first = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
       node.getText(source).split("\n").forEach((text, index) => {
-        if (CLOCK.test(text)) lines.push(first + index);
+        if (pattern.test(text)) lines.push(first + index);
       });
     }
     ts.forEachChild(node, visit);
@@ -378,17 +400,20 @@ function textPlaces(/** @type {ts.SourceFile} */ text) {
 }
 
 /**
- * The bound each call of `calls` hands a wait of `WAITS`, directly or
- * through a function that hands its own parameter on as that bound, where
- * the bound is not that parameter itself, and the default of each parameter
- * such a function takes the bound as, each with its file's path.
+ * The value each call of `calls` hands a function of `seeds` at its slot,
+ * the bound of a wait of `WAITS` or the timeout of a call of
+ * `node:child_process`, directly or through a function that hands its own
+ * parameter on as that value, where the value is not that parameter itself,
+ * and the default of each parameter such a function takes the value as, each
+ * with its file's path.
  *
  * @param {Map<string, ts.SourceFile>} sources
  * @param {Map<ts.CallExpression, ts.Declaration | undefined>} calls
  * @param {ts.TypeChecker} checker
+ * @param {[ts.Node, Slot][]} seeds
  * @returns {[string, ts.Node][]}
  */
-function waitPlaces(sources, calls, checker) {
+function followedPlaces(sources, calls, checker, seeds) {
   /** @type {Map<ts.Node, Slot[]>} */
   const slots = new Map();
   const take = (/** @type {ts.Node} */ taker, /** @type {Slot} */ slot) => {
@@ -397,10 +422,7 @@ function waitPlaces(sources, calls, checker) {
     slots.set(taker, [...held, slot]);
     return true;
   };
-  for (const statement of sources.get(WAITS)?.statements ?? []) {
-    const slot = ts.isFunctionDeclaration(statement) && statement.name !== undefined ? WAIT_SLOTS.get(statement.name.text) : undefined;
-    if (slot !== undefined) take(statement, slot);
-  }
+  for (const [seed, slot] of seeds) take(seed, slot);
   const slotsOf = (/** @type {ts.Declaration | undefined} */ called) => slots.get(/** @type {ts.Node} */ (called)) ?? [];
   for (let grew = true; grew; ) {
     grew = false;

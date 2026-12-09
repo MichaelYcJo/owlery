@@ -153,7 +153,7 @@ describe("the places the lister lists", () => {
     ]);
   });
 
-  it("lists as `process` each `timeout` option of a call of `node:child_process`, written with a value or as a shorthand, and no `timeout` of another call", () => {
+  it("lists as `process` each `timeout` option of a call of `node:child_process`, written with a value or as a shorthand, directly or through a function that hands its own parameter on as that option, with each default of such a parameter, and no `timeout` of another call", () => {
     const texts = {
       "node_modules/@types/node/child_process.d.ts": CHILD_PROCESS,
       "apps/desktop/test/p.test.ts": [
@@ -163,22 +163,35 @@ describe("the places the lister lists", () => {
         'execFile("git", { timeout });',
         "const other = (options: { timeout: number }) => options;",
         "other({ timeout: 5 });",
+        'export function gate(args: string[], timeout = 60_000) { return spawnSync("git", args, { timeout }); }',
+        "gate([], 5_000);",
+        "gate([]);",
+        'export function run(options: { timeout?: number }) { return execFile("git", options); }',
+        "run({ timeout: 7_000 });",
         "",
       ].join("\n"),
     };
-    expect(listed(texts, "process")).toEqual(["process\tapps/desktop/test/p.test.ts:2\ttimeout: 60_000", "process\tapps/desktop/test/p.test.ts:4\ttimeout"]);
+    expect(listed(texts, "process")).toEqual([
+      "process\tapps/desktop/test/p.test.ts:2\ttimeout: 60_000",
+      "process\tapps/desktop/test/p.test.ts:4\ttimeout",
+      "process\tapps/desktop/test/p.test.ts:7\ttimeout = 60_000",
+      "process\tapps/desktop/test/p.test.ts:8\t5_000",
+      "process\tapps/desktop/test/p.test.ts:11\ttimeout: 7_000",
+    ]);
   });
 
-  it("lists as `timer` each call of `setTimeout`, `setInterval` and `AbortSignal.timeout`, under any name it is called by, and no other call of `AbortSignal` and no call of a function of the same name a source declares", () => {
+  it("lists as `timer` each call of `setTimeout`, `setInterval` and `AbortSignal.timeout` in code, under any name it is called by, and each line of a string that calls `setTimeout` or `setInterval`, and no other call of `AbortSignal`, no call of a function of the same name a source declares and no comment", () => {
     const texts = {
       "node_modules/@types/node/globals.d.ts": TIMERS,
-      "apps/desktop/test/t.test.ts": ["setTimeout(() => undefined, 500);", "const later = setInterval;", "later(() => undefined, 50);", "AbortSignal.timeout(1_000);", "AbortSignal.abort();", "timeout(5);", ""].join("\n"),
+      "apps/desktop/test/t.test.ts": ["setTimeout(() => undefined, 500);", "const later = setInterval;", "later(() => undefined, 50);", "AbortSignal.timeout(1_000);", "AbortSignal.abort();", "timeout(5);", 'const page = "setTimeout(() => done(true), 600)";', "const script = `", "  const id = setInterval(tick, 50);", "  clearTimeout(id);", "`;", "// setTimeout(later, 10) in a comment sets no timer.", ""].join("\n"),
       "apps/desktop/test/u.test.ts": ["export {};", "function setTimeout(ms: number) { return ms; }", "setTimeout(5);", ""].join("\n"),
     };
     expect(listed(texts, "timer")).toEqual([
       "timer\tapps/desktop/test/t.test.ts:1\tsetTimeout(() => undefined, 500)",
       "timer\tapps/desktop/test/t.test.ts:3\tlater(() => undefined, 50)",
       "timer\tapps/desktop/test/t.test.ts:4\tAbortSignal.timeout(1_000)",
+      'timer\tapps/desktop/test/t.test.ts:7\tconst page = "setTimeout(() => done(true), 600)";',
+      "timer\tapps/desktop/test/t.test.ts:9\tconst id = setInterval(tick, 50);",
     ]);
   });
 
