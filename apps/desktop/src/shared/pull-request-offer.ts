@@ -1,8 +1,9 @@
 // What a person's press of the view's control offers for a work item's pull
 // request (H5 of #64), read from the work item as the daemon lists it alone,
 // so the window draws the control from it and the daemon reads it again at
-// the press (`daemon/daemon-open-pull-request.ts`) and refuses where it gives
-// nothing or a refusal. Owlery's chain opens no pull request without a
+// the press (`daemon/daemon-open-pull-request.ts`), whose decision
+// (`daemon/pull-request-press.ts#pressPlan`) refuses where it gives nothing
+// or a refusal. Owlery's chain opens no pull request without a
 // cleared inspection; a person's press opens one at a cleared head, and on a
 // hotfix branch (`daemon/hotfix-prefix.ts`) without one. Beside a refusal
 // stands the way back that #66's control offers (`./new-inspection.ts`).

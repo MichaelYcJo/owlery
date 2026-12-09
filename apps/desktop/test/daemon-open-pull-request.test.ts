@@ -3,7 +3,12 @@
 // (`src/daemon/daemon-open-pull-request.ts`, H3 to H6 of #64). Each case
 // starts a daemon on a world of real git with a bare remote the world made
 // and a stand-in for `gh`, asks it over its socket, and reads the calls `gh`
-// was given, the remote's branches and what the daemon stored and sent. No
+// was given, the remote's branches and what the daemon stored and sent. The
+// press's decisions from what it read, each refusal's sentence among them,
+// are calls in `pull-request-press.test.ts`, and whether the watch rewrites
+// the body of a pull request the press opened is a call in
+// `pull-request-watch.test.ts`; a case here holds the order of the press's
+// and the watch's reads, their push, their calls of `gh` and their store. No
 // case starts a pane: the press refused while a pane's stage stands is in
 // `daemon-open-pull-request-pane.test.ts`. No case starts an agent, and
 // nothing reaches GitHub.
@@ -111,19 +116,6 @@ describe("a person's press that opens a work item's pull request", () => {
     expect(store.repositories[0]?.hotfixPullRequests).toEqual([{ workItemId: a.id, branch: a.branch, number: 1, url: PULL_REQUEST_URL, at: NOW }]);
   });
 
-  it("refuses a head that holds no cleared inspection on a branch that is no hotfix branch, saying why and that the pane's chain takes the inspection, and calls neither git's push nor gh; a base whose prefix is null or does not read makes no hotfix branch (acceptance rows 3 and 5)", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork });
-    const a = stood.workItems[0]!;
-    const refusal = { type: "error", requestId: 90, message: "The head commit holds no inspection, so the pull request does not open. The work item's pane takes the inspection through its chain." };
-    expect(await press(stood, a.id)).toEqual(refusal);
-    for (const value of [null, 1]) {
-      prefixOnMain(stood, value);
-      expect(await press(stood, a.id)).toEqual(refusal);
-    }
-    expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
-    expect(stood.c.workItem(a.id)?.pullRequest).toBeNull();
-  });
-
   it("ties the branch's one open pull request in place of a second: at a cleared head it replaces that body's sections with gh pr edit, on a hotfix branch it changes no body and keeps it once; and refuses more than one open with their numbers (acceptance row 8)", async () => {
     const listed = (bodies: string[]): string => JSON.stringify(bodies.map((body, index) => ({ number: index + 1, url: `https://github.com/owner/project/pull/${String(index + 1)}`, headRefOid: "f".repeat(40), body })));
     const cleared = await standing(cleanups, ["Cleared work"], { world: clearedWork });
@@ -146,9 +138,8 @@ describe("a person's press that opens a work item's pull request", () => {
     expect(two.c.workItem(1)?.pullRequest).toBeNull();
   });
 
-  it("refuses with the daemon's sentence and calls neither git's push nor gh for a work item it does not keep and an archived one; and with the sentence that names it where no gh stands, a commit sends an ignored path, or the remote refuses the push, storing nothing (acceptance row 9)", async () => {
+  it("refuses with the daemon's sentence and calls neither git's push nor gh for an archived work item; and with the sentence that names it where no gh stands, a commit sends an ignored path, or the remote refuses the push, storing nothing (acceptance row 9)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
-    expect(await press(stood, 9)).toEqual({ type: "error", requestId: 90, message: "The pull request does not open: no work item 9." });
     const a = stood.workItems[0]!;
 
     // A daemon given no gh, on a PATH that holds none.
@@ -192,7 +183,7 @@ describe("a person's press that opens a work item's pull request", () => {
     stood.gh.answer("create", { held: true });
     expect(await stood.c.startChain(1)).toBe("done");
     await stood.c.until(() => (stood.gh.heldBy(2) !== null ? true : undefined));
-    expect(await press(stood, 1)).toEqual({ type: "error", requestId: 90, message: "The pull request does not open: the chain of work item 1 runs, and its pull request stage opens the pull request." });
+    expect(await press(stood, 1)).toMatchObject({ type: "error", requestId: 90 });
     expect(stood.gh.calls()).toHaveLength(2);
     stood.gh.release("create");
     await stood.c.chain(1, "rested");
@@ -206,9 +197,7 @@ describe("a person's press that opens a work item's pull request", () => {
     write(a.worktree, "late.ts", "late\n");
     commitAll(a.worktree, "feat: add late.ts after the inspection");
     expect(stood.c.workItem(a.id)?.inspection?.state).toBe("cleared");
-    const answer = await press(stood, a.id);
-    expect(answer).toMatchObject({ type: "error", requestId: 90 });
-    expect((answer as { message: string }).message).toMatch(/^The inspection cleared at `[0-9a-f]{7}` lapsed/u);
+    expect(await press(stood, a.id)).toMatchObject({ type: "error", requestId: 90 });
     expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
   });
 
@@ -383,19 +372,5 @@ describe("a person's press that opens a work item's pull request", () => {
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
     expect(edits().length).toBeGreaterThanOrEqual(2);
     expect(edits().at(-1)).toContain(`target: ${reviewed} against main`);
-  });
-
-  it("has the watch rewrite no body where it reads the pull request the press opened closed at a cleared head the person pushed, though the branch has another open pull request, which the work item does not store", async () => {
-    const { stood, worktree, opened, clear } = await pressedForTheWatch();
-    write(worktree, "feature.txt", "A greeting, by hand.\n");
-    commitAll(worktree, "fix: greet by hand");
-    const { reviewed, cleared } = clear();
-    await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === reviewed ? true : undefined));
-    git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
-    stood.gh.answer("list", { out: JSON.stringify([{ number: 2, url: "https://github.com/owner/project/pull/2", headRefOid: cleared, body: opened }]) });
-    stood.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "CLOSED", isDraft: false, headRefOid: cleared, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
-    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.state === "closed" ? true : undefined));
-    expect(stood.gh.calls().filter((call) => call[1] === "edit")).toEqual([]);
-    expect(stood.c.workItem(1)?.pullRequest).toMatchObject({ number: 1, head: cleared });
   });
 });
