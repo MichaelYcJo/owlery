@@ -78,3 +78,43 @@ target: bda47e843a2d6ffe03292a6070b575bdb299942e against 044d29ff7c7672e9171af58
 confirms: round-1#1
 Verdict: cleared
 ```
+
+## The run at `0ba4887e`
+
+Three commits stand since `bda47e84`.
+- `7132949e` commits the block above.
+- `0bf9b13d` merges `origin/release/v0.6.0` at `a9e51f27`.
+- `0ba4887e` records the broad run after that merge and the orchestrator's judgment of it.
+
+This run reads against `a9e51f27`. The branch's own commits touch the work item's records alone. The merge brings the base's own work, and its resolution names no path. So this run reads what the merge could make untrue in the records, the facts of the merge's judgment row, and the parties again.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The newest broad run, `0bf9b13d against a9e51f27`, is followed only by the work item's records | `trail/gate.md` | `git log --ignore-submodules=none --no-merges --name-only 0bf9b13d..HEAD ^a9e51f27` | holds: `0ba4887e` alone follows it, touching `frame/plan.md` and `trail/gate.md` (executed) |
+| The body file is `pr.md` and the records' copy at HEAD | body file | `agentic pr-body <item> --body <file> --base a9e51f27… --check` | holds: exit 0, "matches" (executed) |
+| The merge's resolution names no path, so it owes no verifying round | `frame/plan.md` *Judgments of the run*, the merge row | `git show --remerge-diff --ignore-submodules=none --format= --name-only 0bf9b13d` | holds: it prints nothing (executed) |
+| `0bf9b13d` is the one merge since the inspection at `bda47e84` | the merge row | `git log --merges --oneline bda47e84..HEAD` | holds: `0bf9b13d` alone (executed) |
+| The broad run passed at `0bf9b13d` over every test file | the merge row; `trail/gate.md` | the kept output, `agentic-gate-98cxgeqj/suite.txt` | holds: "the typecheck and every test file run", since the change holds `apps/desktop/scripts/layers.mjs`; the result is `Test Files 441 passed \| 7 skipped (448)`. The seven are the same skipped whole at `4ef13a7a`: `role-session`, `screenshots`, `pane-session`, `launch`, `memory`, `pane-memory` and `pane-first-start`. All 44 built-app files of the layer `app` stand in the run (executed) |
+| `## Rule changes` places after the merged designs' operations, each `from` its whole line | the merge row | `agentic settle --draft --released-at HEAD` in a clone at `0ba4887e`; the orchestrator's `place.py a9e51f27 HEAD <worktree> <item>` | holds: "placed 310 of 310 operations in docs/", and `place.py` printed "total ops 310; refused []" and "ALL PLACE AND EVERY FROM IS ITS WHOLE LINE". After the draft, `conversation-start.test.ts` stands on three `check:` lines of `docs/architecture.md`, and `setup-again.test.ts` and `agent-state.test.ts` on one line each of `docs/product.md`, with their `.ko.md` editions (executed) |
+| The merge renames or deletes no file and moves no name the records cite | the work item's records | `git diff --name-status -M 044d29ff a9e51f27 -- apps scripts docs`; each `path#unit` and each backticked file the records name, read against HEAD | holds: the base only adds files, and no file this work changed is one the base changed. Each cited file stands. Each cited unit is declared where cited, and so are `whyNoRun`, `worktreeFor`, `accountSetting`, `beginSetup`, `cutText`, `workItemDirectory`, `handedPath`, `grantOf`, `verdictOn`, `stateFields`, `writableOf`, `beginHeadless`, `ROLE_FEATURES`, `NO_FRAME_FOLDER`, `shownCommand` and `whyNothingStarts`. The base changes `daemon-chain-start.ts` and `daemon-chain-stage.ts`, which read names *Scope* item 6 keeps, and the typecheck at `0bf9b13d` passed (executed) |
+| The closed rows of `gaps.md` still hold | `gaps.md` *Not verified* | the rows against both kept outputs | holds: each closed row states the run at `4ef13a7a`, which stands as it was. The run at `0bf9b13d` passed with the same seven files skipped whole, and the open row's two `pty` files are among them (read) |
+| round-1#1's close, read again | the newest block's `confirms:` line | `git diff --stat bda47e84 HEAD` over `daemon-resume.ts`, `daemon-resume.test.ts`, `conversation-start.ts`, `daemon-conversations.ts`, `daemon-panes.ts`, `agent-state.ts` and `daemon-panes-agent-state.test.ts` | holds: the merge changed none of them, nor the packages or the lockfile (executed) |
+| The plugin's chain check and the repository's | `skills/code-review/scripts/chain_check.py`; `pr-check/skills/code-review/scripts/chain_check.py` | each with `--baseline a9e51f27… --inspecting`, the repository's under `PYTHONDONTWRITEBYTECODE=1` | holds: both exit 0. Each names only the inspection lapsed by `0ba4887e`'s change of `frame/plan.md`, which this block answers. Neither names a confirmation owed (executed) |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as in the runs above | the tree after the merge, its names and test files; the settle's placing of `## Rule changes` | none |
+| the build | as in the runs above | the tree after the merge; the broad run at `0bf9b13d` | none |
+| the last round | as in the runs above | the close, unchanged by the merge | none |
+| the changelog | as in the runs above | the build; the tree after the merge | none |
+| the orchestrator's part of the pull request body | as in the runs above. The merge row in `frame/plan.md` says the merge owes no round but owes the broad run and a reading of `## Rule changes` | each fact of that row, re-run above; `trail/gate.md` | none |
+
+```iadd
+target: 0ba4887e9f8a722f3ace7630a68492b4de587236 against a9e51f27c0b62d0189020704d3bc0c66a3db5fab
+confirms: round-1#1
+Verdict: cleared
+```
