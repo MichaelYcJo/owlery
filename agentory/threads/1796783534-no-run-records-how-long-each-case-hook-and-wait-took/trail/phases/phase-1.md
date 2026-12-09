@@ -14,7 +14,7 @@ The roots are `until` and `within` of `apps/desktop/test/waits.ts`, each taking 
 
 - names its own parameter, as `waited(find, what, ms = STATE_MS)` of `daemon-run.ts` hands `{ ms }`;
 - names a property of its parameter, as `opts.ms`;
-- names a name its parameter's object pattern binds, as `{ ms = STATE_MS }` of `waits.ts` itself;
+- names a name its parameter's object pattern binds, as a helper whose parameter is `{ ms = 2_500 }` and which hands `{ ms }` on (a case of `limits.test.ts`; `until` and `within` of `waits.ts` take their bound the same way, and the lister reads their default there);
 - names a name an object pattern of its body binds from its parameter, as `standing` of `chain-run.ts:307` binds `readyMs` from `options`;
 - is the whole options object it was given, as a helper that hands `options` on;
 - is computed from one of those, directly or through a variable's first value, as `BuiltApp#reload` at `built-app.ts:547` computes a deadline from its `ms`.
@@ -24,6 +24,8 @@ A bound that is the parameter itself is no place, since its callers' bounds are.
 The lister stops, and lists the bound where it stands, at a bound taken from anything else: an element of an array, a property of a name the body binds (`box.ms` where `const { box } = options`), a property of a property (`opts.inner` handed whole), and a module's constant. It follows no call made through `.call`, `.apply` or a function passed as a value, and no spread of options, which no wait of the tree takes (`git grep` of `until(`/`within(` with `{ ...` found one line, `daemon-creation-panes.test.ts:152`, whose spread is in an `expect`).
 
 The first build stopped at the computed bound and at the body's pattern. The run over the tree showed it: `built-app.ts:547` and the three callers of `standing` that pass `readyMs` were missing, and `chain-run.ts:343`'s forward was listed in their place. The second commit followed both, and a case holds each.
+
+For `limit`, the lister takes vitest's case and hook functions by the names a file imports them by from `vitest`, an alias among them, and follows no call through a namespace import, as `everything.it(...)` after `import * as everything from "vitest"`. No file of the tree imports vitest so.
 
 ### How the lister finds limits in a test file's text (the same row; reader: the inspector)
 
@@ -70,7 +72,7 @@ A search that did not use the lister's method sampled the bounds it might miss: 
 
 ### Seen red, and the mutation runs
 
-The case file was first run at `25ac1723` with no module, and failed at its import (executed). Each guard was then shown red by `agentic mutate` with one change each, at `dcaa9801`, every mutant run alone in a call of its own under `node scripts/test-in-electron.mjs test/limits.test.ts --bail=1` so that its failing line could be read (executed). All 80 were red, and the batch call over 72 of them at `0d636b99` printed `72 mutants, 72 red, 0 SURVIVED`. 68 failed at an assertion whose lines name the place the guard keeps or lets through. 12 failed at a `TypeError` thrown where the removed guard had stood between the code and a value a case hands it: a call that hands no options, options with no `ms`, a figure's parameter with no default, an undeclared name in a bound, a module's constant in a binding, a namespace import of vitest, a declared function named `timeout`, and an unresolved call. Each such case line was written for that guard, so the `TypeError` is the guard's absence and no other failure.
+The case file was first run at `25ac1723` with no module, and failed at its import (executed). Each guard was then shown red by `agentic mutate` with one change each, at `dcaa9801`, every mutant run alone in a call of its own under `node scripts/test-in-electron.mjs test/limits.test.ts --bail=1` so that its failing line could be read (executed). All 80 were red, and the batch call over 72 of them at `0d636b99` printed `72 mutants, 72 red, 0 SURVIVED`. 68 failed at an assertion whose lines name the place the guard keeps or lets through. 12 failed at a `TypeError` thrown where the removed guard had stood between the code and a value a case hands it. The values are of eight sorts, several guards standing before the same sort: a call that hands no options, options with no `ms`, a figure's parameter with no default, an undeclared name in a bound, a module's constant in a binding, a namespace import of vitest, a declared function named `timeout`, and an unresolved call. Each such case line was written for its guard, so the `TypeError` is the guard's absence and no other failure.
 
 Two batches at `c6b52ca7` and `0d636b99` found 11 guards that survived. Three could change no result and were removed: the check that a name is an identifier ahead of the lookup of its declaration, the same check ahead of a figure's name, and the check for an unresolved call ahead of the lookup of its slots. Each of the other eight gained a case line, and is among the 80. Before those batches, parts of the lister that the tree does not reach and no case could hold were removed rather than kept unheld: the spread of a wait's options, the reading inside a text array's elements that are no literal, the checks of a case's arguments for an object at its first argument and for a function after its body, and the `node_modules` and extension filters of the tree's read.
 
