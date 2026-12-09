@@ -93,6 +93,10 @@ describe("what the list names", () => {
       ].join("\n"),
     );
     expect(summaryOf(["slower than usual on mac: no earlier run's records, so nothing is compared"])).toBe("### What ran slower than usual\n\nslower than usual on mac: no earlier run's records, so nothing is compared\n");
+    // A line that names no member stands as a paragraph of its own, before the table.
+    expect(summaryOf(["The reading ended.", "slower than usual on hosted, past a share of 10 %, against 3 earlier runs", "slower\ttest/a.test.ts\t-\t9000\t4000\t3\t125"])).toBe(
+      ["### What ran slower than usual", "", "The reading ended.", "", "slower than usual on hosted, past a share of 10 %, against 3 earlier runs", "", "| File | Case | Time, ms | Usual time, ms | Earlier runs | Past its usual time |", "|---|---|---|---|---|---|", "| `test/a.test.ts` | - | 9000 | 4000 | 3 | 125 % |", ""].join("\n"),
+    );
   });
 
   it("holds a whole percent for each machine's share, or none, with the runs that gave it", () => {
@@ -244,12 +248,14 @@ describe("the command", () => {
         calls.push(args);
         if (args[0] === "run" && args[1] === "list") return JSON.stringify([{ databaseId: 101 }, ...runs.map((databaseId) => ({ databaseId }))]);
         const run = Number(/runs\/([0-9]+)\/artifacts/u.exec(args[1] ?? "")?.[1]);
-        if (args[0] === "api") return run === 99 ? "" : "case-times-app-1\ncase-times-unit-1-1\ncase-times-unit-1-10\ntest-times-unit-1-10\nnotes\n";
-        // A download writes the artifact's record into the folder named.
+        const listed = ["case-times-app-1", "case-times-unit-1-1", "case-times-unit-1-10", "test-times-unit-1-10", "notes"];
+        if (args[0] === "api") return run === 99 ? "" : `${listed.join("\n")}\n`;
+        // One download of the run writes each artifact the pattern takes, of every attempt, into a folder of its name.
         const into = (args.find((arg) => arg.startsWith("--dir=")) ?? "").slice(6);
-        const name = (args.find((arg) => arg.startsWith("--name=")) ?? "").slice(7);
-        mkdirSync(into, { recursive: true });
-        writeFileSync(join(into, "times.json"), JSON.stringify(name.startsWith("case-times-unit") ? caseTimes({ "test/a.test.ts > one": name.endsWith("-1-1") ? 50_000 : 1000 }) : name.startsWith("case") ? caseTimes({ "test/z.test.ts > app": 10_000 }) : testTimes({})));
+        for (const name of listed.filter((each) => each.includes("-times-"))) {
+          mkdirSync(join(into, name), { recursive: true });
+          writeFileSync(join(into, name, "times.json"), JSON.stringify(name.startsWith("case-times-unit") ? caseTimes({ "test/a.test.ts > one": name.endsWith("-1-1") ? 50_000 : 1000 }) : name.startsWith("case") ? caseTimes({ "test/z.test.ts > app": 10_000 }) : testTimes({})));
+        }
         return "";
       };
       const summary = join(dir, "summary.md");
@@ -261,7 +267,44 @@ describe("the command", () => {
       // No artifact of this run is downloaded, the run with no records is passed over, and the ninth run that kept them is not read.
       const read = calls.filter((args) => args[0] === "api").map((args) => Number(/runs\/([0-9]+)\//u.exec(args[1] ?? "")?.[1]));
       expect(read).toEqual([100, 99, 98, 97, 96, 95, 94, 93, 92]);
-      expect(calls.filter((args) => args[0] === "run" && args[1] === "download").map((args) => args.find((arg) => arg.startsWith("--name=")))).toEqual(Array.from({ length: 8 }, () => ["--name=case-times-app-1", "--name=case-times-unit-1-10", "--name=test-times-unit-1-10"]).flat());
+      expect(calls.filter((args) => args[0] === "run" && args[1] === "download")).toEqual([100, 98, 97, 96, 95, 94, 93, 92].map((run) => ["run", "download", String(run), "--repo=owner/name", "--pattern=*-times-*", `--dir=${join(dir, "earlier", String(run))}`]));
+    });
+
+    /** The command's call over this run's records, in which `test/z.test.ts > app` took 30000 ms, against the runs 100 to 92, each of whose one artifact gives it 10000 ms, with `gh` doing `act` at each download; what it printed, and the summary. */
+    const read = (act: (run: string) => void, now: () => number): { out: string; summary: string } => {
+      const dir = folder();
+      artifacts(join(dir, "current"), { "case-times-app-1": caseTimes({ "test/z.test.ts > app": 30_000 }) });
+      const gh = (args: string[]): string => {
+        if (args[0] === "run" && args[1] === "list") return JSON.stringify([100, 99, 98, 97, 96, 95, 94, 93, 92].map((databaseId) => ({ databaseId })));
+        if (args[0] === "api") return "case-times-app-1\n";
+        act(args[2] ?? "");
+        artifacts((args.find((arg) => arg.startsWith("--dir=")) ?? "").slice(6), { "case-times-app-1": caseTimes({ "test/z.test.ts > app": 10_000 }) });
+        return "";
+      };
+      let out = "";
+      const summary = join(dir, "summary.md");
+      expect(main(["--hosted", `--current=${join(dir, "current")}`, `--records=${join(dir, "earlier")}`, "--repo=owner/name", "--run=101", `--summary=${summary}`], { gh, write: (line: string) => void (out += `${line}\n`), shares: GIVEN, now })).toBe(0);
+      return { out, summary: readFileSync(summary, "utf8") };
+    };
+
+    it("stops reading earlier runs at two minutes, and lists against those it read, saying so in the summary", () => {
+      // Each download takes 50 s, so the fourth run is reached past the deadline.
+      let clock = 0;
+      const { out, summary } = read(() => void (clock += 50_000), () => clock);
+      const lines = ["The reading of earlier runs ended after 3 runs that kept records, since it reached its deadline of 120 s, so the list compares against those.", "slower than usual on hosted, past a share of 10 %, against 3 earlier runs", "slower\ttest/z.test.ts\tapp\t30000\t10000\t3\t200"];
+      expect(out).toBe(`${lines.join("\n")}\n`);
+      expect(summary).toBe(summaryOf(lines));
+      expect(summary).toContain(`\n${lines[0] ?? ""}\n`);
+    });
+
+    it("stops reading earlier runs where a call of gh runs past its time, and lists against those it read, saying so in the summary", () => {
+      const { out, summary } = read((run) => {
+        if (run === "99") throw Object.assign(new Error("spawnSync gh ETIMEDOUT"), { code: "ETIMEDOUT" });
+      }, () => 0);
+      const lines = ["The reading of earlier runs ended after 1 run that kept records, since a call of gh ran past its 60 s, so the list compares against those.", "slower than usual on hosted, past a share of 10 %, against 1 earlier runs"];
+      expect(out).toBe(`${lines.join("\n")}\n`);
+      expect(summary).toBe(summaryOf(lines));
+      expect(summary).toContain(`\n${lines[0] ?? ""}\n`);
     });
 
     it("writes to the summary, and exits 0, where this run kept no record, where no earlier run kept one, and where gh fails", () => {

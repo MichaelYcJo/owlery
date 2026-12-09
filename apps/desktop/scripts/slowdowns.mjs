@@ -39,7 +39,11 @@
 // `actions/download-artifact` leaves them, and the newest earlier completed
 // runs of `check` that kept such artifacts, `EARLIER_RUNS` at most, are
 // downloaded under `--records` with GitHub's `gh`, as `shards.mjs` reads an
-// earlier run. It prints the list and appends it to `--summary` as a table.
+// earlier run, one download for each run. The step has three minutes, so
+// the reading reaches no further run two minutes in, and a call of `gh` that
+// runs past 60 s ends it too; the list is then of the runs read, and a line
+// says why the reading ended. It prints the list and appends it to
+// `--summary` as a table.
 // The broad gate keeps the records of its runs of every test file in the
 // folder `owlery-run-times` of the clone's shared git folder, and lists each
 // of its runs against them, a run of a few files among them, which it keeps
@@ -148,16 +152,17 @@ export function slower({ machine, share, current, earlier }) {
   return [`slower than usual on ${machine}, past a share of ${String(share)} %, against ${String(earlier.length)} earlier runs`, ...named.map(({ file, name, ms, usual, count, past }) => ["slower", file, name, ms, usual, count, past].join("\t"))];
 }
 
-/** The lines of a list as the job's summary: a heading, the first line, and a table of the members named where it names any. */
+/** The lines of a list as the job's summary: a heading, each line that names no member as a paragraph, and a table of the members named where it names any. */
 export function summaryOf(/** @type {readonly string[]} */ lines) {
-  const [first = "", ...named] = lines;
+  const named = lines.filter((line) => line.startsWith("slower\t"));
+  const said = lines.filter((line) => !line.startsWith("slower\t")).flatMap((line, index) => (index === 0 ? [line] : ["", line]));
   const cell = (/** @type {string} */ text) => text.replaceAll("|", "\\|");
   const rows = named.map((line) => {
     const [, file, name, ms, usual, count, past] = line.split("\t");
     return `| \`${file ?? ""}\` | ${cell(name ?? "")} | ${ms ?? ""} | ${usual ?? ""} | ${count ?? ""} | ${past ?? ""} % |`;
   });
   const table = rows.length === 0 ? [] : ["", "| File | Case | Time, ms | Usual time, ms | Earlier runs | Past its usual time |", "|---|---|---|---|---|---|", ...rows];
-  return `${["### What ran slower than usual", "", first, ...table].join("\n")}\n`;
+  return `${["### What ran slower than usual", "", ...said, ...table].join("\n")}\n`;
 }
 
 /** The records of `paths` that can be read, with a line for each that cannot. */
@@ -245,24 +250,35 @@ function latestRecords(/** @type {string} */ dir) {
  * The records of the newest earlier completed runs of `check` in `repo`,
  * other than the run `runId`, among the newest `RUNS_READ`, that kept
  * artifacts of records, `EARLIER_RUNS` at most, each run's as one list of
- * each job's latest attempt, downloaded under `dir`.
+ * each job's latest attempt, downloaded under `dir`, with why the reading
+ * ended before them, or null. The job's step has three minutes, so the
+ * reading reaches no further run two minutes in by `now`, and a call of `gh`
+ * that runs past its 60 s ends it too; it then gives the runs it read.
  *
- * @param {{ gh: (args: string[]) => string, repo: string, runId: number, dir: string }} given
+ * @param {{ gh: (args: string[]) => string, repo: string, runId: number, dir: string, now: () => number }} given
  */
-function earlierRuns({ gh, repo, runId, dir }) {
-  const runs = /** @type {{ databaseId: number }[]} */ (JSON.parse(gh(["run", "list", `--repo=${repo}`, "--workflow=check.yml", "--status=completed", `--limit=${String(RUNS_READ)}`, "--json=databaseId"])));
+function earlierRuns({ gh, repo, runId, dir, now }) {
+  const until = now() + 120_000;
   /** @type {string[][]} */
   const found = [];
-  for (const { databaseId: run } of runs) {
-    if (run === runId) continue;
-    if (found.length === EARLIER_RUNS) break;
-    const names = latestOf(gh(["api", `repos/${repo}/actions/runs/${String(run)}/artifacts`, "--paginate", "--jq=.artifacts[] | select(.expired | not) | .name"]).split("\n"));
-    if (names.length === 0) continue;
-    const into = join(dir, String(run));
-    for (const name of names) gh(["run", "download", String(run), `--repo=${repo}`, `--name=${name}`, `--dir=${join(into, name)}`]);
-    found.push(latestRecords(into));
+  try {
+    const runs = /** @type {{ databaseId: number }[]} */ (JSON.parse(gh(["run", "list", `--repo=${repo}`, "--workflow=check.yml", "--status=completed", `--limit=${String(RUNS_READ)}`, "--json=databaseId"])));
+    for (const { databaseId: run } of runs) {
+      if (run === runId) continue;
+      if (found.length === EARLIER_RUNS) break;
+      if (now() > until) return { found, ended: "it reached its deadline of 120 s" };
+      const names = latestOf(gh(["api", `repos/${repo}/actions/runs/${String(run)}/artifacts`, "--paginate", "--jq=.artifacts[] | select(.expired | not) | .name"]).split("\n"));
+      if (names.length === 0) continue;
+      const into = join(dir, String(run));
+      // One download of the run: each artifact of records lands in a folder of its name, every attempt's, and `latestRecords` takes each job's latest.
+      gh(["run", "download", String(run), `--repo=${repo}`, "--pattern=*-times-*", `--dir=${into}`]);
+      found.push(latestRecords(into));
+    }
+  } catch (error) {
+    if (/** @type {{ code?: unknown }} */ (error)?.code !== "ETIMEDOUT") throw error;
+    return { found, ended: "a call of gh ran past its 60 s" };
   }
-  return found;
+  return { found, ended: null };
 }
 
 /** The value of the word `--<name>=<value>` among `words`, or undefined. */
@@ -322,9 +338,9 @@ const USAGE = "The list takes --machine=<mac|hosted> --current=<file>[,<file>] [
  * it to the summary, and gives the exit code.
  *
  * @param {readonly string[]} words
- * @param {{ gh: (args: string[]) => string, write: (line: string) => void, shares?: Record<string, Share> }} given
+ * @param {{ gh: (args: string[]) => string, write: (line: string) => void, shares?: Record<string, Share>, now?: () => number }} given
  */
-export function main(words, { gh, write, shares = SHARES }) {
+export function main(words, { gh, write, shares = SHARES, now: clock = Date.now }) {
   if (words.includes("--share")) {
     const machine = option(words, "machine");
     const given = words.filter((word) => !word.startsWith("--"));
@@ -352,8 +368,10 @@ export function main(words, { gh, write, shares = SHARES }) {
     else {
       try {
         const now = readable(records);
-        const earlier = earlierRuns({ gh, repo: option(words, "repo") ?? "", runId: Number(option(words, "run")), dir: option(words, "records") ?? "" }).map((paths) => readable(paths));
-        lines = [...now.said, ...earlier.flatMap((run) => run.said), ...slower({ machine: "hosted", share: shares.hosted?.percent ?? null, current: now.records, earlier: earlier.map((run) => run.records).filter((run) => run.length > 0) })];
+        const { found, ended } = earlierRuns({ gh, repo: option(words, "repo") ?? "", runId: Number(option(words, "run")), dir: option(words, "records") ?? "", now: clock });
+        const earlier = found.map((paths) => readable(paths));
+        const stopped = ended === null ? [] : [`The reading of earlier runs ended after ${String(found.length)} run${found.length === 1 ? "" : "s"} that kept records, since ${ended}, so the list compares against those.`];
+        lines = [...now.said, ...earlier.flatMap((run) => run.said), ...stopped, ...slower({ machine: "hosted", share: shares.hosted?.percent ?? null, current: now.records, earlier: earlier.map((run) => run.records).filter((run) => run.length > 0) })];
       } catch (error) {
         lines = [`The earlier runs' records could not be read (${error instanceof Error ? error.message : String(error)}), so nothing is compared.`];
       }
@@ -377,6 +395,7 @@ export function main(words, { gh, write, shares = SHARES }) {
 
 // The workflow runs this module as a script, and a test file imports it.
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const gh = (/** @type {string[]} */ args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+  // A call that runs past 60 s is ended, and `earlierRuns` reads its ETIMEDOUT as the end of the reading.
+  const gh = (/** @type {string[]} */ args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
   process.exit(main(process.argv.slice(2), { gh, write: (line) => process.stdout.write(`${line}\n`) }));
 }
