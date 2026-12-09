@@ -49,7 +49,7 @@ That the inner run wrote nothing over the outer file stands on two reads (read):
 
 A run with `--reporter=default` and the variable set wrote no file (executed on `running-case-mark.test.ts`).
 
-A1 was read on the failure the fixture prints. A probe in the builder's scratch folder ran the fixture file of `waits.test.ts`'s cut cases under the configuration's projects, as `runUnderProjects` runs it, at `6f361c02` (executed):
+A1 was read on the failure the fixture prints. A probe in the builder's scratch folder ran the fixture file of `waits.test.ts`'s cut cases under the configuration's projects, as `runUnderProjects` runs it, with the code at `6f361c02` (executed). The probe's file holds those cases as `waits.test.ts` built them at `ed91ec71`, before the fixture's `afterEach` that writes each cut case's meta, so its `until` stands at line 12, where the file at `6f361c02` puts it at line 14. The case at `6f361c02` reads its site from the file it builds and passed.
 
 ```
 Error: Test timed out in 300ms.
