@@ -27,13 +27,15 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
   const CUT_MS = 200;
   /** The limit of the fixture's hook whose cleanup never settles, which Vitest gives the cleanup too. */
   const CLEANUP_MS = 250;
+  /** How far the fixture's case that fakes the clock moves it. */
+  const MOVED_MS = 60_000;
   /**
-   * The fixture run's timeout: past the limits of its five cases, under `CASE_MS`, and of the 29 runs of hooks and
+   * The fixture run's timeout: past the limits of its six cases, under `CASE_MS`, and of the 35 runs of hooks and
    * cleanups at most that run in turn under `VITEST_HOOK_MS`: the two `beforeAll`s of the setup files and the three hooks
-   * they give each case, the fixture's `beforeAll`, `afterAll` and `beforeEach` of each case, the hooks of its four
+   * they give each case, the fixture's `beforeAll`, `afterAll` and `beforeEach` of each case, the hooks of its five
    * suites, and the cleanup of one of them.
    */
-  const RUN_MS = 5 * CASE_MS + 29 * VITEST_HOOK_MS + MARGIN_MS;
+  const RUN_MS = 6 * CASE_MS + 35 * VITEST_HOOK_MS + MARGIN_MS;
   /** What the fixture's process recorded of its hooks. */
   let hooks: HookRecord[] = [];
 
@@ -44,7 +46,7 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
           "// layer: process",
           'import { writeFileSync } from "node:fs";',
           'import { join } from "node:path";',
-          'import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";',
+          'import { afterAll, afterEach, beforeAll, beforeEach, describe, it, vi } from "vitest";',
           "const blockFor = (ms: number): void => { const end = Date.now() + ms; while (Date.now() < end); };",
           `beforeAll(() => blockFor(${BLOCKS_MS}));`,
           `beforeEach(() => new Promise((resolve) => setTimeout(resolve, ${AWAITS_MS})));`,
@@ -65,6 +67,11 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
           'describe("cleans up", () => {',
           `  beforeAll(() => () => new Promise(() => undefined), ${CLEANUP_MS});`,
           '  it("runs before the cleanup", () => undefined);',
+          "});",
+          'describe("fakes the clock", () => {',
+          "  beforeEach(() => { vi.useFakeTimers(); });",
+          "  afterEach(() => { vi.useRealTimers(); });",
+          `  it("moves the clock", () => { vi.advanceTimersByTime(${MOVED_MS}); });`,
           "});",
           "",
         ].join("\n"),
@@ -89,6 +96,7 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
     const [blocks] = last(held(null, "beforeAll"));
     expect(blocks, run.printed).toMatchObject({ of: null, at: null, kind: "beforeAll", state: "passed" });
     expect(blocks?.ms, run.printed).toBeGreaterThanOrEqual(BLOCKS_MS - 5);
+    expect(Number.isInteger(blocks?.ms), run.printed).toBe(true);
     expect(held(null, "beforeAll").map(({ order }) => order), run.printed).not.toContain(0);
     const awaits = last(held(null, "beforeEach")).filter(({ of }) => of === "test/hooks.test.ts > at the file");
     expect(awaits.map(({ state }) => state), run.printed).toEqual(["passed"]);
@@ -111,5 +119,14 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
   it("keeps the limit Vitest gave a hook for the cleanup the hook gives back, which it does not time", () => {
     expect(held("cleans up", "beforeAll").map(({ state }) => state), run.printed).toEqual(["passed"]);
     expect(run.printed).toContain(`Hook timed out in ${CLEANUP_MS}ms`);
+  });
+
+  it("times a hook on the process's own clock, which a case's fake timers do not move, so a hook that fakes the clock and one that puts it back each read their own time", () => {
+    const runs = [...held("fakes the clock", "beforeEach"), ...held("fakes the clock", "afterEach")];
+    expect(runs.map(({ kind, state }) => ({ kind, state })), run.printed).toEqual([{ kind: "beforeEach", state: "passed" }, { kind: "afterEach", state: "passed" }]);
+    for (const { kind, ms } of runs) {
+      expect(ms, `${kind}: ${run.printed}`).toBeGreaterThanOrEqual(0);
+      expect(ms, `${kind}: ${run.printed}`).toBeLessThan(MOVED_MS / 2);
+    }
   });
 });

@@ -9,11 +9,16 @@
 // walks the file's suites and puts in place of each hook of `getHooks` a
 // function that calls the hook and records the run in `recorded-times.ts`;
 // its own runs once, before that, and so is not timed. A run stands in the
-// record from its call, as `failed` with no time until it settles. Vitest reads a kind's hooks from that array at their
+// record from its call, as `failed` with no time until it settles. A run is
+// timed on `performance` of `node:perf_hooks`, which a case's fake timers do
+// not replace, since they put a fake of their own in place of the global
+// `performance` and of `Date` (`trail/rounds/round-2.md` of the work item,
+// finding 1). Vitest reads a kind's hooks from that array at their
 // turn, so a hook put in place before its turn runs as put. A cleanup a hook
 // gives back is no hook of `getHooks`, and is not timed. The cases stand in
 // `apps/desktop/test/hook-times.test.ts`.
 import { createRequire } from "node:module";
+import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
 import { beforeAll } from "vitest";
 import { type HookRecord, recorded } from "./recorded-times";
@@ -37,15 +42,15 @@ function timed(hook: (...args: unknown[]) => unknown, at: string | null, kind: H
     const of = kind === "beforeEach" || kind === "afterEach" ? ((args[0] as { task?: { fullName?: string } } | undefined)?.task?.fullName ?? null) : at;
     const run: HookRecord = { of, at, kind, order, ms: null, state: "failed" };
     recorded.hooks.push(run);
-    const began = Date.now();
+    const began = performance.now();
     const ended = (error: unknown): never => {
-      run.ms = Date.now() - began;
+      run.ms = Math.round(performance.now() - began);
       run.state = error instanceof Error && error.message.startsWith(CUT) ? "cut" : "failed";
       throw error;
     };
     // Vitest builds each hook it holds to give back a promise, which carries a throw of the hook's own.
     return Promise.resolve(hook.apply(this, args)).then((value) => {
-      run.ms = Date.now() - began;
+      run.ms = Math.round(performance.now() - began);
       run.state = "passed";
       return value;
     }, ended);
