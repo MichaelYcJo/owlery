@@ -65,3 +65,28 @@ The release branch now resolves here to `a2777acb`, through `origin/release/v0.6
 target: 8c635d4f against a2777acb
 Verdict: withheld reason: `frame/questions.md` Q2's `Question` cell, written at `8c635d4f` and quoted whole by `pr.md` into the pull request body, says "Seven cases remain" before listing `pane-session.test.ts`'s one case, `role-session.test.ts`'s five `OWLERY_ROLE_RUN` cases, `pane-memory.test.ts`'s two real-pane cases and `pane-first-start.test.ts`'s account case, which are nine at HEAD: the runs under their own variables skipped 5 of 6, 2 of 3 and 1 of 2, and `pane-session.test.ts` holds one case
 ```
+
+## Re-audit at `d0e40270`
+
+The release branch still resolves here to `a2777acb`, and its merge base with HEAD is `d6ed2368`. The block above's target is `8c635d4f`. Since then come `dc8f622d`, which commits that block to `inspection.md`, and `d0e40270`, which changes one word in Q2's `Question` cell of `frame/questions.md` and the same word in `pr.md`'s quote of that cell. No commit touches a path outside the work item's directory. This audit re-runs the claims those commits touch and reads the parties again. Every other row above stands as audited at `8c635d4f` or `cb8b789e`.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate ran at `2715011e`, and only the work item's records follow it | `trail/gate.md`, the `run:` line | `git log --ignore-submodules=none --no-merges --name-only 2715011e..HEAD ^a2777acb` | holds (executed): every commit after it touches only paths under the work item's directory |
+| The pull request body, written again at HEAD, is `pr.md` above the line and the records below it | the body file the prompt names | `agentic pr-body <item> --body <file> --base a2777acb --check` | holds (executed): exit 0, "matches" |
+| The chain of records owes no confirmation of the inspector | `agents/inspector.md` step 4 | the plugin's `chain_check.py --baseline a2777acb --root <worktree> --inspecting`, and the repository's `pr-check/skills/code-review/scripts/chain_check.py` with the same arguments under `PYTHONDONTWRITEBYTECODE=1` | holds (executed): both exit 0, with no finding owed a confirmation |
+| The cases left to Q2 number nine | `frame/questions.md` Q2, `Question` ("Nine cases remain: …"), quoted whole in `pr.md` | `git diff 8c635d4f..HEAD`; the counts of the block above (1 + 5 + 2 + 1) | holds (executed and read): the diff changes "Seven cases remain:" to "Nine cases remain:" in those two places and nothing else |
+| No other record states the old count of the cases | contract rule 19 | `git grep -n -i -E "seven cases\|nine cases" -- agentory/threads/<item>/ ':!*/inspection.md'`; `grep` of the body file | holds (executed): only Q2's cell and `pr.md`'s quote match, each with "Nine cases". "Seven test files" there counts the files, which are seven. `gaps.md` row 2 lists the cases with no count |
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as above | as above | none |
+| the build | as above | as above | none |
+| the last round | as above | as above | none |
+| the changelog | as above | as above | none |
+| the orchestrator's part of the pull request body | `Closes #1141`, `Part of #1026`, the prefix row, and the `Question` and `Default` cells of Q1 and Q2 | #1141's body; the list for `pr.md`; Q2's count, now nine, matches the cases each file declares and the skips of the runs above; closed row 1 and open row 2 of `gaps.md`, read in the block above | none |
+
+```iadd
+target: d0e40270 against a2777acb
+Verdict: cleared
+```
