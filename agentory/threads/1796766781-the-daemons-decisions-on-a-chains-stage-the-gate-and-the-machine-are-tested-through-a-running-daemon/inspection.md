@@ -95,3 +95,41 @@ target: 70ad515a against 8d402b6f
 confirms: round-1#1
 Verdict: withheld reason: the orchestrator's row of 2026-12-09 on the merges, `frame/plan.md:78` (*Judgments of the run*), states two facts HEAD contradicts. (1) Its Grounds cell says "neither failing file reads this work's code", but `node apps/desktop/scripts/tests-reading.mjs` over the eight `apps/desktop/src/daemon` paths this work changes names `apps/desktop/test/running-case.test.ts`, a built-app file whose app carries those paths, as `gaps.md`'s closed rows count the built-app files. A21's cases run none of the changed functions, so the failure itself gives no reason to withhold; only the sentence is wrong. (2) Its Judgment cell says `git show --remerge-diff` "prints no path for either" of "the merges of the base since the last inspection", but `git log --merges 34b30c2e..HEAD` lists one merge, `66318151`.
 ```
+
+# Inspection at beba200e against 8d402b6f
+
+The base `origin/release/v0.6.0` resolved to `8d402b6f` after `git fetch`, as before. `trail/gate.md`'s last `iadd` block still reads `run: 0da28592 against 8d402b6f`. `0da28592` is an ancestor of HEAD. `git log --ignore-submodules=none --no-merges --name-only 0da28592..HEAD ^8d402b6f` lists three commits, each touching only this work item's records:
+- `70ad515a`: `frame/plan.md` and `trail/gate.md`.
+- `1f83ebef`: `inspection.md`.
+- `beba200e`: `frame/plan.md`.
+
+So the broad run stands at HEAD. `beba200e` is the one commit after the block of `70ad515a` that leaves the closing records. It rewrites the row that block withheld on, and this audit re-runs the claims that row makes. Every other claim of the block of `70ad515a` stands on coordinates no commit since has touched.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The body file is what `agentic pr-body` composes at HEAD | the spawn message | `agentic pr-body <item> --body <the body file> --base 8d402b6f --check` | holds: exit 0, "is `pr.md` above `## From the records` and the records' text below it" |
+| No fix that no round reads, and no confirmation owed | `skills/core/SKILL.md` *Judgment is not licence to skip a party* | the plugin's `chain_check.py --baseline 8d402b6f --root <worktree> --inspecting`, then the repository's `pr-check/skills/code-review/scripts/chain_check.py`, the same as the base's, each with `PYTHONDONTWRITEBYTECODE=1` | holds: each exit 0. Each names two lines, neither a finding in the words of `CONFIRMATION_OWED`: that the inspection is behind HEAD at `beba200e`'s `frame/plan.md`, and the withheld verdict of `70ad515a` |
+| `beba200e` changes one row and nothing else | the spawn message | `git diff 70ad515a HEAD -- <item>` without `inspection.md` | holds: one hunk, the row at `frame/plan.md:78`, rewritten in place |
+| The row's merge: the one merge since the last inspection is `66318151`, and `git show --remerge-diff 66318151` prints no path | `frame/plan.md:78`, the Judgment cell | `git log --merges --format=%h 34b30c2e..HEAD`, and `git show --remerge-diff --format= 66318151 \| wc -l`, from the block of `70ad515a` | holds: one merge, `66318151`, and 0 lines |
+| `suite-turn.test.ts` reads none of this work's paths | `frame/plan.md:78`, the Grounds cell | the listing of `node apps/desktop/scripts/tests-reading.mjs` over the eight `apps/desktop/src/daemon` paths, from the block of `70ad515a` | holds: 252 files, `suite-turn.test.ts` not among them |
+| `running-case.test.ts` is a built-app file whose app's bundle carries this work's paths, as `tests-reading.mjs` lists it, and A21's cases run none of the changed functions: no `setKeepAwake`, no heavy turn, no chain stage or gate | `frame/plan.md:78`, the Grounds cell | the same listing; `grep -rn setKeepAwake apps/desktop/src`; `daemon-machine.ts:138-150`; read of A21's fixture in `running-case.test.ts:28-80` | holds: the listing names it at its line 223. Only `renderer/keep-awake.ts:17` sends `setKeepAwake`. Only `turns.watch` calls `readLoadWhileAsked`, and A21's fixture does neither and runs no chain or gate |
+| No other sentence of the records states the withheld facts | rule 19 | `git grep -n -F -e "for either" -e "neither failing" -e "since the last inspection" -- <item>` without `inspection.md` | holds: `frame/plan.md:78`, the rewritten row, and `trail/phases/phase-1.md:86`, whose "no pin for either" is of two other values. This is a sample, since a sentence in other words escapes it |
+
+## The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | As at `70ad515a` | the block of `70ad515a`; no commit since touches `frame/design.md` | none |
+| the build | As at `70ad515a` | the block of `70ad515a`; no commit since touches a path outside the records | none |
+| the last round | Round 1 at `7c4abef9`, one `should` closed `fixed 2c180953` | the *Overlap* rows, untouched since `70ad515a` | none |
+| the changelog | As at `70ad515a` | the block of `70ad515a`; `changelog.md` unchanged since | none |
+| the orchestrator's part of the pull request body | `pr.md` as at `70ad515a` | `agentic pr-body --check` exit 0 at HEAD; the new row is no prefix row, so `pr.md` quotes none of it | none |
+| the orchestrator's account in `routing.md`, `gaps.md` and `frame/plan.md` *Judgments of the run* | The row of `beba200e` names the one merge `66318151` and its empty remerge diff, the passing broad run at `0da28592`, and why neither failed file is this work's | the re-runs above; the block of `70ad515a`, which the Grounds cell cites for its reading of A21 | none. "Since the last inspection" names the merge by its commit, `66318151`, so it reads as the inspection before that merge, the cleared one at `34b30c2e` |
+
+```iadd
+target: beba200e against 8d402b6f
+confirms: round-1#1
+Verdict: cleared
+```
