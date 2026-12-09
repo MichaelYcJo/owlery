@@ -91,6 +91,7 @@ describe("the account a removal names", () => {
 
   it("refuses the removal while anything runs under the account, naming each in its order, and lets it go on where nothing does", () => {
     expect(outcome(() => checkNothingRunsUnder("Work", [`the Claude Code pane in "A"`, "a refresh of its usage"]))).toBe(`"Work" is not removed while something runs under it: the Claude Code pane in "A"; a refresh of its usage.`);
+    expect(outcome(() => checkNothingRunsUnder("Work", ["its sign-in pane"]))).toBe(`"Work" is not removed while something runs under it: its sign-in pane.`);
     expect(outcome(() => checkNothingRunsUnder("Work", []))).toBeUndefined();
   });
 });
@@ -111,6 +112,7 @@ describe("what an add asks", () => {
 
   it("refuses a folder that is no text, and a message that names no folder and no size, before the logins", () => {
     for (const message of [{ folder: 7 }, { folder: null }, {}, { cols: 80 }, { cols: "80", rows: 24 }]) expect(outcome(() => addAsked(message, undefined)), JSON.stringify(message)).toBe(SHAPE);
+    expect(outcome(() => addAsked({ folder: 7, cols: 80, rows: 24 }, LOGINS))).toBe(SHAPE);
   });
 
   it("refuses to make a folder where the adapter signs no account in", () => {

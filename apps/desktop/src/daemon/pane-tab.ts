@@ -36,5 +36,5 @@ export function tabAsked<P extends { info: { workItemId: number | null } }>(mess
   const given = typeof name === "string" ? name.trim() : name;
   if (typeof given === "string" && given.length > PANE_NAME_CHARS) throw new Error(`A pane's name is ${String(PANE_NAME_CHARS)} characters at most.`);
   if (colour !== undefined && colour !== null && !(TAB_COLOURS as readonly unknown[]).includes(colour)) throw new Error(`A tab's colour is ${TAB_COLOURS.slice(0, -1).join(", ")} or ${String(TAB_COLOURS.at(-1))}, or null for none.`);
-  return { pane, name: given === undefined ? undefined : given === "" || given === null ? null : given, colour: colour as TabColour | null | undefined };
+  return { pane, name: given === "" ? null : given, colour: colour as TabColour | null | undefined };
 }
