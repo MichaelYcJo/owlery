@@ -288,10 +288,10 @@ describe("the command", () => {
     };
 
     it("stops reading earlier runs at two minutes, and lists against those it read, saying so in the summary", () => {
-      // Each download takes 50 s, so the fourth run is reached past the deadline.
+      // Each download takes 40 s, so the fourth run is reached at the deadline itself and read, and the fifth past it.
       let clock = 0;
-      const { out, summary } = read(() => void (clock += 50_000), () => clock);
-      const lines = ["The reading of earlier runs ended after 3 runs that kept records, since it reached its deadline of 120 s, so the list compares against those.", "slower than usual on hosted, past a share of 10 %, against 3 earlier runs", "slower\ttest/z.test.ts\tapp\t30000\t10000\t3\t200"];
+      const { out, summary } = read(() => void (clock += 40_000), () => clock);
+      const lines = ["The reading of earlier runs ended after 4 runs that kept records, since it reached its deadline of 120 s, so the list compares against those.", "slower than usual on hosted, past a share of 10 %, against 4 earlier runs", "slower\ttest/z.test.ts\tapp\t30000\t10000\t4\t200"];
       expect(out).toBe(`${lines.join("\n")}\n`);
       expect(summary).toBe(summaryOf(lines));
       expect(summary).toContain(`\n${lines[0] ?? ""}\n`);
