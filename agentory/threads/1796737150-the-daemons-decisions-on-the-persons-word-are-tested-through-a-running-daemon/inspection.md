@@ -255,3 +255,34 @@ The commits since `3aa61e7e` are `26b9f6c3`, which commits `inspection.md`, and 
 target: 94ec5663 against 3cad5ca9
 Verdict: cleared
 ```
+
+## Run at `dcb8a593`
+
+The commits since `94ec5663` are `6bae01eb`, which commits `inspection.md`, and `6293b415`, which commits round 2, a verifying round over the merge `e819be4a`. Then come `109227b0`, which rewrites the row of the merge in `frame/plan.md` *Judgments of the run*, and `dcb8a593`, which closes round-2#1 `fixed 109227b0`. Each touches the work item's records alone, and `git diff --quiet e819be4a HEAD -- apps docs scripts` exits 0. The run at `94ec5663` cleared a tree whose last round did not read the merge's resolution. The pull request's `records` job, which runs the repository's `pr-check/skills/code-review/scripts/chain_check.py`, refused that tree with "a verifying round is owed". So the clear at `94ec5663` rested on the row's conclusion that no round was owed, and that conclusion did not hold. Round 2 is that round. Its one finding was fixed in the records alone, and the row *No fix that no round reads* of the plugin's `skills/core/SKILL.md` gives such a fix to the inspector to read. This run reads it.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate ran at `e819be4a`, and only the work item's records follow it | `trail/gate.md`, its last `iadd` block | `git log --ignore-submodules=none --no-merges --name-only e819be4a..HEAD ^3cad5ca9`; `git log --merges e819be4a..HEAD` | holds (executed): the commits after it touch `trail/gate.md`, `inspection.md`, `frame/plan.md`, `frame/design.md` and `trail/rounds/round-2.md` alone, and no merge follows it |
+| The body file is `pr.md` with the records' text below it | the body file, written again at HEAD | `agentic pr-body <item> --body <file> --base 3cad5ca9 --check` | holds (executed): exit 0, `matches` |
+| No close is owed a confirmation, and the repository's check refuses nothing but the lapsed inspection | the chain | the plugin's `chain_check.py --baseline 3cad5ca9 --root <root> --inspecting`; `python3 pr-check/skills/code-review/scripts/chain_check.py --baseline 3cad5ca9 --root <root> --worktree` | holds (executed): the plugin's check prints no `CONFIRMATION_OWED` line and exits 0. The repository's check exits 1 on one line alone, "the inspection lapsed: … `frame/plan.md` changed after the cleared commit `94ec566`", which this block answers. It no longer names the round as behind HEAD |
+| Round 2's fix of round-2#1 writes what the finding asked | `trail/rounds/round-2.md` finding 1 and its close; `frame/plan.md:71` | a script compares line 71 of `frame/plan.md` at HEAD with the finding's `markdown` block; `git diff --word-diff=plain 6293b415 109227b0 -- frame/plan.md` | holds (executed): the line equals the block. The Judgment cell now says that the merge owes a verifying round on its resolution, that the orchestrator first judged none owed, that the `records` job refused that, and that round 2 reads the resolution. The Grounds cell names the rule and the repository's check, corrects the coordinate to `apps/desktop/scripts/citing.mjs#CASE_READS`, and drops the sentence on a round's cost. The rest of the row is as `94ec5663` read it |
+| The records' diff since round 2's target holds no sentence HEAD contradicts | `git diff 6bae01eb..HEAD -- agentory/threads/<item>/` | the diff read whole: `round-2.md` and the one line of `frame/plan.md`. `git grep -n -E 'no review round\|owes no round\|no round is owed\|A round would read\|owes no review'` over the records, a sample of the fact's wordings | holds (read, executed): round 2's `target: 6bae01eb, fixes 0c791de7..6bae01eb` names the commit it read. Its confirmations agree with the tree as this file's runs at `0574ff81` and `3aa61e7e` read it. The search finds no record outside `inspection.md` and `round-2.md` that says no round is owed. In those two files the words stand as history: the blocks of earlier runs of `inspection.md`, and round 2's quote of the old row |
+| With both names of the resolved line replaced, `citations.mjs` names `record-names.ts:112` and `:113` | `trail/rounds/round-2.md` `## Probes` | a probe under the inspector's scratch folder calls `citations.mjs#treeTexts` over `citing.mjs#CITING` and `stale`, at HEAD and with `wordSubject` and `RENAMED_ROUTING_SUBJECT` in `record-names.ts` replaced by names no file declares, in memory | holds (executed): nothing at HEAD. With both names replaced, it names `record-names.ts:112` and `record-names.ts:113` with "no file at … declares" |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | `## Rule changes` adds the two new files to the `check:` lines. G9 says each `from` is the whole line after the merged designs | the issue; the diff; the probes at `3aa61e7e`; round 2's whole-line search; the `## Removes` rows | none |
+| the build | The two phases and `gaps.md` *Not done* as `bea57a03` left them | the diff; round 2's confirmations | none |
+| the last round | Round 2 reads the merge's resolution and finds it holds. Its one finding, the row's conclusion that no round was owed, is closed `fixed 109227b0` | the resolution; the citations probe; `frame/plan.md:71` at HEAD | none |
+| the changelog | The decisions stand in the two modules, the daemon keeps its order, and the settle adds the two files to the `check:` lines | the diff, the phase records and `gaps.md` | none |
+| the orchestrator's part of the pull request body | `Closes #1050`, `Part of #1011`, and the prefix row's Judgment and Grounds | the issue; `frame/plan.md:70`; round 2's reading of `pr.md` | none |
+| the orchestrator's merge of the base | `frame/plan.md:71`: the merge owes a verifying round, which round 2 is, a fold of `## Rule changes`, and the broad run at `e819be4a` | `git show --remerge-diff e819be4a`; round 2; the fold; the gate's kept output | none |
+
+```iadd
+target: dcb8a593 against 3cad5ca9
+Verdict: cleared
+```
