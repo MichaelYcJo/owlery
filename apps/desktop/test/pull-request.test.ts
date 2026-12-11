@@ -12,6 +12,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, SECTION_CLOSE, SECTION_OPEN, backSection, bodyRecords, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, viewPullRequest, withInspectionSection } from "../src/daemon/github";
+import { GATE_KILL_AFTER_MS } from "../src/daemon/gate";
 import { SHOTS_CLOSE, SHOTS_OPEN } from "../src/daemon/shot-links";
 import { bareRemote } from "./chain-run";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
@@ -123,11 +124,15 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
 });
 
 describe("a call of gh past its time limit", () => {
-  /** A stand-in for gh in the repository's folder that runs the shell's lines given, and the call made of it with a limit of 1.5 seconds, which leaves a busy machine the time to start the shell. */
+  /** The limit of each call, 1.5 seconds, which leaves a busy machine the time to start the shell. */
+  const LIMIT_MS = 1500;
+  /** The sleep of a stand-in that only the kill ends. */
+  const HANG_MS = 30_000;
+  /** A stand-in for gh in the repository's folder that runs the shell's lines given, and the call made of it with a limit of `LIMIT_MS`. */
   const calling = (made: { base: string; repo: string }, lines: string): Promise<unknown> => {
     const gh = join(made.base, "gh");
     standIn(gh, lines);
-    return openPullRequests({ gh: [gh], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 1500 }, "feature");
+    return openPullRequests({ gh: [gh], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: LIMIT_MS }, "feature");
   };
 
   it("is ended by a signal to its process group, which reaches what it started, and is killed 2 seconds after the signal where it ignores it", async () => {
@@ -138,17 +143,18 @@ describe("a call of gh past its time limit", () => {
     // The kill would come 2 seconds after the signal.
     const took = Date.now() - began;
     recordReading("the milliseconds gh pr list took to be stopped at its limit, with a child of its shell", took);
-    expect(took).toBeLessThan(3200);
+    expect(took).toBeLessThan(LIMIT_MS + GATE_KILL_AFTER_MS);
     // The shell's own child had the signal too, and is gone.
     const pid = Number(readFileSync(child, "utf8").trim());
     await until(() => (runs(pid) ? undefined : true), "the end of the shell's own child");
     began = Date.now();
-    expect(await refusal(calling(made, 'trap "" TERM; exec sleep 30'))).toBe("gh pr list did not end within 1.5 seconds and was stopped");
+    expect(await refusal(calling(made, `trap "" TERM; exec sleep ${String(HANG_MS / 1000)}`))).toBe("gh pr list did not end within 1.5 seconds and was stopped");
     // The limit's timer, and the kill's timer 2 seconds after the signal.
     const killed = Date.now() - began;
     recordReading("the milliseconds gh pr list took to be killed after its limit, a process that ignores TERM", killed);
     expect(killed).toBeGreaterThanOrEqual(leastSpan(1500, 2000));
-    expect(killed).toBeLessThan(10_000);
+    // A timer that ran late is bounded by the shorter timer once more, as a timer that ran its length twice would take, and no bound under HANG_MS tells that.
+    expect(killed).toBeLessThan(LIMIT_MS + GATE_KILL_AFTER_MS + LIMIT_MS);
   });
 
   it("is ended by the signal its caller gives as by its limit, and a call whose turn comes after the signal fired starts no process", async () => {

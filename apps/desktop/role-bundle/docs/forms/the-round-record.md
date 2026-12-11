@@ -8,7 +8,7 @@ chain a pane's session runs.
 
 ## The round record
 
-**A round is one file, and its text is the proofer's.** The proofer answers with the record, from `templates/records/sdd-round.md`, and Owlery writes that answer unchanged to `agentory/threads/<id>/trail/rounds/round-N.md` in the work item's worktree and commits it: an `iadd` block holding its `target:` line, then `## Findings` with one `### <n>. <symptom>` section per finding, `## Confirmations` where the round confirmed something, `## Not judged` and `## Probes`. A finding holds one `iadd` block of its fields, why it matters with its grounds, the paste-ready fix in a fenced block, and, once it is closed, its close block. The record is written in words, and no
+**A round is one file, and its text is the proofer's.** The proofer answers with the record, from `templates/records/sdd-round.md`, and Owlery writes that answer unchanged to `agentory/threads/<id>/trail/rounds/round-N.md` in the work item's worktree and commits it: an `iadd` block holding its `target:` line, then `## Findings` with one `### <n>. <symptom>` section per finding, `## Confirmations` where the round confirmed something or answered a question of its first stage yes, `## Nits`, `## Not judged` and `## Probes`. A finding holds one `iadd` block of its fields, why it matters with its grounds, the paste-ready fix in a fenced block, and, once it is closed, its close block. The record is written in words, and no
 emoji stands anywhere in it. No report file stands beside it and nothing
 generates, copies or derives any part of it.
 
@@ -17,8 +17,10 @@ generates, copies or derives any part of it.
 **A finding's `verdict:` decides it, and severity is for people.** A finding with no close block is open; the fix pass's close block answers it with `fixed <commit>`, `rejected` (the finding does not hold, and `answer:` says why) or `deferred <home>`. `severity:` is `must` (fix before merge) or `should`
 (fix, or say why not); no script decides on the word, and the agents judge
 it. What this round confirmed holds is a `confirms:` entry of
-`## Confirmations`, and what it could not judge a row of `## Not judged`
-with who answers it; neither is a finding. A wrong sentence an agent reads and acts on is `should`. So is a wrong sentence of a work item's own record that a later step acts on, and a line of any record that a check reads and would refuse; the records a later step acts on are the list of `agents/proofer.md` *Rules*, in the rule that opens **A round reads the records a later step acts on**, and the lines Owlery copies into the pull request's body join them: the changelog, a finding's heading with its close's verdict, the newest verdict block of `inspection.md`, the newest run of `trail/gate.md`, and a decision's words. A sentence of such a record that restates another such record's fact and has drifted from it is a finding, answered by removing the copy and citing the home, never by correcting the copy; one that has not drifted is no finding, since no template holds a place for a copy (`skills/implement/SKILL.md` *3. The SDD file set*). A sentence of a record no later step acts on is no finding where its only defect is that its wording differs from the code, and a sentence in any record that merely reads badly is not a finding.
+`## Confirmations`, a difference that stands in the work item's records
+alone a row of `## Nits`, as `skills/code-review/SKILL.md` *The record*
+gives it, and what it could not judge a row of `## Not judged` with who
+answers it; none of them is a finding. A wrong sentence an agent reads and acts on is `should`. So is a wrong sentence of a work item's own record that a later step acts on, where its reader, acting on it, would do something wrong; the records a later step acts on are the list of `agents/proofer.md` *Rules*, in the rule that opens **A round reads the records a later step acts on**, and the lines Owlery copies into the pull request's body join them: the changelog, a finding's heading with its close's verdict, the newest verdict block of `inspection.md`, the newest run of `trail/gate.md`, and a decision's words. A line that a check reads is the check's, which refuses it where it is malformed, so a round raises no finding on it. A sentence of such a record that restates another such record's fact and has drifted from it is a finding where its reader, acting on it, would do something wrong, answered by removing the copy and citing the home, never by correcting the copy, and a nit otherwise; one that has not drifted is no finding, since no template holds a place for a copy (`skills/implement/SKILL.md` *3. The SDD file set*). A sentence of a record no later step acts on is no finding where its only defect is that its wording differs from the code, and a sentence in any record that merely reads badly is not a finding.
 
 **A finding's `location:` names where the defect shows, and a `fixed` commit
 touches it.** Its coordinates are each place the defect shows, and the file
@@ -75,8 +77,10 @@ or a method an earlier finding of the work item named
 (`skills/code-review/SKILL.md` *Earlier rounds*), names that finding as
 `round-<N>#<n>`, and closes nothing: a finding it alone names is still
 owed one of the three lines above. Owlery reads it to tell the fix pass
-that the unit recurs. A claim of the frame or the build that matched, with no earlier
-finding to name, is prose under `## Confirmations` and holds no block.
+that the unit recurs. A yes to a question of the round's first stage is
+one `What matched:` line of prose under `## Confirmations` and holds no
+block, and a claim the round found to hold takes no line
+(`skills/code-review/SKILL.md` *The record*).
 Every finding of round N at `fixed <commit>` or `rejected` is named by a
 `confirms:`, a `reopens:` or a `regression:` line of round N+1, and one
 left unnamed is refused at its own heading in round N's record; a

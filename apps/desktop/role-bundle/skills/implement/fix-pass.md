@@ -157,8 +157,8 @@ not, since it records a run over the path as it stood before. A frame whose
 cells name no run on the real path owes the pass none.
 
 **Then whoever makes the pass makes the reading `agents/crafter.md`
-*Before you hand back, your range and the work item's records are read
-whole against HEAD* asks for: the crafter, and a pane's session that makes
+*Before a fix pass hands back, its range and the work item's records are
+read whole against HEAD* asks for: the crafter, and a pane's session that makes
 the pass itself and records it with `--by the session`.** Where a pane's
 session makes the pass, that rule's *Job* stands for the work item: a
 pane's session built the work and wrote the work item's records, so it
@@ -200,8 +200,8 @@ not the coordinate* asks of the fix. Where the finding corrects a fact, the
 `answer:` also names the search the pass ran for the other places that
 state the fact, and each place beyond the finding's `location:` lines
 that the pass corrected, or says that the search found none. The search is
-the `git grep` that `agents/crafter.md` *Before you hand back, your range
-and the work item's records are read whole against HEAD* asks for, run on
+the `git grep` that `agents/crafter.md` *Before a fix pass hands back, its
+range and the work item's records are read whole against HEAD* asks for, run on
 each name and word the fact carries, an identifier, a path, a value or a
 heading among them, and not on one wording of the fact, and the `answer:`
 calls it a sample. Where a finding's `evidence:` line names the command

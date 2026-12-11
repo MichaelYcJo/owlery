@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { alive, endNow, endWithHelpers } from "./built-app";
-import { recordReading } from "./recorded-times";
 import { until } from "./waits";
 
 describe("endWithHelpers", () => {
@@ -35,12 +34,8 @@ describe("endNow", () => {
     const quits = spawn("sleep", ["60"], { stdio: "ignore" });
     // A shell that ignores the request to end and waits on its input.
     const stays = spawn("sh", ["-c", 'trap "" TERM; read line'], { stdio: ["pipe", "ignore", "ignore"] });
-    const began = Date.now();
+    // The event loop had no turn, so the ended process is still listed: it is read as ended, and the call does not wait for its bound. A call that read it as running would wait the bound out and answer with it.
     expect(endNow([quits.pid!], 5_000)).toEqual([]);
-    // The event loop had no turn, so the ended process is still listed: it is read as ended, and the call does not wait for its bound.
-    const took = Date.now() - began;
-    recordReading("the milliseconds endNow took over a process it read as ended", took);
-    expect(took).toBeLessThan(2_000);
     expect(endNow([stays.pid!], 300)).toEqual([stays.pid]);
     expect(endNow([stays.pid!], 2_000)).toEqual([]);
   });

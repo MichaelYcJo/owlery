@@ -5,8 +5,10 @@
 // the hooks around it. `running-case-projects.test.ts` reads the mark in a
 // run of the configuration's projects, and `running-case.test.ts` at a call
 // of the built app.
+import { performance as realPerformance } from "node:perf_hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runningCase, type RunningCase } from "./case-mark";
+import { recordReading } from "./recorded-times";
 
 describe("the mark of the case that runs (H4)", () => {
   /** What each hook of this group read, in the order the hooks ran. */
@@ -45,8 +47,10 @@ describe("the time of a case's body, which its limit bounds (H1 `cases[].ms`)", 
 
   it("holds the time of the body, from the call Vitest makes under the limit to its settle, and none of the case's hooks", () => {
     const [body] = bodies;
+    recordReading("the milliseconds a case's body took that awaits `BODY_MS` after a `beforeEach` that awaits `HOOK_MS`", body as number);
     expect(body).toBeGreaterThanOrEqual(BODY_MS - 5);
-    expect(body).toBeLessThan(HOOK_MS);
+    // A body's time that held the case's `beforeEach` would be the hook's wait and the body's own.
+    expect(body).toBeLessThan(HOOK_MS + BODY_MS);
     expect(Number.isInteger(body)).toBe(true);
   });
 });
@@ -54,6 +58,10 @@ describe("the time of a case's body, which its limit bounds (H1 `cases[].ms`)", 
 describe("the time of a body that moves fake timers (H1 `cases[].ms`)", () => {
   /** How far the body moves the faked clock. */
   const MOVED_MS = 60_000;
+  /** How long the body that moves the faked clock waits before it fakes it. */
+  const PAUSE_MS = 20;
+  /** What the process's own clock read when the body that moves the faked clock began, which the faked clock, counted from its install, does not hold. */
+  let startedAt = 0;
   /** The time each case's body took, as its meta holds it once the body has settled. */
   const bodies: unknown[] = [];
   afterEach(({ task }) => {
@@ -61,14 +69,19 @@ describe("the time of a body that moves fake timers (H1 `cases[].ms`)", () => {
     bodies.push((task.meta as Record<string, unknown>).bodyMs);
   });
 
-  it("fakes the clock and moves it", () => {
-    vi.useFakeTimers();
+  it("fakes the clock and moves it", async () => {
+    // The wait puts the process's own clock past the reading the case's mark took when the body began, by at least this much, so a body timed on the faked clock reads more than the bound below by as much.
+    await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+    startedAt = realPerformance.now();
+    vi.useFakeTimers({ toFake: ["Date", "performance"] });
     vi.advanceTimersByTime(MOVED_MS);
   });
 
   it("holds the time the body took, and not the span it moved the faked clock", () => {
     const [body] = bodies;
+    recordReading("the milliseconds a case's body took that moved the faked clock `MOVED_MS`", body as number);
     expect(body).toBeGreaterThanOrEqual(0);
-    expect(body).toBeLessThan(MOVED_MS / 2);
+    // A body timed on the faked clock would read the move, less what the process's own clock had read when the clock was faked, since the fake one counts from its install, so the bound is that.
+    expect(body).toBeLessThan(MOVED_MS - startedAt);
   });
 });

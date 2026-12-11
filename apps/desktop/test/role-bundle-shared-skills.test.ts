@@ -80,7 +80,7 @@ describe("the role bundle's shared texts", () => {
       expect(rule, said).toContain(said);
     // The plan template cites rule 19 for what another item has branched, framed or merged, and for a version number: both are the third part's.
     const template = flat("templates/records/sdd-plan.md");
-    expect(template).toContain("What another item has branched, framed or merged is stated with the date or the commit it was read at, as contract rule 19 states");
+    expect(template).toContain("What another item has branched, framed or merged is stated with the date it was read at, as contract rule 19 states");
     expect(template).toContain("with a version number stated only of a named moment, as contract rule 19 states");
     for (const said of ["what another work item has branched, framed, merged", "the version a release carries", "A count, a universal or a value stated of a named commit, a published release, a dated measurement"]) expect(rule, said).toContain(said);
   });
@@ -163,6 +163,10 @@ describe("the role bundle's shared texts", () => {
     };
     expect(rule(6)).toContain("A durable record, such as a file that outlives your spawn, a cell inside one or a mark on the tree, is yours only where your own definition names it");
     for (const number of [1, 3, 4, 5, 7, 10, 15]) expect(rule(number), `rule ${String(number)}`).not.toMatch(/ — /u);
+  });
+
+  it("names in rule 15 the break of a unit the change adds as the way its case is shown failing, since against the old code that case fails at its import, and cites the verify skill's section for the break (#1179, the correction row of its plan)", () => {
+    expect(section("skills/agent-contract/SKILL.md", "## 15 A new case is not planted until it has been seen red")).toContain("A case of a unit the change adds fails against the old code at its import, whatever the unit does, so it is shown failing against a break of that unit instead, as `skills/verify/SKILL.md` *A unit: a break by hand* states.");
   });
 
   it("cites contract rule 19 in the fix pass's reading of a paste-ready fix for a count, a universal and a state outside the branch, and states none of rule 19's definitions again", () => {
