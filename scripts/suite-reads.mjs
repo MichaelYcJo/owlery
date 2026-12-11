@@ -68,6 +68,9 @@ export const PATH_READERS = {
   "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/test-failures.mjs": ["apps/desktop/test/test-failures.test.ts", "apps/desktop/test/test-failures-record.test.ts"],
   "apps/desktop/scripts/case-times.mjs": ["apps/desktop/test/case-times.test.ts"],
+  // A case runs the lister of the candidates over the repository's own suite, and the lister reads each file of code of these folders for its imports of the suite's helpers.
+  "apps/desktop/scripts": ["apps/desktop/test/case-candidates.test.ts"],
+  "scripts": ["apps/desktop/test/case-candidates.test.ts"],
   // A build reads the tree's sources and the role bundle by paths of its own, which the entry of `test:app` in `Check inputs` selects. The listing reads from its text the entries it bundles.
   "apps/desktop/build.mjs": ["apps/desktop/test/built-app.ts", "apps/desktop/test/tests-reading.test.ts"],
   // The version and the pins a case compares with what a build or a setup wrote, and the scripts that start the launcher.
@@ -92,8 +95,8 @@ export const PATH_READERS = {
   // A case reads every file of the daemon's sources as text, for the numbers of the contract's rules they cite.
   "apps/desktop/src": ["apps/desktop/test/role-bundle-shared-skills.test.ts"],
   "apps/desktop/role-bundle/docs/forms/the-rule-changes.md": ["apps/desktop/test/pr-check-records.test.ts"],
-  // A configuration of the guards' cases, one of the slowed process's and one of the fixtures of the waits and the case that runs imports it by its absolute path.
-  "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts", "apps/desktop/test/slowed-process.test.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/fixture-projects.ts"],
+  // A configuration of the guards' cases, one of the slowed process's and one of the fixtures of the waits and the case that runs imports it by its absolute path, and the lister of the candidates reads it for its imports.
+  "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts", "apps/desktop/test/slowed-process.test.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/fixture-projects.ts", "apps/desktop/test/case-candidates.test.ts"],
   "apps/desktop/role-bundle/templates/records/sdd-round.md": ["apps/desktop/test/round-record.test.ts"],
   "apps/desktop/src/renderer/themes.css": ["apps/desktop/test/appearance.test.ts"],
   // A case reads every module of the window's page and the page itself.
