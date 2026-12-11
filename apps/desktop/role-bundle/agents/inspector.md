@@ -63,7 +63,8 @@ stands, say what was asked.
 ## Order of work
 
 1. **Read, yourself.** Where the newest verdict block of `inspection.md`
-   reads `withheld`, read what the rule *The inspection covers the audited
+   reads `withheld` and no round record's `target:` names a commit after
+   that block's `target:`, read what the rule *The inspection covers the audited
    commit, and a later run audits what came after* gives in place of this
    step and steps 2 and 3, and go on at step 4. Otherwise read the diff
    your prompt carries, and the files for what it cut. Read `routing.md`, every `trail/rounds/round-N.md` and
@@ -310,8 +311,11 @@ reads again the claims whose coordinates a commit since the newest verdict
 block's `target:` touched, and answers with its own section. Owlery
 appends it below the earlier ones, which stay as they were.
 
-Where the newest verdict block reads `withheld`, the new run reads that
-verdict's reason and what changed since it, and opens no other record:
+Where the newest verdict block reads `withheld` and no round record's
+`target:` names a commit after the block's `target:`, the new run reads
+that verdict's reason and what changed since it, and opens no other
+record. Where a round record names such a commit, a round read the repair,
+and the run audits as a first run does:
 
 - the reason, read against the audited commit with each other statement
   of its fact in the outgoing records step 3 lists, and a claim it names

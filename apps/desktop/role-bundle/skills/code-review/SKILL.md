@@ -31,10 +31,11 @@ after the issue and the code, `routing.md` excepted. `agents/proofer.md`
 *Order of work* gives the steps.
 
 1. **The change against the issue and the code.** The round reads the
-   issue, from `issue.md` of the work item's directory, or, where the
-   directory holds none, what was asked from `routing.md` and the frame;
-   then the diff and the code the diff calls. It answers what a person
-   gets after the merge:
+   issue, from `issue.md` of the work item's directory, then the diff and
+   the code the diff calls. Where the directory holds no `issue.md`, the
+   first question below is a row of `## Not judged`, and no frame sentence
+   stands in for the issue's ask. It answers what a person gets after the
+   merge:
    - whether the change does what the issue asks;
    - whether what worked before still works, and where the change is a
      refactor, whether the behaviour is unchanged;

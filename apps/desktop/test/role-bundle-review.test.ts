@@ -204,8 +204,8 @@ describe("the role bundle", () => {
   it("tells the inspector how a run after a `withheld` verdict reads: that verdict's reason against the audited commit, the branch's commits since its target, the sentences they wrote in the outgoing records, and the findings and commits its prompt names, standing on the earlier run's section for the rest (S8 of #1179)", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     for (const named of [
-      "Where the newest verdict block of `inspection.md` reads `withheld`, read what the rule *The inspection covers the audited commit, and a later run audits what came after* gives in place of this step and steps 2 and 3, and go on at step 4.",
-      "Where the newest verdict block reads `withheld`, the new run reads that verdict's reason and what changed since it, and opens no other record:",
+      "Where the newest verdict block of `inspection.md` reads `withheld` and no round record's `target:` names a commit after that block's `target:`, read what the rule *The inspection covers the audited commit, and a later run audits what came after* gives in place of this step and steps 2 and 3, and go on at step 4.",
+      "Where the newest verdict block reads `withheld` and no round record's `target:` names a commit after the block's `target:`, the new run reads that verdict's reason and what changed since it, and opens no other record. Where a round record names such a commit, a round read the repair, and the run audits as a first run does:",
       "- the reason, read against the audited commit with each other statement of its fact in the outgoing records step 3 lists, and a claim it names read again as step 2 reads one;",
       "- the branch's own commits since the block's `target:`, as git's log of the branch lists them, each that changes a path outside the work item's directory read as step 3 reads a commit no round read, and a merge of the base by its resolution alone;",
       "- each sentence those commits added or rewrote in an outgoing record, read as step 3 reads one, and each claim of step 2 whose coordinate they touched;",
@@ -467,7 +467,7 @@ describe("the role bundle", () => {
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const proofer = flat("agents/proofer.md");
     for (const said of [
-      "3. Read the issue, from `issue.md` in the work item's directory your prompt names, and that directory's `routing.md`, and no other record of the work item yet. Where the directory holds no `issue.md`, read what was asked from `routing.md` and the frame. In a verifying round, read the record of the round before first,",
+      "3. Read the issue, from `issue.md` in the work item's directory your prompt names, and that directory's `routing.md`, and no other record of the work item yet. Where the directory holds no `issue.md`, write a row of `## Not judged` for whether the change does what the issue asks, naming Owlery's orchestrator agent, or the pane's session in a pane, take no frame sentence as the issue's ask, and answer the other two questions of stage 1. In a verifying round, read the record of the round before first,",
       "and reach each answer of stage 1 before you open the records of step 5.",
       "Where that diff adds or changes a case that drives a window or a process it does not own, open `skills/code-review/when-a-case-acts.md` and read each such case as that file states.",
       "5. Then read the work item's records: `frame/design.md`, `frame/plan.md`, `frame/questions.md`, `gaps.md` and `changelog.md`,",
@@ -484,7 +484,7 @@ describe("the role bundle", () => {
     const skill = flat("skills/code-review/SKILL.md");
     for (const said of [
       "A round reaches its view of the code before it reads the framer's account of it, as `skills/core/SKILL.md` *Each agent judges its own target, independently of the others* asks. So it reads the work item's records after the issue and the code, `routing.md` excepted.",
-      "1. **The change against the issue and the code.** The round reads the issue, from `issue.md` of the work item's directory, or, where the directory holds none, what was asked from `routing.md` and the frame; then the diff and the code the diff calls. It answers what a person gets after the merge:",
+      "1. **The change against the issue and the code.** The round reads the issue, from `issue.md` of the work item's directory, then the diff and the code the diff calls. Where the directory holds no `issue.md`, the first question below is a row of `## Not judged`, and no frame sentence stands in for the issue's ask. It answers what a person gets after the merge:",
       "- whether the change does what the issue asks;",
       "- whether what worked before still works, and where the change is a refactor, whether the behaviour is unchanged;",
       "- whether the tests protect the change, each seam the diff touches held by a case, as *Probes and regression tests* states.",
@@ -499,6 +499,8 @@ describe("the role bundle", () => {
     ])
       expect(skill, said).toContain(said);
     for (const gone of ["**Compliance**", "**Quality**", "compliance first", "before starting. What carries"]) expect(skill, gone).not.toContain(gone);
+    // No frame sentence stands in for the issue's ask where the directory holds no `issue.md`.
+    for (const file of ["agents/proofer.md", "skills/code-review/SKILL.md"]) expect(flat(file), file).not.toContain("what was asked from `routing.md` and the frame");
     expect(proofer).not.toContain("compliance first");
   });
 
