@@ -47,3 +47,27 @@ target: befe2c73 against 7ec7c12f
 confirms: round-2#1
 Verdict: cleared
 ```
+
+## Claims re-run at `b55baf91`
+
+This run audits `b55baf91` against the base `release/v0.6.1`, which resolves as before: only `origin/release/v0.6.1` answers, at `7ec7c12f`. The newest verdict block, `target: befe2c73`, clears with `confirms: round-2#1` and holds no reason, so this run reads what came after it, as the inspector's rule on a run after a verdict states.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Only the closing records follow the newest block's `target:` | the commits `944f7d52`, `e1868a19` and `b55baf91` | `git log --ignore-submodules=none --no-merges --name-only befe2c73..HEAD ^7ec7c12f`, and `git log --merges befe2c73..HEAD`, executed | holds: `944f7d52` writes `inspection.md`, `e1868a19` writes `trail/gate.md` and `b55baf91` writes `pr.md`, each under the work item's directory; no merge of the base stands |
+| The close the newest block confirms, round-2#1, stands as it was read | `inspection.md`, the block at `befe2c73`, its `confirms:` line | the listing above, read for the fix `bcb2c4f1` and the record `trail/rounds/round-2.md` | holds: no listed commit touches the fix's paths or the round record, so the close is named again and not re-read |
+| The chain check owes no confirmation beyond the one named | the chain check's records arm | `python3 skills/code-review/scripts/chain_check.py --baseline 7ec7c12f --root <worktree> --inspecting`, the plugin's, executed | holds: exit 0, and it names no finding whose confirmation is owed |
+| A line of `trail/gate.md` naming a file `failing in one run of two` | `trail/gate.md` | `grep -c "failing in one run of two"` on the record step 5 read, executed | holds: none |
+| The broad gate's newest run reaches the audited commit | `trail/gate.md`, `run: befe2c73 against 7ec7c12f` | `git merge-base --is-ancestor befe2c73 b55baf91`, then `git log --ignore-submodules=none --no-merges --name-only befe2c73..b55baf91 ^7ec7c12f`, executed | holds: `befe2c73` is an ancestor of `b55baf91`, and only paths under `agentory/threads/<item>/` follow it, the three closing records above; the record reads `passed` |
+
+## The outgoing records at `b55baf91`
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/design.md`, `frame/plan.md`, `frame/questions.md`, `changelog.md`, `gaps.md` and `routing.md` | as the table of the run at `befe2c73` gives each | `git diff --stat befe2c73..HEAD` over those paths prints nothing, executed; the work item's diff since `befe2c73` touches `inspection.md`, `trail/gate.md` and `pr.md` alone | holds: each record is the one the run at `befe2c73` read, and no code changed since, so each reading of that run stands |
+
+```iadd
+target: b55baf91 against 7ec7c12f
+confirms: round-2#1
+Verdict: cleared
+```
