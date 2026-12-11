@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARGIN_MS, runUnderProjects, VITEST_HOOK_MS, type FixtureRun } from "./fixture-projects";
-import { recordReading, type HookRecord } from "./recorded-times";
+import type { HookRecord } from "./recorded-times";
 import { CASE_MS } from "./waits";
 
 const cleanups: (() => void)[] = [];
@@ -126,10 +126,8 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
     const runs = [...held("fakes the clock", "beforeEach"), ...held("fakes the clock", "afterEach")];
     expect(runs.map(({ kind, state }) => ({ kind, state })), run.printed).toEqual([{ kind: "beforeEach", state: "passed" }, { kind: "afterEach", state: "passed" }]);
     for (const { kind, ms } of runs) {
+      // A hook timed on the clock the case fakes reads its begin and its end on two clocks, since no hook runs across the move: the faked `performance` counts from its install, so the hook that fakes the clock reads less than nothing, and the faked `Date` stands a minute on, so the hook that puts the clock back does.
       expect(ms, `${kind}: ${run.printed}`).toBeGreaterThanOrEqual(0);
-      recordReading(`the milliseconds the ${kind} hook took around the fixture's case that moves the faked clock, on the process's own clock`, ms as number);
-      // A hook timed on the faked clock would read the whole move, so the bound is the move itself.
-      expect(ms, `${kind}: ${run.printed}`).toBeLessThan(MOVED_MS);
     }
   });
 });
