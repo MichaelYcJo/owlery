@@ -58,6 +58,8 @@ describe("the time of a case's body, which its limit bounds (H1 `cases[].ms`)", 
 describe("the time of a body that moves fake timers (H1 `cases[].ms`)", () => {
   /** How far the body moves the faked clock. */
   const MOVED_MS = 60_000;
+  /** How long the body that moves the faked clock waits before it fakes it. */
+  const PAUSE_MS = 20;
   /** What the process's own clock read when the body that moves the faked clock began, which the faked clock, counted from its install, does not hold. */
   let startedAt = 0;
   /** The time each case's body took, as its meta holds it once the body has settled. */
@@ -67,9 +69,11 @@ describe("the time of a body that moves fake timers (H1 `cases[].ms`)", () => {
     bodies.push((task.meta as Record<string, unknown>).bodyMs);
   });
 
-  it("fakes the clock and moves it", () => {
+  it("fakes the clock and moves it", async () => {
+    // The wait puts the process's own clock past the reading the case's mark took when the body began, by at least this much, so a body timed on the faked clock reads more than the bound below by as much.
+    await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
     startedAt = realPerformance.now();
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["Date", "performance"] });
     vi.advanceTimersByTime(MOVED_MS);
   });
 
