@@ -114,7 +114,7 @@ describe("the lister's option --new", () => {
     git(top, "commit", "-q", "--allow-empty", "-m", "other");
     git(top, "checkout", "-q", "base");
     const orphan = ran(top, "other");
-    expect({ code: orphan.code, out: orphan.out, named: orphan.err.startsWith("HEAD and other share no merge base in ") }).toEqual({ code: 1, out: "", named: true });
+    expect({ code: orphan.code, out: orphan.out, named: orphan.err.startsWith("HEAD and other share no merge base in ") && orphan.err.includes("merge-base HEAD other") }).toEqual({ code: 1, out: "", named: true });
     const treeish = ran(top, "HEAD^{tree}");
     expect({ code: treeish.code, named: treeish.err.startsWith("The ref HEAD^{tree} names no commit in ") }).toEqual({ code: 1, named: true });
     const unknown = ran(top, "nosuch");
