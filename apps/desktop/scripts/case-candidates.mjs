@@ -419,13 +419,12 @@ function unreached(sources, tested, code) {
   return lines;
 }
 
-/** The tokens of `node` with each name `I` and each literal `L`, and each other token as written. */
+/** The tokens of `node` with each name `I` and each literal `L`, and each other token as written. A comment is no token: the program parses no comment of a `.ts` file into a node. */
 function shapeOf(/** @type {ts.Node} */ node) {
   const source = node.getSourceFile();
   /** @type {string[]} */
   const tokens = [];
   const visit = (/** @type {ts.Node} */ at) => {
-    if (at.kind >= ts.SyntaxKind.FirstJSDocNode && at.kind <= ts.SyntaxKind.LastJSDocNode) return;
     const children = at.getChildren(source);
     if (children.length > 0) {
       for (const child of children) visit(child);
