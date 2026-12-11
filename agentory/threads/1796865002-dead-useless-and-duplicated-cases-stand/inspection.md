@@ -44,3 +44,31 @@ confirms: round-2#1
 confirms: round-2#2
 Verdict: withheld reason: `gaps.md:7` (the row of `## Not verified` the orchestrator keeps open) says the bullet of `CLAUDE.md` *Review* is "first applied by a later act, the next work item's proofer round", and names "the session that orchestrates the next work item" to answer it. But `trail/rounds/round-1.md:186` and `trail/rounds/round-2.md:125` record this work item's own proofers running `node apps/desktop/scripts/case-candidates.mjs --new origin/release/v0.6.1` and judging its one line as standing, so a party took the bullet's act before the pull request. Phase 4's *Verified by* cell (`frame/plan.md:62`) names a later act and a party only for the rule of *Scope* item 6. The fix is to close the bullet's part of the row, naming those two runs with their commits, and to leave the rule's part open for the settling session.
 ```
+
+## Claims re-run at `e87c1deb`
+
+This run comes after the verdict at `1e11d341`. It reads that verdict's reason, the gate's record, and what the branch's own commits changed since `1e11d341`, as `agents/inspector.md` *The inspection covers HEAD, and a re-run audits what came after* has it. `git log --ignore-submodules=none --no-merges --name-only 1e11d341..HEAD ^2727120a` lists three commits: `25a4374a`, `b593bb96` and `e87c1deb`. Each changes only paths under `agentory/threads/1796865002-dead-useless-and-duplicated-cases-stand/`, and no merge of the base stands among them. So no claim of code is re-run.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad run stands at a commit that only the work item's records follow | `trail/gate.md` at `b593bb96`, its last `iadd` block, `run: 1e11d3410 against 2727120a8` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 1e11d3410..e87c1deb ^2727120a` | holds (executed): every path listed stands under the work item's directory: `inspection.md`, `trail/gate.md`, `frame/design.md`, `frame/plan.md` and `gaps.md` |
+| `trail/gate.md` names no file `failing in one run of two` | `trail/gate.md` at HEAD | read | holds (read): the committed file is the one the earlier run read. Its first run's failure in `built-app-presses.test.ts`, which the earlier row read against the diff, is unchanged |
+| The closes of round 2's findings 1 and 2 still hold | `trail/rounds/round-2.md`; the rows of the earlier run | `git diff --stat 1e11d341 HEAD -- apps/ trail/rounds/` | holds (executed): the command printed nothing. No commit since `1e11d341` touched either fix or its record, so the earlier run's re-runs stand for both |
+
+## The outgoing records at `e87c1deb`
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `gaps.md:7`, the bullet of `CLAUDE.md` *Review*, now `closed` (the earlier block's reason) | the next work item's session and the settle read that no act is owed for the bullet | `trail/rounds/round-1.md` (`target: 33f37406`) and `trail/rounds/round-2.md` (`target: f043a8d6`). Each records a run of `node apps/desktop/scripts/case-candidates.mjs --new origin/release/v0.6.1`, with its one line judged as standing | holds: the second cell names both runs, their commits and the line they printed. The reason is settled |
+| `gaps.md:8`, the rule of `## Rule changes`, open | the settling session writes the rule into `docs/testing.md` and `docs/testing.ko.md` | phase 4's *Verified by* cell (`frame/plan.md:62`). It names the round's reading before the merge, the settle as the later act and the settling session as its party. The row's `Who must answer` cell names that same party | holds: the row is of the kind a later act first applies |
+| `gaps.md:9`, the broad gate, now `closed` | the orchestrator and the pull request read that the suite ran | `trail/gate.md` at HEAD: a run block at `1e11d3410` against `2727120a8` | holds |
+| `frame/design.md` `## Rule changes`, the two `check:` lines, which now name `case-candidates.test.ts` and `case-candidates-new.test.ts` | the settle copies each line under its section, and the documents' leg reads each named file | both files stand at HEAD. `docs/architecture.ko.md:39` uses the same form of several paths on one line. `node scripts/documents-check.mjs` from the worktree's top exited 0 | holds |
+| `frame/plan.md` *Operational impact*, rewritten in place | a deployer reads that the work carries no migration, variable, dependency, compatibility break or version move | HEAD: one case removed, from `launch-measurement.test.ts`; no export removed; `case-candidates.mjs` with its two test files; no path under `apps/desktop/src`; `0.6.1` at the base already | holds |
+| The other statements of the changed facts in the records step 4 lists | the same readers | `git grep -n -i -e "first applied" -e "next work item" -e "helpers' exports" -e "its test file" HEAD -- agentory/threads/1796865002-dead-useless-and-duplicated-cases-stand/`. This is a sample by four phrases | holds (executed). In the outgoing records, the search printed `gaps.md:8`, which is current, and *Phases* rows 2 and 4 of `frame/plan.md`, which say what each phase delivers and state no fact the change contradicts. The other lines it printed stand in `trail/phases/phase-2.md`, in `trail/phases/phase-4.md:41`, a phase record dated to its commit, and in this file's earlier run. None is an outgoing record |
+
+```iadd
+target: e87c1deb57cff4f27015e045b144e649760e8d35 against 2727120a8428e8725c247e0b1e24eb0911161de2
+confirms: round-2#1
+confirms: round-2#2
+Verdict: cleared
+```
