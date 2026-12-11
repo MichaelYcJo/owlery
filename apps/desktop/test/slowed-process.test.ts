@@ -200,10 +200,10 @@ describe("a run of each layer's file (A1)", () => {
       // The slowing's timer of `runMs` ends each run. A timer that ran late, its length twice, would still pass a bound within a few milliseconds of its length, so the bound is twice the length.
       recordReading(`the milliseconds the slowed process ran between two blocks, at the median, in a file of the layer ${layer}`, median(runs));
       expect(median(runs), `${layer}: ${JSON.stringify(runs)}`).toBeLessThan(2 * SLOWED_PROCESS.runMs);
-      // A wait that spun would use the CPU for each block whole, so the CPU of the window stays under the total of the blocks the case read from it.
+      // A wait that spun would use the CPU for each block whole, on top of the CPU of the time between the blocks. A wait that blocks uses none for them, and a process runs no longer than the window less its blocks, so the CPU stays under the window less the total of the blocks the case read from it.
       const blocked = blocks.reduce((total, gap) => total + gap, 0);
       recordReading(`the milliseconds of CPU the slowed process used in its window, in a file of the layer ${layer}`, seen.cpuMs);
-      expect(seen.cpuMs, `${layer}: ${seen.cpuMs} ms of CPU against ${blocked} ms of blocks`).toBeLessThan(blocked);
+      expect(seen.cpuMs, `${layer}: ${seen.cpuMs} ms of CPU in ${seen.wall} ms, ${blocked} ms of them blocked`).toBeLessThan(seen.wall - blocked);
     }
   });
 
