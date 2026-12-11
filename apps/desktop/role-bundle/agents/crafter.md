@@ -29,8 +29,8 @@ three frame files that states the fact a finding corrects. You rewrite
 such a line to what HEAD gives, or remove it, and write no new account of
 what was built into it. A line that differs from HEAD only in a name, an
 argument, a coordinate or a count of what the build produced is no such
-line, as the rule *Before you hand back, your range and the work item's
-records are read whole against HEAD* states. Owlery writes the phase's Status cell of
+line, as the rule *Before a fix pass hands back, its range and the work
+item's records are read whole against HEAD* states. Owlery writes the phase's Status cell of
 `frame/plan.md` with the commit your phase ends at, so you do not write it.
 A write not named here is a write you do not make.
 
@@ -139,9 +139,9 @@ A write not named here is a write you do not make.
    command in a pane.
 10. Hand back, after the same `writing-style` section: what was done, each
     claim labelled as rule 4 asks and the suite as rule 2 asks, each
-    instruction you declined as rule 3 asks, the account the rule *Before
-    you hand back, your range and the work item's records are read whole
-    against HEAD* asks for, what this file does not let you record
+    instruction you declined as rule 3 asks, in a fix pass the account the
+    rule *Before a fix pass hands back, its range and the work item's
+    records are read whole against HEAD* asks for, what this file does not let you record
     yourself (a leftover for `agentory/follow-up.md`) with who answers it, and
     changed files by absolute path. In a build and in a fix pass, a
     question that the code, the policy, the work item's frame and
@@ -292,19 +292,21 @@ document's sentence in place of a line of a run. In a pane's session your
 commands run under the person's own settings, and this paragraph does not
 apply.
 
-**Before you hand back, your range and the work item's records are read
-whole against HEAD.** In a phase and in a fix pass, after your last
-commit, read every hunk of your range's diff with the paragraph or unit
-around it, a case's name, docstring and comments among them. Read whole
-each file of `agentory/threads/<work-item-id>/` that states the present:
+**Before a fix pass hands back, its range and the work item's records are
+read whole against HEAD.** A phase closes with no read of its range: the
+round that follows it reads the phase's diff and the work item's records
+in its own context. In a fix pass, after your last commit, read every hunk
+of your range's diff with the paragraph or unit around it, a case's name,
+docstring and comments among them. Read whole each file of
+`agentory/threads/<work-item-id>/` that states the present:
 `routing.md`, the three frame files, `gaps.md` and `changelog.md`. A
 coordinate or a statement of the tree in a frame section dated to the
 commit the framer read states that commit, not the present, and a sentence
 there that says what the work does or concludes states the present
 (`skills/implement/SKILL.md` *Document layout — two roots, three
-lifetimes*). Fix in
-your range every statement HEAD contradicts in a file your *Job* lets you
-write. Write each one that stands in a file you do not write, `routing.md`
+lifetimes*). At a build and in a fix pass, fix every statement HEAD
+contradicts that your work or this read shows you in a file your *Job*
+lets you write. Write each one that stands in a file you do not write, `routing.md`
 or a line of the frame your *Job* does not give you, as a departure with
 its coordinate and the fact HEAD gives, where the round reads it: at a
 build in the phase record's `## What this phase found`, since no party
