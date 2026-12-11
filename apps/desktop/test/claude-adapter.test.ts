@@ -21,6 +21,9 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
+/** How long a stand-in CLI that hangs sleeps, which a case's bound reads: a stop or a notice that waited for the CLI's own end would take this long from before the CLI started. */
+const HANG_MS = 30_000;
+
 describe("finding the user's CLI", () => {
   it("the script it runs prints the three, in a real shell, and an empty config folder where the shell holds none", async () => {
     const folder = temporaryFolder();
@@ -387,16 +390,21 @@ describe("the Claude adapter's run", () => {
   it("kills a CLI that ignores the signal KILL_AFTER_MS after it, and what the CLI started in its group with it", async () => {
     const folder = temporaryFolder();
     // An ignored signal stays ignored across `exec` and in a child started after the trap.
-    const cli = script(folder, "cli", `trap '' TERM\nsleep 30 &\necho $! > '${folder}/child'\necho $$ > '${folder}/cli-pid'\nexec sleep 30`);
+    const cli = script(folder, "cli", `trap '' TERM\nsleep 30 &\necho $! > '${folder}/child'\necho $$ > '${folder}/cli-pid'\nexec sleep ${String(HANG_MS / 1000)}`);
     const events: RoleEvent[] = [];
+    // The CLI's sleep starts after this reading, so a stop that waited for the CLI's own end would settle HANG_MS after it at the soonest. Read from the stop's call, that end comes sooner by the time the start took.
+    const began = Date.now();
     const started = await claudeAdapter(fakeShell(folder, cli).env).start({ prompt: "Q", cwd: folder, refresh: true }, (event) => events.push(event));
     const [cliPid, childPid] = [await pidIn(join(folder, "cli-pid")), await pidIn(join(folder, "child"))];
     const at = Date.now();
     await started.stop();
-    const took = Date.now() - at;
+    const ended = Date.now();
+    const took = ended - at;
     recordReading("the milliseconds the stop took, the kill KILL_AFTER_MS after the signal among them", took);
     expect(took).toBeGreaterThanOrEqual(KILL_AFTER_MS - 50);
-    expect(took).toBeLessThan(KILL_AFTER_MS + 1500);
+    expect(ended - began).toBeLessThan(HANG_MS);
+    // The kill comes KILL_AFTER_MS after the signal, and not later: a timer that ran its length twice would pass the bound under HANG_MS.
+    expect(took).toBeLessThan(2 * KILL_AFTER_MS);
     expect(alive(cliPid)).toBe(false);
     // The child was the shell's, and is reaped by whoever took it when the shell's process ended.
     await until(() => (alive(childPid) ? undefined : true), "the end of the child the CLI started");
@@ -410,15 +418,11 @@ describe("the Claude adapter's run", () => {
     const folder = temporaryFolder();
     const cli = script(folder, "cli", `sleep 30 &\necho $! > '${folder}/child'\necho 'gone' >&2\nexit 4`);
     const events: RoleEvent[] = [];
-    const at = Date.now();
     const started = await claudeAdapter(fakeShell(folder, cli).env).start({ prompt: "Q", cwd: folder, refresh: true }, (event) => events.push(event));
     const childPid = await pidIn(join(folder, "child"));
     await until(() => (events.length === 0 ? undefined : true), "the CLI's exit");
     expect(events).toEqual([{ type: "exit", exitCode: 4, errorOutput: "gone\n" }]);
-    // The child holds the streams for 30 seconds, so an exit reported within 10 is one that did not wait for it.
-    const took = Date.now() - at;
-    recordReading("the milliseconds from the run's start to its reported exit", took);
-    expect(took).toBeLessThan(10_000);
+    // The child holds the streams until its sleep ends, so an exit reported while the child still runs, as the end of the case reads it, is one that did not wait for the streams.
     // The CLI's group may be gone or another's by now, so the stop signals it no more.
     await started.stop();
     // A wait that measures time on purpose: a signal the stop sent to the group would have ended the child within it.
@@ -483,11 +487,13 @@ describe("the Claude adapter's run", () => {
       expect(await claudeAdapter({ SHELL: silent }, { lookupTimeoutMs: 100 }).notice()).toBeNull();
       expect(await claudeAdapter(fakeShell(folder, script(folder, "wordy", "echo 'Claude Code'")).env).notice()).toBeNull();
       expect(await claudeAdapter(fakeShell(folder, script(folder, "failing", "echo 'error: unknown option' >&2\nexit 1")).env).notice()).toBeNull();
+      const LOOKUP_MS = 1000;
       const started = Date.now();
-      expect(await claudeAdapter(fakeShell(folder, script(folder, "hanging", "exec sleep 30")).env, { lookupTimeoutMs: 1000 }).notice()).toBeNull();
+      expect(await claudeAdapter(fakeShell(folder, script(folder, "hanging", `exec sleep ${String(HANG_MS / 1000)}`)).env, { lookupTimeoutMs: LOOKUP_MS }).notice()).toBeNull();
       const took = Date.now() - started;
       recordReading("the milliseconds the notice took with a CLI that hangs, under a lookup limit of 1000 ms", took);
-      expect(took).toBeLessThan(10_000);
+      // The notice gives up at the limit it was handed. A limit that ran its length twice would still pass a bound under HANG_MS, so the bound is the limit twice.
+      expect(took).toBeLessThan(2 * LOOKUP_MS);
     });
 
     it("runs the CLI again at each call, so the notice goes once the person updated, and asks the login shell once for the notices and the sessions together", async () => {

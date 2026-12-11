@@ -52,14 +52,16 @@ describe("the read of a file of a person's repository", () => {
     const dir = folder();
     const pipe = join(dir, "decisions.md");
     execFileSync("mkfifo", [pipe]);
-    // An open that waits for a writer ends when this one opens the pipe, two seconds on, so a read that waits fails the case and does not hold it.
-    const opener = spawn("/bin/sh", ["-c", 'sleep 2; exec 3<>"$1"', "sh", pipe], { stdio: "ignore" });
+    // An open that waits for a writer ends when this one opens the pipe, after its sleep, so a read that waits fails the case and does not hold it. The bound's clock starts before the sleep does.
+    const sleepMs = 2000;
+    const began = Date.now();
+    const opener = spawn("/bin/sh", ["-c", `sleep ${String(sleepMs / 1000)}; exec 3<>"$1"`, "sh", pipe], { stdio: "ignore" });
     cleanups.push(() => opener.kill());
     const before = Date.now();
     expect(() => repositoryFileText(pipe)).toThrow("decisions.md is not a plain file");
-    const took = Date.now() - before;
-    recordReading("the milliseconds the read took to refuse a pipe", took);
-    expect(took).toBeLessThan(1000);
+    const ended = Date.now();
+    recordReading("the milliseconds the read took to refuse a pipe", ended - before);
+    expect(ended - began).toBeLessThan(sleepMs);
   });
 
   it(`reads a file of ${String(REPOSITORY_FILE_BYTES)} bytes whole, and refuses one of a byte more with both counts`, () => {

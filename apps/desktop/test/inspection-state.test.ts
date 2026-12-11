@@ -4,7 +4,7 @@
 // Each case commits the records to a temporary repository as the daemon's
 // writers write them (`inspection-records.ts#gateText` and `#inspectionText`), and
 // no case starts an agent or reaches a remote.
-import { writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
@@ -20,8 +20,8 @@ import { type Workflow, WorkflowRefusal } from "../src/daemon/workflow";
 import type { WorkflowReader } from "../src/daemon/workflow-choice";
 import { closeFinding, commitInspection, inspectionWith, roundRecord } from "./chain-roles";
 import { type Cleanups, commitAll, head, write } from "./chain-work-item";
-import { recordReading } from "./recorded-times";
 import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -33,6 +33,8 @@ const DIRECTORY = `agentory/threads/${NAME}`;
 const BRANCH = "feat/cleared-work";
 const INSPECTION = `${DIRECTORY}/inspection.md`;
 const HEADING = (round: number): string => `# Review round ${String(round)}: ${NAME}`;
+/** How many more times the read of a head starts git for each further round record it holds: the one `git show` of the record. */
+const GIT_STARTS_PER_RECORD = 1;
 /**
  * A repository whose `main` holds the records root, checked out on a branch
  * that adds a source file and then the records of a chain that cleared it
@@ -362,7 +364,8 @@ describe("the inspection a branch's head holds", () => {
     expect(await recordsOnlyFixes(repo, { round: 1, target: read.target!, findings: read.findings }, DIRECTORY)).toEqual([1]);
   });
 
-  it("reads a head of 10 round records within the interval of the daemon's read of the branches, 3 seconds", async () => {
+  /** A branch whose head holds `rounds` round records, each a commit of its own, then the gate's record and a cleared inspection of the last round's commit, with the work item and that commit. */
+  const roundsBranch = (rounds: number) => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const repo = made.repo;
@@ -372,7 +375,7 @@ describe("the inspection a branch's head holds", () => {
     write(repo, "feature.txt", "A greeting\n");
     write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, "2026-11-23"));
     let target = commitAll(repo, "feat: greet");
-    for (let round = 1; round <= 10; round += 1) {
+    for (let round = 1; round <= rounds; round += 1) {
       write(repo, `${DIRECTORY}/trail/rounds/round-${String(round)}.md`, roundRecord(HEADING(round), round === 1 ? `${target} against main` : `${target}, fixes ${target}..${target}`));
       target = commitAll(repo, `chore: record review round ${String(round)}`);
     }
@@ -380,13 +383,36 @@ describe("the inspection a branch's head holds", () => {
     commitAll(repo, "chore: record the broad gate's run");
     write(repo, INSPECTION, inspectionWith(null, NAME, 1, `${target} against main`));
     commitAll(repo, "chore: record the inspector's verdict");
-    const item = { worktree: repo, branch: BRANCH, baseBranch: "main", baseCommit: base };
-    const started = performance.now();
-    const read = await workItemInspection(item, head(repo));
-    const took = performance.now() - started;
-    recordReading("the milliseconds the head reading of 10 round records took", took);
-    expect(read).toEqual({ state: "cleared", commit: target, why: null });
-    expect(took, `the head reading of 10 round records took ${took.toFixed(0)} ms`).toBeLessThan(3000);
+    return { base: made.base, item: { worktree: repo, branch: BRANCH, baseBranch: "main", baseCommit: base }, target };
+  };
+
+  /** The inspection the work item's head holds, read with a `git` before the real one on the path that notes each start in a file of `folder`, and how many times git started for it. */
+  const countedRead = async (folder: string, item: Parameters<typeof workItemInspection>[0]) => {
+    const at = head(item.worktree);
+    const bin = join(folder, "bin");
+    const noted = join(folder, "git-starts.txt");
+    const path = process.env.PATH ?? "";
+    mkdirSync(bin);
+    writeFileSync(noted, "");
+    standIn(join(bin, "git"), `echo started >> '${noted}'\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      const read = await workItemInspection(item, at);
+      return { read, starts: readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").length };
+    } finally {
+      process.env.PATH = path;
+    }
+  };
+
+  it(`reads a head of 10 round records as cleared, and starts git no more than ${String(GIT_STARTS_PER_RECORD)} times more for each round record past the first`, async () => {
+    const one = roundsBranch(1);
+    const ten = roundsBranch(10);
+    const fromOne = await countedRead(one.base, one.item);
+    const fromTen = await countedRead(ten.base, ten.item);
+    expect(fromOne.read).toEqual({ state: "cleared", commit: one.target, why: null });
+    expect(fromTen.read).toEqual({ state: "cleared", commit: ten.target, why: null });
+    // The part of the count that stands whatever the records is free to change; what each further record adds is not.
+    expect(fromTen.starts - fromOne.starts, `git started ${String(fromOne.starts)} times for a head of 1 round record and ${String(fromTen.starts)} times for a head of 10`).toBeLessThanOrEqual(9 * GIT_STARTS_PER_RECORD);
   });
 });
 

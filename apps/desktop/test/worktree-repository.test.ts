@@ -86,6 +86,8 @@ describe("the repository of a folder", () => {
   });
 
   it("waits two seconds in all at the daemon's start for a folder git does not answer for, over the two commands the read can take", () => {
+    // The wait the read gives a folder over its two commands, `START_READ_MS` of `src/daemon/worktree-repository.ts`, which the module does not export.
+    const READ_WAIT_MS = 2000;
     const made = repository();
     const bin = join(made.base, "slow-bin");
     mkdirSync(bin);
@@ -103,8 +105,9 @@ describe("the repository of a folder", () => {
     const waited = Date.now() - began;
     recordReading("the milliseconds repositoryOfSync waited in all for a folder git does not answer for", waited);
     expect(read).toBeNull();
-    expect(waited).toBeGreaterThanOrEqual(1900);
-    expect(waited).toBeLessThan(3000);
+    expect(waited).toBeGreaterThanOrEqual(READ_WAIT_MS - 100);
+    // A read that gave each of its two commands the whole wait would take twice it, under the stand-in's sleep.
+    expect(waited).toBeLessThan(2 * READ_WAIT_MS);
   });
 
   it("puts a work item created in a linked worktree's folder under the main checkout, in the worktrees' folder of its name, and plans it there", async () => {

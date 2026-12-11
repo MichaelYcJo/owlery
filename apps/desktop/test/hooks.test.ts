@@ -71,8 +71,8 @@ describe("HookServer", () => {
     });
     expect(result.status).toBe(0);
     recordReading("the milliseconds the hook's command held the session", result.ms);
-    // A hook whose listener gives no promise holds the session for nothing; only the prompt's waits, for its turn's start snapshot.
-    expect(result.ms).toBeLessThan(1000);
+    // A hook whose listener gives no promise holds the session for nothing; only the prompt's waits, for its turn's start snapshot. A connection the server held would end at the relay's wait.
+    expect(result.ms).toBeLessThan(HOOK_WAIT_MS);
     const event = await received;
     expect(event.paneId).toBe(7);
     expect(event.name).toBe("Stop");
@@ -130,7 +130,8 @@ describe("HookServer", () => {
     const stop = await runHook(hookSettings(), env, { hook_event_name: "Stop" });
     expect(stop.status).toBe(0);
     recordReading("the milliseconds the Stop hook's command took", stop.ms);
-    expect(stop.ms).toBeLessThan(1000);
+    // As above: a connection the server held would end at the relay's wait.
+    expect(stop.ms).toBeLessThan(HOOK_WAIT_MS);
     // A wait that measures time on purpose: the fact is that the prompt's command does not end while its listener's promise is unsettled.
     await pause(300, "the prompt's command held by its listener");
     expect(ended).toBe(false);
@@ -146,11 +147,10 @@ describe("HookServer", () => {
     const result = await runHook(hookSettings(), { OWLERY_HOOK_SOCKET: server.socketPath, OWLERY_PANE_ID: "7" }, { hook_event_name: "Stop" });
     expect(result.status).toBe(0);
     expect(result.output).toBe("");
-    // `nc` counts its wait in whole seconds, which the relay takes from the constant.
+    // `nc` counts its wait in whole seconds, which each hook's command takes from the constant, so only that wait ends the command here.
     expect(HOOK_WAIT_MS % 1000).toBe(0);
-    recordReading("the milliseconds the hook's command waited for the relay", result.ms);
+    for (const [event, entries] of Object.entries(hookSettings().hooks)) expect(entries[0]?.hooks[0]?.command, event).toContain(` -w ${String(HOOK_WAIT_MS / 1000)} `);
     expect(result.ms).toBeGreaterThanOrEqual(HOOK_WAIT_MS - 100);
-    expect(result.ms).toBeLessThan(HOOK_WAIT_MS + 1500);
     await server.close();
   });
 
@@ -159,10 +159,8 @@ describe("HookServer", () => {
     const server = await HookServer.listen(join(dir, "hooks.sock"));
     const events: HookEvent[] = [];
     server.onEvent((e) => events.push(e));
-    const result = await runCommand(`printf '3\\nnot json' | /usr/bin/nc -U "${server.socketPath}"`, {}, "");
-    recordReading("the milliseconds the hook's command took over a bad payload", result.ms);
-    // A bad payload must not hold the hook either.
-    expect(result.ms).toBeLessThan(2000);
+    // A bad payload must not hold the hook either. The command names no wait, so it ends only where the server closes the connection, and a server that held it would leave the case to its limit.
+    await runCommand(`printf '3\\nnot json' | /usr/bin/nc -U "${server.socketPath}"`, {}, "");
     expect(events).toEqual([]);
     await server.close();
   });

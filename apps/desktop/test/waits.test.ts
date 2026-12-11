@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { recordReading } from "./recorded-times";
 import { MARGIN_MS, runUnderProjects, VITEST_HOOK_MS, type FixtureRun } from "./fixture-projects";
 import { CASE_LIMIT_RATIO, CASE_MS, POLL_MS, STATE_MS } from "./waits";
 
@@ -23,6 +24,8 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
   let run: FixtureRun;
   /** The limit of the case Vitest ends while its wait polls. */
   const ENDED_MS = 300;
+  /** How far the fixture's wait moves the faked clock at each read, in milliseconds. */
+  const MOVED_MS = 60_000;
   /** The cases of the fixture file whose cases Vitest ends, each followed by that file's one hook. */
   const ENDED_FILE_CASES = 6;
   /** The fixture run's timeout: past the limits of the cases the fixture runs in turn, the case of each of the four layers that reads its limit, the case that counts the polls and the case that fails of its own, each under `CASE_MS`, the three cases Vitest ends, and the hook after each case of their file, under `VITEST_HOOK_MS` (`docs/testing.md` *Waits*). */
@@ -72,7 +75,7 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
           `it("is ended at its limit while its wait polls and moves the clock", { timeout: ${ENDED_MS} }, async () => {`,
           `  const { until } = await import(${waits});`,
           '  vi.useFakeTimers({ toFake: ["Date", "performance"] });',
-          '  await until(() => { vi.advanceTimersByTime(60_000); return undefined; }, "a state while the clock moves", { ms: 10 ** 12 });',
+          `  await until(() => { vi.advanceTimersByTime(${MOVED_MS}); return undefined; }, "a state while the clock moves", { ms: 10 ** 12 });`,
           "});",
           "",
     ];
@@ -125,7 +128,9 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
     for (const ended of [metas[0], metas[2]]) {
       const waitedMs = ended?.awaiting[0]?.waitedMs;
       expect(waitedMs, ended?.name).toBeGreaterThanOrEqual(ENDED_MS - POLL_MS);
-      expect(waitedMs, ended?.name).toBeLessThan(10_000);
+      recordReading(`the milliseconds the wait of ${ended?.name ?? ""} waited when Vitest ended it, on the process's own clock`, waitedMs as number);
+      // A wait timed on the faked clock would read the whole move of a minute at each read, so the bound is the move itself.
+      expect(waitedMs, ended?.name).toBeLessThan(MOVED_MS);
       expect(Number.isInteger(waitedMs), ended?.name).toBe(true);
     }
     expect(run.printed).toMatch(/waiting for a state while the clock moves, for \d{3,4} ms; /u);
