@@ -115,8 +115,8 @@ describe("the lister's option --new", () => {
     git(top, "checkout", "-q", "base");
     const orphan = ran(top, "other");
     expect({ code: orphan.code, out: orphan.out, named: orphan.err.startsWith("HEAD and other share no merge base in ") }).toEqual({ code: 1, out: "", named: true });
-    const tree = ran(top, "HEAD^{tree}");
-    expect({ code: tree.code, named: tree.err.startsWith("The ref HEAD^{tree} is not known to git in ") }).toEqual({ code: 1, named: true });
+    const treeish = ran(top, "HEAD^{tree}");
+    expect({ code: treeish.code, named: treeish.err.startsWith("The ref HEAD^{tree} is not known to git in ") }).toEqual({ code: 1, named: true });
     const unknown = ran(top, "nosuch");
     expect({ code: unknown.code, out: unknown.out, named: unknown.err.startsWith("The ref nosuch is not known to git in ") }).toEqual({ code: 1, out: "", named: true });
   });
