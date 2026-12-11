@@ -79,7 +79,7 @@ A fold of this frame is owed where a fold of #1166's frame does one of these: re
 
 ## Operational impact
 
-No migration, environment variable, dependency or compatibility break: the work removes cases and helpers' exports of `apps/desktop/test`, adds one script under `apps/desktop/scripts` with its test file, adds one bullet to `CLAUDE.md`, and changes `docs/testing.md` through the settle. The pull request carries `Closes #1156`. #1011, which the issue says this pull request closes, was closed on 2026-12-09 (`gh issue list`, read on 2026-12-10), so the pull request names it as closed work and closes nothing there. The pull request carries no version move: #1166's frame at `bcfe66c6` gives the move to #1166, as the release's first pull request.
+No migration, environment variable, dependency or compatibility break: the work removes one duplicated case of `apps/desktop/test` and no helper's export, adds one script under `apps/desktop/scripts` with its two test files, adds one bullet to `CLAUDE.md`, and changes `docs/testing.md` through the settle. The pull request carries `Closes #1156`. #1011, which the issue says this pull request closes, was closed on 2026-12-09 (`gh issue list`, read on 2026-12-10), so the pull request names it as closed work and closes nothing there. The pull request carries no version move: #1166's frame at `bcfe66c6` gives the move to #1166, as the release's first pull request.
 
 ## Judgments of the run
 

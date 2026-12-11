@@ -4,8 +4,9 @@
 
 | Item | Who must answer |
 |---|---|
-| The bullet of `CLAUDE.md` *Review* that has each proofer's spawn prompt name `node apps/desktop/scripts/case-candidates.mjs --new <base>` and the rule of `## Rule changes` on a case that can fail: each is first applied by a later act, the next work item's proofer round and the settle after the release that carries this work, which writes the rule into `docs/testing.md` and `docs/testing.ko.md`. Until then the round that reads `## Rule changes` holds them. | the session that orchestrates the next work item, for the spawn prompt; the settling session, for the policy documents |
-| The broad gate, which runs every test file and the repository-wide checks, after the rounds settle. Phases 1 to 4 ran the files their *Verified by* cells name, the real-path runs among them. | the orchestrator, `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* |
+| closed The bullet of `CLAUDE.md` *Review* that has each proofer's spawn prompt name `node apps/desktop/scripts/case-candidates.mjs --new <base>` | Applied by this work item's own rounds: the orchestrator named the command in both proofers' prompts, round 1 ran `--new origin/release/v0.6.1` at `33f37406` and round 2 at `f043a8d6`, and each judged the one line it printed, the pair of `case-candidates.test.ts` and `limits.test.ts:450`, a case that stands (`trail/rounds/round-1.md`, `round-2.md`). |
+| The rule of `## Rule changes` on a case that can fail, first applied by the settle after the release that carries this work, which writes it into `docs/testing.md` and `docs/testing.ko.md`. Until then the round that reads `## Rule changes` holds it. | the settling session, for the policy documents |
+| closed The broad gate, which runs every test file and the repository-wide checks, after the rounds settle. Phases 1 to 4 ran the files their *Verified by* cells name, the real-path runs among them. | The recorded broad gate at `1e11d341` against `2727120a` passed, suite and chain at exit 0, as `trail/gate.md` holds it. |
 
 ## Not done
 
