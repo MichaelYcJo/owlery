@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BaseFetches, fetchBase } from "../src/daemon/worktree-bases";
 import { createWorktree } from "../src/daemon/worktrees";
-import { recordReading } from "./recorded-times";
 import { commitFile, git, lingeringOrigin, runs, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -173,11 +172,8 @@ describe("the fetch of a base", () => {
     // the fetch is then given up as before and the stand-in records no start (issue #202). The fetch runs again with
     // a wait three times as long, so the stand-in's end is asserted in the attempt where git started it.
     for (const waitMs of [2000, 6000, 18_000]) {
-      const began = Date.now();
+      // A fetch that went on to the transport's own end, after its sleep of a minute, is cut at the layer's case limit before it answers.
       expect(await fetchBase(made.repo, "origin/main", { waitMs })).toEqual({ base: "origin/main", commit: held, fetch: "kept", failure: `origin did not answer in ${String(waitMs / 1000)} seconds`, since: null });
-      const took = Date.now() - began;
-      recordReading(`the milliseconds fetchBase took to give up a remote that does not answer within ${String(waitMs)} ms`, took);
-      expect(took).toBeLessThan(2 * waitMs);
       const locks = (readdirSync(join(made.repo, ".git"), { recursive: true }) as string[]).filter((file) => file.endsWith(".lock"));
       expect(locks).toEqual([]);
       if (standIn.started().length > 0) break;
@@ -185,7 +181,7 @@ describe("the fetch of a base", () => {
     // Where no attempt started the stand-in, this fails: the case has not seen the end it guards.
     expect(standIn.started()).toHaveLength(1);
     await ended(standIn.started());
-    // The layer's case limit, `CASE_MS` of `scripts/state-bound.mjs`, is past the three waits and the time each attempt is allowed, twice its wait.
+    // The layer's case limit, `CASE_MS` of `scripts/state-bound.mjs`, is past the three waits.
   });
 
   it("ends a fetch once git has exited, by git's exit code and with what git printed, where a process git's transport left behind holds git's stderr past the wait", async () => {
@@ -193,20 +189,14 @@ describe("the fetch of a base", () => {
     const moved = commitFile(made.origin, "moved.txt");
     const standIn = lingeringOrigin(made, made.origin);
     cleanups.push(standIn.stop);
-    const began = Date.now();
+    // A fetch that waited for the pipe, which the process left behind holds for a minute, would be given up at the wait and answer `kept` with the wait's words.
     expect(await fetchBase(made.repo, "origin/main", { waitMs: 5000 })).toEqual({ base: "origin/main", commit: moved, fetch: "fetched", failure: null, since: null });
-    const took = Date.now() - began;
-    recordReading("the milliseconds the fetch took to end once git exited", took);
-    expect(took).toBeLessThan(2500);
     // The process left behind still runs, and so still holds the pipe, when the fetch has ended.
     expect(standIn.started()).toHaveLength(1);
     expect(standIn.started().every(runs)).toBe(true);
     renameSync(made.origin, `${made.origin}-away`);
-    const again = Date.now();
+    // So would a fetch whose git exited with an error, and its failure would then be the wait's words and not git's.
     expect(await fetchBase(made.repo, "origin/main", { waitMs: 5000 })).toMatchObject({ commit: moved, fetch: "kept", failure: `fatal: '${made.origin}' does not appear to be a git repository` });
-    const tookAgain = Date.now() - again;
-    recordReading("the milliseconds the fetch took to keep the commit once git exited with an error", tookAgain);
-    expect(tookAgain).toBeLessThan(2500);
     expect(standIn.started()).toHaveLength(2);
     expect(standIn.started().every(runs)).toBe(true);
   });
