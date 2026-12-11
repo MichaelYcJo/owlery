@@ -264,9 +264,11 @@ describe("the candidates a change adds", () => {
       'it("pairs with a case a change adds", () => { run(1); expect(1).toBe(1); });',
       'it("asserts nothing as it stood", () => { run(); });',
       'it("asserts nothing and changes", () => { run(); });',
+      'it("an equal title", () => { run(1); expect(1).toBe(1); });',
     ),
     "apps/desktop/test/helper.ts": text("export const KEPT = 1;", "export const CHANGED = 1;"),
     "apps/desktop/test/moved.test.ts": text("const lonely = 1;"),
+    "apps/desktop/test/edited.test.ts": text("const unread = 1;"),
   };
 
   it("prints only the lines that name a case, a gated site, an export or a test file that does not stand in the same file with the same title and text, and none for what stood", () => {
@@ -281,23 +283,37 @@ describe("the candidates a change adds", () => {
         'it("pairs with a case a change adds", () => { run(1); expect(1).toBe(1); });',
         'it("asserts nothing as it stood", () => { run(); });',
         'it("asserts nothing and changes", () => { run(2); });',
+        'it("an equal title", () => { run(1); expect(1).toBe(1); });',
+        'it("an equal title", () => { expect(run(2)).toBe(2); });',
         'it("a case a change adds, pairing with one that stood", () => { run(1); expect(1).toBe(1); });',
         'it.todo("written later");',
       ),
       "apps/desktop/test/helper.ts": text("export const KEPT = 1;", "export const CHANGED = 2;", "export const ADDED = 1;"),
       "apps/desktop/test/renamed.test.ts": before["apps/desktop/test/moved.test.ts"],
+      "apps/desktop/test/edited.test.ts": text("const unread = 2;"),
+      "apps/desktop/test/a-first.test.ts": text('import { it } from "vitest";', 'import { run } from "../src/run";', 'it("pairs with a case a change adds too", () => { run(3, 4); expect(3).toBe(3); });'),
     };
     expect(newCandidates(now, before)).toEqual({
       lines: [
-        "gated\tapps/desktop/test/old.test.ts:9\twritten later\tit.todo",
-        "paired\tbodies\t17 tokens\tapps/desktop/test/old.test.ts:5\tpairs with a case a change adds\tapps/desktop/test/old.test.ts:8\ta case a change adds, pairing with one that stood",
+        "gated\tapps/desktop/test/old.test.ts:11\twritten later\tit.todo",
+        "paired\tbodies\t17 tokens\tapps/desktop/test/old.test.ts:5\tpairs with a case a change adds\tapps/desktop/test/old.test.ts:8\tan equal title\tapps/desktop/test/old.test.ts:10\ta case a change adds, pairing with one that stood",
+        "paired\ttitles\t5/6\tapps/desktop/test/a-first.test.ts:3\tpairs with a case a change adds too\tapps/desktop/test/old.test.ts:5\tpairs with a case a change adds",
+        "paired\ttitles\tequal\tapps/desktop/test/old.test.ts:8\tan equal title\tapps/desktop/test/old.test.ts:9\tan equal title",
         "unasserted\tapps/desktop/test/old.test.ts:7\tasserts nothing and changes",
         "unreached\texport\tapps/desktop/test/helper.ts:2\tCHANGED",
         "unreached\texport\tapps/desktop/test/helper.ts:3\tADDED",
+        "unreached\tfile\tapps/desktop/test/edited.test.ts",
         "unreached\tfile\tapps/desktop/test/renamed.test.ts",
       ],
       unparsed: [],
     });
+  });
+
+  it("names the paths whose parse gives a syntax error at the merge base or now, and prints no line", () => {
+    const broken = { ...before, "apps/desktop/test/broken.ts": "const = ;\n" };
+    expect(newCandidates(before, broken)).toEqual({ lines: [], unparsed: ["apps/desktop/test/broken.ts"] });
+    expect(newCandidates(broken, before)).toEqual({ lines: [], unparsed: ["apps/desktop/test/broken.ts"] });
+    expect(newCandidates(broken, broken)).toEqual({ lines: [], unparsed: ["apps/desktop/test/broken.ts"] });
   });
 });
 

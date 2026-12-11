@@ -4,7 +4,7 @@
 // change since the merge base of `HEAD` and the ref adds (issue #1156). The
 // cases that hand the lister texts of their own stand in
 // `apps/desktop/test/case-candidates.test.ts`.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -33,6 +33,11 @@ describe("the lister's option --new", () => {
     return top;
   }
 
+  /** The exit status and the output of a run of the command as a program. */
+  function pick({ status, stdout, stderr }: { status: number | null; stdout: string; stderr: string }) {
+    return { status, stdout, stderr };
+  }
+
   /** Runs git in `top`, as a person with no configuration of their own. */
   function git(top: string, ...args: string[]): void {
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-C", top, ...args], { stdio: "ignore" });
@@ -56,7 +61,10 @@ describe("the lister's option --new", () => {
 
   const FILES = {
     "apps/desktop/test/a.test.ts": text('import { it } from "vitest";', 'import { run } from "../src/run";', 'it("asserts nothing", () => { run(); });'),
+    "apps/desktop/test/fixtures/broken.ts": "const = ;\n",
   };
+  const ADDED = text('import { it } from "vitest";', 'import { run } from "../src/run";', 'it("asserts nothing either", () => { run(); });');
+  const BOTH = "paired\tbodies\t6 tokens\tapps/desktop/test/a.test.ts:3\tasserts nothing\tapps/desktop/test/b.test.ts:3\tasserts nothing either\nunasserted\tapps/desktop/test/b.test.ts:3\tasserts nothing either\n";
 
   it("prints the lines of the cases a change since the merge base of `HEAD` and the ref adds, read from the tree git holds, and prints nothing where it adds none", () => {
     const top = tree(FILES);
@@ -65,15 +73,34 @@ describe("the lister's option --new", () => {
     git(top, "commit", "-q", "-m", "base");
     git(top, "checkout", "-q", "-b", "work");
     expect(ran(top, "base"), "at the base's own commit").toEqual({ code: 0, out: "", err: "" });
-    writeFileSync(join(top, "apps/desktop/test/b.test.ts"), text('import { it } from "vitest";', 'import { run } from "../src/run";', 'it("asserts nothing either", () => { run(); });'));
+    writeFileSync(join(top, "apps/desktop/test/b.test.ts"), ADDED);
     git(top, "add", "-A");
     git(top, "commit", "-q", "-m", "work");
     git(top, "checkout", "-q", "base");
-    writeFileSync(join(top, "apps/desktop/test/c.test.ts"), text('import { it } from "vitest";', 'import { run } from "../src/run";', 'it("asserts nothing on the base", () => { run(); });'));
+    writeFileSync(join(top, "apps/desktop/test/b.test.ts"), ADDED);
     git(top, "add", "-A");
     git(top, "commit", "-q", "-m", "base moves");
     git(top, "checkout", "-q", "work");
-    expect(ran(top, "base")).toEqual({ code: 0, out: "paired\tbodies\t6 tokens\tapps/desktop/test/a.test.ts:3\tasserts nothing\tapps/desktop/test/b.test.ts:3\tasserts nothing either\nunasserted\tapps/desktop/test/b.test.ts:3\tasserts nothing either\n", err: "" });
+    expect(ran(top, "base")).toEqual({ code: 0, out: BOTH, err: "" });
+  });
+
+  it("is run as a program with `--new <base>` from the repository's top, and with any other argument it names its usage and exits 1", () => {
+    const top = tree(FILES);
+    git(top, "init", "-q", "-b", "base");
+    git(top, "add", "-A");
+    git(top, "commit", "-q", "-m", "base");
+    git(top, "checkout", "-q", "-b", "work");
+    writeFileSync(join(top, "apps/desktop/test/b.test.ts"), ADDED);
+    git(top, "add", "-A");
+    git(top, "commit", "-q", "-m", "work");
+    const script = ownPath("apps/desktop/scripts/case-candidates.mjs", __filename);
+    const run = (...args: string[]) => spawnSync("node", [script, ...args], { cwd: top, encoding: "utf8" });
+    const usage = "Usage: node apps/desktop/scripts/case-candidates.mjs [--new <base>]\n";
+    expect(pick(run("--new", "base"))).toEqual({ status: 0, stdout: BOTH, stderr: "" });
+    expect(pick(run("--new"))).toEqual({ status: 1, stdout: "", stderr: usage });
+    expect(pick(run("--old", "base"))).toEqual({ status: 1, stdout: "", stderr: usage });
+    expect(pick(run("--new", "base", "extra"))).toEqual({ status: 1, stdout: "", stderr: usage });
+    expect(run("").stderr).toBe(usage);
   });
 
   it("names a ref git does not know, or a folder that is no repository, on its error stream, prints no candidate, and exits 1", () => {

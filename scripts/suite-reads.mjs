@@ -69,6 +69,7 @@ export const PATH_READERS = {
   "apps/desktop/scripts/test-failures.mjs": ["apps/desktop/test/test-failures.test.ts", "apps/desktop/test/test-failures-record.test.ts"],
   "apps/desktop/scripts/case-times.mjs": ["apps/desktop/test/case-times.test.ts"],
   // A case runs the lister of the candidates over the repository's own suite, the cases of its option `--new` name these folders to git, and the lister reads each file of code of these folders for its imports of the suite's helpers.
+  "apps/desktop/scripts/case-candidates.mjs": ["apps/desktop/test/case-candidates-new.test.ts"],
   "apps/desktop/scripts": ["apps/desktop/test/case-candidates.test.ts", "apps/desktop/test/case-candidates-new.test.ts"],
   "scripts": ["apps/desktop/test/case-candidates.test.ts", "apps/desktop/test/case-candidates-new.test.ts"],
   // A build reads the tree's sources and the role bundle by paths of its own, which the entry of `test:app` in `Check inputs` selects. The listing reads from its text the entries it bundles.
