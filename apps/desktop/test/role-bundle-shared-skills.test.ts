@@ -80,7 +80,7 @@ describe("the role bundle's shared texts", () => {
       expect(rule, said).toContain(said);
     // The plan template cites rule 19 for what another item has branched, framed or merged, and for a version number: both are the third part's.
     const template = flat("templates/records/sdd-plan.md");
-    expect(template).toContain("What another item has branched, framed or merged is stated with the date or the commit it was read at, as contract rule 19 states");
+    expect(template).toContain("What another item has branched, framed or merged is stated with the date it was read at, as contract rule 19 states");
     expect(template).toContain("with a version number stated only of a named moment, as contract rule 19 states");
     for (const said of ["what another work item has branched, framed, merged", "the version a release carries", "A count, a universal or a value stated of a named commit, a published release, a dated measurement"]) expect(rule, said).toContain(said);
   });
