@@ -167,10 +167,15 @@ What needs a person is asked before the first edit as
 
 ### 2. Implement test-first, and let each rule name its test
 
-**Each scenario that adds behaviour is built the same way: its case first,
-seen red against the tree as it stands, then the code, then the case
-green.** A case asserting that something is not named, counted, read or
-let through that is already green against the tree as it stands takes its
+**Each new case is shown able to fail before the phase or the fix pass
+closes.** A case that holds code which stood before the change is shown red
+against that code, reached as contract rule 22 states. A case of a unit the
+change adds is shown able to fail by a break of that unit, as
+`skills/verify/SKILL.md` *A unit: a break by hand* states, since against
+the code before the change it fails at its import whatever the unit does.
+Which of the case and the code is written first is the choice of the party
+that builds. A case asserting that something is not named, counted, read
+or let through, which passes against the code before the change, takes its
 red from contract rule 15. A rename or a move adds no behaviour, and is
 proved as `skills/verify/SKILL.md` *The narrow command still has to be
 able to fail* says: by the cases it already has, with no case written
@@ -330,13 +335,24 @@ Reading `plan.md` and spawning the build is the approval, and no line
 records it: the phase's Status cell is the trace that the build happened.
 
 **`trail/phases/phase-N.md` holds one section, `## What this phase found`:
-what building the phase taught that `plan.md`'s cells do not.** That is a
-decision settled while writing the code, a constraint found only by trying,
-each `seen red` and mutation claim, every departure from the frame, a
-removal the frame's `## Removes` did not name among them, each gap of the
-frame the build filled, with what it took and who reads the result, each
-choice it took from a `left to the build` row that names a reader, and
-anything the next phase needs. What the phase was asked is the plan's Delivers cell, and
+what a reader in another context acts on that `plan.md`'s cells do not
+hold.** For the framer and the round, it holds each departure from the
+frame, a removal the frame's `## Removes` did not name among them, each gap
+of the frame the build filled, with what it took and who reads the result,
+and each choice it took from a `left to the build` row that names a reader.
+For the next phase's builder, and for a builder that builds the phase again
+after an earlier stage of it stopped, it holds a decision settled while
+writing the code or a constraint found only by trying that the next phase
+needs. For the inspector, it holds each `seen red` claim and each claim of
+a break. It also holds the suite commands and the census that steps 5 and
+7 of `agents/crafter.md` *Order of work* send there. A `seen red` claim or a
+break's claim is two lines in a fenced block: the command of the run as
+typed, then the last line it printed. The words `seen red` stay in the
+sentence that introduces the block. The record holds no account of what
+the diff shows, and no sentence about what a run showed beside the run's
+own line. Each decision it holds keeps its grounds and the document it was
+judged against. A phase that found none of these writes one sentence that
+says so. What the phase was asked is the plan's Delivers cell, and
 a scope a spawn gives beyond it is a decision the framer folds into the
 plan before the spawn, so the record copies neither. A discovery reaches
 the next phase only through that section or through the orchestrator
@@ -383,8 +399,8 @@ expensive way to get a worse answer.
    prose, because those are decisions rather than pending claims
    (`## Not done`). A fix pass that hands back no close block also writes
    here what a close block would have carried, as `agents/crafter.md`
-   *Before you hand back, your range and the work item's records are read
-   whole against HEAD* states.
+   *Before a fix pass hands back, its range and the work item's records are
+   read whole against HEAD* states.
 
 Where a work item has no `plan.md`, `## Scope confirmation` holds the one
 line that replaces it. Why the work exists is the

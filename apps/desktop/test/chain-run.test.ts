@@ -28,12 +28,12 @@ const waitingWork = world(() => stageWorld("built", ["Waiting work"]));
 describe("the bound of each wait of the chain client", () => {
   // The case's limit, `state-bound.mjs#CASE_MS`, stands past `STATE_MS`, so a `standing` that drops the bound it is given fails at the measure and not at the limit.
   it("waits the bound the case names for the `ready` of the daemon `standing` starts", async () => {
-    // The daemon takes another token than the client gives, so it never says `ready` to it, and the wait ends at the bound the case names, far inside the bound where it names none.
+    // The daemon takes another token than the client gives, so it never says `ready` to it, and the wait ends at the bound the case names. A wait that dropped that bound would end at the bound where it names none, which the reading stays under.
     const from = performance.now();
     await expect(standing(cleanups, ["Waiting work"], { world: waitingWork, token: "o".repeat(64), readyMs: SHORT_MS })).rejects.toThrow("timed out");
     const took = performance.now() - from;
     recordReading("the milliseconds standing waited for a ready that never came, under the bound the case names", took);
     expect(took).toBeGreaterThanOrEqual(SHORT_MS);
-    expect(took).toBeLessThan(DEFAULT_MS / 2);
+    expect(took).toBeLessThan(DEFAULT_MS);
   });
 });

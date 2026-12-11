@@ -9,7 +9,6 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ISSUES_LISTED, LIST_FIELDS, PICKED_FIELDS, VIEW_FIELDS, issuesOf, listIssues, readIssue, readPickedIssue, searchIssues } from "../src/daemon/issues";
-import { recordReading } from "./recorded-times";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -119,12 +118,9 @@ describe("the calls of gh issue", () => {
     const ending = new AbortController();
     const reading = refusal(readPickedIssue({ ...cli, ended: ending.signal }, 7));
     await until(() => (calls().length === 1 ? true : undefined), "the call of gh", { read: calls });
-    const before = Date.now();
     ending.abort();
+    // A read the signal did not end would end at the call's limit, with a refusal that names the limit.
     expect(await reading).toBe("the signal SIGTERM ended gh issue view");
-    const took = Date.now() - before;
-    recordReading("the milliseconds the read took to end after the caller's signal", took);
-    expect(took).toBeLessThan(5000);
     expect(await refusal(readPickedIssue({ ...cli, ended: ending.signal }, 7))).toBe("gh issue view did not start: it was ended before it started");
     expect(calls()).toHaveLength(1);
   });

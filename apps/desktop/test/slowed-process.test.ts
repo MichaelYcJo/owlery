@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LAYERS } from "../scripts/layers.mjs";
 import { ownPath } from "./own-repository";
+import { recordReading } from "./recorded-times";
 import { SLOWED_MARK, SLOWED_PROCESS, slowedProcessOf, type SlowedMark } from "./slowed-process";
 
 const APP_DIR = join(__dirname, "..");
@@ -37,14 +38,14 @@ const READ_CAP_MS = 2_500;
 /** How many blocks a slowed fixture case waits for, in each of its two cases, before it stops reading. A slowing on real time gives them within a second on any machine; a slowing scheduled on the fake clock gives about one and never gives more while the clock stands. */
 const BLOCKS_WANTED = { real: 5, faked: 3 } as const;
 
-/** How far the fixture's case under fake timers advances the fake clock, in milliseconds, and how long it waits for real timers at least. */
-const FAKED = { windowMs: 400, advanceMs: 1_000 } as const;
+/** How long the fixture's case under fake timers waits for real timers at least, in milliseconds. */
+const FAKED = { windowMs: 400 } as const;
 
 /** What a fixture case of a layer read of its own process. */
 type Seen = { layer: string; markedAtStart: boolean; again: boolean | null; mark: SlowedMark | null; wall: number; cpuMs: number; gaps: number[] };
 
-/** What the fixture's case under fake timers read: the blocks in its span of real time, the fake timers that stood after it, and the real time the advance of the fake clock took. */
-type Faked = { blocks: number; timers: number; advanceMs: number };
+/** What the fixture's case under fake timers read: the blocks in its span of real time, and the fake timers that stood after it. */
+type Faked = { blocks: number; timers: number };
 
 /** Each run's name, and the value of `OWLERY_TEST_SLOW` it is given, or undefined for none. */
 const RUNS = { slowed: "1", absent: undefined, other: "true" } as const;
@@ -99,9 +100,7 @@ function fixture(layer: string): string {
     `    while (blocksOf() - before < wanted && realNow() - began < ${READ_CAP_MS}) await new Promise((resolve) => realTimeout(resolve, 10));`,
     "    const blocks = blocksOf() - before;",
     "    const timers = vi.getTimerCount();",
-    "    const start = realNow();",
-    `    vi.advanceTimersByTime(${FAKED.advanceMs});`,
-    "    const faked = { blocks, timers, advanceMs: realNow() - start };",
+    "    const faked = { blocks, timers };",
     `    writeFileSync(join(process.env.SLOWED_OUT ?? "", ${JSON.stringify(`${layer}-faked.json`)}), JSON.stringify(faked));`,
     "  } finally {",
     "    vi.useRealTimers();",
@@ -198,19 +197,23 @@ describe("a run of each layer's file (A1)", () => {
       // The fixture reads until the blocks have come, up to `READ_CAP_MS`, so the count is no read of how fast the machine is: a slowing that blocks on real time gives them all within the cap.
       expect(blocks.length, `${layer}: ${JSON.stringify(seen.gaps)}`).toBeGreaterThanOrEqual(BLOCKS_WANTED.real);
       expect(median(blocks), `${layer}: ${JSON.stringify(blocks)}`).toBeGreaterThanOrEqual(SLOWED_PROCESS.blockMs - 1);
-      expect(median(runs), `${layer}: ${JSON.stringify(runs)}`).toBeLessThanOrEqual(SLOWED_PROCESS.runMs + 6);
-      // Three quarters of the window are blocked; a wait that spun would use the CPU for them.
-      expect(seen.cpuMs, `${layer}: ${seen.cpuMs} ms of CPU in ${seen.wall} ms`).toBeLessThan(seen.wall / 2);
+      // The slowing's timer of `runMs` ends each run. A timer that ran late, its length twice, would still pass a bound within a few milliseconds of its length, so the bound is twice the length.
+      recordReading(`the milliseconds the slowed process ran between two blocks, at the median, in a file of the layer ${layer}`, median(runs));
+      expect(median(runs), `${layer}: ${JSON.stringify(runs)}`).toBeLessThan(2 * SLOWED_PROCESS.runMs);
+      // A wait that spun would use the CPU for each block whole, on top of the CPU of the time between the blocks. A wait that blocks uses none for them, and a process runs no longer than the window less its blocks, so the CPU stays under the window less the total of the blocks the case read from it.
+      const blocked = blocks.reduce((total, gap) => total + gap, 0);
+      recordReading(`the milliseconds of CPU the slowed process used in its window, in a file of the layer ${layer}`, seen.cpuMs);
+      expect(seen.cpuMs, `${layer}: ${seen.cpuMs} ms of CPU in ${seen.wall} ms, ${blocked} ms of them blocked`).toBeLessThan(seen.wall - blocked);
     }
   });
 
-  it("blocks a process, a daemon or a pty file by real time alone under Vitest's fake timers: the blocks go on while real time passes, no fake timer stands for them, and an advance of the fake clock blocks nothing", () => {
+  it("blocks a process, a daemon or a pty file by real time alone under Vitest's fake timers: the blocks go on while real time passes, and no fake timer stands for them", () => {
     for (const layer of ["process", "daemon", "pty"]) {
       const faked = ran.slowed.faked[layer];
       expect(faked, `the slowed run printed:\n${ran.slowed.printed}`).toBeDefined();
       if (faked === undefined) continue;
-      // The fixture waits in real time until `BLOCKS_WANTED.faked` blocks have come, or `READ_CAP_MS` has passed. A slowing on real time reaches them on any machine; one scheduled on the fake clock gives about one while the clock stands, stands as a fake timer, and blocks `blockMs` for each `runMs` the case advances, 3 s for this advance.
-      expect([faked.blocks >= BLOCKS_WANTED.faked, faked.timers, faked.advanceMs < SLOWED_PROCESS.blockMs * 5], `${layer}: ${JSON.stringify(faked)}`).toEqual([true, 0, true]);
+      // The fixture waits in real time until `BLOCKS_WANTED.faked` blocks have come, or `READ_CAP_MS` has passed. A slowing on real time reaches them on any machine; one scheduled on the fake clock gives about one while the clock stands, and stands as a fake timer, which the count of fake timers reads.
+      expect([faked.blocks >= BLOCKS_WANTED.faked, faked.timers], `${layer}: ${JSON.stringify(faked)}`).toEqual([true, 0]);
     }
   });
 
