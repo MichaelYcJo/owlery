@@ -116,8 +116,13 @@ describe("the lister's option --new", () => {
     const orphan = ran(top, "other");
     expect({ code: orphan.code, out: orphan.out, named: orphan.err.startsWith("HEAD and other share no merge base in ") }).toEqual({ code: 1, out: "", named: true });
     const treeish = ran(top, "HEAD^{tree}");
-    expect({ code: treeish.code, named: treeish.err.startsWith("The ref HEAD^{tree} is not known to git in ") }).toEqual({ code: 1, named: true });
+    expect({ code: treeish.code, named: treeish.err.startsWith("The ref HEAD^{tree} names no commit in ") }).toEqual({ code: 1, named: true });
     const unknown = ran(top, "nosuch");
     expect({ code: unknown.code, out: unknown.out, named: unknown.err.startsWith("The ref nosuch is not known to git in ") }).toEqual({ code: 1, out: "", named: true });
+    const blob = execFileSync("git", ["-C", top, "rev-parse", "base:apps/desktop/test/a.test.ts"], { encoding: "utf8" }).trim();
+    rmSync(join(top, ".git", "objects", blob.slice(0, 2), blob.slice(2)), { force: true });
+    const unread = ran(top, "base");
+    const commit = execFileSync("git", ["-C", top, "rev-parse", "base"], { encoding: "utf8" }).trim();
+    expect({ code: unread.code, out: unread.out, named: unread.err.startsWith(`The files of ${commit}, the merge base of HEAD and base, could not be read in `), says: unread.err.includes("fatal") }).toEqual({ code: 1, out: "", named: true, says: true });
   });
 });

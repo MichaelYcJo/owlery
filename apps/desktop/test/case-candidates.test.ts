@@ -320,12 +320,15 @@ describe("the candidates a change adds", () => {
     });
   });
 
-  it("prints a case copied within its file, a second copy of what the merge base holds once, and not the copy the merge base holds as well", () => {
+  it("prints a case copied within its file, a second copy of what the merge base holds once, and not the copy the merge base holds as well, nor a case of the same title and another text that stood below where the change adds", () => {
     const one = text('import { it } from "vitest";', 'import "../src/run";', 'it("the same", () => { expect(1).toBe(1); });');
     const two = text('import { it } from "vitest";', 'import "../src/run";', 'it("the same", () => { expect(1).toBe(1); });', 'it("the same", () => { expect(1).toBe(1); });');
     const file = "apps/desktop/test/copy.test.ts";
     expect(newCandidates({ [file]: two }, { [file]: one }).lines).toEqual([`paired\tbodies\t12 tokens\t${file}:3\tthe same\t${file}:4\tthe same`, `paired\ttitles\tequal\t${file}:3\tthe same\t${file}:4\tthe same`]);
     expect(newCandidates({ [file]: two }, { [file]: two }).lines).toEqual([]);
+    const skipped = text('import { it } from "vitest";', 'import "../src/run";', 'it.skip("the same", () => { expect(1).toBe(1); });');
+    const other = text('import { it } from "vitest";', 'import "../src/run";', 'it("the same", () => { expect(2).toBe(2); });', 'it.skip("the same", () => { expect(1).toBe(1); });');
+    expect(newCandidates({ [file]: other }, { [file]: skipped }).lines).toEqual([`paired\tbodies\t12 tokens\t${file}:3\tthe same\t${file}:4\tthe same`, `paired\ttitles\tequal\t${file}:3\tthe same\t${file}:4\tthe same`]);
   });
 
   it("prints no line for an export that stood at the merge base, whose last importer the change removes", () => {

@@ -52,8 +52,10 @@
 // what a change adds or changes. A pair or a group is printed where one of
 // its cases is such a case, and a file renamed since the merge base reads as
 // new. Where git does not know `<base>`, or the folder is no repository, or
-// `HEAD` and `<base>` share no merge base, it names the ref on its error
-// stream, prints no candidate and exits 1. The cases stand in
+// `<base>` names no commit, or `HEAD` and `<base>` share no merge base, it
+// names the ref on its error stream, and where the files of the merge base
+// cannot be read it names the merge base and git's message, prints no
+// candidate and exits 1, each with a sentence of its own. The cases stand in
 // `apps/desktop/test/case-candidates.test.ts` and
 // `apps/desktop/test/case-candidates-new.test.ts`.
 import { execFileSync } from "node:child_process";
@@ -614,7 +616,9 @@ export function committedTexts(top, commit) {
  * Prints with `out` each candidate of the files the command reads under
  * `top`, or, where `base` is a ref, each that does not stand at the merge
  * base of `HEAD` and `base`, or names with `err` each file it cannot read
- * or whose parse gives a syntax error, or the ref git does not know, and
+ * or whose parse gives a syntax error, or the ref git does not know or that
+ * names no commit, or that shares no merge base with `HEAD`, or whose merge
+ * base's files git cannot read, and
  * prints none, and gives the exit code.
  *
  * @param {string} top
@@ -635,18 +639,31 @@ export function main(top, out, err, base) {
   if (base === undefined) result = candidates(texts);
   else {
     let before;
+    let commit;
     const git = (/** @type {string[]} */ ...args) => execFileSync("git", ["-C", top, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    const failed = (/** @type {string} */ sentence, /** @type {unknown} */ error) => {
+      err(`${sentence} in ${top}, so no candidate is listed: ${/** @type {Error} */ (error).message.trim()}\n`);
+      return 1;
+    };
+    try {
+      git("rev-parse", "--verify", "--quiet", base);
+    } catch (error) {
+      return failed(`The ref ${base} is not known to git`, error);
+    }
     try {
       git("rev-parse", "--verify", "--quiet", `${base}^{commit}`);
     } catch (error) {
-      err(`The ref ${base} is not known to git in ${top}, so no candidate is listed: ${/** @type {Error} */ (error).message.trim()}\n`);
-      return 1;
+      return failed(`The ref ${base} names no commit`, error);
     }
     try {
-      before = committedTexts(top, git("merge-base", "HEAD", base));
+      commit = git("merge-base", "HEAD", base);
     } catch (error) {
-      err(`HEAD and ${base} share no merge base in ${top}, so no candidate is listed: ${/** @type {Error} */ (error).message.trim()}\n`);
-      return 1;
+      return failed(`HEAD and ${base} share no merge base`, error);
+    }
+    try {
+      before = committedTexts(top, commit);
+    } catch (error) {
+      return failed(`The files of ${commit}, the merge base of HEAD and ${base}, could not be read`, error);
     }
     result = newCandidates(texts, before);
   }
