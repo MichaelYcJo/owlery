@@ -174,7 +174,7 @@ describe("committing files of a worktree", () => {
     expect(commit.said).toBe("git commit did not end in 2 seconds and was ended");
     // The limit's timer, and the grace's timer after the signal.
     expect(commit.took).toBeGreaterThanOrEqual(leastSpan(LIMIT_MS, COMMIT_END_GRACE_MS));
-    // A commit whose group no SIGKILL reached would never settle, since the hook never ends, and is cut at the layer's case limit.
+    // Git exits at SIGTERM and the hook does not, so where no SIGKILL reached the group the hook would still run here.
     await gone(hook);
     expect(commitsIn(made.repo)).toBe(1);
     expect(status(made.repo)).toEqual(["?? a.md"]);
