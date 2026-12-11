@@ -5,6 +5,7 @@
 // the hooks around it. `running-case-projects.test.ts` reads the mark in a
 // run of the configuration's projects, and `running-case.test.ts` at a call
 // of the built app.
+import { performance as realPerformance } from "node:perf_hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runningCase, type RunningCase } from "./case-mark";
 import { recordReading } from "./recorded-times";
@@ -57,6 +58,8 @@ describe("the time of a case's body, which its limit bounds (H1 `cases[].ms`)", 
 describe("the time of a body that moves fake timers (H1 `cases[].ms`)", () => {
   /** How far the body moves the faked clock. */
   const MOVED_MS = 60_000;
+  /** What the process's own clock read when the body that moves the faked clock began, which the faked clock, counted from its install, does not hold. */
+  let startedAt = 0;
   /** The time each case's body took, as its meta holds it once the body has settled. */
   const bodies: unknown[] = [];
   afterEach(({ task }) => {
@@ -65,6 +68,7 @@ describe("the time of a body that moves fake timers (H1 `cases[].ms`)", () => {
   });
 
   it("fakes the clock and moves it", () => {
+    startedAt = realPerformance.now();
     vi.useFakeTimers();
     vi.advanceTimersByTime(MOVED_MS);
   });
@@ -73,7 +77,7 @@ describe("the time of a body that moves fake timers (H1 `cases[].ms`)", () => {
     const [body] = bodies;
     recordReading("the milliseconds a case's body took that moved the faked clock `MOVED_MS`", body as number);
     expect(body).toBeGreaterThanOrEqual(0);
-    // A body timed on the faked clock would read the whole move, so the bound is the move itself.
-    expect(body).toBeLessThan(MOVED_MS);
+    // A body timed on the faked clock would read the move, less what the process's own clock had read when the clock was faked, since the fake one counts from its install, so the bound is that.
+    expect(body).toBeLessThan(MOVED_MS - startedAt);
   });
 });
