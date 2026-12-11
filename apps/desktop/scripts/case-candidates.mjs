@@ -41,8 +41,20 @@
 // two cases hold one fact are meaning, which a reader judges. It exits 0
 // whatever it printed, and 1, printing no candidate, where a file it reads
 // cannot be read or a file's parse gives a syntax error, after naming the
-// file on its error stream. The cases stand in
+// file on its error stream.
+//
+//   node apps/desktop/scripts/case-candidates.mjs --new <base>
+//
+// prints only the lines that name a case, a gated site, an export or a test
+// file that does not stand at the merge base of `HEAD` and `<base>`, in the
+// same file with the same title or name and the same text, where a group's
+// text is its gate's: the lines of what a change adds or changes. A pair or
+// a group is printed where one of its cases is such a case, and a file
+// renamed since the merge base reads as new. Where git does not know
+// `<base>`, or the folder is no repository, it names the ref on its error
+// stream, prints no candidate and exits 1. The cases stand in
 // `apps/desktop/test/case-candidates.test.ts`.
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -88,11 +100,12 @@ const CODE = /\.(?:ts|mts|cts|js|mjs|cjs)$/u;
 const TEST_FILE = /\.test\.ts$/u;
 
 /**
- * @typedef {{ path: string, line: number, title: string, body: ts.Node | undefined, function: string, gate: string | null }} Site
+ * @typedef {{ path: string, line: number, title: string, body: ts.Node | undefined, function: string, gate: string | null, identity: string }} Site
  * A call of a case or a group: its file's path from the top, its line from
  * 1, its title, the body of its function where one is written at the call,
- * vitest's name of the function, and the text of its gate where its chain
- * holds one.
+ * vitest's name of the function, the text of its gate where its chain holds
+ * one, and its identity, which names it by its file, its function, its title
+ * and its text, a group's text being its gate's, wherever it stands.
  */
 
 /** `text` with each run of whitespace one space, and none at its ends. */
@@ -142,6 +155,42 @@ export function treeTexts(top) {
 }
 
 /**
+ * @typedef {{ line: string, members: string[] }} Item
+ * A candidate's line, with the identity of each case, export or test file it
+ * names.
+ */
+
+/**
+ * The candidates among `texts`, each file of code's text by its path from
+ * the top, as items, with the identity of everything that stands in them, and
+ * the paths whose parse gives a syntax error. Where one does, nothing else is
+ * given.
+ *
+ * @param {Readonly<Record<string, string>>} texts
+ * @returns {{ items: Item[], standing: Set<string>, unparsed: string[] }}
+ */
+function analysed(texts) {
+  const code = Object.keys(texts).sort(byUnits);
+  const sources = parsed(texts, code);
+  const unparsed = code.filter((path) => sources.get(path) === undefined);
+  if (unparsed.length > 0) return { items: [], standing: new Set(), unparsed };
+  const read = /** @type {Map<string, ts.SourceFile>} */ (sources);
+  const tested = code.filter((path) => path.startsWith(`${TEST}/`));
+  const sites = tested.flatMap((path) => sitesOf(path, /** @type {ts.SourceFile} */ (read.get(path))));
+  const cases = sites.filter((site) => CASES.has(site.function));
+  const left = unreached(read, tested, new Set(code));
+  /** @type {Item[]} */
+  const items = [
+    ...sites.filter((site) => site.gate !== null).map((site) => ({ line: `gated\t${named(site)}\t${site.gate}`, members: [site.identity] })),
+    ...left.items,
+    ...cases.filter((site) => site.body !== undefined && !asserts(site.body)).map((site) => ({ line: `unasserted\t${named(site)}`, members: [site.identity] })),
+    ...pairedBodies(cases),
+    ...pairedTitles(cases),
+  ];
+  return { items, standing: new Set([...sites.map((site) => site.identity), ...left.standing]), unparsed: [] };
+}
+
+/**
  * The lines of the candidates among `texts`, each file of code's text by its
  * path from the top, sorted, and the paths whose parse gives a syntax error.
  * Where one does, no line is given.
@@ -150,21 +199,26 @@ export function treeTexts(top) {
  * @returns {{ lines: string[], unparsed: string[] }}
  */
 export function candidates(texts) {
-  const code = Object.keys(texts).sort(byUnits);
-  const sources = parsed(texts, code);
-  const unparsed = code.filter((path) => sources.get(path) === undefined);
+  const { items, unparsed } = analysed(texts);
+  return { lines: items.map(({ line }) => line).sort(byUnits), unparsed };
+}
+
+/**
+ * The lines of the candidates among `now` that name a case, a gated site, an
+ * export or a test file that does not stand among `before`, both a file of
+ * code's text by its path from the top, sorted, and the paths whose parse
+ * gives a syntax error in either. Where one does, no line is given.
+ *
+ * @param {Readonly<Record<string, string>>} now
+ * @param {Readonly<Record<string, string>>} before
+ * @returns {{ lines: string[], unparsed: string[] }}
+ */
+export function newCandidates(now, before) {
+  const was = analysed(before);
+  const is = analysed(now);
+  const unparsed = [...new Set([...was.unparsed, ...is.unparsed])];
   if (unparsed.length > 0) return { lines: [], unparsed };
-  const read = /** @type {Map<string, ts.SourceFile>} */ (sources);
-  const tested = code.filter((path) => path.startsWith(`${TEST}/`));
-  const sites = tested.flatMap((path) => sitesOf(path, /** @type {ts.SourceFile} */ (read.get(path))));
-  const cases = sites.filter((site) => CASES.has(site.function));
-  const lines = [
-    ...sites.filter((site) => site.gate !== null).map((site) => `gated\t${named(site)}\t${site.gate}`),
-    ...unreached(read, tested, new Set(code)),
-    ...cases.filter((site) => site.body !== undefined && !asserts(site.body)).map((site) => `unasserted\t${named(site)}`),
-    ...pairedBodies(cases),
-    ...pairedTitles(cases),
-  ];
+  const lines = is.items.filter(({ members }) => members.some((member) => !was.standing.has(member))).map(({ line }) => line);
   return { lines: lines.sort(byUnits), unparsed: [] };
 }
 
@@ -262,10 +316,12 @@ function sitesOf(/** @type {string} */ path, /** @type {ts.SourceFile} */ source
         const gate = gateLink === undefined ? null : collapsed((called !== undefined && ts.isCallExpression(called) ? called : gateLink).getText(source));
         const title = /** @type {ts.Expression} */ (node.arguments[0]);
         const body = node.arguments.find((argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument));
+        const text = collapsed(ts.isStringLiteral(title) || ts.isNoSubstitutionTemplateLiteral(title) ? title.text : title.getText(source));
         sites.push({
           path,
           line: lineOf(node),
-          title: collapsed(ts.isStringLiteral(title) || ts.isNoSubstitutionTemplateLiteral(title) ? title.text : title.getText(source)),
+          title: text,
+          identity: `${path}\t${name}\t${text}\t${CASES.has(name) ? collapsed(node.getText(source)) : (gate ?? "")}`,
           body: body === undefined ? undefined : /** @type {ts.ArrowFunction | ts.FunctionExpression} */ (body).body,
           function: name,
           gate,
@@ -386,11 +442,14 @@ function reaches(/** @type {ts.Node} */ node) {
  * The lines of `unreached`: each export of a helper among `tested` that no
  * other file of `sources` takes, and each test file among `tested` whose
  * imports, through the files of `TEST`, reach no file outside it and no call
- * of `REACHES`.
+ * of `REACHES`, as items, with the identity of each export and test file
+ * that stands, an export's by its path, its name and its text, and a test
+ * file's by its path and its text.
  *
  * @param {ReadonlyMap<string, ts.SourceFile>} sources
  * @param {string[]} tested
  * @param {ReadonlySet<string>} code
+ * @returns {{ items: Item[], standing: string[] }}
  */
 function unreached(sources, tested, code) {
   /** @type {Map<string, { target: string, names: string[] }[]>} */
@@ -398,11 +457,18 @@ function unreached(sources, tested, code) {
   /** @type {Map<string, Set<string>>} */
   const taken = new Map();
   for (const [path, found] of imports) for (const { target, names } of found) if (target !== path) for (const name of names) (taken.get(target) ?? taken.set(target, new Set()).get(target))?.add(name);
-  const lines = [];
+  /** @type {Item[]} */
+  const items = [];
+  /** @type {string[]} */
+  const standing = [];
   for (const path of tested.filter((each) => !TEST_FILE.test(each))) {
     const names = taken.get(path) ?? new Set();
-    if (names.has("*")) continue;
-    for (const [name, node] of exportsOf(/** @type {ts.SourceFile} */ (sources.get(path)))) if (!names.has(name)) lines.push(`unreached\texport\t${path}:${lineOf(node)}\t${name}`);
+    const source = /** @type {ts.SourceFile} */ (sources.get(path));
+    for (const [name, node] of exportsOf(source)) {
+      const identity = `export\t${path}\t${name}\t${collapsed(node.getText(source))}`;
+      standing.push(identity);
+      if (!names.has("*") && !names.has(name)) items.push({ line: `unreached\texport\t${path}:${lineOf(node)}\t${name}`, members: [identity] });
+    }
   }
   /** @type {Map<string, boolean>} */
   const reaching = new Map();
@@ -415,8 +481,12 @@ function unreached(sources, tested, code) {
     reaching.set(path, out);
     return out;
   };
-  for (const path of tested.filter((each) => TEST_FILE.test(each))) if (!reachesOut(path)) lines.push(`unreached\tfile\t${path}`);
-  return lines;
+  for (const path of tested.filter((each) => TEST_FILE.test(each))) {
+    const identity = `file\t${path}\t${collapsed(/** @type {ts.SourceFile} */ (sources.get(path)).text)}`;
+    standing.push(identity);
+    if (!reachesOut(path)) items.push({ line: `unreached\tfile\t${path}`, members: [identity] });
+  }
+  return { items, standing };
 }
 
 /** The tokens of `node` with each name `I` and each literal `L`, and each other token as written. A comment is no token: the program parses no comment of a `.ts` file into a node. */
@@ -439,7 +509,7 @@ function shapeOf(/** @type {ts.Node} */ node) {
   return tokens;
 }
 
-/** The lines of `paired` by `bodies`: each group of two cases or more among `cases` whose bodies have one shape. */
+/** The items of `paired` by `bodies`: each group of two cases or more among `cases` whose bodies have one shape. */
 function pairedBodies(/** @type {Site[]} */ cases) {
   /** @type {Map<string, { count: number, sites: Site[] }>} */
   const groups = new Map();
@@ -449,7 +519,7 @@ function pairedBodies(/** @type {Site[]} */ cases) {
     const key = tokens.join(" ");
     (groups.get(key) ?? groups.set(key, { count: tokens.length, sites: [] }).get(key))?.sites.push(site);
   }
-  return [...groups.values()].filter(({ sites }) => sites.length > 1).map(({ count, sites }) => `paired\tbodies\t${count} tokens\t${sites.map(named).join("\t")}`);
+  return [...groups.values()].filter(({ sites }) => sites.length > 1).map(({ count, sites }) => ({ line: `paired\tbodies\t${count} tokens\t${sites.map(named).join("\t")}`, members: sites.map((site) => site.identity) }));
 }
 
 /** The words of `title`: its runs of letters and digits, in lower case, of `SHORTEST_WORD` characters or more, each once. */
@@ -458,7 +528,7 @@ export function wordsOf(/** @type {string} */ title) {
 }
 
 /**
- * The lines of `paired` by `titles`: each pair of `cases` whose titles are
+ * The items of `paired` by `titles`: each pair of `cases` whose titles are
  * equal, or hold `FEWEST_WORDS` words or more each and share `SHARE` of their
  * words or more. Two titles are compared only where they share a word among
  * the first of each title's words in the order of the fewest titles holding
@@ -469,11 +539,19 @@ export function wordsOf(/** @type {string} */ title) {
  */
 function pairedTitles(cases) {
   const [part, whole] = SHARE;
+  /** @type {Item[]} */
   const lines = [];
   /** @type {Map<string, Site[]>} */
   const byTitle = new Map();
   for (const site of cases) (byTitle.get(site.title) ?? byTitle.set(site.title, []).get(site.title))?.push(site);
-  for (const same of byTitle.values()) for (let i = 0; i < same.length; i++) for (let j = i + 1; j < same.length; j++) lines.push(`paired\ttitles\tequal\t${named(/** @type {Site} */ (same[i]))}\t${named(/** @type {Site} */ (same[j]))}`);
+  for (const same of byTitle.values()) {
+    for (let i = 0; i < same.length; i++) {
+      for (let j = i + 1; j < same.length; j++) {
+        const [one, other] = /** @type {[Site, Site]} */ ([same[i], same[j]]);
+        lines.push({ line: `paired\ttitles\tequal\t${named(one)}\t${named(other)}`, members: [one.identity, other.identity] });
+      }
+    }
+  }
   const worded = cases.map((site) => ({ site, words: wordsOf(site.title) })).filter(({ words }) => words.size >= FEWEST_WORDS);
   /** @type {Map<string, number>} */
   const counts = new Map();
@@ -496,23 +574,44 @@ function pairedTitles(cases) {
       let both = 0;
       for (const word of words) if (wasWords.has(word)) both++;
       const either = words.size + wasWords.size - both;
-      if (both * whole >= part * either) lines.push(`paired\ttitles\t${both}/${either}\t${named(was)}\t${named(site)}`);
+      if (both * whole >= part * either) lines.push({ line: `paired\ttitles\t${both}/${either}\t${named(was)}\t${named(site)}`, members: [was.identity, site.identity] });
     }
   });
   return lines;
 }
 
 /**
+ * The text of each file of code the command reads that git holds under `top`
+ * at the commit `commit`, by its path from `top`, as `treeTexts` gives it
+ * for a tree on disk. It throws where git cannot read it.
+ *
+ * @param {string} top
+ * @param {string} commit
+ * @returns {Record<string, string>}
+ */
+export function committedTexts(top, commit) {
+  const git = (/** @type {string[]} */ ...args) => execFileSync("git", ["-C", top, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+  /** @type {Record<string, string>} */
+  const texts = {};
+  const listed = git("ls-tree", "-r", "--name-only", "-z", commit, "--", TEST, ...IMPORTERS).split("\0");
+  for (const path of listed) if (CODE.test(path) && !path.startsWith(`${FIXTURES}/`)) texts[path] = git("show", `${commit}:${path}`);
+  return texts;
+}
+
+/**
  * Prints with `out` each candidate of the files the command reads under
- * `top`, or names with `err` each file it cannot read or whose parse gives a
- * syntax error and prints none, and gives the exit code.
+ * `top`, or, where `base` is a ref, each that does not stand at the merge
+ * base of `HEAD` and `base`, or names with `err` each file it cannot read
+ * or whose parse gives a syntax error, or the ref git does not know, and
+ * prints none, and gives the exit code.
  *
  * @param {string} top
  * @param {(text: string) => void} out
  * @param {(text: string) => void} err
+ * @param {string} [base]
  * @returns {number}
  */
-export function main(top, out, err) {
+export function main(top, out, err, base) {
   let texts;
   try {
     texts = treeTexts(top);
@@ -520,17 +619,36 @@ export function main(top, out, err) {
     err(`The suite's files could not be read, so no candidate is listed: ${/** @type {Error} */ (error).message}\n`);
     return 1;
   }
-  const { lines, unparsed } = candidates(texts);
-  for (const path of unparsed) err(`${path} does not parse, so no candidate is listed.\n`);
-  if (unparsed.length > 0) return 1;
-  for (const line of lines) out(`${line}\n`);
+  let result;
+  if (base === undefined) result = candidates(texts);
+  else {
+    let before;
+    try {
+      const git = (/** @type {string[]} */ ...args) => execFileSync("git", ["-C", top, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+      before = committedTexts(top, git("merge-base", "HEAD", base));
+    } catch (error) {
+      err(`The ref ${base} is not known to git in ${top}, so no candidate is listed: ${/** @type {Error} */ (error).message.trim()}\n`);
+      return 1;
+    }
+    result = newCandidates(texts, before);
+  }
+  for (const path of result.unparsed) err(`${path} does not parse, so no candidate is listed.\n`);
+  if (result.unparsed.length > 0) return 1;
+  for (const line of result.lines) out(`${line}\n`);
   return 0;
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = main(
-    process.cwd(),
-    (text) => process.stdout.write(text),
-    (text) => process.stderr.write(text),
-  );
+  const [flag, base, ...rest] = process.argv.slice(2);
+  if ((flag !== undefined && flag !== "--new") || (flag === "--new" && (base === undefined || rest.length > 0))) {
+    process.stderr.write("Usage: node apps/desktop/scripts/case-candidates.mjs [--new <base>]\n");
+    process.exitCode = 1;
+  } else {
+    process.exitCode = main(
+      process.cwd(),
+      (text) => process.stdout.write(text),
+      (text) => process.stderr.write(text),
+      base,
+    );
+  }
 }

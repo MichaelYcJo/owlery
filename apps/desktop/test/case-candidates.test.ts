@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { candidates, IMPORTERS, main, wordsOf } from "../scripts/case-candidates.mjs";
+import { candidates, IMPORTERS, main, newCandidates, wordsOf } from "../scripts/case-candidates.mjs";
 import { ownPath } from "./own-repository";
 
 /** The lines `candidates` gives for `texts`, each a file's text by its path from the top, of the method `method` alone where one is given. */
@@ -252,6 +252,52 @@ describe("the candidates the lister prints", () => {
       "unasserted\tapps/desktop/test/a.test.ts:4\ttwo lines and a tab",
       "unasserted\tapps/desktop/test/a.test.ts:5\tplain",
     ]);
+  });
+});
+
+describe("the candidates a change adds", () => {
+  const before = {
+    "apps/desktop/test/old.test.ts": text(
+      'import { it } from "vitest";',
+      'import { run } from "../src/run";',
+      'it.skip("was gated", () => { expect(1).toBe(1); });',
+      'it("pairs with a case a change adds", () => { run(1); expect(1).toBe(1); });',
+      'it("asserts nothing as it stood", () => { run(); });',
+      'it("asserts nothing and changes", () => { run(); });',
+    ),
+    "apps/desktop/test/helper.ts": text("export const KEPT = 1;", "export const CHANGED = 1;"),
+    "apps/desktop/test/moved.test.ts": text("const lonely = 1;"),
+  };
+
+  it("prints only the lines that name a case, a gated site, an export or a test file that does not stand in the same file with the same title and text, and none for what stood", () => {
+    expect(newCandidates(before, before)).toEqual({ lines: [], unparsed: [] });
+    const now = {
+      ...before,
+      "apps/desktop/test/old.test.ts": text(
+        'import { it } from "vitest";',
+        'import { run } from "../src/run";',
+        "// a line added above moves each case down",
+        'it.skip("was gated", () => { expect(1).toBe(1); });',
+        'it("pairs with a case a change adds", () => { run(1); expect(1).toBe(1); });',
+        'it("asserts nothing as it stood", () => { run(); });',
+        'it("asserts nothing and changes", () => { run(2); });',
+        'it("a case a change adds, pairing with one that stood", () => { run(1); expect(1).toBe(1); });',
+        'it.todo("written later");',
+      ),
+      "apps/desktop/test/helper.ts": text("export const KEPT = 1;", "export const CHANGED = 2;", "export const ADDED = 1;"),
+      "apps/desktop/test/renamed.test.ts": before["apps/desktop/test/moved.test.ts"],
+    };
+    expect(newCandidates(now, before)).toEqual({
+      lines: [
+        "gated\tapps/desktop/test/old.test.ts:9\twritten later\tit.todo",
+        "paired\tbodies\t17 tokens\tapps/desktop/test/old.test.ts:5\tpairs with a case a change adds\tapps/desktop/test/old.test.ts:8\ta case a change adds, pairing with one that stood",
+        "unasserted\tapps/desktop/test/old.test.ts:7\tasserts nothing and changes",
+        "unreached\texport\tapps/desktop/test/helper.ts:2\tCHANGED",
+        "unreached\texport\tapps/desktop/test/helper.ts:3\tADDED",
+        "unreached\tfile\tapps/desktop/test/renamed.test.ts",
+      ],
+      unparsed: [],
+    });
   });
 });
 
