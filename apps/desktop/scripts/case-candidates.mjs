@@ -49,13 +49,13 @@
 // file that does not stand at the merge base of `HEAD` and `<base>`, in the
 // same file with the same title or name and the same text, where a group's
 // text is its gate's, and as many copies of it as the file held: the lines of
-// what a change adds or changes. A pair or
-// a group is printed where one of its cases is such a case, and a file
-// renamed since the merge base reads as new. Where git does not know
-// `<base>`, or the folder is no repository, or `HEAD` and `<base>` share no
-// merge base, it names the ref on its error stream, prints no candidate and
-// exits 1. The cases stand in
-// `apps/desktop/test/case-candidates.test.ts`.
+// what a change adds or changes. A pair or a group is printed where one of
+// its cases is such a case, and a file renamed since the merge base reads as
+// new. Where git does not know `<base>`, or the folder is no repository, or
+// `HEAD` and `<base>` share no merge base, it names the ref on its error
+// stream, prints no candidate and exits 1. The cases stand in
+// `apps/desktop/test/case-candidates.test.ts` and
+// `apps/desktop/test/case-candidates-new.test.ts`.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";

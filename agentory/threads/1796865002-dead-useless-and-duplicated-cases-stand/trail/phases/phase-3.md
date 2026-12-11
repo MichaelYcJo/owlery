@@ -41,7 +41,7 @@ Each row below names its cases at `14ee872a` with their titles' opening words. S
 
 **Each mutant, as typed in the worktree's top, then the line it printed for each mutant and its last line.** The paths are written from the worktree's top, and `--cwd` was typed as the worktree's absolute path to `apps/desktop`. Each ran at `14ee872a`. After each run, `git status --porcelain` printed nothing (A6).
 
-`buffer.test.ts:182`, the case removed, under five mutants of `src/daemon/buffer.ts`, one for each step its assertion reads:
+`buffer.test.ts:182`, the case first taken as a duplicate and restored by round 1, under five mutants of `src/daemon/buffer.ts`, one for each step its assertion reads:
 
 ```
 agentic mutate apps/desktop/src/daemon/buffer.ts --cwd apps/desktop --tests "node scripts/test-in-electron.mjs test/buffer.test.ts --testNamePattern 'keeps a mode that was only reset'" --replace '([hl])/g;' '([h])/g;' --replace 'last.set(number, ends as string);' 'if (ends === "h") last.set(number, ends as string);' --replace '`\u001b[?${number}${ends}`' '`\u001b[?${number}h`' --replace 'text.lastIndexOf(FULL_RESET) + 1' 'text.lastIndexOf(FULL_RESET)' --replace 'const text = keepModes ? this.text() : "";' 'const text = "";'
