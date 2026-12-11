@@ -78,10 +78,12 @@ describe("ensureDaemon", () => {
   it("rejects at once with the daemon's last line, its exit code and the log's path where the daemon exits before it answers", async () => {
     const dir = scratch();
     const daemon = script(dir, `console.error("starting"); console.error("listen EINVAL: no socket\\n"); process.exit(3);`);
-    const { message, ms } = await refusal(dir, daemon);
+    // The wait the case hands `ensureDaemon`: a call that did not see the exit would reject at its end, so a refusal before it is one that saw the exit.
+    const waitMs = 5000;
+    const { message, ms } = await refusal(dir, daemon, waitMs);
     recordReading("the milliseconds ensureDaemon took to reject a daemon that exited before it answered", ms);
     expect(message).toBe(`the daemon did not start: listen EINVAL: no socket (exit code 3); see ${join(dir, "daemon.log")}`);
-    expect(ms).toBeLessThan(3000);
+    expect(ms).toBeLessThan(waitMs);
   });
 
   it("names the exit code alone where the daemon wrote nothing in this start, whatever an earlier start left in the log", async () => {
@@ -108,10 +110,9 @@ describe("ensureDaemon", () => {
     );
     const { message, ms } = await refusal(dir, daemon, 600);
     pids.push(Number(readFileSync(join(dir, "pid"), "utf8")));
+    // A call that waited past its limit for the daemon's own end, 30 s on, would name that end by its exit code.
     expect(message).toBe(`the daemon did not start; see ${join(dir, "daemon.log")}`);
-    recordReading("the milliseconds ensureDaemon took to reject a daemon at its limit of 600 ms", ms);
     expect(ms).toBeGreaterThanOrEqual(600);
-    expect(ms).toBeLessThan(3000);
   });
 });
 

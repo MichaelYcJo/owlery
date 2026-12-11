@@ -54,9 +54,8 @@ describe("the Claude adapter's role launch", () => {
   const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [] });
 
   /** Starts one run, of a role or a refresh, and gives its events once it has exited, and how long that took. A role's run is given `commands`, or the places of `placesIn`, and `scratch`, `accountDir`, `model` and `stage` where it is given them. */
-  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string; model?: string | null; stage?: Stage } = {}): Promise<{ events: RoleEvent[]; ms: number }> {
+  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string; model?: string | null; stage?: Stage } = {}): Promise<{ events: RoleEvent[] }> {
     const events: RoleEvent[] = [];
-    const at = Date.now();
     await new Promise<void>((resolve, reject) => {
       adapter
         .start({ prompt: "Q", cwd, ...(launch === "refresh" ? { refresh: true } : { role: launch, commands: bound.commands ?? placesIn(cwd), ...(bound.scratch === undefined ? {} : { scratch: bound.scratch }), ...(bound.accountDir === undefined ? {} : { accountDir: bound.accountDir }), ...(bound.model === undefined ? {} : { model: bound.model }), ...(bound.stage === undefined ? {} : { stage: bound.stage }) }) }, (event) => {
@@ -65,7 +64,7 @@ describe("the Claude adapter's role launch", () => {
         })
         .catch(reject);
     });
-    return { events, ms: Date.now() - at };
+    return { events };
   }
 
   it("writes the pair's rules file into its folder, readable by the user alone, launches the CLI with the bundle, the agent and that file, and reports the run of a session that lists the agent", async () => {
@@ -351,27 +350,22 @@ describe("the Claude adapter's role launch", () => {
   ])("fails a role launch whose session %s: an error result with the reason, the CLI stopped, and nothing else of the run but its exit", async (_, first, reason) => {
     // The CLI writes to its error stream, then would go on to answer and work for 30 seconds: the run ends because the adapter stops it.
     const { folder, env, bundleDir, rulesDir } = launch([first, ANSWER, RESULT], "exec sleep 30", ["echo 'still here' >&2"]);
-    const { events, ms } = await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER);
+    const { events } = await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER);
     expect(events).toEqual([
       { type: "result", text: reason, isError: true, usage: null },
-      // A process ended by a signal has no code.
+      // A process ended by a signal has no code, and a CLI the adapter left alone would end its sleep with 0.
       { type: "exit", exitCode: 1, errorOutput: "still here\n" },
     ]);
-    recordReading("the milliseconds a role launch the adapter stopped ran, from its start", ms);
-    // The CLI would work for 30 seconds, so a run that ends within 10 is one the adapter stopped. The time is counted from the run's start, the shell's start among it, so KILL_AFTER_MS is no bound for it under load.
-    expect(ms).toBeLessThan(10_000);
   });
 
   it("fails a role launch whose session gives a result before it said which agents it holds, and stops the CLI", async () => {
     const { folder, env, bundleDir, rulesDir } = launch([RESULT, ANSWER], "exec sleep 30");
-    const { events, ms } = await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER);
+    const { events } = await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER);
     expect(events).toEqual([
       { type: "result", text: "the session did not say which agents it holds", isError: true, usage: null },
+      // As above: the code of a process a signal ended, where the CLI's own end after its sleep exits 0.
       { type: "exit", exitCode: 1, errorOutput: "" },
     ]);
-    recordReading("the milliseconds a role launch the adapter stopped ran, from its start", ms);
-    // As above: the CLI would sleep for 30 seconds, and the time counts the run's start.
-    expect(ms).toBeLessThan(10_000);
   });
 
   it("reads the login of a role launch from the init line the role's check reads: a key there marks the cost as a charge", async () => {
@@ -401,13 +395,15 @@ describe("the Claude adapter's role launch", () => {
   it("gives a stopped role run the same stop as a caller's: a caller's stop after the failure gives the promise of the CLI's end", async () => {
     const { folder, env, bundleDir, rulesDir } = launch(['{"type":"system","subtype":"init","claude_code_version":"2.1.330","agents":[]}'], "exec sleep 30");
     const events: RoleEvent[] = [];
+    // The adapter's own stop at the failure starts the kill's timer, before the caller's stop is read: a CLI the signal did not end would be killed KILL_AFTER_MS after this reading at the soonest, and sooner than that after the caller's call.
+    const began = Date.now();
     const started = await claudeAdapter(env, { bundleDir, rulesDir }).start({ prompt: "Q", cwd: folder, role: PROOFER, commands: placesIn(folder) }, (event) => events.push(event));
     await until(() => (events.length === 0 ? undefined : true), "the run's first event", { read: () => events });
     const at = Date.now();
     await started.stop();
-    const took = Date.now() - at;
-    recordReading("the milliseconds a caller's stop took after the run's failure", took);
-    expect(took).toBeLessThan(KILL_AFTER_MS);
+    const ended = Date.now();
+    recordReading("the milliseconds a caller's stop took after the run's failure", ended - at);
+    expect(ended - began).toBeLessThan(KILL_AFTER_MS);
     await until(() => (events.length < 2 ? undefined : true), "the stopped run's exit", { read: () => events });
     expect(events.map((event) => event.type)).toEqual(["result", "exit"]);
   });
