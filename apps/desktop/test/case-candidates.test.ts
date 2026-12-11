@@ -26,7 +26,7 @@ describe("the candidates the lister prints", () => {
   it("prints as `gated` each case and each group a chain gates, by an alias or through vitest whole, with the gate's text through the gate, and no case under no gate nor a call vitest does not give", () => {
     const texts = {
       "apps/desktop/test/a.test.ts": text(
-        'import { describe, expect, it, test as check } from "vitest";',
+        'import { bench, describe, expect, it, test as check } from "vitest";',
         'import * as v from "vitest";',
         'it.skipIf(process.platform !== "darwin")("on macOS alone", () => { expect(1).toBe(1); });',
         'describe.runIf(ON)("a group run where ON", () => {',
@@ -40,11 +40,16 @@ describe("the candidates the lister prints", () => {
         'it("runs", () => { expect(1).toBe(1); });',
         'other.skip("not vitest\'s", () => undefined);',
         'it.each([1])("each, ungated %i", (n) => { expect(n).toBe(n); });',
+        'it.skip.each([3])("skipped each %i", (n) => { expect(n).toBe(n); });',
+        'bench.skip("a bench", () => undefined);',
+        'v.bench.skip("a bench through vitest whole", () => undefined);',
+        "it.skip();",
       ),
     };
     expect(listed(texts, "gated")).toEqual([
       "gated\tapps/desktop/test/a.test.ts:10\tthrough vitest whole\tv.it.fails",
       "gated\tapps/desktop/test/a.test.ts:11\teach %i\tit.skipIf(OFF)",
+      "gated\tapps/desktop/test/a.test.ts:15\tskipped each %i\tit.skip",
       'gated\tapps/desktop/test/a.test.ts:3\ton macOS alone\tit.skipIf(process.platform !== "darwin")',
       "gated\tapps/desktop/test/a.test.ts:4\ta group run where ON\tdescribe.runIf(ON)",
       "gated\tapps/desktop/test/a.test.ts:7\tskipped by its alias\tcheck.skip",
@@ -53,7 +58,7 @@ describe("the candidates the lister prints", () => {
     ]);
   });
 
-  it("prints as `unreached` each export of a helper no other file takes, and none that a test file, a script, a tool or the configuration takes by its name, by `*`, by `import()` or by `require()`", () => {
+  it("prints as `unreached` each export of a helper no other file takes, and none that a test file, a script, a tool or the configuration takes by its name, by `*`, by `import()`, by `require()` or by a type's `import()`, nor any export of a test file", () => {
     const texts = {
       "apps/desktop/test/helper.ts": text(
         "export const USED = 1;",
@@ -66,8 +71,14 @@ describe("the candidates the lister prints", () => {
         "export class Unused {}",
         "export interface Typed { a: number }",
         "const hidden = 3;",
+        "export const [first, , second] = LIST;",
       ),
       "apps/desktop/test/whole.ts": text("export const WHOLE = 1;"),
+      "apps/desktop/test/by-default.ts": text("export default 1;"),
+      "apps/desktop/test/assigned.ts": text("export default { a: 1 };"),
+      "apps/desktop/test/module.mts": text("export const MODULE = 1;"),
+      "apps/desktop/test/typed-import.ts": text("export const TYPED_IMPORT = 1;"),
+      "apps/desktop/test/vitest.ts": text("export const SHADOW = 1;"),
       "apps/desktop/test/dynamic.ts": text("export const DYNAMIC = 1;"),
       "apps/desktop/test/required.ts": text("export const REQUIRED = 1;"),
       "apps/desktop/test/by-script.ts": text("export const SCRIPTED = 1;"),
@@ -78,11 +89,16 @@ describe("the candidates the lister prints", () => {
       "apps/desktop/test/typed.ts": text("export const EVERY = 1;"),
       "apps/desktop/test/self.ts": text('import { SELF } from "./self";', "export const SELF = 1;"),
       "apps/desktop/test/b.test.ts": text(
-        'import { USED, type Shape } from "./helper";',
+        'import { USED as used, type Shape } from "./helper";',
         'import type { Typed } from "./helper.ts";',
         'import * as whole from "./whole";',
+        'import byDefault from "./by-default";',
+        'import { MODULE } from "./module.mjs";',
+        'import { SHADOW } from "vitest";',
         'const required = require("./required.js");',
+        'type Imported = typeof import("./typed-import");',
         'it("x", async () => { await import("./dynamic"); });',
+        "export const FROM_A_TEST = 1;",
       ),
       "apps/desktop/scripts/s.mjs": text('import { SCRIPTED } from "../test/by-script.ts";'),
       "scripts/t.mjs": text('import { TOOLED } from "../apps/desktop/test/by-tool.ts";'),
@@ -90,12 +106,16 @@ describe("the candidates the lister prints", () => {
     };
     expect(listed(texts, "unreached")).toEqual([
       "unreached\texport\tapps/desktop/test/again.ts:1\tagain",
+      "unreached\texport\tapps/desktop/test/assigned.ts:1\tdefault",
+      "unreached\texport\tapps/desktop/test/helper.ts:11\tfirst",
+      "unreached\texport\tapps/desktop/test/helper.ts:11\tsecond",
       "unreached\texport\tapps/desktop/test/helper.ts:2\tunused",
       "unreached\texport\tapps/desktop/test/helper.ts:3\t_dropped",
       "unreached\texport\tapps/desktop/test/helper.ts:5\tdefault",
       "unreached\texport\tapps/desktop/test/helper.ts:7\trenamed",
       "unreached\texport\tapps/desktop/test/helper.ts:8\tUnused",
       "unreached\texport\tapps/desktop/test/self.ts:2\tSELF",
+      "unreached\texport\tapps/desktop/test/vitest.ts:1\tSHADOW",
       "unreached\tfile\tapps/desktop/test/b.test.ts",
     ]);
   });
@@ -118,10 +138,10 @@ describe("the candidates the lister prints", () => {
     expect(listed(texts, "unreached\tfile")).toEqual(["unreached\tfile\tapps/desktop/test/alone.test.ts", "unreached\tfile\tapps/desktop/test/named.test.ts"]);
   });
 
-  it("prints as `unasserted` each case, a `.each` site once, whose body calls nothing that starts at `expect` or `assert`, and no case written with no body at its call", () => {
+  it("prints as `unasserted` each case, a `.each` site once, whose body calls nothing that starts at `expect` or `assert`, and no group, and no case written with no body at its call", () => {
     const texts = {
       "apps/desktop/test/a.test.ts": text(
-        'import { assert, expect, it } from "vitest";',
+        'import { assert, describe, expect, it } from "vitest";',
         'it("asserts nothing", () => { run(); });',
         'it("expects", () => { expect(run()).toBe(1); });',
         'it("expects softly", () => { expect.soft(run()).toBe(1); });',
@@ -131,10 +151,15 @@ describe("the candidates the lister prints", () => {
         'it("has its body elsewhere", run);',
         'it.each([1, 2])("each %i", (n) => { run(n); });',
         'it("is an expression", () => run());',
+        'describe("a group of nothing", () => { it.todo("later"); });',
+        'it("is a function", function () { run(); });',
+        "it.each`n\n${1}`(\"tagged each $n\", () => { run(); });",
       ),
     };
     expect(listed(texts, "unasserted")).toEqual([
       "unasserted\tapps/desktop/test/a.test.ts:10\tis an expression",
+      "unasserted\tapps/desktop/test/a.test.ts:12\tis a function",
+      "unasserted\tapps/desktop/test/a.test.ts:13\ttagged each $n",
       "unasserted\tapps/desktop/test/a.test.ts:2\tasserts nothing",
       "unasserted\tapps/desktop/test/a.test.ts:7\tnames expect and calls it not",
       "unasserted\tapps/desktop/test/a.test.ts:9\teach %i",
@@ -150,15 +175,18 @@ describe("the candidates the lister prints", () => {
         'it("is false of true", () => { expect(flag(true, null)).toBe(false); });',
         'it("adds through a template", () => { expect(add(`${one}`, 2)).toBe(3); });',
         'it("adds and negates", () => { expect(add(1, 2)).not.toBe(3); });',
-        'it("reads a private field", () => { expect(this.#a).toBe(1); });',
-        'it("reads another private field", () => { expect(this.#b).toBe(2); });',
+        'it("reads a private field", () => { expect(this.#a).toBe(read()); });',
+        'it("reads another private field", () => { expect(this.#b).toBe(read()); });',
         "/** A comment the tokens leave out. */",
         'it("adds two to three", () => { /** set aside */ expect(add(2, 3)).toBe(5); });',
+        'it("says one", () => { expect(say(`a ${one} b`)).toBe("x"); });',
+        'it("says two", () => { expect(say(`c ${two} d`)).toBe("y"); });',
       ),
       "apps/desktop/test/b.test.ts": text('import { expect, it } from "vitest";', 'it("sums in another file", () => { expect(sum(4, 5)).toBe(9); });'),
     };
     expect(listed(texts, "paired")).toEqual([
-      "paired\tbodies\t14 tokens\tapps/desktop/test/a.test.ts:7\treads a private field\tapps/desktop/test/a.test.ts:8\treads another private field",
+      "paired\tbodies\t16 tokens\tapps/desktop/test/a.test.ts:7\treads a private field\tapps/desktop/test/a.test.ts:8\treads another private field",
+      "paired\tbodies\t17 tokens\tapps/desktop/test/a.test.ts:11\tsays one\tapps/desktop/test/a.test.ts:12\tsays two",
       "paired\tbodies\t17 tokens\tapps/desktop/test/a.test.ts:2\tadds one to two\tapps/desktop/test/a.test.ts:3\tjoins the words\tapps/desktop/test/a.test.ts:4\tis false of true\tapps/desktop/test/a.test.ts:10\tadds two to three\tapps/desktop/test/b.test.ts:2\tsums in another file",
     ]);
   });
@@ -171,21 +199,24 @@ describe("the candidates the lister prints", () => {
         'it("works", () => { expect(2).toBe(2); });',
         'it("alpha bravo charlie delta echo foxtrot golf hotel", () => { expect(3).toBe(3); });',
         'it("alpha bravo charlie delta echo foxtrot kilo lima mike", () => { expect(4).toBe(4); });',
-        'it("reads a run", () => { expect(5).toBe(5); });',
+        'it("reads the run", () => { expect(5).toBe(5); });',
         'it("Reads THE run", () => { expect(6).toBe(6); });',
+        'it("names the case of each title twice", () => { expect(11).toBe(11); });',
       ),
       "apps/desktop/test/b.test.ts": text(
         'import { expect, it } from "vitest";',
         'it("reads the record of the run, and names its folder", () => { expect(7).toBe(7); });',
         'it("works", () => { expect(8).toBe(8); });',
-        'it("alpha bravo charlie delta echo foxtrot golf india juliet", () => { expect(9).toBe(9); });',
+        'it("india juliet golf foxtrot echo delta charlie bravo alpha", () => { expect(9).toBe(9); });',
         'it("reads the record of the run and names nothing at all", () => { expect(10).toBe(10); });',
+        'it("names the case of each title twice", () => { expect(12).toBe(12); });',
       ),
     };
     expect(listed(texts, "paired\ttitles")).toEqual([
-      "paired\ttitles\t7/10\tapps/desktop/test/a.test.ts:4\talpha bravo charlie delta echo foxtrot golf hotel\tapps/desktop/test/b.test.ts:4\talpha bravo charlie delta echo foxtrot golf india juliet",
+      "paired\ttitles\t7/10\tapps/desktop/test/a.test.ts:4\talpha bravo charlie delta echo foxtrot golf hotel\tapps/desktop/test/b.test.ts:4\tindia juliet golf foxtrot echo delta charlie bravo alpha",
       "paired\ttitles\t7/9\tapps/desktop/test/a.test.ts:2\treads the record of the run and names its file\tapps/desktop/test/b.test.ts:2\treads the record of the run, and names its folder",
       "paired\ttitles\tequal\tapps/desktop/test/a.test.ts:3\tworks\tapps/desktop/test/b.test.ts:3\tworks",
+      "paired\ttitles\tequal\tapps/desktop/test/a.test.ts:8\tnames the case of each title twice\tapps/desktop/test/b.test.ts:6\tnames the case of each title twice",
     ]);
   });
 

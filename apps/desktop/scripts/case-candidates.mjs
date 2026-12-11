@@ -87,9 +87,6 @@ const CODE = /\.(?:ts|mts|cts|js|mjs|cjs)$/u;
 /** A test file. */
 const TEST_FILE = /\.test\.ts$/u;
 
-/** The endings a relative import's file is looked for with, after the path as written. */
-const ENDINGS = [".ts", ".mts", ".mjs", ".js", "/index.ts"];
-
 /**
  * @typedef {{ path: string, line: number, title: string, body: ts.Node | undefined, function: string, gate: string | null }} Site
  * A call of a case or a group: its file's path from the top, its line from
@@ -138,22 +135,22 @@ export function treeTexts(top) {
     }
     for (const entry of readdirSync(at, { recursive: true, withFileTypes: true })) {
       const path = relative(top, join(entry.parentPath, entry.name)).split(sep).join("/");
-      if (entry.isFile() && CODE.test(path) && !path.startsWith(`${FIXTURES}/`) && !path.split("/").includes("node_modules")) texts[path] = readFileSync(join(top, path), "utf8");
+      if (entry.isFile() && CODE.test(path) && !path.startsWith(`${FIXTURES}/`)) texts[path] = readFileSync(join(top, path), "utf8");
     }
   }
   return texts;
 }
 
 /**
- * The lines of the candidates among `texts`, each file's text by its path
- * from the top, sorted, and the paths whose parse gives a syntax error. Where
- * one does, no line is given.
+ * The lines of the candidates among `texts`, each file of code's text by its
+ * path from the top, sorted, and the paths whose parse gives a syntax error.
+ * Where one does, no line is given.
  *
  * @param {Readonly<Record<string, string>>} texts
  * @returns {{ lines: string[], unparsed: string[] }}
  */
 export function candidates(texts) {
-  const code = Object.keys(texts).filter((path) => CODE.test(path)).sort(byUnits);
+  const code = Object.keys(texts).sort(byUnits);
   const sources = parsed(texts, code);
   const unparsed = code.filter((path) => sources.get(path) === undefined);
   if (unparsed.length > 0) return { lines: [], unparsed };
@@ -186,8 +183,6 @@ function parsed(texts, code) {
     const text = texts[fileName];
     return text === undefined ? undefined : ts.createSourceFile(fileName, text, language, true);
   };
-  host.fileExists = (fileName) => texts[fileName] !== undefined;
-  host.readFile = (fileName) => texts[fileName];
   const program = ts.createProgram({ rootNames: code, options, host });
   return new Map(
     code.map((path) => {
@@ -231,7 +226,7 @@ function chainOf(/** @type {ts.Expression} */ expression) {
 /** Whether `call` is the last call of its chain, so no call or property continues it. */
 function ends(/** @type {ts.CallExpression} */ call) {
   const parent = call.parent;
-  return !((ts.isCallExpression(parent) || ts.isPropertyAccessExpression(parent)) && parent.expression === call) && !(ts.isTaggedTemplateExpression(parent) && parent.tag === call);
+  return !((ts.isCallExpression(parent) || ts.isPropertyAccessExpression(parent)) && parent.expression === call);
 }
 
 /** The calls of a case or a group in `source`, the file at `path`. */
@@ -250,9 +245,9 @@ function sitesOf(/** @type {string} */ path, /** @type {ts.SourceFile} */ source
         const gating = links.findIndex((link) => ts.isPropertyAccessExpression(link) && GATES.has(link.name.text));
         const gateLink = links[gating];
         const called = links[gating + 1];
-        const gate = gateLink === undefined ? null : collapsed((called !== undefined && ts.isCallExpression(called) && called.expression === gateLink ? called : gateLink).getText(source));
+        const gate = gateLink === undefined ? null : collapsed((called !== undefined && ts.isCallExpression(called) ? called : gateLink).getText(source));
         const title = /** @type {ts.Expression} */ (node.arguments[0]);
-        const body = node.arguments.slice(1).find((argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument));
+        const body = node.arguments.find((argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument));
         sites.push({
           path,
           line: lineOf(node),
@@ -273,10 +268,9 @@ function sitesOf(/** @type {string} */ path, /** @type {ts.SourceFile} */ source
 function asserts(/** @type {ts.Node} */ body) {
   let found = false;
   const visit = (/** @type {ts.Node} */ node) => {
-    if (found) return;
     if (ts.isCallExpression(node)) {
-      const start = chainOf(node.expression)[0];
-      if (start !== undefined && ts.isIdentifier(start) && ASSERTIONS.has(start.text)) found = true;
+      const start = /** @type {ts.Expression} */ (chainOf(node.expression)[0]);
+      if (ts.isIdentifier(start) && ASSERTIONS.has(start.text)) found = true;
     }
     ts.forEachChild(node, visit);
   };
@@ -295,9 +289,8 @@ function asserts(/** @type {ts.Node} */ body) {
  */
 function resolved(from, specifier, code) {
   if (!specifier.startsWith(".")) return null;
-  const path = posix.normalize(posix.join(posix.dirname(from), specifier));
-  const swapped = path.replace(/\.(m?)js$/u, ".$1ts");
-  for (const tried of [path, swapped, ...ENDINGS.map((ending) => `${path}${ending}`)]) if (code.has(tried)) return tried;
+  const path = posix.join(posix.dirname(from), specifier);
+  for (const tried of [path, path.replace(/\.(m?)js$/u, ".$1ts"), `${path}.ts`]) if (code.has(tried)) return tried;
   return path;
 }
 
@@ -368,7 +361,6 @@ function bound(/** @type {ts.BindingName} */ name) {
 function reaches(/** @type {ts.Node} */ node) {
   let found = false;
   const visit = (/** @type {ts.Node} */ at) => {
-    if (found) return;
     if (ts.isCallExpression(at) && ts.isIdentifier(at.expression) && REACHES.has(at.expression.text)) found = true;
     ts.forEachChild(at, visit);
   };
