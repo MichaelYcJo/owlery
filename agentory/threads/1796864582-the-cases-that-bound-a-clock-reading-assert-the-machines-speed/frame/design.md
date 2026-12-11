@@ -160,7 +160,6 @@ Each row takes out a member's upper bound on its reading, and with it the call o
 | Removes | Coordinate | Where it lands, or why it can go |
 |---|---|---|
 | M1's upper bound, reading and call | `apps/desktop/test/built-app.test.ts#the milliseconds endNow took over a process it read as ended` | The case's assertion that `endNow` answers `[]` holds the fact |
-| M2's upper bound, reading and call | `apps/desktop/test/chain-gate.test.ts#the milliseconds the daemon's close took with the gate's command running` | The case's assertion on the ledger's entry holds it |
 | M6's upper bound, reading and call | `apps/desktop/test/claude-adapter.test.ts#the milliseconds from the run's start to its reported exit` | The case's assertion that the child still runs holds it |
 | M8's and M9's upper bound, reading and call | `apps/desktop/test/claude-role-launch.test.ts#the milliseconds a role launch the adapter stopped ran, from its start` | Each case's assertion on the exit event's code holds it |
 | M12's upper bound and call | `apps/desktop/test/daemon-client.test.ts#the milliseconds ensureDaemon took to reject a daemon at its limit of 600 ms` | The case's assertion on the message holds it, and the lower bound stays |
