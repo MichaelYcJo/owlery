@@ -76,4 +76,4 @@ The work changes test files and their helpers, and no file under `apps/desktop/s
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-11 | What did the reading of the frame against the issue propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject. | The frame at `bcfe66c6`, read against #1166's *Scope* and its one *Done when* item. The item's three outcomes stand as *Scope* item 1's `bound`, `state` and `order`, each member's row says which and why (H1, A4), and the item's "bound read from both machines' recorded readings" stands as G4's test of each bound against both machines' readings in *Scope* item 1's columns, the derivation of a number from them having been taken out by the owner's narrowing of 2026-12-09 and rejected in *Alternatives considered*. | AgenticSeal 0.58.0 `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |

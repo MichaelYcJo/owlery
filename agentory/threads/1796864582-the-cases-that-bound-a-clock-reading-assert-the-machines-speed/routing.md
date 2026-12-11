@@ -24,3 +24,5 @@ The owner's words that delegate the work, in this session on 2026-12-10: "0.6.1 
 - **Branch:** cut from `origin/release/v0.6.1` at `7ec7c12f` on 2026-12-10, the branch cut that day from `main` after release 0.6.0 merged.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.52.0.
+
+The owner's words that start the build, in another session on 2026-12-11: "응 0.6.1 시작해줘". That session takes the work over from the pushed frame and runs the build, the rounds, the inspection and the merge under AgenticSeal 0.58.0; the rows above stand as answered.
