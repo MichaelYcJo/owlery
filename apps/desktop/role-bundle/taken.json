@@ -9,6 +9,7 @@
     "docs/forms/the-rule-changes.md": { "from": ["skills/settle/rule-changes.md"], "release": "0.52.0" },
     "skills/agent-contract/SKILL.md": { "from": ["skills/agent-contract/SKILL.md"], "release": "0.52.0" },
     "skills/code-review/SKILL.md": { "from": ["skills/code-review/SKILL.md"], "release": "0.52.0" },
+    "skills/code-review/when-a-case-acts.md": { "from": ["skills/code-review/when-a-case-acts.md"], "release": "0.58.0" },
     "skills/core/SKILL.md": { "from": ["skills/core/SKILL.md"], "release": "0.52.0" },
     "skills/implement/SKILL.md": { "from": ["skills/implement/SKILL.md"], "release": "0.52.0" },
     "skills/implement/fix-pass.md": { "from": ["skills/implement/fix-pass.md"], "release": "0.52.0" },

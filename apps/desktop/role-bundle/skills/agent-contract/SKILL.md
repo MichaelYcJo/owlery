@@ -178,7 +178,10 @@ quietly taking it back.
 
 Show the case failing, against the old code (reached as rule 22 states) or
 with the sentence it pins deleted, before it is committed as a case, and say
-in the hand-back how it was shown. A case that asserts something is not named, counted, read or
+in the hand-back how it was shown. A case of a unit the change adds fails
+against the old code at its import, whatever the unit does, so it is shown
+failing against a break of that unit instead, as `skills/verify/SKILL.md`
+*A unit: a break by hand* states. A case that asserts something is not named, counted, read or
 let through passes against old code that does none of it, so it is shown
 red with only the guard it names removed, and its failing line is read for
 that guard. Where it stays green because a second guard also holds it, or

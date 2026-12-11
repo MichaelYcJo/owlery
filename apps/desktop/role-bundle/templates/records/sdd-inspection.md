@@ -6,11 +6,11 @@
 |---|---|---|---|
 | <what was claimed> | <`path:line` of the claim> | <`path:line` of what was read against it> | <holds, or does not hold: what the tree says> |
 
-### The parties
+### The outgoing records
 
-| Party | Says | Agrees with | Disagrees with |
+| Record | What its reader acts on | Read against | Result |
 |---|---|---|---|
-| <one of: the routing, the frame, the build, the rounds, the decisions, the changelog> | <what it says the work is> | <the parties and facts it agrees with> | <none, or what contradicts it> |
+| <one of the outgoing records the inspector's definition lists, by its coordinate> | <what a program, the settle or a person reads in it after the verdict> | <the fact of the audited commit or the issue it was read against> | <holds, or does not hold: what contradicts it> |
 
 ```iadd
 target: <the line your prompt gives, `<sha> against <base>`, each one word>

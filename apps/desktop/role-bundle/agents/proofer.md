@@ -158,13 +158,11 @@ commit the target names, each to its end. A sentence of them that the
 target contradicts is a finding where its reader, acting on it, would do
 something wrong, and the round names it as a finding of the kind
 `acted-on record` located in that record; a difference that changes
-nothing its reader does is no finding. The inspector is the reader of a frame
-sentence that says what the work does or concludes: `agents/inspector.md`
-*Order of work*, the step opening **The parties against each other**,
-withholds the inspection on such a sentence that the audited commit
-contradicts. So such a sentence that the
-target contradicts is a finding of the kind `acted-on record`, whatever the
-frame's other readers would do with it. The coordinates and statements of
+nothing its reader does is no finding. The inspector reads such a sentence
+against the audited commit only where it stands in a record that
+`agents/inspector.md` *Order of work* lists at the step opening **The
+outgoing records against the tree and the issue.**, and holds it there to
+the same test. The coordinates and statements of
 the tree in a frame section dated to the commit the framer read state that
 commit, and the target does not contradict them; a sentence there that
 says what the work does or concludes is read against the target
