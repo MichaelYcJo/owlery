@@ -119,7 +119,7 @@ describe("the calls of gh issue", () => {
     const reading = refusal(readPickedIssue({ ...cli, ended: ending.signal }, 7));
     await until(() => (calls().length === 1 ? true : undefined), "the call of gh", { read: calls });
     ending.abort();
-    // A read the signal did not end would end after gh's sleep, with what gh printed.
+    // A read the signal did not end would end at the call's limit, with a refusal that names the limit.
     expect(await reading).toBe("the signal SIGTERM ended gh issue view");
     expect(await refusal(readPickedIssue({ ...cli, ended: ending.signal }, 7))).toBe("gh issue view did not start: it was ended before it started");
     expect(calls()).toHaveLength(1);
