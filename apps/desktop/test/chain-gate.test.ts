@@ -15,6 +15,7 @@ import { alive } from "./built-app";
 import { clean, fixes, gateRecord, noted, roles } from "./chain-roles";
 import { GATE_GIVEN, client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { recordReading } from "./recorded-times";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { BUNDLE, MODULE_M } from "./chain-command-run";
@@ -65,8 +66,10 @@ describe("the broad gate of a work item's chain", () => {
     return made;
   }
   const env = (more: Record<string, string> = {}): Record<string, string> => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", ...more });
+  /** How long the child of `SLEEPS` sleeps, which a case's bound reads: a close that waited for the command's own end would take this long from before the command started. */
+  const SLEEP_MS = 30_000;
   /** A command that starts a child and waits, and writes both process ids into the folder `$OUT`. */
-  const SLEEPS = 'sleep 30 & echo $! > "$OUT/child"; echo $$ > "$OUT/shell"; wait';
+  const SLEEPS = `sleep ${String(SLEEP_MS / 1000)} & echo $! > "$OUT/child"; echo $$ > "$OUT/shell"; wait`;
   /** The ids of the shell and the child a waiting command wrote, once both stand. */
   async function pidsIn(out: string): Promise<number[]> {
     const read = (name: string): string => (existsSync(join(out, name)) ? readFileSync(join(out, name), "utf8") : "");
@@ -503,11 +506,16 @@ describe("the broad gate of a work item's chain", () => {
     const out = outside();
     const stood = await standing(cleanups, ["Cleared work"], { gate: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
     const a = stood.workItems[0]!;
+    // The command's sleep starts with the chain's gate, so the clock that bounds the close starts before the chain does.
+    const started = Date.now();
     expect(await stood.c.startChain(a.id)).toBe("done");
     await gateRuns(stood.c, a.id);
     const pids = await pidsIn(out);
-    // A close that waited for the command's own end, after its sleep of 30 s, would not record the run as the daemon's stop, which the ledger's entry below holds.
+    const closing = Date.now();
     await stood.d.close();
+    const ended = Date.now();
+    recordReading("the milliseconds the daemon's close took with the gate's command running", ended - closing);
+    expect(ended - started).toBeLessThan(SLEEP_MS);
     await gone(pids);
     expect((JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain).toMatchObject({ state: "running", says: "The broad gate is running.", stages: [{ kind: "round" }, { kind: "gate", state: "working", pid: pids[1] }] });
     const ledger = (): { stage: unknown; state: string; stopped: string | null }[] => readFileSync(join(stood.runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { stage: unknown; state: string; stopped: string | null });
