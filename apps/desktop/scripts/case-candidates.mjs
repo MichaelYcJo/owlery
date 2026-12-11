@@ -229,6 +229,23 @@ function ends(/** @type {ts.CallExpression} */ call) {
   return !((ts.isCallExpression(parent) || ts.isPropertyAccessExpression(parent)) && parent.expression === call);
 }
 
+/**
+ * Vitest's name of the function of a case or a group that the chain `links`
+ * calls, where it starts at a local name of `names`, or at a name of `wholes`
+ * followed by such a function, and undefined otherwise.
+ *
+ * @param {ts.Expression[]} links
+ * @param {ReadonlyMap<string, string>} names
+ * @param {ReadonlySet<string>} wholes
+ */
+function calledName(links, names, wholes) {
+  const [start, next] = links;
+  if (start === undefined || !ts.isIdentifier(start)) return undefined;
+  if (!wholes.has(start.text)) return names.get(start.text);
+  const name = next !== undefined && ts.isPropertyAccessExpression(next) ? next.name.text : "";
+  return CASES.has(name) || GROUPS.has(name) ? name : undefined;
+}
+
 /** The calls of a case or a group in `source`, the file at `path`. */
 function sitesOf(/** @type {string} */ path, /** @type {ts.SourceFile} */ source) {
   const { names, wholes } = vitestNames(source);
@@ -237,10 +254,7 @@ function sitesOf(/** @type {string} */ path, /** @type {ts.SourceFile} */ source
   const visit = (/** @type {ts.Node} */ node) => {
     if (ts.isCallExpression(node) && ends(node) && node.arguments.length > 0) {
       const links = chainOf(node.expression);
-      const start = /** @type {ts.Expression} */ (links[0]);
-      const whole = ts.isIdentifier(start) && wholes.has(start.text) ? 1 : 0;
-      const first = links[whole];
-      const name = first === undefined ? undefined : ts.isIdentifier(first) ? (whole === 0 ? names.get(first.text) : undefined) : ts.isPropertyAccessExpression(first) && whole === 1 && (CASES.has(first.name.text) || GROUPS.has(first.name.text)) ? first.name.text : undefined;
+      const name = calledName(links, names, wholes);
       if (name !== undefined) {
         const gating = links.findIndex((link) => ts.isPropertyAccessExpression(link) && GATES.has(link.name.text));
         const gateLink = links[gating];

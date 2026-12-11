@@ -132,7 +132,7 @@ describe("the candidates the lister prints", () => {
       "apps/desktop/test/reacher.ts": text('import { ownPath } from "./own-repository";', 'export const PLACE = ownPath("scripts", __filename);'),
       "apps/desktop/test/direct.test.ts": text('import { ownFile } from "./own-repository";', 'const read = ownFile("docs/testing.md", __filename);'),
       "apps/desktop/test/own-repository.ts": text("export function ownPath(): void {}", "export function ownFile(): void {}"),
-      "apps/desktop/test/named.test.ts": text('import { ownPathOf } from "./elsewhere";', "const at = { ownPath: 1 }.ownPath;", "ownPathOf();"),
+      "apps/desktop/test/named.test.ts": text('import { ownPathOf } from "./elsewhere";', 'import { ownPath } from "./own-repository";', "const at = { ownPath: 1 }.ownPath;", "const label = ownPath.name;", "ownPathOf();"),
       "apps/desktop/test/elsewhere.ts": text("export function ownPathOf(): void {}"),
     };
     expect(listed(texts, "unreached\tfile")).toEqual(["unreached\tfile\tapps/desktop/test/alone.test.ts", "unreached\tfile\tapps/desktop/test/named.test.ts"]);
