@@ -429,8 +429,8 @@ difference in its close block. The exception is a coordinate a later step
 reads by its value: the `file:`, `section:` and `from:` of an operation of
 `## Rule changes`, the coordinate of a `## Removes` row, and a command of a
 *Verified by* cell. A fix that changes one changes the design, and a fix
-pass rewrites one the fold leaves, as `agents/crafter.md` *Before you hand
-back, your range and the work item's records are read whole against HEAD*
+pass rewrites one the fold leaves, as `agents/crafter.md` *Before a fix pass
+hands back, its range and the work item's records are read whole against HEAD*
 states, so neither leaves it standing. A finding whose fix is a change of
 the code, the tests or the records that the frame already describes
 changes no design. Where none changes it, the answer is `no`. Your `grounds:` line names the findings the answer

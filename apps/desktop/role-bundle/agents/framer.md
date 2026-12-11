@@ -193,11 +193,19 @@ structure, checked.
 **A fix of a symptom is framed only after what produces the symptom is
 named.** Where the issue reports a symptom, such as a failure, a delay, a
 load or a cost, `## Grounding` names what produces it, read from the tree or
-measured by a probe, before *Alternatives considered* weighs a fix. Where
+measured by a probe, before *Alternatives considered* weighs a fix; a
+producer neither read nor measured is named nowhere as one. Where no read
+of the tree and no probe you can run in your session shows it,
+`## Grounding` says that the producer was not shown, and the question
+becomes a row of `frame/questions.md`, as *A question a command answers is
+answered by running it* has a row say why no probe could run. Where
 what produces it stands in the repository, or a run of the repository's own
 adds to it, and it is not what the issue asks to change, the frame frames
 the change of what produces it, and the fix of the symptom alone is a
-`rejected` row of *Alternatives considered*. Where what produces it stands
+`rejected` row of *Alternatives considered*. Where what produces it is what
+the issue asks to change, the frame frames that change as the issue asks,
+and this rule owes no `rejected` row of the symptom's fix and no row that
+offers a narrowing. Where what produces it stands
 outside the repository, such as a host or a service the repository does not
 run, and no run of the repository's own adds to it, `## Grounding` says
 where it stands, and the frame frames the fix of the symptom. A wait, a

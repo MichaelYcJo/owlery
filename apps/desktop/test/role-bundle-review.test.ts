@@ -344,12 +344,7 @@ describe("the role bundle", () => {
   });
 
   it("names who acts in the review skill and the fix pass's document, in place of a reader addressed as you, and spells the skill's title with no dash (the port of AgenticSeal 0.50.2's rewrite)", () => {
-    // A `you` that stands in a cited heading of another text is that text's spelling, and the case leaves it.
-    const cited = "Before you hand back, your range and the work item's records are read whole against HEAD";
-    for (const file of ["skills/code-review/SKILL.md", "skills/implement/fix-pass.md"]) {
-      const text = read(file).replace(/\s+/gu, " ").split(cited).join("");
-      expect(text.match(/\byou(?:r)?\b/giu), file).toBeNull();
-    }
+    for (const file of ["skills/code-review/SKILL.md", "skills/implement/fix-pass.md"]) expect(read(file).replace(/\s+/gu, " ").match(/\byou(?:r)?\b/giu), file).toBeNull();
     expect(read("skills/code-review/SKILL.md")).toContain("\n# code-review, compliance first, then quality\n");
     expect(read("skills/code-review/SKILL.md").replace(/\s+/gu, " ")).toContain("The proofer assumes the code has defects, and looks for them. A pass with no grounds is forbidden: where the proofer is unsure, it writes a question, not a pass.");
   });
@@ -367,12 +362,16 @@ describe("the role bundle", () => {
     expect(form).not.toContain("a line the check reads, a row a script reads, or a line Owlery copies");
   });
 
-  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected", () => {
+  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, and a phase to no such read; has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected (S4 of #1179)", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     for (const [file, said] of [
+      // H6 of #1179: the rule binds a fix pass, and a phase closes with no read of its range.
+      ["agents/crafter.md", "**Before a fix pass hands back, its range and the work item's records are read whole against HEAD.** A phase closes with no read of its range: the round that follows it reads the phase's diff and the work item's records in its own context. In a fix pass, after your last commit, read every hunk of your range's diff"],
+      ["agents/crafter.md", "At a build and in a fix pass, fix every statement HEAD contradicts that your work or this read shows you in a file your *Job* lets you write."],
+      ["agents/crafter.md", "in a fix pass the account the rule *Before a fix pass hands back, its range and the work item's records are read whole against HEAD* asks for,"],
       // The read binds a pane's session that makes the pass itself, and the text says what the crafter's Job and hand-back stand for there (issue #236).
-      ["skills/implement/fix-pass.md", "**Then whoever makes the pass makes the reading `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for: the crafter, and a pane's session that makes the pass itself and records it with `--by the session`.**"],
+      ["skills/implement/fix-pass.md", "**Then whoever makes the pass makes the reading `agents/crafter.md` *Before a fix pass hands back, its range and the work item's records are read whole against HEAD* asks for: the crafter, and a pane's session that makes the pass itself and records it with `--by the session`.**"],
       ["skills/implement/fix-pass.md", "Where a pane's session makes the pass, that rule's *Job* stands for the work item: a pane's session built the work and wrote the work item's records, so it corrects every statement HEAD contradicts in its range and in each file of the work item's directory that the rule names."],
       ["skills/implement/fix-pass.md", "That rule's hand-back stands for the close blocks: each item the rule has the crafter write as a departure or name in its hand-back, a pane's session names in the `answer:` of the close block of the finding the item concerns, otherwise in the `answer:` of the last close block it hands back, and where it hands back none, in `gaps.md` `## Not done`."],
       // A fact a finding corrects is corrected wherever it is stated, and the close block says how the places were found.
@@ -386,9 +385,10 @@ describe("the role bundle", () => {
       ["agents/crafter.md", "In a fix pass, a place in a line of the frame is corrected too, since your *Job* gives you that line."],
       ["agents/crafter.md", "In a fix pass, each item this rule has you write as a departure or name in the hand-back goes instead into the `answer:` of the close block of the finding the item concerns, and otherwise into the `answer:` of the last close block you hand back, and where you hand back none, into `gaps.md` `## Not done`, since no party of the Owl Chain folds a fix pass's hand-back."],
       ["skills/implement/fix-pass.md", "Where the finding corrects a fact, the `answer:` also names the search the pass ran for the other places that state the fact, and each place beyond the finding's `location:` lines that the pass corrected, or says that the search found none."],
-      ["skills/implement/fix-pass.md", "The search is the `git grep` that `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for, run on each name and word the fact carries, an identifier, a path, a value or a heading among them, and not on one wording of the fact, and the `answer:` calls it a sample."],
+      ["skills/implement/fix-pass.md", "The search is the `git grep` that `agents/crafter.md` *Before a fix pass hands back, its range and the work item's records are read whole against HEAD* asks for, run on each name and word the fact carries, an identifier, a path, a value or a heading among them, and not on one wording of the fact, and the `answer:` calls it a sample."],
     ] as const)
       expect(flat(file), `${file}: ${said}`).toContain(said);
+    expect(flat("agents/crafter.md")).not.toContain("In a phase and in a fix pass, after your last commit");
   });
 
   it("asks the proofer for a recurs line where a finding stands in a function or a method an earlier round's finding named, names the line in the form where the other references stand and shows it in the template; and tells the fix pass, under the heading its prompt cites, that such a finding owes its unit's whole class (S12 and S13 of #543)", () => {

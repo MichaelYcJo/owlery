@@ -232,9 +232,9 @@ describe("the role bundle", () => {
       "A judgment of the orchestrator stands in no section of it: in a chain the daemon runs, the daemon writes it from the orchestrator agent's answer as a block of the work item's `decisions.md`; in a pane, the chain command writes the route the same way, and the pane's session judges the convergence and a stage's questions itself, tells the person, and under `Automation` `yes` writes a question's default as a row of `frame/questions.md` | before implementing (gated work) |",
       "| `frame/design.md` | `templates/records/sdd-design.md` | the framer | WHAT — scope, mandatory user scenarios & acceptance, grounding clauses, the handovers of *Data & interfaces*, each numbered `H<n>`,",
       // Scope item 8: what a phase record holds of what the build took.
-      "each gap of the frame the build filled, with what it took and who reads the result, each choice it took from a `left to the build` row that names a reader, and anything the next phase needs.",
+      "each gap of the frame the build filled, with what it took and who reads the result, and each choice it took from a `left to the build` row that names a reader.",
       "a fold rewrites it with the fact of the decision it takes in, and a reader holds it against HEAD.",
-      "A fix pass that hands back no close block also writes here what a close block would have carried, as `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* states.",
+      "A fix pass that hands back no close block also writes here what a close block would have carried, as `agents/crafter.md` *Before a fix pass hands back, its range and the work item's records are read whole against HEAD* states.",
       "**`skills/agent-contract/SKILL.md` binds a session that drives the work directly too, and reaches it only where that session loads it.**",
     ])
       expect(flat, said).toContain(said);
@@ -310,5 +310,58 @@ describe("the role bundle", () => {
     const skill = flat("skills/implement/SKILL.md");
     expect(skill).toContain("as `answered <date> by <who>: **<name>**`, `<name>` the name in bold of one option of the row's `Options & what each implies` cell, never by whoever asked. An answerer whose choice is no option of the row adds it to that cell with its name in bold, then names it.");
     expect(skill).not.toContain("as `answered <date> by <who>`, never");
+  });
+
+  it("takes AgenticSeal 0.52.1 to 0.58.0's checklist for the framer in Owlery's words: a number set from runs names the limits outside the repository, a commit the work item's own branch does not hold is named only where a main or release ref holds it, and a test the work removes, moves or narrows names what holds its behaviour after; the plan's template names a commit only as that item allows; and the work item's own pull request and Claude Code's run of what the work adds are no later act (S2 of #1179)", () => {
+    const method = flat("skills/implement/framing.md");
+    const rules = method.slice(method.indexOf("## Rules "));
+    for (const lead of ["**A number set from runs, and the limits outside the repository.**", "**A commit the work item's own branch does not hold.**", "**A test the work removes, moves or narrows.**"]) expect(rules, lead).toContain(lead);
+    for (const said of [
+      "`## Grounding` names each limit outside the repository that bounds the number, such as a hosted runner's jobs at once, a service's rate or a machine's cores, with the read that gave the limit, or labels the limit `unverified` and names who answers it.",
+      "Name it only where a `main` or release ref holds it, which `git for-each-ref --format='%(refname)' --contains <commit>` shows by the refs it lists;",
+      "Where no such ref holds it, the frame states what its reader needs, with the date of the read, or cites the issue that holds it, and names no commit.",
+      "Each such test is a `## Removes` row whose last cell names the behaviour the test held, the wiring between modules and an effect on git or on files among it, and the case that holds that behaviour after the change.",
+      "Where no case would hold the behaviour, the frame keeps the test and writes no row for it.",
+      "The work item's own pull request is not a later act, and the cell gives no run to it: it opens only after the inspector clears the work, so no stage takes a run on it.",
+      "A run Claude Code makes of what the work adds, such as its firing of a hook the work adds, is not a later act either: a session started on the branch's tree takes it before the pull request, and since that session starts an agent, the cell gives the run to the person, as it gives every run that starts an agent.",
+    ])
+      expect(method, said).toContain(said);
+    const plan = flat("templates/records/sdd-plan.md");
+    expect(plan).toContain("is stated with the date it was read at, as contract rule 19 states, and a commit is named beside the date only as the item **A commit the work item's own branch does not hold.** of `skills/implement/framing.md` *Each fact of the checklist is stated, or left to the build in so many words* allows;");
+    expect(plan).not.toContain("with the date or the commit it was read at");
+  });
+
+  it("has the framer name what produces a symptom first even where no read shows it, and owe no rejected row where the producer is what the issue asks to change; the method's step 4 cites that rule; and the rule-change form has a framer quote another unsettled design's to as its from where it replaces that to (S3 and S13 of #1179)", () => {
+    const framer = flat("agents/framer.md");
+    for (const said of [
+      "a producer neither read nor measured is named nowhere as one.",
+      "Where no read of the tree and no probe you can run in your session shows it, `## Grounding` says that the producer was not shown, and the question becomes a row of `frame/questions.md`,",
+      "Where what produces it is what the issue asks to change, the frame frames that change as the issue asks, and this rule owes no `rejected` row of the symptom's fix and no row that offers a narrowing.",
+    ])
+      expect(framer, said).toContain(said);
+    const method = flat("skills/implement/framing.md");
+    expect(method).toContain("for a symptom the issue reports, a bug's failure among them, what produces it, as `agents/framer.md` *A fix of a symptom is framed only after what produces the symptom is named* has you name it.");
+    expect(method).not.toContain("a bug's cause");
+    expect(flat("docs/forms/the-rule-changes.md")).toContain("A framer who changes text that another unsettled design's `from` also quotes, and who means to replace what that design's `to` writes, quotes that `to` as the `from`.");
+  });
+
+  it("has a new case shown able to fail against the code that stood before the change or by a break of the unit it adds, in either order of case and code, and a phase record hold what a reader in another context acts on, each claim of a run as its command and its last line (S5 of #1179)", () => {
+    const skill = flat("skills/implement/SKILL.md");
+    for (const said of [
+      "**Each new case is shown able to fail before the phase or the fix pass closes.** A case that holds code which stood before the change is shown red against that code, reached as contract rule 22 states.",
+      "A case of a unit the change adds is shown able to fail by a break of that unit, as `skills/verify/SKILL.md` *A unit: a break by hand* states,",
+      "Which of the case and the code is written first is the choice of the party that builds.",
+      "**`trail/phases/phase-N.md` holds one section, `## What this phase found`: what a reader in another context acts on that `plan.md`'s cells do not hold.**",
+      "For the inspector, it holds each `seen red` claim and each claim of a break.",
+      "A `seen red` claim or a break's claim is two lines in a fenced block: the command of the run as typed, then the last line it printed.",
+      "The record holds no account of what the diff shows, and no sentence about what a run showed beside the run's own line.",
+      "A phase that found none of these writes one sentence that says so.",
+    ])
+      expect(skill, said).toContain(said);
+    for (const gone of ["its case first, seen red against the tree as it stands", "what building the phase taught"]) expect(skill, gone).not.toContain(gone);
+    const template = flat("templates/records/sdd-phase.md");
+    for (const said of ["each `seen red` claim and each claim of a break as the command of the run as typed and the last line it printed", "one sentence where the phase found none of these"]) expect(template, said).toContain(said);
+    expect(template).not.toContain("what building this phase taught");
+    expect(flat("skills/verify/SKILL.md")).toContain("or, for a test of a unit the change adds, against a break of that unit, as *A unit: a break by hand* states,");
   });
 });

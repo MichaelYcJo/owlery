@@ -36,7 +36,9 @@ verification, and the run only executes it.
 
 Show the check CAN go red. For a bug fix: the reproduction failed before the
 change (or fails when the change is reverted). For a new test: it was
-observed failing against the pre-change code, except that a new test
+observed failing against the pre-change code, or, for a test of a unit the
+change adds, against a break of that unit, as *A unit: a break by hand*
+states, except that a new test
 asserting that something is not named, counted, read or let through, where
 it passes there, is shown red the way contract rule 15 states. A run against
 the code before the change, or with the change reverted, reaches that code
@@ -209,6 +211,16 @@ them measures a tree that is going to change.
 
 The last row is Owlery's: it runs the broad gate, as `agents/inspector.md`
 *Owlery holds that the gate passed on the audited commit's input* states.
+
+**A suite's command runs to its exit code in one call.** The party running
+a set types each suite's command in one call that ends when the command
+does, with its output in a file under its scratch directory (contract rule
+17), reads the exit code as contract rule 1 states, and opens the file for
+its failing lines where the code is not 0. A suite that runs longer than
+one call may run starts in the background, and the party waits on it with
+one command that ends when the run ends. No call polls a run or reads its
+output before it ends, since each such call pays the party's whole context
+again.
 
 **A test file reads a path when its cases open it, import it or load it,
 directly or through another test file.** A file that writes the path's name
