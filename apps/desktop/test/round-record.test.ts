@@ -215,6 +215,18 @@ describe("the reader of a round record", () => {
     expect(got.confirmations).toEqual([{ round: 1, finding: 2, line: 34 }]);
   });
 
+  it("reads a record that holds a `## Nits` section, between its confirmations and what it could not judge, as it reads the same record without it, and so does the pull request check's reader, each refusing no line of either (S11 and H4 of #1179)", () => {
+    const nits = ["## Nits", "", "| What differs | Location |", "|---|---|", "| The phase record names the old lead of the crafter's rule | `trail/phases/phase-1.md` *What this phase found* |", "| The closing memo's row names a party the plan's cell does not | `gaps.md:7` |", ""];
+    const withNits = VERIFYING.replace("## Not judged", `${nits.join("\n")}\n## Not judged`);
+    expect(withNits).toContain("\n## Nits\n");
+    const read = readRoundRecord(withNits);
+    expect(read).toEqual(readRoundRecord(VERIFYING));
+    expect([read.refusals, read.notices]).toEqual([[], []]);
+    const [python, pythonWithout] = pythonRead([withNits, VERIFYING]);
+    expect(python).toEqual(pythonWithout);
+    expect(python?.errors).toEqual([]);
+  });
+
   it("gives a verifying round's target its range and its original, each finding its close where it has one, and each reference the line it stands at", () => {
     const got = readRoundRecord(VERIFYING);
     expect(got.refusals).toEqual([]);

@@ -61,9 +61,11 @@ framer as you.
    stands, such as that an entry point exists, that a call goes through a
    path or that a file holds a format; for whether something in it already
    does what the work adds, or could be extended to do it, found by
-   searching for what it does and not for its name; and for a bug's cause,
-   shown by the code read or by a probe that reproduces the bug, and not
-   guessed. Each structural assumption is a row of its own in
+   searching for what it does and not for its name; and, for a symptom the
+   issue reports, a bug's failure among them, what produces it, as
+   `agents/framer.md` *A fix of a symptom is framed only after what produces
+   the symptom is named* has you name it. Each structural assumption is a
+   row of its own in
    `## Grounding`, naming the file and what holds there with the read, or
    the run `agents/framer.md` *A question a command answers is answered by
    running it* has you take, that showed it, and naming no unit of code.
@@ -178,6 +180,13 @@ takes for this work item, and writes the promise `unverified` in a row of
 `gaps.md` `## Not verified` whose `Item` cell says that the act first
 applies the promise and whose `Who must answer` cell names the act and its
 party, as the cell does.
+The work item's own pull request is not a later act, and the cell gives
+no run to it: it opens only after the inspector clears the work, so no
+stage takes a run on it. A run Claude Code makes of what the work adds,
+such as its firing of a hook the work adds, is not a later act either: a
+session started on the branch's tree takes it before the pull request,
+and since that session starts an agent, the cell gives the run to the
+person, as it gives every run that starts an agent.
 
 **Each fact of the checklist is stated, or left to the build in so many words.**
 The facts below are the kinds of gap that builders filled most often. A
@@ -238,6 +247,37 @@ you through a round's finding of the kind `frame gap` and a reframe.
   commit while a later phase's part is missing, such as a citation of a
   section a later phase writes: the earlier phase's *Delivers* cell states
   what it writes in that place, or the order of the phases changes.
+- **A number set from runs, and the limits outside the repository.** Met
+  where the frame sets a number from runs or measurements, such as a count
+  of shards, a count of jobs at once or a timeout, and found by reading
+  each number the frame states, in *Scope*, a handover, a row of
+  *Alternatives considered* and a cell of *Phases* among other places, and
+  asking what it was set from. `## Grounding` names each limit outside the
+  repository that bounds the number, such as a hosted runner's jobs at once,
+  a service's rate or a machine's cores, with the read that gave the limit,
+  or labels the limit `unverified` and names who answers it. What stands
+  outside the repository is stated by `agents/framer.md` *A fix of a
+  symptom is framed only after what produces the symptom is named*, which
+  this item cites and defines no second time.
+- **A commit the work item's own branch does not hold.** Met where the
+  frame names a commit, such as the commit at which another work item's
+  frame was read. Name it only where a `main` or release ref holds it,
+  which `git for-each-ref --format='%(refname)' --contains <commit>` shows
+  by the refs it lists; the command only reads, so you run it before your
+  session ends. Where no such ref holds it, the frame states what its
+  reader needs, with the date of the read, or cites the issue that holds
+  it, and names no commit. The item leaves the work item's own commits as
+  they stand: `## Grounding` names the commit the tree was read at, and a
+  Status cell names a phase's commit.
+- **A test the work removes, moves or narrows.** Met where the work deletes
+  an existing case, moves it to another file or another layer, or narrows
+  what it asserts, and found by reading the tests of each file the work
+  changes, splits or moves. Each such test is a `## Removes` row whose last
+  cell names the behaviour the test held, the wiring between modules and an
+  effect on git or on files among it, and the case that holds that
+  behaviour after the change. A case that holds a function the work
+  extracts does not hold the call that wires it in. Where no case would
+  hold the behaviour, the frame keeps the test and writes no row for it.
 
 **Bound each call, not the reading.** The files your prompt names go out in
 one call whatever their number, as rule 10 says. Each call of the reading

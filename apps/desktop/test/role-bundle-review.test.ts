@@ -46,7 +46,9 @@ describe("the role bundle", () => {
     expect(template.split("\n")[0]).toBe("## Run <N>");
     const blocks = [...template.matchAll(/^```iadd\n([\s\S]*?)^```$/gmu)].map(([, lines = ""]) => lines.trim().split("\n").map((line) => line.slice(0, line.indexOf(":") + 1)));
     expect(blocks).toEqual([["target:", "confirms:", "Verdict:"]]);
-    expect([...template.matchAll(/^### .*$/gmu)].map(([heading]) => heading)).toEqual(["### Claims checked by reading", "### The parties"]);
+    expect([...template.matchAll(/^### .*$/gmu)].map(([heading]) => heading)).toEqual(["### Claims checked by reading", "### The outgoing records"]);
+    // H3 of #1179: the second table's head, spelt as the inspector's definition and the form name it.
+    expect(template.split("\n")).toContain("| Record | What its reader acts on | Read against | Result |");
     const target = `${"a".repeat(40)} against main`;
     const filled = template.replace("<N>", "3").replace(/^target: .*$/mu, `target: ${target}`).replace(/^confirms: .*\n/mu, "").replace(/^Verdict: .*$/mu, "Verdict: withheld reason: the changelog names `gone.ts`, which the tree does not hold");
     expect(sectionOf(`I read the branch.\n\n${filled}`, { run: 3, target })).toBe(filled);
@@ -68,7 +70,7 @@ describe("the role bundle", () => {
       "Each decision of `decisions.md` that stands `decided` or `applied`",
       "each `## Removes` row of `frame/design.md`",
       "Each phase record: what it says the phase built stands in the tree",
-      "**The parties against each other.**",
+      "**The outgoing records against the tree and the issue.**",
       "Its first line is the heading your prompt gives, `## Run <N>`",
       "The block holds the `target:` line your prompt gives, unchanged, then a `confirms: round-<N>#<n>` line for each finding your prompt names whose close you confirmed, and one `Verdict:` line",
       "A `cleared` verdict confirms each finding your prompt names. It holds no other line: Owlery adds who built the work, who inspected it, the inspecting model, its own version, and the workflow and the inspector module that produced the inspection",
@@ -85,7 +87,7 @@ describe("the role bundle", () => {
     ]) expect(definition, named).toContain(named);
     const form = read("docs/forms/the-inspection.md").replace(/\s+/gu, " ");
     for (const named of [
-      "`### Claims checked by reading` or `### The parties`",
+      "`### Claims checked by reading` or `### The outgoing records` in its run's section of `inspection.md`, the second table's head reading `| Record | What its reader acts on | Read against | Result |`.",
       "Owlery writes six lines more into the block, before its closing fence: `built-by:`",
       "as its prompt gave the line, then a `confirms: round-<N>#<n>` line for each finding whose close it confirmed in place of a verifying round, and one `Verdict:` line",
       "A `cleared` verdict confirms each of them, and one the inspector does not confirm is named in a `withheld` reason, after which the next start owes the verifying round.",
@@ -175,21 +177,61 @@ describe("the role bundle", () => {
     ]) expect(definition, named).toContain(named);
   });
 
-  it("tells the inspector to read the frame against itself and against the issue, a records-only fix's sentences against the audited commit, a confirmed close's answer against the fix pass's class sections, and each commit no round read against the issue, the frame and the two judged clauses (S5 and S6 of #700's third work item)", () => {
+  it("tells the inspector to read the outgoing records against the audited commit and the issue by what their reader would do, the frame's other sections against the issue alone, and every other sentence of the records as a claim it compares with nothing; a records-only fix's sentences in the outgoing records against the audited commit, a confirmed close's answer against the fix pass's class sections, and each commit no round read against the issue, the frame and the two judged clauses (S5 and S6 of #700's third work item, S7 of #1179)", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     for (const named of [
+      "3. **The outgoing records against the tree and the issue.** The outgoing records are the records of the work item that a program, the settle or a person outside the run reads after your verdict: of `frame/design.md`, `## Rule changes` and `## Removes`; of `frame/plan.md`, the rows of *Phases*; the rows of `frame/questions.md`; a keep file of the frame; `changelog.md`, which the pull request's body carries; `decisions.md`, which the body quotes and the settle reads; the rows of `gaps.md` `## Not verified`; and the rows of `routing.md`.",
+      "A sentence of one is a `withheld` reason, naming its coordinate and the fact the audited commit or the issue gives, where the commit or the issue contradicts it and its reader, acting on it, would settle, merge, publish, run or answer wrongly.",
+      "Every other sentence of the records, in the frame's other sections, the phase records, the round records and the prose of `gaps.md`, is a claim that tells you which claim step 2 reads against the tree or which *Done when* item of the issue to read against the tree. Compare none of them with another or with the audited commit, and write no row and no reason on one.",
+      "Read the frame's other sections against the issue alone.",
       "your `withheld` reason names the frame's coordinate and the issue's item, and says the frame departs from the issue",
-      "Read the frame against itself too. Where `frame/design.md` and `frame/plan.md` state one fact in two places that disagree",
-      "your `withheld` reason names both coordinates, or the sentence and the fact the commit gives",
       "A statement of the tree in a section dated to the framer's commit is a claim about that commit, and one the build moved is no disagreement.",
       "A name of the code that the build changed gives no reason where a phase record or a close's `answer:` names the difference.",
       "Where your prompt names such findings, each as `round-<N>#<n>` with the last round record's target commit, read the record at the audited commit against what the finding asked.",
-      "each sentence the fix added or rewrote there that a later step acts on, and each other statement in the records of a fact the fix changed",
+      "each sentence the fix added or rewrote there in an outgoing record, and each other statement in the outgoing records of a fact the fix changed",
       "Open `skills/implement/fix-pass.md` and read the answer against what its section *A fix covers the class, not the coordinate* owes the fix that was made",
       "against what its section *A finding whose unit recurs owes the unit's whole class* owes. A close whose answer does not cover the fix's class does not hold.",
       "Where your prompt names commits after the last round record's target that change a path outside the work item's directory, no round read them.",
       "Read each that no `fixed` close names against the issue, the frame and the two judged clauses of a small change, and a commit where one does not hold is a `withheld` reason naming the commit.",
     ]) expect(definition, named).toContain(named);
+    // The comparison of every party's account, and of the frame against itself, leaves every text of the inspection and the proofer's citation of it.
+    for (const file of ["agents/inspector.md", "docs/forms/the-inspection.md", "templates/records/sdd-inspection.md", "agents/proofer.md"]) {
+      const text = read(file).replace(/\s+/gu, " ");
+      for (const gone of ["The parties against each other", "### The parties", "Read the frame against itself too", "tell one story", "reads the parties again", "every party was compared", "the table of the parties", "the parties compared", "parties' stories", "a disagreement like any other"]) expect(text, `${file} says ${gone}`).not.toContain(gone);
+    }
+  });
+
+  it("tells the inspector how a run after a `withheld` verdict reads: that verdict's reason against the audited commit, the branch's commits since its target, the sentences they wrote in the outgoing records, and the findings and commits its prompt names, standing on the earlier run's section for the rest (S8 of #1179)", () => {
+    const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
+    for (const named of [
+      "Where the newest verdict block of `inspection.md` reads `withheld` and no round record's `target:` names a commit after that block's `target:`, read what the rule *The inspection covers the audited commit, and a later run audits what came after* gives in place of this step and steps 2 and 3, and go on at step 4.",
+      "Where the newest verdict block reads `withheld` and no round record's `target:` names a commit after the block's `target:`, the new run reads that verdict's reason and what changed since it, and opens no other record:",
+      "- the reason, read against the audited commit with each other statement of its fact in the outgoing records step 3 lists, and a claim it names read again as step 2 reads one;",
+      "- the branch's own commits since the block's `target:`, as git's log of the branch lists them, each that changes a path outside the work item's directory read as step 3 reads a commit no round read, and a merge of the base by its resolution alone;",
+      "- each sentence those commits added or rewrote in an outgoing record, read as step 3 reads one, and each claim of step 2 whose coordinate they touched;",
+      "Stand on the earlier run's section for the rest, and name that run in a row of your section's first table. An earlier section whose tables hold no row stands on no audit, and the run after it audits as a first run does. Where a round record's `target:` names a commit after the `withheld` block's `target:`, a round read the repair, and the run audits as a first run does, at steps 1 to 3.",
+      "on a run after a `withheld` verdict, after the reading the rule *The inspection covers the audited commit, and a later run audits what came after* gives, each read with its row.",
+    ]) expect(definition, named).toContain(named);
+    expect(definition).not.toContain("a round read the repair, and the run audits as a first run does:");
+    // The rule's lead stands, so the two citations of it name a paragraph of the definition.
+    expect(definition).toContain("**The inspection covers the audited commit, and a later run audits what came after.**");
+  });
+
+  it("holds the reading of a case that drives a window or a process it does not own in a document of its own, which names its one cause and three forms in words for any repository and is no ground to clear on a pass at full speed, and has the inspector open it where a fix it confirms or a commit no round read adds or changes such a case (S9 of #1179, the inspector's part; #972)", () => {
+    const document = read("skills/code-review/when-a-case-acts.md").replace(/\s+/gu, " ");
+    for (const named of [
+      "**A case of this class is read for when it acts, besides what it asserts.** Its cause is one: the case's next act or its next read stands on a state that the other program reaches in its own time, and the case goes on without seeing that state reached.",
+      "A pass of the case at full speed on the agent's own machine is therefore no ground to clear it.",
+      "- **An act sent before the state it assumes is reached.**",
+      "- **A state awaited on a deadline shorter than the harness's own bound, or on a span of time.**",
+      "- **A state outside the program read before the program that changes it has answered the act that changed it.**",
+      "A case that waits for its state to stand, through the harness's own wait for a condition the program sets, reaches its next act or read on the state and not on the clock, and holds on any machine.",
+      "**What the reading finds is a finding of the round.** The proofer takes its severity and `kind:` as `skills/code-review/SKILL.md` *The record* states",
+      "For the inspector, a case that passes only where the program is fast does not hold the first of the two judged clauses of a small change that `agents/inspector.md` *Order of work* names, that a case fails with the change taken out",
+    ]) expect(document, named).toContain(named);
+    // Worded for any repository: no name of Owlery's own suite, layer or variable.
+    for (const gone of ["Owlery", "OWLERY_", "vitest", "Electron", "slowed"]) expect(document, gone).not.toContain(gone);
+    expect(read("agents/inspector.md").replace(/\s+/gu, " ")).toContain("Where a fix whose close you confirm, or a commit no round read, adds or changes a case that drives a window or a process it does not own, open `skills/code-review/when-a-case-acts.md` and read the case as that file states, under the first judged clause of a small change. A case found acting before its state is a `withheld` reason that names the case and says a verifying round reads the change.");
   });
 
   it("says in the definition and the form that a merge of the base whose resolution git made owes no new run and leaves an inspection standing, and that a merge a person resolved or one whose resolution cannot be read owes it (S7 of #700's third work item)", () => {
@@ -228,29 +270,29 @@ describe("the role bundle", () => {
     expect(read("templates/records/sdd-round.md")).toContain("severity: must\nkind: unforeseen defect\nlocation: `path:12`");
   });
 
-  it("has a round hold the build to the frame's promises, read four ways, and to its handovers and fixed decisions word for word, judge a choice the frame leaves as code and name a gap of the frame as a `frame gap` finding, hold a work item with no frame or no such rows to what it states, and review no record no later step acts on (S6 of #700's first work item)", () => {
+  it("has a round hold the build to the frame's promises, read four ways, and to its handovers and fixed decisions word for word, a difference a finding where it changes behaviour, judge a choice the frame leaves as code and name a gap of the frame as a `frame gap` finding, hold a work item with no frame or no such rows to what it states, and review no record no later step acts on (S6 of #700's first work item, S10 of #1179)", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const skill = read("skills/code-review/SKILL.md").replace(/\s+/gu, " ");
     for (const said of [
-      "1. **Compliance**: the build held to what the documents above the code fix: the `docs/` policies first, then the frame's promises, its handovers and its fixed decisions.",
-      "2. **Quality**, only after stage 1: the defects the plan did not foresee, which are races, failure paths, security, older builds and stored data, and what a later agent would misread in a text it follows.",
+      "2. **The change against the frame and the records**, only after stage 1: the frame's promises, its handovers and its fixed decisions, and the records `agents/proofer.md` *A round reads the records a later step acts on, for what their reader will do with them* names.",
       "**A promise is read four ways.** A promise is a *Scope* item or a row of *User scenarios & acceptance* of the work item's `frame/design.md`. For each promise the round reads that the code keeps it, that a test holds it, that the test can fail, and, where its phase's *Verified by* cell in `frame/plan.md` names a run on the real path, that the run was taken.",
       "A promise the code does not keep, that no test holds, that only a test which cannot fail holds, or whose run the build owed does not show is a finding.",
-      "**A handover and a fixed decision are held word for word.** A handover is an `H<n>` row of `frame/design.md` *Data & interfaces*, and a fixed decision is a `chosen` row of `frame/plan.md` *Alternatives considered*.",
+      "**A handover and a fixed decision are compared word for word, and a difference is a finding where it changes behaviour.** A handover is an `H<n>` row of `frame/design.md` *Data & interfaces*, and a fixed decision is a `chosen` row of `frame/plan.md` *Alternatives considered*.",
+      "A difference is a finding where it changes behaviour, as stage 2 above defines it, or where it puts a subject's logic outside the module the frame gave it, and a nit otherwise.",
       "**A choice the frame leaves is judged as code.**",
       "the round judges it by the code's quality and the repository's conventions, and no finding on it takes a frame sentence as its ground.",
       "The round names it as a finding of the kind `frame gap`.",
       "**A work item with no frame, or a frame with no such rows, is held to what it states.**",
       "the round holds the build to its *Scope*, its acceptance rows, its *Data & interfaces* and the decisions its *Alternatives considered* states",
       "**What a round does not review.** A round does not review whether code outside the handovers and the fixed decisions matches a frame sentence word for word, and it does not review the wording of a record no later step acts on: the phase records' account of the build, the history of the frame's folds, and phrasing.",
-      "A row that compares the code with a reference, the policy or the design, reads the reference stage 1 holds the build to: the policy documents, and the frame's promises, its handovers and its fixed decisions. A frame sentence outside those is no reference a row compares with.",
+      "A row that compares the code with a reference, the policy or the design, reads the references the two stages hold the build to: the policy documents at stage 1, and the frame's promises, its handovers and its fixed decisions at stage 2. A frame sentence outside those is no reference a row compares with.",
     ])
       expect(skill, said).toContain(said);
     // The rule it replaces: stage 1 read the code against the SDD set as a whole and governed the phase records and `gaps.md`.
     for (const gone of ["and then the work item's SDD set under `agentory/threads/`", "The work item's phase records and `gaps.md` arrive in the diff and are the implementer's account, so stage 1 governs them."]) expect(skill, gone).not.toContain(gone);
     // The description names the method as the skill now holds it, and keeps one `NOT for` clause, the confusion that was recorded.
     const description = /^description: \|\n((?: {2}.*\n)+)/mu.exec(read("skills/code-review/SKILL.md"))![1]!.replace(/\s+/gu, " ");
-    expect(description).toContain("The review chain's method: the build held to what the frame promises and fixes first, then the defects the plan did not foresee,");
+    expect(description).toContain("The review chain's method: the change read against the issue and the code first, with the seams the diff touches and the cases that hold them, then held to what the frame promises and fixes,");
     expect(description).toContain("NOT for: a person typing `/code-review` by name, which runs Claude Code's built-in command and not this skill.");
     for (const gone of ["compliance with the frame first", "implementing fixes", "style-only linting"]) expect(description, gone).not.toContain(gone);
   });
@@ -263,7 +305,7 @@ describe("the role bundle", () => {
       "A phase record, `gaps.md` `## Not done`, an earlier round's prose and a close block's `answer:` are read as claims and for their coordinates",
       "A claim the code contradicts is a finding where the code, a test or a record a later step acts on holds the defect, located there, and never a finding located in the claim's own sentence.",
       "**A round reads the records a later step acts on, for what their reader will do with them.** A record is one a later step acts on where a later reader builds, runs, merges, settles or answers by its sentence.",
-      "A sentence of them that the target contradicts is a finding where its reader, acting on it, would do something wrong, and the round names it as a finding of the kind `acted-on record` located in that record; a difference that changes nothing its reader does is no finding.",
+      "A sentence of them that the target contradicts is a finding where its reader, acting on it, would do something wrong, and the round names it as a finding of the kind `acted-on record` located in that record; a difference that changes nothing its reader does is a nit and no finding,",
       "**A round reads where the diff put each subject the frame placed.**",
       "Logic of the subject that the diff adds to another subject's class or file, where the frame placed the subject apart, is a finding",
       "A call from another file into the subject's module is wiring and no finding.",
@@ -322,7 +364,7 @@ describe("the role bundle", () => {
     expect(form).toContain("Where the finding's `evidence:` line names a command that lists the places stating a fact, the fix pass runs it again after its fix, and `answer:` names each place it still prints and why that place stands.");
   });
 
-  it("lists in the proofer's definition each record a later step acts on, and has a pane's session name the listing command unrun where every `evidence:` line is `read`, in the review skill and in the form (Scope item 10 of #700's first work item)", () => {
+  it("lists in the proofer's definition each record a later step acts on, and no field a check reads, which the check refuses, and has a pane's session name the listing command unrun where every `evidence:` line is `read`, in the review skill and in the form (Scope item 10 of #700's first work item, Scope item 11 of #1179)", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const proofer = flat("agents/proofer.md");
@@ -335,31 +377,33 @@ describe("the role bundle", () => {
       "- `decisions.md`, where your prompt names it;",
       "- `pr.md` and `pr.<lang>.md`, where one stands;",
       "- the rows of `gaps.md` `## Not verified`;",
-      "- `changelog.md`;",
-      "- in every record, a field a check reads.",
+      "- `changelog.md`.",
     ])
       expect(proofer, item).toContain(item);
+    // A field a check reads is the check's to refuse, in the definition, the skill and the form, and no round's read.
+    expect(proofer).not.toContain("a field a check reads.");
+    expect(proofer).toContain("A field a check reads is the check's: the check that reads it refuses it where it is malformed, at the pull request at the latest, so a round does not read a record for it.");
+    expect(flat("skills/code-review/SKILL.md")).toContain("A field a check reads is the check's: the check that reads it refuses it where it is malformed, at the pull request at the latest, so a round does not read a record for it.");
+    expect(flat("skills/code-review/SKILL.md")).not.toContain("stays in a round's read in every record");
+    expect(flat("docs/forms/the-round-record.md")).toContain("A line that a check reads is the check's, which refuses it where it is malformed, so a round raises no finding on it.");
     expect(flat("skills/code-review/SKILL.md")).toContain("In a pane's session, where every `evidence:` line is `read`, the grounds name the command, unrun, for the fix pass to run.");
     expect(flat("docs/forms/the-round-record.md")).toContain("In a pane's session, where every `evidence:` line is `read`, its grounds name the command, unrun.");
   });
 
   it("names who acts in the review skill and the fix pass's document, in place of a reader addressed as you, and spells the skill's title with no dash (the port of AgenticSeal 0.50.2's rewrite)", () => {
-    // A `you` that stands in a cited heading of another text is that text's spelling, and the case leaves it.
-    const cited = "Before you hand back, your range and the work item's records are read whole against HEAD";
-    for (const file of ["skills/code-review/SKILL.md", "skills/implement/fix-pass.md"]) {
-      const text = read(file).replace(/\s+/gu, " ").split(cited).join("");
-      expect(text.match(/\byou(?:r)?\b/giu), file).toBeNull();
-    }
-    expect(read("skills/code-review/SKILL.md")).toContain("\n# code-review, compliance first, then quality\n");
+    for (const file of ["skills/code-review/SKILL.md", "skills/implement/fix-pass.md"]) expect(read(file).replace(/\s+/gu, " ").match(/\byou(?:r)?\b/giu), file).toBeNull();
+    expect(read("skills/code-review/SKILL.md")).toContain("\n# code-review, the issue and the code first, then the frame\n");
     expect(read("skills/code-review/SKILL.md").replace(/\s+/gu, " ")).toContain("The proofer assumes the code has defects, and looks for them. A pass with no grounds is forbidden: where the proofer is unsure, it writes a question, not a pass.");
   });
 
-  it("has the proofer raise a frame sentence the target contradicts as an `acted-on record` finding, since the inspector withholds on it, and has the round record's form say which sentence owes a finding (S2 and S4 of #1029)", () => {
+  it("has the proofer raise a sentence of a record a later step acts on that the target contradicts as an `acted-on record` finding where its reader would act wrongly, and a nit otherwise, says the inspector reads such a sentence only in a record its step on the outgoing records lists, and has the round record's form say which sentence owes a finding (S2 and S4 of #1029, H1 and Scope item 11 of #1179)", () => {
     const proofer = read("agents/proofer.md").replace(/\s+/gu, " ");
-    expect(proofer).toContain("The inspector is the reader of a frame sentence that says what the work does or concludes: `agents/inspector.md` *Order of work*, the step opening **The parties against each other**, withholds the inspection on such a sentence that the audited commit contradicts. So such a sentence that the target contradicts is a finding of the kind `acted-on record`, whatever the frame's other readers would do with it.");
+    expect(proofer).toContain("A sentence of them that the target contradicts is a finding where its reader, acting on it, would do something wrong, and the round names it as a finding of the kind `acted-on record` located in that record; a difference that changes nothing its reader does is a nit and no finding, a row of `## Nits` as `skills/code-review/SKILL.md` *The record* gives it. The inspector reads such a sentence against the audited commit only where it stands in a record that `agents/inspector.md` *Order of work* lists at the step opening **The outgoing records against the tree and the issue.**, and holds it there to the same test.");
+    expect(proofer).not.toContain("whatever the frame's other readers would do with it");
     const form = read("docs/forms/the-round-record.md").replace(/\s+/gu, " ");
     for (const said of [
-      "A wrong sentence an agent reads and acts on is `should`. So is a wrong sentence of a work item's own record that a later step acts on, and a line of any record that a check reads and would refuse; the records a later step acts on are the list of `agents/proofer.md` *Rules*, in the rule that opens **A round reads the records a later step acts on**,",
+      "A wrong sentence an agent reads and acts on is `should`. So is a wrong sentence of a work item's own record that a later step acts on, where its reader, acting on it, would do something wrong; the records a later step acts on are the list of `agents/proofer.md` *Rules*, in the rule that opens **A round reads the records a later step acts on**,",
+      "A sentence of such a record that restates another such record's fact and has drifted from it is a finding where its reader, acting on it, would do something wrong, answered by removing the copy and citing the home, never by correcting the copy, and a nit otherwise;",
       "and the lines Owlery copies into the pull request's body join them: the changelog, a finding's heading with its close's verdict, the newest verdict block of `inspection.md`, the newest run of `trail/gate.md`, and a decision's words.",
       "A sentence of a record no later step acts on is no finding where its only defect is that its wording differs from the code, and a sentence in any record that merely reads badly is not a finding.",
     ])
@@ -367,12 +411,16 @@ describe("the role bundle", () => {
     expect(form).not.toContain("a line the check reads, a row a script reads, or a line Owlery copies");
   });
 
-  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected", () => {
+  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, and a phase to no such read; has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected (S4 of #1179)", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     for (const [file, said] of [
+      // H6 of #1179: the rule binds a fix pass, and a phase closes with no read of its range.
+      ["agents/crafter.md", "**Before a fix pass hands back, its range and the work item's records are read whole against HEAD.** A phase closes with no read of its range: the round that follows it reads the phase's diff and the work item's records in its own context. In a fix pass, after your last commit, read every hunk of your range's diff"],
+      ["agents/crafter.md", "At a build and in a fix pass, fix every statement HEAD contradicts that your work or this read shows you in a file your *Job* lets you write."],
+      ["agents/crafter.md", "in a fix pass the account the rule *Before a fix pass hands back, its range and the work item's records are read whole against HEAD* asks for,"],
       // The read binds a pane's session that makes the pass itself, and the text says what the crafter's Job and hand-back stand for there (issue #236).
-      ["skills/implement/fix-pass.md", "**Then whoever makes the pass makes the reading `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for: the crafter, and a pane's session that makes the pass itself and records it with `--by the session`.**"],
+      ["skills/implement/fix-pass.md", "**Then whoever makes the pass makes the reading `agents/crafter.md` *Before a fix pass hands back, its range and the work item's records are read whole against HEAD* asks for: the crafter, and a pane's session that makes the pass itself and records it with `--by the session`.**"],
       ["skills/implement/fix-pass.md", "Where a pane's session makes the pass, that rule's *Job* stands for the work item: a pane's session built the work and wrote the work item's records, so it corrects every statement HEAD contradicts in its range and in each file of the work item's directory that the rule names."],
       ["skills/implement/fix-pass.md", "That rule's hand-back stands for the close blocks: each item the rule has the crafter write as a departure or name in its hand-back, a pane's session names in the `answer:` of the close block of the finding the item concerns, otherwise in the `answer:` of the last close block it hands back, and where it hands back none, in `gaps.md` `## Not done`."],
       // A fact a finding corrects is corrected wherever it is stated, and the close block says how the places were found.
@@ -386,9 +434,10 @@ describe("the role bundle", () => {
       ["agents/crafter.md", "In a fix pass, a place in a line of the frame is corrected too, since your *Job* gives you that line."],
       ["agents/crafter.md", "In a fix pass, each item this rule has you write as a departure or name in the hand-back goes instead into the `answer:` of the close block of the finding the item concerns, and otherwise into the `answer:` of the last close block you hand back, and where you hand back none, into `gaps.md` `## Not done`, since no party of the Owl Chain folds a fix pass's hand-back."],
       ["skills/implement/fix-pass.md", "Where the finding corrects a fact, the `answer:` also names the search the pass ran for the other places that state the fact, and each place beyond the finding's `location:` lines that the pass corrected, or says that the search found none."],
-      ["skills/implement/fix-pass.md", "The search is the `git grep` that `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for, run on each name and word the fact carries, an identifier, a path, a value or a heading among them, and not on one wording of the fact, and the `answer:` calls it a sample."],
+      ["skills/implement/fix-pass.md", "The search is the `git grep` that `agents/crafter.md` *Before a fix pass hands back, its range and the work item's records are read whole against HEAD* asks for, run on each name and word the fact carries, an identifier, a path, a value or a heading among them, and not on one wording of the fact, and the `answer:` calls it a sample."],
     ] as const)
       expect(flat(file), `${file}: ${said}`).toContain(said);
+    expect(flat("agents/crafter.md")).not.toContain("In a phase and in a fix pass, after your last commit");
   });
 
   it("asks the proofer for a recurs line where a finding stands in a function or a method an earlier round's finding named, names the line in the form where the other references stand and shows it in the template; and tells the fix pass, under the heading its prompt cites, that such a finding owes its unit's whole class (S12 and S13 of #543)", () => {
@@ -413,5 +462,75 @@ describe("the role bundle", () => {
     // The heading the fix pass's prompt cites stands in the file, and the template's finding block shows the line after its regression.
     expect(read("skills/implement/fix-pass.md").split("\n")).toContain(`## ${RECURRING_UNIT_SECTION}`);
     expect(read("templates/records/sdd-round.md")).toContain("regression: round-1#1\nrecurs: round-1#1\n```");
+  });
+
+  it("has a round read the issue, `routing.md`, the diff and the code first, answer stage 1's three questions, list the seams the diff touches and the case that holds each, open the reading of a case that acts before its state where the diff holds one, and only then read the frame and the records (S10 of #1179, and S9's proofer part)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const proofer = flat("agents/proofer.md");
+    for (const said of [
+      "3. Read the issue, from `issue.md` in the work item's directory your prompt names, and that directory's `routing.md`, and no other record of the work item yet. Where the directory holds no `issue.md`, write a row of `## Not judged` for whether the change does what the issue asks, naming Owlery's orchestrator agent, or the pane's session in a pane, take no frame sentence as the issue's ask, and answer the other two questions of stage 1. In a verifying round, read the record of the round before first,",
+      "and reach each answer of stage 1 before you open the records of step 5.",
+      "Where that diff adds or changes a case that drives a window or a process it does not own, open `skills/code-review/when-a-case-acts.md` and read each such case as that file states.",
+      "5. Then read the work item's records: `frame/design.md`, `frame/plan.md`, `frame/questions.md`, `gaps.md` and `changelog.md`,",
+      "and hold the build to them as stage 2 of `skills/code-review/SKILL.md` *Two stages, in order* states.",
+      "It opens the record of the round before first, since its job is the answers, and then reads in the order *Order of work* gives.",
+      "List the seams the fix diff touches, as `skills/code-review/SKILL.md` *Probes and regression tests* states, and write a difference the fixes left in the records alone as a nit.",
+    ])
+      expect(proofer, said).toContain(said);
+    // The steps stand in this order: the issue, the code, then the records.
+    expect(proofer.indexOf("3. Read the issue,")).toBeLessThan(proofer.indexOf("4. Review the target"));
+    expect(proofer.indexOf("4. Review the target")).toBeLessThan(proofer.indexOf("5. Then read the work item's records"));
+    const description = /^description: \|\n((?: {2}.*\n)+)/mu.exec(read("agents/proofer.md"))![1]!.replace(/\s+/gu, " ");
+    expect(description).toContain("the change against the issue and the code first, then against its frame and its records.");
+    const skill = flat("skills/code-review/SKILL.md");
+    for (const said of [
+      "A round reaches its view of the code before it reads the framer's account of it, as `skills/core/SKILL.md` *Each agent judges its own target, independently of the others* asks. So it reads the work item's records after the issue and the code, `routing.md` excepted.",
+      "1. **The change against the issue and the code.** The round reads the issue, from `issue.md` of the work item's directory, then the diff and the code the diff calls. Where the directory holds no `issue.md`, the first question below is a row of `## Not judged`, and no frame sentence stands in for the issue's ask. It answers what a person gets after the merge:",
+      "- whether the change does what the issue asks;",
+      "- whether what worked before still works, and where the change is a refactor, whether the behaviour is unchanged;",
+      "- whether the tests protect the change, each seam the diff touches held by a case, as *Probes and regression tests* states.",
+      "Stage 1 also holds what does not come from the frame: the `docs/` policies, the comparison axes, behaviour nobody asked for, and the defects the plan did not foresee,",
+      "A difference between the build and the frame is a finding only where it changes behaviour:",
+      "Logic the diff put outside the module the frame gave its subject stays a finding whatever behaviour it changes",
+      "**A round lists the seams the diff touches and reads which case holds each.** It lists them from the diff, and not from the frame: each call that wires in a unit the diff moves out of a module it splits, and each behaviour a case held that the diff removes, moves or narrows.",
+      "A seam no case holds is the *Regression test* row's finding: its `location:` names the wiring or the behaviour, and the file the missing case belongs in.",
+      "The round breaks no seam by a run, since the clone of `agents/proofer.md` *A round changes nothing of the worktree, and its runs stand in a scratch folder* holds no installed dependency.",
+      "A verifying round lists the seams from the fix diff.",
+      "Read the work item's earlier `trail/rounds/round-*.md` at the step `agents/proofer.md` *Order of work* gives them, after stage 1, and in a verifying round the record of the round before first.",
+    ])
+      expect(skill, said).toContain(said);
+    for (const gone of ["**Compliance**", "**Quality**", "compliance first", "before starting. What carries"]) expect(skill, gone).not.toContain(gone);
+    // No frame sentence stands in for the issue's ask where the directory holds no `issue.md`.
+    for (const file of ["agents/proofer.md", "skills/code-review/SKILL.md"]) expect(flat(file), file).not.toContain("what was asked from `routing.md` and the frame");
+    expect(proofer).not.toContain("compliance first");
+  });
+
+  it("writes a difference that stands in the records alone as a row of the round record's `## Nits`, between its confirmations and what it could not judge, which holds no block and no round open; the template, the form and the definition name the section (S11 of #1179, H4)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const skill = flat("skills/code-review/SKILL.md");
+    for (const said of [
+      "- A nit is a difference that stands in the work item's records alone, and it is no finding:",
+      "A nit is one row of the table under `## Nits`, which stands between `## Confirmations` and `## Not judged`, and whose head is `| What differs | Location |`. Its `Location` cell names the record's path in backticks, then its heading in italics or `:<line>`.",
+      "A nit holds no `iadd` block, no severity and no close block, so it holds no round open, and no party owes it a correction. A record with no nit keeps the heading and the head with no row, and a record with no `## Nits` heading, as one written before the section was, holds no nit.",
+    ])
+      expect(skill, said).toContain(said);
+    const template = read("templates/records/sdd-round.md").split("\n");
+    const at = (line: string): number => template.indexOf(line);
+    expect(template.slice(at("## Nits"), at("## Nits") + 4)).toEqual(["## Nits", "", "| What differs | Location |", "|---|---|"]);
+    expect(at("## Confirmations")).toBeLessThan(at("## Nits"));
+    expect(at("## Nits")).toBeLessThan(at("## Not judged"));
+    expect(flat("docs/forms/the-round-record.md")).toContain("`## Confirmations` where the round confirmed something or answered a question of its first stage yes, `## Nits`, `## Not judged` and `## Probes`.");
+    expect(flat("docs/forms/the-round-record.md")).toContain("a difference that stands in the work item's records alone a row of `## Nits`, as `skills/code-review/SKILL.md` *The record* gives it,");
+  });
+
+  it("writes a `What matched:` line only for a yes to a question of stage 1, and no line for a claim found to hold, in the skill, the template, the form and the definition (S12 of #1179)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    expect(flat("skills/code-review/SKILL.md")).toContain("Beside the blocks, `## Confirmations` holds prose alone: a yes to a question of stage 1 is one `What matched:` line, which names the question and what the round ran or read for it. A claim of the frame, of the build or of a record that the round found to hold takes no line:");
+    expect(flat("skills/code-review/SKILL.md")).toContain("A no to a question is a finding, and a yes is one `What matched:` line under `## Confirmations` that names the question and what the round ran or read for it.");
+    expect(read("templates/records/sdd-round.md")).toContain("What matched: <a question of stage 1 the round answered yes, and what the round ran or read for it, at `path:line`, executed or read>");
+    expect(flat("docs/forms/the-round-record.md")).toContain("A yes to a question of the round's first stage is one `What matched:` line of prose under `## Confirmations` and holds no block, and a claim the round found to hold takes no line");
+    expect(flat("agents/proofer.md")).toContain("Where a claim differs from what you found, say in the record what was claimed and what you found: *claimed X; `a.py:41` does Y*; a claim that holds takes no line");
+    for (const file of ["skills/code-review/SKILL.md", "templates/records/sdd-round.md", "docs/forms/the-round-record.md"])
+      for (const gone of ["a claim of the frame or the build, at", "A claim of the frame or the build that matched", "what matched with nothing earlier to name"]) expect(flat(file), `${file} says ${gone}`).not.toContain(gone);
   });
 });

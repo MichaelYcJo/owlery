@@ -1,9 +1,10 @@
 ---
 name: code-review
 description: |
-  The review chain's method: the build held to what the frame promises and
-  fixes first, then the defects the plan did not foresee, with earlier
-  rounds' records read and their coordinates carried across sessions.
+  The review chain's method: the change read against the issue and the
+  code first, with the seams the diff touches and the cases that hold them,
+  then held to what the frame promises and fixes, with earlier rounds'
+  records read and their coordinates carried across sessions.
   Use when: a person asks to review a PR, a diff or a branch, or to re-review after
   fixes, in plain words and naming no skill, as in "review this PR <url>" or
   "검토해봐 <url>"; or when orchestrating reviewer agents.
@@ -11,7 +12,7 @@ description: |
   built-in command and not this skill.
 ---
 
-# code-review, compliance first, then quality
+# code-review, the issue and the code first, then the frame
 
 The proofer opens this file at step 1 of `agents/proofer.md` *Order of
 work* and follows it, and each instruction of the file that names no actor
@@ -23,14 +24,47 @@ question, not a pass.
 
 ## Two stages, in order
 
-1. **Compliance**: the build held to what the documents above the code
-   fix: the `docs/` policies first, then the frame's promises, its
-   handovers and its fixed decisions. Look for a promise the build does
-   not keep and for behaviour nobody asked for. Read the code, not the
-   implementer's report of it.
-2. **Quality**, only after stage 1: the defects the plan did not foresee,
-   which are races, failure paths, security, older builds and stored data,
-   and what a later agent would misread in a text it follows.
+A round reaches its view of the code before it reads the framer's account
+of it, as `skills/core/SKILL.md` *Each agent judges its own target,
+independently of the others* asks. So it reads the work item's records
+after the issue and the code, `routing.md` excepted. `agents/proofer.md`
+*Order of work* gives the steps.
+
+1. **The change against the issue and the code.** The round reads the
+   issue, from `issue.md` of the work item's directory, then the diff and
+   the code the diff calls. Where the directory holds no `issue.md`, the
+   first question below is a row of `## Not judged`, and no frame sentence
+   stands in for the issue's ask. It answers what a person gets after the
+   merge:
+   - whether the change does what the issue asks;
+   - whether what worked before still works, and where the change is a
+     refactor, whether the behaviour is unchanged;
+   - whether the tests protect the change, each seam the diff touches
+     held by a case, as *Probes and regression tests* states.
+
+   Stage 1 also holds what does not come from the frame: the `docs/`
+   policies, the comparison axes, behaviour nobody asked for, and the
+   defects the plan did not foresee, which are races, failure paths,
+   security, older builds and stored data, and what a later agent would
+   misread in a text it follows. Read the code, not the implementer's
+   report of it. A no to a question is a finding, and a yes is one
+   `What matched:` line under `## Confirmations` that names the question
+   and what the round ran or read for it.
+2. **The change against the frame and the records**, only after stage 1:
+   the frame's promises, its handovers and its fixed decisions, and the
+   records `agents/proofer.md` *A round reads the records a later step
+   acts on, for what their reader will do with them* names. A difference
+   between the build and the frame is a finding only where it changes
+   behaviour: what a person or another program gets from the merged tree,
+   such as an output, a message, a failure or an effect on files or on
+   git, or what the reader a handover names reads there. Logic the diff
+   put outside the module the frame gave its subject stays a finding
+   whatever behaviour it changes, by `agents/proofer.md` *A round reads
+   where the diff put each subject the frame placed*. A difference that
+   is neither is a nit, located at the frame's sentence (*The record*). A
+   stage 1 finding stands whatever the frame says, and where the frame
+   told the build to do what the finding names, its grounds name the
+   frame's coordinate.
 
 **A promise is read four ways.** A promise is a *Scope* item or a row of
 *User scenarios & acceptance* of the work item's `frame/design.md`. For
@@ -48,12 +82,15 @@ that party takes the run after the rounds. A promise the code does not
 keep, that no test holds, that only a test which cannot fail holds, or
 whose run the build owed does not show is a finding.
 
-**A handover and a fixed decision are held word for word.** A handover is
-an `H<n>` row of `frame/design.md` *Data & interfaces*, and a fixed
-decision is a `chosen` row of `frame/plan.md` *Alternatives considered*.
-Another party, another program or a later phase stands on each, so the
-round compares the build with each word for word, and a difference is a
-finding.
+**A handover and a fixed decision are compared word for word, and a
+difference is a finding where it changes behaviour.** A handover is an
+`H<n>` row of `frame/design.md` *Data & interfaces*, and a fixed decision
+is a `chosen` row of `frame/plan.md` *Alternatives considered*. Another
+party, another program or a later phase stands on each, so the round
+compares the build with each word for word. A difference is a finding
+where it changes behaviour, as stage 2 above defines it, or where it puts
+a subject's logic outside the module the frame gave it, and a nit
+otherwise.
 
 **A choice the frame leaves is judged as code.** A choice a
 `left to the build` row of `frame/plan.md` *Alternatives considered*
@@ -73,9 +110,9 @@ the frame must change for its fix to hold*).
 
 **A work item with no frame, or a frame with no such rows, is held to
 what it states.** Where the work item has no `frame/design.md`, the round
-has no promise, handover or fixed decision to hold the build to: stage 1
-reads the build against the policy documents, and the round's findings
-take the kind `unforeseen defect` or `acted-on record`. Where a frame
+has no promise, handover or fixed decision to hold the build to: stage 2
+reads the records the work item has, and the round's findings take the
+kind `unforeseen defect` or `acted-on record`. Where a frame
 holds no `H<n>` row and no `chosen` or `left to the build` row, as a frame
 whose framer was not asked for them holds none, the round holds the build
 to its *Scope*, its acceptance rows, its *Data & interfaces* and the
@@ -88,8 +125,9 @@ word for word, and it does not review the wording of a record no later
 step acts on: the phase records' account of the build, the history of the
 frame's folds, and phrasing. The records a later step acts on are those
 `agents/proofer.md` *A round reads the records a later step acts on, for
-what their reader will do with them* names, and a field a check reads
-stays in a round's read in every record, where the check would refuse it.
+what their reader will do with them* names. A field a check reads is the
+check's: the check that reads it refuses it where it is malformed, at the
+pull request at the latest, so a round does not read a record for it.
 Where a record no later step acts on words a fact otherwise than the code
 does, that difference alone grounds no finding.
 
@@ -135,9 +173,10 @@ asks what a second actor does while the first is mid-flight, the other what
 an input nobody sends in good faith does.
 
 A row that compares the code with a reference, the policy or the design,
-reads the reference stage 1 holds the build to: the policy documents, and
-the frame's promises, its handovers and its fixed decisions. A frame
-sentence outside those is no reference a row compares with. What a round
+reads the references the two stages hold the build to: the policy
+documents at stage 1, and the frame's promises, its handovers and its
+fixed decisions at stage 2. A frame sentence outside those is no reference
+a row compares with. What a round
 reads in a record is `agents/proofer.md` *A round reads the records a later
 step acts on, for what their reader will do with them*, and no row of the
 table.
@@ -172,6 +211,24 @@ too. Batch the probe cases into one file and run it once. Never probe what
 reading answers: a schema constraint, an enum or a default settles whether
 a state can exist. Leave a `test_tmp_*` file another session made alone.
 
+**A round lists the seams the diff touches and reads which case holds
+each.** It lists them from the diff, and not from the frame: each call
+that wires in a unit the diff moves out of a module it splits, and each
+behaviour a case held that the diff removes, moves or narrows. For each
+seam it reads which case would fail where the seam broke: a case that
+calls through the wiring, or one that asserts the behaviour where it now
+stands. A seam no case holds is the *Regression test* row's finding: its
+`location:` names the wiring or the behaviour, and the file the missing
+case belongs in. The round breaks no seam by a run, since the clone of
+`agents/proofer.md` *A round changes nothing of the worktree, and its runs
+stand in a scratch folder* holds no installed dependency. It reads no
+logic of a unit the diff adds, which the build's own break covers
+(`skills/implement/SKILL.md` *2. Implement test-first, and let each rule
+name its test*), and reads the build's claim of that break in stage 2 as
+a claim. A diff that splits no module and removes, moves or narrows no
+case touches no such seam, and the yes to stage 1's third question says
+so. A verifying round lists the seams from the fix diff.
+
 A fixture chain is `&&`, never `|`: a pipe feeds one command's output to the
 next instead of ordering them, and the chain can sit waiting on stdin with
 nothing arriving. Give any call that could run long a timeout the proofer
@@ -179,8 +236,9 @@ chose rather than one it assumed.
 
 ## Earlier rounds
 
-Read the work item's earlier `trail/rounds/round-*.md` before starting. What
-carries is **where to look, not what was concluded**: open the coordinates
+Read the work item's earlier `trail/rounds/round-*.md` at the step
+`agents/proofer.md` *Order of work* gives them, after stage 1, and in a
+verifying round the record of the round before first. What carries is **where to look, not what was concluded**: open the coordinates
 an earlier round names instead of searching again, and reach this round's
 own verdict on the code as it stands, since a fix made for round 2 can
 break an axis round 1 found clean. Where the proofer weighs an earlier
@@ -260,8 +318,8 @@ key is absent; the field names, headings and vocabulary words a checker
 reads stay English (`skills/implement/SKILL.md` *The language the records
 are written in*).
 
-- A finding is a defect. `must` is a compliance violation or a defect to fix
-  before merge; `should` is a defect the release would ship, a tool doing
+- A finding is a defect. `must` is a policy clause or a promise the change
+  breaks, or a defect to fix before merge; `should` is a defect the release would ship, a tool doing
   something wrong or telling a person something wrong, to fix or say why
   not. A wrong sentence an agent reads and acts on is `should`, as is a
   sentence of a record a later step acts on whose reader, acting on it,
@@ -301,9 +359,10 @@ are written in*).
 - `kind:` names which of the round's reads found the defect. The proofer
   writes one on each finding, a finding with a `regression:` or
   `reopens:` line among them, and takes the first of these that applies:
-  `acted-on record`, where the defect is a sentence or a field of a record
+  `acted-on record`, where the defect is a sentence of a record
   `agents/proofer.md` *A round reads the records a later step acts on, for
-  what their reader will do with them* names; `handover mismatch`, where
+  what their reader will do with them* names whose reader, acting on it,
+  would do something wrong; `handover mismatch`, where
   the ground is an `H<n>` row; `decision changed`, where it is a `chosen`
   row; `promise not shown`, where it is a promise the code does not keep,
   no test holds, only a test which cannot fail holds, or whose run the
@@ -325,9 +384,29 @@ are written in*).
   earlier close does not hold where `reopens:` stands.
 - What this round confirmed holds is a confirmation block under
   `## Confirmations`, its `confirms:` line followed by the prose that says
-  what holds, and what matched with nothing earlier to name stands there as
-  prose alone. What it could not judge is a row of `## Not judged` naming
-  who answers it; neither is a finding.
+  what holds. Beside the blocks, `## Confirmations` holds prose alone: a
+  yes to a question of stage 1 is one `What matched:` line, which names
+  the question and what the round ran or read for it. A claim of the
+  frame, of the build or of a record that the round found to hold takes no
+  line: the round's findings, its nits and the rows of its `## Not judged`
+  and `## Probes` are its account of stage 2. What it could not judge is a
+  row of `## Not judged` naming who answers it; neither is a finding.
+- A nit is a difference that stands in the work item's records alone, and
+  it is no finding: two of its records that disagree, and a sentence of a
+  record that the target differs from where no reader acting on it would
+  build, run, merge, settle or answer wrongly, among them; and a
+  difference between the build and the frame that changes no behaviour
+  (*Two stages, in order*), except logic the diff put outside the module
+  the frame gave its subject, which stays a finding by `agents/proofer.md`
+  *A round reads where the diff put each subject the frame placed*. A nit
+  is one row of the table under `## Nits`, which stands between
+  `## Confirmations` and `## Not judged`, and whose head is
+  `| What differs | Location |`. Its `Location` cell names the record's
+  path in backticks, then its heading in italics or `:<line>`. A nit holds
+  no `iadd` block, no severity and no close block, so it holds no round
+  open, and no party owes it a correction. A record with no nit keeps the
+  heading and the head with no row, and a record with no `## Nits`
+  heading, as one written before the section was, holds no nit.
 - The record is written in words: no emoji anywhere in it, and no summary
   block under it. A mark quoted from the code under review is written as its
   code point (`U+1F7E1`) or in words, never as the character.
