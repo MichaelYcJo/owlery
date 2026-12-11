@@ -137,6 +137,9 @@ export interface GhAnswer {
   held?: boolean;
 }
 
+/** How long the stand-in's call that `hangs` sleeps, which a case's bound reads: a close or a stop that waited for the call's own end would take this long from before the call started. */
+export const HANG_MS = 30_000;
+
 /** The calls Owlery makes of `gh`, each named as the stand-in keys its answer: a `pr` subcommand, and `repo` for `gh repo view`. */
 export const GH_CALLS = ["list", "create", "edit", "view", "merge", "repo"] as const;
 
@@ -211,7 +214,7 @@ function writeGhStandIn(folder: string): void {
       // A held call takes the release, and also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
       'if [ -e "$d/held-$n" ]; then while [ ! -e "$d/released-$k" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$k"; fi',
       'if [ -e "$a.stubborn" ]; then trap "" TERM; exec sleep 30; fi',
-      'if [ -e "$a.hangs" ]; then exec sleep 30; fi',
+      `if [ -e "$a.hangs" ]; then exec sleep ${String(HANG_MS / 1000)}; fi`,
       'if [ -e "$a.seconds" ]; then sleep "$(cat "$a.seconds")"; fi',
       'if [ -e "$a.err" ]; then cat "$a.err" >&2; fi',
       'if [ -e "$a.out" ]; then cat "$a.out"',

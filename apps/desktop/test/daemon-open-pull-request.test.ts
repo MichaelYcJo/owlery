@@ -19,7 +19,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { hotfixBody } from "../src/daemon/pull-request-send";
 import { clean, inspectionWith, roles, roundRecord } from "./chain-roles";
 import { gateText } from "../src/daemon/inspection-records";
-import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
+import { HANG_MS, PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, NOW, commitAll, head, write } from "./chain-work-item";
 import { recordReading } from "./recorded-times";
 import { git } from "./repositories";
@@ -217,14 +217,16 @@ describe("a person's press that opens a work item's pull request", () => {
 
     const cut = await standing(cleanups, ["Cleared work"], { world: clearedWork });
     cut.gh.answer("create", { hangs: true });
+    // The hanging gh's sleep starts with the press, so the clock that bounds the close starts before it.
+    const pressed = Date.now();
     cut.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 });
     await cut.c.until(() => (cut.gh.calls().some((call) => call[1] === "create") ? true : undefined));
-    // The close ends the hanging gh, and does not wait the thirty seconds it would sleep.
     const closing = Date.now();
     await cut.d.close();
-    const took = Date.now() - closing;
-    recordReading("the milliseconds the daemon's close took with a gh that hangs", took);
-    expect(took).toBeLessThan(10_000);
+    // The close ends the hanging gh, and does not wait the sleep it would run to its own end.
+    const ended = Date.now();
+    recordReading("the milliseconds the daemon's close took with a gh that hangs", ended - closing);
+    expect(ended - pressed).toBeLessThan(HANG_MS);
     const store = JSON.parse(readFileSync(join(cut.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: unknown }[] }[] };
     expect(store.repositories[0]?.workItems[0]?.pullRequest).toBeNull();
   });
