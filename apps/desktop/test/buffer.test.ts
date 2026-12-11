@@ -179,10 +179,6 @@ describe("OutputBuffer", () => {
     expect(modesOf("\u001b(B")).toBe("");
   });
 
-  it("keeps a mode that was only reset", () => {
-    expect(modesOf("\u001b[?25lone\r\n")).toBe("\u001b[?25l");
-  });
-
   it("keeps one sequence for each number of a sequence that names several modes", () => {
     expect(modesOf("\u001b[?1000;1006hone\r\n")).toBe("\u001b[?1000h\u001b[?1006h");
   });

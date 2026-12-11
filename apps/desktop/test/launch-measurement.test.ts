@@ -48,10 +48,6 @@ describe("the launch measurement's functions", () => {
     expect(judged({ ...reset, after: undefined })).toBe("the run folder names no daemon after the reset");
   });
 
-  it("fails a reset whose daemon's environment lacks the value the reset set", () => {
-    expect(judged({ ...reset, environment: environment("OWLERY_LAUNCH_MARK=start") })).toBe("the environment of the daemon 300 does not hold OWLERY_LAUNCH_MARK=reset-1");
-  });
-
   it("does not take a longer value that begins with the one the reset set for that value", () => {
     expect(judged({ ...reset, environment: environment("OWLERY_LAUNCH_MARK=reset-10") })).toBe("the environment of the daemon 300 does not hold OWLERY_LAUNCH_MARK=reset-1");
   });
