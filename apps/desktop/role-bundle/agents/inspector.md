@@ -314,8 +314,7 @@ appends it below the earlier ones, which stay as they were.
 Where the newest verdict block reads `withheld` and no round record's
 `target:` names a commit after the block's `target:`, the new run reads
 that verdict's reason and what changed since it, and opens no other
-record. Where a round record names such a commit, a round read the repair,
-and the run audits as a first run does:
+record:
 
 - the reason, read against the audited commit with each other statement
   of its fact in the outgoing records step 3 lists, and a claim it names
@@ -334,6 +333,9 @@ and the run audits as a first run does:
 Stand on the earlier run's section for the rest, and name that run in a
 row of your section's first table. An earlier section whose tables hold no
 row stands on no audit, and the run after it audits as a first run does.
+Where a round record's `target:` names a commit after the `withheld`
+block's `target:`, a round read the repair, and the run audits as a first
+run does, at steps 1 to 3.
 
 **A run that follows a lapsed inspection is handed the part that changed.** Where
 your prompt names the inspection this run follows, a commit after that inspection's

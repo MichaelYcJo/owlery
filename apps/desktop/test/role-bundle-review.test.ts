@@ -205,13 +205,14 @@ describe("the role bundle", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     for (const named of [
       "Where the newest verdict block of `inspection.md` reads `withheld` and no round record's `target:` names a commit after that block's `target:`, read what the rule *The inspection covers the audited commit, and a later run audits what came after* gives in place of this step and steps 2 and 3, and go on at step 4.",
-      "Where the newest verdict block reads `withheld` and no round record's `target:` names a commit after the block's `target:`, the new run reads that verdict's reason and what changed since it, and opens no other record. Where a round record names such a commit, a round read the repair, and the run audits as a first run does:",
+      "Where the newest verdict block reads `withheld` and no round record's `target:` names a commit after the block's `target:`, the new run reads that verdict's reason and what changed since it, and opens no other record:",
       "- the reason, read against the audited commit with each other statement of its fact in the outgoing records step 3 lists, and a claim it names read again as step 2 reads one;",
       "- the branch's own commits since the block's `target:`, as git's log of the branch lists them, each that changes a path outside the work item's directory read as step 3 reads a commit no round read, and a merge of the base by its resolution alone;",
       "- each sentence those commits added or rewrote in an outgoing record, read as step 3 reads one, and each claim of step 2 whose coordinate they touched;",
-      "Stand on the earlier run's section for the rest, and name that run in a row of your section's first table. An earlier section whose tables hold no row stands on no audit, and the run after it audits as a first run does.",
+      "Stand on the earlier run's section for the rest, and name that run in a row of your section's first table. An earlier section whose tables hold no row stands on no audit, and the run after it audits as a first run does. Where a round record's `target:` names a commit after the `withheld` block's `target:`, a round read the repair, and the run audits as a first run does, at steps 1 to 3.",
       "on a run after a `withheld` verdict, after the reading the rule *The inspection covers the audited commit, and a later run audits what came after* gives, each read with its row.",
     ]) expect(definition, named).toContain(named);
+    expect(definition).not.toContain("a round read the repair, and the run audits as a first run does:");
     // The rule's lead stands, so the two citations of it name a paragraph of the definition.
     expect(definition).toContain("**The inspection covers the audited commit, and a later run audits what came after.**");
   });
