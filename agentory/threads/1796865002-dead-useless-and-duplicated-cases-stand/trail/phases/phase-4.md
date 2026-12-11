@@ -1,0 +1,41 @@
+# Phase 4: 1796865002-dead-useless-and-duplicated-cases-stand
+
+## What this phase found
+
+**The frame holds, as its two correction rows correct it.** `frame/questions.md` Q3 is answered **Taken**, so the phase is built as written: `--new <base>` (H3, A4) and the bullet of H4. The build is judged against `frame/design.md` and `frame/plan.md` at `cda74bc4`. The first correction row (#1166's members) and the second (a pair of a direct and a path case) touch nothing this phase builds. H4's bullet is written in `CLAUDE.md` *Review* as its last, word for word as H4 holds it.
+
+**Departure: the cases of `--new` over a git repository stand in a second test file, `apps/desktop/test/case-candidates-new.test.ts`, with `// layer: process`.** `--new` starts `git` in `main`, and a case of a `logic` file that starts a process is refused by `apps/desktop/test/process-guard.ts` (the case failed with "A case of a `logic` file started a process with execFileSync"). `docs/testing.md` *The layers* puts a case that starts a process in `process`, so the three cases that run `main` or the program over a repository git made (the lines of a change, the unknown ref and the folder with no repository, the program's arguments) stand in the new file, and the case that hands `newCandidates` texts of its own stands in `apps/desktop/test/case-candidates.test.ts`, a `logic` file. The frame's *Scope* item 1 names `case-candidates.test.ts` alone; the proofer reads the second file for its layer, and for `apps/desktop/test/layers.test.ts`, which passed.
+
+**The declarations of `scripts/suite-reads.mjs` (the `left to the build` row on them).** The new file names `apps/desktop/scripts`, `scripts` and the program `apps/desktop/scripts/case-candidates.mjs` by `ownPath`, since the reach guard refuses a process whose arguments name a place of the repository that is not declared. `PATH_READERS` gained the new file as a reader of `apps/desktop/scripts` and `scripts` and of `apps/desktop/vitest.config.mts`, and a key `apps/desktop/scripts/case-candidates.mjs` with the new file as its reader. So `node apps/desktop/scripts/tests-reading.mjs` for the phase's paths printed all 456 test files, as at phase 1.
+
+**The units, and the identity of what stands.** `candidates` is now a reading of `analysed`, which gives items, each a line with the identity of each case, export or test file it names, and the set of every identity that stands. `newCandidates(now, before)` prints the items with a member that does not stand in `before`. An identity is: for a case, its file, its function, its title and the text of its call; for a group, its file, its function, its title and its gate's text, so a case added inside a gated group does not print the group again; for an export, its file, its name and the text of its declaration; for a test file, its path and its text. A line number is no part of an identity, so a line added above a case moves nothing. `committedTexts(top, commit)` reads the same places as `treeTexts` from the commit through `git ls-tree` and `git show`. The merge base is `git merge-base HEAD <base>`, and the tree now is the working tree, so an uncommitted change is read. A file renamed since the merge base reads as new, and a changed test file that no case reaches out of prints as `unreached`, as it is a change. These were the choices the frame leaves, judged against A4.
+
+**The program's arguments.** `--new <base>` and no argument are the two forms. Any other argument, a `--new` with no ref or one with a further argument prints `Usage: node apps/desktop/scripts/case-candidates.mjs [--new <base>]` on the error stream and exits 1. The error for a ref git does not know reads `The ref <base> is not known to git in <top>, so no candidate is listed:` and then git's own sentence. It is one message for an unknown ref and for a folder that is no repository, and A4 asks that it name the ref and exit 1.
+
+**What `--new` printed on the real path.** `node apps/desktop/scripts/case-candidates.mjs --new origin/release/v0.6.1` ran from the repository's top at `5871817b`. It exited 0 and printed one line:
+- `paired`, `titles`, `13/18`: the case "names on its error stream each file whose parse gives a syntax error ..." of `apps/desktop/test/case-candidates.test.ts` with the case of `apps/desktop/test/limits.test.ts`, the pair phase 1's record names. The phase 4 does not read it again: the two cases hold two commands' exit codes, as phase 1 states, and the proofer judges the line as the bullet asks.
+
+**Each new case seen red, as a mutant of the unit it names.** `agentic mutate` ran once in the worktree's top at `5871817b`, thirteen `--replace` pairs, over `apps/desktop/scripts/case-candidates.mjs`. The first run of eleven of them left seven alive, which asked five more cases and a changed fixture: a changed test file, a file that does not parse at the merge base, a pair of equal titles, a pair of similar titles whose new case reads first, the merge base against the ref's own commit, a fixture that does not parse at the base, and the program's arguments. The second run, over the cases as committed, killed every mutant. The mutants are: `some` to `every` over the identities; a case's identity without its text; an export's without its text; a test file's without its text; the unparsed paths of the base left out; `git rev-parse <base>` for `git merge-base HEAD <base>`; each of the three `members` of a pair or a group cut to one; the fixtures filter of `committedTexts` removed; the usage check cut to a missing ref alone, and cut to a further argument alone; and the exit of a printed candidate set to 1. One mutant stays unrun as equivalent: removing the function's name from a case's identity, which differs from another identity only where a case and a group share a file, a title and a text. The command, then its last line:
+
+```
+agentic mutate apps/desktop/scripts/case-candidates.mjs --cwd apps/desktop --tests "node scripts/test-in-electron.mjs test/case-candidates.test.ts test/case-candidates-new.test.ts -t 'candidates a change adds|option --new|names the paths whose'" --replace 'members.some((member) => !was.standing.has(member))' 'members.every((member) => !was.standing.has(member))' --replace 'CASES.has(name) ? collapsed(node.getText(source)) : (gate ?? "")' '(gate ?? "")' --replace '...was.unparsed, ...is.unparsed' '...is.unparsed' --replace '"merge-base", "HEAD", base' '"rev-parse", base' --replace 'members: [was.identity, site.identity] }' 'members: [site.identity] }' --replace '!path.startsWith(`${FIXTURES}/`)) texts[path] = git(' 'true) texts[path] = git(' (and seven more pairs, as listed above)
+agentic mutate: 13 mutants, 13 red, 0 SURVIVED, 0 with no verdict (21.8s)
+```
+
+The first run, the same call with eleven pairs over the cases as committed at `5b5b978a`, ended `agentic mutate: 11 mutants, 4 red, 7 SURVIVED, 0 with no verdict (12.4s)`, so the cases above were written after it. `git status --porcelain` printed nothing after both runs.
+
+**The suite commands of the phase.** All ran at `5871817b`. `pnpm run typecheck` in `apps/desktop` exited 0. `node scripts/documents-check.mjs` from the top exited 0. The listing for the phase's paths printed all 456 test files, so one launcher run took each, with `OWLERY_BACKGROUND=1` for the built-app files, and it did not run while a mutant run stood in the module. The command, then the last counts line:
+
+```
+OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs $(cat <list>)
+      Tests  5351 passed | 16 skipped (5367)
+```
+
+Seven files were skipped and none failed. `chain-judgments.test.ts` and `chain-pull-request.test.ts` ran past the `daemon` layer's budget of 60 s, 85.0 s and 80.9 s, and passed; this phase changed neither. The slowed run of the one changed file of `process`:
+
+```
+OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs test/case-candidates-new.test.ts
+      Tests  3 passed (3)
+```
+
+**For the orchestrator and the settle.** The bullet of `CLAUDE.md` *Review* is first applied by the next work item's proofer spawn. Until the merge, the round that reads the operations of `## Rule changes` holds the rule of *Scope* item 6, and the settling session writes it into `docs/testing.md` and `docs/testing.ko.md`.
