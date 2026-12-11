@@ -138,6 +138,17 @@ describe("the candidates the lister prints", () => {
     expect(listed(texts, "unreached\tfile")).toEqual(["unreached\tfile\tapps/desktop/test/alone.test.ts", "unreached\tfile\tapps/desktop/test/named.test.ts"]);
   });
 
+  it("reads a test file as reaching a file outside the suite's folder through a helper cycle, whichever of its two sides a test file imports first", () => {
+    const texts = {
+      "apps/desktop/test/cycle-a.ts": text('import "./cycle-b";', 'import { run } from "../src/run";', "run();"),
+      "apps/desktop/test/cycle-b.ts": text('import "./cycle-a";'),
+      "apps/desktop/test/a-first.test.ts": text('import "./cycle-a";'),
+      "apps/desktop/test/b-second.test.ts": text('import "./cycle-b";'),
+      "apps/desktop/test/lonely.test.ts": text("const unread = 1;"),
+    };
+    expect(listed(texts, "unreached")).toEqual(["unreached\tfile\tapps/desktop/test/lonely.test.ts"]);
+  });
+
   it("prints as `unasserted` each case, a `.each` site once, whose body calls nothing that starts at `expect` or `assert`, and no group, and no case written with no body at its call", () => {
     const texts = {
       "apps/desktop/test/a.test.ts": text(
@@ -307,6 +318,21 @@ describe("the candidates a change adds", () => {
       ],
       unparsed: [],
     });
+  });
+
+  it("prints a case copied within its file, a second copy of what the merge base holds once, and not the copy the merge base holds as well", () => {
+    const one = text('import { it } from "vitest";', 'import "../src/run";', 'it("the same", () => { expect(1).toBe(1); });');
+    const two = text('import { it } from "vitest";', 'import "../src/run";', 'it("the same", () => { expect(1).toBe(1); });', 'it("the same", () => { expect(1).toBe(1); });');
+    const file = "apps/desktop/test/copy.test.ts";
+    expect(newCandidates({ [file]: two }, { [file]: one }).lines).toEqual([`paired\tbodies\t12 tokens\t${file}:3\tthe same\t${file}:4\tthe same`, `paired\ttitles\tequal\t${file}:3\tthe same\t${file}:4\tthe same`]);
+    expect(newCandidates({ [file]: two }, { [file]: two }).lines).toEqual([]);
+  });
+
+  it("prints no line for an export that stood at the merge base, whose last importer the change removes", () => {
+    const helper = { "apps/desktop/test/helper.ts": text("export const USED = 1;") };
+    const importer = { "apps/desktop/test/user.test.ts": text('import { USED } from "./helper";', "const used = USED;") };
+    expect(candidates({ ...helper }).lines).toEqual(["unreached\texport\tapps/desktop/test/helper.ts:1\tUSED"]);
+    expect(newCandidates({ ...helper }, { ...helper, ...importer }).lines).toEqual([]);
   });
 
   it("names the paths whose parse gives a syntax error at the merge base or now, and prints no line", () => {

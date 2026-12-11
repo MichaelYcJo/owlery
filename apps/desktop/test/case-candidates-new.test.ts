@@ -110,6 +110,11 @@ describe("the lister's option --new", () => {
     git(top, "init", "-q", "-b", "base");
     git(top, "add", "-A");
     git(top, "commit", "-q", "-m", "base");
+    git(top, "checkout", "-q", "--orphan", "other");
+    git(top, "commit", "-q", "--allow-empty", "-m", "other");
+    git(top, "checkout", "-q", "base");
+    const orphan = ran(top, "other");
+    expect({ code: orphan.code, out: orphan.out, named: orphan.err.startsWith("HEAD and other share no merge base in ") }).toEqual({ code: 1, out: "", named: true });
     const unknown = ran(top, "nosuch");
     expect({ code: unknown.code, out: unknown.out, named: unknown.err.startsWith("The ref nosuch is not known to git in ") }).toEqual({ code: 1, out: "", named: true });
   });

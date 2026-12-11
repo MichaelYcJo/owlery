@@ -48,11 +48,13 @@
 // prints only the lines that name a case, a gated site, an export or a test
 // file that does not stand at the merge base of `HEAD` and `<base>`, in the
 // same file with the same title or name and the same text, where a group's
-// text is its gate's: the lines of what a change adds or changes. A pair or
+// text is its gate's, and as many copies of it as the file held: the lines of
+// what a change adds or changes. A pair or
 // a group is printed where one of its cases is such a case, and a file
 // renamed since the merge base reads as new. Where git does not know
-// `<base>`, or the folder is no repository, it names the ref on its error
-// stream, prints no candidate and exits 1. The cases stand in
+// `<base>`, or the folder is no repository, or `HEAD` and `<base>` share no
+// merge base, it names the ref on its error stream, prints no candidate and
+// exits 1. The cases stand in
 // `apps/desktop/test/case-candidates.test.ts`.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -105,7 +107,9 @@ const TEST_FILE = /\.test\.ts$/u;
  * 1, its title, the body of its function where one is written at the call,
  * vitest's name of the function, the text of its gate where its chain holds
  * one, and its identity, which names it by its file, its function, its title
- * and its text, a group's text being its gate's, wherever it stands.
+ * and its text, a group's text being its gate's, and its place among the
+ * sites of the same file, function, title and text, counted from the file's
+ * top, wherever it stands.
  */
 
 /** `text` with each run of whitespace one space, and none at its ends. */
@@ -305,6 +309,9 @@ function sitesOf(/** @type {string} */ path, /** @type {ts.SourceFile} */ source
   const { names, wholes } = vitestNames(source);
   /** @type {Site[]} */
   const sites = [];
+  /** How many sites of this file have each identity, without its count, so far from the top: a copy of a case is a case of its own. */
+  /** @type {Map<string, number>} */
+  const copies = new Map();
   const visit = (/** @type {ts.Node} */ node) => {
     if (ts.isCallExpression(node) && ends(node) && node.arguments.length > 0) {
       const links = chainOf(node.expression);
@@ -317,11 +324,14 @@ function sitesOf(/** @type {string} */ path, /** @type {ts.SourceFile} */ source
         const title = /** @type {ts.Expression} */ (node.arguments[0]);
         const body = node.arguments.find((argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument));
         const text = collapsed(ts.isStringLiteral(title) || ts.isNoSubstitutionTemplateLiteral(title) ? title.text : title.getText(source));
+        const kind = `${path}\t${name}\t${text}\t${CASES.has(name) ? collapsed(node.getText(source)) : (gate ?? "")}`;
+        const copy = copies.get(kind) ?? 0;
+        copies.set(kind, copy + 1);
         sites.push({
           path,
           line: lineOf(node),
           title: text,
-          identity: `${path}\t${name}\t${text}\t${CASES.has(name) ? collapsed(node.getText(source)) : (gate ?? "")}`,
+          identity: `${kind}\t${copy}`,
           body: body === undefined ? undefined : /** @type {ts.ArrowFunction | ts.FunctionExpression} */ (body).body,
           function: name,
           gate,
@@ -470,21 +480,23 @@ function unreached(sources, tested, code) {
       if (!names.has("*") && !names.has(name)) items.push({ line: `unreached\texport\t${path}:${lineOf(node)}\t${name}`, members: [identity] });
     }
   }
-  /** @type {Map<string, boolean>} */
-  const reaching = new Map();
-  const reachesOut = (/** @type {string} */ path) => {
-    const known = reaching.get(path);
-    if (known !== undefined) return known;
-    reaching.set(path, false);
-    const source = sources.get(path);
-    const out = (source !== undefined && reaches(source)) || (imports.get(path) ?? []).some(({ target }) => !target.startsWith(`${TEST}/`) || reachesOut(target));
-    reaching.set(path, out);
-    return out;
-  };
+  /** The files of `sources` that reach a file outside `TEST` or a call of `REACHES` through their imports, a fixed point so that a cycle's members are read whole. */
+  /** @type {Set<string>} */
+  const out = new Set([...sources].filter(([, source]) => reaches(source)).map(([path]) => path));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const path of sources.keys()) {
+      if (out.has(path)) continue;
+      if ((imports.get(path) ?? []).some(({ target }) => !target.startsWith(`${TEST}/`) || out.has(target))) {
+        out.add(path);
+        grew = true;
+      }
+    }
+  }
   for (const path of tested.filter((each) => TEST_FILE.test(each))) {
     const identity = `file\t${path}\t${collapsed(/** @type {ts.SourceFile} */ (sources.get(path)).text)}`;
     standing.push(identity);
-    if (!reachesOut(path)) items.push({ line: `unreached\tfile\t${path}`, members: [identity] });
+    if (!out.has(path)) items.push({ line: `unreached\tfile\t${path}`, members: [identity] });
   }
   return { items, standing };
 }
@@ -623,11 +635,17 @@ export function main(top, out, err, base) {
   if (base === undefined) result = candidates(texts);
   else {
     let before;
+    const git = (/** @type {string[]} */ ...args) => execFileSync("git", ["-C", top, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
     try {
-      const git = (/** @type {string[]} */ ...args) => execFileSync("git", ["-C", top, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-      before = committedTexts(top, git("merge-base", "HEAD", base));
+      git("rev-parse", "--verify", "--quiet", `${base}^{commit}`);
     } catch (error) {
       err(`The ref ${base} is not known to git in ${top}, so no candidate is listed: ${/** @type {Error} */ (error).message.trim()}\n`);
+      return 1;
+    }
+    try {
+      before = committedTexts(top, git("merge-base", "HEAD", base));
+    } catch (error) {
+      err(`HEAD and ${base} share no merge base in ${top}, so no candidate is listed: ${/** @type {Error} */ (error).message.trim()}\n`);
       return 1;
     }
     result = newCandidates(texts, before);
