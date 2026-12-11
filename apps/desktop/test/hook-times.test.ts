@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARGIN_MS, runUnderProjects, VITEST_HOOK_MS, type FixtureRun } from "./fixture-projects";
-import type { HookRecord } from "./recorded-times";
+import { recordReading, type HookRecord } from "./recorded-times";
 import { CASE_MS } from "./waits";
 
 const cleanups: (() => void)[] = [];
@@ -127,7 +127,9 @@ describe("each hook timed in its test file's own process (H1 `hooks`)", () => {
     expect(runs.map(({ kind, state }) => ({ kind, state })), run.printed).toEqual([{ kind: "beforeEach", state: "passed" }, { kind: "afterEach", state: "passed" }]);
     for (const { kind, ms } of runs) {
       expect(ms, `${kind}: ${run.printed}`).toBeGreaterThanOrEqual(0);
-      expect(ms, `${kind}: ${run.printed}`).toBeLessThan(MOVED_MS / 2);
+      recordReading(`the milliseconds the ${kind} hook took around the fixture's case that moves the faked clock, on the process's own clock`, ms as number);
+      // A hook timed on the faked clock would read the whole move, so the bound is the move itself.
+      expect(ms, `${kind}: ${run.printed}`).toBeLessThan(MOVED_MS);
     }
   });
 });

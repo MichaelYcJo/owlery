@@ -130,7 +130,13 @@ describe("the listing of the test files that read given paths (#472)", () => {
     expect(LISTING_LIMIT_MS).toBe(120_000);
     const cwd = folder();
     // A command that was not ended ends after its sleep with a code of 0.
-    expect(await runListing({ command: "echo begun; sleep 20", paths: [], cwd, env: ENV, limitMs: 200 })).toEqual({ exitCode: null, output: "begun\n" });
+    const LIMIT_MS = 200;
+    const listed = Date.now();
+    expect(await runListing({ command: "echo begun; sleep 20", paths: [], cwd, env: ENV, limitMs: LIMIT_MS })).toEqual({ exitCode: null, output: "begun\n" });
+    const took = Date.now() - listed;
+    recordReading("the milliseconds the listing took to end at its limit of 200 ms", took);
+    // The listing ends at its limit, and not later: a limit that ran its length twice would still end the command before its sleep.
+    expect(took).toBeLessThan(2 * LIMIT_MS);
     const ended = new AbortController();
     const running = runListing({ command: "sleep 20", paths: [], cwd, env: ENV, ended: ended.signal });
     setTimeout(() => ended.abort(), 200);
@@ -165,10 +171,12 @@ describe("a broad gate's environment", () => {
     expect(await loginPath({ SHELL: shell("printf '\\n__owlery_path=\\n'"), PATH: "/usr/bin:/bin" })).toBeNull();
     // A lookup that waited for the shell would end only after the shell's sleep.
     const sleepMs = 5000;
+    const WAIT_MS = 200;
     const before = Date.now();
-    expect(await loginPath({ SHELL: shell(`exec sleep ${String(sleepMs / 1000)}`), PATH: "/usr/bin:/bin" }, 200)).toBeNull();
+    expect(await loginPath({ SHELL: shell(`exec sleep ${String(sleepMs / 1000)}`), PATH: "/usr/bin:/bin" }, WAIT_MS)).toBeNull();
     const took = Date.now() - before;
     recordReading("the milliseconds loginPath took with a shell that sleeps past its limit of 200 ms", took);
-    expect(took).toBeLessThan(sleepMs);
+    // The lookup gives up at the wait it was handed, and not later: a wait that ran its length twice would still end before the shell's sleep.
+    expect(took).toBeLessThan(2 * WAIT_MS);
   });
 });

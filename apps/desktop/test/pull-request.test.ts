@@ -153,7 +153,8 @@ describe("a call of gh past its time limit", () => {
     const killed = Date.now() - began;
     recordReading("the milliseconds gh pr list took to be killed after its limit, a process that ignores TERM", killed);
     expect(killed).toBeGreaterThanOrEqual(leastSpan(1500, 2000));
-    expect(killed).toBeLessThan(HANG_MS);
+    // A timer that ran late is bounded by the shorter timer once more, as a timer that ran its length twice would take, and no bound under HANG_MS tells that.
+    expect(killed).toBeLessThan(LIMIT_MS + GATE_KILL_AFTER_MS + LIMIT_MS);
   });
 
   it("is ended by the signal its caller gives as by its limit, and a call whose turn comes after the signal fired starts no process", async () => {

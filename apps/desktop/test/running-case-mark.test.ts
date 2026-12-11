@@ -7,6 +7,7 @@
 // of the built app.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runningCase, type RunningCase } from "./case-mark";
+import { recordReading } from "./recorded-times";
 
 describe("the mark of the case that runs (H4)", () => {
   /** What each hook of this group read, in the order the hooks ran. */
@@ -45,8 +46,10 @@ describe("the time of a case's body, which its limit bounds (H1 `cases[].ms`)", 
 
   it("holds the time of the body, from the call Vitest makes under the limit to its settle, and none of the case's hooks", () => {
     const [body] = bodies;
+    recordReading("the milliseconds a case's body took that awaits `BODY_MS` after a `beforeEach` that awaits `HOOK_MS`", body as number);
     expect(body).toBeGreaterThanOrEqual(BODY_MS - 5);
-    expect(body).toBeLessThan(HOOK_MS);
+    // A body's time that held the case's `beforeEach` would be the hook's wait and the body's own.
+    expect(body).toBeLessThan(HOOK_MS + BODY_MS);
     expect(Number.isInteger(body)).toBe(true);
   });
 });
@@ -68,7 +71,9 @@ describe("the time of a body that moves fake timers (H1 `cases[].ms`)", () => {
 
   it("holds the time the body took, and not the span it moved the faked clock", () => {
     const [body] = bodies;
+    recordReading("the milliseconds a case's body took that moved the faked clock `MOVED_MS`", body as number);
     expect(body).toBeGreaterThanOrEqual(0);
-    expect(body).toBeLessThan(MOVED_MS / 2);
+    // A body timed on the faked clock would read the whole move, so the bound is the move itself.
+    expect(body).toBeLessThan(MOVED_MS);
   });
 });

@@ -138,11 +138,14 @@ describe("the record a test file's process keeps of its waits and readings (H1)"
 
   it("records the time a state took on the process's own clock, a whole number of milliseconds, where the case moves fake timers of `Date` and `performance` as the wait reads them", async () => {
     vi.useFakeTimers({ toFake: ["Date", "performance"] });
+    /** How far the find moves the faked clock, which a record read from it would hold whole. */
+    const MOVED_MS = 60_000;
     try {
-      const moved = here(); await until(() => (vi.advanceTimersByTime(60_000), true), "a state that comes as the clock moves a minute");
+      const moved = here(); await until(() => (vi.advanceTimersByTime(MOVED_MS), true), "a state that comes as the clock moves a minute");
       const [record] = waitsAt(moved);
       expect(record).toMatchObject({ calls: 1, ranOut: 0, pending: 0 });
-      expect(record?.longestMs).toBeLessThan(30_000);
+      recordReading("the milliseconds the record holds for a state that came as its find moved the faked clock a minute", record?.longestMs as number);
+      expect(record?.longestMs).toBeLessThan(MOVED_MS);
       expect(Number.isInteger(record?.longestMs)).toBe(true);
     } finally {
       vi.useRealTimers();

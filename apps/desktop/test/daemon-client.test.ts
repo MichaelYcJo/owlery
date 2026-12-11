@@ -108,11 +108,15 @@ describe("ensureDaemon", () => {
        console.error("still starting");
        setTimeout(() => {}, 30000);`,
     );
-    const { message, ms } = await refusal(dir, daemon, 600);
+    const waitMs = 600;
+    const { message, ms } = await refusal(dir, daemon, waitMs);
     pids.push(Number(readFileSync(join(dir, "pid"), "utf8")));
+    recordReading("the milliseconds ensureDaemon took to reject a daemon at its limit of 600 ms", ms);
     // A call that waited past its limit for the daemon's own end, 30 s on, would name that end by its exit code.
     expect(message).toBe(`the daemon did not start; see ${join(dir, "daemon.log")}`);
-    expect(ms).toBeGreaterThanOrEqual(600);
+    expect(ms).toBeGreaterThanOrEqual(waitMs);
+    // The call gives up at the wait it was handed. A wait that ran its length twice would still pass the daemon's own end, so the bound is the wait twice.
+    expect(ms).toBeLessThan(2 * waitMs);
   });
 });
 

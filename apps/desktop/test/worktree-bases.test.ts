@@ -10,6 +10,7 @@ import { BaseFetches, fetchBase } from "../src/daemon/worktree-bases";
 import { createWorktree } from "../src/daemon/worktrees";
 import { commitFile, git, lingeringOrigin, runs, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
+import { recordReading } from "./recorded-times";
 import { pause, until } from "./waits";
 import { cleanups, clone, commitOf } from "./worktrees-cases";
 
@@ -173,7 +174,12 @@ describe("the fetch of a base", () => {
     // a wait three times as long, so the stand-in's end is asserted in the attempt where git started it.
     for (const waitMs of [2000, 6000, 18_000]) {
       // A fetch that went on to the transport's own end, after its sleep of a minute, is cut at the layer's case limit before it answers.
+      const began = Date.now();
       expect(await fetchBase(made.repo, "origin/main", { waitMs })).toEqual({ base: "origin/main", commit: held, fetch: "kept", failure: `origin did not answer in ${String(waitMs / 1000)} seconds`, since: null });
+      const took = Date.now() - began;
+      recordReading(`the milliseconds fetchBase took to give up a remote that does not answer within ${String(waitMs)} ms`, took);
+      // The fetch gives up at its wait, and not later: a wait that ran its length twice would still end before the transport's sleep and the case's limit.
+      expect(took).toBeLessThan(2 * waitMs);
       const locks = (readdirSync(join(made.repo, ".git"), { recursive: true }) as string[]).filter((file) => file.endsWith(".lock"));
       expect(locks).toEqual([]);
       if (standIn.started().length > 0) break;

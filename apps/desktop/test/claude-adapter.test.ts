@@ -403,6 +403,8 @@ describe("the Claude adapter's run", () => {
     recordReading("the milliseconds the stop took, the kill KILL_AFTER_MS after the signal among them", took);
     expect(took).toBeGreaterThanOrEqual(KILL_AFTER_MS - 50);
     expect(ended - began).toBeLessThan(HANG_MS);
+    // The kill comes KILL_AFTER_MS after the signal, and not later: a timer that ran its length twice would pass the bound under HANG_MS.
+    expect(took).toBeLessThan(2 * KILL_AFTER_MS);
     expect(alive(cliPid)).toBe(false);
     // The child was the shell's, and is reaped by whoever took it when the shell's process ended.
     await until(() => (alive(childPid) ? undefined : true), "the end of the child the CLI started");
@@ -485,12 +487,13 @@ describe("the Claude adapter's run", () => {
       expect(await claudeAdapter({ SHELL: silent }, { lookupTimeoutMs: 100 }).notice()).toBeNull();
       expect(await claudeAdapter(fakeShell(folder, script(folder, "wordy", "echo 'Claude Code'")).env).notice()).toBeNull();
       expect(await claudeAdapter(fakeShell(folder, script(folder, "failing", "echo 'error: unknown option' >&2\nexit 1")).env).notice()).toBeNull();
+      const LOOKUP_MS = 1000;
       const started = Date.now();
-      expect(await claudeAdapter(fakeShell(folder, script(folder, "hanging", `exec sleep ${String(HANG_MS / 1000)}`)).env, { lookupTimeoutMs: 1000 }).notice()).toBeNull();
+      expect(await claudeAdapter(fakeShell(folder, script(folder, "hanging", `exec sleep ${String(HANG_MS / 1000)}`)).env, { lookupTimeoutMs: LOOKUP_MS }).notice()).toBeNull();
       const took = Date.now() - started;
       recordReading("the milliseconds the notice took with a CLI that hangs, under a lookup limit of 1000 ms", took);
-      // A notice that waited for the CLI's own end would take HANG_MS at the soonest, since the CLI started after the reading.
-      expect(took).toBeLessThan(HANG_MS);
+      // The notice gives up at the limit it was handed. A limit that ran its length twice would still pass a bound under HANG_MS, so the bound is the limit twice.
+      expect(took).toBeLessThan(2 * LOOKUP_MS);
     });
 
     it("runs the CLI again at each call, so the notice goes once the person updated, and asks the login shell once for the notices and the sessions together", async () => {
