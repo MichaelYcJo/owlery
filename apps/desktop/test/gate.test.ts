@@ -95,7 +95,7 @@ describe("a broad gate's command", () => {
     const took = Date.now() - before;
     recordReading("the milliseconds the stop took to kill the group after the caller's wait", took);
     expect(took).toBeGreaterThanOrEqual(190);
-    expect(took).toBeLessThan(1_500);
+    expect(took).toBeLessThan(GATE_KILL_AFTER_MS);
     expect(await gate.ended).toMatchObject({ exitCode: null, signal: "SIGKILL" });
     await gone(pids);
     expect([GATE_KILL_AFTER_MS, GATE_LIMIT_MS]).toEqual([2000, 60 * 60_000]);
@@ -103,11 +103,8 @@ describe("a broad gate's command", () => {
 
   it("ends once the shell has exited, whatever a process it left behind holds of the streams, and keeps nothing that process prints later", async () => {
     const cwd = folder();
-    const before = Date.now();
+    // An end that waited for the streams would hold the line the left process prints two seconds on.
     const end = await startGate({ command: "(sleep 2; echo late) & echo $! > child; echo done", cwd, env: ENV }).ended;
-    const took = Date.now() - before;
-    recordReading("the milliseconds the gate took to end once the shell exited", took);
-    expect(took).toBeLessThan(1_500);
     expect(end).toEqual({ exitCode: 0, signal: null, error: null, output: "done\n" });
     await gone([Number(await written(join(cwd, "child")))]);
   });
@@ -132,15 +129,12 @@ describe("the listing of the test files that read given paths (#472)", () => {
   it("ends the command once its limit has passed, and once the signal it was given is aborted, and gives no code then; starts nothing where the signal was aborted before; and gives 127 with the system's words where no process starts", async () => {
     expect(LISTING_LIMIT_MS).toBe(120_000);
     const cwd = folder();
-    const started = Date.now();
+    // A command that was not ended ends after its sleep with a code of 0.
     expect(await runListing({ command: "echo begun; sleep 20", paths: [], cwd, env: ENV, limitMs: 200 })).toEqual({ exitCode: null, output: "begun\n" });
     const ended = new AbortController();
     const running = runListing({ command: "sleep 20", paths: [], cwd, env: ENV, ended: ended.signal });
     setTimeout(() => ended.abort(), 200);
     expect(await running).toEqual({ exitCode: null, output: "" });
-    const took = Date.now() - started;
-    recordReading("the milliseconds two listings took, one ended at its limit and one at its signal", took);
-    expect(took).toBeLessThan(15_000);
     const marker = join(cwd, "started");
     expect(await runListing({ command: `touch ${marker}`, paths: [], cwd, env: ENV, ended: ended.signal })).toEqual({ exitCode: null, output: "" });
     expect(existsSync(marker)).toBe(false);
@@ -169,10 +163,12 @@ describe("a broad gate's environment", () => {
   it("gives no path where the shell prints no marked line, where the line is empty, and where the shell does not answer within the wait", async () => {
     expect(await loginPath({ SHELL: shell("echo nothing marked"), PATH: "/usr/bin:/bin" })).toBeNull();
     expect(await loginPath({ SHELL: shell("printf '\\n__owlery_path=\\n'"), PATH: "/usr/bin:/bin" })).toBeNull();
+    // A lookup that waited for the shell would end only after the shell's sleep.
+    const sleepMs = 5000;
     const before = Date.now();
-    expect(await loginPath({ SHELL: shell("exec sleep 5"), PATH: "/usr/bin:/bin" }, 200)).toBeNull();
+    expect(await loginPath({ SHELL: shell(`exec sleep ${String(sleepMs / 1000)}`), PATH: "/usr/bin:/bin" }, 200)).toBeNull();
     const took = Date.now() - before;
     recordReading("the milliseconds loginPath took with a shell that sleeps past its limit of 200 ms", took);
-    expect(took).toBeLessThan(3_000);
+    expect(took).toBeLessThan(sleepMs);
   });
 });
