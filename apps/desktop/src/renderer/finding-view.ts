@@ -68,15 +68,15 @@ export function dropFinding(): void {
   drawn = undefined;
 }
 
-/** "Open in editor" for a file of the worktree, whose press opens it in the editor the person chose in Settings at `line` where one is given, and says under it why where it could not. */
-export function editorButton(path: string, under: HTMLElement, line?: number): HTMLElement {
+/** "Open in editor" for a file of the worktree, whose press opens it in the editor the person chose in Settings at `line` where one is given, read at the press where it is a function, and says under it why where it could not. */
+export function editorButton(path: string, under: HTMLElement, line?: number | (() => number | undefined)): HTMLElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "quiet";
   button.textContent = OPEN_IN_EDITOR;
   button.title = "Open the worktree's file in the editor chosen in Settings";
   button.addEventListener("click", () => {
-    void window.owlery.openInEditor(path, line, undefined).then((failure) => {
+    void window.owlery.openInEditor(path, typeof line === "function" ? line() : line, undefined).then((failure) => {
       under.querySelector(".editor-failed")?.remove();
       if (failure !== null) under.append(part("editor-failed", failure));
     });

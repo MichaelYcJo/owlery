@@ -1,6 +1,5 @@
 // The Changes tab of a work item's view, in the stage's place behind a tab of
-// its own, as the inspection sheet stands: whether it is in front, the
-// source its bar's chooser shows, the list of the source's files it asks the
+// its own, as the inspection sheet stands: the source its bar's chooser shows, the list of the source's files it asks the
 // daemon for when it comes in front, and each file's lines, asked for when
 // the file's place comes on screen and let go when it leaves. It reads its
 // source again where the work item's head or changes move or a pane of it
@@ -19,7 +18,7 @@ import { type Drawing, drawHunks } from "./diff-editor";
 import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeFindingAnswer, takeFindingRefusal } from "./finding-view";
 import { commentControls, drawCommented, dropComments } from "./line-comments";
 import { byId, held, part, request, send, withCode } from "./shared";
-import { showView } from "./screens";
+import { placeInFront, putInFront, showView } from "./screens";
 import { commitBar } from "./commit-bar";
 import { giveHunkKeyboard, giveListKeyboard, indexControls, indexSays, keyboardPlace, type KeyboardPlace } from "./stage-controls";
 import { CHANGES_READING, changesKey, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
@@ -29,9 +28,6 @@ const NEAR_SCREEN = "400px 0px";
 
 /** The most rows a file not drawn yet keeps room for: a file past the daemon's bound is drawn as one sentence, and one whose lines pass this many still fills the screen. */
 const ROWS_KEPT = 2000;
-
-// Whether the Changes tab is in front in the view on screen, in place of the panes. It is decided where the view is entered and by a press of a tab, and by no later list.
-export let changesFront = false;
 
 /** One file's place in the list: its element, its body, the request of its lines that waits, and the drawing of its lines while it is on screen. */
 interface FilePlace {
@@ -61,11 +57,6 @@ let asked:
   | undefined;
 
 export const changes = byId("changes");
-
-/** Puts the Changes tab in front in the view on screen, in place of the panes, or takes it away. */
-export function setChangesFront(inFront: boolean): void {
-  changesFront = inFront;
-}
 
 // The requests the tab let go while they waited: a list read again, a file's place that left the screen, and every request of a tab let go. Their answers and their refusals are let go, and said nowhere.
 const letGoAsks = new Set<number>();
@@ -178,7 +169,7 @@ function bar(workItem: WorkItem, value: string, more: { value: string; label: st
 /** Reads the tab's source again where it is in front on the work item, and keeps its scroll, as its "Refresh" does: after a staging control's act or a commit was answered. */
 function readAgain(workItemId: number): void {
   const workItem = held.workItems.find((item) => item.id === workItemId);
-  if (!changesFront || workItem === undefined || asked?.workItemId !== workItemId) return;
+  if (placeInFront !== "changes" || workItem === undefined || asked?.workItemId !== workItemId) return;
   askList(workItem, asked.source, asked.commit, null, changes.scrollTop);
   showView();
 }
@@ -308,7 +299,7 @@ export function takeChangesRefusal(requestId: number, said: string): boolean {
 
 /** Draws the tab again where it is in front. */
 function redraw(): void {
-  if (changesFront && held.viewing !== undefined) showView();
+  if (placeInFront === "changes" && held.viewing !== undefined) showView();
 }
 
 /** Opens the Changes tab on a source, as a press of a commit or of a changed file does, scrolled to `path` once its list is drawn where one is given. */
@@ -317,7 +308,7 @@ export function openChanges(workItemId: number, source: DiffSource, path: string
   if (workItem === undefined || held.viewing !== workItemId) return;
   dropFinding();
   askList(workItem, source, source.kind === "commit" ? source.commit : asked?.workItemId === workItemId ? asked.commit : null, path);
-  changesFront = true;
+  putInFront("changes");
   showView();
 }
 
@@ -325,7 +316,7 @@ export function openChanges(workItemId: number, source: DiffSource, path: string
 export function openFinding(workItemId: number, opening: FindingOpening): void {
   if (held.viewing !== workItemId) return;
   askFinding(workItemId, opening);
-  changesFront = true;
+  putInFront("changes");
   drawn = undefined;
   showView();
 }

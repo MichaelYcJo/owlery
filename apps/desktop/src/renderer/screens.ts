@@ -1,7 +1,7 @@
 // The pool of terminal screens a work item's view draws its panes on, and
 // what every part of the view reads of the view on screen: the screen a
-// pane is on, the pane in front and the panes that were, the work item
-// whose view it is, the page's look a terminal takes, whether the keyboard
+// pane is on, the pane in front and the panes that were, the place that
+// stands in the stage's place, the work item whose view it is, the page's look a terminal takes, whether the keyboard
 // is a Mac's, and the root's drawing of the view, which ./work-item-view
 // hands this module. How a screen is made, taken and given back is
 // ./stage.
@@ -29,6 +29,10 @@ export interface Screen {
 export const pool: Screen[] = [];
 // The pane in front of the view on screen, which has the keyboard. No pane is in front on another screen.
 export let front: number | undefined;
+/** A place of a work item's view that stands in the stage's place, behind a tab of its own: the inspection sheet, the Changes tab or the Files tab. */
+export type Place = "back" | "changes" | "files";
+// The place in front of the view on screen, in place of the panes, or null where the panes stand on the stage. One value names one place, so putting a place in front takes every other away. It is decided where the view is entered and by a press of a tab or an opener, and by no later list.
+export let placeInFront: Place | null = null;
 // The panes that were in front in each work item's view since the window loaded, the most recent first. A closed pane stays only where it is the first.
 export const recent = new Map<number, number[]>();
 // Whether the keyboard is a Mac's, which has the Command key.
@@ -75,4 +79,9 @@ export function initScreens(isMac: boolean, draw: () => void): void {
 /** Makes a pane the one in front of the view on screen, or none. */
 export function setFront(pane: number | undefined): void {
   front = pane;
+}
+
+/** Puts a place in front of the view on screen, in place of the panes, or none, so the panes stand on the stage. */
+export function putInFront(place: Place | null): void {
+  placeInFront = place;
 }
