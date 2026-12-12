@@ -175,7 +175,7 @@ describe("the Changes tab in the built app", () => {
     expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="한국어.txt"] .cm-line.diff-added')].map((line) => line.textContent)`)).toEqual(KOREAN);
     expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="한국어.txt"] .cm-line.diff-added')].map((line) => line.dataset.new)`)).toEqual(["1", "2", "3"]);
     expect(await app.evaluate(`document.querySelector('#changes [data-path="한국어.txt"] .cm-line.diff-hunk').dataset.hunk`)).toBe("0,0,1,3");
-    expect(await app.evaluate(`document.querySelector('#changes [data-path="feature.txt"] .file-head').textContent`)).toBe("feature.txtModified+1 −3");
+    expect(await app.evaluate(`document.querySelector('#changes [data-path="feature.txt"] .file-head').textContent`)).toBe("feature.txtModified+1 −3Open file");
     // A line that holds a carriage return is one drawn line with that character in its text, and the line after it carries its own number.
     await app.evaluate(`document.querySelector('#changes [data-path="progress.txt"]').scrollIntoView({ block: "start" })`);
     await app.until(`document.querySelector('#changes [data-path="progress.txt"] .cm-line.diff-added')`, "the lines of the file with a carriage return drawn");
