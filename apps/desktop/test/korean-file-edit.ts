@@ -20,10 +20,9 @@ export const WINDOW_EDITOR = "#files .file-text";
 /** The file the Korean is typed into, in the work item's worktree. The case writes it, so git holds no copy of it and a save commits nothing. */
 export const FILE = "korean.txt";
 
-/** The drawing's text, "Save" and the file's head sentence of the last save, in the Files tab. */
+/** The drawing's text and "Save", in the Files tab. */
 export const CONTENT = "#files .file-text .cm-content";
 export const SAVE = "#files .file-head button.save";
-export const SAID = "#files .file-said";
 /** The Files tab's button that reads the tree and the open file again. */
 export const REFRESH = "#files .files-bar button";
 
