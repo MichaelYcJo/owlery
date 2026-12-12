@@ -168,7 +168,7 @@ describe("saves in the worktree's turn", () => {
     expect(readFileSync(join(worktree, "feature.txt"), "utf8")).toBe("A greeting, again\n");
   });
 
-  it("ends git where the daemon closes during a save's held hook, so nothing is committed and the file stands written and not staged, resolves the close, and sends no answer (E16)", async () => {
+  it("ends git where the daemon closes during a save's held hook, so nothing is committed and the file stands written and not staged, writes nothing for a save whose turn comes after the close, and sends no answer (E16)", async () => {
     const cleanups = caseCleanups();
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-save-close-")));
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
@@ -183,11 +183,18 @@ describe("saves in the worktree's turn", () => {
     const requestId = nextRequestId();
     c.send({ type: "saveWorktreeFile", requestId, workItemId: a.id, ...saveOf(a.worktree, "notes.txt", "one, closed\n") });
     await c.until(() => (existsSync(gate.holding) ? true : undefined));
+    // A second save, of a file whose save commits nothing, waits for the turn the first holds, so its turn comes after the close.
+    writeFileSync(join(a.worktree, "later.txt"), "later\n");
+    const laterId = nextRequestId();
+    c.send({ type: "saveWorktreeFile", requestId: laterId, workItemId: a.id, ...saveOf(a.worktree, "later.txt", "later, after the close\n", "") });
+    // The daemon takes a client's messages in their order, so once the lists' read is answered the second save was asked.
+    expect(await asked(c, "done", { type: "readLists" })).toMatchObject({ type: "done" });
     await d.close();
     expect(head(a.worktree)).toBe(before);
     expect(readFileSync(join(a.worktree, "notes.txt"), "utf8")).toBe("one, closed\n");
     expect(git(a.worktree, "status", "--porcelain", "--", "notes.txt")).toBe(" M notes.txt\n");
-    expect(c.messages.filter((m) => "requestId" in m && m.requestId === requestId)).toEqual([]);
+    expect(readFileSync(join(a.worktree, "later.txt"), "utf8")).toBe("later\n");
+    expect(c.messages.filter((m) => "requestId" in m && (m.requestId === requestId || m.requestId === laterId))).toEqual([]);
   });
 });
 
