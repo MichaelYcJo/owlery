@@ -102,7 +102,7 @@ describe("the Files tab's file", () => {
     expect(fileNotDrawnSays("src/link", { ...read, link: "../outside.txt" })).toBe("`src/link` is a link to `../outside.txt`, so the tab draws no lines of it.");
     expect(fileNotDrawnSays("image.png", { ...read, binary: true })).toBe("`image.png` is binary, so the tab draws no lines of it.");
     expect(fileNotDrawnSays("big.txt", { ...read, tooLarge: true })).toBe("`big.txt` is too large to draw here. Open it in your editor.");
-    expect(fileNotDrawnSays("gone.txt", read)).toBe("The worktree holds no file at `gone.txt` now. Refresh to read the folder again.");
+    expect(fileNotDrawnSays("gone.txt", read)).toBe("The worktree holds no file at `gone.txt` now: the work item deleted it, or it went after the folder was read.");
     expect(fileNotDrawnSays("a.txt", { ...read, text: "" })).toBeNull();
   });
 

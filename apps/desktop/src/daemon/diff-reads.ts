@@ -44,7 +44,7 @@ export interface DiffBounds {
 }
 
 /** A hash a client may name a commit by: four hex digits to the 64 of a SHA-256 name. A name is checked against it before git sees it, so no name reaches git as an option or as a revision of another form; a name of hex digits alone that git reads as a branch's or a tag's is refused after git reads it (`commitOf`). */
-const COMMIT_HASH = /^[0-9a-f]{4,64}$/iu;
+export const COMMIT_HASH = /^[0-9a-f]{4,64}$/iu;
 
 /** What the options common to every diff the reads run say: no colour, no external program, no text conversion and no renames. A list of files takes these alone, since an option of the patch, `-U3` among them, would have git print every file's patch after the list; the read of one file's hunks adds them, and so does the read again of an index act (`index-acts.ts`). */
 export const DIFF_OPTIONS = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames"];

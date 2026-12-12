@@ -226,7 +226,7 @@ describe("the Files tab in the built app", () => {
 
     // A file not drawn says why: the deleted file, the binary file and the link with the path it names.
     for (const [path, says] of [
-      ["gone.txt", "The worktree holds no file at gone.txt now. Refresh to read the folder again."],
+      ["gone.txt", "The worktree holds no file at gone.txt now: the work item deleted it, or it went after the folder was read."],
       ["src/image.bin", "src/image.bin is binary, so the tab draws no lines of it."],
       ["src/link.txt", "src/link.txt is a link to kept.txt, so the tab draws no lines of it."],
     ] as const) {

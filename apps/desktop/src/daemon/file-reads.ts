@@ -213,8 +213,8 @@ async function differsFrom(worktree: string, side: DiffSide, path: string, own: 
   const isLink = held.mode === "120000";
   try {
     if ("link" in own) return !isLink || (await run(worktree, ["cat-file", "blob", held.oid])) !== own.link;
-    // `--no-filters` hashes the bytes on disk, which is what a side's blob holds.
-    return isLink || (await run(worktree, ["hash-object", "--no-filters", "--", path])).trim() !== held.oid;
+    // Hashed as git cleans the path's file, through its attributes' filters and line endings, which is what a side's blob holds and what `git diff` compares.
+    return isLink || (await run(worktree, ["hash-object", "--", path])).trim() !== held.oid;
   } catch {
     return null;
   }
@@ -248,8 +248,8 @@ async function fileOf(full: string): Promise<{ text: string | null; binary: bool
  * file `since` holds at the path (`protocol-files.ts#WorktreeFileRead`). A
  * path that holds no file, or a folder, gives no text; a link gives the path
  * it names and is not followed; a socket or a pipe is read as no file. A file
- * differs from a side's where their bytes differ, or one of the two holds no
- * file. It throws the sentence a worktree that is gone, or a link among the
+ * differs from a side's where git's cleaned form of it, through the path's
+ * attributes, differs from the side's blob, or one of the two holds no file. It throws the sentence a worktree that is gone, or a link among the
  * folders above the path, is refused with.
  */
 export async function readWorktreeFile(place: DiffPlace, path: string, since: DiffSide | null): Promise<WorktreeFileRead> {

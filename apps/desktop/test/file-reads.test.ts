@@ -224,6 +224,19 @@ describe("the file the worktree holds", () => {
     expect(await differs("changes.txt", { tree: "0".repeat(40) })).toBeNull();
   });
 
+  it("compares a file as git cleans it, so a file git checked out with CRLF and nobody changed differs from neither its commit nor the index, and one changed does (scenario 4)", async () => {
+    const { repo, root } = repository();
+    committed(repo, "line endings", { ".gitattributes": "*.txt text eol=crlf\n", "notes.txt": "one\ntwo\n" });
+    const made = await branchedWorktree({ folder: repo, title: "Clean form", root });
+    const place: DiffPlace = { worktree: made.worktree, branch: made.branch, baseCommit: made.baseCommit, baseBranch: made.baseBranch };
+    expect(readFileSync(join(made.worktree, "notes.txt"), "utf8")).toBe("one\r\ntwo\r\n");
+    const head = git(made.worktree, "rev-parse", "HEAD").trim();
+    expect((await readWorktreeFile(place, "notes.txt", { commit: head })).differs).toBe(false);
+    expect((await readWorktreeFile(place, "notes.txt", "index")).differs).toBe(false);
+    written(made.worktree, { "notes.txt": "one\r\nthree\r\n" });
+    expect((await readWorktreeFile(place, "notes.txt", { commit: head })).differs).toBe(true);
+  });
+
   it("says nothing of a path the index holds unmerged, which no one file holds (scenario 4)", async () => {
     const { repo, worktree, place } = await workItem("Unmerged");
     committed(worktree, "branch side", { "both.txt": "branch\n" });

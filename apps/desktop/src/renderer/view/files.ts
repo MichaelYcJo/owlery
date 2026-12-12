@@ -63,7 +63,7 @@ export function opensAsFolder(entry: FolderEntry): boolean {
   return entry.kind === "folder" && !entry.ignored;
 }
 
-/** Whether an entry opens as a file in the tab's file place: a file or a link, ignored or not, and one deleted since the base, which says so. */
+/** Whether an entry opens as a file in the tab's file place: a file or a link, ignored or not, and one deleted since the base, whose place says the worktree holds no file there. */
 export function opensAsFile(entry: FolderEntry): boolean {
   return entry.kind === "file" || entry.kind === "link";
 }
@@ -161,7 +161,7 @@ export function fileNotDrawnSays(path: string, read: WorktreeFileRead): string |
   if (read.link !== null) return `\`${path}\` is a link to \`${read.link}\`, so the tab draws no lines of it.`;
   if (read.binary) return `\`${path}\` is binary, so the tab draws no lines of it.`;
   if (read.tooLarge) return `\`${path}\` is too large to draw here. Open it in your editor.`;
-  return `The worktree holds no file at \`${path}\` now. Refresh to read the folder again.`;
+  return `The worktree holds no file at \`${path}\` now: the work item deleted it, or it went after the folder was read.`;
 }
 
 /** The side a line was read at, as the file's head names it. */

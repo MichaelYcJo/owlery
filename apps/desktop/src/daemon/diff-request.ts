@@ -5,6 +5,7 @@
 // them before each read of git or the disk they feed, and keeps the reads, the answers and their order. They read no state
 // of the daemon and start nothing.
 import type { DiffSide, DiffSource } from "../shared/protocol-diff";
+import { COMMIT_HASH } from "./diff-reads";
 
 /** The source a client named, as whatever arrived: one of `protocol-diff.ts#DiffSource`'s kinds with the fields that kind has and no other, or null for anything else. */
 function sourceOf(value: unknown): DiffSource | null {
@@ -40,9 +41,6 @@ export function folderNamed(value: unknown): string {
 
 /** A whole hash of a tree: 40 hexadecimal digits of SHA-1, or 64 of SHA-256. */
 const WHOLE_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/iu;
-
-/** A commit's hash as a round's record writes it, whole or shortened to 4 digits or more, which the read resolves in the worktree and refuses where git reads the name as a ref. */
-const COMMIT_HASH = /^[0-9a-f]{4,64}$/iu;
 
 /** The side a client named a file is compared with, as whatever arrived: null where it named none, or a side `protocol-diff.ts#DiffSide` holds, a commit by its hash, whole or shortened, or a tree by its whole hash. It throws the sentence a value that is no such side is refused with. */
 export function sideNamed(value: unknown): DiffSide | null {

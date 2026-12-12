@@ -32,9 +32,10 @@ export interface FolderRead {
  * What a read of one path of the worktree holds. `text` is the file's whole
  * text, and null where the path holds no file, a folder, a binary file, a
  * file past the daemon's bound or a link. `link` is the path a link names,
- * and null for anything else. `differs` is true where the file's bytes differ
- * from those of the file the side the request named holds at the path, or
- * where one of the two holds no file; false where they are the same; and null
+ * and null for anything else. `differs` is true where the file, as git cleans it
+ * through the path's attributes, differs from the file the side the request
+ * named holds at the path, or where one of the two holds no file; false where
+ * they are the same; and null
  * where the request named no side or its side can no longer be read.
  */
 export interface WorktreeFileRead {
