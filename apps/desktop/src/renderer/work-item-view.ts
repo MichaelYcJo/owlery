@@ -210,6 +210,8 @@ export function showView(): void {
     strip.dataset.front = inFront;
     strip.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
+  // The Files tab lets its file go while its drawing still stands in the page, so it reads the line in sight of an unsaved edit it keeps (E15).
+  if (placeInFront !== "files") dropFiles();
   noPanes.hidden = listed.length > 0 || placeInFront !== null;
   stage.hidden = placeInFront !== null;
   back.hidden = placeInFront !== "back";
@@ -220,7 +222,6 @@ export function showView(): void {
   if (placeInFront === "changes") showChanges(workItem);
   else dropChanges();
   if (placeInFront === "files") showFiles(workItem);
-  else dropFiles();
   stageShows(shown);
   showOffers();
   if (target !== front) {

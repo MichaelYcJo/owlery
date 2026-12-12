@@ -2,11 +2,11 @@
 // The edit of the Files tab's file apart from the page
 // (`src/renderer/view/file-edit.ts`): whether the file takes typing and the
 // sentence of why not, what ⌘S does, what the head says of a save's answer
-// and of its refusal, and how a file's whole text is cut for a drawing and
-// joined back, its line break, its last line's ending and its byte order mark
-// kept.
+// and of its refusal, which kept edits go with their work item, and how a
+// file's whole text is cut for a drawing and joined back, its line break, its
+// last line's ending and its byte order mark kept.
 import { describe, expect, it } from "vitest";
-import { EDIT_KEPT, EDIT_UNKNOWN_SAYS, editIs, fileTextOf, fileTextParts, saveKeyDoes, savedSays, saveRefusalSays } from "../src/renderer/view/file-edit";
+import { EDIT_KEPT, EDIT_UNKNOWN_SAYS, editIs, fileTextOf, fileTextParts, keptGo, saveKeyDoes, savedSays, saveRefusalSays } from "../src/renderer/view/file-edit";
 
 const EDIT = { read: "a".repeat(64), readOnly: null, commits: true };
 const HELD = "A session of the work item is working.";
@@ -63,6 +63,13 @@ describe("what the file's head says of a save", () => {
   it("says the daemon's refusal of a save, or that a restart brings editing where the daemon does not know the save (E8, E17)", () => {
     expect(saveRefusalSays({ message: "Nothing was saved: the message is empty." })).toBe("Nothing was saved: the message is empty.");
     expect(saveRefusalSays({ message: "unknown request type: saveWorktreeFile", unknown: true })).toBe(EDIT_UNKNOWN_SAYS);
+  });
+});
+
+describe("the unsaved edits the window keeps while their Files tab is away", () => {
+  it("lets go the edit of each work item the lists no longer hold, as one archived or deleted, and keeps the others (E15)", () => {
+    expect(keptGo(new Map([[3, "kept"], [5, "kept"], [8, "kept"]]).keys(), [{ id: 5 }, { id: 9 }])).toEqual([3, 8]);
+    expect(keptGo([5], [{ id: 5 }])).toEqual([]);
   });
 });
 

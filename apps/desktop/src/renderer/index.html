@@ -652,6 +652,8 @@
       #files .file-head .save[aria-disabled="true"] { opacity: 0.45; }
       #files .file-held, #files .file-said, #files .file-head .way-back { flex-basis: 100%; order: 2; margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
       #files .file-held { color: var(--state-waiting); }
+      #files .file-changed { flex-basis: 100%; order: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-2); color: var(--state-waiting); overflow-wrap: anywhere; }
+      #files .file-changed p { margin: 0; }
       #files .file-said { color: var(--ink-muted); }
       #files .file-said.refused { color: var(--state-failed); }
       #files .file-said .output { display: block; font-family: var(--font-mono); font-size: var(--size-caption); white-space: pre-wrap; }
@@ -907,8 +909,8 @@
       .menu [role="menuitemradio"][aria-checked="true"] { border-color: var(--ink-muted); }
       .menu [role="menuitemradio"]::before { content: ""; box-sizing: border-box; width: 14px; height: 4px; background: var(--colour); }
       .menu [role="menuitemradio"]:not([data-colour])::before { border: 1px solid var(--ink-faint); background: none; }
-      #close-pane-sentence { margin: 0 0 var(--space-6); overflow-wrap: anywhere; }
-      #close-pane-dialog .row { display: flex; justify-content: flex-end; gap: var(--space-4); }
+      #close-pane-sentence, #discard-edit-sentence { margin: 0 0 var(--space-6); overflow-wrap: anywhere; }
+      #close-pane-dialog .row, #discard-edit-dialog .row { display: flex; justify-content: flex-end; gap: var(--space-4); }
       /* The card of the link under the pointer, in a pane. Its place is the window's own, set where it shows. */
       #link-card { position: fixed; z-index: 10; box-sizing: border-box; max-width: var(--link-card-width); padding: var(--space-3); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); }
       #link-card .target { display: block; padding: var(--space-2) var(--space-4) var(--space-3); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
@@ -1703,6 +1705,13 @@
           <button type="submit" id="pane-account-submit" class="primary">Change the account</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="discard-edit-dialog" aria-labelledby="discard-edit-sentence">
+      <p id="discard-edit-sentence"></p>
+      <div class="row">
+        <button type="button" id="discard-edit-cancel" class="quiet">Cancel</button>
+        <button type="button" id="discard-edit-confirm" class="primary"></button>
+      </div>
     </dialog>
     <dialog id="close-pane-dialog" aria-labelledby="close-pane-sentence">
       <p id="close-pane-sentence"></p>

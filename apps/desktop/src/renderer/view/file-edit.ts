@@ -2,7 +2,9 @@
 // that draws it (../file-edit): whether the file takes typing and the
 // sentence of why not, what ⌘S does, what the file's head says once the
 // daemon answered a save or refused it, the words of the unsaved mark, the
-// message field and "Save", and how the text a drawing holds is cut from a
+// message field and "Save", of a file changed on disk under an edit and of
+// the question before another file opens over one, which kept edits go
+// with their work item, and how the text a drawing holds is cut from a
 // file's whole text and joined back into it, so a save keeps the file's line
 // break, its last line's ending and its byte order mark. Like every module
 // of this folder, it draws nothing.
@@ -24,6 +26,24 @@ export const EDIT_UNKNOWN_SAYS = `Owlery's background process is from an earlier
 
 /** What the head adds, after what holds the work item, while an edit is unsaved (E10). */
 export const EDIT_KEPT = "The edit is kept here and not saved.";
+
+/** The button that lets an edit go and draws the file as the disk holds it, once the file changed on disk under the edit (E13). */
+export const DISCARD_AND_READ = "Discard edit and read again";
+
+/** What the head says where a read finds that the disk no longer holds the text the edit started from or last saved (E13). */
+export function changedOnDiskSays(path: string): string {
+  return `\`${path}\` changed on disk since the edit began, so a save of it is refused.`;
+}
+
+/** What the dialog asks before another file of the work item opens over an unsaved edit, and the words of its button that discards the edit and opens the file (E15). */
+export function discardAsks(edited: string, opening: string): { says: string; discard: string } {
+  return { says: `\`${edited}\` holds an edit that is not saved. Discard the edit and open \`${opening}\`?`, discard: "Discard" };
+}
+
+/** The work items, of those whose unsaved edit the window keeps, that the lists no longer hold, as where one was archived or deleted, whose kept edit then goes (E15). */
+export function keptGo(kept: Iterable<number>, listed: readonly { id: number }[]): number[] {
+  return [...kept].filter((id) => !listed.some((item) => item.id === id));
+}
 
 /**
  * Whether the file takes typing now, and the sentence of why not: a daemon

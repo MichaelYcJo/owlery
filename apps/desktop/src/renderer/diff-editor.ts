@@ -6,7 +6,8 @@
 // two gutters and the added and removed lines marked. A file's text is drawn
 // whole with its line numbers, its marked lines set apart, read-only, or in a
 // drawing that takes typing, undo and redo where the Files tab edits the file
-// and that turns read-only and back in place. CodeMirror draws
+// and that turns read-only and back in place, and keeps its text and its
+// history while its place is away. CodeMirror draws
 // only the lines near the screen, so a drawing holds no element for most of a
 // long file. In the page, a hunk's head carries `data-hunk`, its four numbers
 // joined by commas, and a drawn line carries `data-old` and `data-new` where
@@ -360,6 +361,10 @@ export interface EditableDrawing extends TextDrawing {
   text(): string;
   /** Gives the drawing the keyboard. */
   focus(): void;
+  /** Draws the text again in `parent` as it stood when the drawing was let go (`destroy`), with its history of undo, its selection and its marks. */
+  drawAgain(parent: HTMLElement): void;
+  /** Calls `then` once no composition is open in the drawing: at once where none is, and otherwise once the composition that the keyboard's leaving the drawing's text ends has ended and left its text in the document, the keyboard then back in the drawing where nothing else took it. */
+  afterComposition(then: () => void): void;
 }
 
 /**
@@ -370,7 +375,9 @@ export interface EditableDrawing extends TextDrawing {
  * (./view/file-edit, `fileTextParts`), splits text pasted or typed at any line
  * break, and gives the file's whole text back with the file's own line break
  * on each line. It undoes and redoes, and gives ⌘S to `edit.saveKey`;
- * every other key is the page's own, as in a field, so Tab leaves it.
+ * every other key is the page's own, as in a field, so Tab leaves it. Let go
+ * (`destroy`), it keeps its text and its history, and draws them again where
+ * `drawAgain` puts it.
  */
 export function drawEditable(parent: HTMLElement, text: string, marked: { first: number; last: number } | null, edit: TextEdit): EditableDrawing {
   const cut = fileTextParts(text);
@@ -396,7 +403,8 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
   // It takes no typing until `editable` says it does.
   let editable = false;
   let base = start.doc;
-  const view = new EditorView({
+  // The view the text stands in now; one let go keeps the state it last held, which a view drawn again takes.
+  let view = new EditorView({
     parent,
     state: EditorState.create({
       doc: start.doc,
@@ -414,7 +422,33 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
   });
   const whole = (doc: typeof base): string => fileTextOf(cut, doc.toJSON());
   return {
-    ...textDrawingOf(view),
+    scrollToLine: (line) => drawingOf(view).scrollToLine(line),
+    destroy: () => view.destroy(),
+    lineInSight: () => textDrawingOf(view).lineInSight(),
+    scrollLineToTop: (line) => textDrawingOf(view).scrollLineToTop(line),
+    drawAgain(into) {
+      view = new EditorView({ parent: into, state: view.state });
+    },
+    afterComposition(then) {
+      if (!view.compositionStarted) {
+        then();
+        return;
+      }
+      const content = view.contentDOM;
+      content.addEventListener(
+        "compositionend",
+        () => {
+          // The editor takes the composition's last change from the page in a microtask that its own handler of the event queues, which runs once the code that ended the composition has returned, so the text is read in a task after it.
+          setTimeout(() => {
+            if (document.activeElement === null || document.activeElement === document.body) view.focus();
+            then();
+          });
+        },
+        { once: true },
+      );
+      // The keyboard leaving the text ends the composition open there, the syllable left in the document (#1082's replay, `docs/architecture.md` *The editor component*).
+      content.blur();
+    },
     editable(on) {
       if (on === editable) return;
       editable = on;

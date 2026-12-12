@@ -7,21 +7,28 @@
 // daemon answered of the last save, and the place of the way back to a
 // cleared inspection, as the commit bar holds one; the mark on the tab
 // "Files"; the save sent to the daemon in the worktree's turn, and its
-// answer. A save's answer is followed by a read of the file, since a hook may
-// have rewritten it in the commit, and a read never replaces an unsaved
-// text. The parts of one file's head are kept while the tab draws that file
-// again, so what was typed in the field and what the daemon said stay. The
-// daemon decides each save in the worktree's turn, so "Save" waits only while
-// its save is on its way and while the work item is held, with
-// `aria-disabled`. The words are ./view/file-edit.
+// answer. A save reads the drawing's text only once a composition open in it
+// has ended. A save's answer and its refusal are each followed by a read of the
+// file, since a hook may have rewritten it in the commit, and a read never
+// replaces an unsaved text: where the disk no longer holds the text the edit
+// started from or last saved, the head says so and offers to discard the edit
+// and read the file again. The parts of one file's head are kept while the tab
+// draws that file again, so what was typed in the field and what the daemon
+// said stay. An unsaved edit is kept for its work item while its tab is away,
+// until the work item leaves the lists, and another file of the work item
+// opens over it only once the person discards it in a dialog. The daemon
+// decides each save in the worktree's turn, so "Save" waits only while its
+// save is on its way, while the work item is held and while the file changed
+// on disk, with `aria-disabled`. The words are ./view/file-edit.
+import type { DiffSide } from "../shared/protocol-diff";
 import type { WorktreeFileRead } from "../shared/protocol-files";
 import type { FileSaved } from "../shared/protocol-hand-git";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { drawEditable, drawText, type EditableDrawing, type TextDrawing } from "./diff-editor";
 import { newInspectionIn } from "./new-inspection";
 import { showView } from "./screens";
-import { codeNodes, request, send, withCode } from "./shared";
-import { editIs, MESSAGE_FIELD, SAVE, saveKeyDoes, savedSays, saveRefusalSays, UNSAVED } from "./view/file-edit";
+import { byId, codeNodes, request, send, withCode } from "./shared";
+import { changedOnDiskSays, DISCARD_AND_READ, discardAsks, editIs, keptGo, MESSAGE_FIELD, SAVE, saveKeyDoes, savedSays, saveRefusalSays, UNSAVED } from "./view/file-edit";
 import { wayBackSays } from "./view/hand-git";
 import { wayBackStands } from "./view/new-inspection";
 
@@ -31,12 +38,14 @@ interface Head {
   field: HTMLTextAreaElement;
   save: HTMLButtonElement;
   held: HTMLElement;
+  changed: HTMLElement;
+  changedSays: HTMLElement;
   said: HTMLElement;
   wayBack: HTMLElement;
   wayBackSays: HTMLElement;
 }
 
-/** The edit of the tab's one file: its work item and path, the read the edit started from or last took, its text then, its drawing where the file could be edited at its drawing, its head's parts, the save on its way with the text it sent and whether it was asked to commit, whether a save's answer still waits for the read after it, whether the text is unsaved, and what reads the file again. */
+/** The edit of the tab's one file: its work item and path, the read the edit started from or last took, its text then, its drawing where the file could be edited at its drawing, its head's parts, the save on its way with the text it sent and whether it was asked to commit, whether a save's answer still waits for the read after it, whether the text is unsaved, whether the last read found the disk holding another text than that one, and what reads the file again. */
 interface Edit {
   workItem: WorkItem;
   path: string;
@@ -47,10 +56,25 @@ interface Edit {
   saving: { requestId: number; text: string; settle: () => void; commits: boolean } | null;
   readAfterSave: boolean;
   unsaved: boolean;
+  changedOnDisk: boolean;
   readAgain: () => void;
 }
 
+/** Lines of a file, first and last, from 1. */
+type Lines = { first: number; last: number };
+
+/** An unsaved edit kept while its work item's Files tab is away: the edit, the side its file's line was read at, its marked lines, and the line at the top of what was in sight. */
+interface Kept {
+  edit: Edit;
+  since: DiffSide | null;
+  line: Lines | null;
+  top: number;
+}
+
+// The edit of the file the tab draws.
 let edit: Edit | null = null;
+// The unsaved edits kept for each work item whose Files tab is away, each the text the window alone holds (E15).
+const kept = new Map<number, Kept>();
 // The control of the way back in the file's head, one for the window, drawn for the work item of the file shown.
 const wayBackControl = newInspectionIn();
 
@@ -64,9 +88,9 @@ export function unsavedMark(): HTMLElement {
   return mark;
 }
 
-/** Whether the work item's file in the Files tab holds an unsaved edit, which its tab "Files" then marks. */
+/** Whether the work item's file in the Files tab holds an unsaved edit, or one is kept for it while its tab is away, which its tab "Files" then marks. */
 export function unsavedIn(workItemId: number): boolean {
-  return edit !== null && edit.workItem.id === workItemId && edit.unsaved;
+  return (edit !== null && edit.workItem.id === workItemId && edit.unsaved) || kept.has(workItemId);
 }
 
 /** Makes the parts of a file's head. */
@@ -96,9 +120,18 @@ function madeHead(): Head {
   wayBack.append(wayBackSaid, wayBackControl.element);
   const held = document.createElement("p");
   held.className = "file-held";
+  const changed = document.createElement("div");
+  changed.className = "file-changed";
+  const changedSays = document.createElement("p");
+  const discardButton = document.createElement("button");
+  discardButton.type = "button";
+  discardButton.className = "quiet";
+  discardButton.textContent = DISCARD_AND_READ;
+  discardButton.addEventListener("click", () => discard());
+  changed.append(changedSays, discardButton);
   const said = document.createElement("p");
   said.className = "file-said";
-  return { mark: unsavedMark(), field, save: button, held, said, wayBack, wayBackSays: wayBackSaid };
+  return { mark: unsavedMark(), field, save: button, held, changed, changedSays, said, wayBack, wayBackSays: wayBackSaid };
 }
 
 /**
@@ -107,15 +140,18 @@ function madeHead(): Head {
  * at the head's end the field, "Save" and the head's sentences. A file the
  * read says can be edited is drawn in a drawing that takes typing while
  * nothing holds the work item; any other is drawn read-only. The edit of the
- * same file keeps its head's parts. It gives the drawing.
+ * same file keeps its head's parts, and one whose text is unsaved keeps its
+ * drawing too, drawn again as it stood. It gives the drawing.
  */
 export function drawEdited(place: { head: HTMLElement; path: HTMLElement; body: HTMLElement }, workItem: WorkItem, path: string, read: WorktreeFileRead & { text: string }, line: { first: number; last: number } | null, readAgain: () => void): TextDrawing {
   const same = edit !== null && edit.workItem.id === workItem.id && edit.path === path;
+  const keptDrawing = same && edit!.unsaved ? edit!.drawing : null;
+  if (keptDrawing !== null) return drawnAgain(edit!, keptDrawing, place, workItem, readAgain);
   if (!same) dropEdit();
   const head = same ? edit!.head : madeHead();
   const saving = same ? edit!.saving : null;
   const editable = read.edit != null && read.edit.readOnly === null;
-  const current: Edit = { workItem, path, read, base: read.text, drawing: null, head, saving, readAfterSave: false, unsaved: false, readAgain };
+  const current: Edit = { workItem, path, read, base: read.text, drawing: null, head, saving, readAfterSave: false, unsaved: false, changedOnDisk: false, readAgain };
   edit = current;
   placeParts(head, place);
   if (!editable) {
@@ -127,6 +163,16 @@ export function drawEdited(place: { head: HTMLElement; path: HTMLElement; body: 
   return current.drawing;
 }
 
+/** Draws an unsaved edit's text again in a new place of the file, as it stood: its drawing, with its history and its marks, and its head's parts, with what the daemon said, for the work item as the lists now hold it (E15). */
+function drawnAgain(current: Edit, drawing: EditableDrawing, place: { head: HTMLElement; path: HTMLElement; body: HTMLElement }, workItem: WorkItem, readAgain: () => void): TextDrawing {
+  current.workItem = workItem;
+  current.readAgain = readAgain;
+  placeParts(current.head, place);
+  drawing.drawAgain(place.body);
+  drawHead(current);
+  return drawing;
+}
+
 /** Puts the parts of the file's head in a head drawn again with no new drawing, where `drawEdited` puts them. */
 export function placeEdit(place: { head: HTMLElement; path: HTMLElement }): void {
   if (edit === null) return;
@@ -136,7 +182,9 @@ export function placeEdit(place: { head: HTMLElement; path: HTMLElement }): void
 /** Puts the parts of a file's head in a new head: the unsaved mark after the path, and the field, "Save" and the sentences at its end. The head is drawn again only where the text is not unsaved, so the field and "Save", which stand only while it is, hold no keyboard then. */
 function placeParts(head: Head, place: { head: HTMLElement; path: HTMLElement }): void {
   place.path.after(head.mark);
-  place.head.append(head.field, head.save, head.held, head.said, head.wayBack);
+  // The window's one control of the way back goes to the head drawn now, from a head of another file's edit kept since.
+  head.wayBack.append(wayBackControl.element);
+  place.head.append(head.field, head.save, head.held, head.changed, head.said, head.wayBack);
 }
 
 /** Notes a change of the drawing's text: where it turns unsaved or saved, the head and the view are drawn again, the view once the drawing's update has ended. */
@@ -150,9 +198,9 @@ function changed(current: Edit): void {
   queueMicrotask(() => showView());
 }
 
-/** Whether a save of the edit can go now: its file takes typing, its text is unsaved, and no save of it is on its way. */
+/** Whether a save of the edit can go now: its file takes typing, its text is unsaved, no save of it is on its way, and the disk holds the text the edit started from or last saved, as the last read found it. */
 function canSave(current: Edit): boolean {
-  return current.drawing !== null && current.unsaved && current.saving === null && !current.readAfterSave && editIs(current.read, current.workItem.handHeld, true).editable;
+  return current.drawing !== null && current.unsaved && current.saving === null && !current.readAfterSave && !current.changedOnDisk && editIs(current.read, current.workItem.handHeld, true).editable;
 }
 
 /** What ⌘S in the drawing does (./view/file-edit, `saveKeyDoes`). */
@@ -162,14 +210,21 @@ function saveKey(current: Edit): void {
   else if (does === "save") save();
 }
 
-/** Sends the save of the edit's text, where one can go. */
+/** Sends the save of the edit's text, where one can go, once a composition open in the drawing has ended, so the text sent holds its syllable (E14). */
 function save(): void {
   const current = edit;
-  if (current === null || current.drawing === null || current.read.edit == null || !canSave(current)) return;
+  if (current === null || current.drawing === null || !canSave(current)) return;
+  current.drawing.afterComposition(() => sendSave(current));
+}
+
+/** Sends the save of the edit's text where the edit is still the tab's and a save of it can go. */
+function sendSave(current: Edit): void {
+  const read = current.read.edit;
+  if (edit !== current || current.drawing === null || read == null || !canSave(current)) return;
   const taken = current.drawing.taken();
   const requestId = request();
-  current.saving = { requestId, text: taken.text, settle: taken.settle, commits: current.read.edit.commits };
-  send({ type: "saveWorktreeFile", requestId, workItemId: current.workItem.id, path: current.path, text: taken.text, read: current.read.edit.read, message: current.head.field.value });
+  current.saving = { requestId, text: taken.text, settle: taken.settle, commits: read.commits };
+  send({ type: "saveWorktreeFile", requestId, workItemId: current.workItem.id, path: current.path, text: taken.text, read: read.read, message: current.head.field.value });
   drawHead(current);
 }
 
@@ -212,10 +267,13 @@ function drawParts(current: Edit): void {
   else head.save.setAttribute("aria-disabled", "true");
   head.held.hidden = is.says === null;
   head.held.replaceChildren(...(is.says === null ? [] : codeNodes(is.says)));
+  head.changed.hidden = !current.changedOnDisk;
+  head.changedSays.replaceChildren(...codeNodes(changedOnDiskSays(current.path)));
   const lapsed = wayBackSays(workItem.inspection);
   head.wayBackSays.hidden = lapsed === null;
   head.wayBackSays.textContent = lapsed ?? "";
-  wayBackControl.draw(workItem);
+  // The control stands in the head drawn now, so a kept edit's head draws it for no other work item.
+  if (current === edit) wayBackControl.draw(workItem);
   head.wayBack.hidden = !wayBackStands(workItem);
 }
 
@@ -232,17 +290,20 @@ export function holdEdit(workItem: WorkItem): void {
  * is the read's, and draw the head again with the read; `kept`, keep the
  * drawing with its unsaved text as it stands, the edit taking the read's word
  * on editing only where the disk still holds the text the edit started from
- * or last saved.
+ * or last saved, and the head saying otherwise that the file changed on disk
+ * (E13).
  */
 export function editTakes(path: string, read: WorktreeFileRead): "drawn" | "head" | "kept" {
   const current = edit;
   if (current === null || current.path !== path || current.drawing === null) return "drawn";
   current.readAfterSave = false;
   if (current.unsaved) {
-    if (read.text === current.base) current.read = { ...current.read, edit: read.edit };
+    current.changedOnDisk = read.text !== current.base;
+    if (!current.changedOnDisk) current.read = { ...current.read, edit: read.edit };
     drawHead(current);
     return "kept";
   }
+  current.changedOnDisk = false;
   if (read.text !== current.drawing.text() || read.edit == null) return "drawn";
   current.read = read;
   drawHead(current);
@@ -254,9 +315,14 @@ export function editUnsaved(path: string): boolean {
   return edit !== null && edit.path === path && edit.unsaved;
 }
 
-/** Takes the daemon's `worktreeFileSaved`, and answers whether it answered a save of the edit the tab holds: the head says what was saved, the field is emptied where a commit stands, a keyboard in the field goes back to the drawing where the field goes, and the file is read again. */
+/** The edit, the tab's or one kept while its tab is away, whose save on its way is the request `requestId`. */
+function savingAt(requestId: number): Edit | null {
+  return [edit, ...[...kept.values()].map((each) => each.edit)].find((each) => each?.saving?.requestId === requestId) ?? null;
+}
+
+/** Takes the daemon's `worktreeFileSaved`, and answers whether it answered a save of the edit the tab holds or of one kept: the head says what was saved, the field is emptied where a commit stands, a keyboard in the field goes back to the drawing where the field goes, and the file is read again. */
 export function takeFileSaved(message: { requestId: number } & FileSaved): boolean {
-  const current = edit;
+  const current = savingAt(message.requestId);
   const saving = current?.saving;
   if (current == null || saving == null || saving.requestId !== message.requestId) return false;
   saving.settle();
@@ -276,17 +342,85 @@ export function takeFileSaved(message: { requestId: number } & FileSaved): boole
   return true;
 }
 
-/** Takes the daemon's refusal of a save, which the head then says with the text kept unsaved, and answers whether the request was a save of the edit the tab holds. The refusal of a save of an edit the tab let go since is the status line's. */
+/** Takes the daemon's refusal of a save, which the head then says with the text kept unsaved, and answers whether the request was a save of the edit the tab holds or of one kept. The file is read again, so a file changed on disk is said (E13). The refusal of a save of an edit let go since is the status line's. */
 export function takeSaveRefusal(requestId: number, refusal: { message: string; unknown?: true }): boolean {
-  const current = edit;
-  if (current === null || current.saving?.requestId !== requestId) return false;
+  const current = savingAt(requestId);
+  if (current === null) return false;
   current.saving = null;
   say(current, saveRefusalSays(refusal), true);
   drawHead(current);
+  current.readAgain();
   return true;
 }
 
-/** Lets the edit go, with its unsaved text, as the tab does when it lets its file go. The answer of a save on its way is then let go, and its refusal is said in the status line. */
+/** Lets the tab's edit go, with its unsaved text, and reads its file again, whose answer then draws the text the disk holds with no unsaved mark (E13). Until it comes, the drawing takes no typing. */
+function discard(): void {
+  const current = edit;
+  if (current === null) return;
+  current.drawing?.editable(false);
+  edit = null;
+  current.readAgain();
+  showView();
+}
+
+/** Lets the tab's edit go, as the tab does when it draws no file or another. The answer of a save on its way is then let go, and its refusal is said in the status line. */
 export function dropEdit(): void {
   edit = null;
+}
+
+/** Lets the tab's edit go as the tab lets its file go, keeping an unsaved one for its work item with where its file was drawn (E15). */
+export function keepEdit(drawnAt: { since: DiffSide | null; line: Lines | null; top: number }): void {
+  if (edit !== null && edit.unsaved && edit.drawing !== null) kept.set(edit.workItem.id, { edit, ...drawnAt });
+  edit = null;
+}
+
+/** Takes back the unsaved edit kept for the work item, which becomes the tab's edit, and gives its file's path, the read it holds and where the file was drawn; undefined where none is kept. */
+export function takeKept(workItemId: number): { path: string; read: WorktreeFileRead; since: DiffSide | null; line: Lines | null; top: number } | undefined {
+  const back = kept.get(workItemId);
+  if (back === undefined) return undefined;
+  kept.delete(workItemId);
+  edit = back.edit;
+  return { path: back.edit.path, read: back.edit.read, since: back.since, line: back.line, top: back.top };
+}
+
+/** Lets go each kept edit whose work item the lists no longer hold, as where it was archived or deleted (E15). */
+export function forgetEdits(listed: readonly WorkItem[]): void {
+  for (const id of keptGo(kept.keys(), listed)) kept.delete(id);
+}
+
+const discardDialog = byId<HTMLDialogElement>("discard-edit-dialog");
+const discardSentence = byId("discard-edit-sentence");
+const discardConfirm = byId("discard-edit-confirm");
+// What the dialog's "Discard" does, the edit's leaving and the opening asked for, until the dialog closes.
+let opening: (() => void) | null = null;
+discardConfirm.addEventListener("click", () => {
+  const open = opening;
+  discardDialog.close();
+  open?.();
+});
+byId("discard-edit-cancel").addEventListener("click", () => discardDialog.close());
+discardDialog.addEventListener("close", () => (opening = null));
+
+/**
+ * Opens a file of the work item through `open`: at once where it holds no
+ * unsaved edit, the tab's or a kept one, of another file, and otherwise only
+ * once the person presses "Discard" in the dialog that asks, with the
+ * keyboard on "Cancel", which lets that edit go first (E15).
+ */
+export function askBeforeOpening(workItemId: number, path: string, open: () => void): void {
+  const holding = edit !== null && edit.workItem.id === workItemId ? edit : kept.get(workItemId)?.edit;
+  if (holding === undefined || !holding.unsaved || holding.path === path) {
+    open();
+    return;
+  }
+  if (discardDialog.open) return;
+  const asks = discardAsks(holding.path, path);
+  discardSentence.replaceChildren(...codeNodes(asks.says));
+  discardConfirm.textContent = asks.discard;
+  opening = () => {
+    if (edit === holding) edit = null;
+    if (kept.get(workItemId)?.edit === holding) kept.delete(workItemId);
+    open();
+  };
+  discardDialog.showModal();
 }

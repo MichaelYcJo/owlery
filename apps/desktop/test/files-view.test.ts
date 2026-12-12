@@ -256,7 +256,7 @@ describe("the Files tab in the built app", () => {
     await app.until(`document.activeElement?.dataset.path === "src"`, "the keyboard on the folder that holds the file");
   });
 
-  it("reads its open folders and its file again when the branch's head moves and at a press of Refresh, keeping the folders open and the file's line in sight (scenario 7)", async () => {
+  it("reads its open folders and its file, which holds no unsaved edit, again when the branch's head moves and at a press of Refresh, drawing the file as read and keeping the folders open and the file's line in sight (scenario 7)", async () => {
     await app.click(row("src/long.txt"));
     await app.until(`document.querySelector("#files .file-head .path")?.textContent === "src/long.txt" && document.querySelector("#files .file-text .cm-line")`, "the long file drawn");
     await app.evaluate(`(() => { const scroller = document.querySelector("#files .cm-scroller"); scroller.scrollTop = scroller.scrollHeight * 0.4; })()`);
@@ -289,7 +289,7 @@ describe("the Files tab in the built app", () => {
     expect(readFileSync(openedFile, "utf8").split("\n").filter(Boolean)).toEqual([`${join(shown.worktree, "src", "long.txt")}:${String(inSight)}`]);
   });
 
-  it("lets its tree, its file and its drawing go when another tab comes in front, asks nothing more, and lists the top again when it comes back (scenario 8)", async () => {
+  it("lets its tree, its file, which holds no unsaved edit, and its drawing go when another tab comes in front, asks nothing more, and lists the top again when it comes back (scenario 8)", async () => {
     await app.click("#place-tabs .tab.changes .label");
     await app.until(`document.getElementById("files").hidden && !document.getElementById("changes").hidden`, "the Changes tab in front");
     expect(await place()).toEqual({ shown: false, parts: 0, editors: 0 });
