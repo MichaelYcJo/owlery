@@ -196,8 +196,8 @@ describe("the reads of the Changes tab", () => {
 
   it("waits at its close for a read of a folder whose git is still at work, so the close leaves no git of it running (scenario 12)", async () => {
     const { d, c, base } = await standing();
-    // The diff of the folder's marks is held, and nothing else: the reads of the Changes tab run `git --literal-pathspecs diff`, with no lock option before it.
-    const held = heldGit(base, '[ "$1" = --no-optional-locks ] && [ "$3" = diff ]');
+    // The diff of the folder's marks is held, and nothing else: the reads of the worktree's files run `git --literal-pathspecs diff` as the Changes tab's do.
+    const held = heldGit(base, '[ "$1" = --literal-pathspecs ] && [ "$2" = diff ]');
     c.send({ type: "readFolder", requestId: nextRequest++, workItemId: 1, path: "" });
     await until(() => (held.waiting() ? true : undefined), "the held diff of the read");
     let closed = false;

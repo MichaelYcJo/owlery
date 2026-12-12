@@ -3,14 +3,18 @@
 // with its base (`readFolder`), and the file the worktree holds at a path
 // with whether it differs from the file a side holds there
 // (`readWorktreeFile`). Each read runs when asked, in the worktree, kept
-// nowhere and writing nothing: no file, no ref and no lock on the index (git
-// runs with `--no-optional-locks`, so a read of `git diff` does not refresh
-// it). A link is never followed: a link among the folders above a path
+// nowhere and writing nothing: no file, no ref, and no write or lock of the
+// worktree's index. `git diff` refreshes the index it reads and writes it
+// back, whatever `--no-optional-locks` says, so the diff runs on a copy of the
+// index that goes after it, and an agent's `git add` meets no lock of this
+// read. A link is never followed: a link among the folders above a path
 // refuses the read, and a link at the path is read as the path it names, so no
 // read reaches a file outside the worktree. The bounds are the Changes tab's
 // (`diff-reads.ts#DIFF_FILE_BYTES`, `DIFF_FILES_LISTED`), which this module
 // imports and states nowhere else.
-import { lstat, open, readdir, readlink } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { copyFile, lstat, mkdtemp, open, readdir, readlink, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DiffSide } from "../shared/protocol-diff";
 import type { FolderEntry, FolderRead, WorktreeFileRead } from "../shared/protocol-files";
@@ -19,9 +23,26 @@ import { worktreeHead } from "./commit-reads";
 import { BINARY_PROBE_BYTES, DIFF_FILE_BYTES, DIFF_FILES_LISTED, type DiffPlace, standing } from "./diff-reads";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
-/** Runs git in the worktree with paths read as they are and no lock taken, and gives what it printed. It throws git's words where git failed. */
-function run(worktree: string, args: string[]): Promise<string> {
-  return git(worktree, ["--no-optional-locks", "--literal-pathspecs", ...args], BRANCH_OUTPUT_BYTES);
+/** Runs git in the worktree with paths read as they are, and gives what it printed. It throws git's words where git failed. `index` names the index file git reads, or none for the worktree's own. */
+function run(worktree: string, args: string[], index?: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile("git", ["--literal-pathspecs", ...args], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env: index === undefined ? process.env : { ...process.env, GIT_INDEX_FILE: index } }, (error, stdout, stderr) => {
+      if (error) reject(new Error(stderr.trim() || error.message));
+      else resolve(stdout);
+    });
+  });
+}
+
+/** Runs `read` with the name of a copy of the worktree's index, which goes after it, so a git that refreshes the index it reads writes the copy. A worktree whose index file is missing is read with none, which git reads as an empty index and writes where it likes. */
+async function onIndexCopy<T>(worktree: string, read: (index: string) => Promise<T>): Promise<T> {
+  const folder = await mkdtemp(join(tmpdir(), "owlery-index-"));
+  try {
+    const own = (await git(worktree, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).trim();
+    await copyFile(own, join(folder, "index")).catch(() => undefined);
+    return await read(join(folder, "index"));
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 }
 
 /** The first of a path's parts, joined from the top, that is a symbolic link, or null where none is. A part that stands nowhere ends the search: what is below it is not there to be a link. */
@@ -60,7 +81,7 @@ function joined(one: Change | null, other: Change): Change {
 /** The paths the worktree changed since `from`, with how each changed: the tracked ones from `git diff`, which counts what is committed, staged and not staged, and each untracked one git does not ignore, a repository of its own as its folder, as added. */
 async function changedPaths(worktree: string, from: string, scope: string[]): Promise<{ path: string; change: Change }[]> {
   const [diff, untracked] = await Promise.all([
-    run(worktree, ["diff", "--raw", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "-z", from, "--", ...scope]),
+    onIndexCopy(worktree, (index) => run(worktree, ["diff", "--raw", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "-z", from, "--", ...scope], index)),
     run(worktree, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...scope]),
   ]);
   const parts = diff.split("\0");
