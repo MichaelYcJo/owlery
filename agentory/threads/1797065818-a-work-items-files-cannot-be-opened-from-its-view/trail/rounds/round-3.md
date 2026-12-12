@@ -50,6 +50,11 @@ export function differsSays(since: DiffSide | null, differs: boolean | null, lin
     expect([differsSays({ commit: SHARED }, null, false, true), differsSays("worktree", null, true, true)]).toEqual([null, null]);
 ```
 
+```iadd
+verdict: fixed dd05d3465
+answer: Applied the paste-ready fix as written, after reading it against `frame/design.md` H2, S4 and S5 and the correction row of this pass: `differsSays` takes `pastBound` and, where a file past the bound is opened at a line read at a commit, the index or a snapshot, says that Owlery compares no file this large with that one and the line may stand elsewhere; `files-view.ts#drawFile` passes `file.read?.tooLarge === true`; the daemon's guard stays. A binary file and a link get no sentence, as the finding judges, and a `since` of the worktree gets none since nothing is compared. `changelog.md`'s sentence on the head now says so, in `00cb05bf1`. The class of `differsSays` is decided by one rule, the sentence of a file past the bound at a line read at a side first, then `differs` true with or without a line, else null, and each path has a case in `view-files.test.ts`: the line 110 to 113 cases hold `differs` true with a line and without; the line 114 case holds `differs` false, null and no side; the two lines added hold the past-bound sentence, a past-bound file with no line, and `since` the worktree. Shown red with `agentic red --from 5de0107f` over `view/files.ts` and `files-view.ts`: `view-files.test.ts` failed at the past-bound sentence line, "expected null to be 'The line was read at ...'", and passed at HEAD. The call's `tooLarge` wiring in `files-view.ts` has no case of the built app, which the new row of `gaps.md` `## Not verified` says. Statements: `git grep -n -F -e "says so where the file differs" -e "where the file differs from the side its line was read at" -e "the head says so" -e "compares no file this large" -- docs apps agentory/threads/1797065818-a-work-items-files-cannot-be-opened-from-its-view` at `f0d01f1ff` prints `frame/design.md:62` (S5, "the head says so, as S4 does", in a frame statement this pass does not write), `design.md:95` and `:135`, which the orchestrator rewrote at `5de0107f` and which already name the past-bound sentence, `index.html:638`, which the finding judges true in general, and `round-3.md` lines. That list is a sample.
+```
+
 ### 2. No case shows that git's comparison does not run for a file the tab draws no line of, and a reorder that runs it for every file passes the suite
 
 ```iadd
@@ -86,6 +91,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, w
     expect((await readWorktreeFile(place, "small.txt", { commit })).differs).toBe(true);
     expect(existsSync(ran)).toBe(true);
   });
+```
+
+```iadd
+verdict: fixed dd05d3465
+answer: Applied the paste-ready case as written in `file-reads.test.ts`, with `existsSync` added to the import; a clean filter whose command touches a file outside the worktree shows whether git cleaned the file. Passes at HEAD. Shown red by taking the guard apart with `Edit`: computing `differsFrom` before the guard and returning null where `drawn` is false failed the case at `file-reads.test.ts:282`, "expected true to be false", the first assertion that the filter left no mark after the reads of `large.txt` and `binary.bin`; `file-reads.ts` restored by `git checkout`, `git status --porcelain` empty. The class of `readWorktreeFile`: it throws for a link among the folders of the path, answers `none` where nothing stands at the path, answers the link's target for a link, reads a file whole at most `DIFF_FILE_BYTES` and gives `differs` from `differsFrom`, and gives null for a binary file, a file past the bound and a link without running git. Each path has a case: `file-reads.test.ts` holds the read of the file, the link among the folders and the missing file in the cases before `:207`, the unmerged path at `:241`, and the cases of `:249` and the new one hold the three null paths and that git does not run for them. The cases run 46 passed over `file-reads`, `diff-request`, `view-files` and `daemon-diffs`, and 9 over `files-view` with `OWLERY_BACKGROUND=1`.
 ```
 
 ## Confirmations
