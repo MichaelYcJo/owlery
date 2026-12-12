@@ -126,13 +126,14 @@ describe("what each component is given", () => {
     ]);
   });
 
-  it("takes every line of the fixture, then every ending, and refuses a first line that leaves no whole syllable composing", () => {
+  it("takes every line of the fixture, then every ending, and refuses a fixture of no line or whose first line leaves no whole syllable composing", () => {
     const lines = readFixture().lines;
     const items = koreanItems(lines);
     expect(items.filter((item) => item.kind === "line").map((item) => item.name)).toEqual(lines.map((each) => each.text));
     expect(items.filter((item) => item.kind === "ending")).toHaveLength(endings.length);
     const digit: Line = { text: "1", keys: "1", source: "assumed", steps: [{ type: "key", code: "Digit1", key: "1", keyCode: 49, text: "1" }, { type: "keyUp", code: "Digit1", key: "1", keyCode: 49 }] };
     expect(() => koreanItems([digit])).toThrow("The fixture's first line, 1, leaves no whole syllable composing before its first commit");
+    expect(() => koreanItems([])).toThrow("The fixture holds no line.");
   });
 
   it("counts as committed each commit's text and each plain key's, Enter as a new line", () => {
