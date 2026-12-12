@@ -164,7 +164,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     made?.remove();
   }, STOP_MS);
 
-  it("takes typing, undo and redo in a file of a free work item, marks the head and the tab unsaved until the text is the text read again, and lets Tab leave the drawing (E1)", async () => {
+  it("takes typing, undo and redo in a file of a free work item, takes copy, cut and paste, marks the head and the tab unsaved until the text is the text read again, and lets Tab leave the drawing (E1)", async () => {
     await open("notes.txt");
     expect(await head()).toEqual({ editable: "true", unsaved: false, tab: false, field: false, save: false, held: null });
     await caretAtEnd("a second line");
@@ -185,6 +185,23 @@ describe("the edit of a file in the Files tab in the built app", () => {
     // Tab leaves the drawing as it leaves a field, and types nothing.
     await app.key(CONTENT, KEYS.Tab);
     await app.until(`!document.querySelector("${CONTENT}").contains(document.activeElement)`, "the keyboard out of the drawing");
+    expect(await lines()).toEqual(["the first line", "a second line", "a third line"]);
+
+    // Copy, cut and paste reach the drawing as the page's clipboard events, which the case raises with a clipboard of their own, so the machine's is never read or written. A text pasted with another line break is split at it.
+    const raised = (type: string, text = ""): string => `(() => { const data = new DataTransfer(); data.setData("text/plain", ${JSON.stringify(text)}); document.querySelector("${CONTENT}").dispatchEvent(new ClipboardEvent(${JSON.stringify(type)}, { clipboardData: data, bubbles: true, cancelable: true })); return data.getData("text/plain"); })()`;
+    const clipboard = (type: string, text = ""): Promise<string> => app.evaluate(raised(type, text));
+    await caretAtEnd("a second line");
+    // Shift and the left arrow select back from the caret, as far as the word.
+    for (let presses = 0; presses < 8 && (await app.evaluate<string>("getSelection().toString()")) !== "line"; presses += 1) await app.key(CONTENT, { ...KEYS.ArrowLeft, modifiers: 8 });
+    // The editor reads the page's selection after the key, so the copy is asked until it holds the word.
+    await app.until(`${raised("copy")} === "line"`, "the word selected in the drawing");
+    expect(await clipboard("cut")).toBe("line");
+    await app.until(`document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the cut word unsaved");
+    expect(await lines()).toEqual(["the first line", "a second ", "a third line"]);
+    await clipboard("paste", "pasted one\r\npasted two");
+    expect(await lines()).toEqual(["the first line", "a second pasted one", "pasted two", "a third line"]);
+    for (let presses = 0; presses < 5 && (await head()).unsaved; presses += 1) await app.key(CONTENT, COMMAND.z);
+    await app.until(`!document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the paste and the cut undone");
     expect(await lines()).toEqual(["the first line", "a second line", "a third line"]);
   });
 

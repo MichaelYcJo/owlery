@@ -17,7 +17,7 @@
 // Tab reaches once and the arrows move within, and puts elements under its
 // lines and sets a span of them apart, where the line comments
 // (./line-comments) ask.
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { history, historyKeymap } from "@codemirror/commands";
 import { Compartment, EditorState, type Range, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, keymap, lineNumbers, WidgetType } from "@codemirror/view";
 import type { DiffHunk } from "../shared/protocol-diff";
@@ -369,8 +369,8 @@ export interface EditableDrawing extends TextDrawing {
  * the lines between the byte order mark and the last line's ending
  * (./view/file-edit, `fileTextParts`), splits text pasted or typed at any line
  * break, and gives the file's whole text back with the file's own line break
- * on each line. It undoes and redoes, binds no Tab, so Tab leaves it as it
- * leaves a field, and gives ⌘S to `edit.saveKey`.
+ * on each line. It undoes and redoes, and gives ⌘S to `edit.saveKey`;
+ * every other key is the page's own, as in a field, so Tab leaves it.
  */
 export function drawEditable(parent: HTMLElement, text: string, marked: { first: number; last: number } | null, edit: TextEdit): EditableDrawing {
   const cut = fileTextParts(text);
@@ -405,7 +405,7 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
         lineNumbers(),
         marks,
         history(),
-        keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (edit.saveKey(), true) }, ...defaultKeymap, ...historyKeymap]),
+        keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (edit.saveKey(), true) }, ...historyKeymap]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) edit.changed();
         }),
