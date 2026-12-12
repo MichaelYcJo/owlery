@@ -15,7 +15,7 @@
 // in `protocol-chain.ts`; the roles and their stages in `protocol-roles.ts`;
 // what a turn used and the cost ledger in `protocol-ledger.ts`; the records
 // of the inspection sheet in `protocol-back-records.ts`; a work item's
-// Changes tab in `protocol-diff.ts`; a person's own git acts in that tab in
+// Changes tab in `protocol-diff.ts`; a work item's Files tab in `protocol-files.ts`; a person's own git acts in that tab in
 // `protocol-hand-git.ts`; a work item's pending line comments in
 // `protocol-line-comments.ts`; the machine in `protocol-machine.ts`; a
 // repository's shared workflows and inspector modules in
@@ -28,6 +28,7 @@ import type { AdoptionPlan, Adoptions, PublishMark, SharedKind, SharedSearch, So
 import type { BackRecords } from "./protocol-back-records";
 import type { ListedConversation } from "./protocol-conversations";
 import type { DiffFileBody, DiffFileEntry, DiffHunk, DiffSide, DiffSource, TurnInfo } from "./protocol-diff";
+import type { FolderRead, WorktreeFileRead } from "./protocol-files";
 import type { ListedIssue } from "./protocol-github";
 import type { IndexAct } from "./protocol-hand-git";
 import type { LedgerEntry } from "./protocol-ledger";
@@ -182,6 +183,10 @@ export type ClientMessage =
   | { type: "readDiffFile"; requestId: number; workItemId: number; source: DiffSource; path: string }
   // Asks for a file as a commit, named by its hash, whole or shortened, holds it, read in the work item's worktree. The daemon answers with a `fileAt`, and with an `error` for an id it lists no work item under, a worktree that is gone, a name that is no hash, a hash git reads no commit at, a name git reads as a branch's or a tag's, and a path refused as a `readDiffFile`'s is. A daemon of an earlier build answers with an `error` whose `unknown` is true.
   | { type: "readFileAt"; requestId: number; workItemId: number; commit: string; path: string }
+  // Asks for the entries of one folder of a work item's worktree with their marks against the commit its branch last shares with its base, read when asked from the disk and git and kept nowhere (`protocol-files.ts#FolderRead`). `path` is "" for the worktree's top, and otherwise a folder's path from the top, refused as a `readDiffFile`'s path is. The daemon writes nothing to the worktree, its index or its refs. It answers with a `folder`, and with an `error` for an id it lists no work item under, a worktree that is gone, a path refused as above or with a link among its parts, a folder that neither the disk, git's index nor the base holds, and a folder with more entries than `DIFF_FILES_LISTED` of `src/daemon/diff-reads.ts`. A daemon of an earlier build answers with an `error` whose `unknown` is true.
+  | { type: "readFolder"; requestId: number; workItemId: number; path: string }
+  // Asks for the file a work item's worktree holds at a path, as the disk holds it now, and whether it differs from the file `since` holds there, `since` null where the window asks for no comparison (`protocol-files.ts#WorktreeFileRead`). The daemon answers with a `worktreeFile`, and with an `error` for each refusal of a `readFolder` but the bound on entries, for a `since` that is no side `protocol-diff.ts#DiffSide` names with a whole hash, and for a path with a link among the folders above it. A link is never followed: its answer names the path it holds. A daemon of an earlier build answers with an `error` whose `unknown` is true.
+  | { type: "readWorktreeFile"; requestId: number; workItemId: number; path: string; since: DiffSide | null }
   // Asks for a work item's pending line comments (`protocol-line-comments.ts#LineComment`), which the daemon keeps in its run folder. The daemon answers with a `lineComments`, and with an `error` for an id it lists no work item under. Each message of a work item's line comments, this and the four below, is taken after the one before it has been answered, from every client, so an edit sent while a send is under way lands before it or is refused after it. A daemon of an earlier build answers each of the five with an `error` whose `unknown` is true.
   | { type: "readLineComments"; requestId: number; workItemId: number }
   // Adds a pending comment on a span of one path of a source, from the drawn line `start` names to the one `end` names, each end by its side and its number there as `DiffLine`'s numbers count them (`protocol-line-comments.ts#SpanEnd`), the old side's for a removed line. The daemon reads the source's file again (`readDiffFile`), keeps every line it draws from the start to the end, a removed line at either end among them, and the source's sides, and addresses the comment as `LineComment` states; for a `commit` source it keeps the commit whole. It answers with a `lineComments`, and with an `error` for each refusal of a `readDiffFile`, for words that hold no character but white space or more than `LINE_COMMENT_CHARS` characters, for an end that does not read or an end drawn before the start, for a path a `location:` line cannot name, for an end the source no longer draws, for ends in two hunks, and for a line of the span that holds a carriage return before its end.
@@ -259,6 +264,10 @@ export type ServerMessage =
   | { type: "diffFile"; requestId: number; workItemId: number; source: DiffSource; path: string; body: DiffFileBody }
   // Answers a `readFileAt` with the commit's name as the request gave it: the file's text, or null where the commit holds no file at the path, a folder or a submodule among what is none, and where `binary` or `tooLarge` keeps the text out. A file is binary where a NUL stands in its first 8000 bytes, and too large past `DIFF_FILE_BYTES` of `src/daemon/diff-reads.ts`. The daemon keeps none of it.
   | { type: "fileAt"; requestId: number; workItemId: number; commit: string; path: string; text: string | null; binary: boolean; tooLarge: boolean }
+  // Answers a `readFolder` with the path as the request gave it and the folder's entries (`protocol-files.ts#FolderRead`). The daemon keeps none of it.
+  | ({ type: "folder"; requestId: number; workItemId: number; path: string } & FolderRead)
+  // Answers a `readWorktreeFile` with the path as the request gave it and what the worktree holds there (`protocol-files.ts#WorktreeFileRead`): the text is sent up to `DIFF_FILE_BYTES` of `src/daemon/diff-reads.ts`, and the file is `tooLarge` past it. The daemon keeps none of it.
+  | ({ type: "worktreeFile"; requestId: number; workItemId: number; path: string } & WorktreeFileRead)
   // Answers a `readLineComments`, an `addLineComment`, an `editLineComment` and a `removeLineComment` with the work item's pending comments after it, in the order of their ids.
   | { type: "lineComments"; requestId: number; workItemId: number; comments: LineComment[] }
   // Answers a `sendLineComments`: the batch's number and its commit, whole; `to` reads `chain` where the daemon ran a chain for the work item, which the send started, and `pane` where none ran, and the batch then waits for the next `owed` a session of the work item runs, with nothing typed into any pane; `started` is null, or the daemon's sentence of why the chain did not start.

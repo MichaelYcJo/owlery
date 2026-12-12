@@ -25,7 +25,7 @@ export const DIFF_FILE_BYTES = 2 * 1024 * 1024;
 export const DIFF_FILES_LISTED = 20_000;
 
 /** How many bytes from a file's start git reads for a NUL to call the file binary (`FIRST_FEW_BYTES` of git's `xdiff-interface.c`). */
-const BINARY_PROBE_BYTES = 8000;
+export const BINARY_PROBE_BYTES = 8000;
 
 /** What a work item a read is given of: its worktree, its branch or none yet, the commit its branch started from and the base branch it is read against, and for the source `turn`, the two trees of its last turn and whether it runs (`turn-bounds.ts#TurnRead`). */
 export interface DiffPlace {

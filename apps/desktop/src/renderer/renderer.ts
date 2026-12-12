@@ -605,6 +605,9 @@ const HANDLERS: Handlers = {
   diffFiles: takeDiffFiles,
   diffFile: takeDiffFile,
   fileAt: takeFileAt,
+  // The answers to the reads of a work item's files, which no part of the window asks for yet: the Files tab takes them.
+  folder() {},
+  worktreeFile() {},
   // The answers to the line comments of the Changes tab, and the daemon's word that a work item's comments changed, which reads them again. An answer to a request the tab let go is let go.
   lineComments: takeLineComments,
   lineCommentsSent: takeLineCommentsSent,

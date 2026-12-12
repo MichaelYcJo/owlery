@@ -1,8 +1,9 @@
 // layer: daemon
 // The answers a `Daemon` sends over its socket to the reads of a work item's
-// Changes tab (`src/daemon/daemon-diffs.ts`): a source's files with their
-// sides, one file's hunks, a file as a commit holds it, and the refusal of
-// each in the daemon's words, each source and path refused before the read it
+// Changes tab and Files tab (`src/daemon/daemon-diffs.ts`): a source's files
+// with their sides, one file's hunks, a file as a commit holds it, a folder of
+// the worktree with its marks and a file it holds, and the refusal of each in
+// the daemon's words, each source, path and side refused before the read it
 // feeds. Every daemon runs on the fake adapter, on a copy
 // of one world whose work item's branch merged its base and whose worktree
 // holds a staged change, an unstaged one, an untracked file and an ignored
@@ -10,7 +11,7 @@
 // under way. What git gives each read is `diff-reads.test.ts`'s, and which
 // source and path a request may name, with the sentence of each refusal, is
 // `diff-request.test.ts`'s.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
@@ -56,15 +57,15 @@ async function standing() {
   const { daemon: d, url } = await daemon({ runDir: copied.runDir, worktreesRoot: copied.root, commitPollMs: 20 });
   const c = await client(url);
   const ready = await c.message("ready");
-  return { ...copied, d, c, ready };
+  return { ...copied, d, c, ready, url };
 }
 
 let nextRequest = 100;
 
 type Answer<K extends ServerMessage["type"]> = Extract<ServerMessage, { type: K }>;
 
-/** Sends a request of the Changes tab, as whatever the case gives, and gives the answer the daemon sent it: its kind's message, or the error's sentence. */
-async function asked<K extends "diffFiles" | "diffFile" | "fileAt">(c: Client, answer: K, request: Record<string, unknown>): Promise<Answer<K> | string> {
+/** Sends a request of the Changes tab or the Files tab, as whatever the case gives, and gives the answer the daemon sent it: its kind's message, or the error's sentence. */
+async function asked<K extends "diffFiles" | "diffFile" | "fileAt" | "folder" | "worktreeFile">(c: Client, answer: K, request: Record<string, unknown>): Promise<Answer<K> | string> {
   const requestId = nextRequest++;
   c.send({ ...request, requestId });
   const got: ServerMessage = await c.until(() => c.messages.find((m) => (m.type === answer || m.type === "error") && "requestId" in m && m.requestId === requestId));
@@ -122,6 +123,92 @@ describe("the reads of the Changes tab", () => {
     expect(await pathsOf(c, { kind: "branch" })).toBe(gone);
     expect(await asked(c, "diffFile", { type: "readDiffFile", workItemId: 1, source: { kind: "staged" }, path: "own.txt" })).toBe(gone);
     expect(await asked(c, "fileAt", { type: "readFileAt", workItemId: 1, commit: "abcdef0", path: "own.txt" })).toBe(gone);
+  });
+
+  it("answers a folder of the worktree with its marks against the commit the branch last shares with its base, and a file the worktree holds with whether it differs from a side, over the socket (scenarios 1, 2 and 4)", async () => {
+    const { c, repo, worktree } = await standing();
+    const shared = git(repo, "rev-parse", "main").trim();
+    const entry = (name: string, change: string | null, ignored = false) => ({ name, kind: "file", ignored, change });
+    expect(await asked(c, "folder", { type: "readFolder", workItemId: 1, path: "" })).toEqual({
+      type: "folder",
+      requestId: expect.any(Number),
+      workItemId: 1,
+      path: "",
+      from: shared,
+      entries: [entry(".gitignore", "added"), entry("README.md", null), entry("base.txt", null), entry("new.txt", "added"), entry("owl.log", null, true), entry("own.txt", "added"), entry("tracked.txt", "added")],
+    });
+    const own = git(worktree, "rev-parse", "HEAD^1").trim();
+    expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "own.txt", since: { commit: git(worktree, "rev-parse", "HEAD").trim() } })).toEqual({
+      type: "worktreeFile",
+      requestId: expect.any(Number),
+      workItemId: 1,
+      path: "own.txt",
+      text: "own, changed\n",
+      binary: false,
+      tooLarge: false,
+      link: null,
+      differs: true,
+    });
+    expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "base.txt", since: { commit: own } })).toMatchObject({ text: "the base's own\n", differs: true });
+    expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "base.txt", since: null })).toMatchObject({ differs: null });
+    expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "base.txt", since: "worktree" })).toMatchObject({ differs: false });
+  });
+
+  it("reads each time it is asked what the worktree holds then, and each client its own, so a file an agent changes between two reads is two answers (scenario 11)", async () => {
+    const { c, worktree, url } = await standing();
+    const other = await client(url);
+    await other.message("ready");
+    mkdirSync(join(worktree, "sub"));
+    written(worktree, { "sub/agent.txt": "first\n" });
+    const read = async (client: Client, path: string): Promise<unknown> => {
+      const got = await asked(client, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path, since: null });
+      return typeof got === "string" ? got : got.text;
+    };
+    expect(await read(c, "sub/agent.txt")).toBe("first\n");
+    written(worktree, { "sub/agent.txt": "second\n", "sub/more.txt": "more\n" });
+    expect(await read(other, "sub/agent.txt")).toBe("second\n");
+    const folders = await Promise.all([asked(c, "folder", { type: "readFolder", workItemId: 1, path: "sub" }), asked(other, "folder", { type: "readFolder", workItemId: 1, path: "" })]);
+    expect(folders.map((got) => (typeof got === "string" ? got : got.path))).toEqual(["sub", ""]);
+    expect((folders[0] as Answer<"folder">).entries.map(({ name }) => name)).toEqual(["agent.txt", "more.txt"]);
+  });
+
+  it("refuses in its own words a work item it lists none under, a folder or file path that is no path inside the worktree, a side that is none, a link among the parts, a folder no place holds and a worktree that is gone, and answers none of them (scenario 10)", async () => {
+    const { c, worktree } = await standing();
+    expect(await asked(c, "folder", { type: "readFolder", workItemId: 42, path: "" })).toBe("no work item 42");
+    expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 42, path: "own.txt", since: null })).toBe("no work item 42");
+    const outside = (path: string) => `Owlery reads a file only by its path inside the work item's worktree, and \`${path}\` is no such path.`;
+    expect(await asked(c, "folder", { type: "readFolder", workItemId: 1, path: "../outside" })).toBe(outside("../outside"));
+    expect(await asked(c, "folder", { type: "readFolder", workItemId: 1, path: 7 })).toBe(outside("7"));
+    expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "", since: null })).toBe(outside(""));
+    expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "/etc/passwd", since: null })).toBe(outside("/etc/passwd"));
+    expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "own.txt", since: { commit: "HEAD" } })).toBe('Owlery reads no side {"commit":"HEAD"} to compare a file with.');
+    expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "own.txt", since: "staged" })).toBe('Owlery reads no side "staged" to compare a file with.');
+    expect(await asked(c, "folder", { type: "readFolder", workItemId: 1, path: "nowhere" })).toBe("The folder nowhere is none that the worktree, git's index or the base holds.");
+    symlinkSync("..", join(worktree, "up"));
+    expect(await asked(c, "folder", { type: "readFolder", workItemId: 1, path: "up" })).toBe("`up` is a link, and Owlery lists no folder through a link.");
+    expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "up/project/own.txt", since: null })).toBe("`up` is a link, and Owlery reads no file through a link.");
+    expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "up", since: null })).toMatchObject({ text: null, link: ".." });
+    rmSync(worktree, { recursive: true, force: true });
+    const gone = `The worktree ${worktree} is gone, so Owlery cannot read its changes.`;
+    expect(await asked(c, "folder", { type: "readFolder", workItemId: 1, path: "" })).toBe(gone);
+    expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "own.txt", since: null })).toBe(gone);
+  });
+
+  it("waits at its close for a read of a folder whose git is still at work, so the close leaves no git of it running (scenario 12)", async () => {
+    const { d, c, base } = await standing();
+    // The diff of the folder's marks is held, and nothing else: the reads of the Changes tab run `git --literal-pathspecs diff`, with no lock option before it.
+    const held = heldGit(base, '[ "$1" = --no-optional-locks ] && [ "$3" = diff ]');
+    c.send({ type: "readFolder", requestId: nextRequest++, workItemId: 1, path: "" });
+    await until(() => (held.waiting() ? true : undefined), "the held diff of the read");
+    let closed = false;
+    const closing = d.close().then(() => {
+      closed = true;
+    });
+    // A wait that measures time on purpose: a close that waited for no read would end within it.
+    await pause(400, "a close that waited for no read");
+    expect(closed).toBe(false);
+    held.release();
+    await closing;
   });
 
   it("waits at its close for a read of the Changes tab whose git is still at work, so the close leaves no git of it running", async () => {

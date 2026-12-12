@@ -2,7 +2,9 @@
 // work item's Changes tab, a source's files, one file's hunks and a file as a
 // commit holds it, each read from git when asked (`diff-reads.ts`) and kept
 // nowhere, the source `turn` between the snapshots of the work item's last
-// turn (`turn-bounds.ts`). The root (`daemon.ts#Daemon`) builds it once, and passes it by
+// turn (`turn-bounds.ts`), and of its Files tab, a folder of the worktree and
+// a file it holds, read from the disk and git when asked (`file-reads.ts`) and
+// kept nowhere. The root (`daemon.ts#Daemon`) builds it once, and passes it by
 // name the state it reads that other subjects share and the acts of other
 // subjects it calls (`DiffsUses`). What it alone reads and writes stands here;
 // which source and which path a client's request may name is `diff-request.ts`'s.
@@ -10,7 +12,8 @@ import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffSide, DiffSource, TurnInfo } from "../shared/protocol-diff";
 import { type DiffPlace, fileAtCommit, sourceFile, sourceFileRead, sourceFiles, standing } from "./diff-reads";
-import { pathNamed, sourceNamed } from "./diff-request";
+import { folderNamed, pathNamed, sideNamed, sourceNamed } from "./diff-request";
+import { readFolder, readWorktreeFile } from "./file-reads";
 import type { Held, RepositoryStore } from "./repositories";
 import type { TurnBounds } from "./turn-bounds";
 
@@ -129,6 +132,23 @@ export class DiffsSubject {
       // The commit is a client's, so it is read as whatever arrived; `diff-reads.ts` refuses a text that is no hash, and one git reads as a branch's or a tag's name.
       const commit = String(message.commit as unknown);
       return { type: "fileAt", requestId: message.requestId, workItemId: held.item.id, commit, path, ...(await fileAtCommit(held.item.worktree, commit, path)) };
+    });
+  }
+
+  /** Sends a client the entries of a folder of the work item's worktree, read now, at its `readFolder`. */
+  readFolder(socket: WebSocket, message: Extract<ClientMessage, { type: "readFolder" }>): void {
+    this.answer(socket, message.requestId, message.workItemId, async (held) => {
+      const path = folderNamed(message.path);
+      return { type: "folder", requestId: message.requestId, workItemId: held.item.id, path, ...(await readFolder(placeOf(held), path)) };
+    });
+  }
+
+  /** Sends a client the file the work item's worktree holds at a path, read now, at its `readWorktreeFile`. */
+  readWorktreeFile(socket: WebSocket, message: Extract<ClientMessage, { type: "readWorktreeFile" }>): void {
+    this.answer(socket, message.requestId, message.workItemId, async (held) => {
+      const path = pathNamed(message.path);
+      const since = sideNamed(message.since);
+      return { type: "worktreeFile", requestId: message.requestId, workItemId: held.item.id, path, ...(await readWorktreeFile(placeOf(held), path, since)) };
     });
   }
 
