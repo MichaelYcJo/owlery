@@ -510,11 +510,14 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.click("#tabs .tab .label");
     await app.until(`!document.getElementById("stage").hidden`, "the stage with the pane in front");
     await back("a pane");
+    // The file changes on disk while the view is left, and the read the tab asks as it comes back says so (E13).
     await app.click("#nav-inbox");
     await app.until(`document.getElementById("work-item-view").hidden`, "the view left for the inbox");
+    writeFileSync(join(item.worktree, "long.txt"), `${readFileSync(join(item.worktree, "long.txt"), "utf8")}line 301\n`);
     await app.click(line());
     await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector("#place-tabs .tab.files")`, "the view again");
     await back("another screen");
+    await app.until(`document.querySelector("${CHANGED}:not([hidden])")`, "the change on disk said once the tab came back");
 
     // Another file asks first; "Cancel" keeps the edit and its file.
     await app.click(`#files .tree-row[data-path="notes.txt"]`);

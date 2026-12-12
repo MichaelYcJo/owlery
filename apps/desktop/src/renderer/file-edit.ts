@@ -392,7 +392,7 @@ export function forgetEdits(listed: readonly WorkItem[]): void {
 const discardDialog = byId<HTMLDialogElement>("discard-edit-dialog");
 const discardSentence = byId("discard-edit-sentence");
 const discardConfirm = byId("discard-edit-confirm");
-// What the dialog's "Discard" does, the opening asked for, which draws another file and so lets the edit go, until the dialog closes.
+// What the dialog's "Discard" does: the opening asked for last, which draws another file and so lets the edit go.
 let opening: (() => void) | null = null;
 discardConfirm.addEventListener("click", () => {
   const open = opening;
@@ -400,7 +400,6 @@ discardConfirm.addEventListener("click", () => {
   open?.();
 });
 byId("discard-edit-cancel").addEventListener("click", () => discardDialog.close());
-discardDialog.addEventListener("close", () => (opening = null));
 
 /**
  * Opens a file of the work item through `open`: at once where it holds no
