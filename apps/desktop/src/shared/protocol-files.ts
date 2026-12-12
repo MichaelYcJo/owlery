@@ -34,10 +34,12 @@ export interface FolderRead {
  * `text` was decoded from: two reads give the same `read` exactly where the
  * bytes are the same, and a client compares it for equality and reads
  * nothing else from it. `readOnly` is the daemon's sentence of why the file
- * cannot be edited whatever runs in the work item, or null: a closing record
- * of the work item's directory, bytes that are not UTF-8, line breaks that
- * are not every one `\n` or every one `\r\n`, a path under a repository
- * inside the worktree, and a path under a `.git` folder. `commits` is whether
+ * cannot be edited whatever runs in the work item, or null: a path that names
+ * a file or a folder in other letters than its folder holds it by, a closing
+ * record of the work item's directory, bytes that are not UTF-8, line breaks
+ * that are not every one `\n` or every one `\r\n`, a path under a repository
+ * inside the worktree, a path under a `.git` folder, and a file whose save
+ * git cannot say commits or not. `commits` is whether
  * a save of the file as read would commit it: true where the branch's head,
  * the index and the disk hold the file alike and no ignore rule names it.
  */

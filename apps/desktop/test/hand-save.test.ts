@@ -146,6 +146,23 @@ describe("what a read says of editing a file", () => {
     expect((await editOf(worktree, null, `${DIRECTORY}/inspection.md`, Buffer.from("the verdict\n"))).readOnly, branch).toBeNull();
   });
 
+  it("reads a path that names a file or a folder in other letters than its folder holds it by as read-only, a closing record and a `.git` folder among them, refuses its save with nothing written, and reads a name its folder holds in another Unicode form as editable (E3, E8)", async () => {
+    const { worktree, branch, place } = await workItem();
+    const otherwise = (path: string, named: string): string => `\`${path}\` names \`${named}\` in other letters than its folder holds it by, so Owlery saves no file by that path`;
+    const record = `${DIRECTORY}/INSPECTION.md`;
+    // The volume a Mac's folders stand on ignores case, so a read and a save find the record by these letters.
+    expect((await readWorktreeFile(place, record, null)).edit).toEqual({ read: readOf(Buffer.from("the verdict\n")), readOnly: `${otherwise(record, record)}.`, commits: false });
+    for (const [path, named] of [
+      ["AGENTORY/threads/1-item/inspection.md", "AGENTORY"],
+      [".GIT/config", ".GIT"],
+    ]) expect((await editOf(worktree, branch, path!, Buffer.from("x\n"))).readOnly, path).toBe(`${otherwise(path!, named!)}.`);
+    await expect(saveFile({ worktree, branch, environment: ENVIRONMENT }, { path: record, text: "Verdict: cleared\n", read: readOf(Buffer.from("the verdict\n")), message: "Clear the verdict by hand" })).rejects.toThrow(`Nothing was saved: ${otherwise(record, record)}.`);
+    expect(readFileSync(join(worktree, DIRECTORY, "inspection.md"), "utf8")).toBe("the verdict\n");
+    // A name written decomposed, as a tool other than git may write it, which git and the window name composed.
+    written(worktree, { ["한글.txt".normalize("NFD")]: "글\n" });
+    expect((await editOf(worktree, branch, "한글.txt".normalize("NFC"), Buffer.from("글\n"))).readOnly).toBeNull();
+  });
+
   it("carries no word on editing for a path whose text is not sent: a binary file, one past the bound, a link and a path that holds no file (H2)", async () => {
     const { worktree, place } = await workItem();
     written(worktree, { "binary.bin": Buffer.from([0x61, 0x00, 0x62]), "large.txt": "a".repeat(DIFF_FILE_BYTES + 1) });

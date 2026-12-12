@@ -19,7 +19,7 @@
 // holds is a file's bytes only where they are UTF-8 and its line breaks are
 // all of one kind, so any other file is read-only.
 import { createHash, randomBytes } from "node:crypto";
-import { lstat, open, rename, rm } from "node:fs/promises";
+import { lstat, open, readdir, rename, rm } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import type { FileSave, FileSaved } from "../shared/protocol-hand-git";
 import type { FileEdit } from "../shared/protocol-files";
@@ -71,13 +71,33 @@ async function repositoryAbove(worktree: string, parts: readonly string[]): Prom
 
 /**
  * Why a file of the worktree cannot be edited whatever runs in the work
- * item, as a clause, or null where it can, in this order: its path holds a
- * `.git` part; it is a closing record of a directory of the worktree whose
- * `routing.md` names the branch; it stands in a repository inside the
- * worktree; its bytes are not UTF-8; and its line breaks are mixed.
+ * item, as a clause, or null where it can, in this order: a part of its
+ * path names an entry of its folder in other letters than the folder holds
+ * it by; its path holds a `.git` part; it is a closing record of a
+ * directory of the worktree whose `routing.md` names the branch; it stands
+ * in a repository inside the worktree; its bytes are not UTF-8; and its line
+ * breaks are mixed.
+ *
+ * The closing records and `.git` are compared with the path letter for
+ * letter, as `chain/step.ts#closingRecord` and the pull request check
+ * compare the paths git prints, which are the names the folders hold. A
+ * volume that ignores case, as a Mac's does, finds a file by other letters
+ * too, so the first check takes the path's parts as the volume compares
+ * them, its case aside and in Unicode's composed form, which git on a Mac
+ * prints, and reads only a path in the folders' own letters as one the
+ * comparison after it can judge. A folder that cannot be listed, or a part
+ * no entry answers, ends that check, and the read of the file says the rest.
  */
 async function whyReadOnly(worktree: string, branch: string | null, path: string, bytes: Buffer): Promise<string | null> {
   const parts = path.split("/");
+  for (let at = 0; at < parts.length; at++) {
+    const names = await readdir(join(worktree, ...parts.slice(0, at))).catch(() => null);
+    if (names === null) break;
+    const part = parts[at]!.normalize("NFC");
+    if (names.some((name) => name.normalize("NFC") === part)) continue;
+    if (names.some((name) => name.normalize("NFC").toLowerCase() === part.toLowerCase())) return `\`${path}\` names \`${parts.slice(0, at + 1).join("/")}\` in other letters than its folder holds it by, so Owlery saves no file by that path`;
+    break;
+  }
   if (parts.includes(".git")) return `\`${path}\` stands in a \`.git\` folder, which Owlery saves no file in`;
   if (workItemDirectories(worktree, branch).some((directory) => closingRecord(path, relative(worktree, directory)))) return `\`${path}\` is a closing record of the work item, which no reading of the inspection counts as a change, so Owlery saves none from the window`;
   const repository = await repositoryAbove(worktree, parts);
