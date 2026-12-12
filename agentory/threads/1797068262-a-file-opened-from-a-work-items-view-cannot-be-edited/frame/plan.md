@@ -98,4 +98,4 @@ The build starts once the base holds #180's work (*Overlap with the release*), a
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-12 | The frame was read against #1083 at the spawn and nothing is proposed to the framer. The two pieces its *Scope* keeps out are filed: an unsaved edit lost at a quit, a reload or a daemon's restart as #1205, and a comparison and an overwrite at a save refused for a changed file as #1206. `frame/questions.md` Q1 to Q3 are `a person` rows; the build goes on their defaults and each stays open: build on the replay (Q1), the person writes a save's message (Q2), the typed run of the editor owed at the release (Q3). The build waits for #180's merge into the release branch, then merges the base. | Each kept-out piece is a pull request of its own, as the frame weighs; under the routing answer `agentic` a person's row takes its default and the run does not wait, and the owner reads the three in the orchestrator's report. | `CLAUDE.md` *Framing and research*; the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.58.0 |
