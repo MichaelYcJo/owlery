@@ -116,7 +116,7 @@ export interface WorkItemsUses {
   times: RecordTimes;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, unknown>;
-  /** The last commit of a person's word that was asked for in each worktree, by the worktree. */
+  /** The last commit of a person's word, act of the person's or chain's start that was asked for in each worktree, by the worktree: the worktree's turn. */
   wordCommits: Map<string, Promise<void>>;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
