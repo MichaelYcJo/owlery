@@ -29,7 +29,7 @@ import { workItemDirectories } from "./decision-record";
 import { DIFF_FILE_BYTES } from "./diff-reads";
 import { ACT_WORDS, sentenceOf } from "./hand-git-act";
 import { git, gitIn } from "./worktree-git";
-import { type CommitBounds, commitRunner, whyNoCommit } from "./worktree-stands";
+import { type BoundedGit, type CommitBounds, commitRunner, whyNoCommit } from "./worktree-stands";
 
 /** What a refusal of a save opens with. */
 const NOT_SAVED = ACT_WORDS.save.notDone;
@@ -219,13 +219,15 @@ async function headOf(worktree: string): Promise<string | null> {
  * the path for such a commit in an index of its own and writes it into the
  * worktree's index only once the commit stands, so where git refuses or the
  * bounds end it the file stands written and not staged, and the answer
- * carries git's output as git printed it, or why the bounds ended it. A
- * commit that stands after git was ended, as in a hook that runs after it,
- * is given as made.
+ * carries git's output as git printed it, or why the bounds ended it. A git
+ * that cannot be started, as with an environment Node refuses to start a
+ * process with, is answered the same way, with why it did not start, since
+ * the file stands written. A commit that stands after git was ended, as in
+ * a hook that runs after it, is given as made.
  */
 async function commitOne(worktree: string, path: string, message: string, bounds: CommitBounds): Promise<FileSaved> {
   const before = await headOf(worktree);
-  const committed = await commitRunner(bounds)(worktree, ["commit", "-m", message, "--", `:(literal)${path}`]);
+  const committed = await commitRunner(bounds)(worktree, ["commit", "-m", message, "--", `:(literal)${path}`]).catch((error: unknown): BoundedGit => ({ code: null, said: `git commit did not start: ${error instanceof Error ? error.message : String(error)}`, ended: null }));
   const after = await headOf(worktree);
   if (after !== null && after !== before) return { commit: after, uncommitted: null };
   return { commit: null, uncommitted: committed.ended === null ? committed.said || `git commit exited with code ${String(committed.code)}` : sentenceOf(committed.ended) };
@@ -245,15 +247,17 @@ export interface SavePlace {
  * nothing was saved, with no byte written, for a link among the folders
  * above the path, a path that holds no file now, a file whose bytes are not
  * those `read` names, a file `editOf` reads as one that cannot be edited,
- * and, where the save would commit, an empty message, a work item with no
- * branch and a worktree that cannot take a commit on it
- * (`worktree-stands.ts#whyNoCommit`), and for a write the file's folder
- * does not take, which leaves the file whole. Otherwise it writes the text's bytes
+ * and, where the save would commit, an empty message, a message holding a
+ * NUL character, a work item with no branch, a worktree that cannot take a
+ * commit on it (`worktree-stands.ts#whyNoCommit`) and an environment of the
+ * commit the place cannot read, which it reads before the write; and for a
+ * write the file's folder does not take, which leaves the file whole. No
+ * step after the write throws. Otherwise it writes the text's bytes
  * in place of the file whole, with the file's mode, and commits the path
  * where `whyNoSaveCommit` says the save commits, under `bounds` with the
  * place's environment. It answers with the new commit, or with why nothing
- * was committed: that sentence, git's output where git refused, or why the
- * bounds ended it.
+ * was committed: that sentence, git's output where git refused, why the
+ * bounds ended it, or why git did not start (`commitOne`).
  */
 export async function saveFile(place: SavePlace, save: FileSave, bounds: CommitBounds = {}): Promise<FileSaved> {
   const { worktree, branch } = place;
@@ -271,15 +275,24 @@ export async function saveFile(place: SavePlace, save: FileSave, bounds: CommitB
   const uncommitted = await whyNoSaveCommit(worktree, path).catch((error: unknown) => {
     throw refusal(gitCannotSay(path, error));
   });
-  if (uncommitted === null) {
+  // What follows the write: the commit, with the environment it runs with, or why nothing is committed.
+  let after: { env: Record<string, string> } | { none: string };
+  if (uncommitted !== null) after = { none: uncommitted };
+  else {
     if (message.trim() === "") throw refusal("the message is empty");
+    if (message.includes("\u0000")) throw refusal("the message holds a NUL character, which git takes in no commit message");
     if (branch === null) throw refusal("the work item has no branch yet");
     const stands = await whyNoCommit(worktree, branch);
     if (stands !== null) throw refusal(stands);
+    // Read before the write, so an environment that cannot be read leaves the file as it stood.
+    const env = await place.environment().catch((error: unknown) => {
+      throw refusal(`the environment the commit runs with could not be read: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    after = { env };
   }
   await writeWhole(full, Buffer.from(text, "utf8"), stat.mode & 0o7777).catch((error: unknown) => {
     throw refusal(`\`${path}\` could not be written: ${error instanceof Error ? error.message : String(error)}`);
   });
-  if (uncommitted !== null) return { commit: null, uncommitted: sentenceOf(uncommitted) };
-  return commitOne(worktree, path, message, { ...bounds, env: await place.environment() });
+  if ("none" in after) return { commit: null, uncommitted: sentenceOf(after.none) };
+  return commitOne(worktree, path, message, { ...bounds, env: after.env });
 }

@@ -245,6 +245,23 @@ describe("a save", () => {
     expect(git(worktree, "status", "--porcelain", "--", "notes.txt")).toBe(" M notes.txt\n");
   });
 
+  it("refuses a save that would commit, with no byte written, where its message holds a NUL character or the commit's environment cannot be read, and answers a commit git cannot start as one that committed nothing, with the file written (E7, E8)", async () => {
+    const { worktree, branch } = await workItem();
+    const before = head(worktree);
+    await expect(saveFile({ worktree, branch, environment: ENVIRONMENT }, saveOf(worktree, "notes.txt", "never\n", "a\u0000b"))).rejects.toThrow("Nothing was saved: the message holds a NUL character, which git takes in no commit message.");
+    expect(readFileSync(join(worktree, "notes.txt"), "utf8")).toBe("one\ntwo\n");
+    const unread = { worktree, branch, environment: () => Promise.reject(new Error("the login shell did not answer")) };
+    await expect(saveFile(unread, saveOf(worktree, "notes.txt", "never\n"))).rejects.toThrow("Nothing was saved: the environment the commit runs with could not be read: the login shell did not answer.");
+    expect(readFileSync(join(worktree, "notes.txt"), "utf8")).toBe("one\ntwo\n");
+    // An environment git cannot be started with: Node refuses a value holding a NUL character before git runs.
+    const unstartable = { worktree, branch, environment: () => Promise.resolve({ ...(process.env as Record<string, string>), OWLERY_UNSTARTABLE: "a\u0000b" }) };
+    const answer = await saveFile(unstartable, saveOf(worktree, "notes.txt", "one\nwritten, not committed\n"));
+    expect(answer).toEqual({ commit: null, uncommitted: expect.stringMatching(/^git commit did not start: .*OWLERY_UNSTARTABLE/u) });
+    expect(head(worktree)).toBe(before);
+    expect(readFileSync(join(worktree, "notes.txt"), "utf8")).toBe("one\nwritten, not committed\n");
+    expect(git(worktree, "status", "--porcelain", "--", "notes.txt")).toBe(" M notes.txt\n");
+  });
+
   it("refuses, with no byte written, a file whose bytes are not those the edit started from, a file that is gone, a link at the path or above it, and each file the read says cannot be edited (E8, E13, E3)", async () => {
     const { worktree, branch } = await workItem();
     const place = { worktree, branch, environment: ENVIRONMENT };
