@@ -2,8 +2,9 @@
 
 ## Not verified
 
-- nothing
-  why: phase 1 delivers no *Done when* item on its own, and each promise it makes, E20's among them, ran in a case that starts a `Daemon` on a git repository (`trail/phases/phase-1.md`)
+| Item | Who must answer |
+|---|---|
+| Phase 2's run of the test files that read `apps/desktop/package.json` and `pnpm-lock.yaml`, which the phase changed to add `@codemirror/commands`: `node apps/desktop/scripts/tests-reading.mjs` names every test file of the suite for those two paths, so the set is the whole suite, which contract rule 2 gives to the broad gate, and a dependency's change is the broad gate's in `skills/verify/SKILL.md` *The narrow command still has to be able to fail*. The phase ran the 54 files the listing names for its other paths (`trail/phases/phase-2.md`) | the orchestrator, at the work item's first broad gate, which runs every test file, as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* has it take the run and close this row |
 
 ## Not done
 
