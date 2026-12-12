@@ -2,17 +2,19 @@
 // The person's own git acts in a work item's Changes tab, decided from what
 // the subject of those acts reads (`src/daemon/hand-git-act.ts`): whether a
 // request to stage or unstage is taken, whether a commit's message is taken,
-// whether an act is taken at its worktree's turn, and the sentence of why the
-// worktree cannot take a commit in the act's words. Each case gives the
-// functions what the subject reads, notes each read a function asks for, and
-// reads what they answer; none starts a command. The cases that run the acts
-// end to end through a daemon stand in `daemon-hand-git.test.ts` and
-// `daemon-hand-git-pane.test.ts`; what holds a change of the route is
+// whether an act is taken at its worktree's turn, a save of the Files tab
+// among them, why a hand act is held as the lists carry it, and the sentence
+// of why the worktree cannot take a commit in the act's words. Each case
+// gives the functions what the subject reads, notes each read a function
+// asks for, and reads what they answer; none starts a command. The cases
+// that run the acts end to end through a daemon stand in
+// `daemon-hand-git.test.ts`, `daemon-hand-git-pane.test.ts` and
+// `daemon-hand-save.test.ts`; what holds a change of the route is
 // `word-tries.test.ts`'s, and where the worktree stands
 // `worktree-stands.test.ts`'s.
 import { describe, expect, it } from "vitest";
 import type { PaneStage } from "../src/shared/protocol-work-item";
-import { type HandAct, type TurnReads, actTurn, commitMessageTaken, indexRequestTaken, whyNoCommitSays } from "../src/daemon/hand-git-act";
+import { type HandAct, type TurnReads, actTurn, commitMessageTaken, handHeldWhy, indexRequestTaken, saveTurn, whyNoCommitSays } from "../src/daemon/hand-git-act";
 import type { WhatRuns } from "../src/daemon/word-tries";
 
 /** A hunk of the Changes tab's form, as the daemon sends it, with its lines' numbers. */
@@ -120,8 +122,16 @@ const turnReads = (read: string[], given: { why?: string | null; held?: ReturnTy
   },
 });
 
-const ACTS: readonly HandAct[] = ["stage", "unstage", "commit", "push"];
-const NOT_DONE: Readonly<Record<HandAct, string>> = { stage: "Nothing was staged", unstage: "Nothing was unstaged", commit: "Nothing was committed", push: "Nothing was pushed" };
+const ACTS: readonly Exclude<HandAct, "save">[] = ["stage", "unstage", "commit", "push"];
+const NOT_DONE: Readonly<Record<HandAct, string>> = { stage: "Nothing was staged", unstage: "Nothing was unstaged", commit: "Nothing was committed", push: "Nothing was pushed", save: "Nothing was saved" };
+
+/** What holds a change of the route, each with the clause that names it. */
+const HOLDS: [WhatRuns, string][] = [
+  [{ ...IDLE, chain: true, works: true, paneStage: GATE }, "a stage of the work item's chain is running"],
+  [{ ...IDLE, works: true, paneStage: GATE }, "a session of the work item is working"],
+  [{ ...IDLE, paneStage: ROUND }, "a pane of the work item is running a stage of its chain"],
+  [{ ...IDLE, paneStage: GATE }, "the worktree's broad gate is running or waits for its turn"],
+];
 
 describe("an act at its worktree's turn", () => {
   it("takes each act where something can run in the work item, it has a branch and nothing holds it, with the work item as the store holds it", () => {
@@ -156,15 +166,9 @@ describe("an act at its worktree's turn", () => {
   });
 
   it("refuses a stage, an unstage and a commit while what holds a change of the route holds, naming it, with the act in a sentence that asks for it again", () => {
-    const holds: [WhatRuns, string][] = [
-      [{ ...IDLE, chain: true, works: true, paneStage: GATE }, "a stage of the work item's chain is running"],
-      [{ ...IDLE, works: true, paneStage: GATE }, "a session of the work item is working"],
-      [{ ...IDLE, paneStage: ROUND }, "a pane of the work item is running a stage of its chain"],
-      [{ ...IDLE, paneStage: GATE }, "the worktree's broad gate is running or waits for its turn"],
-    ];
     const again = { stage: "Stage it", unstage: "Unstage it", commit: "Commit" } as const;
     for (const act of ["stage", "unstage", "commit"] as const) {
-      for (const [runs, why] of holds) expect(actTurn(act, turnReads([], { runs })), `${act} ${why}`).toEqual({ refused: `${NOT_DONE[act]}: ${why}. ${again[act]} once that has ended.` });
+      for (const [runs, why] of HOLDS) expect(actTurn(act, turnReads([], { runs })), `${act} ${why}`).toEqual({ refused: `${NOT_DONE[act]}: ${why}. ${again[act]} once that has ended.` });
     }
   });
 
@@ -174,6 +178,34 @@ describe("an act at its worktree's turn", () => {
       const read: string[] = [];
       expect(actTurn("push", turnReads(read, { held, runs }))).toEqual({ held });
       expect(read).toEqual(["whyNoRun", "workItem"]);
+    }
+  });
+});
+
+describe("a save at its worktree's turn, and why a hand act is held as the lists carry it", () => {
+  it("takes a save where something can run in the work item and nothing holds it, a work item with no branch among them, and the lists carry no hold (H1)", () => {
+    for (const held of [heldWith("owlery/hand"), heldWith(null)]) {
+      const read: string[] = [];
+      const turn = saveTurn(turnReads(read, { held }));
+      expect(turn).toEqual({ held });
+      expect(read).toEqual(["whyNoRun", "workItem", "whatRuns 7"]);
+    }
+    expect(handHeldWhy(null, () => IDLE)).toBeNull();
+  });
+
+  it("refuses a save where nothing runs in the work item, reading nothing after, and the lists carry the same reason as a sentence, reading nothing of what runs (E8, H1)", () => {
+    for (const why of ["work item 7 is archived, restore it first", "the folder of work item 7 is gone: /worktrees/hand"]) {
+      const read: string[] = [];
+      expect(saveTurn(turnReads(read, { why, runs: { ...IDLE, chain: true } }))).toEqual({ refused: `Nothing was saved: ${why}.` });
+      expect(read).toEqual(["whyNoRun"]);
+      expect(handHeldWhy(why, () => expect.unreachable("what runs is read only where something can run"))).toBe(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`);
+    }
+  });
+
+  it("refuses a save while what holds a change of the route holds, naming it, with the save in a sentence that asks for it again, and the lists carry the same reason as a sentence (E8, E11, H1)", () => {
+    for (const [runs, why] of HOLDS) {
+      expect(saveTurn(turnReads([], { runs })), why).toEqual({ refused: `Nothing was saved: ${why}. Save it once that has ended.` });
+      expect(handHeldWhy(null, () => runs), why).toBe(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`);
     }
   });
 });

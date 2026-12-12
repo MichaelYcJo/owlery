@@ -157,6 +157,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     changeIndex: (socket, message) => handGit.changeIndex(socket, message),
     commitStaged: (socket, message) => handGit.commitStaged(socket, message),
     pushWorkItem: (socket, message) => handGit.pushWorkItem(socket, message),
+    saveWorktreeFile: (socket, message) => handGit.saveWorktreeFile(socket, message),
     looked: () => clients.looked(),
     readLists: (socket, message) => clients.readLists(socket, message),
   };

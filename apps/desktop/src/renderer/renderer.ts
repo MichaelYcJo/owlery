@@ -617,6 +617,8 @@ const HANDLERS: Handlers = {
   indexChanged: takeIndexChanged,
   committed: takeCommitted,
   pushed: takePushed,
+  // The answer to a save of the Files tab, which no control of this build sends, so it is let go.
+  worktreeFileSaved() {},
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);
   },

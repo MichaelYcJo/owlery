@@ -1,8 +1,8 @@
 // The reads of a work item's Files tab: the entries of one folder of its
 // worktree with each entry's mark against the commit the branch last shares
 // with its base (`readFolder`), and the file the worktree holds at a path
-// with whether it differs from the file a side holds there
-// (`readWorktreeFile`). Each read runs when asked, in the worktree, kept
+// with whether it differs from the file a side holds there and what the read
+// says of editing it (`readWorktreeFile`, `hand-save.ts#editOf`). Each read runs when asked, in the worktree, kept
 // nowhere and writing nothing: no file, no ref, and no write or lock of the
 // worktree's index. `git diff` refreshes the index it reads and writes it
 // back, whatever `--no-optional-locks` says, so the diff runs on a copy of the
@@ -21,6 +21,7 @@ import type { FolderEntry, FolderRead, WorktreeFileRead } from "../shared/protoc
 import { branchHead, changesFrom } from "./branch-since-base";
 import { worktreeHead } from "./commit-reads";
 import { BINARY_PROBE_BYTES, commitOf, DIFF_FILE_BYTES, DIFF_FILES_LISTED, type DiffPlace, standing } from "./diff-reads";
+import { editOf } from "./hand-save";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** Runs git in the worktree with paths read as they are, and gives what it printed. It throws git's words where git failed. `index` names the index file git reads, or none for the worktree's own. */
@@ -219,9 +220,9 @@ async function differsFrom(worktree: string, side: DiffSide, path: string, own: 
   }
 }
 
-/** The text of a file the worktree holds, or why none is sent: binary where a NUL stands in its first 8000 bytes, as git calls a file binary, and too large where it holds more than `DIFF_FILE_BYTES`, which no more than one part past is read to tell. */
-async function fileOf(full: string): Promise<{ text: string | null; binary: boolean; tooLarge: boolean }> {
-  const none = { text: null, binary: false, tooLarge: false };
+/** The text of a file the worktree holds, with the bytes it was decoded from, or why none is sent: binary where a NUL stands in its first 8000 bytes, as git calls a file binary, and too large where it holds more than `DIFF_FILE_BYTES`, which no more than one part past is read to tell. */
+async function fileOf(full: string): Promise<{ text: string | null; bytes: Buffer | null; binary: boolean; tooLarge: boolean }> {
+  const none = { text: null, bytes: null, binary: false, tooLarge: false };
   const file = await open(full, "r").catch(() => null);
   if (file === null) return none;
   try {
@@ -236,7 +237,8 @@ async function fileOf(full: string): Promise<{ text: string | null; binary: bool
       if (read > DIFF_FILE_BYTES) return { ...none, tooLarge: true };
       parts.push(part.subarray(0, bytesRead));
     }
-    return { text: Buffer.concat(parts).toString("utf8"), binary: false, tooLarge: false };
+    const bytes = Buffer.concat(parts);
+    return { text: bytes.toString("utf8"), bytes, binary: false, tooLarge: false };
   } finally {
     await file.close();
   }
@@ -248,7 +250,7 @@ async function fileOf(full: string): Promise<{ text: string | null; binary: bool
  * path that holds no file, or a folder, gives no text; a link gives the path
  * it names and is not followed; a socket or a pipe is read as no file. A file
  * differs from a side's where git's cleaned form of it, through the path's
- * attributes, differs from the side's blob, or one of the two holds no file, and is null where `since` is null, its side cannot be read, or the file is binary, past the bound or a link, since none of those has a line drawn. It throws the sentence a worktree that is gone, or a link among the
+ * attributes, differs from the side's blob, or one of the two holds no file, and is null where `since` is null, its side cannot be read, or the file is binary, past the bound or a link, since none of those has a line drawn. A file whose text is sent carries what the read says of editing it (`hand-save.ts#editOf`), from the bytes the text was decoded from, and every other path carries null. It throws the sentence a worktree that is gone, or a link among the
  * folders above the path, is refused with.
  */
 export async function readWorktreeFile(place: DiffPlace, path: string, since: DiffSide | null): Promise<WorktreeFileRead> {
@@ -258,12 +260,13 @@ export async function readWorktreeFile(place: DiffPlace, path: string, since: Di
   if (link !== null) throw new Error(`\`${link}\` is a link, and Owlery reads no file through a link.`);
   const full = join(worktree, path);
   const stat = await lstat(full).catch(() => null);
-  const none = { text: null, binary: false, tooLarge: false, link: null };
+  const none = { text: null, bytes: null, binary: false, tooLarge: false, link: null };
   const named = stat?.isSymbolicLink() === true ? await readlink(full).catch(() => null) : null;
   const holdsFile = stat?.isFile() === true;
   const own = holdsFile ? { file: true as const } : null;
-  const body = named !== null ? { ...none, link: named } : holdsFile ? { ...(await fileOf(full)), link: null } : none;
+  const { bytes, ...body } = named !== null ? { ...none, link: named } : holdsFile ? { ...(await fileOf(full)), link: null } : none;
   // `differs` speaks of a line drawn in the file, so a file drawn without lines asks nothing of it, and git's comparison, which reads the file through the path's attributes and holds it whole in its process, is not run for it.
   const drawn = named === null && !body.binary && !body.tooLarge;
-  return { ...body, differs: since === null || !drawn ? null : await differsFrom(worktree, since, path, own) };
+  const [differs, edit] = await Promise.all([since === null || !drawn ? null : differsFrom(worktree, since, path, own), bytes === null ? null : editOf(worktree, place.branch, path, bytes)]);
+  return { ...body, differs, edit };
 }

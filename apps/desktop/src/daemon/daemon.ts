@@ -603,7 +603,7 @@ export class Daemon {
       store: this.store,
       turns: this.wordCommits,
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
-      whatRuns: (item) => ({ chain: this.chains.has(item.id), works: this.workItems.works(item.id), paneStage: this.workItems.paneStageOf(item) }),
+      whatRuns: (item) => this.workItems.whatRuns(item),
       commitBounds: () => this.commitBounds(),
       commandEnvironment: () => this.pullRequest.commandEnvironment(),
       isClosed: () => this.closed,
