@@ -133,12 +133,10 @@ export function placeEdit(place: { head: HTMLElement; path: HTMLElement }): void
   placeParts(edit.head, place);
 }
 
-/** Puts the parts of a file's head in a new head: the unsaved mark after the path, and the field, "Save" and the sentences at its end. A part that held the keyboard holds it again once the new head stands in the page, the field with its caret where it stood. */
+/** Puts the parts of a file's head in a new head: the unsaved mark after the path, and the field, "Save" and the sentences at its end. The head is drawn again only where the text is not unsaved, so the field and "Save", which stand only while it is, hold no keyboard then. */
 function placeParts(head: Head, place: { head: HTMLElement; path: HTMLElement }): void {
-  const holding = document.activeElement instanceof HTMLElement && [head.field, head.save].includes(document.activeElement as HTMLTextAreaElement) ? document.activeElement : null;
   place.path.after(head.mark);
   place.head.append(head.field, head.save, head.held, head.said, head.wayBack);
-  if (holding !== null) queueMicrotask(() => holding.focus({ preventScroll: true }));
 }
 
 /** Notes a change of the drawing's text: where it turns unsaved or saved, the head and the view are drawn again, the view once the drawing's update has ended. */

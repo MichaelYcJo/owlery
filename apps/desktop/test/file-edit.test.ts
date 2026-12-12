@@ -321,6 +321,24 @@ describe("the edit of a file in the Files tab in the built app", () => {
     expect(existsSync(release)).toBe(true);
   });
 
+  it("leaves the file written and not staged where a hook refuses the save's commit, with git's output as git printed it under the head's sentence (E7)", async () => {
+    await open("notes.txt");
+    hook("pre-commit", "echo 'the hook refused this' >&2; exit 1");
+    await caretAtEnd("a second line");
+    await app.type(CONTENT, " refused");
+    await app.click(FIELD);
+    await app.type(FIELD, "fix: the second line");
+    const before = git(item.worktree, "rev-parse", "HEAD").trim();
+    await app.click(SAVE);
+    await app.until(`document.querySelector("#files .file-said.refused .output")`, "the refused commit said");
+    hook("pre-commit", null);
+    expect(await app.evaluate(`[document.querySelector("#files .file-said").firstChild.textContent, document.querySelector("#files .file-said .output").textContent]`)).toEqual(["Saved, and the commit was refused, so the change stands in the Changes tab's changes not staged.", "the hook refused this"]);
+    expect(readFileSync(join(item.worktree, "notes.txt"), "utf8")).toBe("the first line once\na second line refused\na third line\n");
+    expect(git(item.worktree, "rev-parse", "HEAD").trim()).toBe(before);
+    expect(git(item.worktree, "status", "--porcelain", "--", "notes.txt")).toBe(" M notes.txt\n");
+    expect(await app.evaluate(`document.querySelector("${FIELD}").value`)).toBe("fix: the second line");
+  });
+
   it("turns read-only in place with the daemon's sentence while a session of the work item works, keeps an unsaved text there, and takes typing again once it ends its turn; a file opened meanwhile is read-only (E2, E9, E10, Done when 1)", async () => {
     await open("notes.txt");
     await app.evaluate(`document.querySelector("#files .file-text .cm-editor").dataset.before = ""`);
@@ -340,10 +358,10 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.until(`document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "false"`, "the drawing read-only with the edit");
     expect(await head()).toMatchObject({ held: `${WORKING} The edit is kept here and not saved.`, unsaved: true, tab: true });
     expect(await app.evaluate(`document.querySelector("${SAVE}").getAttribute("aria-disabled")`)).toBe("true");
-    expect(await lines()).toEqual(["the first line once", "a second line", "a third line kept"]);
+    expect(await lines()).toEqual(["the first line once", "a second line refused", "a third line kept"]);
     feed("Stop");
     await app.until(`document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "true"`, "the drawing taking typing again with the edit");
-    expect(await lines()).toEqual(["the first line once", "a second line", "a third line kept"]);
+    expect(await lines()).toEqual(["the first line once", "a second line refused", "a third line kept"]);
     expect(await head()).toMatchObject({ held: null, unsaved: true });
     expect(await app.evaluate(`document.querySelector("${SAVE}").getAttribute("aria-disabled")`)).toBeNull();
 
