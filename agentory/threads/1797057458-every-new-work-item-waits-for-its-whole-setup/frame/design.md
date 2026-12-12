@@ -109,11 +109,11 @@ Out, and why:
 ## Rule changes
 
 - nothing
-  why: Phase 1's bar fails at the load its runs met (`plan.md` *Alternatives considered*, the row of the load the bar is decided at), so the work stops after it, and its pull request adds the measurement alone, which states no rule of the policy root.
+  why: Phase 1's bar fails at the load its runs met (`plan.md` *Alternatives considered*, the row of the load the bar is decided at), so the work stops after it, and its pull request adds the measurement and moves the release's version, neither of which states a rule of the policy root.
 
 ## Removes
 
 - nothing
-  why: The work adds one measurement, `apps/desktop/measurements/ready-worktree.md`, and changes no code, case or rule, so nothing of the tree goes, and no phase that would add a mechanism is built.
+  why: The work adds one measurement, `apps/desktop/measurements/ready-worktree.md`, and moves the release's version, and changes no other code, case or rule, so nothing of the tree goes, and no phase that would add a mechanism is built.
 
 Framed 2026-12-12 by framer, before the build.
