@@ -19,7 +19,7 @@ The owner's words that delegate the work, in this session on 2026-12-12: "다음
 - **The issue:** #1082: Monaco measured against CodeMirror 6 for the memory it adds, the time to open one file and Korean input on macOS, and the rows "Editor component" of `docs/architecture.md` *Open decisions* and "The light editor" of `docs/roadmap.md` *Open decisions* written as decisions. Its pull request carries `Closes #1082` where every *Done when* item is met.
 - **Planning: a framer**, on Fable, on the owner's word of 2026-12-12: the component chosen is the base #180 and #1083 build on, and changing it later rebuilds both.
 - **Implementation: a crafter**; **Review: the review chain**: the measurement adds code and its numbers decide a policy row.
-- **Destination: a pull request into the release branch**; **Automation: yes**; **Merge: the orchestrator**. It is track 1's first work item, so it moves the version to 0.7.0 and the inspection workflow's pin to v0.7.0, unless #135's pull request opens first, in which case a correction row moves the version there.
+- **Destination: a pull request into the release branch**; **Automation: yes**; **Merge: the orchestrator**. It was to move the version to 0.7.0 and the inspection workflow's pin to v0.7.0 unless #135's pull request opened first; #135's opened first, as #1200, and carries the move (`frame/plan.md` *Judgments of the run*, 2026-12-12).
 - **Order:** first of track 1; #180 frames once this work item's measurement decides the component. #135 runs beside it.
 - **Branch:** cut from `origin/release/v0.7.0` at `374d3fd0` on 2026-12-12, the branch cut that day from `main` after release 0.6.1 merged.
 
