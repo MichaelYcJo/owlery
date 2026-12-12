@@ -146,7 +146,7 @@ describe("what a read says of editing a file", () => {
     expect((await editOf(worktree, null, `${DIRECTORY}/inspection.md`, Buffer.from("the verdict\n"))).readOnly, branch).toBeNull();
   });
 
-  it("reads a path that names a file or a folder in other letters than its folder holds it by as read-only, a closing record and a `.git` folder among them, refuses its save with nothing written, and reads a name its folder holds in another Unicode form as editable (E3, E8)", async () => {
+  it("reads a path that names a file or a folder in other letters than its folder holds it by as read-only, a closing record, one named by a letter only the volume's own folding takes, and a `.git` folder among them, refuses its save with nothing written, and reads a name its folder holds in another Unicode form as editable (E3, E8)", async () => {
     const { worktree, branch, place } = await workItem();
     const otherwise = (path: string, named: string): string => `\`${path}\` names \`${named}\` in other letters than its folder holds it by, so Owlery saves no file by that path`;
     const record = `${DIRECTORY}/INSPECTION.md`;
@@ -157,6 +157,11 @@ describe("what a read says of editing a file", () => {
       [".GIT/config", ".GIT"],
     ]) expect((await editOf(worktree, branch, path!, Buffer.from("x\n"))).readOnly, path).toBe(`${otherwise(path!, named!)}.`);
     await expect(saveFile({ worktree, branch, environment: ENVIRONMENT }, { path: record, text: "Verdict: cleared\n", read: readOf(Buffer.from("the verdict\n")), message: "Clear the verdict by hand" })).rejects.toThrow(`Nothing was saved: ${otherwise(record, record)}.`);
+    expect(readFileSync(join(worktree, DIRECTORY, "inspection.md"), "utf8")).toBe("the verdict\n");
+    // The volume folds the long s, U+017F, to `s` by its own folding, which no lowering of case repeats, so it finds the record by this name too.
+    const folded = `${DIRECTORY}/inſpection.md`;
+    expect((await readWorktreeFile(place, folded, null)).edit?.readOnly).toBe(`${otherwise(folded, folded)}.`);
+    await expect(saveFile({ worktree, branch, environment: ENVIRONMENT }, { path: folded, text: "Verdict: cleared\n", read: readOf(Buffer.from("the verdict\n")), message: "Clear the verdict by hand" })).rejects.toThrow(`Nothing was saved: ${otherwise(folded, folded)}.`);
     expect(readFileSync(join(worktree, DIRECTORY, "inspection.md"), "utf8")).toBe("the verdict\n");
     // A name written decomposed, as a tool other than git may write it, which git and the window name composed; and a part named in another form before one named in other letters.
     written(worktree, { ["한글.txt".normalize("NFD")]: "글\n", ["폴더/a.txt".normalize("NFC")]: "a\n" });

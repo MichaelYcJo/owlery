@@ -82,20 +82,27 @@ async function repositoryAbove(worktree: string, parts: readonly string[]): Prom
  * letter, as `chain/step.ts#closingRecord` and the pull request check
  * compare the paths git prints, which are the names the folders hold. A
  * volume that ignores case, as a Mac's does, finds a file by other letters
- * too, so the first check takes the path's parts as the volume compares
- * them, its case aside and in Unicode's composed form, which git on a Mac
- * prints, and reads only a path in the folders' own letters as one the
- * comparison after it can judge. A folder that cannot be listed, or a part
- * no entry answers, ends that check, and the read of the file says the rest.
+ * too, by a folding of its own. So the first check holds each part to the
+ * names its folder lists, in Unicode's composed form, which git on a Mac
+ * prints, and reads a part that its folder lists by no such name, and that
+ * the volume still finds, as named in other letters. A folder that cannot be
+ * listed, or a part the volume does not find, ends that check, and the read
+ * of the file says the rest.
  */
 async function whyReadOnly(worktree: string, branch: string | null, path: string, bytes: Buffer): Promise<string | null> {
   const parts = path.split("/");
   for (let at = 0; at < parts.length; at++) {
-    const names = await readdir(join(worktree, ...parts.slice(0, at))).catch(() => null);
+    const folder = join(worktree, ...parts.slice(0, at));
+    const names = await readdir(folder).catch(() => null);
     if (names === null) break;
     const part = parts[at]!.normalize("NFC");
     if (names.some((name) => name.normalize("NFC") === part)) continue;
-    if (names.some((name) => name.normalize("NFC").toLowerCase() === part.toLowerCase())) return `\`${path}\` names \`${parts.slice(0, at + 1).join("/")}\` in other letters than its folder holds it by, so Owlery saves no file by that path`;
+    // The folder lists no entry by these letters. Where the volume still finds one, it found it by its own folding, which no comparison written here repeats. `lstat` takes a link at the part as it stands, which `linkAbove` and the read judge.
+    const found = await lstat(join(folder, parts[at]!)).then(
+      () => true,
+      () => false,
+    );
+    if (found) return `\`${path}\` names \`${parts.slice(0, at + 1).join("/")}\` in other letters than its folder holds it by, so Owlery saves no file by that path`;
     break;
   }
   if (parts.includes(".git")) return `\`${path}\` stands in a \`.git\` folder, which Owlery saves no file in`;
