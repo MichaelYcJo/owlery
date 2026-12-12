@@ -18,6 +18,7 @@
     "check": "pnpm run typecheck && pnpm run test",
     "korean:typed": "OWLERY_KOREAN_TYPED=1 node scripts/test-in-electron.mjs test/korean-input.test.ts",
     "measure:memory": "OWLERY_MEASURE_MEMORY=1 node scripts/test-in-electron.mjs test/memory.test.ts",
+    "measure:editors": "OWLERY_MEASURE_EDITORS=1 node scripts/test-in-electron.mjs test/editor-measurement.test.ts",
     "measure:launch": "OWLERY_MEASURE_LAUNCH=1 node scripts/test-in-electron.mjs test/launch.test.ts",
     "role:run": "OWLERY_ROLE_RUN=1 node scripts/test-in-electron.mjs test/role-session.test.ts",
     "role:refusal": "OWLERY_ROLE_REFUSAL=1 node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",

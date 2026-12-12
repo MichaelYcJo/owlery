@@ -1,7 +1,9 @@
 // The memory measurement: what it reads of `ps` and of macOS's `footprint`,
 // which processes it counts as the app itself, which run it throws away, the
 // tables it prints, and its driving of the built app's window through a
-// scenario. `memory-measurement.test.ts` holds the cases of the functions,
+// scenario. Its launch and its reading of the memory are the editors'
+// measurement's too (`editor-measurement.ts`), which copies neither.
+// `memory-measurement.test.ts` holds the cases of the functions,
 // `memory-printer.test.ts` the case of the printer a pane runs, and
 // `memory.test.ts`, under its variable, the measurement.
 import { execFileSync } from "node:child_process";
@@ -429,9 +431,10 @@ async function addPane(app: BuiltApp, tabs: number): Promise<void> {
 }
 
 /** The repository a launch makes its work items from, and the folder their worktrees stand in. */
-type Repository = Pick<ReturnType<typeof temporaryRepository>, "repo" | "root">;
+export type Repository = Pick<ReturnType<typeof temporaryRepository>, "repo" | "root">;
 
-type Step = (app: BuiltApp, repository: Repository, started: (panes: number) => Promise<void>) => Promise<number>;
+/** A scenario's steps on the window as it opened, answered with the count of panes they leave running. `started` waits until the daemon runs that many panes' processes. */
+export type Step = (app: BuiltApp, repository: Repository, started: (panes: number) => Promise<void>) => Promise<number>;
 
 /** Makes `items` work items of four shell panes each, every pane in front once, as it starts. The last one is left on the stage. */
 async function fourPanesEach(app: BuiltApp, repo: string, started: (panes: number) => Promise<void>, items: number): Promise<number> {
@@ -461,8 +464,8 @@ const four: Step = async (app, { repo }, started) => {
   return panes;
 };
 
-/** A scenario's steps on the window as it opened, answered with the count of panes they leave running. */
-const STEPS: Record<Scenario, Step> = {
+/** Each scenario's steps on the window as it opened. The editors' measurement (`editor-measurement.ts`) takes `one` and `four` from here. */
+export const STEPS: Record<Scenario, Step> = {
   inbox: async () => 0,
   one: async (app, { repo }, started) => {
     await openWorkItem(app, repo, "Memory 1");
@@ -615,6 +618,28 @@ export interface Measured extends Run {
  * the daemon, and removes the folders. `dist/` is built by the caller.
  */
 export async function measure(scenario: Scenario, run: number, start: Start): Promise<Measured> {
+  const changesRead = async (app: BuiltApp): Promise<ChangesRead | undefined> => (scenario.startsWith("changes-") ? app.evaluate<ChangesRead>(CHANGES_READ) : undefined);
+  const { samples, layout, left, read } = await launch(STEPS[scenario], start, changesRead);
+  return { scenario, run, start, samples, layout, left, ...(read === undefined ? {} : { changes: read }) };
+}
+
+/** What one launch read: its samples and its layout, what its caller read after the last sample, and the processes that were still there after the app was stopped, which were then killed. */
+export interface Launched<T> {
+  samples: Sample[];
+  layout: Layout;
+  read: T | undefined;
+  left: number[];
+}
+
+/**
+ * One launch of the built app with `steps`, as `measure` makes one for a
+ * scenario of its own and the editors' measurement for each of its
+ * scenarios: the start, the steps, the samples at `SAMPLE_SECONDS`, the
+ * layout, then `after`, given the app and its daemon's process id, then the
+ * stop, with the app, its daemon and the panes' processes ended and the
+ * launch's folders removed where a person stops the run with Ctrl-C.
+ */
+export async function launch<T>(steps: Step, start: Start, after: (app: BuiltApp, daemon: number) => Promise<T | undefined>): Promise<Launched<T>> {
   const repository = temporaryRepository("memory");
   let panes: number[] = [];
   let app: BuiltApp | undefined;
@@ -634,7 +659,7 @@ export async function measure(scenario: Scenario, run: number, start: Start): Pr
   const samples: Sample[] = [];
   let layout: Layout = { window: [0, 0], stage: [0, 0], terminals: [], size: "", scale: 0 };
   let left: number[] = [];
-  let changes: ChangesRead | undefined;
+  let read: T | undefined;
   try {
     app = await BuiltApp.start({ SHELL: PRINTER, OWLERY_WORKTREES: repository.root }, { keepBackground: start === "person" });
     const started = app;
@@ -644,7 +669,7 @@ export async function measure(scenario: Scenario, run: number, start: Start): Pr
     const serving = started.daemonPid();
     if (serving === undefined) throw new Error("the daemon wrote no process id");
     daemon = serving;
-    const count = await STEPS[scenario](started, repository, (running) => untilPrinters(started.pid, serving, running));
+    const count = await steps(started, repository, (running) => untilPrinters(started.pid, serving, running));
     const began = Date.now();
     for (const at of SAMPLE_SECONDS) {
       // A wait that measures time on purpose: each sample is read at its second after the scenario's panes all ran.
@@ -659,7 +684,7 @@ export async function measure(scenario: Scenario, run: number, start: Start): Pr
       samples.push({ at, load: loadavg()[0] ?? 0, ...sums(split, bytes), ...(await page) });
     }
     layout = await started.evaluate<Layout>(LAYOUT_READ);
-    if (scenario.startsWith("changes-")) changes = await started.evaluate<ChangesRead>(CHANGES_READ);
+    read = await after(started, serving);
     const running = printers(started.pid, serving).length;
     if (running !== count) throw new Error(`${running} of the scenario's ${count} panes still printed at the last sample`);
   } finally {
@@ -672,5 +697,5 @@ export async function measure(scenario: Scenario, run: number, start: Start): Pr
     endNow(left, 2_000);
     repository.remove();
   }
-  return { scenario, run, start, samples, layout, left, ...(changes === undefined ? {} : { changes }) };
+  return { samples, layout, read, left };
 }
