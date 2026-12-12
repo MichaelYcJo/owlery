@@ -73,15 +73,15 @@ async function changedPaths(worktree: string, from: string, scope: string[]): Pr
   return changed;
 }
 
-/** The names of the folder that git ignores: each ignored file or folder that stands directly in it, an ignored folder as git collapses it. */
-async function ignoredNames(worktree: string, scope: string[], prefix: string): Promise<Set<string>> {
+/** The paths below the folder that git ignores, each as its path from the folder: an ignored file, and an ignored folder as git collapses it, so a name of the folder is ignored where this holds it. */
+async function ignoredPaths(worktree: string, scope: string[], prefix: string): Promise<Set<string>> {
   const printed = await run(worktree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z", "--", ...scope]);
-  const names = new Set<string>();
+  const paths = new Set<string>();
   for (const path of printed.split("\0")) {
     const rest = path.slice(prefix.length).replace(/\/$/u, "");
-    if (path !== "" && !rest.includes("/")) names.add(rest);
+    if (path !== "") paths.add(rest);
   }
-  return names;
+  return paths;
 }
 
 /** Whether git's index holds a path at or below the folder. */
@@ -131,7 +131,7 @@ export async function readFolder(place: DiffPlace, folder: string, bounds: { lis
   const [dirents, changed, ignored] = await Promise.all([
     readdir(join(worktree, folder), { withFileTypes: true }).catch(() => null),
     from === null ? [] : changedPaths(worktree, from, scope),
-    ignoredNames(worktree, scope, prefix),
+    ignoredPaths(worktree, scope, prefix),
   ]);
   const listed = bounds.listed ?? DIFF_FILES_LISTED;
   const noted = new Map<string, Noted>();

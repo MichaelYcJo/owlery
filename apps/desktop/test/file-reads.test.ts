@@ -5,7 +5,7 @@
 // path with whether it differs from the file a side holds there. Each case
 // runs git in a temporary repository and its worktree; the answers a `Daemon`
 // sends of them over its socket are `daemon-diffs.test.ts`'s.
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DIFF_FILE_BYTES, type DiffPlace } from "../src/daemon/diff-reads";
@@ -82,6 +82,13 @@ describe("the entries of a folder", () => {
     expect(await listed(place, "branch")).toEqual([]);
   });
 
+  it("lists the entries of an empty folder the disk holds, which neither the index nor the base holds (scenario 1)", async () => {
+    const { worktree, place } = await workItem("Empty folder");
+    mkdirSync(join(worktree, "empty"));
+    expect(await listed(place, "")).toEqual(["folder empty -", "file README.md -"]);
+    expect(await listed(place, "empty")).toEqual([]);
+  });
+
   it("marks a file taken out of the index and kept on disk as modified, since git lists it as deleted from the base and as untracked at once (scenario 2)", async () => {
     const { repo, worktree, place } = await workItem("Out of the index");
     committed(repo, "the base's file", { "kept.txt": "kept\n" });
@@ -125,8 +132,8 @@ describe("the entries of a folder", () => {
   it("writes nothing to the worktree, its index or its refs: a file whose stat the index holds stale leaves the index as it was (scenario 10)", async () => {
     const { worktree, place } = await workItem("Writes nothing");
     committed(worktree, "tracked", { "tracked.txt": "same\n" });
-    // The same bytes written again change the file's stat, so a read of git that refreshes the index would write it.
-    writeFileSync(join(worktree, "tracked.txt"), "same\n");
+    // The same bytes with another time change the file's stat, so a read of git that refreshes the index would write it.
+    utimesSync(join(worktree, "tracked.txt"), 1_000_000_000, 1_000_000_000);
     const index = join(git(worktree, "rev-parse", "--absolute-git-dir").trim(), "index");
     const before = { bytes: readFileSync(index), status: git(worktree, "--no-optional-locks", "status", "--porcelain=v2", "--branch"), refs: git(worktree, "for-each-ref") };
     await readFolder(place, "");
