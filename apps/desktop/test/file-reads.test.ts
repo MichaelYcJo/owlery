@@ -130,8 +130,10 @@ describe("the entries of a folder", () => {
   });
 
   it("writes nothing to the worktree, its index or its refs: a file whose stat the index holds stale leaves the index as it was (scenario 10)", async () => {
-    const { worktree, place } = await workItem("Writes nothing");
-    committed(worktree, "tracked", { "tracked.txt": "same\n" });
+    const { repo, worktree, place } = await workItem("Writes nothing");
+    // The base holds the file, so the diff against it must compare the file on disk with what the index holds.
+    committed(repo, "the base's file", { "tracked.txt": "same\n" });
+    git(worktree, "merge", "--quiet", "main");
     // The same bytes with another time change the file's stat, so a read of git that refreshes the index would write it.
     utimesSync(join(worktree, "tracked.txt"), 1_000_000_000, 1_000_000_000);
     const index = join(git(worktree, "rev-parse", "--absolute-git-dir").trim(), "index");

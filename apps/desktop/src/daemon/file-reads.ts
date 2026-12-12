@@ -76,12 +76,7 @@ async function changedPaths(worktree: string, from: string, scope: string[]): Pr
 /** The paths below the folder that git ignores, each as its path from the folder: an ignored file, and an ignored folder as git collapses it, so a name of the folder is ignored where this holds it. */
 async function ignoredPaths(worktree: string, scope: string[], prefix: string): Promise<Set<string>> {
   const printed = await run(worktree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z", "--", ...scope]);
-  const paths = new Set<string>();
-  for (const path of printed.split("\0")) {
-    const rest = path.slice(prefix.length).replace(/\/$/u, "");
-    if (path !== "") paths.add(rest);
-  }
-  return paths;
+  return new Set(printed.split("\0").map((path) => path.slice(prefix.length).replace(/\/$/u, "")));
 }
 
 /** Whether git's index holds a path at or below the folder. */
