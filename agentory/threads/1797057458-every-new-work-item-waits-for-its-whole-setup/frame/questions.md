@@ -1,0 +1,14 @@
+# Questions for the planner: every new work item waits for its whole setup (#135)
+
+The issue left these open, and the tree answered each, so no row below asks them again:
+
+- Which commit "the main checkout's head" means: `frame/plan.md` *Alternatives considered*, the row of the commit.
+- Whether the take renames a branch: `frame/plan.md` *Alternatives considered*, the row of no branch.
+- What "the person's limits on worktrees" are today: `frame/design.md` G8, and the row of counting among the worktrees in `frame/plan.md` *Alternatives considered*.
+- What "low priority (the machine's order of heavy commands)" means on this Mac: `frame/design.md` G3 and G9, and the row of low priority in `frame/plan.md` *Alternatives considered*.
+- Which "files the setup reads" a refresh watches: `frame/plan.md` *Alternatives considered*, the rows of the refresh and of the included paths.
+
+| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
+|---|---|---|---|---|---|---|
+| Q1 | The bar under which the work stops after phase 1 | The bar is a value somebody answers for: how much shorter must a take be than today's creation before the daemon gains a keeper with its own lifecycle? The tree and a probe give the times, and no read of either gives the threshold. | a person | **5 s against the faster kind**: the work goes on where the median take is at least 5 s shorter than the median fresh creation of the faster of kinds A and B, and that difference exceeds their spread, five runs each, as `frame/plan.md` *Alternatives considered* states. **Against today's creation alone**: kind B is measured and published but not compared, so a saving `.worktreeinclude` already gives counts toward the keeper. **Another number**: the person names the seconds or the count of runs, and phase 1 applies it. | **5 s against the faster kind** | open |
+| Q2 | Whether the work is cut after phase 1 | The work holds six phases, and `CLAUDE.md` *Work items across sessions and machines* has a unit cut where it grows. Whether this one is cut is a choice of how the work ships, which no read of the tree and no probe decides. Under the routing answer `agentic` the run goes on with the default, and the orchestrator answers the row. | a person | **One pull request, stopped at the bar**: phases 1 to 6 go in this work item's pull request, which carries `Closes #135`; where phase 1's bar fails, the run stops there and the pull request carries phase 1 alone, with no `Closes`. **Cut after phase 1**: this work item's pull request carries phase 1 alone and closes no issue; the orchestrator files the text the framer's hand-back names as a new issue holding phases 2 to 6, framed again from this frame once phase 1 merges, and #135 closes with that issue's pull request. It lands the measurement early and costs a second frame, a second review chain and a second inspection. | **One pull request, stopped at the bar** | open |
