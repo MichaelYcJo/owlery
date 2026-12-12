@@ -3,8 +3,9 @@
 // starts and a repository of real git (#1083). It starts the app once, in the
 // background, on a temporary repository whose base commit holds the place for
 // work records, a `.gitignore` that ignores `.env`, `notes.txt` of three
-// lines, `crlf.txt`, whose lines end with `\r\n`, and `latin.txt`, whose
-// bytes are not UTF-8. The pane's process is the receiver, so no shell of the
+// lines, `crlf.txt`, whose lines end with `\r\n`, `latin.txt`, whose
+// bytes are not UTF-8, and `mixed.txt`, whose line breaks are mixed. The
+// page's socket's `send` is wrapped, so the case counts the saves it sends. The pane's process is the receiver, so no shell of the
 // person's and no agent runs. A second client of the daemon makes one work
 // item with a Claude Code pane and gives it its branch, on which the case
 // commits the records of a cleared inspection, and writes `.env` into its
@@ -112,6 +113,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     writeFileSync(join(made.repo, "notes.txt"), "the first line\na second line\na third line\n");
     writeFileSync(join(made.repo, "crlf.txt"), "one\r\ntwo\r\n");
     writeFileSync(join(made.repo, "latin.txt"), Buffer.from([0x61, 0xe9, 0x62, 0x0a]));
+    writeFileSync(join(made.repo, "mixed.txt"), "one\r\ntwo\nthree\rfour\n");
     git(made.repo, "add", "--all");
     git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records, the ignored names and the files");
     app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: made.root, OWLERY_RECEIVER_FILE: join(made.base, "received"), OWLERY_RECEIVER_PATH: "/usr/bin:/bin" });
@@ -156,6 +158,8 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector("#place-tabs .tab.files")`, "the view with its Files tab");
     await app.click("#place-tabs .tab.files .label");
     await app.until(`document.querySelector('#files .tree-row[data-path="notes.txt"]')`, "the worktree's top listed");
+    // Each save the page sends from here on is noted.
+    await app.evaluate(`(() => { window.saves = 0; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { try { if (JSON.parse(data).type === "saveWorktreeFile") window.saves += 1; } catch {} send.call(this, data); }; })()`);
   }, 180_000);
 
   afterAll(async () => {
@@ -209,7 +213,10 @@ describe("the edit of a file in the Files tab in the built app", () => {
     const before = git(item.worktree, "rev-parse", "HEAD").trim();
     await open(".env");
     expect(await head()).toMatchObject({ editable: "true", held: null });
+    // ⌘S on a file with nothing unsaved sends nothing; the page sends a save within the key's handler, so the count read after the next ⌘S's save holds it.
     await caretAtEnd("SECRET=one");
+    const saves = await app.evaluate<number>("window.saves");
+    await app.key(CONTENT, COMMAND.s);
     await app.type(CONTENT, "1");
     await app.until(`document.querySelector("#files .file-head .unsaved-mark:not([hidden])")`, "the file unsaved");
     // A save that commits nothing asks no message.
@@ -217,6 +224,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await markDrawn();
     await app.key(CONTENT, COMMAND.s);
     await app.until(`document.querySelector("#files .file-said")?.textContent === "Saved. Git ignores .env, so nothing was committed."`, "the save said");
+    expect(await app.evaluate("window.saves")).toBe(saves + 1);
     expect(readFileSync(join(item.worktree, ".env"), "utf8")).toBe("SECRET=one1\n");
     expect(git(item.worktree, "rev-parse", "HEAD").trim()).toBe(before);
     await app.until(`!document.querySelector("#files .file-head .unsaved-mark:not([hidden])") && !document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the file and its tab saved");
@@ -228,9 +236,12 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.until(`document.querySelector("${SAVE}:not([hidden]):not([aria-disabled])")`, '"Save" on again');
   });
 
-  it("is read-only with the daemon's reason where the file's bytes are not UTF-8 and where it is a closing record of the work item (E3)", async () => {
+  it("is read-only with the daemon's reason where the file's bytes are not UTF-8, where its line breaks are mixed, drawn with its lines split as git splits them, and where it is a closing record of the work item (E3)", async () => {
     await open("latin.txt");
     expect(await head()).toMatchObject({ editable: "false", held: "latin.txt holds bytes that are not UTF-8, which a save from the window would rewrite." });
+    await open("mixed.txt");
+    expect(await head()).toMatchObject({ editable: "false", held: "mixed.txt mixes its line breaks, which a save from the window would make alike." });
+    expect(await app.evaluate(`document.querySelectorAll("${CONTENT} .cm-line").length`)).toBe(3);
     await app.click(`#files .tree-row[data-path="agentory"]`);
     for (const folder of ["agentory/threads", `agentory/threads/${RECORDS}`]) {
       await app.click(`#files .tree-row[data-path="${folder}"]`);
