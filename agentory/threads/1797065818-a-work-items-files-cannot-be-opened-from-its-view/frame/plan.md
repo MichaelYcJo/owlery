@@ -75,4 +75,4 @@ The tree as read at `b6680830`.
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-12 | The frame was read against #180 at the spawn and nothing is proposed to the framer. Of *What the daemon could do beyond the issue*, the three marks of the tree are filed as #1202 and the watch of an open folder or file as #1474; none is cheap inside this issue's scope. The decision on a finding's place is posted on #432, and what #1083 stands on is named on #1083. `frame/questions.md` Q1 is a measurement the build takes on its default. | The marks and the watch each add a reading or a watch the issue does not ask for, and each is a pull request of its own; #432's and #1083's frames read this frame's decisions where those issues stand. | `CLAUDE.md` *Framing and research*, the item opening "Each framer's spawn prompt asks for a short part of `frame/design.md`" |
