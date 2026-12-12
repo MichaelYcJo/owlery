@@ -6,12 +6,13 @@
 // package. The registry and the unpacking are stand-ins; the measurement's
 // run, `editor-measurement.test.ts`, fetches from the registry.
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Metafile } from "esbuild";
 import { afterEach, describe, expect, it } from "vitest";
-import { type Answer, bundledFilesOf, type Fetching, fetchPackages, registryOf, unpinned } from "./editor-candidates";
+import { type Answer, bundledFilesOf, CANDIDATES, type Fetching, fetchPackages, registryOf, unpinned } from "./editor-candidates";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -138,6 +139,21 @@ describe("a candidate's pins", () => {
       "@codemirror/state@6.7.6 depends on @marijn/find-cluster-break, which the candidate does not pin",
     ]);
     expect(unpinned(packages.slice(2), () => [])).toEqual([]);
+  });
+});
+
+describe("CodeMirror's core", () => {
+  it("is pinned at the versions the app's install resolves beside @codemirror/state and @codemirror/view, which the window's renderer.js holds", () => {
+    const app = join(__dirname, "..");
+    // Node's lookup from the package's real folder, which a package's `exports` cannot refuse as it refuses `<name>/package.json`.
+    const beside = (of: string, name: string): string => {
+      const folder = (createRequire(realpathSync(join(app, "node_modules", of, "package.json"))).resolve.paths(name) ?? []).find((modules) => existsSync(join(modules, name, "package.json")));
+      if (folder === undefined) throw new Error(`No ${name} stands where ${of} looks for it.`);
+      return (JSON.parse(readFileSync(join(folder, name, "package.json"), "utf8")) as { version: string }).version;
+    };
+    const core = { "@marijn/find-cluster-break": beside("@codemirror/state", "@marijn/find-cluster-break"), crelt: beside("@codemirror/view", "crelt"), "style-mod": beside("@codemirror/view", "style-mod"), "w3c-keyname": beside("@codemirror/view", "w3c-keyname") };
+    const pinned = CANDIDATES.find((candidate) => candidate.name === "codemirror")?.packages ?? [];
+    expect(Object.fromEntries(pinned.filter((each) => each.name in core).map((each) => [each.name, each.version]))).toEqual(core);
   });
 });
 
