@@ -135,7 +135,8 @@ describe("the edit of a file in the Files tab in the built app", () => {
     writeFileSync(join(made.repo, "long.txt"), Array.from({ length: 300 }, (_, at) => `line ${String(at + 1)}\n`).join(""));
     git(made.repo, "add", "--all");
     git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records, the ignored names and the files");
-    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: made.root, OWLERY_RECEIVER_FILE: join(made.base, "received"), OWLERY_RECEIVER_PATH: "/usr/bin:/bin" });
+    // The main process's inspector is open, so a case hides the window and shows it again as a close and the Dock icon do.
+    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: made.root, OWLERY_RECEIVER_FILE: join(made.base, "received"), OWLERY_RECEIVER_PATH: "/usr/bin:/bin" }, { inspectMain: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
 
     // A second client of the daemon makes the work item with a Claude Code pane, and gives it its branch.
@@ -567,6 +568,59 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.click("#place-tabs .tab.files .label");
     await app.until(`document.querySelector('#files .tree-row[data-path="crlf.txt"]')`, "the top listed again");
     expect(await app.evaluate(`document.querySelector("#files .file-head") === null`)).toBe(true);
+  });
+
+  it('keeps an unsaved text, with its mark on the tab "Files", across a close of the window and a show of it again (E15)', async () => {
+    await open("notes.txt");
+    const [first = ""] = await lines();
+    await caretAtEnd(first);
+    await app.type(CONTENT, " across the close");
+    await app.until(`document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit unsaved");
+    const typed = await lines();
+    // On macOS a close hides the window and keeps its page (src/main/main.ts, `closeHides`), and a click on the Dock icon shows it. An app started in the background closes its window at a close, and its page is never throttled, so the case hides the window through the main process with the page's throttling on, as the app as it ships runs it, and shows it again.
+    await app.evaluateMain(`(() => { const [win] = electron.BrowserWindow.getAllWindows(); win.webContents.setBackgroundThrottling(true); win.hide(); return true; })()`);
+    await app.until(`document.visibilityState === "hidden"`, "the page hidden with its window");
+    await app.evaluateMain(`(() => { const [win] = electron.BrowserWindow.getAllWindows(); win.showInactive(); win.webContents.setBackgroundThrottling(false); return true; })()`);
+    await app.until(`document.visibilityState === "visible"`, "the page shown again with its window");
+    expect(await lines()).toEqual(typed);
+    expect(await head()).toMatchObject({ editable: "true", unsaved: true, tab: true, save: true });
+    await caretAtEnd(`${first} across the close`);
+    await app.key(CONTENT, COMMAND.z);
+    await app.until(`!document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit undone");
+  });
+
+  it('lets go the unsaved text kept for a work item once it is archived, so its view, restored, shows no mark on the tab "Files" and no file open (E15)', async () => {
+    const asked = (message: Record<string, unknown> & { requestId: number }): Promise<ServerMessage> =>
+      new Promise((resolve) => {
+        const answer = (event: MessageEvent): void => {
+          const sent = JSON.parse(String(event.data)) as ServerMessage;
+          if (!("requestId" in sent) || sent.requestId !== message.requestId) return;
+          socket?.removeEventListener("message", answer);
+          resolve(sent);
+        };
+        socket?.addEventListener("message", answer);
+        socket?.send(JSON.stringify(message));
+      });
+    await open("notes.txt");
+    const [first = ""] = await lines();
+    await caretAtEnd(first);
+    await app.type(CONTENT, " kept at the archive");
+    await app.until(`document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit unsaved");
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.getElementById("files").hidden && !document.getElementById("changes").hidden`, "the Changes tab in front");
+    expect(await app.evaluate(`document.querySelector("#place-tabs .tab.files .unsaved-mark") !== null`)).toBe(true);
+    // The archive keeps the folder and ends the pane; the lists then hold the work item among the archived.
+    expect(await asked({ type: "archiveWorkItem", requestId: 30, id: item.id, running: { panes: [pane], headless: [] } })).toMatchObject({ type: "done" });
+    await app.until(`!document.querySelector('${line()}')`, "the work item's line gone from the sidebar");
+    expect(await asked({ type: "restoreWorkItem", requestId: 31, id: item.id })).toMatchObject({ type: "done" });
+    await app.until(`document.querySelector('${line()}')`, "the work item's line back in the sidebar");
+    await app.click(line());
+    await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector("#place-tabs .tab.files")`, "the restored work item's view");
+    expect(await app.evaluate(`document.querySelector("#place-tabs .tab.files .unsaved-mark") === null`)).toBe(true);
+    await app.click("#place-tabs .tab.files .label");
+    await app.until(`document.querySelector('#files .tree-row[data-path="notes.txt"]')`, "the top listed");
+    expect(await app.evaluate(`document.querySelector("#files .file-head") === null`)).toBe(true);
+    expect(readFileSync(join(item.worktree, "notes.txt"), "utf8")).not.toContain("kept at the archive");
   });
 
   it("saves, at a press of Save made while a Korean syllable is still composing in the drawing, the text with that syllable once, read once the composition has ended, and draws it saved (E14)", async () => {
