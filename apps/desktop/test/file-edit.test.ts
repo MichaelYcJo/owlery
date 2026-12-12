@@ -664,11 +664,12 @@ describe("the edit of a file in the Files tab in the built app", () => {
   });
 
   it('lets go the unsaved text kept for a work item once it is deleted, so the page holds none of it (E15)', async () => {
-    // The case before took the worktree away, and it comes back before the edit this case keeps.
-    renameSync(`${item.worktree}.away`, item.worktree);
+    // The case before took the worktree away over an unsaved edit; the worktree comes back, and that edit is discarded, before the edit this case keeps. Run alone, the case finds neither.
+    const away = `${item.worktree}.away`;
+    if (existsSync(away)) renameSync(away, item.worktree);
     await app.click("#files .files-bar button");
     await app.until(`document.querySelector('#files .tree-row[data-path="notes.txt"]')`, "the top listed again");
-    await openOver("notes.txt");
+    await ((await head()).unsaved ? openOver("notes.txt") : open("notes.txt"));
     const [first = ""] = await lines();
     await caretAtEnd(first);
     await app.type(CONTENT, " kept at the delete");
