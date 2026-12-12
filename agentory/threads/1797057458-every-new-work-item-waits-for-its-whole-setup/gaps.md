@@ -8,6 +8,6 @@
 
 ## Not done
 
-Phases 2 to 6 are not built. Phase 1's bar fails (`trail/phases/phase-1.md`), and `frame/design.md` the row *The bar stops the work* has no later phase built then. Under `frame/questions.md` Q1's option "Against today's creation alone" the bar would hold, and Q1 and Q2 stay open for the person.
+Phases 2 to 6 are not built. Phase 1's bar fails at the load its runs met (`trail/phases/phase-1.md`; `frame/plan.md` *Alternatives considered*, the row of the load the bar is decided at), and `frame/design.md` the row *The bar stops the work* has no later phase built then. Under `frame/questions.md` Q1's option "Against today's creation alone" the bar would hold, and under its option "5 s at a busy machine's load" it is decided again from new runs. Q1 and Q2 stay open for the person.
 
 The work adds no `.worktreeinclude` to the repository, though the measurement shows that one naming `node_modules` and `apps/desktop/node_modules` shortens a creation from a median of 9,031 ms to 3,863 ms with no keeper. Adding it is outside phase 1's Delivers cell and changes how every worktree of the repository is set up, a choice for the person. Each worktree made so keeps 60 files of its install that name the folders of the checkout the copy came from, as `apps/desktop/measurements/ready-worktree.md` *The checks of a moved install* states.
