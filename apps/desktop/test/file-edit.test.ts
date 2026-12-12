@@ -577,11 +577,16 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.type(CONTENT, " across the close");
     await app.until(`document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit unsaved");
     const typed = await lines();
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.getElementById("files").hidden && !document.getElementById("changes").hidden`, "the Changes tab in front");
     // On macOS a close hides the window and keeps its page (src/main/main.ts, `closeHides`), and a click on the Dock icon shows it. An app started in the background closes its window at a close, and its page is never throttled, so the case hides the window through the main process with the page's throttling on, as the app as it ships runs it, and shows it again.
     await app.evaluateMain(`(() => { const [win] = electron.BrowserWindow.getAllWindows(); win.webContents.setBackgroundThrottling(true); win.hide(); return true; })()`);
     await app.until(`document.visibilityState === "hidden"`, "the page hidden with its window");
     await app.evaluateMain(`(() => { const [win] = electron.BrowserWindow.getAllWindows(); win.showInactive(); win.webContents.setBackgroundThrottling(false); return true; })()`);
     await app.until(`document.visibilityState === "visible"`, "the page shown again with its window");
+    expect(await app.evaluate(`document.querySelector("#place-tabs .tab.files .unsaved-mark") !== null`)).toBe(true);
+    await app.click("#place-tabs .tab.files .label");
+    await app.until(`document.querySelector("#files .file-head .path")?.textContent === "notes.txt" && document.querySelector("${CONTENT} .cm-line")`, "notes.txt drawn again");
     expect(await lines()).toEqual(typed);
     expect(await head()).toMatchObject({ editable: "true", unsaved: true, tab: true, save: true });
     await caretAtEnd(`${first} across the close`);
