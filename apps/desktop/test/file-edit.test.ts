@@ -534,6 +534,13 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await openOver("notes.txt");
     expect(await head()).toMatchObject({ unsaved: false, tab: false });
     expect(readFileSync(join(item.worktree, "long.txt"), "utf8")).not.toContain("kept");
+    // A file with no unsaved edit is let go as another part comes in front, and leaves no mark on the tab "Files".
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.getElementById("files").hidden && !document.getElementById("changes").hidden`, "the Changes tab in front again");
+    expect(await app.evaluate(`document.querySelector("#place-tabs .tab.files .unsaved-mark") === null`)).toBe(true);
+    await app.click("#place-tabs .tab.files .label");
+    await app.until(`document.querySelector('#files .tree-row[data-path="notes.txt"]')`, "the top listed again");
+    expect(await app.evaluate(`document.querySelector("#files .file-head") === null`)).toBe(true);
   });
 
   it('takes the answer of a save sent before the Changes tab came in front, and, where it leaves nothing unsaved, lets the edit go, so the tab "Files" loses its mark and comes back with no file open (E15)', async () => {
