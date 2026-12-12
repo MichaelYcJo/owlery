@@ -208,24 +208,24 @@ async function differsFrom(worktree: string, side: DiffSide, path: string, own: 
   }
 }
 
-/** What the worktree holds at a path: the text of a file, or why none is sent. */
-async function fileOf(full: string, size: number): Promise<{ text: string | null; binary: boolean; tooLarge: boolean }> {
+/** The text of a file the worktree holds, or why none is sent: binary where a NUL stands in its first 8000 bytes, as git calls a file binary, and too large where it holds more than `DIFF_FILE_BYTES`, which no more than one part past is read to tell. */
+async function fileOf(full: string): Promise<{ text: string | null; binary: boolean; tooLarge: boolean }> {
   const none = { text: null, binary: false, tooLarge: false };
-  if (size > DIFF_FILE_BYTES) return { ...none, tooLarge: true };
   const file = await open(full, "r").catch(() => null);
   if (file === null) return none;
   try {
-    // One byte more than the bound tells a file that grew since it was measured.
-    const bytes = Buffer.alloc(DIFF_FILE_BYTES + 1);
+    const parts: Buffer[] = [];
     let read = 0;
     for (;;) {
-      const { bytesRead } = await file.read(bytes, read, bytes.length - read, null);
+      const part = Buffer.alloc(64 * 1024);
+      const { bytesRead } = await file.read(part, 0, part.length, null);
       if (bytesRead === 0) break;
+      if (read < BINARY_PROBE_BYTES && part.subarray(0, Math.min(bytesRead, BINARY_PROBE_BYTES - read)).includes(0)) return { ...none, binary: true };
       read += bytesRead;
+      if (read > DIFF_FILE_BYTES) return { ...none, tooLarge: true };
+      parts.push(part.subarray(0, bytesRead));
     }
-    if (read > DIFF_FILE_BYTES) return { ...none, tooLarge: true };
-    if (bytes.subarray(0, Math.min(read, BINARY_PROBE_BYTES)).includes(0)) return { ...none, binary: true };
-    return { text: bytes.toString("utf8", 0, read), binary: false, tooLarge: false };
+    return { text: Buffer.concat(parts).toString("utf8"), binary: false, tooLarge: false };
   } finally {
     await file.close();
   }
@@ -251,6 +251,6 @@ export async function readWorktreeFile(place: DiffPlace, path: string, since: Di
   const named = stat?.isSymbolicLink() === true ? await readlink(full).catch(() => null) : null;
   const holdsFile = stat?.isFile() === true;
   const own = named !== null ? { link: named } : holdsFile ? { file: true as const } : null;
-  const body = named !== null ? { ...none, link: named } : holdsFile ? { ...(await fileOf(full, stat.size)), link: null } : none;
+  const body = named !== null ? { ...none, link: named } : holdsFile ? { ...(await fileOf(full)), link: null } : none;
   return { ...body, differs: since === null ? null : await differsFrom(worktree, since, path, own) };
 }

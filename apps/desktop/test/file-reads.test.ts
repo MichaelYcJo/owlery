@@ -76,6 +76,18 @@ describe("the entries of a folder", () => {
     rmSync(join(worktree, "old"), { recursive: true });
     expect(await listed(place, "")).toEqual(["folder old holds", "file README.md -"]);
     expect(await listed(place, "old")).toEqual(["folder sub holds", "file inside.txt deleted"]);
+    // A folder only the index holds, whose files neither the disk nor the base hold, is a folder with no entry.
+    committed(worktree, "a folder the base never held", { "branch/only.txt": "only\n" });
+    rmSync(join(worktree, "branch"), { recursive: true });
+    expect(await listed(place, "branch")).toEqual([]);
+  });
+
+  it("marks a file taken out of the index and kept on disk as modified, since git lists it as deleted from the base and as untracked at once (scenario 2)", async () => {
+    const { repo, worktree, place } = await workItem("Out of the index");
+    committed(repo, "the base's file", { "kept.txt": "kept\n" });
+    git(worktree, "merge", "--quiet", "main");
+    git(worktree, "rm", "--quiet", "--cached", "kept.txt");
+    expect(await listed(place, "")).toEqual(["file README.md -", "file kept.txt modified"]);
   });
 
   it("lists a file and a folder git ignores in their own ink with no mark, a folder as git collapses it, and no entry of git's own (scenario 2)", async () => {
@@ -194,6 +206,15 @@ describe("the file the worktree holds", () => {
     expect(await differs("changes.txt", null)).toBeNull();
     expect(await differs("changes.txt", { commit: "0".repeat(40) })).toBeNull();
     expect(await differs("changes.txt", { tree: "0".repeat(40) })).toBeNull();
+  });
+
+  it("says nothing of a path the index holds unmerged, which no one file holds (scenario 4)", async () => {
+    const { repo, worktree, place } = await workItem("Unmerged");
+    committed(worktree, "branch side", { "both.txt": "branch\n" });
+    committed(repo, "base side", { "both.txt": "base\n" });
+    expect(() => git(worktree, "merge", "--quiet", "main")).toThrow();
+    expect(await readWorktreeFile(place, "both.txt", "index")).toMatchObject({ differs: null });
+    expect(await readWorktreeFile(place, "README.md", "index")).toMatchObject({ differs: false });
   });
 
   it("compares a link with the path a side's link names, and a link with a file as different (scenario 4)", async () => {
