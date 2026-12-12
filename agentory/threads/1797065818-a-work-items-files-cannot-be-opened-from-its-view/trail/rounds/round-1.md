@@ -49,6 +49,11 @@ The comment at `file-reads.ts:216` claims that `--no-filters` "hashes the bytes 
 
 The orchestrator's correction row of H2, for `frame/plan.md` *Judgments of the run*, states: `differs` is true where the file, as git cleans it through the path's attributes, differs from the blob the side holds at the path.
 
+```iadd
+verdict: fixed a4d603d0bd7721a6de00e42a3be4778b91d1e3f3
+answer: The correction row of H2 held against the code, and the probe's reading held: `differsFrom` now hashes the file with `git hash-object -- <path>`, so the path's attributes clean it as they do for `git diff`, and the comment of `file-reads.ts#readWorktreeFile` and the one of `protocol-files.ts#WorktreeFileRead` say so. The paste-ready case was written in the file's own style as one case of "the file the worktree holds" in `apps/desktop/test/file-reads.test.ts`, with one more assertion that a changed CRLF file differs. Shown red with only the flag `--no-filters` put back: it failed at `file-reads.test.ts:234` with "expected true to be false", the commit-side assertion on the unchanged file; green with the fix. What the replaced call handled: a file under no attribute (the same hash with or without the flag, held by the existing case of scenario 4 at its `same.txt`, `changes.txt` and `large.txt` assertions, which passed before and after), a file past the bound (its bound case stays green; with an attribute that applies a filter git reads the file whole to clean it, which the `--no-filters` form avoided, and no case holds that cost), a link (compared by `readlink`, not by this call, held by its own case) and a failed hash (null, unchanged). Phase 1's record (`trail/phases/phase-1.md`, the bullet naming `--no-filters`) states the old flag of its own commit and stands as it reads; HEAD holds the form without it. The evidence's command printed `file-reads.ts`, `protocol-files.ts`, `frame/design.md:76` and `worktree-archive.ts:543` before; `design.md` H2 was corrected by the orchestrator's commit `d9b0ec78`, `worktree-archive.ts:543` writes blobs of another subject and stands, and the one place that prints it now besides a phase record is none. The class was listed from the one function: a commit side, a tree side and the index side go through the same call.
+```
+
 ### 2. A pane's tab now stands wholly past the strip's edge whenever a place's tab is in front in a view with an inspection sheet
 
 ```iadd
@@ -109,6 +114,11 @@ The comment at `view/files.ts:66` says a deleted entry opens "which says so", an
       ["gone.txt", "The worktree holds no file at gone.txt now: the work item deleted it, or it went after the folder was read."],
 ```
 
+```iadd
+verdict: fixed a4d603d0bd7721a6de00e42a3be4778b91d1e3f3
+answer: Held: the tree lists a deleted file with D and a press opens it, so a Refresh answers nothing. `view/files.ts#fileNotDrawnSays` now says "The worktree holds no file at `<path>` now: the work item deleted it, or it went after the folder was read.", and the comment of `opensAsFile` says the place says the worktree holds no file there. Both cases that pin the sentence carry the new text: `view-files.test.ts` for the function and `files-view.test.ts` for the deleted `gone.txt` in the built app, which passed (9 passed). `git grep -n -F "Refresh to read"` over `apps` and the work item prints none now; `apps/desktop/src/renderer/view/diff.ts:122` holds the Changes tab's own sentence on another subject (a source that no longer changes a file) and stands. The shots under `screenshots/` show no deleted file's place, so none was taken again.
+```
+
 ### 4. The protocol's comment on `readWorktreeFile` states refusals the daemon does not make, and a side by its whole hash alone
 
 ```iadd
@@ -140,6 +150,11 @@ import { COMMIT_HASH } from "./diff-reads";
 ```
 
 The `import` belongs with the module's other import at its top. `diff-request.ts` then states no pattern of a commit's name of its own.
+
+```iadd
+verdict: fixed a4d603d0bd7721a6de00e42a3be4778b91d1e3f3
+answer: Held on all three. The comment of `readWorktreeFile` in `apps/desktop/src/shared/protocol.ts` was written in the fix pass's words, not pasted whole, to state what the daemon does: an error for an id it lists no work item under, a gone worktree, a path refused as `readDiffFile`'s is or with a link above it, and a `since` that is no side (a commit by 4 to 64 hex digits that git reads as no ref, or a tree by its whole hash); a path with no file or a folder answers `text` null; a link at the path is not followed. `COMMIT_HASH` now stands once, exported from `diff-reads.ts`, which `diff-request.ts` imports in place of its copy; the import stands with the module's other import. `git grep -n -F COMMIT_HASH -- apps/desktop/src` prints the definition, its use in `commitOf` and the import and use in `sideNamed`. The cases of `diff-request.test.ts` (a shortened commit) and `file-reads.test.ts` (a shortened commit, and a name git reads as a ref) hold the pattern and passed. The two copies were the same string, so no case turns red on the removal of the copy and none was written; the unit is a moved constant. The record's nit on `frame/design.md:135` is the frame's text, which this pass does not write, and it stands for the orchestrator.
+```
 
 ## Confirmations
 
