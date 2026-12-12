@@ -171,9 +171,11 @@ function sideSays(side: DiffSide): string {
   return "commit" in side ? `at \`${shortCommit(side.commit)}\`` : `in the turn's snapshot \`${shortCommit(side.tree)}\``;
 }
 
-/** The sentence of the file's head where the worktree's file differs from the file the side it was opened from holds at its path, or holds none there: where its line was read, and that the line may stand elsewhere now. Null where the read says the two are the same or compared none. */
-export function differsSays(since: DiffSide | null, differs: boolean | null, line: boolean): string | null {
-  if (since === null || differs !== true) return null;
+/** The sentence of the file's head where the worktree's file differs from the file the side it was opened from holds at its path, or holds none there, or where a file past the daemon's bound was opened at a line read at a side, which the daemon does not compare: where its line was read, and that the line may stand elsewhere now. Null where the read says the two are the same or compared none for another cause. */
+export function differsSays(since: DiffSide | null, differs: boolean | null, line: boolean, pastBound = false): string | null {
+  if (since === null) return null;
+  if (pastBound && line && since !== "worktree") return `The line was read ${sideSays(since)}, and Owlery compares no file this large with that one, so the line may stand elsewhere now.`;
+  if (differs !== true) return null;
   if (!line) return `The worktree's file differs from the one ${sideSays(since)}.`;
   return `The line was read ${sideSays(since)}, and the worktree's file differs from that one, so the line may stand elsewhere now.`;
 }

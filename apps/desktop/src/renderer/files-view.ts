@@ -140,7 +140,7 @@ function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
   const head = document.createElement("header");
   head.className = "file-head";
   head.append(withCode("path", `\`${file.path}\``));
-  const differs = differsSays(file.since, file.read?.differs ?? null, file.line !== null);
+  const differs = differsSays(file.since, file.read?.differs ?? null, file.line !== null, file.read?.tooLarge === true);
   if (differs !== null) head.append(withCode("file-differs", differs, "p"));
   const body = document.createElement("div");
   body.className = "file-text";

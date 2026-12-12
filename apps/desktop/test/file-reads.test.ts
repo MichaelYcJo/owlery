@@ -5,7 +5,7 @@
 // path with whether it differs from the file a side holds there. Each case
 // runs git in a temporary repository and its worktree; the answers a `Daemon`
 // sends of them over its socket are `daemon-diffs.test.ts`'s.
-import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DIFF_FILE_BYTES, type DiffPlace } from "../src/daemon/diff-reads";
@@ -267,5 +267,20 @@ describe("the file the worktree holds", () => {
     rmSync(join(worktree, "file.txt"));
     symlinkSync("README.md", join(worktree, "file.txt"));
     expect(await differs("file.txt")).toBeNull();
+  });
+
+  it("runs no git comparison for a file it draws no line of, so a clean filter of the path runs for a drawn file alone (scenario 4)", async () => {
+    const { worktree, place } = await workItem("Not compared");
+    // Outside the worktree, so the filter's mark is no entry of it. The path holds no single quote, which the filter's shell line would need escaped.
+    const ran = join(worktree, "..", "clean-ran");
+    git(worktree, "config", "filter.mark.clean", `touch '${ran}'; cat`);
+    const commit = committed(worktree, "filtered", { ".gitattributes": "*.txt filter=mark\n*.bin filter=mark\n", "binary.bin": "a\0b", "large.txt": "y".repeat(DIFF_FILE_BYTES + 1), "small.txt": "one\n" });
+    written(worktree, { "binary.bin": "c\0d", "large.txt": "y".repeat(DIFF_FILE_BYTES + 2), "small.txt": "two\n" });
+    rmSync(ran, { force: true });
+    expect((await readWorktreeFile(place, "large.txt", { commit })).differs).toBeNull();
+    expect((await readWorktreeFile(place, "binary.bin", { commit })).differs).toBeNull();
+    expect(existsSync(ran)).toBe(false);
+    expect((await readWorktreeFile(place, "small.txt", { commit })).differs).toBe(true);
+    expect(existsSync(ran)).toBe(true);
   });
 });

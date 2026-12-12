@@ -112,6 +112,8 @@ describe("the Files tab's file", () => {
     expect(differsSays({ tree: BASE }, true, false)).toBe("The worktree's file differs from the one in the turn's snapshot `1111111`.");
     expect(differsSays("worktree", true, false)).toBe("The worktree's file differs from the one in the worktree.");
     expect([differsSays({ commit: SHARED }, false, true), differsSays({ commit: SHARED }, null, true), differsSays(null, null, true)]).toEqual([null, null, null]);
+    expect(differsSays({ commit: SHARED }, null, true, true)).toBe("The line was read at `2222222`, and Owlery compares no file this large with that one, so the line may stand elsewhere now.");
+    expect([differsSays({ commit: SHARED }, null, false, true), differsSays("worktree", null, true, true)]).toEqual([null, null]);
   });
 
   it("says the daemon's refusal as it stands, and where the daemon does not know the Files tab's reads, that a restart of the daemon brings them (scenario 9)", () => {
