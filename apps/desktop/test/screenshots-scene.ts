@@ -52,6 +52,8 @@ export const UPLOADS_SAYS = "A failed upload now retries with a growing wait bet
  * The last one made names a setup, so the form the run opens afterwards
  * names the setup's command.
  */
+/** The work item whose agent is at work, which the view `file-held` opens a file of. */
+export const AT_WORK = "Run the built-app files one at a time";
 export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Record<string, unknown>[]; setup: "running" | "succeeded" | "failed" | null; route?: "review" | "inspection" | "direct" }[] = [
   { title: "Choose the base of the hotfix", kind: "shell", events: [], setup: null },
   { title: "Add an export of the history", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "Stop", last_assistant_message: "The history exports as a CSV file from the menu of the history screen, and four cases hold the columns." }], setup: null },
@@ -98,7 +100,7 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: "Group the history by week", kind: "shell", events: [], setup: null },
   { title: "Stop the export dropping the last row", kind: "shell", events: [], setup: null },
   { title: "Resize the avatars on upload", kind: "shell", events: [], setup: null },
-  { title: "Run the built-app files one at a time", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "PreToolUse", tool_name: "Bash" }], setup: "running" },
+  { title: AT_WORK, kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "PreToolUse", tool_name: "Bash" }], setup: "running" },
 ];
 /**
  * The ignored files of the repository's main checkout, each with what it
