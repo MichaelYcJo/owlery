@@ -71,6 +71,22 @@ function heldHook(worktree: string, folder: string): { holding: string; release:
   return { holding, release: () => writeFileSync(go, "") };
 }
 
+/**
+ * A file system monitor of the worktree's repository (`core.fsmonitor`) that
+ * holds the `git status` whose words are those of the read of the paths no
+ * commit holds (`commit-reads.ts#uncommittedPaths`), which the chain's start
+ * makes among its checks: it notes that git's start in `holding` and waits
+ * until `release` stands, or its folder is gone. It answers every git with a
+ * failure, which has git read the worktree itself.
+ */
+function heldStatus(worktree: string, folder: string): { holding: string; release: () => void } {
+  const holding = join(folder, "holding");
+  const go = join(folder, "release");
+  const monitor = standIn(join(folder, "monitor"), [`case "$(ps -o args= -p "$PPID")" in`, `  *" status --porcelain=v1 -z --untracked-files=all") touch '${holding}'; while [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done ;;`, "esac", "exit 1"].join("\n"));
+  git(worktree, "config", "core.fsmonitor", monitor);
+  return { holding, release: () => writeFileSync(go, "") };
+}
+
 describe("a save over the daemon's socket", () => {
   it("reads a tracked file as one whose save commits, saves it in the worktree's turn with a hook that finds a program on the login shell's PATH alone, and answers the commit; the lists carry no hold (H1, H2, H3, E4)", async () => {
     const cleanups = caseCleanups();
@@ -166,6 +182,30 @@ describe("saves in the worktree's turn", () => {
     expect(one).toMatchObject({ type: "worktreeFileSaved", uncommitted: null });
     expect(two).toBe("Nothing was saved: `feature.txt` changed on disk since the edit began.");
     expect(readFileSync(join(worktree, "feature.txt"), "utf8")).toBe("A greeting, again\n");
+  });
+
+  it("refuses a save that arrives while a chain's start reads whether the chain can start, since the start holds the worktree's turn from before those reads until the chain runs (E11, E20)", async () => {
+    const cleanups = caseCleanups();
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-save-start-")));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { c, workItems } = await standing(cleanups, ["Held chain"], { world: heldWork, roleAdapter: fakeAdapter({ work: () => held }) });
+    const { id, worktree } = workItems[0]!;
+    expect(await c.until(() => (c.workItem(id)?.handHeld === null ? true : undefined))).toBe(true);
+    const status = heldStatus(worktree, folder);
+    const started = c.startChain(id);
+    // The start is inside its checks, held in its read of the paths no commit holds, with nothing stored running.
+    await c.until(() => (existsSync(status.holding) ? true : undefined));
+    const answer = saved(c, id, saveOf(worktree, "feature.txt", "A greeting, saved during the start\n"));
+    // The daemon takes a client's messages in their order, so once the lists' read is answered the save was asked.
+    expect(await asked(c, "done", { type: "readLists" })).toMatchObject({ type: "done" });
+    status.release();
+    expect(await answer).toBe("Nothing was saved: a stage of the work item's chain is running. Save it once that has ended.");
+    expect(readFileSync(join(worktree, "feature.txt"), "utf8")).toBe("A greeting\n");
+    expect(await started).toBe("done");
+    release();
+    await c.chain(id, "stopped");
   });
 
   it("ends git where the daemon closes during a save's held hook, so nothing is committed and the file stands written and not staged, writes nothing for a save whose turn comes after the close, and sends no answer (E16)", async () => {
