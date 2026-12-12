@@ -1,0 +1,16 @@
+# Questions for the planner: the editor component and the light editor's timing, measured and decided (#1082)
+
+The judgments the issue left open that the tree or a probe answered, so nobody opens them again:
+
+- Whether an automated input can stand for a macOS input source: it cannot, `frame/design.md` G7 and G10.
+- Whether a replayed composition reaches both components at all: it does, by two different paths of the browser, `frame/design.md` G8.
+- Whether Monaco loads under the page's policy with no change of it: it does, `frame/design.md` G5.
+- Whether the candidates join the app's dependencies: they do not, `frame/plan.md` *Alternatives considered*, the rows on where the packages come from.
+- Whether the decision is judged after the numbers or by a rule fixed before them: by the rule H3, `frame/plan.md` *Alternatives considered*, the rows on the decision rule.
+- Whether the numbers stand in `docs/architecture.md` or in a measurement's document: `frame/plan.md` *Alternatives considered*, the rows on where the tables stand.
+- Whether this pull request edits the policy documents or leaves operations for the settle: it edits them, `frame/plan.md` *Alternatives considered*, the rows on the policy documents.
+- Whether the work is cut into more than one pull request: it is not, `frame/plan.md` *Alternatives considered*, the rows on one pull request.
+
+| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
+|---|---|---|---|---|---|---|
+| Q1 | Korean typed by a person into both components, before or after the decision is built on | The replayed Korean of H4 arrives through the debugging port in an order of events that is assumed, with no input source between and in a window drawn at opacity 0 (`frame/design.md` G7, G8, G10). So no reading an agent takes shows what a macOS Korean input source does in either component: whether each line and each ending of H4 arrives as typed, whether the composing syllable is drawn at the caret, whether the candidate window of a Hanja conversion opens at the caret, and whether a candidate chosen there replaces the syllable. No probe could run: the typing needs a person's hands, a window in front and the person's input source, which `docs/architecture.md` *Measure before building* keeps from an agent's start. The person runs `pnpm --filter @owlery/desktop run editors:typed` (H5), types what the bar asks into each component, and answers the three questions the run prints. Does the decision of H3 wait for that run? | a person | **decided on the replay**: the decision of H3 stands from phase 4, and #180 frames and builds on it. The person types when they choose, before #1083 ships editing. Where the chosen component then fails a line, an ending or one of the three readings and the other does not, the row "Editor component" is opened again by an issue: #1083's editing moves to the other component, and #180's drawing of a file is replaced, as `apps/desktop/src/renderer/diff-editor.ts` is the one module that imports a component. **typed before #180 builds**: the orchestrator holds #180's build until the person has typed and answered, and the section of H7 states the typed readings with the replayed ones. No later Korean reading overturns the decision, and the release's first track waits on a person | **decided on the replay** | open |

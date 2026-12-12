@@ -92,9 +92,31 @@ function call(app: BuiltApp, step: Step): Promise<unknown> {
 }
 
 /**
- * One line being typed into the pane in front. It replays steps, one call of
- * the debugging port each, and knows whether the line reached the pane as
- * its steps were written.
+ * Replays steps into whatever has the keyboard, in order, one call of the
+ * debugging port each: the pane's typing here, and the editors' replay of
+ * `editor-korean.ts`. It waits for one zero-delay timer of the page after
+ * every key released, before every key pressed and after the last step, once
+ * where two of those meet. A person's keys are never closer than that, and
+ * the terminal sends composed text from such timers, so steps sent without
+ * the wait lose it. `before` runs ahead of each step's call, after its wait.
+ */
+export async function replaySteps(app: BuiltApp, steps: readonly Step[], before?: (step: Step) => Promise<void>): Promise<void> {
+  const turn = (): Promise<unknown> => app.evaluate("new Promise((resolve) => setTimeout(resolve, 0))");
+  let waited = true;
+  for (const step of steps) {
+    if ((step.type === "imeKey" || step.type === "key") && !waited) await turn();
+    await before?.(step);
+    await call(app, step);
+    waited = step.type === "keyUp";
+    if (waited) await turn();
+  }
+  if (!waited) await turn();
+}
+
+/**
+ * One line being typed into the pane in front. It replays steps through
+ * `replaySteps`, and knows whether the line reached the pane as its steps
+ * were written.
  */
 export class Typing {
   /** Whether the steps replayed so far leave a composition open. */
@@ -125,28 +147,14 @@ export class Typing {
     return new Typing(app);
   }
 
-  /**
-   * Replays steps into whatever has the keyboard, in order. It waits for one
-   * zero-delay timer of the page after every key released, before every key
-   * pressed and after the last step, once where two of those meet. A person's
-   * keys are never closer than that, and the terminal sends composed text
-   * from such timers, so steps sent without the wait lose it.
-   */
+  /** Replays steps into whatever has the keyboard, in order, as `replaySteps` does. */
   async replay(steps: readonly Step[]): Promise<void> {
-    const turn = (): Promise<unknown> => this.app.evaluate("new Promise((resolve) => setTimeout(resolve, 0))");
-    let waited = true;
-    for (const step of steps) {
-      if ((step.type === "imeKey" || step.type === "key") && !waited) await turn();
-      if (step.type === "compose" || step.type === "commit") {
-        // A step that continues or commits a composition finds it open, unless something other than a step ended it.
-        if (this.composing && !(await this.app.evaluate<boolean>("window.__koreanInput.composing"))) this.ended = true;
-        this.composing = step.type === "compose";
-      }
-      await call(this.app, step);
-      waited = step.type === "keyUp";
-      if (waited) await turn();
-    }
-    if (!waited) await turn();
+    await replaySteps(this.app, steps, async (step) => {
+      if (step.type !== "compose" && step.type !== "commit") return;
+      // A step that continues or commits a composition finds it open, unless something other than a step ended it.
+      if (this.composing && !(await this.app.evaluate<boolean>("window.__koreanInput.composing"))) this.ended = true;
+      this.composing = step.type === "compose";
+    });
   }
 
   /**
