@@ -55,12 +55,6 @@ export function entryPath(folder: string, name: string): string {
   return folder === "" ? name : `${folder}/${name}`;
 }
 
-/** The folder that holds the entry at `path`, "" for an entry of the worktree's top. */
-export function folderOf(path: string): string {
-  const at = path.lastIndexOf("/");
-  return at < 0 ? "" : path.slice(0, at);
-}
-
 /** Whether an entry opens as a folder: a folder git does not ignore. An ignored folder and a repository inside the worktree do not open (S2). */
 export function opensAsFolder(entry: FolderEntry): boolean {
   return entry.kind === "folder" && !entry.ignored;
@@ -144,7 +138,8 @@ export function treeKey(rows: readonly TreeRow[], path: string, key: TreeKey): T
       return null;
     case "ArrowLeft":
       if (row.open === true) return { do: "close", path };
-      return row.depth > 0 ? { do: "focus", path: folderOf(path) } : null;
+      // An entry below the top stands in a folder, whose path is its own up to its last slash.
+      return row.depth > 0 ? { do: "focus", path: path.slice(0, path.lastIndexOf("/")) } : null;
     case "Enter":
       if (row.open === false) return { do: "open", path };
       return opensAsFile(row.entry) ? { do: "file", path } : null;

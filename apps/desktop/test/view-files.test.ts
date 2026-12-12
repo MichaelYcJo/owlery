@@ -73,6 +73,8 @@ describe("the Files tab's tree", () => {
     expect(treeKey(closed, "src/deep/a.txt", "ArrowLeft")).toEqual({ do: "focus", path: "src/deep" });
     expect(treeKey(closed, "gone.txt", "ArrowLeft")).toBeNull();
     expect(treeKey(closed, "no/such/path", "ArrowDown")).toBeNull();
+    // An open folder with no entries has nothing to go into, and its next row is no entry of it.
+    expect(treeKey(treeRows(new Map([...TREE, ["src/empty", shown([])]])), "src/empty", "ArrowRight")).toBeNull();
   });
 
   it("opens a closed folder and a file with Return, and does nothing with it on an open folder, an ignored folder or a repository (scenario 1)", () => {
