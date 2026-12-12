@@ -670,6 +670,8 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.click("#files .files-bar button");
     await app.until(`document.querySelector('#files .tree-row[data-path="notes.txt"]')`, "the top listed again");
     await ((await head()).unsaved ? openOver("notes.txt") : open("notes.txt"));
+    // Where the daemon's read of the work items told the page the folder was gone, the page holds the work item read-only until its next read tells it the folder is back, and a click on a drawing that takes no typing leaves the keyboard on the page.
+    await app.until(`document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "true"`, "notes.txt taking typing once the worktree is back");
     const [first = ""] = await lines();
     await caretAtEnd(first);
     await app.type(CONTENT, " kept at the delete");
