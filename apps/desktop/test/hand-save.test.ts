@@ -158,9 +158,17 @@ describe("what a read says of editing a file", () => {
     ]) expect((await editOf(worktree, branch, path!, Buffer.from("x\n"))).readOnly, path).toBe(`${otherwise(path!, named!)}.`);
     await expect(saveFile({ worktree, branch, environment: ENVIRONMENT }, { path: record, text: "Verdict: cleared\n", read: readOf(Buffer.from("the verdict\n")), message: "Clear the verdict by hand" })).rejects.toThrow(`Nothing was saved: ${otherwise(record, record)}.`);
     expect(readFileSync(join(worktree, DIRECTORY, "inspection.md"), "utf8")).toBe("the verdict\n");
-    // A name written decomposed, as a tool other than git may write it, which git and the window name composed.
-    written(worktree, { ["한글.txt".normalize("NFD")]: "글\n" });
+    // A name written decomposed, as a tool other than git may write it, which git and the window name composed; and a part named in another form before one named in other letters.
+    written(worktree, { ["한글.txt".normalize("NFD")]: "글\n", ["폴더/a.txt".normalize("NFC")]: "a\n" });
     expect((await editOf(worktree, branch, "한글.txt".normalize("NFC"), Buffer.from("글\n"))).readOnly).toBeNull();
+    const deeper = `${"폴더".normalize("NFD")}/A.TXT`;
+    expect((await editOf(worktree, branch, deeper, Buffer.from("a\n"))).readOnly).toBe(`${otherwise(deeper, deeper)}.`);
+    // A part no entry answers, and a folder that cannot be listed, end the comparison of letters and leave the checks after it.
+    expect((await editOf(worktree, branch, "gone/.git/config", Buffer.from("x\n"))).readOnly).toBe("`gone/.git/config` stands in a `.git` folder, which Owlery saves no file in.");
+    written(worktree, { "unlisted/latin.txt": Buffer.from([0x61, 0xe9, 0x62]) });
+    chmodSync(join(worktree, "unlisted"), 0o311);
+    cleanups.push(() => chmodSync(join(worktree, "unlisted"), 0o755));
+    expect((await editOf(worktree, branch, "unlisted/latin.txt", readFileSync(join(worktree, "unlisted", "latin.txt")))).readOnly).toBe("`unlisted/latin.txt` holds bytes that are not UTF-8, which a save from the window would rewrite.");
   });
 
   it("carries no word on editing for a path whose text is not sent: a binary file, one past the bound, a link and a path that holds no file (H2)", async () => {
