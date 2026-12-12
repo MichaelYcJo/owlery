@@ -1,6 +1,6 @@
 // A work item's view: its header, its tabs with the terminals of the panes
-// on the stage, or the inspection sheet or the Changes tab in the stage's
-// place, each behind a tab of its own, and the strip under them, and its
+// on the stage, or the inspection sheet, the Changes tab or the Files tab in
+// the stage's place, each behind a tab of its own, and the strip under them, and its
 // right column, which says what the daemon sends of the work item, the
 // questions it is parked with, which it answers there, and the decisions
 // made for it without asking among it,
@@ -14,12 +14,11 @@
 // over a pane's screen is ./find-bar, and what a screen takes of a paste and
 // a drop is ./pastes. The tabs with the dialogs of a pane are ./tabs, the
 // right column's sections below the detail are ./column, the inspection
-// sheet is ./sheet, and the Changes tab is ./diff-view with the finding's file
-// of ./finding-view.
+// sheet is ./sheet, the Changes tab is ./diff-view with the finding's file
+// of ./finding-view, and the Files tab is ./files-view.
 import type { PaneKind, SessionInfo } from "../shared/protocol-sessions";
 import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
 import type { WorkItem } from "../shared/protocol-work-item";
-import type { DiffSource } from "../shared/protocol-diff";
 import { openMenu as openItemMenu } from "./menu";
 import { byId, detail, entries, held, icon, request, send, showState, stateClass } from "./shared";
 import { newPaneMenu, paneButtonTitle, offersAccounts, viewAccount } from "./view/accounts";
@@ -29,13 +28,14 @@ import { branchPlace, stateWithAge } from "./view/line";
 import { conversationsChoice, paneCap, paneChoices, sideBySideTitle, stageOf } from "./view/stage";
 import { openConversations } from "./conversations-dialog";
 import { paneTabs, repoNameOf } from "./view/work-item";
-import { viewed, front, recent, setFront, broughtToFront, screenOf, initScreens } from "./screens";
-import { setBackFront, backFront, setPicked, pickPlace, picked, back, showBack, dropBack, backAsked } from "./sheet";
+import { viewed, front, recent, setFront, broughtToFront, screenOf, initScreens, placeInFront, putInFront } from "./screens";
+import { setPicked, pickPlace, picked, back, showBack, dropBack, backAsked } from "./sheet";
 import { showQuestions, showBatch, showInspection, showPullRequest, showChainList, initColumn } from "./column";
 import { initLinks } from "./links";
 import { initFindBar } from "./find-bar";
-import { backTab, changesTab, tabElement, initTabs } from "./tabs";
-import { changes, changesFront, dropChanges, openChanges, setChangesFront, showChanges } from "./diff-view";
+import { placeTab, tabElement, initTabs } from "./tabs";
+import { changes, dropChanges, openChanges, showChanges } from "./diff-view";
+import { dropFiles, files, openFile, showFiles } from "./files-view";
 import { startSize, stage, stageShows, showOffers, showSize, initStage } from "./stage";
 import { initOpenPullRequest } from "./open-pull-request";
 
@@ -56,7 +56,7 @@ const viewDetail = byId("view-detail");
 const stripWorktree = byId("strip-worktree");
 const stripState = byId("strip-state");
 const tabs = byId("tabs");
-// The tabs of the places that are no pane's, the inspection sheet's and Changes, before the panes' tabs in the one strip that scrolls.
+// The tabs of the places that are no pane's, the inspection sheet's, Changes and Files, before the panes' tabs in the one strip that scrolls.
 const placeTabs = byId("place-tabs");
 const paneButtons = byId("pane-buttons");
 const noPanes = byId("no-panes");
@@ -140,8 +140,8 @@ function conversationsButton(): HTMLButtonElement[] {
  * them, its right column, the questions it is parked with among it, and the
  * list of the daemon's chain at its foot. The stage holds the pane in
  * front, or as many panes as the cap on panes side by side as tiles where "Side by side" is pressed, and
- * gives way to the inspection sheet while the back's tab is in front. It
- * starts no process.
+ * gives way to the place in front, the inspection sheet, the Changes tab or
+ * the Files tab, while that place's tab is in front. It starts no process.
  */
 export function showView(): void {
   const entry = entries().find((listed) => listed.workItem.id === held.viewing);
@@ -184,39 +184,41 @@ export function showView(): void {
   showInspection(workItem);
   showPullRequest(workItem);
   const backed = hasBack(workItem);
-  if (!backed) setBackFront(false);
+  if (!backed && placeInFront === "back") putInFront(null);
   // A pane in front lets the picked role go, so the right column lights no mark of it.
-  if (!backFront) setPicked(null);
+  if (placeInFront !== "back") setPicked(null);
   // A drawing keeps the keyboard on the place of the approval line it stood on, as a press of the place and a list that arrives after it draw the column again, and as the sheet keeps it on a line's "Show the record".
   const focused = document.activeElement instanceof HTMLElement && viewDetail.contains(document.activeElement) ? document.activeElement.closest<HTMLElement>("section.approval .place")?.dataset.role : undefined;
-  viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), take: (stepId) => markTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChangesOf(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChangesOf(workItem.id, { kind: "branch" }, path) }));
+  viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), take: (stepId) => markTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) }));
   if (focused !== undefined) viewDetail.querySelector<HTMLElement>(`section.approval .place[data-role="${focused}"] button.press`)?.focus({ preventScroll: true });
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;
   stripState.className = `state ${stateClass(line.state)}`;
   const listed = paneTabs(workItem, held.sessions);
-  // With the back or the Changes tab in front no pane is on the stage, and the stage gives way to that place.
+  // With a place in front no pane is on the stage, and the stage gives way to that place.
   const cap = paneCap(held.machine);
   sideBySideButton.title = sideBySideTitle(cap);
-  const placeFront = backFront || changesFront;
-  const { front: target, shown } = placeFront ? { front: undefined, shown: [] } : stageOf(listed, recent.get(workItem.id) ?? [], sideBySide, cap);
-  placeTabs.replaceChildren(...(backed ? [backTab(backFront)] : []), changesTab(changesFront));
+  const { front: target, shown } = placeInFront !== null ? { front: undefined, shown: [] } : stageOf(listed, recent.get(workItem.id) ?? [], sideBySide, cap);
+  placeTabs.replaceChildren(...(backed ? [placeTab("back", placeInFront === "back")] : []), placeTab("changes", placeInFront === "changes"), placeTab("files", placeInFront === "files"));
   tabs.replaceChildren(...listed.map((session) => tabElement(session, listed, session.id === target, shown.includes(session.id), workItem.setup?.paneId ?? null)));
   // The strip scrolls where its tabs overflow it, and the tab that comes in front, or stands in front of a view entered (`enterView`), is scrolled into its view. A drawing with the same tab in front keeps a person's own scroll; a strip that narrows scrolls the tab in front into view again (`initView`).
   const strip = tabs.parentElement;
-  const inFront = backFront ? "back" : changesFront ? "changes" : String(target);
+  const inFront = placeInFront ?? String(target);
   if (strip !== null && strip.dataset.front !== inFront) {
     strip.dataset.front = inFront;
     strip.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
-  noPanes.hidden = listed.length > 0 || placeFront;
-  stage.hidden = placeFront;
-  back.hidden = !backFront;
-  changes.hidden = !changesFront;
-  if (backFront) showBack(workItem);
+  noPanes.hidden = listed.length > 0 || placeInFront !== null;
+  stage.hidden = placeInFront !== null;
+  back.hidden = placeInFront !== "back";
+  changes.hidden = placeInFront !== "changes";
+  files.hidden = placeInFront !== "files";
+  if (placeInFront === "back") showBack(workItem);
   else dropBack();
-  if (changesFront) showChanges(workItem);
+  if (placeInFront === "changes") showChanges(workItem);
   else dropChanges();
+  if (placeInFront === "files") showFiles(workItem);
+  else dropFiles();
   stageShows(shown);
   showOffers();
   if (target !== front) {
@@ -231,12 +233,6 @@ export function showView(): void {
   showChainList();
 }
 
-/** A press of a commit or a changed file of the view's right column: the Changes tab comes in front, in place of the back, on that commit or on the branch at that file. */
-function openChangesOf(workItemId: number, source: DiffSource, path: string | null): void {
-  setBackFront(false);
-  openChanges(workItemId, source, path);
-}
-
 /** Makes a work item the one whose view is drawn, before the view is put in front. Where `pane` is given, that pane is the one in front when the view is drawn, as after a press of its tab. */
 export function enterView(workItemId: number, pane?: number): void {
   held.viewing = workItemId;
@@ -245,10 +241,10 @@ export function enterView(workItemId: number, pane?: number): void {
   if (tabs.parentElement !== null) delete tabs.parentElement.dataset.front;
   setPicked(null);
   // A view entered with no pane opens to the back where the work item holds an inspection (./view/inspection, `opensToBack`).
-  setBackFront(opensToBack(held.workItems.find((item) => item.id === workItemId), pane));
-  setChangesFront(false);
+  putInFront(opensToBack(held.workItems.find((item) => item.id === workItemId), pane) ? "back" : null);
   if (backAsked?.workItemId !== workItemId) dropBack();
   dropChanges();
+  dropFiles();
   if (pane !== undefined) broughtToFront(workItemId, pane);
 }
 
@@ -257,11 +253,11 @@ export function leaveView(): number | undefined {
   const left = held.viewing;
   held.viewing = undefined;
   setFront(undefined);
-  setBackFront(false);
-  setChangesFront(false);
+  putInFront(null);
   setPicked(null);
   dropBack();
   dropChanges();
+  dropFiles();
   stageShows([]);
   return left;
 }
@@ -273,9 +269,8 @@ export function takeStarted(session: SessionInfo): void {
   if (session.workItemId === null) return;
   broughtToFront(session.workItemId, session.id);
   if (held.viewing !== session.workItemId) return;
-  // A pane started in the view on screen comes in front, in place of the back and of the Changes tab.
-  setBackFront(false);
-  setChangesFront(false);
+  // A pane started in the view on screen comes in front, in place of the place in front.
+  putInFront(null);
   showView();
 }
 
@@ -305,9 +300,8 @@ export function initView(onLeave: () => void, isMac: boolean, openView: (workIte
   initTabs();
   sideBySideButton.addEventListener("click", () => {
     sideBySide = !sideBySide;
-    // The panes come in front, side by side or not, in place of the back and of the Changes tab.
-    setBackFront(false);
-    setChangesFront(false);
+    // The panes come in front, side by side or not, in place of the place in front.
+    putInFront(null);
     sideBySideButton.setAttribute("aria-pressed", String(sideBySide));
     if (held.viewing === undefined) return;
     showView();

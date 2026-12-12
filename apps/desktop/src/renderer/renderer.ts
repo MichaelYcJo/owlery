@@ -64,6 +64,7 @@ import { takeOpened, takeOpenRefused } from "./open-pull-request";
 import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
+import { takeFilesRefusal, takeFolderRead, takeWorktreeFile } from "./files-view";
 import { takeCommentKey, takeLineComments, takeLineCommentsChanged, takeLineCommentsRefusal, takeLineCommentsSent } from "./line-comments";
 import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
 import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
@@ -605,6 +606,9 @@ const HANDLERS: Handlers = {
   diffFiles: takeDiffFiles,
   diffFile: takeDiffFile,
   fileAt: takeFileAt,
+  // The answers to the reads of a work item's Files tab, its folders and its file. An answer to a read the tab let go is let go.
+  folder: takeFolderRead,
+  worktreeFile: takeWorktreeFile,
   // The answers to the line comments of the Changes tab, and the daemon's word that a work item's comments changed, which reads them again. An answer to a request the tab let go is let go.
   lineComments: takeLineComments,
   lineCommentsSent: takeLineCommentsSent,
@@ -658,6 +662,8 @@ const HANDLERS: Handlers = {
     if (takeRecordFile(message.requestId, { refusal: said })) return;
     // The refusal of a read of the Changes tab is said in its place, or in the place of the file that asked.
     if (takeChangesRefusal(message.requestId, said)) return;
+    // So is the refusal of a read of the Files tab, in the place of the folder or the file, with the tab's own sentence for a daemon that reads no worktree's files.
+    if (takeFilesRefusal(message.requestId, message)) return;
     // So is the refusal of a comment's request, in the composer, the edit or the bar.
     if (takeLineCommentsRefusal(message.requestId, said)) return;
     // So is a staging control's refused act, in the tab's bar, and a refused commit or push, in its commit bar.

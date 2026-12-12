@@ -245,10 +245,10 @@
       .file .counts { flex: none; }
       /* A commit, a changed file and a path the setup copied or could not copy are rows of a list of records, and each carries the edge the theme gives a line at rest: a rule under it in Register, and nothing in the others. */
       .commit, .file, .copied, .not-copied { box-shadow: var(--line-edge); }
-      /* In a view a commit's row and a changed file's row are a button, which takes the row's own layout. */
-      .commit:has(> .open), .file:has(> .open) { display: block; }
+      /* In a view a commit's row is a button, which takes the row's own layout, and a changed file's row is a button that fills the row, with "Open file" after it. */
+      .commit:has(> .open) { display: block; }
       .commit > .open { display: grid; grid-template-columns: var(--dot) auto 1fr auto auto; grid-template-areas: "gained hash subject counts age"; column-gap: var(--space-4); align-items: center; box-sizing: border-box; width: 100%; min-height: var(--detail-line); padding: 0; text-align: start; }
-      .file > .open { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); box-sizing: border-box; width: 100%; min-height: var(--detail-line); padding: 0; text-align: start; }
+      .file > .open { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: space-between; gap: var(--space-5); box-sizing: border-box; min-height: var(--detail-line); padding: 0; text-align: start; }
       :is(.commit, .file) > .open:hover { background: var(--hover); transition: background-color var(--motion); }
       :is(.commit, .file) > .open:active { background: var(--pressed); }
       /* The setup's section: how its command ended, the command a run again carries, the paths it copied, and each it could not with why. */
@@ -564,11 +564,11 @@
       #changes .file-body { --rows: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-height: calc(var(--rows) * var(--size-caption) * 1.5); }
       #changes .file-body > .cm-editor, #changes .finding-text > .cm-editor, #changes .finding-diff > .cm-editor { align-self: stretch; }
       #changes .file-not-drawn, #changes .finding-not-drawn, #changes .fix-says { padding: var(--space-3) 0; color: var(--ink-muted); overflow-wrap: anywhere; }
-      #changes .cm-editor { background: var(--ground-sunken); color: var(--ink); font-size: var(--size-caption); }
-      #changes .cm-editor.cm-focused { outline: none; }
-      #changes .cm-scroller { font-family: var(--font-mono); line-height: 1.5; }
-      #changes .cm-gutters { background: var(--ground-sunken); color: var(--ink-faint); border-right: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
-      #changes .cm-content { caret-color: transparent; }
+      :is(#changes, #files) .cm-editor { background: var(--ground-sunken); color: var(--ink); font-size: var(--size-caption); }
+      :is(#changes, #files) .cm-editor.cm-focused { outline: none; }
+      :is(#changes, #files) .cm-scroller { font-family: var(--font-mono); line-height: 1.5; }
+      :is(#changes, #files) .cm-gutters { background: var(--ground-sunken); color: var(--ink-faint); border-right: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+      :is(#changes, #files) .cm-content { caret-color: transparent; }
       #changes .cm-line.diff-hunk { color: var(--ink-muted); background: var(--hover); }
       /* A hunk's staging control stands at the end of its head row, in the row's own height, so the drawing's lines keep their places. */
       #changes .cm-line.diff-hunk .index-act { height: auto; margin-left: var(--space-5); padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--size-caption); line-height: inherit; vertical-align: baseline; }
@@ -578,8 +578,8 @@
       #changes .cm-line.diff-removed::before { content: "\2212"; position: absolute; margin-left: -1ch; color: var(--removed); }
       /* A line after which git notes that the file ends with no newline says so after its text, so a change of that newline alone reads as one. */
       #changes .cm-line[data-no-newline]::after { content: "No newline at end of file"; margin-left: var(--space-4); font-family: var(--font-fact); color: var(--ink-muted); }
-      #changes .cm-line.diff-marked { background: var(--mark); }
-      #changes .cm-selectionBackground { background: var(--mark) !important; }
+      :is(#changes, #files) .cm-line.diff-marked { background: var(--mark); }
+      :is(#changes, #files) .cm-selectionBackground { background: var(--mark) !important; }
       /* The line comments: a control on each drawn line in a gutter of its own, the span the composer comments on set apart, the composer and the cards under their lines, and the count, the send and the list of the pending comments at the bar's end. */
       #changes .diff-comment .cm-gutterElement { display: flex; align-items: center; justify-content: center; }
       #changes .line-comment-add { width: 2ch; height: 100%; min-height: 1.5em; padding: 0; border-radius: var(--radius-control); color: transparent; font-family: var(--font-mono); line-height: 1; }
@@ -608,8 +608,42 @@
       /* The finding's file over the fix's diff, each half scrolling on its own. */
       #changes .finding-split { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); }
       #changes .finding-file, #changes .finding-fix { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
+      #changes .finding-head { display: flex; align-items: center; gap: var(--space-4); }
+      #changes .finding-head .finding-says { flex: 1; min-width: 0; }
       #changes .finding-says { color: var(--ink-strong); overflow-wrap: anywhere; }
       #changes .finding-text, #changes .finding-diff { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+      /* The Files tab: in the stage's place, on the window's ground and in its inks, with the person able to select its text. Its bar stays at its top: "Refresh", then the sentence of what the marks are read against in the muted ink. Under it the tree stands at the left and the file at the right, each scrolling on its own. */
+      #files { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; box-sizing: border-box; padding: 0 var(--space-9) var(--space-6); font-size: var(--size-second); line-height: 1.4; color: var(--ink); user-select: text; }
+      #files code { font-family: var(--font-mono); font-size: var(--size-caption); overflow-wrap: anywhere; }
+      #files .files-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); padding: var(--space-5) 0 var(--space-3); }
+      #files .files-says { flex: 1; min-width: 12rem; margin: 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+      #files .files-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: var(--space-5); }
+      /* The tree: a row for each entry in the fixed-width face at the caption's size, indented by its depth, a folder that opens with a mark that says whether it is open, a changed file with its letter after its name in the face of facts, A in the added colour, M in the muted ink and D in the removed colour. A folder that holds a change has its name in the strong ink, and an ignored entry is in the faint ink. */
+      #files .file-tree { min-height: 0; overflow: auto; padding: var(--space-2) 0; }
+      #files .tree-row { --depth: 0; display: flex; align-items: baseline; gap: var(--space-2); width: 100%; min-height: 1.5em; box-sizing: border-box; padding: 0 var(--space-3) 0 calc(var(--space-3) + var(--depth) * 1.25em); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font-family: var(--font-mono); font-size: var(--size-caption); line-height: 1.5; text-align: start; white-space: nowrap; }
+      #files .tree-row:hover { background: var(--hover); transition: background-color var(--motion); }
+      #files .tree-row:active { background: var(--pressed); }
+      #files .tree-row.selected { background: var(--selected); box-shadow: var(--selected-edge); }
+      #files .tree-row .twisty { flex: none; width: 1ch; color: var(--ink-muted); }
+      #files .tree-row .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      #files .tree-row.holds .name { color: var(--ink-strong); }
+      #files .tree-row.ignored, #files .tree-row.ignored .twisty { color: var(--ink-faint); }
+      #files .tree-row .mark { flex: none; font-family: var(--font-fact); }
+      #files .tree-row .mark.added { color: var(--added); }
+      #files .tree-row .mark.modified { color: var(--ink-muted); }
+      #files .tree-row .mark.deleted { color: var(--removed); }
+      #files .tree-reading, #files .tree-refused { --depth: 0; margin: 0; padding: 0 var(--space-3) 0 calc(var(--space-3) + var(--depth) * 1.25em + 1ch + var(--space-2)); font-size: var(--size-caption); line-height: 1.5; overflow-wrap: anywhere; }
+      #files .tree-reading { color: var(--ink-muted); }
+      #files .tree-refused { color: var(--state-failed); }
+      /* The file: its head names its path in the fixed-width face, says where the file differs from the side its line was read at in the colour of the state that waits on the person, and offers "Open in editor"; under it the text fills the rest and scrolls on its own. */
+      #files .file-shown { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+      #files .file-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-height: var(--detail-line); padding: 0 var(--space-3); background: var(--ground-raised); box-shadow: var(--line-edge); }
+      #files .file-head .path { flex: 1; min-width: 0; }
+      #files .file-differs { flex-basis: 100%; order: 1; margin: 0 0 var(--space-2); color: var(--state-waiting); overflow-wrap: anywhere; }
+      #files .file-text { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      #files .file-text > .cm-editor { flex: 1; min-height: 0; }
+      #files .file-reading, #files .file-not-drawn { padding: var(--space-3) 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+      #files .file-refused, #files .editor-failed { color: var(--state-failed); overflow-wrap: anywhere; }
       /* "Side by side": the stage's panes are tiles in the tabs' order, row by row, in two columns for 2 to 4 tiles, three for 5 to 9 and four for 10 to 16, the last tile spanning what is left of its row (./view/stage.ts, `stageGrid`). Each tile stands where its grid area places it. A rule stands between the tiles: each tile draws the one at its left, and the one above it, in the middle of the margin between it and its neighbour. */
       #stage:is([data-columns="2"], [data-columns="3"], [data-columns="4"]) { display: grid; grid-auto-rows: minmax(0, 1fr); }
       #stage[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1085,6 +1119,7 @@
           </div>
           <section id="back" aria-label="Inspection sheet" hidden></section>
           <section id="changes" aria-label="Changes" hidden></section>
+          <section id="files" aria-label="Files" hidden></section>
           <p id="view-strip" class="hint">
             <span id="strip-size"></span>
             <span id="strip-worktree" class="path"></span>
