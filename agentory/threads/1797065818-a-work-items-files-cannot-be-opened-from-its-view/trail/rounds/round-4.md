@@ -57,6 +57,11 @@ export function differsSays(since: DiffSide | null, read: Pick<WorktreeFileRead,
     expect([differsSays({ commit: SHARED }, pastBound, false), differsSays("worktree", pastBound, true)]).toEqual([null, null]);
 ```
 
+```iadd
+verdict: deferred #1208
+answer: The orchestrator defers it to #1208: the finding stands at the third finding of the chain round-1#3, round-3#1, round-4#1, and the repository's `CLAUDE.md` *Review* sends an open `should` from round 3 on at such a chain to a follow-up issue, as the decision row of `5de0107f` stated before this round. #1208 carries the round's proposed change, `differsSays` reading the daemon's answer whole, and the case it owes.
+```
+
 ## Confirmations
 
 ```iadd
