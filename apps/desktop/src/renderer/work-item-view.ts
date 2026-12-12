@@ -35,7 +35,7 @@ import { initLinks } from "./links";
 import { initFindBar } from "./find-bar";
 import { placeTab, tabElement, initTabs } from "./tabs";
 import { changes, dropChanges, openChanges, showChanges } from "./diff-view";
-import { dropFiles, files, showFiles } from "./files-view";
+import { dropFiles, files, openFile, showFiles } from "./files-view";
 import { startSize, stage, stageShows, showOffers, showSize, initStage } from "./stage";
 import { initOpenPullRequest } from "./open-pull-request";
 
@@ -189,7 +189,7 @@ export function showView(): void {
   if (placeInFront !== "back") setPicked(null);
   // A drawing keeps the keyboard on the place of the approval line it stood on, as a press of the place and a list that arrives after it draw the column again, and as the sheet keeps it on a line's "Show the record".
   const focused = document.activeElement instanceof HTMLElement && viewDetail.contains(document.activeElement) ? document.activeElement.closest<HTMLElement>("section.approval .place")?.dataset.role : undefined;
-  viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), take: (stepId) => markTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path) }));
+  viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), take: (stepId) => markTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) }));
   if (focused !== undefined) viewDetail.querySelector<HTMLElement>(`section.approval .place[data-role="${focused}"] button.press`)?.focus({ preventScroll: true });
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;

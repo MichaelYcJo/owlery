@@ -25,13 +25,16 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
+import { commitClearedAfterAFix } from "./chain-roles";
 import { KEYS } from "./built-app-presses";
-import { git, temporaryRepository } from "./repositories";
+import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
 const SHOWN = { title: "Show the files" };
 const GONE = { title: "Lose the files" };
+/** The third work item, whose branch holds the records of a chain that cleared it after one fix: round 1's finding at `feature.txt` line 1, the commit that fixed it, and an inspection. */
+const FOUND = { title: "Find the greeting", records: "1795400733-find-the-greeting" };
 /** The lines `src/committed.txt` holds once the first work item's branch commits its change. */
 const COMMITTED = ["the first line, changed", "a second line", "a third line"];
 /** How many lines `src/long.txt` holds. */
@@ -44,7 +47,10 @@ describe("the Files tab in the built app", () => {
   let made: ReturnType<typeof temporaryRepository>;
   let shown: WorkItem;
   let gone: WorkItem;
+  let found: WorkItem;
   let base = "";
+  /** The commit round 1 of the third work item read, and the commit that fixed its finding. */
+  let roundRead = "";
   let socket: WebSocket | undefined;
   let openedFile = "";
 
@@ -100,9 +106,9 @@ describe("the Files tab in the built app", () => {
     const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
     const opened = new WebSocket(`ws://127.0.0.1:${String(port)}`);
     socket = opened;
-    const titles = [SHOWN.title, GONE.title];
+    const titles = [SHOWN.title, GONE.title, FOUND.title];
     const create = (requestId: number): void => opened.send(JSON.stringify({ type: "createWorkItem", requestId, repo: made.repo, title: titles[requestId - 1], kind: "shell", cols: 80, rows: 24 }));
-    [shown, gone] = (await new Promise<WorkItem[]>((resolve) => {
+    [shown, gone, found] = (await new Promise<WorkItem[]>((resolve) => {
       const created: WorkItem[] = [];
       opened.addEventListener("open", () => opened.send(JSON.stringify({ type: "hello", token })));
       opened.addEventListener("message", (event) => {
@@ -113,7 +119,7 @@ describe("the Files tab in the built app", () => {
         if (created.length < titles.length) create(created.length + 1);
         else resolve(created);
       });
-    })) as [WorkItem, WorkItem];
+    })) as [WorkItem, WorkItem, WorkItem];
     const branched = (item: WorkItem, requestId: number): Promise<WorkItem> =>
       new Promise((resolve) => {
         const listen = (event: MessageEvent): void => {
@@ -128,6 +134,14 @@ describe("the Files tab in the built app", () => {
       });
     shown = await branched(shown, 11);
     gone = await branched(gone, 12);
+    found = await branched(found, 13);
+    // The file the finding names stands with its first line before the chain's records, and the fix ends that line with a full stop.
+    writeFileSync(join(found.worktree, "feature.txt"), "A greeting\n");
+    git(found.worktree, "add", "feature.txt");
+    git(found.worktree, "commit", "--quiet", "-m", "feat: greet");
+    commitClearedAfterAFix(found.worktree, { workItem: FOUND.records, branch: branchOf(found), base });
+    // Round 1 read the commit its record names as its target, the one before the finding's file was fixed.
+    roundRead = git(found.worktree, "log", "--format=%H", "--grep", "declare the work item's routing", "-1").trim();
 
     const worktree = shown.worktree;
     writeFileSync(join(worktree, "src", "committed.txt"), `${COMMITTED.join("\n")}\n`);
@@ -299,5 +313,83 @@ describe("the Files tab in the built app", () => {
     await app.until(`document.querySelector("#files .tree-refused")`, "the refusal in the Files tab");
     expect(await app.evaluate(`document.querySelector("#files .tree-refused").textContent`)).toBe(`The worktree ${gone.worktree} is gone, so Owlery cannot read its changes.`);
     expect(await app.evaluate(`document.querySelectorAll("#files .tree-row").length`)).toBe(0);
+  });
+
+  /** The lines of the file drawn in the Files tab that stand marked, as their text. */
+  const marked = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("#files .file-text .cm-line.diff-marked")].map((line) => line.textContent)`);
+
+  /** The path of the file drawn in the Files tab's head, once the Files tab is in front and the file's text is drawn. */
+  const drawnAs = (path: string): string => `document.querySelector("#place-tabs .tab.files.active") && document.querySelector("#files .file-head .path")?.textContent === ${JSON.stringify(path)} && document.querySelector("#files .file-text .cm-line")`;
+
+  it("opens a changed file of the right column in the Files tab at its top, with no line marked and no side named, where the tab was not in front (scenario 4)", async () => {
+    await openView(shown);
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.querySelector("#place-tabs .tab.changes.active")`, "the Changes tab in front");
+    const before = await app.evaluate<number>(`window.sentOfFiles.length`);
+    const button = '#view-detail section.files .file > button.quiet[title="Open src/committed.txt in the Files tab"]';
+    expect(await app.evaluate(`document.querySelector('${button}').textContent`)).toBe("Open file");
+    // The row keeps its press, which opens the file's diff, and "Open file" stands after it.
+    expect(await app.evaluate(`document.querySelector('${button}').previousElementSibling.classList.contains("open")`)).toBe(true);
+    await app.click(button);
+    await app.until(drawnAs("src/committed.txt"), "the committed file drawn in the Files tab");
+    expect(await app.evaluate(`[...document.querySelectorAll("#files .file-text .cm-line")].map((line) => line.textContent)`)).toEqual(COMMITTED);
+    expect(await marked()).toEqual([]);
+    expect(await app.evaluate(`document.querySelectorAll("#files .file-differs").length`)).toBe(0);
+    expect(await app.evaluate(`window.sentOfFiles.slice(${String(before)}).filter((m) => m.type === "readWorktreeFile").map((m) => [m.path, m.since])`)).toEqual([["src/committed.txt", null]]);
+    expect(await app.evaluate(`document.querySelector("#place-tabs .tab.changes.active")`)).toBeNull();
+  });
+
+  it("opens a file of the Changes tab at the line where the person's selection starts, a removed line taking the first line after it of the new side, and at the first line of the new side where nothing is selected in that file's drawing (scenario 4)", async () => {
+    await openView(shown);
+    // The commit that changed the committed file is opened by a press of its row, as a person opens it.
+    await app.evaluate(`[...document.querySelectorAll("#view-detail section.commits .commit > .open")].find((open) => open.querySelector(".subject").textContent === "feat: change the committed file").click()`);
+    const file = '#changes [data-path="src/committed.txt"]';
+    await app.until(`document.querySelector("#place-tabs .tab.changes.active") && document.querySelectorAll('${file} .cm-line.diff-added, ${file} .cm-line.diff-removed, ${file} .cm-line.diff-context').length === 4`, "the commit's change of the committed file drawn");
+    const head = `${file} .file-head > button.quiet`;
+    expect(await app.evaluate(`document.querySelector('${head}').textContent`)).toBe("Open file");
+    // A selection of the third line, which the commit did not change.
+    const select = (text: string, kind: string): string => `(() => { const line = [...document.querySelectorAll('${file} .cm-line.diff-${kind}')].find((each) => each.textContent === ${JSON.stringify(text)}); const range = document.createRange(); range.setStart(line.firstChild, 0); range.setEnd(line.firstChild, 3); getSelection().removeAllRanges(); getSelection().addRange(range); })()`;
+    await app.evaluate(select("a third line", "context"));
+    await app.click(head);
+    await app.until(drawnAs("src/committed.txt"), "the committed file drawn at the selected line");
+    expect(await marked()).toEqual(["a third line"]);
+    // Each press asks the daemon for the file as the commit holds it, which the worktree's file equals, so the head says nothing of a difference.
+    const commit = git(shown.worktree, "log", "--format=%H", "--grep", "change the committed file", "-1").trim();
+    expect((await app.evaluate<[string, unknown][]>(`window.sentOfFiles.filter((m) => m.type === "readWorktreeFile").slice(-1).map((m) => [m.path, m.since])`))).toEqual([["src/committed.txt", { commit }]]);
+    expect(await app.evaluate(`document.querySelectorAll("#files .file-differs").length`)).toBe(0);
+
+    // A selection of a removed line takes the first line after it that the new side holds.
+    await openView(shown);
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.querySelector('${file} .cm-line.diff-removed')`, "the Changes tab with the commit's change drawn again");
+    await app.evaluate(select("the first line of committed", "removed"));
+    await app.click(head);
+    await app.until(drawnAs("src/committed.txt"), "the committed file drawn at the line after the removed one");
+    expect(await marked()).toEqual([COMMITTED[0]]);
+
+    // With nothing selected in the file's drawing, the file opens at its first hunk's first line of the new side.
+    await openView(shown);
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.querySelector('${file} .cm-line.diff-removed')`, "the Changes tab again");
+    await app.evaluate(`getSelection().removeAllRanges()`);
+    await app.click(head);
+    await app.until(drawnAs("src/committed.txt"), "the committed file drawn at its first hunk");
+    expect(await marked()).toEqual([COMMITTED[0]]);
+  });
+
+  it("opens the finding's file in the Files tab at the finding's line, marked, and says that the worktree's file differs from the commit round 1 read, while a press of the finding's place keeps opening the file at that commit above the fix's diff (scenario 5)", async () => {
+    await openView(found);
+    await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .finding .places .open")`, "the sheet with its finding's place");
+    await app.click("#back .finding .places .open");
+    await app.until(`document.querySelector("#place-tabs .tab.changes.active") && document.querySelector("#changes .finding-text .cm-line.diff-marked") && document.querySelector("#changes .finding-diff .cm-line.diff-added")`, "the finding's file at the round's commit over the fix's diff");
+    expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent)`)).toEqual(["A greeting"]);
+    expect(await app.evaluate(`document.querySelector("#changes .finding-head .finding-says + button").textContent`)).toBe("Open file");
+    await app.click("#changes .finding-head button");
+    await app.until(drawnAs("feature.txt"), "the worktree's file drawn in the Files tab");
+    // The worktree's file is the one the fix ended with a full stop, and the head says that the line was read at the round's commit.
+    expect(await marked()).toEqual(["A greeting."]);
+    expect(await app.evaluate(`document.querySelector("#files .file-differs").textContent`)).toBe(`The line was read at ${roundRead.slice(0, 7)}, and the worktree's file differs from that one, so the line may stand elsewhere now.`);
+    expect(await app.evaluate(`window.sentOfFiles.filter((m) => m.type === "readWorktreeFile").slice(-1).map((m) => [m.path, m.since])`)).toEqual([["feature.txt", { commit: roundRead }]]);
+    expect(await app.evaluate(`document.querySelector("#changes").hidden`)).toBe(true);
   });
 });

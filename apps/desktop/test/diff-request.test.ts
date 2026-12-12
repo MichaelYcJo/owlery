@@ -52,7 +52,7 @@ describe("sideNamed", () => {
   const sha1 = "0123456789abcdef0123456789abcdef01234567";
   const sha256 = "0123456789abcdef".repeat(4);
 
-  it("takes no side where a client names none, the index and the worktree, and a commit or a tree by its whole hash of either length, with no other field", () => {
+  it("takes no side where a client names none, the index and the worktree, a commit by its hash whole or shortened to 4 digits, and a tree by its whole hash of either length, with no other field", () => {
     expect(sideNamed(null)).toBeNull();
     expect(sideNamed(undefined)).toBeNull();
     expect(sideNamed("index")).toBe("index");
@@ -60,10 +60,13 @@ describe("sideNamed", () => {
     expect(sideNamed({ commit: sha1 })).toEqual({ commit: sha1 });
     expect(sideNamed({ tree: sha256 })).toEqual({ tree: sha256 });
     expect(sideNamed({ commit: sha1, extra: 1 })).toEqual({ commit: sha1 });
+    // A round's record names its commit shortened, and the read resolves it in the worktree.
+    expect(sideNamed({ commit: sha1.slice(0, 8) })).toEqual({ commit: sha1.slice(0, 8) });
+    expect(sideNamed({ commit: sha1.slice(0, 4) })).toEqual({ commit: sha1.slice(0, 4) });
   });
 
-  it("refuses in its own words a hash that is shortened, a name git reads as a ref, a side with both a commit and a tree, a kind it does not know and a value that is no side", () => {
-    for (const side of [{ commit: sha1.slice(0, 7) }, { commit: "HEAD" }, { commit: `${sha1}0` }, { tree: "main" }, { commit: sha1, tree: sha1 }, { commit: 7 }, "staged", "Index", {}, 7, [sha1], true]) {
+  it("refuses in its own words a commit shortened below 4 digits, a tree shortened, a name git reads as a ref, a side with both a commit and a tree, a kind it does not know and a value that is no side", () => {
+    for (const side of [{ commit: sha1.slice(0, 3) }, { tree: sha1.slice(0, 7) }, { commit: "HEAD" }, { commit: `${sha256}0` }, { tree: "main" }, { commit: sha1, tree: sha1 }, { commit: 7 }, "staged", "Index", {}, 7, [sha1], true]) {
       expect(() => sideNamed(side), JSON.stringify(side)).toThrow(new Error(`Owlery reads no side ${JSON.stringify(side)} to compare a file with.`));
     }
   });

@@ -245,10 +245,10 @@
       .file .counts { flex: none; }
       /* A commit, a changed file and a path the setup copied or could not copy are rows of a list of records, and each carries the edge the theme gives a line at rest: a rule under it in Register, and nothing in the others. */
       .commit, .file, .copied, .not-copied { box-shadow: var(--line-edge); }
-      /* In a view a commit's row and a changed file's row are a button, which takes the row's own layout. */
-      .commit:has(> .open), .file:has(> .open) { display: block; }
+      /* In a view a commit's row is a button, which takes the row's own layout, and a changed file's row is a button that fills the row, with "Open file" after it. */
+      .commit:has(> .open) { display: block; }
       .commit > .open { display: grid; grid-template-columns: var(--dot) auto 1fr auto auto; grid-template-areas: "gained hash subject counts age"; column-gap: var(--space-4); align-items: center; box-sizing: border-box; width: 100%; min-height: var(--detail-line); padding: 0; text-align: start; }
-      .file > .open { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); box-sizing: border-box; width: 100%; min-height: var(--detail-line); padding: 0; text-align: start; }
+      .file > .open { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: space-between; gap: var(--space-5); box-sizing: border-box; min-height: var(--detail-line); padding: 0; text-align: start; }
       :is(.commit, .file) > .open:hover { background: var(--hover); transition: background-color var(--motion); }
       :is(.commit, .file) > .open:active { background: var(--pressed); }
       /* The setup's section: how its command ended, the command a run again carries, the paths it copied, and each it could not with why. */
@@ -608,6 +608,8 @@
       /* The finding's file over the fix's diff, each half scrolling on its own. */
       #changes .finding-split { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); }
       #changes .finding-file, #changes .finding-fix { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
+      #changes .finding-head { display: flex; align-items: center; gap: var(--space-4); }
+      #changes .finding-head .finding-says { flex: 1; min-width: 0; }
       #changes .finding-says { color: var(--ink-strong); overflow-wrap: anywhere; }
       #changes .finding-text, #changes .finding-diff { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
       /* The Files tab: in the stage's place, on the window's ground and in its inks, with the person able to select its text. Its bar stays at its top: "Refresh", then the sentence of what the marks are read against in the muted ink. Under it the tree stands at the left and the file at the right, each scrolling on its own. */

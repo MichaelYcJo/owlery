@@ -83,7 +83,7 @@ export function standing(worktree: string): void {
 }
 
 /** The commit a client's hash names in the worktree, whole. It throws the sentence a name that is no hash, one git reads no commit at, and one git reads as a branch's or a tag's name, is refused with. */
-async function commitOf(worktree: string, name: string): Promise<string> {
+export async function commitOf(worktree: string, name: string): Promise<string> {
   if (!COMMIT_HASH.test(name)) throw new Error(`\`${name}\` is no commit's hash.`);
   let commit: string;
   try {

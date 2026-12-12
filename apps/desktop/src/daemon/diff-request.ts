@@ -38,16 +38,19 @@ export function folderNamed(value: unknown): string {
   return value === "" ? "" : pathNamed(value);
 }
 
-/** A whole hash of a commit or a tree: 40 hexadecimal digits of SHA-1, or 64 of SHA-256. */
+/** A whole hash of a tree: 40 hexadecimal digits of SHA-1, or 64 of SHA-256. */
 const WHOLE_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/iu;
 
-/** The side a client named a file is compared with, as whatever arrived: null where it named none, or a side `protocol-diff.ts#DiffSide` holds, a commit or a tree by its whole hash. It throws the sentence a value that is no such side is refused with. */
+/** A commit's hash as a round's record writes it, whole or shortened to 4 digits or more, which the read resolves in the worktree and refuses where git reads the name as a ref. */
+const COMMIT_HASH = /^[0-9a-f]{4,64}$/iu;
+
+/** The side a client named a file is compared with, as whatever arrived: null where it named none, or a side `protocol-diff.ts#DiffSide` holds, a commit by its hash, whole or shortened, or a tree by its whole hash. It throws the sentence a value that is no such side is refused with. */
 export function sideNamed(value: unknown): DiffSide | null {
   if (value === null || value === undefined) return null;
   if (value === "index" || value === "worktree") return value;
   if (typeof value === "object") {
     const { commit, tree } = value as { commit?: unknown; tree?: unknown };
-    if (typeof commit === "string" && tree === undefined && WHOLE_HASH.test(commit)) return { commit };
+    if (typeof commit === "string" && tree === undefined && COMMIT_HASH.test(commit)) return { commit };
     if (typeof tree === "string" && commit === undefined && WHOLE_HASH.test(tree)) return { tree };
   }
   throw new Error(`Owlery reads no side ${JSON.stringify(value)} to compare a file with.`);

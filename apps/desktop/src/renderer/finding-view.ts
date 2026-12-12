@@ -12,7 +12,7 @@ import type { ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffFileEntry } from "../shared/protocol-diff";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { type Drawing, drawHunks, drawText } from "./diff-editor";
-import { held, part, request, send, withCode } from "./shared";
+import { held, openFileButton, part, request, send, withCode } from "./shared";
 import { showView } from "./screens";
 import { fileNotDrawnSays, findingFileNotDrawnSays, findingFileSays, type FindingOpening, fixElsewhereSays, fixHeadSays, fixSays, OPEN_IN_EDITOR } from "./view/diff";
 
@@ -84,8 +84,8 @@ export function editorButton(path: string, under: HTMLElement, line?: number | (
   return button;
 }
 
-/** Draws the finding's file in `place` under `bar`: the file's half, then the fix's. It draws nothing again where nothing it draws changed. */
-export function showFinding(place: HTMLElement, workItem: WorkItem, bar: HTMLElement): void {
+/** Draws the finding's file in `place` under `bar`: the file's half, with "Open file" at the end of its sentence, whose press calls `open` with the finding's opening, then the fix's. It draws nothing again where nothing it draws changed. */
+export function showFinding(place: HTMLElement, workItem: WorkItem, bar: HTMLElement, open: (opening: FindingOpening) => void): void {
   if (asked === undefined) return;
   const key = JSON.stringify([asked.workItemId, asked.opening, asked.file !== null, asked.fixFiles !== null, asked.fixBody !== null]);
   if (key === drawn) return;
@@ -95,7 +95,10 @@ export function showFinding(place: HTMLElement, workItem: WorkItem, bar: HTMLEle
   const { opening } = asked;
   const file = document.createElement("section");
   file.className = "finding-file";
-  file.append(withCode("finding-says", findingFileSays(opening), "p"));
+  const head = document.createElement("div");
+  head.className = "finding-head";
+  head.append(withCode("finding-says", findingFileSays(opening), "p"), openFileButton(`Open ${opening.path} in the Files tab, at the finding's lines`, () => open(opening)));
+  file.append(head);
   const text = document.createElement("div");
   text.className = "finding-text";
   file.append(text);

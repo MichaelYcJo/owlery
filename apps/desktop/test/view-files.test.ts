@@ -4,10 +4,11 @@
 // folders it holds, where a key and a press take a row, the words of a file
 // it does not draw, the sentence of a file that differs from the side its
 // line was read at, and what it says where the daemon refused or does not
-// know its reads.
+// know its reads, and the line "Open file" on a file of the Changes tab opens at.
 import { describe, expect, it } from "vitest";
+import type { DiffHunk, DiffLine } from "../src/shared/protocol-diff";
 import type { FolderEntry } from "../src/shared/protocol-files";
-import { changeMark, differsSays, FILES_UNKNOWN_SAYS, fileNotDrawnSays, filesRefusalSays, type FolderShown, marksSays, type TreeRow, treeKey, treePress, treeRows } from "../src/renderer/view/files";
+import { changeMark, differsSays, FILES_UNKNOWN_SAYS, fileNotDrawnSays, filesRefusalSays, type FolderShown, lineOpenedAt, marksSays, type TreeRow, treeKey, treePress, treeRows } from "../src/renderer/view/files";
 
 const BASE = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SHARED = "2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -117,5 +118,27 @@ describe("the Files tab's file", () => {
     expect(filesRefusalSays({ message: "The worktree is gone." })).toBe("The worktree is gone.");
     expect(filesRefusalSays({ message: "Unknown message type readFolder.", unknown: true })).toBe(FILES_UNKNOWN_SAYS);
     expect(FILES_UNKNOWN_SAYS).toContain('"Restart Daemon…"');
+  });
+});
+
+describe("the line a file of the Changes tab opens at", () => {
+  const line = (kind: DiffLine["kind"], old: number | null, now: number | null): DiffLine => ({ kind, text: "", old, new: now });
+  const hunk = (lines: DiffLine[]): DiffHunk => ({ header: "@@", oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines });
+  /** Two hunks, whose rows from 0 are: a head, a context line, a removed line, an added line, a head, a removed line, and a removed line at the file's end. The new side's lines stand at the rows 1, 3 and none after the second head. */
+  const HUNKS = [hunk([line("context", 1, 1), line("removed", 2, null), line("added", null, 2)]), hunk([line("removed", 9, null), line("removed", 10, null)])];
+
+  it("opens at the line of the new side where the selection starts, and at the first line of the new side the hunks draw where no selection stands in the drawing (scenario 4)", () => {
+    expect(lineOpenedAt(HUNKS, 1)).toBe(1);
+    expect(lineOpenedAt(HUNKS, 3)).toBe(2);
+    expect(lineOpenedAt(HUNKS, null)).toBe(1);
+    expect(lineOpenedAt([hunk([line("removed", 1, null)]), hunk([line("context", 5, 5)])], null)).toBe(5);
+  });
+
+  it("takes the first line of the new side after a removed line or a hunk's head, and the last one before it where none follows, and none where the hunks draw no line of the new side (scenario 4)", () => {
+    expect(lineOpenedAt(HUNKS, 2)).toBe(2);
+    expect(lineOpenedAt(HUNKS, 0)).toBe(1);
+    expect(lineOpenedAt(HUNKS, 4)).toBe(2);
+    expect(lineOpenedAt(HUNKS, 6)).toBe(2);
+    expect([lineOpenedAt([hunk([line("removed", 1, null)])], 1), lineOpenedAt([hunk([line("removed", 1, null)])], null), lineOpenedAt([], null)]).toEqual([null, null, null]);
   });
 });

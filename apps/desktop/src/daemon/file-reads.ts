@@ -20,7 +20,7 @@ import type { DiffSide } from "../shared/protocol-diff";
 import type { FolderEntry, FolderRead, WorktreeFileRead } from "../shared/protocol-files";
 import { branchHead, changesFrom } from "./branch-since-base";
 import { worktreeHead } from "./commit-reads";
-import { BINARY_PROBE_BYTES, DIFF_FILE_BYTES, DIFF_FILES_LISTED, type DiffPlace, standing } from "./diff-reads";
+import { BINARY_PROBE_BYTES, commitOf, DIFF_FILE_BYTES, DIFF_FILES_LISTED, type DiffPlace, standing } from "./diff-reads";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** Runs git in the worktree with paths read as they are, and gives what it printed. It throws git's words where git failed. `index` names the index file git reads, or none for the worktree's own. */
@@ -194,7 +194,8 @@ async function heldBy(worktree: string, side: DiffSide, path: string): Promise<H
       const stood = lines.find((found) => found![3] === "0");
       return stood === undefined ? "gone" : stood![1] === "160000" ? null : { mode: stood![1]!, oid: stood![2]! };
     }
-    const revision = "commit" in (side as object) ? (side as { commit: string }).commit : (side as { tree: string }).tree;
+    // A commit is named as the records name it, a hash that may be shortened, and is read by the hash alone, so a name git reads as a ref makes the side unreadable.
+    const revision = "commit" in (side as object) ? await commitOf(worktree, (side as { commit: string }).commit) : (side as { tree: string }).tree;
     const printed = await run(worktree, ["ls-tree", "-z", revision, "--", path]);
     const entry = printed.split("\0").map((line) => /^(\d+) (\w+) ([0-9a-f]+)\t([\s\S]*)$/u.exec(line)).find((found) => found !== null && found[4] === path);
     return entry === undefined || entry === null || entry[2] !== "blob" ? null : { mode: entry[1]!, oid: entry[3]! };

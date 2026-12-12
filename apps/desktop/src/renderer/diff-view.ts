@@ -12,16 +12,18 @@
 // stands among them across a read again, and what the bar says of a refused
 // act, are ./stage-controls'.
 import type { ServerMessage } from "../shared/protocol";
-import type { DiffFileBody, DiffFileEntry, DiffSource } from "../shared/protocol-diff";
+import type { DiffFileBody, DiffFileEntry, DiffHunk, DiffSource } from "../shared/protocol-diff";
 import type { WorkItem } from "../shared/protocol-work-item";
-import { type Drawing, drawHunks } from "./diff-editor";
+import { drawHunks, type HunksDrawing } from "./diff-editor";
 import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeFindingAnswer, takeFindingRefusal } from "./finding-view";
+import { openFile } from "./files-view";
 import { commentControls, drawCommented, dropComments } from "./line-comments";
-import { byId, held, part, request, send, withCode } from "./shared";
+import { byId, held, openFileButton, part, request, send, withCode } from "./shared";
 import { placeInFront, putInFront, showView } from "./screens";
 import { commitBar } from "./commit-bar";
 import { giveHunkKeyboard, giveListKeyboard, indexControls, indexSays, keyboardPlace, type KeyboardPlace } from "./stage-controls";
 import { CHANGES_READING, changesKey, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
+import { lineOpenedAt } from "./view/files";
 
 /** How far beyond the screen a file's place counts as on screen, so a file's lines are asked for a moment before they show. */
 const NEAR_SCREEN = "400px 0px";
@@ -29,13 +31,14 @@ const NEAR_SCREEN = "400px 0px";
 /** The most rows a file not drawn yet keeps room for: a file past the daemon's bound is drawn as one sentence, and one whose lines pass this many still fills the screen. */
 const ROWS_KEPT = 2000;
 
-/** One file's place in the list: its element, its body, the request of its lines that waits, and the drawing of its lines while it is on screen. */
+/** One file's place in the list: its element, its body, the request of its lines that waits, and the drawing of its lines with the hunks it draws while it is on screen. */
 interface FilePlace {
   entry: DiffFileEntry;
   element: HTMLElement;
   body: HTMLElement;
   asked: number | null;
-  drawing: Drawing | null;
+  drawing: HunksDrawing | null;
+  hunks: readonly DiffHunk[] | null;
 }
 
 /** What the tab asked the daemon while it is in front: the work item, the source, the commit the chooser offers, the key it was read at (./view/diff, `changesKey`), the list's request and its answer or refusal, the path to scroll to once the list is drawn, the scroll to keep once a list read again is drawn, the place of the staging control that held the keyboard when it was asked (./stage-controls, `keyboardPlace`), and each file's place. */
@@ -102,7 +105,7 @@ let drawn: string | undefined;
 export function showChanges(workItem: WorkItem): void {
   const finding = findingAsked();
   if (finding !== undefined && finding.workItemId === workItem.id) {
-    showFinding(changes, workItem, bar(workItem, "finding", [{ value: "finding", label: `Finding ${String(finding.opening.finding)} of round ${String(finding.opening.round)}` }]));
+    showFinding(changes, workItem, bar(workItem, "finding", [{ value: "finding", label: `Finding ${String(finding.opening.finding)} of round ${String(finding.opening.round)}` }]), (opening) => openFile(workItem.id, opening.path, opening.lines, { commit: opening.commit }));
     return;
   }
   if (asked?.workItemId !== workItem.id) askList(workItem, { kind: "branch" }, null, null);
@@ -199,13 +202,15 @@ function drawList(workItem: WorkItem, answer: Extract<ServerMessage, { type: "di
     header.className = "file-head";
     header.append(part("path", head.path), part("status", head.status), part("counts", head.counts));
     if (controls !== null) header.append(controls.file(entry));
+    // A file the source deleted holds no file in the worktree to open.
+    if (entry.status !== "deleted") header.append(openFileButton(`Open ${entry.path} in the Files tab`, () => openFromHead(workItem, entry.path)));
     const body = document.createElement("div");
     body.className = "file-body";
     // Until its lines are drawn, the body keeps the room its counts give them, a hunk's head among them, so a file drawn above the screen moves little of what is on it.
     body.style.setProperty("--rows", String(entry.added === null || entry.removed === null ? 1 : Math.min(entry.added + entry.removed + 1, ROWS_KEPT)));
     element.append(header, body);
     list.append(element);
-    current.files.set(entry.path, { entry, element, body, asked: null, drawing: null });
+    current.files.set(entry.path, { entry, element, body, asked: null, drawing: null, hunks: null });
     current.observer.observe(element);
   }
   changes.append(list);
@@ -226,9 +231,25 @@ function letGo(place: FilePlace): void {
   place.body.style.minHeight = `${String(place.body.getBoundingClientRect().height)}px`;
   place.drawing?.destroy();
   place.drawing = null;
+  place.hunks = null;
   if (place.asked !== null) letGoAsks.add(place.asked);
   place.asked = null;
   place.body.replaceChildren();
+}
+
+/** The place, from 0 among a drawing's rows, of the line where the person's selection starts in it: the earlier of the selection's two ends that stand in a line of the drawing, a caret that holds no span among them. Null where neither end does. */
+function selectionStart(drawing: HunksDrawing): number | null {
+  const selection = window.getSelection();
+  if (selection === null) return null;
+  const at = [selection.anchorNode, selection.focusNode].flatMap((node) => (node === null ? [] : [drawing.lineAt(node)?.at ?? null])).filter((each) => each !== null);
+  return at.length === 0 ? null : Math.min(...at);
+}
+
+/** Opens a file of the source in the Files tab at the line where the person's selection starts in the file's drawing, as its hunks number it on the new side, and otherwise at the first line of the new side its hunks draw. The file is read at the side the source's new side is, and the tab says where the worktree's file differs from it. A file whose lines are not drawn is opened at its top. */
+function openFromHead(workItem: WorkItem, path: string): void {
+  const place = asked?.files.get(path);
+  const line = place?.hunks == null ? null : lineOpenedAt(place.hunks, place.drawing === null ? null : selectionStart(place.drawing));
+  openFile(workItem.id, path, line === null ? null : { first: line, last: line }, asked?.answer?.sides.to ?? null);
 }
 
 /** The place that asked for a file's lines with `requestId`, where its request still waits. */
@@ -248,6 +269,7 @@ function drawBody(workItem: WorkItem, place: FilePlace, body: DiffFileBody): voi
     const control = controls?.hunk(place.entry.path);
     // A file's place stands only in a list the daemon answered, whose source and sides its comments are matched against.
     const answer = asked?.answer;
+    place.hunks = body.hunks;
     place.drawing = asked === undefined || answer == null ? drawHunks(place.body, body.hunks, { control }) : drawCommented(place.body, workItem, place.entry.path, body.hunks, asked.source, answer.sides.to, control);
     if (focus !== null) giveHunkKeyboard(focus, place.element, place.body);
     return;

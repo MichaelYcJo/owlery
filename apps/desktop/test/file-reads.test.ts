@@ -207,6 +207,11 @@ describe("the file the worktree holds", () => {
       expect(await differs("large.txt", side)).toBe(true);
     }
     expect(await readWorktreeFile(place, "large.txt", { commit })).toMatchObject({ tooLarge: true, differs: true });
+    // A commit shortened as a round's record writes it is read as the commit it names, and one that git reads as a branch's name is a side gone.
+    expect(await differs("changes.txt", { commit: commit.slice(0, 8) })).toBe(true);
+    expect(await differs("same.txt", { commit: commit.slice(0, 8) })).toBe(false);
+    git(worktree, "branch", "beef", commit);
+    expect(await differs("same.txt", { commit: "beef" })).toBeNull();
     // The index holds what was staged, which the file on disk differs from.
     git(worktree, "add", "changes.txt");
     written(worktree, { "changes.txt": "three\n" });

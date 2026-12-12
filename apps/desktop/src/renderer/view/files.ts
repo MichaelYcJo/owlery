@@ -5,13 +5,16 @@
 // differs from the side its line was read at, and what it says in place of
 // what it asked where the daemon refused. Like every module of this folder,
 // it draws nothing.
-import type { DiffSide } from "../../shared/protocol-diff";
+import type { DiffHunk, DiffSide } from "../../shared/protocol-diff";
 import type { FolderEntry, WorktreeFileRead } from "../../shared/protocol-files";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { shortCommit } from "./words";
 
 /** The label of the Files tab, which stands after the Changes tab and before the panes' tabs. */
 export const FILES_TAB = "Files";
+
+/** The label of the act that opens a file in the Files tab, from a changed file of the view's right column, from a file of the Changes tab and from a finding's file. */
+export const OPEN_FILE = "Open file";
 
 /** What a folder's place says until the daemon answers its entries. */
 export const FOLDER_READING = "Reading.";
@@ -173,4 +176,21 @@ export function differsSays(since: DiffSide | null, differs: boolean | null, lin
   if (since === null || differs !== true) return null;
   if (!line) return `The worktree's file differs from the one ${sideSays(since)}.`;
   return `The line was read ${sideSays(since)}, and the worktree's file differs from that one, so the line may stand elsewhere now.`;
+}
+
+/**
+ * The line of the new side that "Open file" on a file of the Changes tab
+ * opens at, from the file's hunks and `at`, the place from 0 among the
+ * drawing's rows, a hunk's head and each line, where the person's selection
+ * starts, or null where none stands in that drawing. A line of the new side
+ * is the line itself; a removed line, which the new side does not hold, and
+ * a hunk's head take the first line after it that the new side holds, and
+ * where none follows, the last one before it. Without a selection it is the
+ * first line of the new side that the hunks draw. Null where the hunks draw
+ * no line of the new side.
+ */
+export function lineOpenedAt(hunks: readonly DiffHunk[], at: number | null): number | null {
+  const rows = hunks.flatMap((hunk) => [null, ...hunk.lines.map((line) => line.new)]);
+  if (at === null) return rows.find((row) => row !== null) ?? null;
+  return rows.slice(at).find((row) => row !== null) ?? rows.slice(0, at).reverse().find((row) => row !== null) ?? null;
 }
