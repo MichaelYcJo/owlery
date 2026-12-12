@@ -204,9 +204,9 @@ describe("the file the worktree holds", () => {
       expect(await differs("nowhere.txt", side)).toBe(false);
       // The commit holds a folder at `sub`, and the worktree holds one: neither holds a file there.
       expect(await differs("sub", side)).toBe(false);
-      expect(await differs("large.txt", side)).toBe(true);
+      expect(await differs("large.txt", side)).toBeNull();
     }
-    expect(await readWorktreeFile(place, "large.txt", { commit })).toMatchObject({ tooLarge: true, differs: true });
+    expect(await readWorktreeFile(place, "large.txt", { commit })).toMatchObject({ tooLarge: true, differs: null });
     // A commit shortened as a round's record writes it is read as the commit it names, and one that git reads as a branch's name is a side gone.
     expect(await differs("changes.txt", { commit: commit.slice(0, 8) })).toBe(true);
     expect(await differs("same.txt", { commit: commit.slice(0, 8) })).toBe(false);
@@ -246,22 +246,26 @@ describe("the file the worktree holds", () => {
     expect(await readWorktreeFile(place, "README.md", "index")).toMatchObject({ differs: false });
   });
 
-  it("compares a link with the path a side's link names, and a link with a file as different (scenario 4)", async () => {
-    const { worktree, place } = await workItem("Link differs");
+  it("says nothing of whether a file differs where no line of it is drawn, a binary file, a file past the bound and a link, and does not run git's comparison for it, and compares a file whose bytes are a link's target as a file (scenario 4)", async () => {
+    const { worktree, place } = await workItem("Not drawn");
     symlinkSync("README.md", join(worktree, "link"));
-    written(worktree, { "file.txt": "README.md" });
-    const commit = committed(worktree, "a link", {});
-    const differs = async (path: string): Promise<boolean | null> => (await readWorktreeFile(place, path, { commit })).differs;
-    expect(await differs("link")).toBe(false);
+    written(worktree, { "file.txt": "README.md", "binary.bin": "a\0b", "large.txt": "y".repeat(DIFF_FILE_BYTES + 1) });
+    const commit = committed(worktree, "not drawn", {});
+    written(worktree, { "binary.bin": "c\0d", "large.txt": "y".repeat(DIFF_FILE_BYTES + 2) });
     rmSync(join(worktree, "link"));
     symlinkSync("other.md", join(worktree, "link"));
-    expect(await differs("link")).toBe(true);
-    // A file whose bytes are a link's target is no link, and a link where the commit holds a file is none either.
+    const differs = async (path: string): Promise<boolean | null> => (await readWorktreeFile(place, path, { commit })).differs;
+    expect(await differs("link")).toBeNull();
+    expect(await differs("binary.bin")).toBeNull();
+    expect(await differs("large.txt")).toBeNull();
+    expect(await differs("README.md")).toBe(false);
+    // A file whose bytes are a link's target is no link: where the commit holds a link there, the file differs.
     rmSync(join(worktree, "link"));
     written(worktree, { link: "README.md" });
     expect(await differs("link")).toBe(true);
+    // A link in the worktree where the commit holds a file is a link, and says nothing.
     rmSync(join(worktree, "file.txt"));
     symlinkSync("README.md", join(worktree, "file.txt"));
-    expect(await differs("file.txt")).toBe(true);
+    expect(await differs("file.txt")).toBeNull();
   });
 });

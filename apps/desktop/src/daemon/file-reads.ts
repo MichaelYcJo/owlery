@@ -204,15 +204,14 @@ async function heldBy(worktree: string, side: DiffSide, path: string): Promise<H
   }
 }
 
-/** Whether the file or link the worktree holds at a path, as `own` says, differs from what the side holds there, or null where the side cannot be read. */
-async function differsFrom(worktree: string, side: DiffSide, path: string, own: { link: string } | { file: true } | null): Promise<boolean | null> {
+/** Whether the file the worktree holds at a path, as `own` says, differs from what the side holds there, or null where the side cannot be read. */
+async function differsFrom(worktree: string, side: DiffSide, path: string, own: { file: true } | null): Promise<boolean | null> {
   if (side === "worktree") return false;
   const held = await heldBy(worktree, side, path);
   if (held === "gone") return null;
   if (own === null || held === null) return own !== held;
   const isLink = held.mode === "120000";
   try {
-    if ("link" in own) return !isLink || (await run(worktree, ["cat-file", "blob", held.oid])) !== own.link;
     // Hashed as git cleans the path's file, through its attributes' filters and line endings, which is what a side's blob holds and what `git diff` compares.
     return isLink || (await run(worktree, ["hash-object", "--", path])).trim() !== held.oid;
   } catch {
@@ -249,7 +248,7 @@ async function fileOf(full: string): Promise<{ text: string | null; binary: bool
  * path that holds no file, or a folder, gives no text; a link gives the path
  * it names and is not followed; a socket or a pipe is read as no file. A file
  * differs from a side's where git's cleaned form of it, through the path's
- * attributes, differs from the side's blob, or one of the two holds no file. It throws the sentence a worktree that is gone, or a link among the
+ * attributes, differs from the side's blob, or one of the two holds no file, and is null where `since` is null, its side cannot be read, or the file is binary, past the bound or a link, since none of those has a line drawn. It throws the sentence a worktree that is gone, or a link among the
  * folders above the path, is refused with.
  */
 export async function readWorktreeFile(place: DiffPlace, path: string, since: DiffSide | null): Promise<WorktreeFileRead> {
@@ -262,7 +261,9 @@ export async function readWorktreeFile(place: DiffPlace, path: string, since: Di
   const none = { text: null, binary: false, tooLarge: false, link: null };
   const named = stat?.isSymbolicLink() === true ? await readlink(full).catch(() => null) : null;
   const holdsFile = stat?.isFile() === true;
-  const own = named !== null ? { link: named } : holdsFile ? { file: true as const } : null;
+  const own = holdsFile ? { file: true as const } : null;
   const body = named !== null ? { ...none, link: named } : holdsFile ? { ...(await fileOf(full)), link: null } : none;
-  return { ...body, differs: since === null ? null : await differsFrom(worktree, since, path, own) };
+  // `differs` speaks of a line drawn in the file, so a file drawn without lines asks nothing of it, and git's comparison, which reads the file through the path's attributes and holds it whole in its process, is not run for it.
+  const drawn = named === null && !body.binary && !body.tooLarge;
+  return { ...body, differs: since === null || !drawn ? null : await differsFrom(worktree, since, path, own) };
 }

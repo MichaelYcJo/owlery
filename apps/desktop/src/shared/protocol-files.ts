@@ -36,7 +36,9 @@ export interface FolderRead {
  * through the path's attributes, differs from the file the side the request
  * named holds at the path, or where one of the two holds no file; false where
  * they are the same; and null
- * where the request named no side or its side can no longer be read.
+ * where the request named no side, its side can no longer be read, or `text`
+ * is null because the file is binary, past the daemon's bound or a link, since
+ * no line of it is drawn.
  */
 export interface WorktreeFileRead {
   text: string | null;
