@@ -262,6 +262,26 @@ describe("a save", () => {
     expect(git(worktree, "status", "--porcelain", "--", "notes.txt")).toBe(" M notes.txt\n");
   });
 
+  it("refuses, with nothing written, a save whose file another writes or removes while the save's git reads run, so that write or removal stands (E8, E13)", async () => {
+    const { base, worktree, branch } = await workItem();
+    const place = { worktree, branch, environment: ENVIRONMENT };
+    const notes = join(worktree, "notes.txt");
+    const done = join(base, "done");
+    // A file system monitor that git starts within the save's read of whether the save commits, and that changes the file once, as an agent or another editor does while git reads.
+    const monitor = (change: string): void => {
+      rmSync(done, { force: true });
+      git(worktree, "config", "core.fsmonitor", standIn(join(base, "monitor"), `[ -e '${done}' ] || { touch '${done}'; ${change}; }\nexit 1`));
+    };
+    monitor(`printf 'theirs\\n' > '${notes}'`);
+    await expect(saveFile(place, saveOf(worktree, "notes.txt", "mine\n"))).rejects.toThrow("Nothing was saved: `notes.txt` changed on disk since the edit began.");
+    expect(existsSync(done)).toBe(true);
+    expect(readFileSync(notes, "utf8")).toBe("theirs\n");
+    monitor(`rm '${notes}'`);
+    await expect(saveFile(place, saveOf(worktree, "notes.txt", "mine\n"))).rejects.toThrow("Nothing was saved: `notes.txt` is no file now, so the file the edit started from is gone.");
+    expect(existsSync(done)).toBe(true);
+    expect(existsSync(notes)).toBe(false);
+  });
+
   it("refuses, with no byte written, a file whose bytes are not those the edit started from, a file that is gone, a link at the path or above it, and each file the read says cannot be edited (E8, E13, E3)", async () => {
     const { worktree, branch } = await workItem();
     const place = { worktree, branch, environment: ENVIRONMENT };

@@ -246,7 +246,8 @@ export interface SavePlace {
  * (`hand-git-act.ts#saveTurn`). It throws a sentence that opens by saying
  * nothing was saved, with no byte written, for a link among the folders
  * above the path, a path that holds no file now, a file whose bytes are not
- * those `read` names, a file `editOf` reads as one that cannot be edited,
+ * those `read` names, each read once before git's reads and again after
+ * them, just before the write, a file `editOf` reads as one that cannot be edited,
  * and, where the save would commit, an empty message, a message holding a
  * NUL character, a work item with no branch, a worktree that cannot take a
  * commit on it (`worktree-stands.ts#whyNoCommit`) and an environment of the
@@ -290,6 +291,10 @@ export async function saveFile(place: SavePlace, save: FileSave, bounds: CommitB
     });
     after = { env };
   }
+  // The bytes are read again after git's reads, so a write or a removal that landed while git read is refused and not replaced. A rename cannot compare its target first, so the span of this read and the write stays open.
+  const now = await bytesOf(full).catch(() => null);
+  if (now === null) throw refusal(`\`${path}\` is no file now, so the file the edit started from is gone`);
+  if (readOf(now) !== read) throw refusal(`\`${path}\` changed on disk since the edit began`);
   await writeWhole(full, Buffer.from(text, "utf8"), stat.mode & 0o7777).catch((error: unknown) => {
     throw refusal(`\`${path}\` could not be written: ${error instanceof Error ? error.message : String(error)}`);
   });
