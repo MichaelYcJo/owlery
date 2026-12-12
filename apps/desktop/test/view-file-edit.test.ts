@@ -52,6 +52,7 @@ describe("what the file's head says of a save", () => {
     expect(savedSays({ commit: null, uncommitted: "Git ignores `.env`, so nothing was committed." }, false)).toEqual({ says: "Saved. Git ignores `.env`, so nothing was committed.", output: null });
     const held = "`a.txt` held changes no commit holds before the save, so nothing was committed: the change stands in the Changes tab's changes not staged.";
     expect(savedSays({ commit: null, uncommitted: held }, false)).toEqual({ says: `Saved. ${held}`, output: null });
+    expect(savedSays({ commit: null, uncommitted: null }, false)).toEqual({ says: "Saved.", output: null });
   });
 
   it("says that a commit asked for was refused and where the change stands, with git's output as git printed it (E7)", () => {
