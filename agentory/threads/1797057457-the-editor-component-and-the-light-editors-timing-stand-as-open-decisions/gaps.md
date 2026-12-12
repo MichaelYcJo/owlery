@@ -5,6 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | Acceptance row A8: Korean typed by a person at a macOS Korean input source into both components, through `pnpm --filter @owlery/desktop run editors:typed` (H5), with the three readings only eyes take. No party of the run types, as phase 2's *Verified by* cell says, and phase 2 held only the run's own functions by the cases of `editor-korean.test.ts` | a person, as row Q1 of `frame/questions.md` names: the person runs the command at a Korean input source and answers the three questions it prints |
+| The issue's second *Done when* item: that `docs/architecture.md` *The editor component* and the rewritten rows of `docs/roadmap.md` state the decision, its date, its commit, its method and its numbers as `apps/desktop/measurements/editor-component.md` gives them, in both editions. Phase 4's *Verified by* cell gives this read to the round, and phase 4 ran only the documents' leg and the first search of G12, which hold the twins' rows and the absence of a decided row and no sentence's meaning | the review chain's round that reads phase 4's diff, its proofer, as phase 4's *Verified by* cell in `frame/plan.md` *Phases* names |
 
 ## Not done
 
@@ -19,3 +20,5 @@ Phase 2 ran, of the built-app files the listing names for its change, the 20 it 
 Phase 3 did not measure how much of each CodeMirror 6 reading its second copy of `@codemirror/state` and `@codemirror/view` holds. The correction row of `frame/plan.md` *Judgments of the run* on that copy asks for its bytes alone where H3 chooses CodeMirror 6, which it did, and a third bundle and its launches would be needed for the rest. `apps/desktop/measurements/editor-component.md` names the copy's 453,185 bytes and says each CodeMirror 6 reading is heavier than the product would pay by the copy's share.
 
 Phase 3 did not read whether Monaco started its worker in a launch, nor the display's scale and the window's size, which `apps/desktop/measurements/diff-view.md` names. The run prints none of them, and adding a reading would change the measurement's code in a phase that changes none. `apps/desktop/measurements/editor-component.md` *Not measured* names each.
+
+Phase 4 ran none of the test files `node apps/desktop/scripts/tests-reading.mjs` names for its changed paths, which `trail/phases/phase-4.md` lists. Phase 4 is the plan's last phase, and the broad gate's first run takes every test file, so a run of them here would be taken again there (`skills/verify/SKILL.md` *Scope: cheap and often, broad and once*, the row *Phase boundary*).
