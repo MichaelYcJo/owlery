@@ -117,7 +117,7 @@ function madeHead(): Head {
   wayBack.dataset.wayBack = "";
   const wayBackSaid = document.createElement("p");
   wayBackSaid.className = "way-back-says";
-  wayBack.append(wayBackSaid, wayBackControl.element);
+  wayBack.append(wayBackSaid);
   const held = document.createElement("p");
   held.className = "file-held";
   const changed = document.createElement("div");
@@ -182,7 +182,7 @@ export function placeEdit(place: { head: HTMLElement; path: HTMLElement }): void
 /** Puts the parts of a file's head in a new head: the unsaved mark after the path, and the field, "Save" and the sentences at its end. The head is drawn again only where the text is not unsaved, so the field and "Save", which stand only while it is, hold no keyboard then. */
 function placeParts(head: Head, place: { head: HTMLElement; path: HTMLElement }): void {
   place.path.after(head.mark);
-  // The window's one control of the way back goes to the head drawn now, from a head of another file's edit kept since.
+  // The window's one control of the way back goes to the head drawn now, from the head of another file's edit, a kept one's among them.
   head.wayBack.append(wayBackControl.element);
   place.head.append(head.field, head.save, head.held, head.changed, head.said, head.wayBack);
 }
@@ -333,6 +333,8 @@ export function takeFileSaved(message: { requestId: number } & FileSaved): boole
   const said = savedSays(message, saving.commits);
   say(current, said.says, false, said.output);
   current.unsaved = current.drawing?.edited() === true;
+  // An edit kept while its tab is away that holds no unsaved text now holds nothing the disk does not, and goes, as the tab's file goes.
+  if (!current.unsaved && kept.get(current.workItem.id)?.edit === current) kept.delete(current.workItem.id);
   const fromField = document.activeElement === current.head.field;
   drawHead(current);
   // The field goes with the unsaved text, and the keyboard that saved from it goes back to the drawing.
@@ -353,11 +355,10 @@ export function takeSaveRefusal(requestId: number, refusal: { message: string; u
   return true;
 }
 
-/** Lets the tab's edit go, with its unsaved text, and reads its file again, whose answer then draws the text the disk holds with no unsaved mark (E13). Until it comes, the drawing takes no typing. */
+/** Lets the tab's edit go, with its unsaved text, and reads its file again, whose answer then draws the text the disk holds with no unsaved mark (E13). */
 function discard(): void {
   const current = edit;
   if (current === null) return;
-  current.drawing?.editable(false);
   edit = null;
   current.readAgain();
   showView();
@@ -391,7 +392,7 @@ export function forgetEdits(listed: readonly WorkItem[]): void {
 const discardDialog = byId<HTMLDialogElement>("discard-edit-dialog");
 const discardSentence = byId("discard-edit-sentence");
 const discardConfirm = byId("discard-edit-confirm");
-// What the dialog's "Discard" does, the edit's leaving and the opening asked for, until the dialog closes.
+// What the dialog's "Discard" does, the opening asked for, which draws another file and so lets the edit go, until the dialog closes.
 let opening: (() => void) | null = null;
 discardConfirm.addEventListener("click", () => {
   const open = opening;
@@ -405,7 +406,9 @@ discardDialog.addEventListener("close", () => (opening = null));
  * Opens a file of the work item through `open`: at once where it holds no
  * unsaved edit, the tab's or a kept one, of another file, and otherwise only
  * once the person presses "Discard" in the dialog that asks, with the
- * keyboard on "Cancel", which lets that edit go first (E15).
+ * keyboard on "Cancel". The opening goes through the tab, which takes back a
+ * kept edit and then draws the file asked in place of it, so the edit goes
+ * (E15).
  */
 export function askBeforeOpening(workItemId: number, path: string, open: () => void): void {
   const holding = edit !== null && edit.workItem.id === workItemId ? edit : kept.get(workItemId)?.edit;
@@ -413,14 +416,9 @@ export function askBeforeOpening(workItemId: number, path: string, open: () => v
     open();
     return;
   }
-  if (discardDialog.open) return;
   const asks = discardAsks(holding.path, path);
   discardSentence.replaceChildren(...codeNodes(asks.says));
   discardConfirm.textContent = asks.discard;
-  opening = () => {
-    if (edit === holding) edit = null;
-    if (kept.get(workItemId)?.edit === holding) kept.delete(workItemId);
-    open();
-  };
+  opening = open;
   discardDialog.showModal();
 }

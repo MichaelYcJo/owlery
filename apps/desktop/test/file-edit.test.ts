@@ -458,6 +458,21 @@ describe("the edit of a file in the Files tab in the built app", () => {
     expect(await head()).toMatchObject({ editable: "true", unsaved: false, tab: false, save: false });
     expect(await app.evaluate(`document.querySelector("${CHANGED}").hidden`)).toBe(true);
     expect(readFileSync(notes, "utf8")).toBe("written on disk\n");
+
+    // An edit undone while the notice stands holds the text read again, and the next read that finds the disk holding that text takes the notice away.
+    await caretAtEnd("written on disk");
+    await app.type(CONTENT, " again");
+    await app.until(`document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit unsaved");
+    writeFileSync(notes, "changed again\n");
+    await app.click("#files .files-bar button");
+    await app.until(`document.querySelector("${CHANGED}:not([hidden])")`, "the second change on disk said");
+    // Refresh took the keyboard, which a press of the line gives back to the drawing.
+    await caretAtEnd("written on disk again");
+    await app.key(CONTENT, COMMAND.z);
+    await app.until(`!document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit undone");
+    writeFileSync(notes, "written on disk\n");
+    await app.click("#files .files-bar button");
+    await app.until(`document.querySelector("${CHANGED}").hidden`, "the notice gone once the disk holds the drawn text again");
   });
 
   it('keeps an unsaved text, with the mark on the tab "Files", while the Changes tab, a pane or another screen is in front, draws it again at the line left in sight, and opens another file over it only at the dialog\'s "Discard" (E15)', async () => {
@@ -481,6 +496,11 @@ describe("the edit of a file in the Files tab in the built app", () => {
       expect(await lines()).toContain(`${target} kept`);
       expect(await head()).toMatchObject({ editable: "true", unsaved: true, tab: true, save: true });
     };
+
+    // A press of the edited file itself opens it with no question and keeps the edit where it stands.
+    await app.click(`#files .tree-row[data-path="long.txt"]`);
+    expect(await app.evaluate(`document.querySelector("${DISCARD_DIALOG}").open`)).toBe(false);
+    expect(await lines()).toContain(`${target} kept`);
 
     await app.click("#place-tabs .tab.changes .label");
     await app.until(`document.getElementById("files").hidden && !document.getElementById("changes").hidden`, "the Changes tab in front");
@@ -513,6 +533,32 @@ describe("the edit of a file in the Files tab in the built app", () => {
     expect(readFileSync(join(item.worktree, "long.txt"), "utf8")).not.toContain("kept");
   });
 
+  it('takes the answer of a save sent before the Changes tab came in front, and, where it leaves nothing unsaved, lets the edit go, so the tab "Files" loses its mark and comes back with no file open (E15)', async () => {
+    const crlf = join(item.worktree, "crlf.txt");
+    await open("crlf.txt");
+    const release = join(made.base, "release-away");
+    // A hook that holds the commit until the case lets it go, or its folder is gone.
+    hook("pre-commit", `while [ ! -e '${release}' ]; do [ -e "$0" ] || exit 1; sleep 0.1; done`);
+    await caretAtEnd("three");
+    await app.type(CONTENT, " 3");
+    await app.click(FIELD);
+    await app.type(FIELD, "feat: a third line saved away");
+    const before = git(item.worktree, "rev-parse", "HEAD").trim();
+    await app.click(SAVE);
+    await app.until(`document.querySelector("${SAVE}").getAttribute("aria-disabled") === "true"`, '"Save" waiting');
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.getElementById("files").hidden && !document.getElementById("changes").hidden`, "the Changes tab in front");
+    expect(await app.evaluate(`document.querySelector("#place-tabs .tab.files .unsaved-mark") !== null`)).toBe(true);
+    writeFileSync(release, "");
+    await app.until(`!document.querySelector("#place-tabs .tab.files .unsaved-mark")`, 'the tab "Files" unmarked once the save was answered');
+    hook("pre-commit", null);
+    expect(git(item.worktree, "rev-parse", "HEAD^").trim()).toBe(before);
+    expect(readFileSync(crlf, "utf8")).toBe("one 11\r\ntwo\r\nthree 3\r\n");
+    await app.click("#place-tabs .tab.files .label");
+    await app.until(`document.querySelector('#files .tree-row[data-path="crlf.txt"]')`, "the top listed again");
+    expect(await app.evaluate(`document.querySelector("#files .file-head") === null`)).toBe(true);
+  });
+
   it("saves, at a press of Save made while a Korean syllable is still composing in the drawing, the text with that syllable once, read once the composition has ended, and draws it saved (E14)", async () => {
     const env = join(item.worktree, ".env");
     await open(".env");
@@ -541,7 +587,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     renameSync(item.worktree, `${item.worktree}.away`);
     await app.click("#files .files-bar button");
     await app.until(`document.querySelector("#files .tree-refused")`, "the read of the tree refused");
-    expect(await lines()).toEqual(["one 11", "two unsaved", "three"]);
+    expect(await lines()).toEqual(["one 11", "two unsaved", "three 3"]);
     expect(await app.evaluate(`document.querySelectorAll("#files .file-refused").length`)).toBe(0);
     expect(await head()).toMatchObject({ unsaved: true, tab: true });
   });

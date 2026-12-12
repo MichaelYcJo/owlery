@@ -244,7 +244,8 @@ export function takeFilesRefusal(requestId: number, refusal: { message: string; 
  * marked where `line` is null. It does nothing where another view is on
  * screen. Over an unsaved edit of another of the work item's files, it opens
  * the file only once the person discards that edit (./file-edit,
- * `askBeforeOpening`); the file an unsaved edit holds stays drawn with it.
+ * `askBeforeOpening`); the file an unsaved edit holds stays drawn with it,
+ * where it stands, at no line asked.
  */
 export function openFile(workItemId: number, path: string, line: Lines | null, since: DiffSide | null): void {
   if (held.viewing !== workItemId) return;
@@ -252,12 +253,10 @@ export function openFile(workItemId: number, path: string, line: Lines | null, s
     const workItem = held.workItems.find((item) => item.id === workItemId);
     if (workItem === undefined || held.viewing !== workItemId) return;
     const current = begin(workItem);
-    // The file an unsaved edit holds stays drawn with that edit, its asked line scrolled into sight.
-    const kept = current.file?.path === path && editUnsaved(path);
-    if (!kept) askFile(current, path, line, since, null);
+    // The file an unsaved edit holds stays drawn with that edit, where it stands.
+    if (current.file?.path !== path || !editUnsaved(path)) askFile(current, path, line, since, null);
     putInFront("files");
     showView();
-    if (kept && line !== null) drawing?.scrollToLine(line.first);
   });
 }
 
