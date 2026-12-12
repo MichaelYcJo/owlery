@@ -160,12 +160,12 @@ The daemon outlives the window and reads every session, record and cost, so the 
 - add
   file: docs/architecture.md
   section: Overall layout
-  to: - **A chain's start takes the worktree's turn before it reads whether it may start, and holds the work item from that turn.** A save of a file and a person's git act wait for the same turn, so none of them runs between the chain's checks and its first stage, and a start it refuses lets the turn go.
+  to: - **A chain's start takes the worktree's turn before it reads whether it may start, and holds the work item from that turn.** A save of a file and a person's stage, unstage and commit wait for that turn and are then refused while the chain runs, so none of them runs between the chain's checks and its first stage, and a start it refuses lets the turn go. A push reads nothing of the work item, and runs once the checks end.
     check: apps/desktop/test/daemon-hand-save.test.ts
 - add
   file: docs/architecture.ko.md
   section: 전체 구성
-  to: - **체인은 시작할 수 있는지 읽기 전에 워크트리의 차례를 잡고, 그 차례부터 작업을 붙듭니다.** 파일의 저장과 사람의 git 작업은 같은 차례를 기다리므로, 어느 것도 체인의 검사와 첫 단계 사이에 돌지 않고, 시작을 거절한 체인은 차례를 놓습니다.
+  to: - **체인은 시작할 수 있는지 읽기 전에 워크트리의 차례를 잡고, 그 차례부터 작업을 붙듭니다.** 파일의 저장과 사람의 스테이징, 스테이징 취소, 커밋은 그 차례를 기다린 뒤 체인이 도는 동안 거절되므로, 어느 것도 체인의 검사와 첫 단계 사이에 돌지 않고, 시작을 거절한 체인은 차례를 놓습니다. 푸시는 작업의 상태를 읽지 않으므로 검사가 끝난 뒤에 돕니다.
     check: apps/desktop/test/daemon-hand-save.test.ts
 
 ## Removes
