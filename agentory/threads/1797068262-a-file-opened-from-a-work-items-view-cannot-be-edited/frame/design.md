@@ -157,6 +157,16 @@ The daemon outlives the window and reads every session, record and cost, so the 
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
   to: **스크린샷 실행은 고치는 중인 파일과 읽기 전용으로 붙들린 파일을 찍습니다.** 한 장면은 끝난 작업 항목의 파일을 Files 탭에서 열고 글을 쳐서, 저장하지 않았다는 표시와 메시지 칸과 "Save"를 보여 줍니다. 다른 장면은 일하는 중인 작업 항목의 파일을 열어, 읽기 전용 파일과 그것을 붙드는 것을 말하는 문장을 보여 줍니다.
     check: apps/desktop/test/screenshots.test.ts
+- add
+  file: docs/architecture.md
+  section: Overall layout
+  to: - **A chain's start takes the worktree's turn before it reads whether it may start, and holds the work item from that turn.** A save of a file and a person's git act wait for the same turn, so none of them runs between the chain's checks and its first stage, and a start it refuses lets the turn go.
+    check: apps/desktop/test/daemon-hand-save.test.ts
+- add
+  file: docs/architecture.ko.md
+  section: 전체 구성
+  to: - **체인은 시작할 수 있는지 읽기 전에 워크트리의 차례를 잡고, 그 차례부터 작업을 붙듭니다.** 파일의 저장과 사람의 git 작업은 같은 차례를 기다리므로, 어느 것도 체인의 검사와 첫 단계 사이에 돌지 않고, 시작을 거절한 체인은 차례를 놓습니다.
+    check: apps/desktop/test/daemon-hand-save.test.ts
 
 ## Removes
 
