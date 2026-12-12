@@ -148,6 +148,8 @@ describe("the reads of the Changes tab", () => {
       tooLarge: false,
       link: null,
       differs: true,
+      // An untracked file, whose save commits nothing (`hand-save.test.ts`).
+      edit: { read: expect.any(String), readOnly: null, commits: false },
     });
     expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "base.txt", since: { commit: own } })).toMatchObject({ text: "the base's own\n", differs: true });
     expect(await asked(c, "worktreeFile", { type: "readWorktreeFile", workItemId: 1, path: "base.txt", since: null })).toMatchObject({ differs: null });

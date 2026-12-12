@@ -165,8 +165,9 @@ describe("the file the worktree holds", () => {
   it("gives a file's whole text from the disk, and no text for a binary file, a file past the bound, a folder and a path that holds nothing (scenario 6)", async () => {
     const { worktree, place } = await workItem("Files");
     written(worktree, { "notes.md": "첫 줄\nsecond", "owl.bin": Buffer.from([1, 0, 2]), "exact.txt": "y".repeat(DIFF_FILE_BYTES), "large.txt": "y".repeat(DIFF_FILE_BYTES + 1), "dir/inside.txt": "inside\n" });
-    const none = { text: null, binary: false, tooLarge: false, link: null, differs: null };
-    expect(await readWorktreeFile(place, "notes.md", null)).toEqual({ ...none, text: "첫 줄\nsecond" });
+    const none = { text: null, binary: false, tooLarge: false, link: null, differs: null, edit: null };
+    // What the read says of editing a file whose text is sent is `hand-save.test.ts`'s.
+    expect(await readWorktreeFile(place, "notes.md", null)).toEqual({ ...none, text: "첫 줄\nsecond", edit: expect.objectContaining({ readOnly: null }) });
     expect(await readWorktreeFile(place, "owl.bin", null)).toEqual({ ...none, binary: true });
     expect((await readWorktreeFile(place, "exact.txt", null)).text).toHaveLength(DIFF_FILE_BYTES);
     expect(await readWorktreeFile(place, "large.txt", null)).toEqual({ ...none, tooLarge: true });
@@ -180,7 +181,7 @@ describe("the file the worktree holds", () => {
     written(worktree, { "dir/inside.txt": "inside\n" });
     symlinkSync(join(repo, "outside.txt"), join(worktree, "out"));
     symlinkSync("dir", join(worktree, "alias"));
-    const none = { text: null, binary: false, tooLarge: false, differs: null };
+    const none = { text: null, binary: false, tooLarge: false, differs: null, edit: null };
     expect(await readWorktreeFile(place, "out", null)).toEqual({ ...none, link: join(repo, "outside.txt") });
     expect(await readWorktreeFile(place, "alias", null)).toEqual({ ...none, link: "dir" });
     await expect(readWorktreeFile(place, "alias/inside.txt", null)).rejects.toThrow("`alias` is a link, and Owlery reads no file through a link.");

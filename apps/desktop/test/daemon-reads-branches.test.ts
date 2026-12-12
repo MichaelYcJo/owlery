@@ -171,7 +171,8 @@ describe("the inbox", () => {
     const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
     // Nor an inspection, nor the work it took, nor who plans and who builds, nor its workflow's skeleton, nor the build's commits, nor its hotfix reading: what was read of the branch went with it, so the work item carries no `inspection`, no `took`, no `roles`, no `skeleton`, no `buildCommits` and no `hotfix`.
     const { inspection: _inspection, took: _took, roles: _roles, skeleton: _skeleton, buildCommits: _built, hotfix: _hotfix, ...read } = workItem;
-    expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null }]);
+    // Its folder went with the worktree, so nothing runs in it and a hand act is held for that reason.
+    expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null, handHeld: `The folder of work item ${String(workItem.id)} is gone: ${workItem.worktree}.` }]);
     expect("inspection" in gone.workItems[0]!).toBe(false);
     // The count went with the reading, in the same message, and no message held the count of the gone head beside no reading.
     expect(inboxes(c).flatMap((m) => m.workItems).filter((item) => item.commits === null && item.newCommits !== null)).toEqual([]);
