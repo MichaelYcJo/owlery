@@ -13,7 +13,7 @@
 // commits the records of a cleared inspection, and writes `.env` into its
 // worktree. The case tells the pane's session as working, and as at the end
 // of its turn, by handing the daemon the hook's events, as the hook's own
-// command does.
+// command does. The last case deletes the work item.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -119,6 +119,19 @@ describe("the edit of a file in the Files tab in the built app", () => {
       writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     }
   };
+
+  /** Sends a request from the case's client of the daemon, and answers the message that answers its `requestId`. */
+  const asked = (message: Record<string, unknown> & { requestId: number }): Promise<ServerMessage> =>
+    new Promise((resolve) => {
+      const answer = (event: MessageEvent): void => {
+        const sent = JSON.parse(String(event.data)) as ServerMessage;
+        if (!("requestId" in sent) || sent.requestId !== message.requestId) return;
+        socket?.removeEventListener("message", answer);
+        resolve(sent);
+      };
+      socket?.addEventListener("message", answer);
+      socket?.send(JSON.stringify(message));
+    });
 
   /** The sentence the head says of the last save, as the page shows it. */
   const said = (): Promise<string | null> => app.evaluate(`document.querySelector("#files .file-said")?.textContent ?? null`);
@@ -595,17 +608,6 @@ describe("the edit of a file in the Files tab in the built app", () => {
   });
 
   it('lets go the unsaved text kept for a work item once it is archived, so its view, restored, shows no mark on the tab "Files" and no file open (E15)', async () => {
-    const asked = (message: Record<string, unknown> & { requestId: number }): Promise<ServerMessage> =>
-      new Promise((resolve) => {
-        const answer = (event: MessageEvent): void => {
-          const sent = JSON.parse(String(event.data)) as ServerMessage;
-          if (!("requestId" in sent) || sent.requestId !== message.requestId) return;
-          socket?.removeEventListener("message", answer);
-          resolve(sent);
-        };
-        socket?.addEventListener("message", answer);
-        socket?.send(JSON.stringify(message));
-      });
     await open("notes.txt");
     const [first = ""] = await lines();
     await caretAtEnd(first);
@@ -659,5 +661,35 @@ describe("the edit of a file in the Files tab in the built app", () => {
     expect(await lines()).toEqual(["one 11", "two unsaved", "three 3"]);
     expect(await app.evaluate(`document.querySelectorAll("#files .file-refused").length`)).toBe(0);
     expect(await head()).toMatchObject({ unsaved: true, tab: true });
+  });
+
+  it('lets go the unsaved text kept for a work item once it is deleted, so the page holds none of it (E15)', async () => {
+    // The case before took the worktree away, and it comes back before the edit this case keeps.
+    renameSync(`${item.worktree}.away`, item.worktree);
+    await app.click("#files .files-bar button");
+    await app.until(`document.querySelector('#files .tree-row[data-path="notes.txt"]')`, "the top listed again");
+    await openOver("notes.txt");
+    const [first = ""] = await lines();
+    await caretAtEnd(first);
+    await app.type(CONTENT, " kept at the delete");
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.getElementById("files").hidden && document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the Changes tab in front with the edit kept");
+    // The page draws nothing of a deleted work item, so the case reads its memory: each map whose entry under the work item's id holds an edit of that work item, as the kept edits of `file-edit.ts` do.
+    const keptFor = async (): Promise<number> => {
+      const prototype = await app.cdp<{ result: { objectId: string } }>("Runtime.evaluate", { expression: "Map.prototype" });
+      const found = await app.cdp<{ objects: { objectId: string } }>("Runtime.queryObjects", { prototypeObjectId: prototype.result.objectId });
+      const counted = await app.cdp<{ result: { value: number } }>("Runtime.callFunctionOn", {
+        objectId: found.objects.objectId,
+        functionDeclaration: `function () { return this.filter((map) => map.get(${String(item.id)})?.edit?.workItem?.id === ${String(item.id)}).length; }`,
+        returnByValue: true,
+      });
+      return counted.result.value;
+    };
+    expect(await keptFor()).toBe(1);
+    const read = await asked({ type: "readLoss", requestId: 40, id: item.id });
+    if (read.type !== "workItemLoss") throw new Error(`the loss was not read: ${JSON.stringify(read)}`);
+    expect(await asked({ type: "deleteWorkItem", requestId: 41, id: item.id, stamp: read.loss.stamp, force: true, running: { panes: [pane], headless: [] } })).toMatchObject({ type: "done" });
+    await app.until(`!document.querySelector('${line()}')`, "the work item's line gone from the sidebar");
+    expect(await keptFor()).toBe(0);
   });
 });
