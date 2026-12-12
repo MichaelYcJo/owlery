@@ -25,7 +25,7 @@ export const DIFF_FILE_BYTES = 2 * 1024 * 1024;
 export const DIFF_FILES_LISTED = 20_000;
 
 /** How many bytes from a file's start git reads for a NUL to call the file binary (`FIRST_FEW_BYTES` of git's `xdiff-interface.c`). */
-const BINARY_PROBE_BYTES = 8000;
+export const BINARY_PROBE_BYTES = 8000;
 
 /** What a work item a read is given of: its worktree, its branch or none yet, the commit its branch started from and the base branch it is read against, and for the source `turn`, the two trees of its last turn and whether it runs (`turn-bounds.ts#TurnRead`). */
 export interface DiffPlace {
@@ -44,7 +44,7 @@ export interface DiffBounds {
 }
 
 /** A hash a client may name a commit by: four hex digits to the 64 of a SHA-256 name. A name is checked against it before git sees it, so no name reaches git as an option or as a revision of another form; a name of hex digits alone that git reads as a branch's or a tag's is refused after git reads it (`commitOf`). */
-const COMMIT_HASH = /^[0-9a-f]{4,64}$/iu;
+export const COMMIT_HASH = /^[0-9a-f]{4,64}$/iu;
 
 /** What the options common to every diff the reads run say: no colour, no external program, no text conversion and no renames. A list of files takes these alone, since an option of the patch, `-U3` among them, would have git print every file's patch after the list; the read of one file's hunks adds them, and so does the read again of an index act (`index-acts.ts`). */
 export const DIFF_OPTIONS = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames"];
@@ -83,7 +83,7 @@ export function standing(worktree: string): void {
 }
 
 /** The commit a client's hash names in the worktree, whole. It throws the sentence a name that is no hash, one git reads no commit at, and one git reads as a branch's or a tag's name, is refused with. */
-async function commitOf(worktree: string, name: string): Promise<string> {
+export async function commitOf(worktree: string, name: string): Promise<string> {
   if (!COMMIT_HASH.test(name)) throw new Error(`\`${name}\` is no commit's hash.`);
   let commit: string;
   try {

@@ -345,6 +345,29 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click("#back .finding .places .open");
     await app.until(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent).join() === "A greeting" && document.querySelector("#changes .finding-diff .cm-line.diff-added")?.textContent === "A greeting." && document.querySelector("#place-tabs .tab.changes.active")`, "the finding's file at its line, over the fix's diff, in the Changes tab");
   },
+  files: async () => {
+    // The finished work item's view with its Files tab in front: the folder of the Korean file open and the file drawn as the worktree holds it, under its head. The tab is scrolled into sight first, as a person scrolls the strip, which holds less than its tabs.
+    if (!(await app.evaluate<boolean>(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)}`))) await show.finished();
+    await app.evaluate(`document.querySelector("#place-tabs .tab.files").scrollIntoView({ block: "nearest", inline: "nearest" })`);
+    await app.click("#place-tabs .tab.files .label");
+    const folder = KOREAN_PATH.slice(0, KOREAN_PATH.lastIndexOf("/"));
+    await app.until(`document.querySelector('#files .tree-row[data-path="${folder}"]')`, "the finished work item's Files tab with its top folder listed");
+    await app.click(`#files .tree-row[data-path="${folder}"]`);
+    await app.until(`document.querySelector('#files .tree-row[data-path="${KOREAN_PATH}"] .mark')?.textContent === "A"`, "the folder of the Korean file open, the file marked added");
+    await app.click(`#files .tree-row[data-path="${KOREAN_PATH}"]`);
+    await app.until(`[...document.querySelectorAll("#files .file-text .cm-line")].map((line) => line.textContent).join("\\n") === ${JSON.stringify(KOREAN_LINES)}`, "the Korean file drawn as the worktree holds it, in the Files tab");
+  },
+  "files-finding": async () => {
+    // The finished work item's view with the finding's file opened in the Files tab from "Open file" on its sentence in the Changes tab: the worktree's file at the finding's line, marked, with the sentence that says it differs from the commit round 1 read. The sheet is reached through its own tab, as in the view `finding`.
+    if (!(await app.evaluate<boolean>(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)}`))) await show.finished();
+    await app.evaluate(`document.querySelector("#place-tabs .tab.back").scrollIntoView({ block: "nearest", inline: "nearest" })`);
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .finding .places .open")`, "the finished work item's sheet with its finding's place");
+    await app.click("#back .finding .places .open");
+    await app.until(`document.querySelector("#changes .finding-head button") && document.querySelector("#place-tabs .tab.changes.active")`, "the finding's file with \"Open file\" on its sentence");
+    await app.click("#changes .finding-head button");
+    await app.until(`document.querySelector("#place-tabs .tab.files.active") && document.querySelector("#files .file-head .path")?.textContent === "feature.txt" && [...document.querySelectorAll("#files .file-text .cm-line.diff-marked")].map((line) => line.textContent).join() === "A greeting." && document.querySelector("#files .file-differs")`, "the worktree's file at the finding's line, marked, with the sentence that it differs from the round's commit");
+  },
   lapsed: async () => {
     await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(LAPSED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Inspection lapsed, cleared at ${lapsedClearedAt.slice(0, 7)}`)} && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(`\`${AFTER_THE_INSPECTION}\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.`)} && [...document.querySelectorAll("#view-inspection button")].filter((button) => button.closest("[hidden]") === null).map((button) => button.textContent).join() === "New inspection" && [...document.querySelectorAll("#back .stage")].length > 0 && [...document.querySelectorAll("#back .stage")].every((line) => line.querySelector(".model")?.textContent === "") && ${CRAFTER_NOTE} === "1 commit" && document.querySelector('${place("inspector")} .note')?.textContent === "Inspection lapsed" && document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .lapsed-by")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${lapsedBy.slice(0, 7)}`)}) && [...document.querySelectorAll("#back .sum")].some((sum) => sum.textContent.includes("ran outside Owlery's daemon")) && !document.getElementById("pull-request-offer").hidden && document.querySelector("[data-pull-request-says]")?.textContent.startsWith(${JSON.stringify(`The inspection cleared at \`${lapsedClearedAt.slice(0, 7)}\` lapsed at \`${lapsedBy.slice(0, 7)}\``)}) && document.querySelector("#pull-request-offer [data-way-back] .new-inspection:not([hidden]) button")?.textContent === "New inspection"`, "the lapsed work item's view with the inspection sheet in front, naming the commit that lapsed it and saying that its stages ran outside the daemon, each line's cell of the model column empty, its crafter's place counting that commit alone, the lapsed inspection and its sentence at its foot, with the control New inspection after them, and its pull request section's refusal with New inspection beside it");

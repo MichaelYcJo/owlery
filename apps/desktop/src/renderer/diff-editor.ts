@@ -291,8 +291,16 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hoo
   };
 }
 
+/** A drawing of a file's text, which reads and sets the line at the top of what is in sight where its editor scrolls its own lines, as an editor given a height does. */
+export interface TextDrawing extends Drawing {
+  /** The number, from 1, of the line at the top of what the editor's scroller shows. */
+  lineInSight(): number;
+  /** Scrolls line `line`, from 1, to the top of what the editor's scroller shows. */
+  scrollLineToTop(line: number): void;
+}
+
 /** Draws a file's text in `parent`, whole and read-only, with its line numbers, and the lines from `marked.first` to `marked.last` marked where they are given. */
-export function drawText(parent: HTMLElement, text: string, marked: { first: number; last: number } | null): Drawing {
+export function drawText(parent: HTMLElement, text: string, marked: { first: number; last: number } | null): TextDrawing {
   // The newline that ends a file's last line starts no line of its own.
   const state = EditorState.create({ doc: text.endsWith("\n") ? text.slice(0, -1) : text, extensions: READ_ONLY });
   const marks = new RangeSetBuilder<Decoration>();
@@ -303,5 +311,19 @@ export function drawText(parent: HTMLElement, text: string, marked: { first: num
     }
   }
   const view = new EditorView({ parent, state: EditorState.create({ doc: state.doc, extensions: [...READ_ONLY, lineNumbers(), EditorView.decorations.of(marks.finish())] }) });
-  return drawingOf(view);
+  const lineAt = (line: number) => view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines));
+  return {
+    ...drawingOf(view),
+    lineInSight() {
+      // The height into the document at the scroller's top edge, where the editor's own scroller shows its lines. A line the edge cuts with less than half of it in sight gives way to the line after it.
+      const height = Math.max(0, view.scrollDOM.getBoundingClientRect().top - view.documentTop);
+      const block = view.lineBlockAtHeight(height);
+      const shown = block.bottom - height < block.height / 2 && block.to < view.state.doc.length ? view.lineBlockAt(block.to + 1) : block;
+      return view.state.doc.lineAt(shown.from).number;
+    },
+    scrollLineToTop(line) {
+      // No margin, so the line's top stands at the scroller's top and is the line `lineInSight` reads there.
+      view.dispatch({ effects: EditorView.scrollIntoView(lineAt(line).from, { y: "start", yMargin: 0 }) });
+    },
+  };
 }

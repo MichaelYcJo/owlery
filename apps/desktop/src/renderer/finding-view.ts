@@ -12,7 +12,7 @@ import type { ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffFileEntry } from "../shared/protocol-diff";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { type Drawing, drawHunks, drawText } from "./diff-editor";
-import { held, part, request, send, withCode } from "./shared";
+import { held, openFileButton, part, request, send, withCode } from "./shared";
 import { showView } from "./screens";
 import { fileNotDrawnSays, findingFileNotDrawnSays, findingFileSays, type FindingOpening, fixElsewhereSays, fixHeadSays, fixSays, OPEN_IN_EDITOR } from "./view/diff";
 
@@ -68,15 +68,15 @@ export function dropFinding(): void {
   drawn = undefined;
 }
 
-/** "Open in editor" for a file of the worktree, whose press opens it in the editor the person chose in Settings at `line` where one is given, and says under it why where it could not. */
-export function editorButton(path: string, under: HTMLElement, line?: number): HTMLElement {
+/** "Open in editor" for a file of the worktree, whose press opens it in the editor the person chose in Settings at `line` where one is given, read at the press where it is a function, and says under it why where it could not. */
+export function editorButton(path: string, under: HTMLElement, line?: number | (() => number | undefined)): HTMLElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "quiet";
   button.textContent = OPEN_IN_EDITOR;
   button.title = "Open the worktree's file in the editor chosen in Settings";
   button.addEventListener("click", () => {
-    void window.owlery.openInEditor(path, line, undefined).then((failure) => {
+    void window.owlery.openInEditor(path, typeof line === "function" ? line() : line, undefined).then((failure) => {
       under.querySelector(".editor-failed")?.remove();
       if (failure !== null) under.append(part("editor-failed", failure));
     });
@@ -84,8 +84,8 @@ export function editorButton(path: string, under: HTMLElement, line?: number): H
   return button;
 }
 
-/** Draws the finding's file in `place` under `bar`: the file's half, then the fix's. It draws nothing again where nothing it draws changed. */
-export function showFinding(place: HTMLElement, workItem: WorkItem, bar: HTMLElement): void {
+/** Draws the finding's file in `place` under `bar`: the file's half, with "Open file" at the end of its sentence, whose press calls `open` with the finding's opening, then the fix's. It draws nothing again where nothing it draws changed. */
+export function showFinding(place: HTMLElement, workItem: WorkItem, bar: HTMLElement, open: (opening: FindingOpening) => void): void {
   if (asked === undefined) return;
   const key = JSON.stringify([asked.workItemId, asked.opening, asked.file !== null, asked.fixFiles !== null, asked.fixBody !== null]);
   if (key === drawn) return;
@@ -95,7 +95,10 @@ export function showFinding(place: HTMLElement, workItem: WorkItem, bar: HTMLEle
   const { opening } = asked;
   const file = document.createElement("section");
   file.className = "finding-file";
-  file.append(withCode("finding-says", findingFileSays(opening), "p"));
+  const head = document.createElement("div");
+  head.className = "finding-head";
+  head.append(withCode("finding-says", findingFileSays(opening), "p"), openFileButton(`Open ${opening.path} in the Files tab, at the finding's lines`, () => open(opening)));
+  file.append(head);
   const text = document.createElement("div");
   text.className = "finding-text";
   file.append(text);

@@ -159,8 +159,8 @@ describe("the Changes tab in the built app", () => {
     await app.until(`document.querySelector('#repositories button[data-work-item="${String(shown.id)}"] .mark[data-inspection="cleared"]')`, "the cleared inspection on the work item's line");
     await openView(shown);
     await app.until(`document.querySelector("#place-tabs .tab.changes")`, "the Changes tab");
-    // The view opens to its inspection sheet; the Changes tab stands after the sheet's tab and before the pane's.
-    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.querySelector(".label").textContent)`)).toEqual(["Inspection sheet", "Changes", "Shell"]);
+    // The view opens to its inspection sheet; the Changes tab stands after the sheet's tab, and the Files tab after it before the pane's.
+    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.querySelector(".label").textContent)`)).toEqual(["Inspection sheet", "Changes", "Files", "Shell"]);
     expect(await sent()).toEqual({ readDiffFiles: 0, readDiffFile: 0, readFileAt: 0 });
     expect(await place()).toEqual({ shown: false, parts: 0, editors: 0 });
 
@@ -175,7 +175,7 @@ describe("the Changes tab in the built app", () => {
     expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="한국어.txt"] .cm-line.diff-added')].map((line) => line.textContent)`)).toEqual(KOREAN);
     expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="한국어.txt"] .cm-line.diff-added')].map((line) => line.dataset.new)`)).toEqual(["1", "2", "3"]);
     expect(await app.evaluate(`document.querySelector('#changes [data-path="한국어.txt"] .cm-line.diff-hunk').dataset.hunk`)).toBe("0,0,1,3");
-    expect(await app.evaluate(`document.querySelector('#changes [data-path="feature.txt"] .file-head').textContent`)).toBe("feature.txtModified+1 −3");
+    expect(await app.evaluate(`document.querySelector('#changes [data-path="feature.txt"] .file-head').textContent`)).toBe("feature.txtModified+1 −3Open file");
     // A line that holds a carriage return is one drawn line with that character in its text, and the line after it carries its own number.
     await app.evaluate(`document.querySelector('#changes [data-path="progress.txt"]').scrollIntoView({ block: "start" })`);
     await app.until(`document.querySelector('#changes [data-path="progress.txt"] .cm-line.diff-added')`, "the lines of the file with a carriage return drawn");
@@ -192,6 +192,8 @@ describe("the Changes tab in the built app", () => {
 
     // A pane's tab comes in front: the tab's place is emptied, its drawings go, and nothing more is asked.
     const before = await sent();
+    // The strip of tabs holds more than its width at the app's window size, so the pane's tab is scrolled into sight first, as a person scrolls the strip.
+    await app.evaluate(`document.querySelector("#tabs .tab .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#tabs .tab .label");
     await app.until(`!document.getElementById("stage").hidden`, "the stage with the pane in front");
     expect(await place()).toEqual({ shown: false, parts: 0, editors: 0 });
@@ -201,6 +203,8 @@ describe("the Changes tab in the built app", () => {
   it("opens a commit pressed in the view's commits against its first parent, with the sheet in front, by pointer and by keyboard, and a root commit against an empty tree (scenario 4)", async () => {
     await openView(shown);
     // The sheet stands in front when the commit is pressed, and the press puts the Changes tab in front of it.
+    // The strip of tabs holds more than its width, and a pane's tab pressed before scrolled it past the sheet's tab, so that tab is scrolled into sight first, as a person scrolls the strip.
+    await app.evaluate(`document.querySelector("#place-tabs .tab.back .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#view-detail section.commits .commit > .open")`, "the sheet in front and the view's commits as buttons");
     const fix = fixedIn.slice(0, 7);
@@ -209,7 +213,7 @@ describe("the Changes tab in the built app", () => {
     expect(await app.evaluate(`document.querySelector("#changes .changes-says").textContent`)).toBe(`Commit ${fix} against its first parent ${git(shown.worktree, "rev-parse", "--short=7", `${fixedIn}^`).trim()}.`);
     expect(await app.evaluate(`document.querySelector("#changes .changes-bar select").value`)).toBe(`commit ${fix}`);
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .diff-file")].map((file) => file.dataset.path)`)).toEqual(["feature.txt"]);
-    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false]);
+    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false, false]);
 
     // By keyboard: a changed file's row, focused and pressed with Enter, opens the branch at that file.
     await app.evaluate(`document.querySelector('#view-detail section.files .file > .open[title*="한국어.txt"]').focus()`);
@@ -235,11 +239,13 @@ describe("the Changes tab in the built app", () => {
 
   it("opens a finding's place, by pointer and by keyboard, at the file as its round read it, at its line, with the fix's diff beside it (scenarios 10 and 11)", async () => {
     await openView(shown);
+    // The strip of tabs holds more than its width, and a pane's tab pressed before scrolled it past the sheet's tab, so that tab is scrolled into sight first, as a person scrolls the strip.
+    await app.evaluate(`document.querySelector("#place-tabs .tab.back .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#back .finding .places .open")`, "the finding's place as a button");
     await app.click("#back .finding .places .open");
     await app.until(`document.querySelector("#changes .finding-text .cm-line.diff-marked") && document.querySelector("#changes .finding-diff .cm-line")`, "the finding's file and the fix's diff");
-    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false]);
+    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false, false]);
     expect(await app.evaluate(`document.querySelector("#changes .finding-says").textContent`)).toBe(`Finding 1 of round 1: feature.txt, line 1, as round 1 read it at ${target.slice(0, 7)}.`);
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent)`)).toEqual(["A greeting"]);
     // The file's three lines, the carriage return of the second its own character, and no empty line after the newline that ends the last.
@@ -250,6 +256,8 @@ describe("the Changes tab in the built app", () => {
     expect(await app.evaluate(`window.sentOfDiff.filter((m) => m.type === "readFileAt").map((m) => [m.commit, m.path])`)).toEqual([[target, "feature.txt"]]);
 
     // By keyboard: the sheet comes back through its tab, and the place, focused and pressed with Enter, opens the file again.
+    // The strip of tabs holds more than its width, and a pane's tab pressed before scrolled it past the sheet's tab, so that tab is scrolled into sight first, as a person scrolls the strip.
+    await app.evaluate(`document.querySelector("#place-tabs .tab.back .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .finding .places .open")`, "the sheet in front again");
     await app.evaluate(`document.querySelector("#back .finding .places .open").focus()`);
