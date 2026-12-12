@@ -347,8 +347,9 @@ describe("the Files tab in the built app", () => {
     await app.until(`document.querySelector("#place-tabs .tab.changes.active") && document.querySelectorAll('${file} .cm-line.diff-added, ${file} .cm-line.diff-removed, ${file} .cm-line.diff-context').length === 4`, "the commit's change of the committed file drawn");
     const head = `${file} .file-head > button.quiet`;
     expect(await app.evaluate(`document.querySelector('${head}').textContent`)).toBe("Open file");
+    // A selection from the line `text` of a kind to the end of the line `to` of another kind, made from its end back to its start, as a person drags upward, so the selection's anchor stands in the later line; `to` is the line itself where it is not given.
+    const select = (text: string, kind: string, to?: [string, string]): string => `(() => { const find = (words, which) => [...document.querySelectorAll('${file} .cm-line.diff-' + which)].find((each) => each.textContent === words).firstChild; const start = find(${JSON.stringify(text)}, ${JSON.stringify(kind)}); const end = ${to === undefined ? "start" : `find(${JSON.stringify(to[0])}, ${JSON.stringify(to[1])})`}; getSelection().setBaseAndExtent(end, ${to === undefined ? "3" : "2"}, start, 0); })()`;
     // A selection of the third line, which the commit did not change.
-    const select = (text: string, kind: string): string => `(() => { const line = [...document.querySelectorAll('${file} .cm-line.diff-${kind}')].find((each) => each.textContent === ${JSON.stringify(text)}); const range = document.createRange(); range.setStart(line.firstChild, 0); range.setEnd(line.firstChild, 3); getSelection().removeAllRanges(); getSelection().addRange(range); })()`;
     await app.evaluate(select("a third line", "context"));
     await app.click(head);
     await app.until(drawnAs("src/committed.txt"), "the committed file drawn at the selected line");
@@ -358,11 +359,11 @@ describe("the Files tab in the built app", () => {
     expect((await app.evaluate<[string, unknown][]>(`window.sentOfFiles.filter((m) => m.type === "readWorktreeFile").slice(-1).map((m) => [m.path, m.since])`))).toEqual([["src/committed.txt", { commit }]]);
     expect(await app.evaluate(`document.querySelectorAll("#files .file-differs").length`)).toBe(0);
 
-    // A selection of a removed line takes the first line after it that the new side holds.
+    // A selection that starts in a removed line and ends in the third line takes the first line after the removed one that the new side holds, where the start and not the end sets the line.
     await openView(shown);
     await app.click("#place-tabs .tab.changes .label");
     await app.until(`document.querySelector('${file} .cm-line.diff-removed')`, "the Changes tab with the commit's change drawn again");
-    await app.evaluate(select("the first line of committed", "removed"));
+    await app.evaluate(select("the first line of committed", "removed", ["a third line", "context"]));
     await app.click(head);
     await app.until(drawnAs("src/committed.txt"), "the committed file drawn at the line after the removed one");
     expect(await marked()).toEqual([COMMITTED[0]]);
