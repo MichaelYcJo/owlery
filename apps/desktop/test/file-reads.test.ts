@@ -146,7 +146,7 @@ describe("the entries of a folder", () => {
     await expect(readFolder(place, "README.md")).rejects.toThrow("The folder README.md is none that the worktree, git's index or the base holds.");
     expect((await readFolder(place, "many", { listed: 3 })).entries).toHaveLength(3);
     await expect(readFolder(place, "many", { listed: 2 })).rejects.toThrow("The folder many holds 3 entries, more than the 2 the Files tab lists.");
-    await expect(readFolder(place, "", { listed: 2 })).rejects.toThrow("The folder at the worktree's top holds 5 entries, more than the 2 the Files tab lists.");
+    await expect(readFolder(place, "", { listed: 2 })).rejects.toThrow("The folder at the worktree's top holds 4 entries, more than the 2 the Files tab lists.");
     rmSync(worktree, { recursive: true, force: true });
     await expect(readFolder(place, "")).rejects.toThrow(`The worktree ${worktree} is gone, so Owlery cannot read its changes.`);
   });
@@ -182,7 +182,7 @@ describe("the file the worktree holds", () => {
 
   it("says whether the file differs from the file a side holds at the path: a commit, a tree and the index, and the worktree itself, and says nothing where it is given no side or its side is gone (scenario 4)", async () => {
     const { worktree, place } = await workItem("Differs");
-    const commit = committed(worktree, "files", { "same.txt": "same\n", "changes.txt": "one\n", "removed.txt": "removed\n", "large.txt": "y".repeat(DIFF_FILE_BYTES + 1) });
+    const commit = committed(worktree, "files", { "same.txt": "same\n", "changes.txt": "one\n", "removed.txt": "removed\n", "large.txt": "y".repeat(DIFF_FILE_BYTES + 1), "sub/inner.txt": "inner\n" });
     const tree = git(worktree, "rev-parse", "HEAD^{tree}").trim();
     written(worktree, { "changes.txt": "two\n", "added.txt": "added\n", "large.txt": "y".repeat(DIFF_FILE_BYTES) + "z" });
     rmSync(join(worktree, "removed.txt"));
@@ -193,6 +193,8 @@ describe("the file the worktree holds", () => {
       expect(await differs("added.txt", side)).toBe(true);
       expect(await differs("removed.txt", side)).toBe(true);
       expect(await differs("nowhere.txt", side)).toBe(false);
+      // The commit holds a folder at `sub`, and the worktree holds one: neither holds a file there.
+      expect(await differs("sub", side)).toBe(false);
       expect(await differs("large.txt", side)).toBe(true);
     }
     expect(await readWorktreeFile(place, "large.txt", { commit })).toMatchObject({ tooLarge: true, differs: true });

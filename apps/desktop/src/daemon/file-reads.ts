@@ -134,10 +134,6 @@ export async function readFolder(place: DiffPlace, folder: string, bounds: { lis
     ignoredNames(worktree, scope, prefix),
   ]);
   const listed = bounds.listed ?? DIFF_FILES_LISTED;
-  const holds = (count: number): void => {
-    if (count > listed) throw new Error(`The folder ${folder === "" ? "at the worktree's top" : folder} holds ${String(count)} entries, more than the ${String(listed)} the Files tab lists.`);
-  };
-  holds(dirents?.length ?? 0);
   const noted = new Map<string, Noted>();
   for (const { path, change } of changed) {
     const below = path.slice(prefix.length).split("/");
@@ -151,9 +147,8 @@ export async function readFolder(place: DiffPlace, folder: string, bounds: { lis
     if (dirent.name === ".git") continue;
     entries.set(dirent.name, { name: dirent.name, kind: dirent.isSymbolicLink() ? "link" : dirent.isDirectory() ? "folder" : "file", ignored: ignored.has(dirent.name), change: null });
   }
-  // A path the changes name and the disk does not hold stands as deleted: a file, or a folder where a path below it is named.
-  for (const [name, note] of noted) if (!entries.has(name) && note.exact === "deleted") entries.set(name, { name, kind: note.deeper ? "folder" : "file", ignored: false, change: null });
-  for (const [name, note] of noted) if (!entries.has(name) && note.deeper) entries.set(name, { name, kind: "folder", ignored: false, change: null });
+  // A path the changes name and the disk does not hold stands as it was deleted: a folder where a path below it is named, otherwise a file.
+  for (const [name, note] of noted) if (!entries.has(name) && (note.deeper || note.exact === "deleted")) entries.set(name, { name, kind: note.deeper ? "folder" : "file", ignored: false, change: null });
   // A folder that holds a repository of its own is one, and git lists it as a path whole.
   const onDisk = new Set((dirents ?? []).map(({ name }) => name));
   await inTurns([...entries.values()].filter(({ kind, name, ignored: skipped }) => kind === "folder" && !skipped && onDisk.has(name)), async (entry) => {
@@ -162,9 +157,9 @@ export async function readFolder(place: DiffPlace, folder: string, bounds: { lis
   for (const entry of entries.values()) {
     const note = noted.get(entry.name);
     if (entry.ignored || note === undefined) continue;
-    entry.change = entry.kind === "folder" ? (note.deeper ? "holds" : note.exact) : (note.exact ?? (note.deeper ? "modified" : null));
+    entry.change = entry.kind === "folder" && note.deeper ? "holds" : note.exact;
   }
-  holds(entries.size);
+  if (entries.size > listed) throw new Error(`The folder ${folder === "" ? "at the worktree's top" : folder} holds ${String(entries.size)} entries, more than the ${String(listed)} the Files tab lists.`);
   if (dirents === null && entries.size === 0 && !(await indexHolds(worktree, folder))) throw new Error(`The folder ${folder} is none that the worktree, git's index or the base holds.`);
   return { from, entries: [...entries.values()].sort(inOrder) };
 }
