@@ -65,6 +65,7 @@ import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
 import { takeFilesRefusal, takeFolderRead, takeWorktreeFile } from "./files-view";
+import { takeFileSaved, takeSaveRefusal } from "./file-edit";
 import { takeCommentKey, takeLineComments, takeLineCommentsChanged, takeLineCommentsRefusal, takeLineCommentsSent } from "./line-comments";
 import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
 import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
@@ -617,8 +618,8 @@ const HANDLERS: Handlers = {
   indexChanged: takeIndexChanged,
   committed: takeCommitted,
   pushed: takePushed,
-  // The answer to a save of the Files tab, which no control of this build sends, so it is let go.
-  worktreeFileSaved() {},
+  // The answer to a save of the Files tab, after which its file is read again. An answer to a save whose file the tab let go is let go.
+  worktreeFileSaved: takeFileSaved,
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);
   },
@@ -664,8 +665,8 @@ const HANDLERS: Handlers = {
     if (takeRecordFile(message.requestId, { refusal: said })) return;
     // The refusal of a read of the Changes tab is said in its place, or in the place of the file that asked.
     if (takeChangesRefusal(message.requestId, said)) return;
-    // So is the refusal of a read of the Files tab, in the place of the folder or the file, with the tab's own sentence for a daemon that reads no worktree's files.
-    if (takeFilesRefusal(message.requestId, message)) return;
+    // So is the refusal of a read of the Files tab, in the place of the folder or the file, with the tab's own sentence for a daemon that reads no worktree's files, and the refusal of a save, in the file's head, with its own sentence for a daemon that saves none.
+    if (takeFilesRefusal(message.requestId, message) || takeSaveRefusal(message.requestId, message)) return;
     // So is the refusal of a comment's request, in the composer, the edit or the bar.
     if (takeLineCommentsRefusal(message.requestId, said)) return;
     // So is a staging control's refused act, in the tab's bar, and a refused commit or push, in its commit bar.

@@ -2,18 +2,19 @@
 // its own, as the Changes tab stands: its bar with "Refresh" and the
 // sentence of what its marks are read against, the worktree's tree at its
 // left (./file-tree), and at its right the file pressed in the tree or
-// opened by `openFile`, as the worktree holds it, drawn read-only by
-// ./diff-editor, under a head that names its path, says where it differs
-// from the side its line was read at, and offers "Open in editor". It reads
-// its folders and its file again where the work item's head or changes move
-// or a pane of it changes its state, and at "Refresh", and lets everything
-// go when another part comes in front or the view is left. What it says is
-// ./view/files.
+// opened by `openFile`, as the worktree holds it, drawn by ./diff-editor and
+// edited and saved by ./file-edit, under a head that names its path, says
+// where it differs from the side its line was read at, and offers "Open in
+// editor". It reads its folders and its file again where the work item's head
+// or changes move or a pane of it changes its state, and at "Refresh", and a
+// read never replaces an unsaved text; it lets everything go when another
+// part comes in front or the view is left. What it says is ./view/files.
 import type { ServerMessage } from "../shared/protocol";
 import type { DiffSide } from "../shared/protocol-diff";
 import type { WorktreeFileRead } from "../shared/protocol-files";
 import type { WorkItem } from "../shared/protocol-work-item";
-import { drawText, type TextDrawing } from "./diff-editor";
+import type { TextDrawing } from "./diff-editor";
+import { drawEdited, dropEdit, editTakes, editUnsaved, holdEdit, placeEdit } from "./file-edit";
 import { askTree, drawTree, dropTree, readTreeAgain, takeFolder, takeFolderRefusal, treeFrom, treeVersion } from "./file-tree";
 import { editorButton } from "./finding-view";
 import { byId, codeNodes, held, part, request, send, withCode } from "./shared";
@@ -36,7 +37,7 @@ interface FileShown {
   keep: number | null;
 }
 
-/** What the tab holds while it is in front: the work item, the key it was read at (./view/diff, `changesKey`), its places in the page, the file, a count that moves with each change the file's place shows, and what the bar, the tree and the file last drew. */
+/** What the tab holds while it is in front: the work item, the key it was read at (./view/diff, `changesKey`), its places in the page, the file, a count that moves with each change the file's place shows and one that moves with each change its head alone shows, and what the bar, the tree, the file and its head last drew. */
 let tab:
   | {
       workItemId: number;
@@ -46,7 +47,8 @@ let tab:
       shown: HTMLElement;
       file: FileShown | null;
       fileVersion: number;
-      drawn: { says: string | null; tree: string; file: string } | null;
+      headVersion: number;
+      drawn: { says: string | null; tree: string; file: string; head: string } | null;
     }
   | undefined;
 // The drawing of the file's text, which goes with the file's place.
@@ -84,7 +86,7 @@ function begin(workItem: WorkItem): NonNullable<typeof tab> {
   split.className = "files-split";
   split.append(tree, shown);
   files.replaceChildren(bar, split);
-  tab = { workItemId: workItem.id, key: changesKey(workItem, held.sessions), says, tree, shown, file: null, fileVersion: 0, drawn: null };
+  tab = { workItemId: workItem.id, key: changesKey(workItem, held.sessions), says, tree, shown, file: null, fileVersion: 0, headVersion: 0, drawn: null };
   askTree(workItem.id);
   return tab;
 }
@@ -122,10 +124,25 @@ export function showFiles(workItem: WorkItem): void {
   const selected = current.file?.path ?? null;
   const treeKey = JSON.stringify([treeVersion(), selected]);
   const fileKey = String(current.fileVersion);
+  const headKey = String(current.headVersion);
   if (current.drawn?.says !== says) current.says.replaceChildren(...(says === null ? [] : codeNodes(says)));
   if (current.drawn?.tree !== treeKey) drawTree(current.tree, selected, (path) => openFile(workItem.id, path, null, null), () => showView());
   if (current.drawn?.file !== fileKey) drawFile(workItem, current);
-  current.drawn = { says, tree: treeKey, file: fileKey };
+  else if (current.drawn.head !== headKey) drawHeadAgain(workItem, current);
+  holdEdit(workItem);
+  current.drawn = { says, tree: treeKey, file: fileKey, head: headKey };
+}
+
+/** The file's head: its path, where it differs from the side its line was read at, and "Open in editor", with the path's element apart, after which the edit puts its unsaved mark (./file-edit, `drawEdited`). */
+function fileHead(workItem: WorkItem, file: FileShown): { head: HTMLElement; path: HTMLElement } {
+  const head = document.createElement("header");
+  head.className = "file-head";
+  const path = withCode("path", `\`${file.path}\``);
+  head.append(path);
+  const differs = differsSays(file.since, file.read?.differs ?? null, file.line !== null, file.read?.tooLarge === true);
+  if (differs !== null) head.append(withCode("file-differs", differs, "p"));
+  head.append(editorButton(`${workItem.worktree}/${file.path}`, head, () => drawing?.lineInSight() ?? file.line?.first));
+  return { head, path };
 }
 
 /** Draws the file's place: its head and its text, or why it draws none, or nothing where no file was opened. */
@@ -134,26 +151,34 @@ function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
   drawing = null;
   const file = current.file;
   if (file === null) {
+    dropEdit();
     current.shown.replaceChildren();
     return;
   }
-  const head = document.createElement("header");
-  head.className = "file-head";
-  head.append(withCode("path", `\`${file.path}\``));
-  const differs = differsSays(file.since, file.read?.differs ?? null, file.line !== null, file.read?.tooLarge === true);
-  if (differs !== null) head.append(withCode("file-differs", differs, "p"));
+  const { head, path } = fileHead(workItem, file);
   const body = document.createElement("div");
   body.className = "file-text";
-  head.append(editorButton(`${workItem.worktree}/${file.path}`, head, () => drawing?.lineInSight() ?? file.line?.first));
   current.shown.replaceChildren(head, body);
+  if (file.refusal !== null || file.read === null || file.read.text === null) dropEdit();
   if (file.refusal !== null) body.append(withCode("file-refused", file.refusal, "p"));
   else if (file.read === null) body.append(part("file-reading", FILE_READING));
   else if (file.read.text === null) body.append(withCode("file-not-drawn", fileNotDrawnSays(file.path, file.read) ?? "", "p"));
   else {
-    drawing = drawText(body, file.read.text, file.line);
+    const workItemId = workItem.id;
+    drawing = drawEdited({ head, path, body }, workItem, file.path, { ...file.read, text: file.read.text }, file.line, () => readAgain(workItemId));
     if (file.keep !== null) drawing.scrollLineToTop(file.keep);
     else if (file.line !== null) drawing.scrollToLine(file.line.first);
   }
+}
+
+/** Draws the file's head again in place of the one drawn, keeping the drawing, as after a read whose text the drawing holds. */
+function drawHeadAgain(workItem: WorkItem, current: NonNullable<typeof tab>): void {
+  const file = current.file;
+  const drawn = current.shown.querySelector(":scope > .file-head");
+  if (file === null || drawn === null) return;
+  const { head, path } = fileHead(workItem, file);
+  placeEdit({ head, path });
+  drawn.replaceWith(head);
 }
 
 /** Draws the tab again where it is in front. */
@@ -168,14 +193,17 @@ export function takeFolderRead(message: Extract<ServerMessage, { type: "folder" 
   return true;
 }
 
-/** Takes the daemon's `worktreeFile`, and answers whether it answered the tab's file. */
+/** Takes the daemon's `worktreeFile`, and answers whether it answered the tab's file. A read of a file whose drawing holds an unsaved text keeps the drawing, and one whose text the drawing holds draws the head alone again (./file-edit, `editTakes`). */
 export function takeWorktreeFile(message: Extract<ServerMessage, { type: "worktreeFile" }>): boolean {
   if (letGoAsks.delete(message.requestId)) return true;
   const file = tab?.file;
   if (tab === undefined || file == null || file.request !== message.requestId) return false;
-  const { text, binary, tooLarge, link, differs } = message;
-  tab.file = { ...file, request: null, read: { text, binary, tooLarge, link, differs }, refusal: null };
-  tab.fileVersion += 1;
+  const { text, binary, tooLarge, link, differs, edit } = message;
+  const read: WorktreeFileRead = { text, binary, tooLarge, link, differs, ...(edit === undefined ? {} : { edit }) };
+  const takes = editTakes(file.path, read);
+  tab.file = { ...file, request: null, read: takes === "kept" ? file.read : read, refusal: null };
+  if (takes === "drawn") tab.fileVersion += 1;
+  else if (takes === "head") tab.headVersion += 1;
   redraw();
   return true;
 }
@@ -190,6 +218,11 @@ export function takeFilesRefusal(requestId: number, refusal: { message: string; 
   if (letGoAsks.delete(requestId)) return true;
   const file = tab?.file;
   if (tab === undefined || file == null || file.request !== requestId) return false;
+  // A refused read of a file that holds an unsaved text leaves the drawing as it stands.
+  if (editUnsaved(file.path)) {
+    tab.file = { ...file, request: null };
+    return true;
+  }
   tab.file = { ...file, request: null, read: null, refusal: said };
   tab.fileVersion += 1;
   redraw();
@@ -216,6 +249,7 @@ export function openFile(workItemId: number, path: string, line: Lines | null, s
 export function dropFiles(): void {
   dropTree();
   if (tab?.file?.request != null) letGoAsks.add(tab.file.request);
+  dropEdit();
   drawing?.destroy();
   drawing = null;
   tab = undefined;

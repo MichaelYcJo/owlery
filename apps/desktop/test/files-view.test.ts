@@ -169,7 +169,7 @@ describe("the Files tab in the built app", () => {
     made?.remove();
   }, STOP_MS);
 
-  it("asks nothing until its tab is in front, then lists the worktree's top with the changes from the base marked and the ignored entries in their ink, opens a folder at a press and draws a file pressed in it read-only with its numbers (scenarios 1, 2, 3 and 6)", async () => {
+  it("asks nothing until its tab is in front, then lists the worktree's top with the changes from the base marked and the ignored entries in their ink, opens a folder at a press and draws a file pressed in it with its numbers (scenarios 1, 2, 3 and 6)", async () => {
     await openView(shown);
     await app.until(`document.querySelector("#place-tabs .tab.files")`, "the Files tab");
     // The Files tab stands after the Changes tab and before the pane's.
@@ -218,8 +218,7 @@ describe("the Files tab in the built app", () => {
     expect(await app.evaluate(`[...document.querySelectorAll("#files .cm-lineNumbers .cm-gutterElement")].filter((each) => each.style.visibility !== "hidden").map((each) => each.textContent)`)).toEqual(["1", "2", "3"]);
     expect(await app.evaluate(`document.querySelector("#files .file-head .path").textContent`)).toBe("src/committed.txt");
     expect(await app.evaluate(`document.querySelector("#files .file-head button").textContent`)).toBe("Open in editor");
-    // The text cannot be changed, and no line is marked or said to differ where the file was opened from the tree.
-    expect(await app.evaluate(`document.querySelector("#files .cm-content").getAttribute("contenteditable")`)).toBe("false");
+    // No line is marked or said to differ where the file was opened from the tree. Whether the text takes typing is #1083's, in ./file-edit.test.ts.
     expect(await app.evaluate(`document.querySelectorAll("#files .cm-line.diff-marked, #files .file-differs").length`)).toBe(0);
     expect(await app.evaluate(`document.querySelector('${row("src/committed.txt")}').classList.contains("selected")`)).toBe(true);
     expect(await app.evaluate(`window.sentOfFiles.filter((m) => m.type === "readWorktreeFile").map((m) => [m.path, m.since])`)).toEqual([["src/committed.txt", null]]);
