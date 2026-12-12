@@ -2,8 +2,9 @@
 // The editors' candidates' own functions (`editor-candidates.ts`): the fetch
 // of a candidate's packages from the registry, which names the package and
 // the version it could not fetch (acceptance row A4 of #1082), the refusal of
-// a package a candidate does not pin, and the bytes of each bundled file by
-// package. The registry and the unpacking are stand-ins; the measurement's
+// a package a candidate does not pin or pins outside a dependent's range,
+// CodeMirror's core pinned where the app's install resolves it, and the bytes
+// of each bundled file by package. The registry and the unpacking are stand-ins; the measurement's
 // run, `editor-measurement.test.ts`, fetches from the registry.
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
@@ -12,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Metafile } from "esbuild";
 import { afterEach, describe, expect, it } from "vitest";
-import { type Answer, bundledFilesOf, CANDIDATES, type Fetching, fetchPackages, registryOf, unpinned } from "./editor-candidates";
+import { type Answer, bundledFilesOf, CANDIDATES, type Fetching, fetchPackages, inRange, registryOf, unpinned } from "./editor-candidates";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -126,19 +127,61 @@ describe("the registry the packages come from", () => {
 });
 
 describe("a candidate's pins", () => {
-  it("name each dependency of a pinned package that the candidate does not pin, and none where every one is pinned", () => {
+  it("name each dependency of a pinned package that the candidate does not pin, and none where every one is pinned in its range", () => {
     const packages = [
       { name: "@codemirror/view", version: "6.44.2" },
       { name: "@codemirror/state", version: "6.7.6" },
       { name: "crelt", version: "1.0.7" },
     ];
-    const dependencies: Record<string, string[]> = { "@codemirror/view": ["@codemirror/state", "crelt", "style-mod", "w3c-keyname"], "@codemirror/state": ["@marijn/find-cluster-break"], crelt: [] };
-    expect(unpinned(packages, (name) => dependencies[name] ?? [])).toEqual([
+    const dependencies: Record<string, Record<string, string>> = { "@codemirror/view": { "@codemirror/state": "^6.7.0", crelt: "^1.0.6", "style-mod": "^4.1.0", "w3c-keyname": "^2.2.4" }, "@codemirror/state": { "@marijn/find-cluster-break": "^1.0.0" }, crelt: {} };
+    expect(unpinned(packages, (name) => dependencies[name] ?? {})).toEqual([
       "@codemirror/view@6.44.2 depends on style-mod, which the candidate does not pin",
       "@codemirror/view@6.44.2 depends on w3c-keyname, which the candidate does not pin",
       "@codemirror/state@6.7.6 depends on @marijn/find-cluster-break, which the candidate does not pin",
     ]);
-    expect(unpinned(packages.slice(2), () => [])).toEqual([]);
+    expect(unpinned(packages.slice(2), () => ({}))).toEqual([]);
+  });
+
+  it("name a pin outside the caret or exact range a dependent names, and a range of another form, which the check does not read", () => {
+    const packages = [
+      { name: "@codemirror/view", version: "6.45.0" },
+      { name: "style-mod", version: "4.1.5" },
+      { name: "monaco-editor", version: "0.58.0" },
+      { name: "marked", version: "14.0.1" },
+      { name: "crelt", version: "1.0.7" },
+    ];
+    const dependencies: Record<string, Record<string, string>> = { "@codemirror/view": { "style-mod": "^4.2.0", crelt: "~1.0.6" }, "monaco-editor": { marked: "14.0.0" } };
+    expect(unpinned(packages, (name) => dependencies[name] ?? {})).toEqual([
+      "@codemirror/view@6.45.0 depends on style-mod ^4.2.0, and the candidate pins 4.1.5",
+      "@codemirror/view@6.45.0 depends on crelt ~1.0.6, a range this check does not read",
+      "monaco-editor@0.58.0 depends on marked 14.0.0, and the candidate pins 14.0.1",
+    ]);
+  });
+});
+
+describe("a version in a range", () => {
+  it("lies in an exact range alone at that version, and in a caret range as npm reads one, by the first number that is not zero", () => {
+    const cases: [string, string, boolean | null][] = [
+      ["0.0.2-145", "0.0.2-145", true],
+      ["14.0.0", "14.0.0", true],
+      ["14.0.1", "14.0.0", false],
+      ["4.1.5", "^4.1.0", true],
+      ["4.1.0", "^4.1.0", true],
+      ["4.2.0", "^4.1.5", true],
+      ["4.0.9", "^4.1.0", false],
+      ["4.1.4", "^4.1.5", false],
+      ["5.0.0", "^4.1.0", false],
+      ["0.3.5", "^0.3.2", true],
+      ["0.3.1", "^0.3.2", false],
+      ["0.4.0", "^0.3.2", false],
+      ["1.3.2", "^0.3.2", false],
+      ["0.0.3", "^0.0.3", true],
+      ["0.0.4", "^0.0.3", false],
+      ["0.1.3", "^0.0.3", false],
+      ["1.0.7", "~1.0.6", null],
+      ["0.0.2-146", "^0.0.2", null],
+    ];
+    expect(cases.map(([version, range]) => [version, range, inRange(version, range)])).toEqual(cases);
   });
 });
 

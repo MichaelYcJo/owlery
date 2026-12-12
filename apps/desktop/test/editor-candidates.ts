@@ -10,7 +10,7 @@
 // `editor-candidates.test.ts` holds the cases of the functions.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { Metafile } from "esbuild";
 
@@ -54,6 +54,18 @@ export interface Candidate {
 /** The version of a package the app installs, which its `package.json` pins exactly. */
 function installed(name: string): string {
   return (JSON.parse(readFileSync(join(APP_DIR, "node_modules", name, "package.json"), "utf8")) as { version: string }).version;
+}
+
+/**
+ * The version the app's install holds of `name`, a dependency of `of`, read
+ * beside `of` in pnpm's store, where the window's `renderer.js` takes it
+ * from: pnpm's isolated layout puts a package's dependencies in the
+ * `node_modules` folder that holds the package's own real folder.
+ */
+function installedBeside(of: string, name: string): string {
+  const folder = realpathSync(join(APP_DIR, "node_modules", of));
+  const modules = folder.slice(0, folder.lastIndexOf("node_modules") + "node_modules".length);
+  return (JSON.parse(readFileSync(join(modules, name, "package.json"), "utf8")) as { version: string }).version;
 }
 
 /**
@@ -124,7 +136,8 @@ function monacoEntry(setup: Setup): string {
 /**
  * The candidates. CodeMirror 6 takes `@codemirror/state` and
  * `@codemirror/view` at the versions the app pins, with the packages they
- * reach at the versions `pnpm-lock.yaml` holds; `@codemirror/commands` for
+ * reach at the versions the app's install resolves beside them, which the
+ * window's `renderer.js` holds; `@codemirror/commands` for
  * typing, undo and its keys, and `@codemirror/language` with
  * `@codemirror/lang-javascript` for the colours, with what those reach, at
  * the versions the registry's resolution gave on 2026-12-12. Monaco takes
@@ -138,10 +151,10 @@ export const CANDIDATES: readonly Candidate[] = [
     packages: [
       { name: "@codemirror/state", version: installed("@codemirror/state") },
       { name: "@codemirror/view", version: installed("@codemirror/view") },
-      { name: "@marijn/find-cluster-break", version: "1.0.4" },
-      { name: "crelt", version: "1.0.7" },
-      { name: "style-mod", version: "4.1.5" },
-      { name: "w3c-keyname", version: "2.2.8" },
+      { name: "@marijn/find-cluster-break", version: installedBeside("@codemirror/state", "@marijn/find-cluster-break") },
+      { name: "crelt", version: installedBeside("@codemirror/view", "crelt") },
+      { name: "style-mod", version: installedBeside("@codemirror/view", "style-mod") },
+      { name: "w3c-keyname", version: installedBeside("@codemirror/view", "w3c-keyname") },
       { name: "@codemirror/commands", version: "6.11.2" },
       { name: "@codemirror/language", version: "6.13.1" },
       { name: "@codemirror/lang-javascript", version: "6.2.5" },
@@ -259,15 +272,38 @@ export async function fetchPackages(packages: readonly Package[], modules: strin
   }
 }
 
-/** Each dependency of a package of `packages` that `packages` does not hold, as a sentence, given the dependencies' names of each package. A candidate pins every package its bundles can reach, so that no version is chosen at the run. */
-export function unpinned(packages: readonly Package[], dependenciesOf: (name: string) => readonly string[]): string[] {
-  const pinned = new Set(packages.map((pinnedPackage) => pinnedPackage.name));
-  return packages.flatMap(({ name, version }) => dependenciesOf(name).flatMap((dependency) => (pinned.has(dependency) ? [] : [`${name}@${version} depends on ${dependency}, which the candidate does not pin`])));
+/** Whether `version` lies in `range`, where the range is that exact version or `^a.b.c`; null for a range of another form, which the caller names. */
+export function inRange(version: string, range: string): boolean | null {
+  if (range === version) return true;
+  const parts = (text: string): [number, number, number] | null => (/^\d+\.\d+\.\d+$/.test(text) ? (text.split(".").map(Number) as [number, number, number]) : null);
+  const have = parts(version);
+  if (have !== null && parts(range) !== null) return false;
+  const caret = range.startsWith("^") ? parts(range.slice(1)) : null;
+  if (have === null || caret === null) return null;
+  const [major, minor, patch] = caret;
+  const [m, n, p] = have;
+  if (major > 0) return m === major && (n > minor || (n === minor && p >= patch));
+  if (minor > 0) return m === 0 && n === minor && p >= patch;
+  return m === 0 && n === 0 && p === patch;
 }
 
-/** The names of the dependencies of the package `name` that `modules` holds. */
-function dependenciesIn(modules: string, name: string): string[] {
-  return Object.keys((JSON.parse(readFileSync(join(modules, name, "package.json"), "utf8")) as { dependencies?: Record<string, string> }).dependencies ?? {});
+/** Each dependency of a package of `packages` that `packages` does not pin, or pins outside the range the package names, as a sentence, given the dependencies of each package with their ranges. A candidate pins every package its bundles can reach, each in the range its dependents name, so that no version is chosen at the run. */
+export function unpinned(packages: readonly Package[], dependenciesOf: (name: string) => Readonly<Record<string, string>>): string[] {
+  const pinned = new Map(packages.map((each) => [each.name, each.version]));
+  return packages.flatMap(({ name, version }) =>
+    Object.entries(dependenciesOf(name)).flatMap(([dependency, range]) => {
+      const at = pinned.get(dependency);
+      if (at === undefined) return [`${name}@${version} depends on ${dependency}, which the candidate does not pin`];
+      const fits = inRange(at, range);
+      if (fits === true) return [];
+      return [fits === null ? `${name}@${version} depends on ${dependency} ${range}, a range this check does not read` : `${name}@${version} depends on ${dependency} ${range}, and the candidate pins ${at}`];
+    }),
+  );
+}
+
+/** The dependencies of the package `name` that `modules` holds, each with its range. */
+function dependenciesIn(modules: string, name: string): Record<string, string> {
+  return (JSON.parse(readFileSync(join(modules, name, "package.json"), "utf8")) as { dependencies?: Record<string, string> }).dependencies ?? {};
 }
 
 /** What a file of a bundle is: the page's script, its style sheet, its worker's script, or a font its style sheet names. */
@@ -323,7 +359,8 @@ async function bundle(entry: string, modules: string, out: string, name: string,
 /**
  * Makes the candidates ready for the measurement, before its first launch:
  * fetches each candidate's packages into a folder of its own, refuses a
- * candidate whose packages reach one it does not pin, and writes the bundle
+ * candidate whose packages reach one it does not pin or pins outside the
+ * range a dependent names, and writes the bundle
  * of each candidate and setup, and Monaco's worker, into `dist/candidates/`
  * in place of what stood there. It answers with the files it wrote.
  */
@@ -335,7 +372,7 @@ export async function prepareCandidates(fetching: Fetching): Promise<BundledFile
     const modules = join(PACKAGES, candidate.name, "node_modules");
     await fetchPackages(candidate.packages, modules, fetching);
     const loose = unpinned(candidate.packages, (name) => dependenciesIn(modules, name));
-    if (loose.length > 0) throw new Error(`${candidate.title} reaches packages it does not pin: ${loose.join("; ")}.`);
+    if (loose.length > 0) throw new Error(`${candidate.title} reaches packages it does not pin, or pins outside a dependent's range: ${loose.join("; ")}.`);
     for (const setup of SETUPS) files.push(...(await bundle(candidate.entries[setup], modules, BUNDLES, bundleName(candidate.name, setup), candidate.name, false)));
     if (candidate.worker !== null) files.push(...(await bundle(candidate.worker, modules, BUNDLES, `${candidate.name}.worker`, candidate.name, true)));
   }
