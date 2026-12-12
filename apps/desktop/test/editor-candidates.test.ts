@@ -101,6 +101,7 @@ describe("the fetch of a candidate's packages", () => {
     ]);
     mkdirSync(join(modules, "@lezer", "common"), { recursive: true });
     writeFileSync(join(modules, "@lezer", "common", "package.json"), JSON.stringify({ name: "@lezer/common", version: "1.5.6" }));
+    writeFileSync(join(modules, "@lezer", "common", "only-in-1.5.6.js"), "");
     mkdirSync(join(modules, "style-mod"), { recursive: true });
     writeFileSync(join(modules, "style-mod", "package.json"), JSON.stringify({ name: "style-mod", version: "4.1.5" }));
     await fetchPackages(
@@ -113,6 +114,7 @@ describe("the fetch of a candidate's packages", () => {
     );
     expect(served.asked).toEqual([`${REGISTRY}@lezer%2fcommon/1.5.7`, `${REGISTRY}tarballs/@lezer/common-1.5.7.tgz`]);
     expect(JSON.parse(readFileSync(join(modules, "@lezer", "common", "package.json"), "utf8"))).toEqual({ name: "@lezer/common", version: "1.5.7" });
+    expect(existsSync(join(modules, "@lezer", "common", "only-in-1.5.6.js")), "a file of the version replaced").toBe(false);
   });
 });
 
