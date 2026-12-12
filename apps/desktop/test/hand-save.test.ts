@@ -8,6 +8,7 @@
 // `Daemon` sends of a save over its socket, in the worktree's turn, are
 // `daemon-hand-save.test.ts`'s, and whether what runs in the work item holds
 // a save is `hand-git-act.test.ts`'s.
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -205,6 +206,10 @@ describe("a save", () => {
     expect(statSync(join(worktree, "run.sh")).mode & 0o7777).toBe(0o755);
     expect(statSync(join(worktree, "run.sh")).ino).not.toBe(inode);
     expect(git(worktree, "show", "--format=", "--summary", "HEAD").trim()).toBe("");
+    // A mode the process's umask would take bits from.
+    chmodSync(join(worktree, "notes.txt"), 0o666);
+    await saveFile({ worktree, branch, environment: ENVIRONMENT }, saveOf(worktree, "notes.txt", "one\ntwo, kept\n"));
+    expect(statSync(join(worktree, "notes.txt")).mode & 0o7777).toBe(0o666);
     expect(readdirSync(worktree).sort()).toEqual(listed);
   });
 
@@ -270,7 +275,7 @@ describe("a save", () => {
     }
   });
 
-  it("refuses a save that would commit, with no byte written, for an empty message, a work item with no branch and a worktree not on its branch, and a write the folder does not take leaves the file whole (E8, E16)", async () => {
+  it("refuses a save that would commit, with no byte written, for an empty message, a work item with no branch and a worktree not on its branch, and a write the folder does not take, or a rename over the file that is refused, leaves the file whole and no other file (E8, E16)", async () => {
     const { worktree, branch } = await workItem();
     const place: SavePlace = { worktree, branch, environment: ENVIRONMENT };
     const refused = async (given: SavePlace, message: string, why: string): Promise<void> => {
@@ -288,5 +293,12 @@ describe("a save", () => {
     await expect(saveFile(place, saveOf(worktree, `${DIRECTORY}/routing.md`, "never\n"))).rejects.toThrow(`Nothing was saved: \`${DIRECTORY}/routing.md\` could not be written:`);
     expect(readFileSync(join(worktree, DIRECTORY, "routing.md"), "utf8")).toContain("| Branch |");
     expect(readdirSync(join(worktree, DIRECTORY)).sort()).toEqual(listed);
+    // A file macOS holds immutable takes the new file beside it and refuses the rename over it, so the new file is removed again.
+    const top = readdirSync(worktree).sort();
+    execFileSync("chflags", ["uchg", join(worktree, "notes.txt")]);
+    cleanups.push(() => void execFileSync("chflags", ["nouchg", join(worktree, "notes.txt")]));
+    await expect(saveFile(place, saveOf(worktree, "notes.txt", "never\n"))).rejects.toThrow("Nothing was saved: `notes.txt` could not be written:");
+    expect(readFileSync(join(worktree, "notes.txt"), "utf8")).toBe("one\ntwo\n");
+    expect(readdirSync(worktree).sort()).toEqual(top);
   });
 });

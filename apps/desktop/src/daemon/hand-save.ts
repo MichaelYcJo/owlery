@@ -215,19 +215,19 @@ async function headOf(worktree: string): Promise<string | null> {
 /**
  * Commits the one path with the message, as the person's own commit: one
  * `git commit` that names the path, so what else is staged stays staged,
- * under `bounds`, as `worktree-stands.ts#commitRunner` states. Where git
- * refuses or the bounds end it, the path is taken out of the index again,
- * so the file stands written and not staged, and the answer carries git's
- * output as git printed it, or why the bounds ended it. A commit that stands
- * after git was ended, as in a hook that runs after it, is given as made.
+ * under `bounds`, as `worktree-stands.ts#commitRunner` states. Git stages
+ * the path for such a commit in an index of its own and writes it into the
+ * worktree's index only once the commit stands, so where git refuses or the
+ * bounds end it the file stands written and not staged, and the answer
+ * carries git's output as git printed it, or why the bounds ended it. A
+ * commit that stands after git was ended, as in a hook that runs after it,
+ * is given as made.
  */
 async function commitOne(worktree: string, path: string, message: string, bounds: CommitBounds): Promise<FileSaved> {
-  const literal = `:(literal)${path}`;
   const before = await headOf(worktree);
-  const committed = await commitRunner(bounds)(worktree, ["commit", "-m", message, "--", literal]);
+  const committed = await commitRunner(bounds)(worktree, ["commit", "-m", message, "--", `:(literal)${path}`]);
   const after = await headOf(worktree);
   if (after !== null && after !== before) return { commit: after, uncommitted: null };
-  await gitIn(worktree, ["reset", "--quiet", "--", literal]);
   return { commit: null, uncommitted: committed.ended === null ? committed.said || `git commit exited with code ${String(committed.code)}` : sentenceOf(committed.ended) };
 }
 
