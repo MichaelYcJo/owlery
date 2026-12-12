@@ -96,6 +96,7 @@ Out, and why:
 | H5 | **The keeper's file.** `ready-worktrees.json` in the daemon's run folder, readable by the user alone, written whole, holds for each repository whose keeping is on, by its main checkout's folder: the command kept with the switch, and the ready worktree where one stands, with its folder, its commit, its block of ports, what it was made from (the texts of both setup files and, for each path the copy listed, its kind, size and modification time and those of every entry under it, read without following a link), its setup as it ended, its measured size, its state, and, during a take, the folder it is moved to. A file that is absent or cannot be read is keeping off everywhere, and the worktrees H1 names are then removed at the start. | Phases 3 and 4; the daemon of a later build. |
 | H6 | **The measurement and the verdict.** `apps/desktop/measurements/ready-worktree.md` holds `## Before the build`, which phase 1 writes, and `## After the build`, which phase 6 writes, each with its date, commit, the machine's cores, memory and free disk, versions, commands and results. Phase 1's record opens `## What this phase found` with the sentence `The bar holds.` or `The bar fails.`, then the two medians and the spread it compared. | The orchestrator, which stops the work where the bar fails; phase 6; the person. |
 | H7 | **The ready worktree's ports.** The ready worktree holds a block of ports chosen as a work item's is, apart from every block a work item or another ready worktree holds, and its setup receives it as a setup pane does (G11). The work item that takes it holds that block, and the block is freed where the ready worktree is removed. | The repository's setup command; the work item's panes; the view's fact of its ports. |
+| H8 | **The load the verdict stands at.** `apps/desktop/measurements/ready-worktree.md` states, in its opening paragraph and in the verdict that opens `## Before the build`, that the verdict holds at the load band `plan.md` *Alternatives considered*, the row of the load the bar is decided at, names. The sentence of *What the times are made of* that holds that no run's time stands outside its kind's spread in the direction of the load goes. In its place the document states what its tables show of the load within that band, and that the runs tell nothing of a heavier load. *The limits outside the repository* names the band as the limit beside the bar. It also states the review's samples of 2026-12-12 with the load before each, each step as *The kinds and the commands* writes it: kind B at 4,543 ms and 4,669 ms near a load of 11, and kind B at 5,626 ms with the take at 42 ms near 17.5, so the difference passes 5 s only near that heavier load. One sentence there says why the bar is not decided at that load, in the document's own words and with no citation of this work item's records. The title names no measurement after the build, since the work stops before phase 6, which would write it. In `changelog.md`, the bullet of the take names the load band its numbers were taken at. | The fix pass, which writes both files; the person who reads the measurement or the release notes; the orchestrator, which stops the work on the verdict. |
 
 ## What the daemon could do beyond the issue
 
@@ -107,68 +108,12 @@ Out, and why:
 
 ## Rule changes
 
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: then one in a folder no work item's records name, and inside each the one that asked first.
-  to: then one in a folder no work item's records name, then the setup of a repository's ready worktree, and inside each the one that asked first.
-- change
-  file: docs/architecture.ko.md
-  section: 순서는 코드가, 판단은 orchestrator가
-  from: 어떤 작업의 기록도 가리키지 않는 폴더의 명령이 그 뒤를 따르며, 같은 자리에서는 먼저 청한 명령이 먼저 돕니다.
-  to: 어떤 작업의 기록도 가리키지 않는 폴더의 명령, 저장소에 준비해 둔 worktree의 설정이 그 뒤를 따르며, 같은 자리에서는 먼저 청한 명령이 먼저 돕니다.
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: A running command is never stopped for one that waits, and a turn ends with its command or with the process that asked for it.
-  to: A running command is never stopped for one that waits, except the setup of a ready worktree, which the daemon ends where another command asks while it holds a turn. A turn ends with its command or with the process that asked for it.
-- change
-  file: docs/architecture.ko.md
-  section: 순서는 코드가, 판단은 orchestrator가
-  from: 도는 명령은 기다리는 명령 때문에 멈추지 않으며, 차례는 명령이 끝나거나 차례를 청한 프로세스가 사라지면 끝납니다.
-  to: 도는 명령은 기다리는 명령 때문에 멈추지 않습니다. 다만 준비해 둔 worktree의 설정은 차례를 쥔 동안 다른 명령이 차례를 청하면 데몬이 끝냅니다. 차례는 명령이 끝나거나 차례를 청한 프로세스가 사라지면 끝납니다.
-- change
-  file: docs/architecture.md
-  section: Memory design
-  from: The cap on worktrees is the worktrees that stand plus the free disk less 10 GB, divided by the largest worktree measured there, and nothing is proposed until one is measured.
-  to: The cap on worktrees is the worktrees that stand, each repository's ready worktree among them, plus the free disk less 10 GB, divided by the largest worktree measured there, and nothing is proposed until one is measured.
-- change
-  file: docs/architecture.ko.md
-  section: 메모리 설계
-  from: worktree 상한은 지금 있는 worktree 수에, 남은 디스크에서 10 GB를 뺀 값을 이 컴퓨터에서 잰 가장 큰 worktree로 나눈 수를 더한 값이고, 하나를 잴 때까지는 제안하지 않습니다.
-  to: worktree 상한은 저장소마다 준비해 둔 worktree까지 센 지금 있는 worktree 수에, 남은 디스크에서 10 GB를 뺀 값을 이 컴퓨터에서 잰 가장 큰 worktree로 나눈 수를 더한 값이고, 하나를 잴 때까지는 제안하지 않습니다.
-- add
-  file: docs/architecture.md
-  section: State lives in three places
-  to: **For a repository the person turns it on for, the daemon keeps one worktree ready, set up at the commit a new work item would start from, and git's lock marks it as Owlery's.** The person waits for a new worktree's whole setup only where the daemon could have run it before the press. The daemon makes the ready worktree detached and locked with the reason `owlery ready worktree`, in a folder whose name begins with `.owlery-ready-` beside the repository's work items, copies the paths `.worktreeinclude` names, and runs the command `.worktreesetup` held when the person turned keeping on, never another, with a block of ports of its own. The command runs in the person's shell, as a setup pane's does, at the last place of the machine's order, and the daemon ends it where another heavy command asks for the turn it holds, and 30 minutes after its start. The ready worktree counts among the worktrees that stand, and none is kept past the cap on worktrees or the disk kept free. Where the default base's commit, a setup file or an included path changes, the daemon makes the ready worktree again. A creation that names no branch, from that commit, with the command it showed, takes it: the daemon unlocks it, moves it to the work item's folder and gives the work item its ports. The daemon finds its ready worktrees by that lock alone, keeps what it knows of them in `ready-worktrees.json` of its run folder, and removes at its start each one its file does not name.
-    check: apps/desktop/test/ready-worktree.test.ts apps/desktop/test/ready-setup-run.test.ts apps/desktop/test/machine-turns.test.ts
-- add
-  file: docs/architecture.ko.md
-  section: 상태는 세 곳에 둡니다
-  to: **사람이 켠 저장소마다 데몬은 새 작업이 시작할 커밋에서 설정까지 마친 worktree 하나를 준비해 두고, git의 잠금으로 그것이 Owlery의 것임을 표시합니다.** 사람이 누르기 전에 데몬이 돌려 둘 수 있었던 설정을 새 worktree마다 처음부터 기다리지 않게 하기 위해서입니다. 데몬은 준비해 둘 worktree를 분리된 HEAD로 만들고 `owlery ready worktree`라는 이유로 잠가, 저장소의 작업 폴더들 옆에 `.owlery-ready-`로 시작하는 이름의 폴더로 둡니다. 그리고 `.worktreeinclude`가 적은 경로를 복사하고, 사람이 이 기능을 켤 때 `.worktreesetup`에 있던 명령만, 자기 포트 묶음을 주어 돌립니다. 명령은 설정 칸의 명령처럼 사람의 셸에서, 컴퓨터 순서의 마지막 자리에서 돕니다. 그 명령이 쥔 차례를 다른 무거운 명령이 청하면 데몬이 그 명령을 끝내고, 시작한 지 30분이 지나도 끝냅니다. 준비해 둔 worktree는 지금 있는 worktree로 세고, worktree 상한이나 남겨 둘 디스크를 넘겨서는 두지 않습니다. 기본 base의 커밋, 설정 파일, 복사할 경로가 바뀌면 데몬은 준비해 둔 worktree를 다시 만듭니다. 가지를 고르지 않고 그 커밋에서, 양식이 보여 준 그 명령으로 만드는 작업이 그것을 가져갑니다. 데몬은 잠금을 풀어 작업의 폴더로 옮기고 그 포트를 작업에 줍니다. 데몬은 준비해 둔 worktree를 그 잠금으로만 알아보고, 아는 것을 실행 폴더의 `ready-worktrees.json`에 두며, 시작할 때 그 파일에 없는 것을 지웁니다.
-    check: apps/desktop/test/ready-worktree.test.ts apps/desktop/test/ready-setup-run.test.ts apps/desktop/test/machine-turns.test.ts
-- add
-  file: docs/product.md
-  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
-  to: **A repository can keep one worktree ready, and a new work item that takes it starts with its setup done.** The person turns it on in the repository's settings, which show the command it runs, and the settings then say whether the worktree is ready, being set up, failed or held by a limit, and why. A work item that took it shows no setup on its line, and its view says the setup ran before the work item was made. A creation that cannot take it, as from a branch the person picked or from a base the ready worktree is not at, makes its worktree and runs its setup as before.
-    check: apps/desktop/test/ready-worktree.test.ts apps/desktop/test/view-facts.test.ts
-- add
-  file: docs/product.ko.md
-  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
-  to: **저장소는 worktree 하나를 준비해 둘 수 있고, 그것을 가져간 새 작업은 설정을 마친 채로 시작합니다.** 사람은 저장소 설정에서 이 기능을 켜고, 설정은 돌릴 명령을 보여 줍니다. 그 뒤로 설정은 준비해 둔 worktree가 준비됐는지, 설정 중인지, 실패했는지, 상한에 막혔는지와 그 까닭을 말합니다. 그것을 가져간 작업의 줄에는 설정이 나오지 않고, 작업 화면은 설정이 작업을 만들기 전에 돌았다고 말합니다. 사람이 고른 가지에서 만들거나 준비해 둔 worktree가 서 있지 않은 base에서 만들어 가져갈 수 없는 작업은 전처럼 worktree를 만들고 설정을 돌립니다.
-    check: apps/desktop/test/ready-worktree.test.ts apps/desktop/test/view-facts.test.ts
-- add
-  file: docs/design.md
-  section: Components and their states
-  to: | The ready worktree of a repository's settings | A box "Keep a worktree ready" after "Branches you merge", in the form of a box, and beside it the command of `.worktreesetup` in the fixed-width face, or the words that no command runs where the repository names none. Under it, in `--ink-muted` at `--size-second`, one sentence says the ready worktree's state: being made or set up, ready at its commit, failed and why, or held and by what. | — | — | — | The ring. | Where the repository names neither `.worktreeinclude` nor `.worktreesetup`, the box cannot be ticked, and the sentence says why. |
-- add
-  file: docs/design.ko.md
-  section: 부분과 그 상태
-  to: | 저장소 설정의 준비해 둔 worktree | "Branches you merge" 다음의 "Keep a worktree ready" 상자입니다. 모양은 상자의 모양이고, 옆에 `.worktreesetup`의 명령을 고정폭 글꼴로, 저장소가 명령을 적지 않았으면 돌릴 명령이 없다는 말을 둡니다. 그 밑에 `--ink-muted`, `--size-second`로 준비해 둔 worktree의 상태를 한 문장으로 말합니다. 만드는 중이거나 설정 중인지, 어느 커밋에서 준비됐는지, 실패했다면 왜인지, 막혔다면 무엇에 막혔는지입니다. | — | — | — | 고리입니다. | 저장소가 `.worktreeinclude`도 `.worktreesetup`도 적지 않았으면 상자를 고를 수 없고, 문장이 그 까닭을 말합니다. |
+- nothing
+  why: Phase 1's bar fails at the load its runs met (`plan.md` *Alternatives considered*, the row of the load the bar is decided at), so the work stops after it, and its pull request adds the measurement alone, which states no rule of the policy root.
 
 ## Removes
 
 - nothing
-  why: The work adds a keeper, a place in the machine's order and a take. Every rule it changes is an operation of `## Rule changes`, and no copy, reader, case or unit of the tree goes.
+  why: The work adds one measurement, `apps/desktop/measurements/ready-worktree.md`, and changes no code, case or rule, so nothing of the tree goes, and no phase that would add a mechanism is built.
 
 Framed 2026-12-12 by framer, before the build.
