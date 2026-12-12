@@ -4,8 +4,9 @@
 // the version it could not fetch (acceptance row A4 of #1082), the refusal of
 // a package a candidate does not pin or pins outside a dependent's range,
 // CodeMirror's core pinned where the app's install resolves it, and the bytes
-// of each bundled file by package. The registry and the unpacking are stand-ins; the measurement's
-// run, `editor-measurement.test.ts`, fetches from the registry.
+// of each bundled file by package. The registry and the unpacking are
+// stand-ins; the measurement's run, `editor-measurement.test.ts`, fetches
+// from the registry.
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
