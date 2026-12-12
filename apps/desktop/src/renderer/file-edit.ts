@@ -51,8 +51,6 @@ interface Edit {
 }
 
 let edit: Edit | null = null;
-// The saves sent for an edit the tab let go since, whose answers and refusals are let go and said nowhere.
-const letGoSaves = new Set<number>();
 // The control of the way back in the file's head, one for the window, drawn for the work item of the file shown.
 const wayBackControl = newInspectionIn();
 
@@ -119,17 +117,12 @@ export function drawEdited(place: { head: HTMLElement; path: HTMLElement; body: 
   const editable = read.edit != null && read.edit.readOnly === null;
   const current: Edit = { workItem, path, read, base: read.text, drawing: null, head, saving, readAfterSave: false, unsaved: false, readAgain };
   edit = current;
-  place.path.after(head.mark);
-  place.head.append(head.field, head.save, head.held, head.said, head.wayBack);
+  placeParts(head, place);
   if (!editable) {
     drawHead(current);
     return drawText(place.body, read.text, line);
   }
-  current.drawing = drawEditable(place.body, read.text, line, {
-    editable: editIs(read, workItem.handHeld, false).editable,
-    changed: () => changed(current),
-    saveKey: () => saveKey(current),
-  });
+  current.drawing = drawEditable(place.body, read.text, line, { changed: () => changed(current), saveKey: () => saveKey(current) });
   drawHead(current);
   return current.drawing;
 }
@@ -137,9 +130,15 @@ export function drawEdited(place: { head: HTMLElement; path: HTMLElement; body: 
 /** Puts the parts of the file's head in a head drawn again with no new drawing, where `drawEdited` puts them. */
 export function placeEdit(place: { head: HTMLElement; path: HTMLElement }): void {
   if (edit === null) return;
-  const { head } = edit;
+  placeParts(edit.head, place);
+}
+
+/** Puts the parts of a file's head in a new head: the unsaved mark after the path, and the field, "Save" and the sentences at its end. A part that held the keyboard holds it again once the new head stands in the page, the field with its caret where it stood. */
+function placeParts(head: Head, place: { head: HTMLElement; path: HTMLElement }): void {
+  const holding = document.activeElement instanceof HTMLElement && [head.field, head.save].includes(document.activeElement as HTMLTextAreaElement) ? document.activeElement : null;
   place.path.after(head.mark);
   place.head.append(head.field, head.save, head.held, head.said, head.wayBack);
+  if (holding !== null) queueMicrotask(() => holding.focus({ preventScroll: true }));
 }
 
 /** Notes a change of the drawing's text: where it turns unsaved or saved, the head and the view are drawn again, the view once the drawing's update has ended. */
@@ -233,8 +232,9 @@ export function holdEdit(workItem: WorkItem): void {
  * Takes a read of the file the edit holds, and answers what the tab does
  * with it: `drawn`, draw the read anew; `head`, keep the drawing, whose text
  * is the read's, and draw the head again with the read; `kept`, keep the
- * drawing and the read before, since the text is unsaved, taking the read's
- * word on editing where the disk still holds the text the edit started from.
+ * drawing with its unsaved text as it stands, the edit taking the read's word
+ * on editing only where the disk still holds the text the edit started from
+ * or last saved.
  */
 export function editTakes(path: string, read: WorktreeFileRead): "drawn" | "head" | "kept" {
   const current = edit;
@@ -247,8 +247,6 @@ export function editTakes(path: string, read: WorktreeFileRead): "drawn" | "head
   }
   if (read.text !== current.drawing.text() || read.edit == null) return "drawn";
   current.read = read;
-  current.base = read.text;
-  current.drawing.taken().settle();
   drawHead(current);
   return "head";
 }
@@ -258,9 +256,8 @@ export function editUnsaved(path: string): boolean {
   return edit !== null && edit.path === path && edit.unsaved;
 }
 
-/** Takes the daemon's `worktreeFileSaved`, and answers whether it answered a save of the tab: the head says what was saved, the field is emptied where a commit stands, and the file is read again. */
+/** Takes the daemon's `worktreeFileSaved`, and answers whether it answered a save of the edit the tab holds: the head says what was saved, the field is emptied where a commit stands, a keyboard in the field goes back to the drawing where the field goes, and the file is read again. */
 export function takeFileSaved(message: { requestId: number } & FileSaved): boolean {
-  if (letGoSaves.delete(message.requestId)) return true;
   const current = edit;
   const saving = current?.saving;
   if (current == null || saving == null || saving.requestId !== message.requestId) return false;
@@ -272,15 +269,17 @@ export function takeFileSaved(message: { requestId: number } & FileSaved): boole
   const said = savedSays(message, saving.commits);
   say(current, said.says, false, said.output);
   current.unsaved = current.drawing?.edited() === true;
+  const fromField = document.activeElement === current.head.field;
   drawHead(current);
+  // The field goes with the unsaved text, and the keyboard that saved from it goes back to the drawing.
+  if (fromField && current.head.field.hidden) current.drawing?.focus();
   current.readAgain();
   showView();
   return true;
 }
 
-/** Takes the daemon's refusal of a save, which the head then says with the text kept unsaved, and answers whether the request was a save of the tab. */
+/** Takes the daemon's refusal of a save, which the head then says with the text kept unsaved, and answers whether the request was a save of the edit the tab holds. The refusal of a save of an edit the tab let go since is the status line's. */
 export function takeSaveRefusal(requestId: number, refusal: { message: string; unknown?: true }): boolean {
-  if (letGoSaves.delete(requestId)) return true;
   const current = edit;
   if (current === null || current.saving?.requestId !== requestId) return false;
   current.saving = null;
@@ -289,8 +288,7 @@ export function takeSaveRefusal(requestId: number, refusal: { message: string; u
   return true;
 }
 
-/** Lets the edit go, with its unsaved text, as the tab does when it lets its file go. A save on its way is answered nowhere. */
+/** Lets the edit go, with its unsaved text, as the tab does when it lets its file go. The answer of a save on its way is then let go, and its refusal is said in the status line. */
 export function dropEdit(): void {
-  if (edit?.saving != null) letGoSaves.add(edit.saving.requestId);
   edit = null;
 }

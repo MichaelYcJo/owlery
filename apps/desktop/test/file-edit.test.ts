@@ -12,8 +12,8 @@
 // of its turn, by handing the daemon the hook's events, as the hook's own
 // command does.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -35,8 +35,9 @@ const COMMAND = {
   shiftZ: { key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: 12 },
   enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4, down: "keyDown" as const },
 };
-/** The key that moves the caret to its line's end. */
+/** The keys that move the caret to its line's end and to its start. */
 const END = { key: "End", code: "End", windowsVirtualKeyCode: 35 };
+const HOME = { key: "Home", code: "Home", windowsVirtualKeyCode: 36 };
 /** The drawing's text, the field and "Save". */
 const CONTENT = "#files .file-text .cm-content";
 const FIELD = "#files .file-head .save-message";
@@ -66,10 +67,11 @@ describe("the edit of a file in the Files tab in the built app", () => {
   /** The drawing's lines, as the page shows them. */
   const lines = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("${CONTENT} .cm-line")].map((each) => each.textContent)`);
 
-  /** Puts the caret at the end of the drawn line holding `text`, as a person clicks the line and presses End. */
+  /** Puts the caret at the end of the drawn line holding `text`, as a person clicks the line and presses End. The line is found by its place among the drawing's lines, which the editor may draw again between two calls. */
   const caretAtEnd = async (text: string): Promise<void> => {
-    await app.evaluate(`[...document.querySelectorAll("${CONTENT} .cm-line")].find((each) => each.textContent === ${JSON.stringify(text)}).dataset.caret = ""`);
-    await app.click(`${CONTENT} .cm-line[data-caret]`);
+    const at = (await lines()).indexOf(text);
+    if (at < 0) throw new Error(`no drawn line holds ${JSON.stringify(text)}: ${JSON.stringify(await lines())}`);
+    await app.click(`${CONTENT} > .cm-line:nth-child(${String(at + 1)})`);
     await app.key(CONTENT, END);
   };
 
@@ -80,6 +82,24 @@ describe("the edit of a file in the Files tab in the built app", () => {
       const held = document.querySelector("#files .file-held");
       return { editable: document.querySelector("${CONTENT}")?.getAttribute("contenteditable") ?? null, unsaved: shown("#files .file-head .unsaved-mark"), tab: document.querySelector("#place-tabs .tab.files .unsaved-mark") !== null, field: shown("${FIELD}"), save: shown("${SAVE}"), held: held === null || held.hidden ? null : held.textContent };
     })()`);
+
+  /** Marks the file's head and its drawing as they stand, so a case reads whether a read drew either again. */
+  const markDrawn = (): Promise<unknown> => app.evaluate(`(() => { document.querySelector("#files .file-head").dataset.before = ""; document.querySelector("#files .file-text .cm-editor").dataset.before = ""; })()`);
+  /** Waits until a read of the file drew its head again, which only a read's answer does, and answers whether the drawing stands as it was marked. */
+  const drawingKept = async (): Promise<boolean> => {
+    await app.until(`document.querySelector("#files .file-head") && !document.querySelector("#files .file-head[data-before]")`, "the file's head drawn again by a read");
+    return app.evaluate(`document.querySelector("#files .file-text .cm-editor").hasAttribute("data-before")`);
+  };
+
+  /** Writes a hook of the work item's repository, as a `/bin/sh` script, or takes it away where `body` is null. */
+  const hook = (name: string, body: string | null): void => {
+    const path = resolve(item.worktree, git(item.worktree, "rev-parse", "--git-path", `hooks/${name}`).trim());
+    if (body === null) rmSync(path, { force: true });
+    else {
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    }
+  };
 
   /** The sentence the head says of the last save, as the page shows it. */
   const said = (): Promise<string | null> => app.evaluate(`document.querySelector("#files .file-said")?.textContent ?? null`);
@@ -177,12 +197,18 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.until(`document.querySelector("#files .file-head .unsaved-mark:not([hidden])")`, "the file unsaved");
     // A save that commits nothing asks no message.
     expect(await head()).toMatchObject({ field: false, save: true });
+    await markDrawn();
     await app.key(CONTENT, COMMAND.s);
     await app.until(`document.querySelector("#files .file-said")?.textContent === "Saved. Git ignores .env, so nothing was committed."`, "the save said");
     expect(readFileSync(join(item.worktree, ".env"), "utf8")).toBe("SECRET=one1\n");
     expect(git(item.worktree, "rev-parse", "HEAD").trim()).toBe(before);
-    await app.until(`!document.querySelector("#files .file-head .unsaved-mark:not([hidden])")`, "the file saved");
+    await app.until(`!document.querySelector("#files .file-head .unsaved-mark:not([hidden])") && !document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the file and its tab saved");
     expect(await app.evaluate(`document.querySelector('${line()} .mark').dataset.inspection`)).toBe("cleared");
+    // The file is read again after the save, and the drawing, which holds the disk's text, stands with the keyboard in it, so typing goes on and a save can go again.
+    expect(await drawingKept()).toBe(true);
+    expect(await app.evaluate(`document.querySelector("${CONTENT}").contains(document.activeElement)`)).toBe(true);
+    await app.type(CONTENT, "2");
+    await app.until(`document.querySelector("${SAVE}:not([hidden]):not([aria-disabled])")`, '"Save" on again');
   });
 
   it("is read-only with the daemon's reason where the file's bytes are not UTF-8 and where it is a closing record of the work item (E3)", async () => {
@@ -216,6 +242,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.until(`document.activeElement === document.querySelector("${FIELD}")`, "the keyboard in the message field");
     await app.type(FIELD, "fix: the first line");
     const before = git(item.worktree, "rev-parse", "HEAD").trim();
+    await markDrawn();
     await app.key(FIELD, COMMAND.enter);
     await app.until(`document.querySelector("#files .file-said")?.textContent?.startsWith("Saved and committed ")`, "the commit said");
     const commit = git(item.worktree, "rev-parse", "HEAD").trim();
@@ -228,6 +255,26 @@ describe("the edit of a file in the Files tab in the built app", () => {
     expect(await app.evaluate(`document.querySelector("#view-inspection .new-inspection:not([hidden]) button")?.textContent`)).toBe("New inspection");
     expect(await app.evaluate(`document.querySelector("${FIELD}").value`)).toBe("");
     await app.until(`!document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the file saved");
+    // The field goes with the unsaved text, and the keyboard goes back to the drawing, which the read after the save draws the head again around.
+    expect(await drawingKept()).toBe(true);
+    await app.until(`document.querySelector("${CONTENT}").contains(document.activeElement)`, "the keyboard in the drawing after the save");
+  });
+
+  it("keeps a marked line marked where typing moves it, in a file opened at a line from the Changes tab (E1)", async () => {
+    await app.evaluate(`[...document.querySelectorAll("#view-detail section.commits .commit > .open")].find((open) => open.querySelector(".subject").textContent === "fix: the first line").click()`);
+    const file = '#changes [data-path="notes.txt"]';
+    await app.until(`document.querySelector("#place-tabs .tab.changes.active") && document.querySelector('${file} .cm-line.diff-added')`, "the commit's change of notes.txt drawn");
+    await app.click(`${file} .file-head > button.quiet`);
+    await app.until(`document.querySelector("#place-tabs .tab.files.active") && document.querySelector("${CONTENT} .cm-line.diff-marked")`, "notes.txt opened at its marked line");
+    expect(await app.evaluate(`[...document.querySelectorAll("${CONTENT} .cm-line.diff-marked")].map((each) => each.textContent)`)).toEqual(["the first line once"]);
+    await app.click(`${CONTENT} .cm-line.diff-marked`);
+    await app.key(CONTENT, HOME);
+    await app.key(CONTENT, KEYS.Enter);
+    await app.until(`document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the line moved down");
+    expect(await lines()).toEqual(["", "the first line once", "a second line", "a third line"]);
+    expect(await app.evaluate(`[...document.querySelectorAll("${CONTENT} .cm-line.diff-marked")].map((each) => each.textContent)`)).toEqual(["the first line once"]);
+    await app.key(CONTENT, COMMAND.z);
+    await app.until(`!document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the line back where it was");
   });
 
   it("keeps each line break of a file of \\r\\n, a new line's among them, at a press of Save (E18)", async () => {
@@ -241,6 +288,37 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.click(SAVE);
     await app.until(`document.querySelector("#files .file-said")?.textContent?.startsWith("Saved and committed ")`, "the commit said");
     expect(readFileSync(join(item.worktree, "crlf.txt"), "utf8")).toBe("one\r\ntwo\r\nthree\r\n");
+  });
+
+  it('waits with "Save" while its save is on its way and until the file is read after it, keeps what is typed meanwhile unsaved, and saves it next (E4)', async () => {
+    await open("crlf.txt");
+    const release = join(made.base, "release");
+    // A hook that holds the commit until the case lets it go, or its folder is gone.
+    hook("pre-commit", `while [ ! -e '${release}' ]; do [ -e "$0" ] || exit 1; sleep 0.1; done`);
+    await caretAtEnd("one");
+    await app.type(CONTENT, " 1");
+    await app.click(FIELD);
+    await app.type(FIELD, "feat: one more");
+    await app.click(SAVE);
+    await app.until(`document.querySelector("${SAVE}").getAttribute("aria-disabled") === "true"`, '"Save" waiting');
+    await caretAtEnd("one 1");
+    await app.type(CONTENT, "1");
+    expect(await app.evaluate(`document.querySelector("${SAVE}").getAttribute("aria-disabled")`)).toBe("true");
+    writeFileSync(release, "");
+    await app.until(`document.querySelector("#files .file-said")?.textContent?.startsWith("Saved and committed ")`, "the held commit said");
+    hook("pre-commit", null);
+    expect(readFileSync(join(item.worktree, "crlf.txt"), "utf8")).toBe("one 1\r\ntwo\r\nthree\r\n");
+    // What was typed while the save was on its way stands unsaved, and saves once the file is read after the answer.
+    expect(await head()).toMatchObject({ unsaved: true, tab: true });
+    await app.until(`document.querySelector("${SAVE}:not([aria-disabled])")`, '"Save" on once the file is read after the save');
+    await app.click(FIELD);
+    await app.type(FIELD, "feat: one more again");
+    const first = await said();
+    await app.click(SAVE);
+    await app.until(`document.querySelector("#files .file-said")?.textContent !== ${JSON.stringify(first)}`, "the second save answered");
+    expect(await said()).toBe(`Saved and committed ${git(item.worktree, "rev-parse", "--short=7", "HEAD").trim()}.`);
+    expect(readFileSync(join(item.worktree, "crlf.txt"), "utf8")).toBe("one 11\r\ntwo\r\nthree\r\n");
+    expect(existsSync(release)).toBe(true);
   });
 
   it("turns read-only in place with the daemon's sentence while a session of the work item works, keeps an unsaved text there, and takes typing again once it ends its turn; a file opened meanwhile is read-only (E2, E9, E10, Done when 1)", async () => {
@@ -276,5 +354,17 @@ describe("the edit of a file in the Files tab in the built app", () => {
     expect(await head()).toMatchObject({ editable: "false", held: WORKING });
     feed("Stop");
     await app.until(`document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "true"`, "crlf.txt taking typing once the turn ended");
+  });
+
+  it("keeps an unsaved text where a read of the file again is refused, as when the worktree is gone (E10)", async () => {
+    await caretAtEnd("two");
+    await app.type(CONTENT, " unsaved");
+    await app.until(`document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit unsaved");
+    renameSync(item.worktree, `${item.worktree}.away`);
+    await app.click("#files .files-bar button");
+    await app.until(`document.querySelector("#files .tree-refused")`, "the read of the tree refused");
+    expect(await lines()).toEqual(["one 11", "two unsaved", "three"]);
+    expect(await app.evaluate(`document.querySelectorAll("#files .file-refused").length`)).toBe(0);
+    expect(await head()).toMatchObject({ unsaved: true, tab: true });
   });
 });

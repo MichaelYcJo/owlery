@@ -618,7 +618,7 @@ const HANDLERS: Handlers = {
   indexChanged: takeIndexChanged,
   committed: takeCommitted,
   pushed: takePushed,
-  // The answer to a save of the Files tab, after which its file is read again. An answer to a save whose file the tab let go is let go.
+  // The answer to a save of the Files tab, after which its file is read again. An answer to a save of an edit the tab let go is let go.
   worktreeFileSaved: takeFileSaved,
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);

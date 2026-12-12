@@ -342,14 +342,13 @@ function textDrawingOf(view: EditorView): TextDrawing {
   };
 }
 
-/** What an editable drawing is given: whether it takes typing at first, and what it calls where its text changed and at ⌘S. */
+/** What an editable drawing is given: what it calls where its text changed and at ⌘S. */
 export interface TextEdit {
-  editable: boolean;
   changed(): void;
   saveKey(): void;
 }
 
-/** A drawing of a file's text that can take typing. */
+/** A drawing of a file's text that can take typing, read-only until its first `editable(true)`. */
 export interface EditableDrawing extends TextDrawing {
   /** Takes typing where `on`, and draws the text read-only otherwise, in place, at the lines in sight. */
   editable(on: boolean): void;
@@ -359,6 +358,8 @@ export interface EditableDrawing extends TextDrawing {
   taken(): { text: string; settle(): void };
   /** The file's whole text now. */
   text(): string;
+  /** Gives the drawing the keyboard. */
+  focus(): void;
 }
 
 /**
@@ -374,15 +375,26 @@ export interface EditableDrawing extends TextDrawing {
 export function drawEditable(parent: HTMLElement, text: string, marked: { first: number; last: number } | null, edit: TextEdit): EditableDrawing {
   const cut = fileTextParts(text);
   const start = EditorState.create({ doc: cut.body });
-  // The marks follow their lines through each change.
-  const marks = StateField.define<DecorationSet>({
-    create: (state) => linesMarked(state, marked),
-    update: (value, transaction) => value.map(transaction.changes),
-    provide: (field) => EditorView.decorations.from(field),
+  // The marks follow their lines through each change: each marked line is held by where it starts, which a change maps past what it inserts there, so a line break typed at a marked line's start moves the mark down with the line.
+  const lineMark = Decoration.line({ class: "diff-marked" });
+  const marksAt = (state: EditorState, starts: readonly number[]): DecorationSet => Decoration.set([...new Set(starts.map((at) => state.doc.lineAt(at).from))].map((from) => lineMark.range(from)), true);
+  const marks = StateField.define<{ starts: readonly number[]; set: DecorationSet }>({
+    create(state) {
+      const starts: number[] = [];
+      linesMarked(state, marked).between(0, state.doc.length, (from) => void starts.push(from));
+      return { starts, set: marksAt(state, starts) };
+    },
+    update(value, transaction) {
+      if (!transaction.docChanged) return value;
+      const starts = value.starts.map((at) => transaction.changes.mapPos(at, 1));
+      return { starts, set: marksAt(transaction.state, starts) };
+    },
+    provide: (field) => EditorView.decorations.from(field, (value) => value.set),
   });
   const editability = new Compartment();
   const takes = (on: boolean) => [EditorState.readOnly.of(!on), EditorView.editable.of(on)];
-  let editable = edit.editable;
+  // It takes no typing until `editable` says it does.
+  let editable = false;
   let base = start.doc;
   const view = new EditorView({
     parent,
@@ -414,5 +426,6 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
       return { text: whole(doc), settle: () => void (base = doc) };
     },
     text: () => whole(view.state.doc),
+    focus: () => view.focus(),
   };
 }

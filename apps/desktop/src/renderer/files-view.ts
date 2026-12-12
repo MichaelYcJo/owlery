@@ -201,7 +201,7 @@ export function takeWorktreeFile(message: Extract<ServerMessage, { type: "worktr
   const { text, binary, tooLarge, link, differs, edit } = message;
   const read: WorktreeFileRead = { text, binary, tooLarge, link, differs, ...(edit === undefined ? {} : { edit }) };
   const takes = editTakes(file.path, read);
-  tab.file = { ...file, request: null, read: takes === "kept" ? file.read : read, refusal: null };
+  tab.file = { ...file, request: null, read, refusal: null };
   if (takes === "drawn") tab.fileVersion += 1;
   else if (takes === "head") tab.headVersion += 1;
   redraw();
