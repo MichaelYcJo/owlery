@@ -38,6 +38,7 @@ describe.runIf(MEASURE)("the memory measurement", () => {
   it.each(launches)("measures $scenario, run $run", { timeout: 150_000 }, async ({ scenario, run }) => {
     const measured = await measure(scenario, run, start);
     runs.push(measured);
+    if (scenario.startsWith("changes-")) expect(measured.changes, "the Changes tab's read, which `launch` hands back from `after`").toBeDefined();
     expect(measured.left, "the processes that were still there after the stop").toEqual([]);
     expect(thrownAway(measured.samples, start), "the run is thrown away").toBeNull();
   });
