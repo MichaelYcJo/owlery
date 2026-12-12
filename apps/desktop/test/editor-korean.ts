@@ -307,13 +307,15 @@ export interface EditorNoted {
  * events of the `EditContext` the element holding the keyboard holds, where
  * it holds one, since such an element's page sees no composition event (G8
  * of #1082). The listeners are added from here, once, and neither the app's
- * code nor a candidate's holds any.
+ * code nor a candidate's holds any. `host` is the page's expression of the
+ * element that is the editor, read at each event, since the window draws its
+ * editor again.
  */
-export const NOTE = `(() => {
+export const noteIn = (host: string): string => `(() => {
   if (window.owleryNoted) return true;
   const noted = [];
-  const host = document.getElementById("editor-candidate");
-  const note = (event) => noted.push({ type: event.type, code: event.code, key: event.key, meta: event.metaKey, data: event.data ?? null, inputType: event.inputType, inEditor: event.target instanceof Node && host.contains(event.target) });
+  const host = () => ${host};
+  const note = (event) => noted.push({ type: event.type, code: event.code, key: event.key, meta: event.metaKey, data: event.data ?? null, inputType: event.inputType, inEditor: event.target instanceof Node && (host()?.contains(event.target) ?? false) });
   for (const type of ["keydown", "keyup", "compositionstart", "compositionupdate", "compositionend", "beforeinput", "input", "mousedown", "focusin", "focusout"]) document.addEventListener(type, note, true);
   window.owleryNoted = noted;
   window.owleryNoteContext = () => {
@@ -324,6 +326,9 @@ export const NOTE = `(() => {
   };
   return true;
 })()`;
+
+/** The expression of the candidates' replay and typed run: the element that holds the candidate. */
+export const NOTE = noteIn(`document.getElementById("editor-candidate")`);
 
 /** Whether the noted events hold the act that ends an item: its key pressed, Command held or not as it names, or a press of the pointer in the editor. */
 export function endedBy(endsAt: EndsAt, noted: readonly EditorNoted[]): boolean {

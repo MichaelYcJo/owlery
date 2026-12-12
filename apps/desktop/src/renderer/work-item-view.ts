@@ -15,7 +15,8 @@
 // a drop is ./pastes. The tabs with the dialogs of a pane are ./tabs, the
 // right column's sections below the detail are ./column, the inspection
 // sheet is ./sheet, the Changes tab is ./diff-view with the finding's file
-// of ./finding-view, and the Files tab is ./files-view.
+// of ./finding-view, and the Files tab is ./files-view with the edit of its
+// file of ./file-edit.
 import type { PaneKind, SessionInfo } from "../shared/protocol-sessions";
 import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
 import type { WorkItem } from "../shared/protocol-work-item";
@@ -36,6 +37,7 @@ import { initFindBar } from "./find-bar";
 import { placeTab, tabElement, initTabs } from "./tabs";
 import { changes, dropChanges, openChanges, showChanges } from "./diff-view";
 import { dropFiles, files, openFile, showFiles } from "./files-view";
+import { unsavedIn } from "./file-edit";
 import { startSize, stage, stageShows, showOffers, showSize, initStage } from "./stage";
 import { initOpenPullRequest } from "./open-pull-request";
 
@@ -199,7 +201,7 @@ export function showView(): void {
   const cap = paneCap(held.machine);
   sideBySideButton.title = sideBySideTitle(cap);
   const { front: target, shown } = placeInFront !== null ? { front: undefined, shown: [] } : stageOf(listed, recent.get(workItem.id) ?? [], sideBySide, cap);
-  placeTabs.replaceChildren(...(backed ? [placeTab("back", placeInFront === "back")] : []), placeTab("changes", placeInFront === "changes"), placeTab("files", placeInFront === "files"));
+  placeTabs.replaceChildren(...(backed ? [placeTab("back", placeInFront === "back")] : []), placeTab("changes", placeInFront === "changes"), placeTab("files", placeInFront === "files", unsavedIn(workItem.id)));
   tabs.replaceChildren(...listed.map((session) => tabElement(session, listed, session.id === target, shown.includes(session.id), workItem.setup?.paneId ?? null)));
   // The strip scrolls where its tabs overflow it, and the tab that comes in front, or stands in front of a view entered (`enterView`), is scrolled into its view. A drawing with the same tab in front keeps a person's own scroll; a strip that narrows scrolls the tab in front into view again (`initView`).
   const strip = tabs.parentElement;
@@ -208,6 +210,8 @@ export function showView(): void {
     strip.dataset.front = inFront;
     strip.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
+  // The Files tab lets its file go while its drawing still stands in the page, so it reads the line in sight of an unsaved edit it keeps (E15).
+  if (placeInFront !== "files") dropFiles();
   noPanes.hidden = listed.length > 0 || placeInFront !== null;
   stage.hidden = placeInFront !== null;
   back.hidden = placeInFront !== "back";
@@ -218,7 +222,6 @@ export function showView(): void {
   if (placeInFront === "changes") showChanges(workItem);
   else dropChanges();
   if (placeInFront === "files") showFiles(workItem);
-  else dropFiles();
   stageShows(shown);
   showOffers();
   if (target !== front) {

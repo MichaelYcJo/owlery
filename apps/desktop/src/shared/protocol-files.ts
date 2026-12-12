@@ -29,6 +29,27 @@ export interface FolderRead {
 }
 
 /**
+ * What a read of a file says of editing it from the window
+ * (`src/daemon/hand-save.ts#editOf`). `read` names the bytes the read's
+ * `text` was decoded from: two reads give the same `read` exactly where the
+ * bytes are the same, and a client compares it for equality and reads
+ * nothing else from it. `readOnly` is the daemon's sentence of why the file
+ * cannot be edited whatever runs in the work item, or null: a path that names
+ * a file or a folder in other letters than its folder holds it by, a closing
+ * record of the work item's directory, bytes that are not UTF-8, line breaks
+ * that are not every one `\n` or every one `\r\n`, a path under a repository
+ * inside the worktree, a path under a `.git` folder, and a file whose save
+ * git cannot say commits or not. `commits` is whether
+ * a save of the file as read would commit it: true where the branch's head,
+ * the index and the disk hold the file alike and no ignore rule names it.
+ */
+export interface FileEdit {
+  read: string;
+  readOnly: string | null;
+  commits: boolean;
+}
+
+/**
  * What a read of one path of the worktree holds. `text` is the file's whole
  * text, and null where the path holds no file, a folder, a binary file, a
  * file past the daemon's bound or a link. `link` is the path a link names,
@@ -46,4 +67,6 @@ export interface WorktreeFileRead {
   tooLarge: boolean;
   link: string | null;
   differs: boolean | null;
+  /** What the read says of editing the file, null where `text` is null. A daemon of an earlier build sends no such field, and a client reads its absence as a file it cannot edit until the daemon restarts. */
+  edit?: FileEdit | null;
 }

@@ -253,7 +253,7 @@ export class Daemon {
   private readonly commitCounts = new Map<number, number | null>();
   // How far each work item's branch was last read to be from its base branch, by the work item's id: the commits it holds that the base does not, and the commits the base holds that it does not.
   private readonly aheadCounts = new Map<number, { ahead: number; behind: number } | null>();
-  // The last commit of a person's word that was asked for in each worktree, by the worktree: it ends once every one before it has, so two commits of one worktree never run git at once.
+  // The last commit of a person's word, act of the person's or chain's start that was asked for in each worktree, by the worktree: it ends once every one before it has, so two commits of one worktree never run git at once, and an act after a start reads its chain as running.
   private readonly wordCommits = new Map<string, Promise<void>>();
   // The last word of a person that was taken for each worktree, by the worktree: it ends once git has said where the worktree stands and the word is written or refused, after every one before it, so the words of one worktree are written in the order they came.
   private readonly words = new Map<string, Promise<void>>();
@@ -603,7 +603,7 @@ export class Daemon {
       store: this.store,
       turns: this.wordCommits,
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
-      whatRuns: (item) => ({ chain: this.chains.has(item.id), works: this.workItems.works(item.id), paneStage: this.workItems.paneStageOf(item) }),
+      whatRuns: (item) => this.workItems.whatRuns(item),
       commitBounds: () => this.commitBounds(),
       commandEnvironment: () => this.pullRequest.commandEnvironment(),
       isClosed: () => this.closed,

@@ -638,8 +638,31 @@
       /* The file: its head names its path in the fixed-width face, says where the file differs from the side its line was read at in the colour of the state that waits on the person, and offers "Open in editor"; under it the text fills the rest and scrolls on its own. */
       #files .file-shown { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
       #files .file-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-height: var(--detail-line); padding: 0 var(--space-3); background: var(--ground-raised); box-shadow: var(--line-edge); }
-      #files .file-head .path { flex: 1; min-width: 0; }
+      #files .file-head .path { flex: 0 1 auto; min-width: 0; margin-right: auto; }
       #files .file-differs { flex-basis: 100%; order: 1; margin: 0 0 var(--space-2); color: var(--state-waiting); overflow-wrap: anywhere; }
+      /* The edit of the file: after the path the unsaved mark, a dot in the strong ink, which the tab "Files" carries after its label too; the message field, in the form of a field, and "Save", waiting while no save can go; and under them, each a line of its own, why the file takes no typing in the colour of the state that waits on the person, what the daemon answered of the last save in the muted ink or a refusal in the failed state's colour, git's output in the fixed-width face as git printed it, and the place of the way back. */
+      #files .file-head .path:has(+ .unsaved-mark:not([hidden])) { margin-right: 0; }
+      .unsaved-mark { flex: none; align-self: center; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--ink-strong); }
+      #files .file-head .unsaved-mark { margin-right: auto; }
+      #place-tabs .tab .unsaved-mark { margin: 0 var(--space-3) 0 calc(-1 * var(--space-2)); }
+      .unsaved-mark[hidden], #files .file-head [hidden] { display: none; }
+      #files .file-head .save-message { flex: 1 1 12rem; box-sizing: border-box; min-height: var(--control-height); padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--ground-sunken); box-shadow: var(--field-edge); color: var(--ink-strong); font: inherit; resize: vertical; }
+      #files .file-head .save-message::placeholder { color: var(--ink-faint); }
+      #files .file-head .save-message:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+      #files .file-head .save[aria-disabled="true"] { opacity: 0.45; }
+      #files .file-held, #files .file-said, #files .file-head .way-back { flex-basis: 100%; order: 2; margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+      #files .file-held { color: var(--state-waiting); }
+      #files .file-changed { flex-basis: 100%; order: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-2); color: var(--state-waiting); overflow-wrap: anywhere; }
+      #files .file-changed p { margin: 0; }
+      #files .file-said { color: var(--ink-muted); }
+      #files .file-said.refused { color: var(--state-failed); }
+      #files .file-said .output { display: block; font-family: var(--font-mono); font-size: var(--size-caption); white-space: pre-wrap; }
+      #files .file-said:empty { display: none; }
+      #files .file-head .way-back { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); }
+      #files .file-head .way-back-says { margin: 0; color: var(--state-waiting); }
+      #files .file-head .new-inspection { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+      #files .file-head .new-inspection .refusal { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); }
+      #files .file-head .new-inspection .refusal:empty { display: none; }
       #files .file-text { flex: 1; min-height: 0; display: flex; flex-direction: column; }
       #files .file-text > .cm-editor { flex: 1; min-height: 0; }
       #files .file-reading, #files .file-not-drawn { padding: var(--space-3) 0; color: var(--ink-muted); overflow-wrap: anywhere; }
@@ -886,8 +909,8 @@
       .menu [role="menuitemradio"][aria-checked="true"] { border-color: var(--ink-muted); }
       .menu [role="menuitemradio"]::before { content: ""; box-sizing: border-box; width: 14px; height: 4px; background: var(--colour); }
       .menu [role="menuitemradio"]:not([data-colour])::before { border: 1px solid var(--ink-faint); background: none; }
-      #close-pane-sentence { margin: 0 0 var(--space-6); overflow-wrap: anywhere; }
-      #close-pane-dialog .row { display: flex; justify-content: flex-end; gap: var(--space-4); }
+      #close-pane-sentence, #discard-edit-sentence { margin: 0 0 var(--space-6); overflow-wrap: anywhere; }
+      #close-pane-dialog .row, #discard-edit-dialog .row { display: flex; justify-content: flex-end; gap: var(--space-4); }
       /* The card of the link under the pointer, in a pane. Its place is the window's own, set where it shows. */
       #link-card { position: fixed; z-index: 10; box-sizing: border-box; max-width: var(--link-card-width); padding: var(--space-3); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); }
       #link-card .target { display: block; padding: var(--space-2) var(--space-4) var(--space-3); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
@@ -1682,6 +1705,13 @@
           <button type="submit" id="pane-account-submit" class="primary">Change the account</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="discard-edit-dialog" aria-labelledby="discard-edit-sentence">
+      <p id="discard-edit-sentence"></p>
+      <div class="row">
+        <button type="button" id="discard-edit-cancel" class="quiet">Cancel</button>
+        <button type="button" id="discard-edit-confirm" class="primary"></button>
+      </div>
     </dialog>
     <dialog id="close-pane-dialog" aria-labelledby="close-pane-sentence">
       <p id="close-pane-sentence"></p>

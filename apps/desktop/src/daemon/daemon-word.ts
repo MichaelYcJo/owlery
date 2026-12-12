@@ -69,7 +69,7 @@ export interface WordUses {
   store: RepositoryStore;
   /** The last word of a person that was taken for each worktree, by the worktree. */
   words: Map<string, Promise<void>>;
-  /** The last commit of a person's word that was asked for in each worktree, by the worktree. */
+  /** The last commit of a person's word, act of the person's or chain's start that was asked for in each worktree, by the worktree: the worktree's turn. */
   wordCommits: Map<string, Promise<void>>;
   /** The failed tries to commit each work item's change of the route in its view, by its id. */
   routeTries: ReadonlyMap<number, WordTries>;

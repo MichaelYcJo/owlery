@@ -65,6 +65,7 @@ import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
 import { takeFilesRefusal, takeFolderRead, takeWorktreeFile } from "./files-view";
+import { forgetEdits, takeFileSaved, takeSaveRefusal } from "./file-edit";
 import { takeCommentKey, takeLineComments, takeLineCommentsChanged, takeLineCommentsRefusal, takeLineCommentsSent } from "./line-comments";
 import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
 import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
@@ -362,12 +363,13 @@ function drawLists(): void {
   if (workItemDialog.open) issues.redraw();
 }
 
-/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed and of each pull request whose checks made its work item's line wait or finish, with a notification that answers a click, drops the closed panes, and draws the sidebar and the screen in front through the hold. */
+/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed and of each pull request whose checks made its work item's line wait or finish, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
 function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repositories?: Repository[]; archived?: WorkItem[] }): void {
   const before = new Map<number, AgentState | null>(held.sessions.map((session) => [session.id, session.state]));
   const heldBefore = [...held.workItems, ...held.archived];
   held.sessions = next.sessions;
   held.workItems = next.workItems;
+  forgetEdits(held.workItems);
   // An inspection the daemon read after `ready` joins the changed set once, where it cleared or lapsed since the look. No other change after `ready` joins it.
   if (held.lastLook) held.changed = changedSetAfter(held.lastLook, held.changed, held.workItems);
   takeRepositories(next);
@@ -617,6 +619,8 @@ const HANDLERS: Handlers = {
   indexChanged: takeIndexChanged,
   committed: takeCommitted,
   pushed: takePushed,
+  // The answer to a save of the Files tab, after which its file is read again. An answer to a save of an edit the tab let go is let go.
+  worktreeFileSaved: takeFileSaved,
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);
   },
@@ -662,8 +666,8 @@ const HANDLERS: Handlers = {
     if (takeRecordFile(message.requestId, { refusal: said })) return;
     // The refusal of a read of the Changes tab is said in its place, or in the place of the file that asked.
     if (takeChangesRefusal(message.requestId, said)) return;
-    // So is the refusal of a read of the Files tab, in the place of the folder or the file, with the tab's own sentence for a daemon that reads no worktree's files.
-    if (takeFilesRefusal(message.requestId, message)) return;
+    // So is the refusal of a read of the Files tab, in the place of the folder or the file, with the tab's own sentence for a daemon that reads no worktree's files, and the refusal of a save, in the file's head, with its own sentence for a daemon that saves none.
+    if (takeFilesRefusal(message.requestId, message) || takeSaveRefusal(message.requestId, message)) return;
     // So is the refusal of a comment's request, in the composer, the edit or the bar.
     if (takeLineCommentsRefusal(message.requestId, said)) return;
     // So is a staging control's refused act, in the tab's bar, and a refused commit or push, in its commit bar.

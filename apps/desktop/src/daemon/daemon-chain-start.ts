@@ -70,8 +70,8 @@ export interface ChainStartUses {
   chains: Map<number, Promise<void>>;
   /** The last word of a person that was taken for each worktree, by the worktree. */
   words: ReadonlyMap<string, Promise<void>>;
-  /** The last commit of a person's word that was asked for in each worktree, by the worktree. */
-  wordCommits: ReadonlyMap<string, Promise<void>>;
+  /** The last commit of a person's word, or act of the person's, that was asked for in each worktree, by the worktree: the worktree's turn, which a chain's start takes for its checks and its entry into `chains`. */
+  wordCommits: Map<string, Promise<void>>;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the chain's start calls, by the name the root holds each subject under. */
@@ -195,7 +195,11 @@ export class ChainStartSubject {
    * Starts a work item's chain in its worktree, where `whyNoChain` gives no
    * reason against it, and throws that reason, with nothing started, where
    * it gives one. A person's word that is being written or committed in the
-   * worktree lands first, so the first round's target holds it. The chain is
+   * worktree lands first, so the first round's target holds it. The checks
+   * and the chain's entry into `chains` run in the worktree's turn, which the
+   * person's acts of the Changes tab and a save take too
+   * (`daemon-hand-git.ts#HandGitSubject`), so an act whose turn comes after
+   * the start's reads the chain as running. The chain is
    * stored `running` with the stages of the starts before this one, which
    * say what ran, and its run begins in a later turn of the daemon's thread,
    * after the caller has answered. `byPerson` says that a person's word
@@ -206,13 +210,24 @@ export class ChainStartSubject {
    */
   private async beginChain(workItemId: number, worktree: string, byPerson: boolean, routeOnly = false): Promise<void> {
     await this.words.get(worktree);
-    await this.wordCommits.get(worktree);
-    const why = await this.whyNoChain(workItemId);
-    if (why !== null) throw new Error(why);
-    const held = this.store.workItem(workItemId);
-    if (!held) throw new Error(`no work item ${String(workItemId)}`);
-    this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: held.item.chain?.stages ?? [], since: (this.options.now ?? Date.now)() } });
-    this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, routeOnly)));
+    // The start reads whether the chain can start and stores it running inside the worktree's turn, so no act of the person's, a save or an act of the Changes tab, takes the turn between the read that finds nothing running and the chain's entry into `chains`. None of `whyNoChain`'s reads waits for that turn.
+    const started = (this.wordCommits.get(worktree) ?? Promise.resolve()).then(async () => {
+      const why = await this.whyNoChain(workItemId);
+      if (why !== null) throw new Error(why);
+      const held = this.store.workItem(workItemId);
+      if (!held) throw new Error(`no work item ${String(workItemId)}`);
+      this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: held.item.chain?.stages ?? [], since: (this.options.now ?? Date.now)() } });
+      this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, routeOnly)));
+    });
+    // A start refused holds back nothing queued after it in the worktree.
+    this.wordCommits.set(
+      worktree,
+      started.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+    await started;
   }
 
   /**

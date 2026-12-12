@@ -169,7 +169,7 @@ describe("the Files tab in the built app", () => {
     made?.remove();
   }, STOP_MS);
 
-  it("asks nothing until its tab is in front, then lists the worktree's top with the changes from the base marked and the ignored entries in their ink, opens a folder at a press and draws a file pressed in it read-only with its numbers (scenarios 1, 2, 3 and 6)", async () => {
+  it("asks nothing until its tab is in front, then lists the worktree's top with the changes from the base marked and the ignored entries in their ink, opens a folder at a press and draws a file pressed in it with its numbers (scenarios 1, 2, 3 and 6)", async () => {
     await openView(shown);
     await app.until(`document.querySelector("#place-tabs .tab.files")`, "the Files tab");
     // The Files tab stands after the Changes tab and before the pane's.
@@ -218,8 +218,7 @@ describe("the Files tab in the built app", () => {
     expect(await app.evaluate(`[...document.querySelectorAll("#files .cm-lineNumbers .cm-gutterElement")].filter((each) => each.style.visibility !== "hidden").map((each) => each.textContent)`)).toEqual(["1", "2", "3"]);
     expect(await app.evaluate(`document.querySelector("#files .file-head .path").textContent`)).toBe("src/committed.txt");
     expect(await app.evaluate(`document.querySelector("#files .file-head button").textContent`)).toBe("Open in editor");
-    // The text cannot be changed, and no line is marked or said to differ where the file was opened from the tree.
-    expect(await app.evaluate(`document.querySelector("#files .cm-content").getAttribute("contenteditable")`)).toBe("false");
+    // No line is marked or said to differ where the file was opened from the tree. Whether the text takes typing is #1083's, in ./file-edit.test.ts.
     expect(await app.evaluate(`document.querySelectorAll("#files .cm-line.diff-marked, #files .file-differs").length`)).toBe(0);
     expect(await app.evaluate(`document.querySelector('${row("src/committed.txt")}').classList.contains("selected")`)).toBe(true);
     expect(await app.evaluate(`window.sentOfFiles.filter((m) => m.type === "readWorktreeFile").map((m) => [m.path, m.since])`)).toEqual([["src/committed.txt", null]]);
@@ -257,7 +256,7 @@ describe("the Files tab in the built app", () => {
     await app.until(`document.activeElement?.dataset.path === "src"`, "the keyboard on the folder that holds the file");
   });
 
-  it("reads its open folders and its file again when the branch's head moves and at a press of Refresh, keeping the folders open and the file's line in sight (scenario 7)", async () => {
+  it("reads its open folders and its file, which holds no unsaved edit, again when the branch's head moves and at a press of Refresh, drawing the file as read and keeping the folders open and the file's line in sight (scenario 7)", async () => {
     await app.click(row("src/long.txt"));
     await app.until(`document.querySelector("#files .file-head .path")?.textContent === "src/long.txt" && document.querySelector("#files .file-text .cm-line")`, "the long file drawn");
     await app.evaluate(`(() => { const scroller = document.querySelector("#files .cm-scroller"); scroller.scrollTop = scroller.scrollHeight * 0.4; })()`);
@@ -290,7 +289,7 @@ describe("the Files tab in the built app", () => {
     expect(readFileSync(openedFile, "utf8").split("\n").filter(Boolean)).toEqual([`${join(shown.worktree, "src", "long.txt")}:${String(inSight)}`]);
   });
 
-  it("lets its tree, its file and its drawing go when another tab comes in front, asks nothing more, and lists the top again when it comes back (scenario 8)", async () => {
+  it("lets its tree, its file, which holds no unsaved edit, and its drawing go when another tab comes in front, asks nothing more, and lists the top again when it comes back (scenario 8)", async () => {
     await app.click("#place-tabs .tab.changes .label");
     await app.until(`document.getElementById("files").hidden && !document.getElementById("changes").hidden`, "the Changes tab in front");
     expect(await place()).toEqual({ shown: false, parts: 0, editors: 0 });

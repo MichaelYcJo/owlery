@@ -1,6 +1,7 @@
 // The work items, one subject of the daemon: what a person sets on one, its
-// rename and deletion, the end of its sessions, why nothing runs in it, the
-// stage a pane told of it, and a work item as the lists carry it. Its
+// rename and deletion, the end of its sessions, why nothing runs in it, what
+// runs in it, the stage a pane told of it, and a work item as the lists carry
+// it. Its
 // creation stands in `daemon-creation.ts`, and its archive and restore in
 // `daemon-archive.ts`, through which a delete reads and removes the store of
 // an archive that removed the work item's folder. The root
@@ -38,7 +39,9 @@ import type { Ledger } from "./ledger";
 import type { LineCommentStore } from "./line-comments";
 import { type HeldStage, entryOfHeld, heldAfter } from "./pane-stage-entries";
 import type { StageLine } from "./turn-socket";
+import { handHeldWhy } from "./hand-git-act";
 import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
+import type { WhatRuns } from "./word-tries";
 import { whyNothingStarts } from "./work-item-start";
 import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./worktree-loss";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
@@ -113,7 +116,7 @@ export interface WorkItemsUses {
   times: RecordTimes;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, unknown>;
-  /** The last commit of a person's word that was asked for in each worktree, by the worktree. */
+  /** The last commit of a person's word, act of the person's or chain's start that was asked for in each worktree, by the worktree: the worktree's turn. */
   wordCommits: Map<string, Promise<void>>;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
@@ -505,7 +508,7 @@ export class WorkItemsSubject {
     return this.store.workItems().find(({ item }) => realPathOf(item.worktree) === real)?.item.worktree ?? folder;
   }
 
-  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `took`, no `roles`, no `skeleton`, no `buildCommits` and no `hotfix`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
+  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; with what the commits of the person's owed words and of the person's change of its route wait for; and with why a person's hand act that changes its worktree is held now (`hand-git-act.ts#handHeldWhy`). Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `took`, no `roles`, no `skeleton`, no `buildCommits` and no `hotfix`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
   workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
     // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
@@ -534,8 +537,14 @@ export class WorkItemsSubject {
       wordOwed: this.word.wordOwedOf(item),
       routeOwed: this.route.routeOwedOf(item),
       paneStage: this.paneStageOf(item),
+      handHeld: handHeldWhy(this.whyNoRun(item.id), () => this.whatRuns(item)),
       lineComments: this.comments.count(item.id),
     };
+  }
+
+  /** What runs in the work item, as a try of a person's change of its route weighs it, and as a person's hand acts weigh it: its chain, a working session of it, and a pane's stage or its worktree's broad gate. */
+  whatRuns(item: Held["item"]): WhatRuns {
+    return { chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item) };
   }
 
   /**

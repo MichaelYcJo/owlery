@@ -17,6 +17,7 @@ import { paneTabs } from "./view/work-item";
 import { front, viewed, screenOf, broughtToFront, putInFront, showView, type Place } from "./screens";
 import { CHANGES_TAB } from "./view/diff";
 import { FILES_TAB } from "./view/files";
+import { unsavedMark } from "./file-edit";
 
 // The panes the dialog that asks before a close of panes asked about last, in the tabs' order, which its main button closes. Once that dialog has closed they decide nothing, since a close of a dialog that is not open does nothing.
 export let asking: number[] = [];
@@ -245,8 +246,8 @@ export function tabElement(session: SessionInfo, listed: readonly SessionInfo[],
 /** The words of each place's tab. */
 const PLACE_TABS: Record<Place, string> = { back: BACK_TAB, changes: CHANGES_TAB, files: FILES_TAB };
 
-/** The tab of a place in the stage's place, in the places' strip before the panes' tabs and with no close mark: the back's first where the work item has one, then the Changes tab, then the Files tab. It is marked where its place is in front, `active`, and a press puts its place in front. */
-export function placeTab(place: Place, active: boolean): HTMLElement {
+/** The tab of a place in the stage's place, in the places' strip before the panes' tabs and with no close mark: the back's first where the work item has one, then the Changes tab, then the Files tab. It is marked where its place is in front, `active`, it carries the unsaved mark after its label where its place holds an unsaved edit, `unsaved`, and a press puts its place in front. */
+export function placeTab(place: Place, active: boolean, unsaved = false): HTMLElement {
   const tab = document.createElement("span");
   tab.className = `tab ${place}${active ? " active" : ""}`;
   const label = document.createElement("button");
@@ -259,7 +260,7 @@ export function placeTab(place: Place, active: boolean): HTMLElement {
   });
   // The place has no pane, so a press of the right button on its tab opens no menu, and not the system's either.
   tab.addEventListener("contextmenu", (event) => event.preventDefault());
-  tab.append(label);
+  tab.append(label, ...(unsaved ? [unsavedMark()] : []));
   return tab;
 }
 
