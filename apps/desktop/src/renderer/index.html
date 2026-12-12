@@ -618,7 +618,7 @@
       #files .files-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: var(--space-5); }
       /* The tree: a row for each entry in the fixed-width face at the caption's size, indented by its depth, a folder that opens with a mark that says whether it is open, a changed file with its letter after its name in the face of facts, A in the added colour, M in the muted ink and D in the removed colour. A folder that holds a change has its name in the strong ink, and an ignored entry is in the faint ink. */
       #files .file-tree { min-height: 0; overflow: auto; padding: var(--space-2) 0; }
-      #files .tree-row { display: flex; align-items: baseline; gap: var(--space-2); width: 100%; min-height: 1.5em; box-sizing: border-box; padding: 0 var(--space-3) 0 calc(var(--space-3) + var(--depth, 0) * 1.25em); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font-family: var(--font-mono); font-size: var(--size-caption); line-height: 1.5; text-align: start; white-space: nowrap; }
+      #files .tree-row { --depth: 0; display: flex; align-items: baseline; gap: var(--space-2); width: 100%; min-height: 1.5em; box-sizing: border-box; padding: 0 var(--space-3) 0 calc(var(--space-3) + var(--depth) * 1.25em); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font-family: var(--font-mono); font-size: var(--size-caption); line-height: 1.5; text-align: start; white-space: nowrap; }
       #files .tree-row:hover { background: var(--hover); transition: background-color var(--motion); }
       #files .tree-row:active { background: var(--pressed); }
       #files .tree-row.selected { background: var(--selected); box-shadow: var(--selected-edge); }
@@ -630,7 +630,7 @@
       #files .tree-row .mark.added { color: var(--added); }
       #files .tree-row .mark.modified { color: var(--ink-muted); }
       #files .tree-row .mark.deleted { color: var(--removed); }
-      #files .tree-reading, #files .tree-refused { margin: 0; padding: 0 var(--space-3) 0 calc(var(--space-3) + var(--depth, 0) * 1.25em + 1ch + var(--space-2)); font-size: var(--size-caption); line-height: 1.5; overflow-wrap: anywhere; }
+      #files .tree-reading, #files .tree-refused { --depth: 0; margin: 0; padding: 0 var(--space-3) 0 calc(var(--space-3) + var(--depth) * 1.25em + 1ch + var(--space-2)); font-size: var(--size-caption); line-height: 1.5; overflow-wrap: anywhere; }
       #files .tree-reading { color: var(--ink-muted); }
       #files .tree-refused { color: var(--state-failed); }
       /* The file: its head names its path in the fixed-width face, says where the file differs from the side its line was read at in the colour of the state that waits on the person, and offers "Open in editor"; under it the text fills the rest and scrolls on its own. */

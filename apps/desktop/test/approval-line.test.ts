@@ -496,6 +496,8 @@ describe("the approval line in the built app", () => {
     // The lapsed work item's view, with its pane in front.
     await openView(gamma);
     await app.until(`document.querySelector("#tabs .tab .label")`, "the lapsed work item's pane tab");
+    // The strip of tabs holds more than its width at the app's window size, so the pane's tab is scrolled into sight first, as a person scrolls the strip.
+    await app.evaluate(`document.querySelector("#tabs .tab .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#tabs .tab .label");
     await app.until(`document.getElementById("back").hidden`, "the pane in front");
     await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
@@ -533,6 +535,8 @@ describe("the approval line in the built app", () => {
       expect(await app.evaluate(`document.activeElement?.closest("#view-detail section.approval .place")?.dataset.role ?? null`)).toBe("proofer");
     }
     // A pane in front lets the picked role go: no place is picked and no mark lit.
+    // The strip of tabs holds more than its width at the app's window size, so the pane's tab is scrolled into sight first, as a person scrolls the strip.
+    await app.evaluate(`document.querySelector("#tabs .tab .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#tabs .tab .label");
     await app.until(`document.getElementById("back").hidden`, "the pane in front again");
     expect([...(await buttons("#view-detail")).map(([, , current]) => current), await app.evaluate(`document.querySelectorAll("#view-detail .commit-mark.lit").length`)]).toEqual([false, false, false, 0]);

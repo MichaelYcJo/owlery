@@ -301,12 +301,12 @@ describe("a terminal pane's basics in the built app", () => {
     const FRONT_IN_VIEW = `(() => { const strip = ${STRIP}.getBoundingClientRect(); const tab = document.querySelector("#tab-strip .tab.active").getBoundingClientRect(); return tab.left >= strip.left - 1 && tab.right <= strip.right + 1; })()`;
     const second = await openPane("Shell");
     const third = await openPane("Shell");
-    // The window opens at the app's own size (src/main/window-size.ts), where the Changes tab and three panes' tabs are wider than the room the pane bar leaves them.
+    // The window opens at the app's own size (src/main/window-size.ts), where the Changes and Files tabs and three panes' tabs are wider than the room the pane bar leaves them.
     expect(await app.evaluate<number>("outerWidth")).toBe(1440);
     expect(await app.evaluate<boolean>(`${STRIP}.scrollWidth > ${STRIP}.clientWidth`)).toBe(true);
     expect(await app.evaluate<string>(TAB_IN_FRONT)).toBe("Shell 3");
     await app.until(FRONT_IN_VIEW, "the tab of the pane that came in front inside the strip");
-    expect(await app.evaluate<number[]>(`(() => { const bar = document.getElementById("pane-bar").clientHeight; return [bar, ...[...document.querySelectorAll("#tab-strip .tab")].map((tab) => tab.getBoundingClientRect().height)]; })()`)).toEqual([34, 34, 34, 34, 34]);
+    expect(await app.evaluate<number[]>(`(() => { const bar = document.getElementById("pane-bar").clientHeight; return [bar, ...[...document.querySelectorAll("#tab-strip .tab")].map((tab) => tab.getBoundingClientRect().height)]; })()`)).toEqual([34, 34, 34, 34, 34, 34]);
     expect(await app.evaluate<string>(`getComputedStyle(${STRIP}).scrollbarWidth`)).toBe("none");
 
     // A person scrolls the strip back to its start, and a list the daemon sends, here the first pane's new name, draws the strip again with the same tab in front: the scroll stays.
