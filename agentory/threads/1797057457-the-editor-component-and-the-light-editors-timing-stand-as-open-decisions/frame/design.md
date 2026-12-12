@@ -97,7 +97,8 @@ The daemon outlives the window and keeps, for each run of a heavy command, its t
 
 ## Rule changes
 
-No operation. This work item's subject is the policy root's text, and its pull request edits `docs/architecture.md`, `docs/roadmap.md` and their Korean twins directly (*Scope* items 8 and 9). On 2026-12-12 `agentory/threads` on the release branch held this work item's directory alone, so no unsettled `## Rule changes` names a section this work moves.
+- nothing
+  why: This work item's subject is the policy root's text, and its pull request edits `docs/architecture.md`, `docs/roadmap.md` and their Korean twins directly (*Scope* items 8 and 9). On 2026-12-12 `agentory/threads` on the release branch held this work item's directory alone, so no unsettled `## Rule changes` names a section this work moves.
 
 ## Removes
 
