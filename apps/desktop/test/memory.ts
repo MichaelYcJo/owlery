@@ -634,12 +634,14 @@ export interface Launched<T> {
 /**
  * One launch of the built app with `steps`, as `measure` makes one for a
  * scenario of its own and the editors' measurement for each of its
- * scenarios: the start, the steps, the samples at `SAMPLE_SECONDS`, the
- * layout, then `after`, given the app and its daemon's process id, then the
- * stop, with the app, its daemon and the panes' processes ended and the
- * launch's folders removed where a person stops the run with Ctrl-C.
+ * scenarios: the start, the steps, the samples at the seconds `at` names,
+ * `SAMPLE_SECONDS` unless the caller names others, the layout, then `after`,
+ * given the app and its daemon's process id, then the stop, with the app, its
+ * daemon and the panes' processes ended and the launch's folders removed
+ * where a person stops the run with Ctrl-C. The editors' Korean replay and
+ * typed run name no second, and take no sample.
  */
-export async function launch<T>(steps: Step, start: Start, after: (app: BuiltApp, daemon: number) => Promise<T | undefined>): Promise<Launched<T>> {
+export async function launch<T>(steps: Step, start: Start, after: (app: BuiltApp, daemon: number) => Promise<T | undefined>, at: readonly number[] = SAMPLE_SECONDS): Promise<Launched<T>> {
   const repository = temporaryRepository("memory");
   let panes: number[] = [];
   let app: BuiltApp | undefined;
@@ -671,9 +673,9 @@ export async function launch<T>(steps: Step, start: Start, after: (app: BuiltApp
     daemon = serving;
     const count = await steps(started, repository, (running) => untilPrinters(started.pid, serving, running));
     const began = Date.now();
-    for (const at of SAMPLE_SECONDS) {
+    for (const second of at) {
       // A wait that measures time on purpose: each sample is read at its second after the scenario's panes all ran.
-      await pause(Math.max(0, began + at * 1000 - Date.now()), "the second of the sample after the panes ran");
+      await pause(Math.max(0, began + second * 1000 - Date.now()), "the second of the sample after the panes ran");
       // The page counts its frames over the second in which the processes are read.
       const page = started.evaluate<PageRead>(PAGE_READ);
       const split = splitProcesses(listed(), started.pid, serving);
@@ -681,7 +683,7 @@ export async function launch<T>(steps: Step, start: Start, after: (app: BuiltApp
       const bytes = footprintsOf([...split.app.map((process) => process.pid), ...split.panes]);
       const missing = unread(split, bytes);
       if (missing !== null) throw new Error(missing);
-      samples.push({ at, load: loadavg()[0] ?? 0, ...sums(split, bytes), ...(await page) });
+      samples.push({ at: second, load: loadavg()[0] ?? 0, ...sums(split, bytes), ...(await page) });
     }
     layout = await started.evaluate<Layout>(LAYOUT_READ);
     read = await after(started, serving);

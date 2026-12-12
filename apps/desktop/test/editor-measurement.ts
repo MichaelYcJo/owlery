@@ -36,19 +36,24 @@ export function measuring(env: NodeJS.ProcessEnv): boolean {
   return env.OWLERY_MEASURE_EDITORS === "1";
 }
 
+/** The name `OWLERY_EDITOR_SCENARIOS` takes for the Korean replay of `editor-korean.ts`, which is no scenario of the memory: one launch for each component, which takes no sample and which `OWLERY_EDITOR_RUNS` does not repeat. */
+export const KOREAN = "korean";
+
 /**
  * The scenarios to measure and the launches each gets, as the environment
  * names them: `OWLERY_EDITOR_SCENARIOS`, the scenarios' names with commas
  * between, and `OWLERY_EDITOR_RUNS`. Absent, every scenario gets three. A
- * component scenario gets that many launches for each component.
+ * component scenario gets that many launches for each component. `korean`
+ * says whether the Korean replay runs: where the variable is absent or names
+ * `KOREAN`.
  */
-export function planOf(env: NodeJS.ProcessEnv): { scenarios: EditorScenario[]; runs: number } {
-  const names = env.OWLERY_EDITOR_SCENARIOS === undefined ? [...EDITOR_SCENARIOS] : env.OWLERY_EDITOR_SCENARIOS.split(",").map((name) => name.trim());
-  const unknown = names.find((name) => !EDITOR_SCENARIOS.includes(name as EditorScenario));
-  if (unknown !== undefined) throw new Error(`OWLERY_EDITOR_SCENARIOS names "${unknown}". The scenarios are ${EDITOR_SCENARIOS.join(", ")}.`);
+export function planOf(env: NodeJS.ProcessEnv): { scenarios: EditorScenario[]; runs: number; korean: boolean } {
+  const names = env.OWLERY_EDITOR_SCENARIOS === undefined ? [...EDITOR_SCENARIOS, KOREAN] : env.OWLERY_EDITOR_SCENARIOS.split(",").map((name) => name.trim());
+  const unknown = names.find((name) => name !== KOREAN && !EDITOR_SCENARIOS.includes(name as EditorScenario));
+  if (unknown !== undefined) throw new Error(`OWLERY_EDITOR_SCENARIOS names "${unknown}". The scenarios are ${EDITOR_SCENARIOS.join(", ")}, and ${KOREAN} names the Korean replay.`);
   const runs = env.OWLERY_EDITOR_RUNS ?? "3";
   if (!/^[1-9]\d*$/.test(runs)) throw new Error(`OWLERY_EDITOR_RUNS is "${runs}". It is a whole number above zero.`);
-  return { scenarios: names as EditorScenario[], runs: Number(runs) };
+  return { scenarios: names.filter((name): name is EditorScenario => name !== KOREAN), runs: Number(runs), korean: names.includes(KOREAN) };
 }
 
 /** One launch to make: its scenario, its component, none for a scenario that loads none, and its run. */
@@ -128,8 +133,9 @@ export interface EditorMeasured extends EditorRun {
  * it does when that tab comes in front, and an element of the harness's own
  * stands in that place, which no drawing of the view replaces. It notes each
  * load the page's policy refused, and each error the page did not catch.
+ * The Korean replay and the typed run of `editor-korean.ts` take it too.
  */
-const PLACE = `(() => {
+export const PLACE = `(() => {
   window.owleryFailed = [];
   document.addEventListener("securitypolicyviolation", (event) => window.owleryFailed.push("the page's policy refused " + event.blockedURI + " by " + event.violatedDirective));
   window.addEventListener("error", (event) => window.owleryFailed.push("the page did not catch: " + event.message));
@@ -144,7 +150,7 @@ const PLACE = `(() => {
 })()`;
 
 /** Loads a bundle's style sheet, where it has one, and its script, and answers the ms from the first load's start to the end of the last. */
-function loadOf(bundle: string, styled: boolean): string {
+export function loadOf(bundle: string, styled: boolean): string {
   return `(async () => {
   const began = performance.now();
   const load = (element) => new Promise((done, failed) => {

@@ -1,0 +1,200 @@
+// layer: logic
+// The Korean replay's and the typed run's own functions (`editor-korean.ts`):
+// the components the replay runs for, none without the measurement's
+// variable, and no typed run without its own (acceptance row A2 of #1082);
+// the lines and endings each component is given and what each should leave;
+// the replay's table; and the typed run's end of an item, its bar and what
+// it prints. `editor-measurement.test.ts` holds the replay, and
+// `editor-typed.test.ts` the typed run.
+import { describe, expect, it } from "vitest";
+import { barOf, committedBy, documentOf, type EditorNoted, endedBy, HANJA, type KoreanRead, koreanItems, koreanTable, OTHER, replaysOf, shown, type TypedResult, typedRunning, typedVerdicts } from "./editor-korean";
+import { launchesOf } from "./editor-measurement";
+import { ENTER, type Line, readFixture, type Step } from "./korean-pane";
+
+/** A line as the fixture writes one: 한 composed and committed by the next consonant, then 글 composed and committed. */
+const HANGUL: Line = {
+  text: "한글",
+  keys: "g k s r m f",
+  source: "assumed",
+  steps: [
+    { type: "imeKey", code: "KeyG" },
+    { type: "compose", text: "ㅎ" },
+    { type: "keyUp", code: "KeyG", keyCode: 71 },
+    { type: "imeKey", code: "KeyK" },
+    { type: "compose", text: "하" },
+    { type: "keyUp", code: "KeyK", keyCode: 75 },
+    { type: "imeKey", code: "KeyS" },
+    { type: "compose", text: "한" },
+    { type: "keyUp", code: "KeyS", keyCode: 83 },
+    { type: "imeKey", code: "KeyR" },
+    { type: "commit", text: "한" },
+    { type: "compose", text: "ㄱ" },
+    { type: "keyUp", code: "KeyR", keyCode: 82 },
+    { type: "commit", text: "글" },
+  ],
+};
+
+/** A line that types a space before its syllable. */
+const SPACED: Line = {
+  text: " 아",
+  keys: "Space d k",
+  source: "assumed",
+  steps: [
+    { type: "key", code: "Space", key: " ", keyCode: 32, text: " " },
+    { type: "keyUp", code: "Space", key: " ", keyCode: 32 },
+    { type: "imeKey", code: "KeyD" },
+    { type: "compose", text: "ㅇ" },
+    { type: "keyUp", code: "KeyD", keyCode: 68 },
+    { type: "imeKey", code: "KeyK" },
+    { type: "compose", text: "아" },
+    { type: "keyUp", code: "KeyK", keyCode: 75 },
+    { type: "commit", text: "아" },
+  ],
+};
+
+describe("the Korean replay's components", () => {
+  it("are none without `OWLERY_MEASURE_EDITORS`, and there is no typed run without `OWLERY_EDITOR_TYPED`, so the suite's run of either file starts no app and fetches no package (A2)", () => {
+    expect(replaysOf({})).toEqual([]);
+    expect(replaysOf({ OWLERY_EDITOR_SCENARIOS: "korean", OWLERY_MEASURE_EDITORS: "0" })).toEqual([]);
+    expect(typedRunning({})).toBe(false);
+    expect(typedRunning({ OWLERY_EDITOR_TYPED: "0" })).toBe(false);
+    expect(typedRunning({ OWLERY_EDITOR_TYPED: "1" })).toBe(true);
+  });
+
+  it("are both components where the scenarios are not named or name `korean`, which adds no launch of the memory, and none where the scenarios named leave it out", () => {
+    expect(replaysOf({ OWLERY_MEASURE_EDITORS: "1" }).map(({ name }) => name)).toEqual(["codemirror", "monaco"]);
+    expect(replaysOf({ OWLERY_MEASURE_EDITORS: "1", OWLERY_EDITOR_SCENARIOS: "korean" }).map(({ name }) => name)).toEqual(["codemirror", "monaco"]);
+    expect(launchesOf({ OWLERY_MEASURE_EDITORS: "1", OWLERY_EDITOR_SCENARIOS: "korean" })).toEqual([]);
+    expect(launchesOf({ OWLERY_MEASURE_EDITORS: "1", OWLERY_EDITOR_SCENARIOS: "before, korean", OWLERY_EDITOR_RUNS: "1" })).toEqual([{ scenario: "before", candidate: null, run: 1 }]);
+    expect(replaysOf({ OWLERY_MEASURE_EDITORS: "1", OWLERY_EDITOR_SCENARIOS: "open" })).toEqual([]);
+    expect(() => replaysOf({ OWLERY_MEASURE_EDITORS: "1", OWLERY_EDITOR_SCENARIOS: "koran" })).toThrow('OWLERY_EDITOR_SCENARIOS names "koran"');
+  });
+});
+
+describe("what each component is given", () => {
+  const [line, spaced, ...endings] = koreanItems([HANGUL, SPACED]);
+
+  it("takes each line with its Enter, read while its first whole syllable is composed and once the line is typed", () => {
+    expect(line).toMatchObject({ name: "한글", kind: "line", whileComposing: "하", expected: "한글\n", endsAt: { type: "keydown", code: "Enter", meta: false } });
+    expect(line?.composing).toEqual(HANGUL.steps.slice(0, 5));
+    expect([...(line?.composing ?? []), ...(line?.rest ?? [])]).toEqual([...HANGUL.steps, ...ENTER]);
+    expect(line?.does).toBe("type 한글 (keys: g k s r m f), then press Return");
+    // What the steps before the syllable committed stands before it in the document.
+    expect(spaced).toMatchObject({ whileComposing: " 아", expected: " 아\n" });
+  });
+
+  it("ends the first line's syllable left composing in each way, committing it before a key, a press or the shortcut, and not where the keyboard leaves", () => {
+    const composing = HANGUL.steps.slice(0, 9);
+    expect(endings.map((ending) => [ending.name, ending.expected])).toEqual([
+      ["ended by a space", "한 "],
+      ["ended by a digit", "한1"],
+      ["ended by Enter", "한\n"],
+      ["ended by an arrow key", "한"],
+      ["ended by a press of the pointer", "한"],
+      ["ended by the save shortcut", "한"],
+      ["ended by Escape", "한"],
+      ["ended by the keyboard leaving the editor", "한"],
+    ]);
+    for (const ending of endings) expect([ending.kind, ending.composing, ending.whileComposing]).toEqual(["ending", composing, "한"]);
+    const commit: Step = { type: "commit", text: "한" };
+    expect(endings[0]?.rest).toEqual([commit, { type: "key", code: "Space", key: " ", keyCode: 32, text: " " }, { type: "keyUp", code: "Space", key: " ", keyCode: 32 }]);
+    expect(endings[2]?.rest).toEqual([commit, ...ENTER]);
+    expect(endings[3]?.rest).toEqual([commit, { type: "key", code: "ArrowLeft", key: "ArrowLeft", keyCode: 37 }, { type: "keyUp", code: "ArrowLeft", key: "ArrowLeft", keyCode: 37 }]);
+    expect(endings.slice(4).map((ending) => ending.rest)).toEqual([[commit, { type: "pointer" }], [commit, { type: "save" }], [commit, { type: "key", code: "Escape", key: "Escape", keyCode: 27 }, { type: "keyUp", code: "Escape", key: "Escape", keyCode: 27 }], [{ type: "leave" }]]);
+  });
+
+  it("asks the person for each ending by the syllable's keys and the act, and ends it at that act's key or press, the last key of the syllable where the run itself moves the keyboard", () => {
+    expect(endings.map((ending) => ending.does)).toEqual([
+      "type 한 (keys: g k s), then press Space",
+      "type 한 (keys: g k s), then press 1",
+      "type 한 (keys: g k s), then press Return",
+      "type 한 (keys: g k s), then press the left arrow",
+      `type 한 (keys: g k s), then click just after the end of the line that reads "${OTHER}"`,
+      "type 한 (keys: g k s), then press Command-S",
+      "type 한 (keys: g k s), then press Escape",
+      "type 한 (keys: g k s), then press nothing else: the run moves the keyboard out of the editor",
+    ]);
+    expect(endings.map((ending) => ending.endsAt)).toEqual([
+      { type: "keydown", code: "Space", meta: false },
+      { type: "keydown", code: "Digit1", meta: false },
+      { type: "keydown", code: "Enter", meta: false },
+      { type: "keydown", code: "ArrowLeft", meta: false },
+      { type: "mousedown" },
+      { type: "keydown", code: "KeyS", meta: true },
+      { type: "keydown", code: "Escape", meta: false },
+      { type: "keydown", code: "KeyS", meta: false },
+    ]);
+  });
+
+  it("takes every line of the fixture, then every ending, and refuses a first line that leaves no whole syllable composing", () => {
+    const lines = readFixture().lines;
+    const items = koreanItems(lines);
+    expect(items.filter((item) => item.kind === "line").map((item) => item.name)).toEqual(lines.map((each) => each.text));
+    expect(items.filter((item) => item.kind === "ending")).toHaveLength(endings.length);
+    const digit: Line = { text: "1", keys: "1", source: "assumed", steps: [{ type: "key", code: "Digit1", key: "1", keyCode: 49, text: "1" }, { type: "keyUp", code: "Digit1", key: "1", keyCode: 49 }] };
+    expect(() => koreanItems([digit])).toThrow("The fixture's first line, 1, leaves no whole syllable composing before its first commit");
+  });
+
+  it("counts as committed each commit's text and each plain key's, Enter as a new line", () => {
+    expect(committedBy([{ type: "commit", text: "한" }, { type: "compose", text: "ㄱ" }, { type: "key", code: "Space", key: " ", keyCode: 32, text: " " }, ...ENTER, { type: "key", code: "Escape", key: "Escape", keyCode: 27 }])).toBe("한 \n");
+  });
+});
+
+describe("the replay's table", () => {
+  const read = (over: Partial<KoreanRead>): KoreanRead => ({ candidate: "codemirror", item: "한글", expected: documentOf("한글\n"), read: documentOf("한글\n"), whileComposing: documentOf("하"), composed: documentOf("하"), ...over });
+
+  it("says for each component and item whether the document read the expected text and held the syllable while composed, with what it read where not", () => {
+    const printed = koreanTable([
+      read({}),
+      read({ candidate: "monaco", read: documentOf("한\n글"), composed: documentOf("") }),
+      read({ item: "1", expected: documentOf("1\n"), read: "1", whileComposing: null, composed: null }),
+    ]).split("\n");
+    expect(printed).toContain('| CodeMirror 6 | 한글 | yes | "한글\\n" | yes |');
+    expect(printed).toContain('| Monaco | 한글 | no: "한글\\n" expected | "한\\n글" | no: the document read "", and "하" was expected |');
+    expect(printed).toContain('| CodeMirror 6 | 1 | no: "1\\n" expected | "1" | not read: the line composes no whole syllable |');
+    expect(printed.at(-1)).toContain("The order of the events at each ending is assumed");
+  });
+
+  it("shows a document by its first lines where its last is the other line, and whole otherwise", () => {
+    expect(shown(documentOf("한 "))).toBe('"한 "');
+    expect(shown(`한${OTHER}`)).toBe(JSON.stringify(`한${OTHER}`));
+  });
+});
+
+describe("the typed run, without a person", () => {
+  const event = (over: Partial<EditorNoted>): EditorNoted => ({ type: "keydown", code: "KeyS", meta: false, inEditor: true, ...over });
+
+  it("ends an item at its key with Command held as it names, or at a press of the pointer in the editor alone", () => {
+    expect(endedBy({ type: "keydown", code: "KeyS", meta: true }, [event({})])).toBe(false);
+    expect(endedBy({ type: "keydown", code: "KeyS", meta: true }, [event({}), event({ meta: true })])).toBe(true);
+    expect(endedBy({ type: "keydown", code: "KeyS", meta: false }, [event({ meta: true })])).toBe(false);
+    expect(endedBy({ type: "keydown", code: "Enter", meta: false }, [event({ type: "keyup", code: "Enter" })])).toBe(false);
+    expect(endedBy({ type: "mousedown" }, [event({ type: "mousedown", inEditor: false })])).toBe(false);
+    expect(endedBy({ type: "mousedown" }, [event({ type: "mousedown" })])).toBe(true);
+  });
+
+  it("names the component, the item's place and what to do in the bar, and says where it asks once more", () => {
+    expect(barOf("Monaco", HANJA.does, 18, 19, false)).toBe("Monaco, 19 of 19. Type 한 (keys: g k s), press Option-Return, choose a Hanja in the window that opens and press Return, then press the right arrow.");
+    expect(barOf("CodeMirror 6", "type 한 (keys: g k s), then press 1", 0, 19, true)).toBe("CodeMirror 6, 1 of 19, once more: the document read otherwise. Type 한 (keys: g k s), then press 1.");
+  });
+
+  it("prints for each component what read otherwise or that nothing did, the document after the Hanja conversion, and the three questions only eyes answer", () => {
+    const result = (over: Partial<TypedResult>): TypedResult => ({ candidate: "codemirror", item: "한글", expected: documentOf("한글\n"), read: documentOf("한글\n"), again: false, noted: [], ...over });
+    const printed = typedVerdicts([
+      result({}),
+      result({ item: "a Hanja conversion", expected: null, read: documentOf("韓") }),
+      result({ candidate: "monaco", read: documentOf("한\n글"), again: true }),
+      result({ candidate: "monaco", item: "ended by Escape", expected: documentOf("한"), read: documentOf("") }),
+    ]);
+    expect(printed).toEqual([
+      "CodeMirror 6: every line and ending arrived as typed.",
+      'CodeMirror 6: after the Hanja conversion the document read "韓".',
+      'Monaco: FAILED 한글, which read "한\\n글" where "한글\\n" was expected; ended by Escape, which read "" where "한" was expected.',
+      "",
+      "Answer for each component, from what you saw:",
+      "1. Was the syllable being composed drawn at the caret?",
+      "2. Did the candidate window of the Hanja conversion open at the caret?",
+      "3. Did the Hanja you chose there replace the syllable?",
+    ]);
+  });
+});

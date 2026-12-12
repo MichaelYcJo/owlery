@@ -62,7 +62,10 @@ function installed(name: string): string {
  * shows its line `file.line`, marked where `file.mark` holds;
  * `swap(file)` hands the drawn component another file in place of the
  * first, as a second file opened; `close()` lets the drawing go and leaves
- * `host` empty. A file is `{ text, line, mark }`.
+ * `host` empty; `focus()` gives the drawn component the keyboard; `text()`
+ * answers the document's text, its lines joined by `\n`, and `caret()` the
+ * caret's offset in that text, which the Korean replay and the typed run of
+ * `editor-korean.ts` read. A file is `{ text, line, mark }`.
  */
 function codemirrorEntry(setup: Setup): string {
   const editable = setup === "editable";
@@ -85,6 +88,9 @@ function codemirrorEntry(setup: Setup): string {
     `  open(host, file) { view = new EditorView({ state: stateOf(file), parent: host }); show(file); },`,
     `  swap(file) { view.setState(stateOf(file)); show(file); },`,
     `  close() { view.destroy(); view = null; },`,
+    `  focus() { view.focus(); },`,
+    `  text() { return view.state.doc.toString(); },`,
+    `  caret() { return view.state.selection.main.head; },`,
     `};`,
   ].join("\n");
 }
@@ -108,6 +114,9 @@ function monacoEntry(setup: Setup): string {
     `  open(host, file) { editor = monaco.editor.create(host, { model: modelOf(file), readOnly: ${String(setup !== "editable")} }); show(file); },`,
     `  swap(file) { const old = editor.getModel(); editor.setModel(modelOf(file)); old.dispose(); show(file); },`,
     `  close() { const model = editor.getModel(); editor.dispose(); model.dispose(); editor = null; marks = null; },`,
+    `  focus() { editor.focus(); },`,
+    `  text() { return editor.getModel().getValue(monaco.editor.EndOfLinePreference.LF); },`,
+    `  caret() { return editor.getModel().getOffsetAt(editor.getPosition()); },`,
     `};`,
   ].join("\n");
 }
