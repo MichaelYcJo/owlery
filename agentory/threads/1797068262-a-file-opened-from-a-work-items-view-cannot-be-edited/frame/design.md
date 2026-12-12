@@ -167,6 +167,16 @@ The daemon outlives the window and reads every session, record and cost, so the 
   section: 전체 구성
   to: - **체인은 시작할 수 있는지 읽기 전에 워크트리의 차례를 잡고, 그 차례부터 작업을 붙듭니다.** 파일의 저장과 사람의 스테이징, 스테이징 취소, 커밋은 그 차례를 기다린 뒤 체인이 도는 동안 거절되므로, 어느 것도 체인의 검사와 첫 단계 사이에 돌지 않고, 시작을 거절한 체인은 차례를 놓습니다. 푸시는 작업의 상태를 읽지 않으므로 검사가 끝난 뒤에 돕니다.
     check: apps/desktop/test/daemon-hand-save.test.ts
+- change
+  file: docs/product.md
+  section: File explorer and editor
+  from: and opens a file read-only at a line.**
+  to: and opens a file at a line, which a person edits there while nothing changes the work item and reads only while something does.**
+- change
+  file: docs/product.ko.md
+  section: 파일 탐색기와 편집기
+  from: 파일 하나를 읽기 전용으로 그 줄에서 엽니다.**
+  to: 파일 하나를 그 줄에서 엽니다. 작업을 바꾸는 것이 없는 동안 사람은 그 파일을 거기서 고치고, 무엇이 작업을 바꾸는 동안에는 읽기만 합니다.**
 
 ## Removes
 
