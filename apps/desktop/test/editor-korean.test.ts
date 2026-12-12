@@ -133,6 +133,8 @@ describe("what each component is given", () => {
     expect(items.filter((item) => item.kind === "ending")).toHaveLength(endings.length);
     const digit: Line = { text: "1", keys: "1", source: "assumed", steps: [{ type: "key", code: "Digit1", key: "1", keyCode: 49, text: "1" }, { type: "keyUp", code: "Digit1", key: "1", keyCode: 49 }] };
     expect(() => koreanItems([digit])).toThrow("The fixture's first line, 1, leaves no whole syllable composing before its first commit");
+    const consonant: Line = { text: "ㅎ", keys: "g", source: "assumed", steps: [{ type: "imeKey", code: "KeyG" }, { type: "compose", text: "ㅎ" }, { type: "keyUp", code: "KeyG", keyCode: 71 }, { type: "commit", text: "ㅎ" }] };
+    expect(() => koreanItems([consonant])).toThrow("The fixture's first line, ㅎ, leaves no whole syllable composing before its first commit");
     expect(() => koreanItems([])).toThrow("The fixture holds no line.");
   });
 
