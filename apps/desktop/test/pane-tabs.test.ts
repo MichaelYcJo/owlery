@@ -693,6 +693,6 @@ describe("a terminal pane's basics in the built app", () => {
     // A window gone leaves the displays: a change of them after it reads no window. The main process waits at its end for the inspector's session, which the harness's stop closes.
     await app.evaluateMain(`(${WINDOW}.destroy(), true)`);
     await until(async () => ((await app.evaluateMain<number>("electron.BrowserWindow.getAllWindows().length")) === 0 ? true : undefined), "the window gone");
-    expect(await app.evaluateMain<boolean>(`(electron.screen.emit("display-metrics-changed", {}, ${DISPLAY}, ["workArea"]), true)`)).toBe(true);
+    for (const [moment, emit] of moments.slice(1)) expect(await app.evaluateMain<boolean>(`(${emit}, true)`), moment).toBe(true);
   });
 });
