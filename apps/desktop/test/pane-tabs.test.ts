@@ -27,7 +27,7 @@ import { alive, FRAMES_PAST, untilGone } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { commitInspection } from "./chain-roles";
 import { git } from "./repositories";
-import { pause, STATE_MS, until } from "./waits";
+import { pause, STATE_MS } from "./waits";
 import { app, asSecondClient, closeFromElsewhere, COMMAND, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, repository, startApp, TAB_IN_FRONT, TABS, viewOf } from "./terminal-pane";
 
 describe("a terminal pane's basics in the built app", () => {
@@ -690,9 +690,16 @@ describe("a terminal pane's basics in the built app", () => {
     for (const [moment, emit] of moments) read.push([moment, await app.evaluateMain<number>(`(${WINDOW}.setMinimumSize(1, 0), ${emit}, ${WINDOW}.getMinimumSize()[0])`)]);
     expect(read).toEqual(moments.map(([moment]) => [moment, LEAST_WIDTH]));
 
-    // A window gone leaves the displays: a change of them after it reads no window. The main process waits at its end for the inspector's session, which the harness's stop closes.
-    await app.evaluateMain(`(${WINDOW}.destroy(), true)`);
-    await until(async () => ((await app.evaluateMain<number>("electron.BrowserWindow.getAllWindows().length")) === 0 ? true : undefined), "the window gone");
-    for (const [moment, emit] of moments.slice(1)) expect(await app.evaluateMain<boolean>(`(${emit}, true)`), moment).toBe(true);
+    // A window gone leaves the displays: each change of them after it reads no window. The changes are made as the window's close is told, after the app's own listeners of the close, since the app begins to quit once its last window is gone. A change that read the window gone would throw, and the answer names the change.
+    const after = await app.evaluateMain<string[]>(`new Promise((resolve) => {
+      const win = ${WINDOW};
+      const changes = [${moments
+        .slice(1)
+        .map(([moment, emit]) => `[${JSON.stringify(moment)}, () => ${emit}]`)
+        .join(", ")}];
+      win.once("closed", () => resolve(changes.map(([moment, change]) => { try { change(); return moment + " read no window"; } catch (error) { return moment + " threw: " + String(error); } })));
+      win.destroy();
+    })`);
+    expect(after).toEqual(moments.slice(1).map(([moment]) => `${moment} read no window`));
   });
 });
