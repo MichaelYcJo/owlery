@@ -37,6 +37,11 @@ export function forgetFront(): void {
   forgetFront();
 ```
 
+```iadd
+verdict: fixed 63f5b12cb
+answer: The strip now scrolls the pane's tab in front into sight at every view entered, the one entered while it stands on screen with the same pane in front among them: `showStrip` of `apps/desktop/src/renderer/tab-strip.ts` takes a second argument, `setAnew`, and returns early only where the tab in front is the one it drew last and the drawing does not set the pane in front anew; `showView` of `apps/desktop/src/renderer/work-item-view.ts` passes `target !== front`, which a view entered makes true, since `enterView` leaves no pane in front until that drawing sets one. The paste-ready `forgetFront` was not applied: it is a module-level name the frame holds nowhere, which `skills/implement/fix-pass.md` *A fix that needs a unit the frame does not name waits for the fold* stops, and the reset needs no new name, so the pass wrote it as the existing function's argument. `showStrip`'s docstring and the comment at its call now name the three ways a view is entered. Row R9's case of `apps/desktop/test/pane-tabs.test.ts` gains the path: a Claude Code pane in front, the part scrolled to its start, the page told it has no focus, the hook's `Stop` fed to the daemon, and the handler of the kept notification called, after which the case waits for the tab in sight. Shown red with `agentic red --from 15fa1a5a6` over the two source files, failing at `pane-tabs.test.ts:383` ("the window never showed the tab in front of the view entered while it stood on screen inside the part") and passing at `63f5b12cb`. Mutants, each red: the guard's `&& !setAnew` dropped (red at `pane-tabs.test.ts:383`), the call's `target !== front` as `false` (red at `:383`) and as `true` (red at `:381`, the tab scrolled into sight before the click); none survived. `trail/phases/phase-1.md` *Decisions of the build that the next phase needs*, the bullet "A removal the frame did not name", and its sentence "The reset is removed, as above" stand as of `a4ffd4d9b`: at HEAD no path is left out, and the reset stands as `showStrip`'s `setAnew` argument.
+```
+
 ### 2. The window's least width follows the display it opened on and no later display
 
 ```iadd
@@ -63,6 +68,12 @@ on a narrow display (frame/questions.md Q3) would read the case of a
 display changed under an open window too.
 ```
 
+```iadd
+verdict: fixed 0c719fadd
+answer: Built to the correction row of `15fa1a5a6` (`frame/design.md` *Scope* item 6, as rewritten there). `createWindow` of `apps/desktop/src/main/main.ts` sets the minimum through a closure in its own body, `fitMinimum`, at the opening, at the window's `moved`, and at the screen's `display-added`, `display-removed` and `display-metrics-changed`, and takes the three screen listeners off at the window's `closed`; no module-level name is added. The comment at `main.ts:164`, the comment over the minimum and `leastWidth`'s docstring in `apps/desktop/src/main/window-size.ts` now say that the display the window stands on is read again. A case of `apps/desktop/test/pane-tabs.test.ts`, standing last since it ends the shared window, sets the minimum to 1 and emits each of the four events in the main process, expecting the least width read back each time, then destroys the window and, as its close is told, emits each screen event and expects no read of the gone window. It is a built-app case and not a logic case: in a start in the background `leastWidth` answers the least width on any display, and the logic that decides the minimum from a work area is `leastWidth`, whose case in `apps/desktop/test/window-size.test.ts` stands unchanged. Shown red with `agentic red --from 15fa1a5a6 ... src/main/main.ts`, failing at `pane-tabs.test.ts:691` with each moment reading 1 in place of 1230. `agentic mutate src/main/main.ts` over the opening's call, the move's listener, the three screen listeners and the three removals: 8 mutants, 8 red, 0 SURVIVED; the removal of `display-added`'s listener was read red at `pane-tabs.test.ts:703` with "a display added threw: TypeError: Object has been destroyed". Gaps the frame left, filled here, read by the proofer and by the person of `frame/questions.md` Q3: the window reads the minimum again at every move, not only at a move to another display, since a move within one display reads the same value, and at a display added or removed as at a work area changed, since either can change the display the window stands on; and the build sets no width of its own where the window is already wider than a new work area, so what macOS does then stays Q3's run, which the R7 row of `gaps.md` `## Not verified` now names with the moments. The changelog's line on the least width says when it is read. Frame lines that state the opening alone, `frame/design.md` L2 and R7, the `chosen` row "The least width lowered to the work area of the display the window opens on" of `frame/plan.md` and `frame/questions.md` Q3, stand corrected by the row of `15fa1a5a6`, which says R7 and Q3 hold for those moments. The commits: `63f5b12cb` (code, case), `5420ca334` and `7707400d3` (the case's close of the window), `719688c50` (changelog, memo), `0c719fadd` (the case's citation of `docs/design.md` in place of a record the settle removes).
+location: `apps/desktop/test/pane-tabs.test.ts`, `agentory/threads/1797112109-a-panes-tab-stands-out-of-sight-past-the-strip-of-a-work-items-tabs/gaps.md`, `agentory/threads/1797112109-a-panes-tab-stands-out-of-sight-past-the-strip-of-a-work-items-tabs/changelog.md`
+```
+
 ### 3. No case holds the heading's least width, which keeps the title in sight before the head's buttons move
 
 ```iadd
@@ -85,6 +96,12 @@ The fix adds a width between the least width and the app's to row R6's case. The
       found.push(await app.evaluate<unknown>(`(() => { const heading = document.getElementById("view-heading").getBoundingClientRect(); return { headingWhole: heading.width >= 160, between: document.getElementById("view-actions").getBoundingClientRect().top >= heading.bottom }; })()`));
 // and its expectation gains, after { cut: [], ownLine: true }:
 //   { headingWhole: true, between: true }
+```
+
+```iadd
+verdict: fixed 63f5b12cb
+answer: Row R6's case of `apps/desktop/test/pane-tabs.test.ts` sets the window 1,300 wide before its least width and reads that the heading keeps 160 px or more and that the head's buttons stand on a line of their own under it, written in the pass's own words from the round's paste-ready fix with the key `ownLine` in place of `between`; the case's name says so. The mutant of the round's evidence, `agentic mutate src/renderer/index.html --replace 'gap: var(--space-1); min-width: 160px; }' 'gap: var(--space-1); min-width: 0; }'` over that case, is red at `pane-tabs.test.ts:669` with `{ headingWhole: false, ownLine: false }`. The paragraph of `gaps.md` `## Not done` on the 160 px is taken out at `719688c50`. `trail/phases/phase-1.md`'s sentences "No case holds the 160 px: a mutant that set it to 0 passed `pane-tabs.test.ts`" and "The heading's 160 px stands, and no case holds it, as above" stand as of `a4ffd4d9b`; at HEAD row R6's case holds it. The round's nit, the changelog's last line `check: tests/skills/test_fold_check.py`, is taken out at `719688c50`.
+location: `agentory/threads/1797112109-a-panes-tab-stands-out-of-sight-past-the-strip-of-a-work-items-tabs/gaps.md`
 ```
 
 ## Confirmations
