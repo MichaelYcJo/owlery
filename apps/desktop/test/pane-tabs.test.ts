@@ -676,7 +676,7 @@ describe("a terminal pane's basics in the built app", () => {
   });
 
   // It stands last, since it ends the window the cases share.
-  it("reads the window's least width again from the display it stands on when it moves and when a display is added, removed or changes its work area, and reads no display once the window is gone (frame/design.md, Scope item 6)", async () => {
+  it("reads the window's least width again from the display it stands on when it moves and when a display is added, removed or changes its work area, and reads no display once the window is gone (docs/design.md, \"The layout's measures\")", async () => {
     const WINDOW = "electron.BrowserWindow.getAllWindows()[0]";
     const DISPLAY = "electron.screen.getPrimaryDisplay()";
     const moments = [
