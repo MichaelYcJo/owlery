@@ -469,8 +469,10 @@ describe("a terminal pane's basics in the built app", () => {
     await closeTo(0, opened);
   });
 
-  it('draws "More tabs" whole at the strip\'s end while the panes\' tabs overflow their part, and not while they fit; its press lists, in the strip\'s order, each pane\'s tab not whole in sight and no other, and an item\'s press puts that pane in front with its tab whole in sight and the keyboard in it, at the app\'s window size and in a narrower window (#1207)', async () => {
+  it('draws "More tabs" whole at the strip\'s end while the panes\' tabs overflow their part, and not while they fit; its press lists, in the strip\'s order, each pane\'s tab not whole in sight and no other, and an item\'s press puts that pane in front with its tab whole in sight and the keyboard in it, at the app\'s window size and in a narrower window, with no error in the page as "More tabs" comes and goes (#1207)', async () => {
     await stripView();
+    // The page notes each error it raises, a resize observer's loop among them.
+    await app.evaluate(`void (window.__stripErrors = [], window.addEventListener("error", (event) => window.__stripErrors.push(event.message)))`);
     const first = await openPane("Shell");
     expect(await app.evaluate<boolean>(`${MORE}.hidden`)).toBe(true);
     const opened = [first, ...(await overflowing(2))];
@@ -510,6 +512,7 @@ describe("a terminal pane's basics in the built app", () => {
     await app.until(`!${MORE}.hidden`, '"More tabs" drawn again at the app\'s size');
     await closeTo(0, opened);
     expect(await app.evaluate<boolean>(`${MORE}.hidden`)).toBe(true);
+    expect(await app.evaluate<string[]>("window.__stripErrors")).toEqual([]);
   });
 
   it('opens "More tabs"\' menu from the keyboard: Tab reaches it from the last tab\'s close mark, Return opens its menu with the keyboard on the first item, the arrow keys move and Return chooses, and Space opens it again, where Escape closes it and gives the keyboard back to "More tabs" (#1207)', async () => {

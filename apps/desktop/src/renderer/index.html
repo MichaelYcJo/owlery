@@ -436,7 +436,7 @@
       /* The strip holds the bar's row: first the tabs of the places that are no pane's, the inspection sheet's, Changes and Files, which stand still, then the panes' tabs in a part of their own, which scrolls sideways where they overflow it, then "More tabs" while they do. The part draws no scroll bar, so every tab keeps the bar's height, and the pane's tab in front is scrolled into its view (./tab-strip.ts). */
       #tab-strip { flex: 1 1 auto; display: flex; min-width: 0; }
       #place-tabs { flex: none; display: flex; }
-      #tabs { flex: 0 1 auto; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+      #tabs { flex: 0 1 auto; display: flex; overflow-x: auto; scrollbar-width: none; }
       #tabs-more { align-self: center; }
       #pane-buttons { flex: none; display: flex; align-items: center; gap: var(--space-2); }
       #pane-bar button, #view-actions button { color: var(--ink-muted); font-size: var(--size-second); }
