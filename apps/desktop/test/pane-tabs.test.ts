@@ -494,10 +494,15 @@ describe("a terminal pane's basics in the built app", () => {
         await app.until(`${TAB_IN_FRONT} === ${JSON.stringify(last)} && ${FRONT_IN_VIEW} && ${PANE_HAS_KEYBOARD}`, `${last} in front, whole in sight, with the keyboard`);
         expect(chosen.at(-1)).toEqual([width, "More tabs", out]);
       }
+      // In a window wide enough for every pane's tab, "More tabs" is not drawn, and at the app's size it is drawn again, though no list came between.
+      await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setSize(1900, 900)`);
+      await app.until(`innerWidth === 1900 && ${MORE}.hidden`, '"More tabs" gone in a window wide enough for every tab');
+      expect(await app.evaluate<string[]>(TABS_OUT_OF_SIGHT)).toEqual([]);
     } finally {
       await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setSize(1440, 900)`);
       await app.until("innerWidth === 1440", "the window at the app's own size");
     }
+    await app.until(`!${MORE}.hidden`, '"More tabs" drawn again at the app\'s size');
     await closeTo(0, opened);
     expect(await app.evaluate<boolean>(`${MORE}.hidden`)).toBe(true);
   });
@@ -530,7 +535,7 @@ describe("a terminal pane's basics in the built app", () => {
     await closeTo(0, opened);
   });
 
-  it('acts on the panes the daemon lists at the press of an item of "More tabs"\' menu: an item whose pane another client closed while the menu stood open does nothing, and another item still puts its pane in front (#1207)', async () => {
+  it('acts on the panes the daemon lists at the press of an item of "More tabs"\' menu: an item whose pane another client closed while the menu stood open does nothing, so the place in front stays there, and another item still puts its pane in front (#1207)', async () => {
     await stripView();
     const panes = await overflowing(2);
     /** Opens "More tabs"' menu with the part scrolled to its start, and answers its items, each with its pane: a pane's tab is "Shell" and its place among the panes left. */
@@ -541,15 +546,16 @@ describe("a terminal pane's basics in the built app", () => {
       return (await app.evaluate<string[]>(TAB_MENU_ITEMS)).map((label) => ({ label, pane: left[Number(label.replace("Shell ", "")) - 1] as number }));
     };
     let left = [...panes];
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#place-tabs .tab.back.active")`, "the sheet in front");
     const items = await openMore(left);
     expect(items.length).toBeGreaterThan(1);
     const gone = items[0] as { label: string; pane: number };
     left = left.filter((pane) => pane !== gone.pane);
     await closeTo(left.length, [gone.pane]);
-    const front = await app.evaluate<string>(TAB_IN_FRONT);
     await pressTabMenuItem(gone.label);
     await app.evaluate(FRAMES_PAST);
-    expect([await app.evaluate<number>(`${TABS}.length`), await app.evaluate<string>(TAB_IN_FRONT)]).toEqual([left.length, front]);
+    expect([await app.evaluate<number>(`${TABS}.length`), await app.evaluate<boolean>(`document.querySelector("#place-tabs .tab.back.active") !== null`), await app.evaluate<string | undefined>(TAB_IN_FRONT)]).toEqual([left.length, true, undefined]);
 
     const again = await openMore(left);
     const goneToo = again[0] as { label: string; pane: number };
@@ -563,9 +569,11 @@ describe("a terminal pane's basics in the built app", () => {
     await closeTo(0, left);
   });
 
-  it("scrolls the panes' part sideways at a wheel's vertical turn over it while their tabs overflow it, and at a sideways swipe, and moves nothing at a vertical turn while they fit (#1207)", async () => {
+  it("scrolls the panes' part sideways at a wheel's vertical turn over it while their tabs overflow it, and at a sideways swipe, and moves nothing at a vertical turn while they fit, which keeps the turn for the page (#1207)", async () => {
     await stripView();
     const first = await openPane("Shell");
+    // The page notes whether the strip kept the last wheel's turn from the page.
+    await app.evaluate(`void document.addEventListener("wheel", (event) => { window.__wheelKept = event.defaultPrevented; }, { passive: true })`);
     /** Sends a wheel's turn over the middle of the part, as a person's mouse sends one, and lets the page draw it. */
     const turn = async (deltaX: number, deltaY: number): Promise<void> => {
       const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = ${PART}.getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }; })()`);
@@ -574,11 +582,12 @@ describe("a terminal pane's basics in the built app", () => {
       await app.evaluate(FRAMES_PAST);
     };
     await turn(0, 100);
-    expect(await app.evaluate<[number, number]>(`[${PART}.scrollLeft, document.getElementById("tab-strip").scrollLeft]`)).toEqual([0, 0]);
+    expect(await app.evaluate<[number, number, boolean]>(`[${PART}.scrollLeft, document.getElementById("tab-strip").scrollLeft, window.__wheelKept]`)).toEqual([0, 0, false]);
     const opened = [first, ...(await overflowing())];
     await app.evaluate(`void (${PART}.scrollLeft = 0)`);
     await turn(0, 100);
     await app.until(`${PART}.scrollLeft > 0`, "the part scrolled sideways by a vertical turn");
+    expect(await app.evaluate<boolean>("window.__wheelKept")).toBe(true);
     const turned = await app.evaluate<number>(`${PART}.scrollLeft`);
     await turn(-60, 0);
     await app.until(`${PART}.scrollLeft < ${turned}`, "the part scrolled back by a sideways swipe");
