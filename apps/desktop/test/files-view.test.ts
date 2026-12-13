@@ -299,8 +299,7 @@ describe("the Files tab in the built app", () => {
     expect(await sent()).toEqual({ readFolder: before.readFolder + 1, readWorktreeFile: before.readWorktreeFile });
     expect(await app.evaluate(`document.querySelector('${row("src")}').getAttribute("aria-expanded")`)).toBe("false");
     expect(await place()).toMatchObject({ editors: 0 });
-    // A pane's tab comes in front: the stage stands, and the tab's place is emptied. The strip of tabs holds more than its width, so the pane's tab is scrolled into sight first, as a person scrolls the strip.
-    await app.evaluate(`document.querySelector("#tabs .tab").scrollIntoView({ block: "nearest", inline: "nearest" })`);
+    // A pane's tab comes in front: the stage stands, and the tab's place is emptied.
     await app.click("#tabs .tab .label");
     await app.until(`!document.getElementById("stage").hidden`, "the stage with the pane in front");
     expect(await place()).toEqual({ shown: false, parts: 0, editors: 0 });

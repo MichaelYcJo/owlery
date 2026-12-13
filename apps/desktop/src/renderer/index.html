@@ -426,21 +426,26 @@
 
       #work-item-view { display: grid; grid-template-columns: minmax(0, 1fr) var(--facts-width); grid-template-rows: minmax(0, 1fr); }
       #view-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-      #view-header { flex: none; display: flex; flex-direction: column; justify-content: center; gap: var(--space-1); box-sizing: border-box; min-height: var(--head-height); padding: var(--space-4) 18px; border-bottom: 1px solid var(--rule); }
+      /* The view's head: the title with the branch under it at the left, and at the right, on the title's line, "Side by side" and the buttons that open a pane. The title is cut with an ellipsis down to its least width before the buttons move to a line of their own under the branch, at the right, and the head grows. */
+      #view-header { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); box-sizing: border-box; min-height: var(--head-height); padding: var(--space-4) 18px; border-bottom: 1px solid var(--rule); }
+      #view-heading { flex: 1 1 0; display: flex; flex-direction: column; justify-content: center; gap: var(--space-1); min-width: 160px; }
       #view-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #view-actions { flex: none; display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
       #pane-area { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-      #pane-bar { flex: none; display: flex; align-items: stretch; justify-content: space-between; gap: var(--space-5); height: var(--tabs-height); padding: 0 10px; border-bottom: 1px solid var(--rule); }
-      /* The strip scrolls sideways where its tabs overflow it: first the tabs of the places that are no pane's, the inspection sheet's and Changes, then the panes' tabs. It draws no scroll bar, so every tab keeps the bar's height, and the tab in front is scrolled into its view (./work-item-view.ts). */
-      #tab-strip { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-      #place-tabs, #tabs { flex: none; display: flex; }
+      #pane-bar { flex: none; display: flex; align-items: stretch; height: var(--tabs-height); padding: 0 10px; border-bottom: 1px solid var(--rule); }
+      /* The pane bar holds the strip alone: first the tabs of the places that are no pane's, the inspection sheet's, Changes and Files, which stand still, then the panes' tabs in a part of their own, which scrolls sideways where they overflow it, then "More tabs" while they do. The part draws no scroll bar, so every tab keeps the bar's height, and the pane's tab in front is scrolled into its view (./tab-strip.ts). */
+      #tab-strip { display: flex; min-width: 0; }
+      #place-tabs { flex: none; display: flex; }
+      #tabs { flex: 0 1 auto; display: flex; overflow-x: auto; scrollbar-width: none; }
+      #tabs-more { align-self: center; }
       #pane-buttons { flex: none; display: flex; align-items: center; gap: var(--space-2); }
-      #pane-bar button { color: var(--ink-muted); font-size: var(--size-second); }
+      #pane-bar button, #view-actions button { color: var(--ink-muted); font-size: var(--size-second); }
       #pane-buttons button, #side-by-side { height: var(--icon-button); padding: 0 var(--space-4); border-radius: var(--radius-control); }
-      /* The icon's button that opens the list of the repository's conversations stands last, at an icon's width, so the tabs keep their room beside the buttons with words. */
+      /* The icon's button that opens the list of the repository's conversations stands last, at an icon's width, so the title keeps its room beside the buttons with words. */
       #pane-buttons .icon-button { padding: 0 var(--space-2); }
-      /* "Side by side" stands at the right, before the buttons that open a pane, and stays pressed while the stage shows tiles. */
-      #side-by-side { flex: none; align-self: center; margin-left: auto; }
-      #pane-bar button:hover { color: var(--ink); transition: color var(--motion); }
+      /* "Side by side" stands before the buttons that open a pane, and stays pressed while the stage shows tiles. */
+      #side-by-side { flex: none; }
+      #pane-bar button:hover, #view-actions button:hover { color: var(--ink); transition: color var(--motion); }
       #pane-buttons button:hover, #side-by-side:hover { background: var(--hover); transition: background-color var(--motion), color var(--motion); }
       #pane-buttons button:active, #side-by-side:active, #side-by-side[aria-pressed="true"] { background: var(--pressed); }
       #side-by-side[aria-pressed="true"] { color: var(--ink-strong); }
@@ -1115,17 +1120,22 @@
     <main id="work-item-view" class="screen" hidden>
       <div id="view-main">
         <header id="view-header">
-          <h1 id="view-title" class="head"></h1>
-          <span id="view-branch" class="branch"></span>
+          <div id="view-heading">
+            <h1 id="view-title" class="head"></h1>
+            <span id="view-branch" class="branch"></span>
+          </div>
+          <div id="view-actions">
+            <button id="side-by-side" aria-pressed="false" title="Show up to 4 of this work item's panes at once">Side by side</button>
+            <div id="pane-buttons"></div>
+          </div>
         </header>
         <section id="pane-area" aria-label="Panes">
           <div id="pane-bar">
             <div id="tab-strip">
               <div id="place-tabs"></div>
               <div id="tabs"></div>
+              <button id="tabs-more" class="icon-button" type="button" aria-haspopup="menu" hidden><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg></button>
             </div>
-            <button id="side-by-side" aria-pressed="false" title="Show up to 4 of this work item's panes at once">Side by side</button>
-            <div id="pane-buttons"></div>
           </div>
           <p id="no-panes" hidden>No pane is open in this work item.</p>
           <div id="stage">

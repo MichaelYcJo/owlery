@@ -1,6 +1,6 @@
 // The stage of a work item's view, apart from the page that draws it: what
-// a pane's tab says and the words of its colours, the choices of the pane
-// bar, a tab's menu, which panes the stage shows and in which grid, and the
+// a pane's tab says and the words of its colours, the choices of the view's
+// head that open a pane, a tab's menu, which panes the stage shows and in which grid, and the
 // turns of the panes on one terminal screen of the pool. Like every module of
 // this folder, it draws nothing.
 import { PANES_WITHOUT_CAP, SCROLLBACK_WITHOUT_DAEMON } from "../../shared/machine";
@@ -19,12 +19,12 @@ export function tabSays(label: string, colour: TabColour | null): string {
 }
 
 /**
- * The choice of a work item's pane bar that opens the list of the
+ * The choice of a work item's view's head that opens the list of the
  * conversations the agent's CLI keeps for the repository (#61), after the
  * kinds' own: for the first kind that declares `resumes`, which a
  * bring-in starts a pane of, and none where no kind does, as from a daemon
  * of an earlier build, which sends no `resumes` and answers no list. Its
- * text, the name a screen reader says of the bar's icon's button, names no
+ * text, the name a screen reader says of the head's icon's button, names no
  * kind, and its tooltip names the kind.
  */
 export function conversationsChoice(paneKinds: readonly PaneKindInfo[]): { kind: PaneKind; text: string; hint: string } | null {
@@ -32,7 +32,7 @@ export function conversationsChoice(paneKinds: readonly PaneKindInfo[]): { kind:
   return kind === undefined ? null : { kind: kind.kind, text: "Conversations…", hint: `Bring a conversation ${kind.label} keeps for this repository into this work item` };
 }
 
-/** One choice of the pane bar of a work item's view: the button's text, its tooltip where it has one, and what its press starts. */
+/** One choice of the head of a work item's view that opens a pane: the button's text, its tooltip where it has one, and what its press starts. */
 export interface PaneChoice {
   kind: PaneKind;
   text: string;
@@ -41,7 +41,7 @@ export interface PaneChoice {
 }
 
 /**
- * The choices of a work item's pane bar, in the daemon's order of kinds: each
+ * The choices of a work item's view's head that open a pane, in the daemon's order of kinds: each
  * kind's own, and after it, for a kind that declares `continues`, the choice
  * that starts a pane of it on the latest conversation of the worktree. A
  * daemon of an earlier build sends no `continues`, and its kinds get one

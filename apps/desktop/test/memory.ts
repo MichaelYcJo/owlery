@@ -419,13 +419,13 @@ async function openWorkItem(app: BuiltApp, repo: string, title: string): Promise
   }
 }
 
-/** Starts one more shell pane in the view on screen with the pane bar's own button. The window puts a pane it starts in front. */
+/** Starts one more shell pane in the view on screen with the view head's own button. The window puts a pane it starts in front. */
 async function addPane(app: BuiltApp, tabs: number): Promise<void> {
-  // The bar names its buttons by the labels the daemon sent, which the form's menu holds by kind.
+  // The head names its buttons by the labels the daemon sent, which the form's menu holds by kind.
   const place = await app.evaluate<number>(
     `(() => { const label = "+ " + document.querySelector('#work-item-kind option[value="shell"]').textContent; return [...document.querySelectorAll("#pane-buttons button")].findIndex((button) => button.textContent === label) + 1; })()`,
   );
-  if (place === 0) throw new Error("the pane bar has no button for a shell pane");
+  if (place === 0) throw new Error("the view's head has no button for a shell pane");
   await app.click(`#pane-buttons button:nth-child(${place})`);
   await untilInFront(app, tabs);
 }

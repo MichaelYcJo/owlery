@@ -8,7 +8,7 @@
 // sentence of the work item's chain, with the work item's pull request
 // under it. This module shows the view, enters it and leaves it, draws its
 // header, its facts and its detail, starts its panes, and wires its parts.
-// The pool of terminal screens and the pane in front are ./screens, and the
+// The strip of tabs, with its scroll and "More tabs", is ./tab-strip. The pool of terminal screens and the pane in front are ./screens, and the
 // stage with the take of a screen is ./stage. The links a pane printed and
 // their card are ./links, the menu of a pane is ./pane-menu, the find bar
 // over a pane's screen is ./find-bar, and what a screen takes of a paste and
@@ -35,6 +35,7 @@ import { showQuestions, showBatch, showInspection, showPullRequest, showChainLis
 import { initLinks } from "./links";
 import { initFindBar } from "./find-bar";
 import { placeTab, tabElement, initTabs } from "./tabs";
+import { initStrip, showStrip } from "./tab-strip";
 import { changes, dropChanges, openChanges, showChanges } from "./diff-view";
 import { dropFiles, files, openFile, showFiles } from "./files-view";
 import { unsavedIn } from "./file-edit";
@@ -58,7 +59,7 @@ const viewDetail = byId("view-detail");
 const stripWorktree = byId("strip-worktree");
 const stripState = byId("strip-state");
 const tabs = byId("tabs");
-// The tabs of the places that are no pane's, the inspection sheet's, Changes and Files, before the panes' tabs in the one strip that scrolls.
+// The tabs of the places that are no pane's, the inspection sheet's, Changes and Files, which stand still in the strip before the panes' tabs.
 const placeTabs = byId("place-tabs");
 const paneButtons = byId("pane-buttons");
 const noPanes = byId("no-panes");
@@ -119,7 +120,7 @@ export function showPaneButtons(): void {
   );
 }
 
-/** The pane bar's icon's button that opens the list of the repository's conversations, for a daemon whose kinds of pane resume one, and none for any other (./view/stage, `conversationsChoice`). An icon, so the tabs keep their room beside the buttons that open a pane; its words are its name to a screen reader and its tooltip says what it brings. */
+/** The view head's icon's button that opens the list of the repository's conversations, for a daemon whose kinds of pane resume one, and none for any other (./view/stage, `conversationsChoice`). An icon, so the title keeps its room beside the buttons that open a pane; its words are its name to a screen reader and its tooltip says what it brings. */
 function conversationsButton(): HTMLButtonElement[] {
   const choice = conversationsChoice(held.paneKinds);
   if (choice === null) return [];
@@ -203,13 +204,8 @@ export function showView(): void {
   const { front: target, shown } = placeInFront !== null ? { front: undefined, shown: [] } : stageOf(listed, recent.get(workItem.id) ?? [], sideBySide, cap);
   placeTabs.replaceChildren(...(backed ? [placeTab("back", placeInFront === "back")] : []), placeTab("changes", placeInFront === "changes"), placeTab("files", placeInFront === "files", unsavedIn(workItem.id)));
   tabs.replaceChildren(...listed.map((session) => tabElement(session, listed, session.id === target, shown.includes(session.id), workItem.setup?.paneId ?? null)));
-  // The strip scrolls where its tabs overflow it, and the tab that comes in front, or stands in front of a view entered (`enterView`), is scrolled into its view. A drawing with the same tab in front keeps a person's own scroll; a strip that narrows scrolls the tab in front into view again (`initView`).
-  const strip = tabs.parentElement;
-  const inFront = placeInFront ?? String(target);
-  if (strip !== null && strip.dataset.front !== inFront) {
-    strip.dataset.front = inFront;
-    strip.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
+  // The pane's tab that comes in front, or stands in front of a view entered, is scrolled into the panes' part of the strip (./tab-strip). A view entered holds no pane in front until this drawing sets one (`enterView`), so its pane in front is set anew here, also where the view stood on screen with that same pane in front.
+  showStrip(placeInFront ?? String(target), target !== front);
   // The Files tab lets its file go while its drawing still stands in the page, so it reads the line in sight of an unsaved edit it keeps (E15).
   if (placeInFront !== "files") dropFiles();
   noPanes.hidden = listed.length > 0 || placeInFront !== null;
@@ -240,8 +236,6 @@ export function showView(): void {
 export function enterView(workItemId: number, pane?: number): void {
   held.viewing = workItemId;
   setFront(undefined);
-  // The tab in front of a view entered is scrolled into the strip's view at its first drawing (`showView`).
-  if (tabs.parentElement !== null) delete tabs.parentElement.dataset.front;
   setPicked(null);
   // A view entered with no pane opens to the back where the work item holds an inspection (./view/inspection, `opensToBack`).
   putInFront(opensToBack(held.workItems.find((item) => item.id === workItemId), pane) ? "back" : null);
@@ -311,8 +305,6 @@ export function initView(onLeave: () => void, isMac: boolean, openView: (workIte
     // The press took the keyboard to the button, and it goes back to the pane in front.
     screenOf(front)?.term.focus();
   });
-  // A strip that narrows, in a narrower window or beside a wider pane bar, scrolls the tab in front into its view again.
-  const strip = tabs.parentElement;
-  if (strip !== null) new ResizeObserver(() => strip.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" })).observe(strip);
+  initStrip();
   initStage();
 }
