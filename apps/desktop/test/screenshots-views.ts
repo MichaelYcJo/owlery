@@ -485,7 +485,7 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer p")?.textContent === ${JSON.stringify(RESUME_SAYS)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer button")?.textContent === "Resume"`, `the view of ${QUEUED} with its pane listed again from its record, offering its resume and saying its turn was cut`);
   },
   conversations: async () => {
-    // The queued work item's pane bar opens the list of the repository's conversations, which reads the transcripts of the run's config folder: the work item's own first, then the shown work item's, the main checkout's, and one in a folder and on a branch since gone, with the one that could not be read counted under them.
+    // The queued work item's view's head opens the list of the repository's conversations, which reads the transcripts of the run's config folder: the work item's own first, then the shown work item's, the main checkout's, and one in a folder and on a branch since gone, with the one that could not be read counted under them.
     await app.click(QUEUED_LINE);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#pane-buttons button[data-list]") !== null`, `the view of ${QUEUED} with the pane bar's button of the conversations`);
     await app.click("#pane-buttons button[data-list]");

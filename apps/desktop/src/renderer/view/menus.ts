@@ -48,7 +48,8 @@ export function menuTarget(on: { workItem?: number; repository?: number }, selec
  * On a pane's tab's menu: opens the dialog that renames the pane `id`, sets
  * its tab's colour, where `colour` null takes the colour off, or closes the
  * panes `ids` names, in the tabs' order, after one dialog where the session
- * of any of them is working.
+ * of any of them is working. On "More tabs"' menu: puts the pane `id` in
+ * front.
  */
 export type MenuAction =
   | { do: "rename" | "route" | "account" | "archive" | "restore" | "delete"; id: number }
@@ -59,7 +60,7 @@ export type MenuAction =
   | { do: "settings" | "icon" | "records" | "adoptions" | "archived" | "group" | "hide" | "remove"; id: number }
   | { do: "pane"; accountId: number | null }
   | { do: "closePanes"; ids: number[] }
-  | { do: "renamePane"; id: number }
+  | { do: "renamePane" | "frontPane"; id: number }
   | { do: "colourPane"; id: number; colour: TabColour | null };
 
 /** One item of a menu or of a submenu, which a press acts on: its words, the sentence a pointer over it is told, what its press does, and whether a rule stands above it, where another part of the menu begins. */

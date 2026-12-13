@@ -1,4 +1,4 @@
-// The list of a repository's conversations that a work item's pane bar
+// The list of a repository's conversations that a work item's view's head
 // opens (#61), apart from the dialog that draws it (../conversations-dialog):
 // its rows in their order, each with its title, its place, its branch, its
 // age, its accounts and its marks, the words that filter them, and what the

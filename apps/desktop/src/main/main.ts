@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, screen, shell } from "electron";
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +20,7 @@ import { copyText, installedApps, openFolder, openInEditor, trashFolder, type Op
 import { chooseFinder, pathsOf, showInFinder } from "./paths";
 import { comeForward } from "./forward";
 import { chooseFolderDialog, pickFolder } from "./pick-folder";
-import { WINDOW_SIZE } from "./window-size";
+import { leastWidth, WINDOW_SIZE } from "./window-size";
 
 // The daemon owns the terminals and outlives the app; the window reaches it
 // over WebSocket. The main process finds or starts it, replaces it at the
@@ -181,6 +181,8 @@ function createWindow(): BrowserWindow {
     if (!staysOnPage(url, win.webContents.getURL())) event.preventDefault();
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  // The window narrows no further than a work item's strip of tabs and its view's head need, or than the work area of the display it opens on, where that is narrower (./window-size.ts, `leastWidth`). No height is set as least.
+  win.setMinimumSize(leastWidth(screen.getDisplayMatching(win.getBounds()).workArea.width, background), 0);
   // On macOS a close hides the window and keeps its page loaded and connected to the daemon (./background, `closeHides`). The red button and the menu's "Close Window" both arrive here. A window that is full screen leaves full screen first, and hides once it has left.
   win.on("close", (event) => {
     if (!closeHides(process.platform, background, quitting)) return;
