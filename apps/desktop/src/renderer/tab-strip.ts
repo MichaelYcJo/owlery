@@ -106,7 +106,7 @@ export function initStrip(): void {
     },
     { passive: false },
   );
-  // The strip's width is the pane bar's, whatever the tabs, so a change of it is a narrower or wider window, and "More tabs" drawn or not changes the part's width alone.
+  // The strip's width changes with a narrower or wider window, with a view shown after another screen, and with the tabs while they fit; "More tabs" drawn or not changes it too, and the observer's second call finds it fitted.
   const strip = part.parentElement;
   if (strip !== null)
     new ResizeObserver(() => {
