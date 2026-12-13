@@ -204,8 +204,8 @@ export function showView(): void {
   const { front: target, shown } = placeInFront !== null ? { front: undefined, shown: [] } : stageOf(listed, recent.get(workItem.id) ?? [], sideBySide, cap);
   placeTabs.replaceChildren(...(backed ? [placeTab("back", placeInFront === "back")] : []), placeTab("changes", placeInFront === "changes"), placeTab("files", placeInFront === "files", unsavedIn(workItem.id)));
   tabs.replaceChildren(...listed.map((session) => tabElement(session, listed, session.id === target, shown.includes(session.id), workItem.setup?.paneId ?? null)));
-  // The pane's tab that comes in front, or stands in front of a view entered (`enterView`), is scrolled into the panes' part of the strip (./tab-strip).
-  showStrip(placeInFront ?? String(target));
+  // The pane's tab that comes in front, or stands in front of a view entered, is scrolled into the panes' part of the strip (./tab-strip). A view entered holds no pane in front until this drawing sets one (`enterView`), so its pane in front is set anew here, also where the view stood on screen with that same pane in front.
+  showStrip(placeInFront ?? String(target), target !== front);
   // The Files tab lets its file go while its drawing still stands in the page, so it reads the line in sight of an unsaved edit it keeps (E15).
   if (placeInFront !== "files") dropFiles();
   noPanes.hidden = listed.length > 0 || placeInFront !== null;

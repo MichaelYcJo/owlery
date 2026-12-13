@@ -17,11 +17,13 @@ export const WINDOW_SIZE = { width: 1440, height: 900 } as const;
 export const LEAST_WIDTH = 1230;
 
 /**
- * The window's least width on a display whose work area is `workArea`
- * points wide: `LEAST_WIDTH`, or the work area's width where that is
- * narrower, so a person's window stays inside their screen. A start in the
- * background keeps `LEAST_WIDTH` on any screen, as it keeps its size on a
- * smaller screen (./main.ts, `enableLargerThanScreen`).
+ * The window's least width on the display it stands on, whose work area is
+ * `workArea` points wide: `LEAST_WIDTH`, or the work area's width where that
+ * is narrower, so a person's window may narrow to their screen. The window
+ * reads it at its opening and again when it moves or a display changes
+ * (./main.ts, `createWindow`). A start in the background keeps
+ * `LEAST_WIDTH` on any screen, as it keeps its size on a smaller screen
+ * (./main.ts, `enableLargerThanScreen`).
  */
 export function leastWidth(workArea: number, background: boolean): number {
   return background ? LEAST_WIDTH : Math.min(LEAST_WIDTH, workArea);

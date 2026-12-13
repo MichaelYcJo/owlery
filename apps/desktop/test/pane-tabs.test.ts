@@ -10,9 +10,11 @@
 // open, which keeps the pane's tab in front in its view, and, in the view of
 // a second work item whose records hold a cleared inspection, the places'
 // tabs, which stand still, "More tabs" with its menu, the wheel, and the
-// window at its least width (#1207).
+// window at its least width, which it reads again from the display it
+// stands on when it moves or a display changes (#1207).
 // One start of the app serves every case (./terminal-pane.ts, `startApp`),
 // so the cases run in the order they stand in.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -25,7 +27,7 @@ import { alive, FRAMES_PAST, untilGone } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { commitInspection } from "./chain-roles";
 import { git } from "./repositories";
-import { pause, STATE_MS } from "./waits";
+import { pause, STATE_MS, until } from "./waits";
 import { app, asSecondClient, closeFromElsewhere, COMMAND, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, repository, startApp, TAB_IN_FRONT, TABS, viewOf } from "./terminal-pane";
 
 describe("a terminal pane's basics in the built app", () => {
@@ -340,7 +342,7 @@ describe("a terminal pane's basics in the built app", () => {
     await app.until(`${TABS}.length === ${left}`, `${left} panes' tabs`);
   }
 
-  it("keeps the pane's tab in front inside the panes' part of the strip where their tabs overflow it: the part draws no scroll bar, so every tab is as high as the bar, a pane that comes in front and the pane in front of a view entered have their tabs scrolled into view, a list the daemon sends keeps a person's own scroll, and a narrower strip scrolls the tab in front into view again (docs/design.md, \"A pane's tab\")", async () => {
+  it("keeps the pane's tab in front inside the panes' part of the strip where their tabs overflow it: the part draws no scroll bar, so every tab is as high as the bar, a pane that comes in front and the pane in front of a view entered, from another screen or by a click on a notification while it stands on screen, have their tabs scrolled into view, a list the daemon sends keeps a person's own scroll, and a narrower strip scrolls the tab in front into view again (docs/design.md, \"A pane's tab\")", async () => {
     const opened = await overflowing(2);
     // The window opens at the app's own size (src/main/window-size.ts).
     expect(await app.evaluate<number>("outerWidth")).toBe(1440);
@@ -358,6 +360,27 @@ describe("a terminal pane's basics in the built app", () => {
     await app.until(`document.getElementById("work-item-view").hidden`, "the view left");
     await viewOf("Korean input");
     await app.until(FRONT_IN_VIEW, "the tab in front of the view entered inside the part");
+
+    // A click on a notification enters the view that stands on screen, with the same pane in front: a Claude Code pane in front, whose turn ends while the window has no focus, and the click is the call of the handler the window gave the notification the page kept, as in ./notification-click.test.ts. The part, scrolled back to its start, keeps the pane's tab out of sight until the click, and the view entered scrolls it into sight (src/renderer/renderer.ts, `onNotificationClick`).
+    const agent = await openPane("Claude Code");
+    opened.push(agent);
+    await app.until(`${TAB_IN_FRONT} === "Claude Code" && document.getElementById("strip-state").classList.contains("working")`, "the Claude Code pane in front, at work");
+    await app.until(FRONT_IN_VIEW, "the tab of the Claude Code pane inside the part");
+    await app.evaluate(FRAMES_PAST);
+    await app.until(`(${PART}.scrollLeft = 0, !${FRONT_IN_VIEW})`, "the part scrolled to its start before the notification");
+    const kept = await app.evaluate<number>("window.__notifications.length");
+    // The window raises the notification of a pane in front of it where it has no focus. A start in the background can leave the page with the system's focus, so the page is told it has none while the turn ends, and the hook's event is handed to the daemon as the hook's own command does.
+    await app.evaluate("void (document.hasFocus = () => false)");
+    try {
+      execFileSync("/usr/bin/nc", ["-U", "-w", "2", "hooks.sock"], { cwd: join(app.userData, "run"), input: `${String(agent)}\n${JSON.stringify({ hook_event_name: "Stop" })}` });
+      await app.until(`window.__notifications.length > ${String(kept)}`, "the notification of the turn's end");
+    } finally {
+      await app.evaluate("void delete document.hasFocus");
+    }
+    await app.evaluate(FRAMES_PAST);
+    expect(await app.evaluate<[string | null, boolean]>(`[${TAB_IN_FRONT}, ${FRONT_IN_VIEW}]`)).toEqual(["Claude Code", false]);
+    await app.evaluate(`window.__notifications[${String(kept)}].onclick()`);
+    await app.until(FRONT_IN_VIEW, "the tab in front of the view entered while it stood on screen inside the part");
 
     // A person scrolls the part back to its start, and a list the daemon sends, here the first pane's new name, draws the strip again with the same tab in front: the scroll stays.
     await app.evaluate(FRAMES_PAST);
@@ -601,7 +624,7 @@ describe("a terminal pane's basics in the built app", () => {
     await closeTo(0, opened);
   });
 
-  it("keeps the window no narrower than its least width, where each place's tab, \"Files\" with its unsaved mark, and \"More tabs\" stand whole in the strip with each place in front, and each button of the view's head stands whole on a line of its own (docs/design.md, \"The layout's measures\")", async () => {
+  it("keeps the window no narrower than its least width, where each place's tab, \"Files\" with its unsaved mark, and \"More tabs\" stand whole in the strip with each place in front, and each button of the view's head stands whole on a line of its own, as it does at a width between the least and the app's, where the title keeps its least width (docs/design.md, \"The layout's measures\")", async () => {
     await stripView();
     const opened = await overflowing();
     // An edit of a file in the Files tab, which marks its tab unsaved.
@@ -614,6 +637,11 @@ describe("a terminal pane's basics in the built app", () => {
     await app.until(`document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the tab Files marked unsaved");
     const found: unknown[] = [];
     try {
+      // Between the least width and the app's size, the title keeps its least width and the head's buttons take a line of their own.
+      await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setSize(1300, 900)`);
+      await app.until("innerWidth === 1300", "the window 1300 wide");
+      await app.evaluate(FRAMES_PAST);
+      found.push(await app.evaluate<unknown>(`(() => { const heading = document.getElementById("view-heading").getBoundingClientRect(); return { headingWhole: heading.width >= 160, ownLine: document.getElementById("view-actions").getBoundingClientRect().top >= heading.bottom }; })()`));
       await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setSize(1, 900)`);
       await app.until(`innerWidth === ${LEAST_WIDTH}`, "the window at its least width");
       expect(await app.evaluateMain<number[]>(`electron.BrowserWindow.getAllWindows()[0].getSize()`)).toEqual([LEAST_WIDTH, 900]);
@@ -638,12 +666,33 @@ describe("a terminal pane's basics in the built app", () => {
       await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setSize(1440, 900)`);
       await app.until("innerWidth === 1440", "the window at the app's own size");
     }
-    expect(found).toEqual([...["back", "changes", "files"].map((place) => [place, [], true, false]), { cut: [], ownLine: true }]);
+    expect(found).toEqual([{ headingWhole: true, ownLine: true }, ...["back", "changes", "files"].map((place) => [place, [], true, false]), { cut: [], ownLine: true }]);
     // The edit is undone, so the tab "Files" holds no unsaved mark.
     await app.click("#place-tabs .tab.files .label");
     await app.click(`${CONTENT} .cm-line`);
     await app.key(CONTENT, { key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: COMMAND });
     await app.until(`!document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit undone");
     await closeTo(0, opened);
+  });
+
+  // It stands last, since it ends the window the cases share.
+  it("reads the window's least width again from the display it stands on when it moves and when a display is added, removed or changes its work area, and reads no display once the window is gone (frame/design.md, Scope item 6)", async () => {
+    const WINDOW = "electron.BrowserWindow.getAllWindows()[0]";
+    const DISPLAY = "electron.screen.getPrimaryDisplay()";
+    const moments = [
+      ["a move", `${WINDOW}.emit("moved")`],
+      ["a display added", `electron.screen.emit("display-added", {}, ${DISPLAY})`],
+      ["a display removed", `electron.screen.emit("display-removed", {}, ${DISPLAY})`],
+      ["a display's work area changed", `electron.screen.emit("display-metrics-changed", {}, ${DISPLAY}, ["workArea"])`],
+    ];
+    const read: unknown[] = [];
+    // Each moment finds the minimum read before it, here 1 point, and reads it again from the display the window stands on: the least width, in a start in the background (src/main/window-size.ts, `leastWidth`).
+    for (const [moment, emit] of moments) read.push([moment, await app.evaluateMain<number>(`(${WINDOW}.setMinimumSize(1, 0), ${emit}, ${WINDOW}.getMinimumSize()[0])`)]);
+    expect(read).toEqual(moments.map(([moment]) => [moment, LEAST_WIDTH]));
+
+    // A window gone leaves the displays: a change of them after it reads no window. The main process waits at its end for the inspector's session, which the harness's stop closes.
+    await app.evaluateMain(`(${WINDOW}.destroy(), true)`);
+    await until(async () => ((await app.evaluateMain<number>("electron.BrowserWindow.getAllWindows().length")) === 0 ? true : undefined), "the window gone");
+    expect(await app.evaluateMain<boolean>(`(electron.screen.emit("display-metrics-changed", {}, ${DISPLAY}, ["workArea"]), true)`)).toBe(true);
   });
 });

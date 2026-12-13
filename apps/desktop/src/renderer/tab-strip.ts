@@ -46,17 +46,19 @@ function frontIntoSight(): void {
 
 /**
  * Fits the strip to the tabs just drawn into it, `inFront` being the tab in
- * front, a pane's id or a place's name. Where another tab is in front than
- * at the last drawing, the pane's tab in front is scrolled into the part's
- * sight; a place's tab that comes in front scrolls nothing, as it stands
- * still. A view entered from another view has another pane in front, since
- * the daemon numbers every pane apart, and one entered from another screen
- * had its strip hidden, so the strip's width changes and `initStrip`'s
- * observer scrolls its pane's tab in front into sight.
+ * front, a pane's id or a place's name, and `setAnew` whether the drawing
+ * sets the view's pane in front anew. Where another tab is in front than at
+ * the last drawing, or the pane in front is set anew, the pane's tab in
+ * front is scrolled into the part's sight; a place's tab that comes in front
+ * scrolls nothing, as it stands still. A view entered has its pane in front
+ * set anew at its first drawing (./work-item-view, `enterView`), whether it
+ * was entered from another view, from another screen or while it stood on
+ * screen with the same pane in front, as a click on a notification enters
+ * it. A drawing that keeps the same tab in front keeps the person's scroll.
  */
-export function showStrip(inFront: string): void {
+export function showStrip(inFront: string, setAnew: boolean): void {
   fit();
-  if (drawnFront === inFront) return;
+  if (drawnFront === inFront && !setAnew) return;
   drawnFront = inFront;
   frontIntoSight();
 }
