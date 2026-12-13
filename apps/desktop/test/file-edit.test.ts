@@ -519,8 +519,6 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.click("#place-tabs .tab.changes .label");
     await app.until(`document.getElementById("files").hidden && !document.getElementById("changes").hidden`, "the Changes tab in front");
     await back("the Changes tab");
-    // A pane's tab, scrolled into the strip's sight first, as a person scrolls it.
-    await app.evaluate(`document.querySelector("#tabs .tab").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#tabs .tab .label");
     await app.until(`!document.getElementById("stage").hidden`, "the stage with the pane in front");
     await back("a pane");

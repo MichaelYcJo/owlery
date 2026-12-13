@@ -192,8 +192,6 @@ describe("the Changes tab in the built app", () => {
 
     // A pane's tab comes in front: the tab's place is emptied, its drawings go, and nothing more is asked.
     const before = await sent();
-    // The strip of tabs holds more than its width at the app's window size, so the pane's tab is scrolled into sight first, as a person scrolls the strip.
-    await app.evaluate(`document.querySelector("#tabs .tab .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#tabs .tab .label");
     await app.until(`!document.getElementById("stage").hidden`, "the stage with the pane in front");
     expect(await place()).toEqual({ shown: false, parts: 0, editors: 0 });
@@ -203,8 +201,6 @@ describe("the Changes tab in the built app", () => {
   it("opens a commit pressed in the view's commits against its first parent, with the sheet in front, by pointer and by keyboard, and a root commit against an empty tree (scenario 4)", async () => {
     await openView(shown);
     // The sheet stands in front when the commit is pressed, and the press puts the Changes tab in front of it.
-    // The strip of tabs holds more than its width, and a pane's tab pressed before scrolled it past the sheet's tab, so that tab is scrolled into sight first, as a person scrolls the strip.
-    await app.evaluate(`document.querySelector("#place-tabs .tab.back .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#view-detail section.commits .commit > .open")`, "the sheet in front and the view's commits as buttons");
     const fix = fixedIn.slice(0, 7);
@@ -239,8 +235,6 @@ describe("the Changes tab in the built app", () => {
 
   it("opens a finding's place, by pointer and by keyboard, at the file as its round read it, at its line, with the fix's diff beside it (scenarios 10 and 11)", async () => {
     await openView(shown);
-    // The strip of tabs holds more than its width, and a pane's tab pressed before scrolled it past the sheet's tab, so that tab is scrolled into sight first, as a person scrolls the strip.
-    await app.evaluate(`document.querySelector("#place-tabs .tab.back .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#back .finding .places .open")`, "the finding's place as a button");
     await app.click("#back .finding .places .open");
@@ -256,8 +250,6 @@ describe("the Changes tab in the built app", () => {
     expect(await app.evaluate(`window.sentOfDiff.filter((m) => m.type === "readFileAt").map((m) => [m.commit, m.path])`)).toEqual([[target, "feature.txt"]]);
 
     // By keyboard: the sheet comes back through its tab, and the place, focused and pressed with Enter, opens the file again.
-    // The strip of tabs holds more than its width, and a pane's tab pressed before scrolled it past the sheet's tab, so that tab is scrolled into sight first, as a person scrolls the strip.
-    await app.evaluate(`document.querySelector("#place-tabs .tab.back .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .finding .places .open")`, "the sheet in front again");
     await app.evaluate(`document.querySelector("#back .finding .places .open").focus()`);

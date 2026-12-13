@@ -38,9 +38,8 @@ describe("a terminal pane's basics in the built app", () => {
   /** The words of each item of the open tab's menu, from its top. */
   const TAB_MENU_ITEMS = `[...${TAB_MENU}.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)`;
 
-  /** Opens the menu of the tab at a place of the panes' part of the strip, from 1, by a press of the right button in the middle of its label, and waits for it. The part scrolls where its tabs overflow it, so the tab is first scrolled into the part's view, as a person scrolls to it. */
+  /** Opens the menu of the tab at a place of the panes' part of the strip, from 1, by a press of the right button in the middle of its label, and waits for it. The tab stands whole in the part at every place a case opens a menu at. */
   async function openTabMenu(place: number): Promise<void> {
-    await app.evaluate(`document.querySelector("#tabs .tab:nth-child(${place}) .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click(`#tabs .tab:nth-child(${place}) .label`, { button: "right", pointerFirst: true });
     await app.until(`${TAB_MENU} !== null`, `the menu of the tab at place ${place}`);
   }

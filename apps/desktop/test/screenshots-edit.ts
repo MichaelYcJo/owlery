@@ -43,7 +43,6 @@ export function editViews(files: () => Promise<void>): { show: Record<EditView, 
         await app.evaluate(`document.querySelector('#repositories button[data-work-item="${String(id)}"]').scrollIntoView({ block: "center" })`);
         await app.click(`#repositories button[data-work-item="${String(id)}"]`);
         await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_WORK)}`, `the view of ${AT_WORK}`);
-        await app.evaluate(`document.querySelector("#place-tabs .tab.files").scrollIntoView({ block: "nearest", inline: "nearest" })`);
         await app.click("#place-tabs .tab.files .label");
         await app.until(`document.querySelector('#files .tree-row[data-path=".gitignore"]')`, "the work item's Files tab with its top listed");
         await app.click(`#files .tree-row[data-path=".gitignore"]`);

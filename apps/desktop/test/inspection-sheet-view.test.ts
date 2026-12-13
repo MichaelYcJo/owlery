@@ -214,8 +214,6 @@ describe("the inspection sheet in the built app", () => {
     expect(await sent()).toEqual({ readBackRecords: 1, readLedger: 1 });
 
     // A pane's tab comes in front: the back's place is emptied, and nothing more is asked.
-    // The strip of tabs holds more than its width at the app's window size, so the pane's tab is scrolled into sight first, as a person scrolls the strip.
-    await app.evaluate(`document.querySelector("#tabs .tab .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#tabs .tab .label");
     await app.until(`!document.getElementById("stage").hidden`, "the stage with the pane in front");
     expect(await tabs()).toEqual([
@@ -227,8 +225,6 @@ describe("the inspection sheet in the built app", () => {
     expect(await backShown()).toEqual({ shown: false, text: "", parts: 0 });
     expect(await sent()).toEqual({ readBackRecords: 1, readLedger: 1 });
     // The back's tab comes in front again, and the back is asked for again.
-    // The strip of tabs holds more than its width, and a pane's tab pressed before scrolled it past the sheet's tab, so that tab is scrolled into sight first, as a person scrolls the strip.
-    await app.evaluate(`document.querySelector("#place-tabs .tab.back .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#back .round")`, "the back drawn again");
     expect(await sent()).toEqual({ readBackRecords: 2, readLedger: 2 });
@@ -388,8 +384,6 @@ describe("the inspection sheet in the built app", () => {
     await app.click("#nav-inbox");
     await app.until(`document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="cleared"]')`, "the inspection cleared again on the line");
     await openView(lapsed);
-    // The strip of tabs holds more than its width, and a pane's tab pressed before scrolled it past the sheet's tab, so that tab is scrolled into sight first, as a person scrolls the strip.
-    await app.evaluate(`document.querySelector("#place-tabs .tab.back .label").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#back .earlier")`, "the earlier inspection on the sheet");
     expect(

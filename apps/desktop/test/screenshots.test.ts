@@ -27,7 +27,7 @@
 // view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, that view with its
 // proofer's place pressed and round 1's record shown, the view of the lapsed one, that work item's commits in the inbox's preview, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose build of phase 2 failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the route dialog of the one made on "Review only", the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
-// the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
+// the dialog that renames that tab, that work item with its panes' tabs wider than their part of the strip and the menu of "More tabs" open, the "New work item" form with "Review only" chosen, the
 // "New work item" form listing a repository's issues, the form with a word
 // typed and the issue GitHub's search found, the form with two issues picked, the
 // form with one issue picked, asking what Create does, the form with one issue
