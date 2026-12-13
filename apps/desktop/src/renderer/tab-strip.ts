@@ -19,7 +19,7 @@ import { paneTabs } from "./view/work-item";
 /** The panes' part of the strip, the element that scrolls, and "More tabs". */
 const part = byId("tabs");
 const more = byId<HTMLButtonElement>("tabs-more");
-/** The tab in front at the strip's last drawing, a pane's id or a place's name, and none before a view's first drawing. */
+/** The tab in front at the strip's last drawing, a pane's id or a place's name, of whichever view it was, and none before the window's first drawing of a view. */
 let drawnFront: string | undefined;
 
 /** An element's edges along the strip. */
@@ -44,17 +44,21 @@ function frontIntoSight(): void {
   if (tab !== null) part.scrollLeft = scrollIntoSight(span(part), span(tab), part.scrollLeft);
 }
 
-/** Fits the strip to the tabs just drawn into it, `inFront` being the tab in front, a pane's id or a place's name. Where another tab is in front than at the last drawing, the pane's tab in front is scrolled into the part's sight; a place's tab that comes in front scrolls nothing, as it stands still. */
+/**
+ * Fits the strip to the tabs just drawn into it, `inFront` being the tab in
+ * front, a pane's id or a place's name. Where another tab is in front than
+ * at the last drawing, the pane's tab in front is scrolled into the part's
+ * sight; a place's tab that comes in front scrolls nothing, as it stands
+ * still. A view entered from another view has another pane in front, since
+ * the daemon numbers every pane apart, and one entered from another screen
+ * had its strip hidden, so the strip's width changes and `initStrip`'s
+ * observer scrolls its pane's tab in front into sight.
+ */
 export function showStrip(inFront: string): void {
   fit();
   if (drawnFront === inFront) return;
   drawnFront = inFront;
   frontIntoSight();
-}
-
-/** Forgets the tab in front, so the next drawing, a view entered's first, scrolls its pane's tab in front into sight. */
-export function forgetFront(): void {
-  drawnFront = undefined;
 }
 
 /** Opens "More tabs"' menu under it, listing the panes' tabs not whole in sight at the press. An item's press acts on the panes the daemon lists then: a pane no longer listed is left alone, and any other comes in front with its tab scrolled into sight and the keyboard in it. */

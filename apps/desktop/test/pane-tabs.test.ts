@@ -494,9 +494,14 @@ describe("a terminal pane's basics in the built app", () => {
         await app.until(`${TAB_IN_FRONT} === ${JSON.stringify(last)} && ${FRONT_IN_VIEW} && ${PANE_HAS_KEYBOARD}`, `${last} in front, whole in sight, with the keyboard`);
         expect(chosen.at(-1)).toEqual([width, "More tabs", out]);
       }
-      // In a window wide enough for every pane's tab, "More tabs" is not drawn, and at the app's size it is drawn again, though no list came between.
-      await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setSize(1900, 900)`);
-      await app.until(`innerWidth === 1900 && ${MORE}.hidden`, '"More tabs" gone in a window wide enough for every tab');
+      // A window wider than the app's size by a few pixels more than the panes' tabs pass the room the strip leaves them, "More tabs" not drawn, holds every pane's tab: "More tabs" is not drawn there, though no list came between, and at the app's size it is drawn again.
+      await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setSize(1440, 900)`);
+      await app.until("innerWidth === 1440", "the window at the app's own size");
+      await app.evaluate(FRAMES_PAST);
+      const past = await app.evaluate<number>(`(() => { const tabs = ${PART}.children; return tabs[tabs.length - 1].getBoundingClientRect().right - tabs[0].getBoundingClientRect().left - ${PART}.getBoundingClientRect().width - ${MORE}.getBoundingClientRect().width; })()`);
+      const fits = 1440 + Math.ceil(past) + 4;
+      await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setSize(${fits}, 900)`);
+      await app.until(`innerWidth === ${fits} && ${MORE}.hidden`, `"More tabs" gone in a window ${fits} wide, which holds every tab`);
       expect(await app.evaluate<string[]>(TABS_OUT_OF_SIGHT)).toEqual([]);
     } finally {
       await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setSize(1440, 900)`);

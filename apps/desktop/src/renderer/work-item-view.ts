@@ -35,7 +35,7 @@ import { showQuestions, showBatch, showInspection, showPullRequest, showChainLis
 import { initLinks } from "./links";
 import { initFindBar } from "./find-bar";
 import { placeTab, tabElement, initTabs } from "./tabs";
-import { forgetFront, initStrip, showStrip } from "./tab-strip";
+import { initStrip, showStrip } from "./tab-strip";
 import { changes, dropChanges, openChanges, showChanges } from "./diff-view";
 import { dropFiles, files, openFile, showFiles } from "./files-view";
 import { unsavedIn } from "./file-edit";
@@ -236,8 +236,6 @@ export function showView(): void {
 export function enterView(workItemId: number, pane?: number): void {
   held.viewing = workItemId;
   setFront(undefined);
-  // The pane's tab in front of a view entered is scrolled into the strip's view at its first drawing (`showView`).
-  forgetFront();
   setPicked(null);
   // A view entered with no pane opens to the back where the work item holds an inspection (./view/inspection, `opensToBack`).
   putInFront(opensToBack(held.workItems.find((item) => item.id === workItemId), pane) ? "back" : null);
