@@ -85,4 +85,4 @@ The merge order this work asks for: the work item that carries the version move,
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-15 | What did the orchestrator's reading of the frame against the issue at the spawn propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. *Done when* item 1 stands in phases 2 and 4 (A1, A2, A4, the one batch of questions); item 2 in phase 3 (A5); item 3 moved to #1107 on 2026-12-09, which the frame states. | The frame at `91916e598`; issue #919's *Done when*. | The plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*. |
