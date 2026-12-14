@@ -205,6 +205,27 @@ describe("the daemon's reads of the drafts", () => {
     expect(kept.gh.calls()).toHaveLength(2);
   });
 
+  it("takes the read of a repository that waits behind another repository's read where a look comes then, and reads it once more after it ended (D9)", async () => {
+    const kept = await watching({ listsWaitMs: 20_000 });
+    const other = temporaryRepository("other");
+    cleanups.push(other.remove);
+    kept.gh.answer("api graphql", { out: draftsText("ADMIN", [NEWER]), sleep: 0.6 });
+    await add(kept.c, kept.repo);
+    await until(() => (kept.gh.calls().length === 1 ? true : undefined), "the first repository's read under way");
+    // The second repository's read waits behind it, and a refresh queues the first repository's next read behind that one.
+    await add(kept.c, other.repo, 2);
+    kept.c.send({ type: "readLists", requestId: 3 });
+    await kept.c.message("done", (m) => m.requestId === 3);
+    await until(() => (kept.gh.calls().length === 2 ? true : undefined), "the second repository's read under way, which the first repository's next read waits behind");
+    // A second refresh joins the first repository's next read, which has not started, and queues one more read of the second repository, whose call has.
+    kept.c.send({ type: "readLists", requestId: 4 });
+    await kept.c.message("done", (m) => m.requestId === 4);
+    await until(() => (kept.gh.calls().length === 4 ? true : undefined), "the next reads of both repositories");
+    // A wait that measures time on purpose: a read of the first repository that the second refresh queued again would come within twice the stand-in's sleep, and none must.
+    await pause(1500, "no fifth read");
+    expect(kept.gh.calls()).toHaveLength(4);
+  });
+
   it("sends every client the sentence of a timed read that failed, with no look asking for it (D7)", async () => {
     const kept = await watching({ draftPollMs: POLL_MS });
     answer(kept, "ADMIN", [NEWER]);
