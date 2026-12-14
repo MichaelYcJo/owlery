@@ -39,3 +39,31 @@ The audited commit is `63dff25bd`, the worktree's HEAD when this run started, ag
 target: 63dff25bd against 413390a32
 Verdict: withheld reason: frame/plan.md *Phases* row 1, written by phase 1's crafter at f075996d8, lost the separator before its Status cell, so the row holds four cells under the five-cell header and its Verified by cell ends with `b9cf7e3b1`; skills/code-review/scripts/run_path.py refuses the table at that row, and the body agentic pr-body composes at HEAD 63dff25bd publishes a step "phases not read" with no Delivers line for either phase, where HEAD holds phase 1 at b9cf7e3b1 and phase 2 at 50cf6a1f2, each with its trail/phases record; the row needs its ` | ` back before `b9cf7e3b1`.
 ```
+
+## Run 2: the commits after the withheld block
+
+The audited commit is `b3299df69`, the worktree's HEAD when this run started. The base was resolved as `agentic gate` resolves it: `release/v0.8.0@{upstream}` and `release/v0.8.0` gave no commit here, and `origin/release/v0.8.0` gave `671c95094`, which the branch has not merged; the broad gate's run names `413390a32`. The block above was written after an audit, its `target:` commit `63dff25bd` is an ancestor of HEAD, and no commit since it touches `trail/rounds/`, so this run reads the block's reason and what changed since it, as `agents/inspector.md` *The inspection covers HEAD, and a re-run audits what came after* states. `<root>` is the worktree and `<scratch>` this run's scratch folder. No command ran in `<root>` that writes to it, and no test ran.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| `executed`, the reason of the block above: `frame/plan.md` *Phases* row 1 holds five cells and its `Status` cell reads `b9cf7e3b1`, so the script reads both rows | the block above; `frame/plan.md:51` | the cells of lines 49 to 52 counted by `\|`; `agentic path <item>`; `agentic pr-body <item> --body <scratch>/body.md`, then `grep -n -i "not read"` and `grep -n -E "phase [12]"` on the body | holds: each of the four lines holds five cells, and row 1 ends `…lists at that time. \| b9cf7e3b1 \|`. `agentic path` exits 0 and draws steps 4 `phase 1` and 5 `phase 2`, each with its `Delivers` text. `agentic pr-body` exits 0; the body holds no "not read", and holds both phases' `Delivers` lines in its path (body lines 92 to 95). |
+| `executed`, the branch's own commits since `63dff25bd` touch the work item's records alone, with no merge and no round record | the branch after `63dff25bd` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 63dff25bd..HEAD ^<base>`; `git -C <root> log --merges 63dff25bd..HEAD` | holds: exit 0, three commits: `0e520afad` (`trail/gate.md`), `2bedeaf84` (`inspection.md`) and `b3299df69` (`frame/plan.md`). No merge. No path outside `agentory/threads/<item>/`, and none under `trail/rounds/`. |
+| `executed`, what the records' diff since `63dff25bd` adds or rewrites in an outgoing record, and each other statement of the same fact | the same commits | `git -C <root> diff --ignore-submodules=none 63dff25bd..HEAD -- agentory/threads/<item>/`; `git -C <root> grep -n -F 'b9cf7e3b1'` and `'50cf6a1f2'` over the work item's directory, a sample | holds: in an outgoing record the diff changes `frame/plan.md` row 1 alone, by the separator before `b9cf7e3b1`; the row's words are unchanged. `b9cf7e3b1` stands in `frame/plan.md:51` and in this file; `50cf6a1f2` in `frame/plan.md:52`, `trail/phases/phase-2.md:64` and this file. `git log -1` names `b9cf7e3b1` and `50cf6a1f2` as the commits the first run read as each phase's last commit of code. |
+| `executed`, the broad gate's record covers HEAD | `trail/gate.md`, the `run:` line of its last `iadd` block, `63dff25bd` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 63dff25bd..b3299df69 ^<base>`; `grep -c "failing in one run of two"` on the file | holds: only paths under `agentory/threads/<item>/` follow `63dff25bd`, and the file names no file failing in one run of two (0 lines). |
+| `executed`, no close is owed the inspector's confirmation | `trail/rounds/round-2.md`, which holds no finding; the block above, which holds no `confirms:` line | `python3 <plugin>/skills/code-review/scripts/chain_check.py --baseline <base> --root <root> --inspecting` | holds: exit 0. It names no finding in the words of `CONFIRMATION_OWED`; it prints that the block above is behind HEAD and withheld, which this block answers. |
+| `executed`, the base's move since the gate's run touches nothing the branch changes | `413390a32..671c95094`, the base's commit `671c95094` (#1272) | `git -C <root> diff --name-only 413390a32 <base>` against `git -C <root> diff --name-only 413390a32...HEAD`; `git -C <root> merge-tree --write-tree HEAD <base>` | holds: the base's change touches another work item's records and test files of the editors' typed run, and no path of this branch's diff; the merge-tree exits 0. The branch has not merged the base, and no merge's resolution is read here. |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/plan.md` *Phases*, row 1 | `skills/code-review/scripts/run_path.py`, which `agentic path` and `agentic pr-body` run, reads the `Status` and `Delivers` cells; the settle reads the rows | HEAD: phase 1's last commit of code `b9cf7e3b1`, with `trail/phases/phase-1.md` | holds: five cells, `Status` `b9cf7e3b1`, read by both commands (*Claims re-run*). |
+| `frame/plan.md` *Phases*, row 2 | the same readers | HEAD: phase 2's last commit of code `50cf6a1f2`, with `trail/phases/phase-2.md` | holds: the script now reads it, and the body draws its `Delivers` line. |
+| every other record `agents/inspector.md` step 4 lists | as the first run's table gives | the diff of the work item's records since `63dff25bd` | holds: the diff changes none of them, and no code changed since `63dff25bd`, so the first run's rows stand at HEAD. `agentory/parity.json` is not in git, so no comparison with an original is owed. |
+
+```iadd
+target: b3299df69 against 671c95094
+Verdict: cleared
+```
