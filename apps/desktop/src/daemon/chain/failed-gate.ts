@@ -39,13 +39,14 @@ export function handsOver(run: FailedRun, standing: Pick<Standing, "review">): b
 
 /**
  * Whether a run of a check is a failure alone, given that it is the run the
- * gate's stage reads last: no stop ended it, its command started, no signal
- * ended it, and it exited by itself with a code other than 0. A run stopped
+ * gate's stage reads last: no stop ended it, and its command exited by
+ * itself with a code other than 0. A command that did not start and one a
+ * signal ended exit with no code (`gate.ts#GateEnd.exitCode`). A run stopped
  * at a request, at its time limit or at the daemon's close, a command that
  * did not start and a signal name no case of the work for a crafter to fix.
  */
-export function failedAlone(end: Pick<GateEnd, "exitCode" | "signal" | "error">, stop: string | null): boolean {
-  return stop === null && end.error === null && end.signal === null && end.exitCode !== null && end.exitCode !== 0;
+export function failedAlone(end: Pick<GateEnd, "exitCode">, stop: string | null): boolean {
+  return stop === null && end.exitCode !== null && end.exitCode !== 0;
 }
 
 /** The newest failure record of the check named `check` among `failures`, by its number, or undefined where none stands. */

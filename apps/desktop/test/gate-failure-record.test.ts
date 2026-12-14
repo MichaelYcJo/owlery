@@ -41,6 +41,8 @@ describe("the record of a failure of a check", () => {
     expect(() => failureRecordText({ workItem: "1-x", ...FAILURE, exit: 0 })).toThrow("`exit: 0` does not read whole as `exit: <value>`");
     expect(() => failureRecordText({ workItem: "1-x", ...FAILURE, check: "Broad Gate" })).toThrow("`check: Broad Gate` does not read whole");
     expect(() => failureRecordText({ workItem: "1-x", ...FAILURE, head: HEAD.slice(0, 7) })).toThrow("as 40 hex digits");
+    // A heading the reader would refuse, as a name that breaks the line, is refused at its line too.
+    expect(() => failureRecordText({ workItem: "1-x\n<!-- a note -->", ...FAILURE })).toThrow("the reader refuses line 2 of the failure record: the line begins with `<!--`");
   });
 
   it("refuses a close the reader would refuse: a `fixed` close with no case, a case named twice or holding a line break, a `rejected` close with no answer, and a second close", () => {
@@ -61,11 +63,14 @@ describe("the record of a failure of a check", () => {
     expect(readFailureRecord([close, "", failure].join("\n")).refusals).toEqual([{ line: 1, why: "a close block before the failure block: a failure record's close stands under its failure block" }]);
     expect(readFailureRecord([failure, "", close, "", close].join("\n")).refusals).toEqual([{ line: 13, why: "a second close block: a failure record holds one close" }]);
     expect(readFailureRecord([failure, "", block("verdict: rejected", "case: greets", "answer: No.")].join("\n")).refusals).toEqual([{ line: 8, why: "the close block reads `rejected` and holds a `case:` line: a `rejected` close names no case" }]);
+    expect(readFailureRecord([failure, "", block("verdict: rejected")].join("\n")).refusals).toEqual([{ line: 8, why: "the close block reads `rejected` and holds no `answer:` line: a `rejected` close holds the crafter's answer" }]);
+    // The refusals stand in the order of their lines, a block's and a line's outside every block alike.
+    expect(readFailureRecord([failure, "", failure, "", "<!-- a note -->"].join("\n")).refusals.map(({ line }) => line)).toEqual([8, 15]);
     expect(readFailureRecord([failure, "", block("verdict: deferred #9")].join("\n")).refusals).toEqual([{ line: 9, why: "`verdict: deferred #9` does not read whole as `verdict: <value>`: a failure's verdict is `fixed <commit>` or `rejected`" }]);
   });
 
   it("names a record's file by its number, and reads a number from a file's name alone where it is a record's", () => {
     expect(failureFile(3)).toBe("failure-3.md");
-    expect([failureNumber("failure-3.md"), failureNumber("failure-12.md"), failureNumber("failure-03.md"), failureNumber("failure-0.md"), failureNumber("failure-3.txt"), failureNumber("batch-3.md")]).toEqual([3, 12, null, null, null, null]);
+    expect([failureNumber("failure-3.md"), failureNumber("failure-12.md"), failureNumber("failure-03.md"), failureNumber("failure-0.md"), failureNumber("failure-3.txt"), failureNumber("batch-3.md"), failureNumber("old-failure-3.md"), failureNumber("failure-3.md.bak")]).toEqual([3, 12, null, null, null, null, null, null]);
   });
 });

@@ -124,7 +124,8 @@ export function failureRecordText(given: { workItem: string } & Failure): string
  * record's text, its line ends at its end cut to one, a blank line, and the
  * close block, `verdict:`, each `case:` line in the order given and the
  * `answer:` where one is given. It throws where the record already holds a
- * close or does not read, and where the reader would refuse the close, as it
+ * close or does not read, and where the reader would refuse the close block
+ * (`record-blocks.ts#assemble`), as it
  * refuses a `fixed` close with no case, a `rejected` close with a case or
  * with no answer, a case named twice and a value that holds a line break.
  */
@@ -132,7 +133,5 @@ export function withFailureClose(text: string, close: FailureClose): string {
   if (readBack(text).close !== null) throw new Error("the failure record already holds a close block");
   const pairs: [string, string][] =
     close.verdict === "fixed" ? [["verdict:", `fixed ${close.commit}`], ...close.cases.map((name): [string, string] => ["case:", name]), ...(close.answer === null ? [] : [["answer:", close.answer] as [string, string]])] : [["verdict:", "rejected"], ["answer:", close.answer]];
-  const closed = `${text.replace(/\n*$/u, "\n")}\n${assemble(pairs, FAILURE_RECORD)}`;
-  readBack(closed);
-  return closed;
+  return `${text.replace(/\n*$/u, "\n")}\n${assemble(pairs, FAILURE_RECORD)}`;
 }
