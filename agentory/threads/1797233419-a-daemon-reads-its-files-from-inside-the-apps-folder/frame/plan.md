@@ -104,5 +104,4 @@ Read on 2026-12-14, each frame with `git show origin/<branch>:<path>` at that da
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
 | 2026-12-14 | What did the orchestrator's reading of the frame against the issue at the spawn propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. Each *Done when* item stands in scenarios S1 to S13; the issue's figure of about 13 MB is corrected by the frame's measurement of 5,440 KiB, and its last item, the owner's run, is Q1. | The frame at `435795066`; issue #1242's *Done when*. | The plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*. |
