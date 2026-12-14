@@ -573,7 +573,9 @@
       :is(#changes, #files) .cm-editor.cm-focused { outline: none; }
       :is(#changes, #files) .cm-scroller { font-family: var(--font-mono); line-height: 1.5; }
       :is(#changes, #files) .cm-gutters { background: var(--ground-sunken); color: var(--ink-faint); border-right: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+      /* A drawing only read, the diff and a file held read-only, draws no caret; a file open for editing draws it in the ink, so a person sees where typing lands. */
       :is(#changes, #files) .cm-content { caret-color: transparent; }
+      #files .cm-content[contenteditable="true"] { caret-color: var(--ink); }
       #changes .cm-line.diff-hunk { color: var(--ink-muted); background: var(--hover); }
       /* A hunk's staging control stands at the end of its head row, in the row's own height, so the drawing's lines keep their places. */
       #changes .cm-line.diff-hunk .index-act { height: auto; margin-left: var(--space-5); padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--size-caption); line-height: inherit; vertical-align: baseline; }
