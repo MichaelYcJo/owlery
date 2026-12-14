@@ -354,15 +354,32 @@ export interface PaneRead {
   tab: boolean;
 }
 
-/** What the typed run took of one item in one component: the document it expected, none for the Hanja conversion, what it read, whether it was the second typing, the events noted during the typing it read, those noted during the first typing where it typed the item again and none otherwise, so an act made during that typing stays in the record, and the scene's pane read once the item ended. */
+/**
+ * What the typed run took of one item in one component: the document it
+ * expected, none for the Hanja conversion, what it read, whether it was the
+ * second typing, and the scene's pane read once the item ended. Its events
+ * are every event noted from the run's take after the item before it to the
+ * read of its last typing, in three parts in the order noted: `notedBefore`,
+ * up to its first typing, the wait for the click that gives a component's
+ * editor the keyboard among them; `notedFirst`, its first typing and the
+ * fresh document before the second, where it typed the item again, and none
+ * otherwise; and `noted`, the typing it read.
+ */
 export interface TypedResult {
   candidate: CandidateName;
   item: string;
   expected: string | null;
   read: string;
   again: boolean;
-  noted: EditorNoted[];
+  notedBefore: EditorNoted[];
   notedFirst: EditorNoted[];
+  noted: EditorNoted[];
+  pane: PaneRead;
+}
+
+/** What the record of the editors' typed run keeps as its typing ends, after the closing bar or at an error thrown inside the typing: the events noted after the run took the last result's, the events of an item that did not end among them, and the scene's pane read then. */
+export interface TypingEnd {
+  noted: EditorNoted[];
   pane: PaneRead;
 }
 
@@ -389,11 +406,32 @@ export function typedVerdicts(results: readonly TypedResult[]): string[] {
   return [...verdicts, "", ...QUESTIONS];
 }
 
-/** The typed run's line of its scene's pane: that the pane's process ran after every item, or the first item after which the scene's printers read otherwise than its `count`, with that reading of its tab and of the daemon, and where the keys pressed stand. */
-export function paneLine(results: readonly TypedResult[], count: number): string {
-  if (results.length === 0) return "The pane was not read: the run ended before its first item.";
+/** An item's reading as the pane's line names it: its component, its place in that component, and its name. */
+function itemOf(results: readonly TypedResult[], result: TypedResult): string {
+  return `${titleOf(result.candidate)}'s item ${results.filter((each) => each.candidate === result.candidate).indexOf(result) + 1}, ${result.item}`;
+}
+
+/** A reading of the pane as the line gives it: the printers against the scene's count, the tab and the daemon. */
+const readingOf = (pane: PaneRead, count: number): string =>
+  `the scene's printers read ${pane.printers} of ${count}, the strip of tabs ${pane.tab ? "still held" : "no longer held"} the pane's tab, and the daemon ${pane.daemon ? "still ran" : "had ended"}`;
+
+/**
+ * The typed run's line of its scene's pane. Its readings, in the order
+ * taken, are each result's `pane` and then the reading as the typing ended,
+ * where it stands. The line says the pane was not read where it has none,
+ * that the pane's process ran through where every reading equals `count`,
+ * and otherwise names the first reading other than `count`, with its tab and
+ * daemon, and where the keys pressed up to it stand in the record.
+ */
+export function paneLine(results: readonly TypedResult[], typingEnd: TypingEnd | null, count: number): string {
+  if (results.length === 0 && typingEnd === null) return "The pane was not read: no item ended, and the typing's end was not read.";
   const ended = results.find((result) => result.pane.printers !== count);
-  if (ended === undefined) return `The pane's process ran through every item: the scene's printers read ${count} of ${count} after each.`;
-  const place = results.filter((result) => result.candidate === ended.candidate).indexOf(ended) + 1;
-  return `The pane's process did not run through the typing: after ${titleOf(ended.candidate)}'s item ${place}, ${ended.item}, the scene's printers read ${ended.pane.printers} of ${count}, the strip of tabs ${ended.pane.tab ? "still held" : "no longer held"} the pane's tab, and the daemon ${ended.pane.daemon ? "still ran" : "had ended"}. The keys pressed during that item, and during the one before it, stand in their events in the record.`;
+  const last = results.at(-1);
+  if (ended !== undefined) {
+    const before = results[results.indexOf(ended) - 1];
+    return `The pane's process did not run through the typing: after ${itemOf(results, ended)}, ${readingOf(ended.pane, count)}. The keys pressed up to that reading stand in that item's notedBefore, notedFirst and noted in the record${before === undefined ? "" : `, and in those of ${itemOf(results, before)}`}.`;
+  }
+  if (typingEnd === null) return `The pane's process ran through every item: the scene's printers read ${count} of ${count} after each. The typing's end was not read.`;
+  if (typingEnd.pane.printers === count) return `The pane's process ran through every item and to the typing's end: the scene's printers read ${count} of ${count} at each reading.`;
+  return `The pane's process did not run through the typing: as the typing ended, ${last === undefined ? "before the run's first item" : `after ${itemOf(results, last)}`}, ${readingOf(typingEnd.pane, count)}. The keys pressed up to that reading stand in the record's typingEnd${last === undefined ? "" : `, and in the notedBefore, notedFirst and noted of ${itemOf(results, last)}`}.`;
 }

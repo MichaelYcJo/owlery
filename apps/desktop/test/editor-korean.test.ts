@@ -167,7 +167,7 @@ describe("the replay's table", () => {
 
 describe("the typed run, without a person", () => {
   const event = (over: Partial<EditorNoted>): EditorNoted => ({ type: "keydown", code: "KeyS", meta: false, inEditor: true, ...over });
-  const result = (over: Partial<TypedResult>): TypedResult => ({ candidate: "codemirror", item: "한글", expected: documentOf("한글\n"), read: documentOf("한글\n"), again: false, noted: [], notedFirst: [], pane: { printers: 1, daemon: true, tab: true }, ...over });
+  const result = (over: Partial<TypedResult>): TypedResult => ({ candidate: "codemirror", item: "한글", expected: documentOf("한글\n"), read: documentOf("한글\n"), again: false, notedBefore: [], notedFirst: [], noted: [], pane: { printers: 1, daemon: true, tab: true }, ...over });
 
   it("ends an item at its key with Command held as it names, or at a press of the pointer in the editor alone", () => {
     expect(endedBy({ type: "keydown", code: "KeyS", meta: true }, [event({})])).toBe(false);
@@ -207,19 +207,45 @@ describe("the typed run, without a person", () => {
     expect(typedVerdicts([result({})]).filter((line) => line.startsWith("Monaco"))).toEqual([]);
   });
 
-  it("says the pane's process ran through every item where the scene's printers read its count after each", () => {
-    expect(paneLine([result({}), result({ candidate: "monaco" })], 1)).toBe("The pane's process ran through every item: the scene's printers read 1 of 1 after each.");
+  const held = { printers: 1, daemon: true, tab: true };
+  const closed = { printers: 0, daemon: true, tab: false };
+
+  it("says the pane's process ran through every item and to the typing's end where every reading holds the scene's count", () => {
+    expect(paneLine([result({}), result({ candidate: "monaco" })], { noted: [], pane: held }, 1)).toBe("The pane's process ran through every item and to the typing's end: the scene's printers read 1 of 1 at each reading.");
   });
 
-  it("names the first item after which the scene's printers read otherwise, with its tab and daemon readings and where the keys stand", () => {
-    const lost = { printers: 0, daemon: true, tab: false };
-    expect(paneLine([result({}), result({ item: "하나", pane: lost }), result({ candidate: "monaco", pane: { printers: 0, daemon: false, tab: true } })], 1)).toBe(
-      "The pane's process did not run through the typing: after CodeMirror 6's item 2, 하나, the scene's printers read 0 of 1, the strip of tabs no longer held the pane's tab, and the daemon still ran. The keys pressed during that item, and during the one before it, stand in their events in the record.",
+  it("says the typing's end was not read where every item's reading holds the count and the run kept no reading at the typing's end", () => {
+    expect(paneLine([result({}), result({ candidate: "monaco" })], null, 1)).toBe("The pane's process ran through every item: the scene's printers read 1 of 1 after each. The typing's end was not read.");
+  });
+
+  it("names the first item after which the scene's printers read otherwise, with its tab and daemon readings and where the keys up to it stand", () => {
+    expect(paneLine([result({}), result({ item: "하나", pane: closed }), result({ candidate: "monaco", pane: { printers: 0, daemon: false, tab: true } })], { noted: [], pane: closed }, 1)).toBe(
+      "The pane's process did not run through the typing: after CodeMirror 6's item 2, 하나, the scene's printers read 0 of 1, the strip of tabs no longer held the pane's tab, and the daemon still ran. The keys pressed up to that reading stand in that item's notedBefore, notedFirst and noted in the record, and in those of CodeMirror 6's item 1, 한글.",
     );
-    expect(paneLine([result({}), result({ candidate: "monaco", pane: { printers: 0, daemon: false, tab: true } })], 1)).toContain("after Monaco's item 1, 한글, the scene's printers read 0 of 1, the strip of tabs still held the pane's tab, and the daemon had ended.");
+    expect(paneLine([result({}), result({ candidate: "monaco", pane: { printers: 0, daemon: false, tab: true } })], null, 1)).toBe(
+      "The pane's process did not run through the typing: after Monaco's item 1, 한글, the scene's printers read 0 of 1, the strip of tabs still held the pane's tab, and the daemon had ended. The keys pressed up to that reading stand in that item's notedBefore, notedFirst and noted in the record, and in those of CodeMirror 6's item 1, 한글.",
+    );
   });
 
-  it("says the pane was not read where the run ended before its first item", () => {
-    expect(paneLine([], 1)).toBe("The pane was not read: the run ended before its first item.");
+  it("names no item before the run's first item where its reading is the first other than the count", () => {
+    expect(paneLine([result({ pane: closed })], null, 1)).toBe(
+      "The pane's process did not run through the typing: after CodeMirror 6's item 1, 한글, the scene's printers read 0 of 1, the strip of tabs no longer held the pane's tab, and the daemon still ran. The keys pressed up to that reading stand in that item's notedBefore, notedFirst and noted in the record.",
+    );
+  });
+
+  it("names the reading as the typing ended, after the last item that ended, where it is the first other than the count", () => {
+    expect(paneLine([result({}), result({ candidate: "monaco", item: "a Hanja conversion" })], { noted: [], pane: { printers: 0, daemon: false, tab: false } }, 1)).toBe(
+      "The pane's process did not run through the typing: as the typing ended, after Monaco's item 1, a Hanja conversion, the scene's printers read 0 of 1, the strip of tabs no longer held the pane's tab, and the daemon had ended. The keys pressed up to that reading stand in the record's typingEnd, and in the notedBefore, notedFirst and noted of Monaco's item 1, a Hanja conversion.",
+    );
+  });
+
+  it("names the reading as the typing ended before the run's first item where no item ended", () => {
+    expect(paneLine([], { noted: [], pane: closed }, 1)).toBe(
+      "The pane's process did not run through the typing: as the typing ended, before the run's first item, the scene's printers read 0 of 1, the strip of tabs no longer held the pane's tab, and the daemon still ran. The keys pressed up to that reading stand in the record's typingEnd.",
+    );
+  });
+
+  it("says the pane was not read where no item ended and the typing's end was not read", () => {
+    expect(paneLine([], null, 1)).toBe("The pane was not read: no item ended, and the typing's end was not read.");
   });
 });

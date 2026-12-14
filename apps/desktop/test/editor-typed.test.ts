@@ -11,7 +11,7 @@
 import { describe, expect, it } from "vitest";
 import { alive, type BuiltApp } from "./built-app";
 import { type BundledFile, CANDIDATES, type Candidate, fetchingOf, prepareCandidates, removeBundles } from "./editor-candidates";
-import { barOf, documentOf, drawEditable, type EditorNoted, type EndsAt, endedBy, FRESH, HANJA, koreanItems, LEAVE, NOTE, type PaneRead, paneLine, placed, TEXT, type TypedResult, typedRunning, typedVerdicts } from "./editor-korean";
+import { barOf, documentOf, drawEditable, type EditorNoted, type EndsAt, endedBy, FRESH, HANJA, koreanItems, LEAVE, NOTE, type PaneRead, paneLine, placed, TEXT, type TypedResult, type TypingEnd, typedRunning, typedVerdicts } from "./editor-korean";
 import { readFixture, showBar, versions } from "./korean-pane";
 import { launch, printers, startOf, type Step as Scene } from "./memory";
 import { keeping, typedRecord } from "./typed-record";
@@ -25,20 +25,30 @@ async function untilNoted(app: BuiltApp, ended: (noted: readonly EditorNoted[]) 
   await until(async () => (ended(await app.evaluate<EditorNoted[]>("window.owleryNoted")) ? true : undefined), what, { ms: PERSON_MS, poll: 100 });
 }
 
+/** Takes every event the page has noted into `held`, the events the run has taken and put in no result yet, in the order noted. */
+async function take(app: BuiltApp, held: EditorNoted[]): Promise<void> {
+  held.push(...(await app.evaluate<EditorNoted[]>("window.owleryNoted.splice(0)")));
+}
+
 /**
  * The typing of one item, typed once more where the document read otherwise
  * than `expected`, since a slip of the hand is no failure of the component.
- * The events of the first typing stay beside the second's.
  * The bar names the item; the run reads the document once the act that ends
  * the item came, and moves the keyboard out of the editor itself where the
- * item asks it to.
+ * item asks it to. Every event taken from `held` and from the page up to the
+ * read of the last typing goes into the result, in its three parts, and
+ * `held` is left empty; where the typing throws, `held` keeps what it took.
  */
-async function typedItem(app: BuiltApp, candidate: Candidate, item: { name: string; does: string; endsAt: EndsAt; leaves: boolean }, expected: string | null, place: [number, number]): Promise<Omit<TypedResult, "pane">> {
+async function typedItem(app: BuiltApp, candidate: Candidate, item: { name: string; does: string; endsAt: EndsAt; leaves: boolean }, expected: string | null, place: [number, number], held: EditorNoted[]): Promise<Omit<TypedResult, "pane">> {
   let result: Omit<TypedResult, "pane"> | undefined;
-  let first: EditorNoted[] = [];
+  // Where in `held` the item's first typing begins, and where the typing it reads begins.
+  let firstAt = 0;
   for (const again of [false, true]) {
     await app.evaluate(FRESH);
-    await app.evaluate("window.owleryNoteContext(), window.owleryNoted.splice(0), true");
+    await app.evaluate("(window.owleryNoteContext(), true)");
+    await take(app, held);
+    if (!again) firstAt = held.length;
+    const readAt = held.length;
     await showBar(app, barOf(candidate.title, item.does, place[0], place[1], again));
     await untilNoted(app, (noted) => endedBy(item.endsAt, noted), `the act that ends ${item.name} in ${candidate.title}`);
     if (item.leaves) {
@@ -49,28 +59,27 @@ async function typedItem(app: BuiltApp, candidate: Candidate, item: { name: stri
     // A wait that measures time on purpose: what the input source commits at the act arrives after the act's own event.
     await pause(300, "what the act commits");
     const read = await app.evaluate<string>(TEXT);
-    const noted = await app.evaluate<EditorNoted[]>("window.owleryNoted.splice(0)");
-    result = { candidate: candidate.name, item: item.name, expected, read, again, noted, notedFirst: first };
+    await take(app, held);
+    result = { candidate: candidate.name, item: item.name, expected, read, again, notedBefore: held.slice(0, firstAt), notedFirst: held.slice(firstAt, again ? readAt : firstAt), noted: held.slice(again ? readAt : firstAt) };
     if (expected === null || read === expected) break;
-    first = noted;
   }
+  held.length = 0;
   return result as Omit<TypedResult, "pane">;
 }
 
-/** Each item typed into one component, the Hanja conversion last, after the person gave the editor the keyboard with a click. Each item's result goes to `took` with the scene's pane, read once the item's document and events were read and before the next item's bar. */
-async function typedInto(app: BuiltApp, candidate: Candidate, files: readonly BundledFile[], pane: () => Promise<PaneRead>, took: (result: TypedResult) => void): Promise<void> {
+/** Each item typed into one component, the Hanja conversion last, after the person gave the editor the keyboard with a click. Each item's result goes to `took` with the scene's pane, read once the item's document and events were read and before the next item's bar. The events of the drawing and of the wait for the click go into the first item's `notedBefore`. */
+async function typedInto(app: BuiltApp, candidate: Candidate, files: readonly BundledFile[], pane: () => Promise<PaneRead>, took: (result: TypedResult) => void, held: EditorNoted[]): Promise<void> {
   const items = koreanItems(readFixture().lines);
   await drawEditable(app, candidate, files);
-  // The events of the component drawn before are not this one's.
-  await app.evaluate("window.owleryNoted.splice(0), true");
+  await take(app, held);
   await showBar(app, `${candidate.title}: click the editor above this bar to give it the keyboard.`);
   await untilNoted(app, (noted) => noted.some((event) => event.type === "focusin" && event.inEditor), `the editor of ${candidate.title} given the keyboard`);
   const count = items.length + 1;
   for (const [index, item] of items.entries()) {
-    const typed = await typedItem(app, candidate, { ...item, leaves: item.rest.some((act) => act.type === "leave") }, documentOf(item.expected), [index, count]);
+    const typed = await typedItem(app, candidate, { ...item, leaves: item.rest.some((act) => act.type === "leave") }, documentOf(item.expected), [index, count], held);
     took({ ...typed, pane: await pane() });
   }
-  const hanja = await typedItem(app, candidate, { ...HANJA, leaves: false }, null, [items.length, count]);
+  const hanja = await typedItem(app, candidate, { ...HANJA, leaves: false }, null, [items.length, count], held);
   took({ ...hanja, pane: await pane() });
   await app.evaluate("(window.owleryCandidate.close(), true)");
 }
@@ -85,7 +94,7 @@ describe.runIf(typedRunning(process.env))("the editors' typed run", () => {
   it("takes a person's Korean typed into each component, and prints what read otherwise and what only eyes read", async () => {
     // The packager takes every file of `dist/`, so the bundles leave it with the run, a run a person stops with Ctrl-C among them.
     process.once("exit", removeBundles);
-    const record = typedRecord<TypedResult>("owlery-editors-typed-", versions(new Date()));
+    const record = typedRecord<TypedResult, TypingEnd>("owlery-editors-typed-", versions(new Date()));
     // Written to the run's own output: the suite's runner shows nothing a case hands to `console.log`.
     process.stdout.write(`\nThe record of the typing is kept in ${record.path}, item by item.\n\n`);
     // The scene's count of panes, and its pane's tab, as the scene's steps left them.
@@ -111,8 +120,21 @@ describe.runIf(typedRunning(process.env))("the editors' typed run", () => {
           start,
           async (app, daemon) => {
             const pane = async (): Promise<PaneRead> => ({ printers: printers(app.pid, daemon).length, daemon: alive(daemon), tab: await app.evaluate<boolean>(tabStands(tab as string)) });
-            for (const candidate of CANDIDATES) await typedInto(app, candidate, files, pane, (result) => record.took(result));
-            await showBar(app, "The run is over: its terminal names what read otherwise and asks what only eyes read.");
+            // The events the run took and put in no result yet; at the typing's end they go into `typingEnd` with what the page still holds.
+            const held: EditorNoted[] = [];
+            const typingEnd = async (): Promise<void> => {
+              await take(app, held);
+              record.typingEnded({ noted: [...held], pane: await pane() });
+            };
+            try {
+              for (const candidate of CANDIDATES) await typedInto(app, candidate, files, pane, (result) => record.took(result), held);
+              await showBar(app, "The run is over: its terminal names what read otherwise and asks what only eyes read.");
+            } catch (error) {
+              // A page that cannot be read at the typing's end leaves `typingEnd` at null, and the case fails with the error that ended the typing.
+              await typingEnd().catch(() => undefined);
+              throw error;
+            }
+            await typingEnd();
             return undefined;
           },
           [],
@@ -123,7 +145,7 @@ describe.runIf(typedRunning(process.env))("the editors' typed run", () => {
       removeBundles();
       process.off("exit", removeBundles);
       // The lines of the items typed, whatever ended the case after its first item: the count of the scene's printers in `launch` among them.
-      if (record.results.length > 0) process.stdout.write(`\n${[...typedVerdicts(record.results), "", paneLine(record.results, scene), "", `Every event the typing produced is in ${record.path}.`].join("\n")}\n\n`);
+      if (record.results.length > 0 || record.typingEnd !== null) process.stdout.write(`\n${[...(record.results.length > 0 ? [...typedVerdicts(record.results), ""] : []), paneLine(record.results, record.typingEnd, scene), "", `Every event the typing produced is in ${record.path}.`].join("\n")}\n\n`);
     }
     // A person types each line, each ending and a Hanja conversion into each component, about half a minute each, so the limit is an hour and no agent's run times it.
   }, 3_600_000);

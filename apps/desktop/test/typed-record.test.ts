@@ -1,8 +1,9 @@
 // layer: logic
 // The record of a typed run a person makes into an editor (`typed-record.ts`,
 // #1230): the file stands from the start, holds each item ended so far on the
-// disk before the next one starts, and holds how the case ended, `"passed"` or
-// the message of the error it failed with.
+// disk before the next one starts, holds what the editors' run kept as its
+// typing ended, and holds how the case ended, `"passed"` or the message of the
+// error it failed with.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -30,16 +31,24 @@ describe("a typed run's record", () => {
     expect(dirname(dirname(record.path))).toBe(folder);
     expect(basename(dirname(record.path))).toMatch(/^owlery-editors-typed-.+$/);
     expect(basename(record.path)).toBe("record.json");
-    expect(onDisk(record.path)).toEqual({ ...OPENING, results: [], ended: null });
+    expect(onDisk(record.path)).toEqual({ ...OPENING, results: [], typingEnd: null, ended: null });
   });
 
   it("holds on the disk every item ended so far, in the order typed, before the next item starts", () => {
     const record = typedRecord<{ item: string }>("owlery-editors-typed-", OPENING, folder);
     record.took({ item: "한글" });
-    expect(onDisk(record.path)).toEqual({ ...OPENING, results: [{ item: "한글" }], ended: null });
+    expect(onDisk(record.path)).toEqual({ ...OPENING, results: [{ item: "한글" }], typingEnd: null, ended: null });
     record.took({ item: "하나" });
-    expect(onDisk(record.path)).toEqual({ ...OPENING, results: [{ item: "한글" }, { item: "하나" }], ended: null });
+    expect(onDisk(record.path)).toEqual({ ...OPENING, results: [{ item: "한글" }, { item: "하나" }], typingEnd: null, ended: null });
     expect(record.results).toEqual([{ item: "한글" }, { item: "하나" }]);
+  });
+
+  it("holds what the run kept as its typing ended, with the items before it, until the case ends", () => {
+    const record = typedRecord<string, { noted: string[] }>("owlery-editors-typed-", OPENING, folder);
+    record.took("한글");
+    record.typingEnded({ noted: ["keydown KeyW"] });
+    expect(onDisk(record.path)).toEqual({ ...OPENING, results: ["한글"], typingEnd: { noted: ["keydown KeyW"] }, ended: null });
+    expect(record.typingEnd).toEqual({ noted: ["keydown KeyW"] });
   });
 
   it("holds that the case passed where its body returned", async () => {
@@ -47,7 +56,7 @@ describe("a typed run's record", () => {
     await keeping(record, async () => {
       record.took("한글");
     });
-    expect(onDisk(record.path)).toEqual({ ...OPENING, results: ["한글"], ended: "passed" });
+    expect(onDisk(record.path)).toEqual({ ...OPENING, results: ["한글"], typingEnd: null, ended: "passed" });
   });
 
   it("holds each item ended before an error and the error's message, and throws the error again", async () => {
@@ -59,12 +68,12 @@ describe("a typed run's record", () => {
         throw thrown;
       }),
     ).rejects.toBe(thrown);
-    expect(onDisk(record.path)).toEqual({ ...OPENING, results: ["한글"], ended: thrown.message });
+    expect(onDisk(record.path)).toEqual({ ...OPENING, results: ["한글"], typingEnd: null, ended: thrown.message });
   });
 
   it("holds what was thrown where it is no error", async () => {
     const record = typedRecord<string>("owlery-editors-typed-", OPENING, folder);
     await expect(keeping(record, () => Promise.reject("stopped"))).rejects.toBe("stopped");
-    expect(onDisk(record.path)).toEqual({ ...OPENING, results: [], ended: "stopped" });
+    expect(onDisk(record.path)).toEqual({ ...OPENING, results: [], typingEnd: null, ended: "stopped" });
   });
 });
