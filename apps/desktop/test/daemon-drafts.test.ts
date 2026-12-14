@@ -172,7 +172,8 @@ describe("the daemon's reads of the drafts", () => {
   });
 
   it("starts no second read of a repository while one runs, and reads one repository at a time, however many hellos and refreshes ask (D9)", async () => {
-    const kept = await watching({ listsWaitMs: 300 });
+    // The refresh is answered without waiting for the drafts' reads, which stay held: a wait bound over the harness's own would fail the case where the answer waited for them.
+    const kept = await watching({ listsWaitMs: 60_000 });
     const other = temporaryRepository("other");
     cleanups.push(other.remove);
     kept.gh.answer("api graphql", { hold: true });
