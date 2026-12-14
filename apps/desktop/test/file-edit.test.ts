@@ -102,6 +102,10 @@ describe("the edit of a file in the Files tab in the built app", () => {
       return { editable: document.querySelector("${CONTENT}")?.getAttribute("contenteditable") ?? null, unsaved: shown("#files .file-head .unsaved-mark"), tab: document.querySelector("#place-tabs .tab.files .unsaved-mark") !== null, field: shown("${FIELD}"), save: shown("${SAVE}"), held: held === null || held.hidden ? null : held.textContent };
     })()`);
 
+  /** The caret's colour of the drawing and the colour of its text, as the page computes them. */
+  const caret = (): Promise<{ caret: string; ink: string }> =>
+    app.evaluate(`(() => { const content = document.querySelector("${CONTENT}"); return { caret: getComputedStyle(content).caretColor, ink: getComputedStyle(content.closest(".cm-editor")).color }; })()`);
+
   /** Marks the file's head and its drawing as they stand, so a case reads whether a read drew either again. */
   const markDrawn = (): Promise<unknown> => app.evaluate(`(() => { document.querySelector("#files .file-head").dataset.before = ""; document.querySelector("#files .file-text .cm-editor").dataset.before = ""; })()`);
   /** Waits until a read of the file drew its head again, which only a read's answer does, and answers whether the drawing stands as it was marked. */
@@ -204,6 +208,9 @@ describe("the edit of a file in the Files tab in the built app", () => {
   it("takes typing, undo and redo in a file of a free work item, takes copy, cut and paste, marks the head and the tab unsaved until the text is the text read again, and lets Tab leave the drawing (E1)", async () => {
     await open("notes.txt");
     expect(await head()).toEqual({ editable: "true", unsaved: false, tab: false, field: false, save: false, held: null });
+    // The drawing that takes typing draws its caret in the ink, where a person sees where typing lands (#1224).
+    const drawn = await caret();
+    expect(drawn.caret).toBe(drawn.ink);
     await caretAtEnd("a second line");
     await app.type(CONTENT, ", edited");
     await app.until(`document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the tab Files marked unsaved");
@@ -275,6 +282,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
   it("is read-only with the daemon's reason where the file's bytes are not UTF-8, where its line breaks are mixed, drawn with its lines split as git splits them, and where it is a closing record of the work item (E3)", async () => {
     await open("latin.txt");
     expect(await head()).toMatchObject({ editable: "false", held: "latin.txt holds bytes that are not UTF-8, which a save from the window would rewrite." });
+    expect((await caret()).caret).toBe("rgba(0, 0, 0, 0)");
     await open("mixed.txt");
     expect(await head()).toMatchObject({ editable: "false", held: "mixed.txt mixes its line breaks, which a save from the window would make alike." });
     expect(await app.evaluate(`document.querySelectorAll("${CONTENT} .cm-line").length`)).toBe(3);
