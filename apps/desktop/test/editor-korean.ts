@@ -12,6 +12,7 @@ import { type BuiltApp, FRAMES_PAST } from "./built-app";
 import { type BundledFile, bundleName, CANDIDATES, type Candidate, type CandidateName } from "./editor-candidates";
 import { loadOf, measuring, PLACE, planOf } from "./editor-measurement";
 import { ENTER, type Line, readFixture, replaySteps, type Step, withEnter } from "./korean-pane";
+import { saidLine } from "./korean-said";
 import { launch, type Step as Scene, type Start, STEPS } from "./memory";
 
 /** The document's second line. Each line and ending is typed into its empty first line, and the press of the pointer at an ending lands just after this line's end. */
@@ -66,7 +67,7 @@ function lineItem(line: Line): KoreanItem {
   return {
     name: line.text,
     kind: "line",
-    does: `type ${line.text} (keys: ${line.keys}), then press Return`,
+    does: `type ${saidLine(line)}, then press Return`,
     composing,
     rest: steps.slice(composing.length),
     whileComposing: at === -1 ? null : committedBy(composing.slice(0, -1)) + (steps[at] as { text: string }).text,
