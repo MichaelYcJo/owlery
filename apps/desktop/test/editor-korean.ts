@@ -435,3 +435,8 @@ export function paneLine(results: readonly TypedResult[], typingEnd: TypingEnd |
   if (typingEnd.pane.printers === count) return `The pane's process ran through every item and to the typing's end: the scene's printers read ${count} of ${count} at each reading.`;
   return `The pane's process did not run through the typing: as the typing ended, ${last === undefined ? "before the run's first item" : `after ${itemOf(results, last)}`}, ${readingOf(typingEnd.pane, count)}. The keys pressed up to that reading stand in the record's typingEnd${last === undefined ? "" : `, and in the notedBefore, notedFirst and noted of ${itemOf(results, last)}`}.`;
 }
+
+/** The typed run's last lines, whatever ended its case: the verdicts where an item ended, the line of the scene's pane, and the record's path. */
+export function typedLines(results: readonly TypedResult[], typingEnd: TypingEnd | null, count: number, record: string): string[] {
+  return [...(results.length > 0 ? [...typedVerdicts(results), ""] : []), paneLine(results, typingEnd, count), "", `Every event the typing produced is in ${record}.`];
+}

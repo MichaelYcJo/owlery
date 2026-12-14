@@ -13,7 +13,7 @@
 import { describe, expect, it } from "vitest";
 import { alive, type BuiltApp } from "./built-app";
 import { type BundledFile, CANDIDATES, type Candidate, fetchingOf, prepareCandidates, removeBundles } from "./editor-candidates";
-import { barOf, documentOf, drawEditable, type EditorNoted, type EndsAt, endedBy, FRESH, HANJA, koreanItems, LEAVE, NOTE, type PaneRead, paneLine, placed, TEXT, type TypedResult, type TypingEnd, typedRunning, typedVerdicts } from "./editor-korean";
+import { barOf, documentOf, drawEditable, type EditorNoted, type EndsAt, endedBy, FRESH, HANJA, koreanItems, LEAVE, NOTE, type PaneRead, placed, TEXT, type TypedResult, type TypingEnd, typedLines, typedRunning } from "./editor-korean";
 import { readFixture, showBar, versions } from "./korean-pane";
 import { launch, printers, startOf, type Step as Scene } from "./memory";
 import { keeping, typedRecord } from "./typed-record";
@@ -146,8 +146,8 @@ describe.runIf(typedRunning(process.env))("the editors' typed run", () => {
     } finally {
       removeBundles();
       process.off("exit", removeBundles);
-      // The lines of the items typed, whatever ended the case after its first item: the count of the scene's printers in `launch` among them.
-      if (record.results.length > 0 || record.typingEnd !== null) process.stdout.write(`\n${[...(record.results.length > 0 ? [...typedVerdicts(record.results), ""] : []), paneLine(record.results, record.typingEnd, scene), "", `Every event the typing produced is in ${record.path}.`].join("\n")}\n\n`);
+      // The lines of the items typed and of the scene's pane, whatever ended the case, the count of the scene's printers in `launch` among them. A case that ended before the typing's first reading prints the pane's line that says so.
+      process.stdout.write(`\n${typedLines(record.results, record.typingEnd, scene, record.path).join("\n")}\n\n`);
     }
     // A person types each line, each ending and a Hanja conversion into each component, about half a minute each, so the limit is an hour and no agent's run times it.
   }, 3_600_000);

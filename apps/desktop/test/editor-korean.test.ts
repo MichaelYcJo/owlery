@@ -8,7 +8,7 @@
 // `editor-measurement.test.ts` holds the replay, and `editor-typed.test.ts`
 // the typed run.
 import { describe, expect, it } from "vitest";
-import { barOf, committedBy, documentOf, type EditorNoted, endedBy, HANJA, type KoreanRead, koreanItems, koreanTable, OTHER, paneLine, replaysOf, shown, type TypedResult, typedRunning, typedVerdicts } from "./editor-korean";
+import { barOf, committedBy, documentOf, type EditorNoted, endedBy, HANJA, type KoreanRead, koreanItems, koreanTable, OTHER, paneLine, replaysOf, shown, type TypedResult, typedLines, typedRunning, typedVerdicts } from "./editor-korean";
 import { launchesOf } from "./editor-measurement";
 import { ENTER, type Line, readFixture, type Step } from "./korean-pane";
 
@@ -243,6 +243,15 @@ describe("the typed run, without a person", () => {
     expect(paneLine([], { noted: [], pane: closed }, 1)).toBe(
       "The pane's process did not run through the typing: as the typing ended, before the run's first item, the scene's printers read 0 of 1, the strip of tabs no longer held the pane's tab, and the daemon still ran. The keys pressed up to that reading stand in the record's typingEnd.",
     );
+  });
+
+  it("prints the pane's line and the record's path where the case ended before any reading, and the verdicts first where an item ended", () => {
+    expect(typedLines([], null, 1, "/tmp/owlery-editors-typed-x/record.json")).toEqual([
+      "The pane was not read: no item ended, and the typing's end was not read.",
+      "",
+      "Every event the typing produced is in /tmp/owlery-editors-typed-x/record.json.",
+    ]);
+    expect(typedLines([result({})], null, 1, "/tmp/owlery-editors-typed-x/record.json").slice(0, 2)).toEqual(["CodeMirror 6: every line and ending arrived as typed.", "CodeMirror 6: the run ended after 1 of its items, before the Hanja conversion."]);
   });
 
   it("says the pane was not read where no item ended and the typing's end was not read", () => {
