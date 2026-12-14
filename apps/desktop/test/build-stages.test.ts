@@ -291,6 +291,10 @@ describe("the heavy runs a crafter's prompt names (#472)", () => {
     write(worktree, `${DIRECTORY}/trail/comments/batch-2.md`, "# Line comments, batch 2\n");
     const commented = commitAll(worktree, "chore: record the fix pass of line comments, batch 2");
     expect(await runsSince(worktree, at(commented), MAIN)).toEqual({ commit: commented, stage: { batch: 2 } });
+    // So does the pass on a failure of a check (H3 of #147).
+    write(worktree, `${DIRECTORY}/trail/gate-failures/failure-1.md`, "# Failure 1 of a check\n");
+    const answered = commitAll(worktree, "chore: record the fix pass of failure 1 of a check");
+    expect(await runsSince(worktree, at(answered), MAIN)).toEqual({ commit: answered, stage: { failure: 1 } });
     // A branch with no record of a building stage, as a pane's build leaves it, reads from where it left its base.
     expect(await runsSince(worktree, at(commits.routing), MAIN)).toEqual({ commit: commits.base, stage: null });
     // Once such a branch has merged its base, the commit it shares with the base is the merged tip, and the branch still left its base at the commit it was cut at.
