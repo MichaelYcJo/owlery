@@ -592,6 +592,7 @@ export class Daemon {
       record: this.record,
       repositories: this.repositories,
       word: this.word,
+      workItems: { heldMoved: (held) => this.workItems.heldMoved(held) },
       send: (socket, message) => this.clientsSubject.send(socket, message),
       broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
