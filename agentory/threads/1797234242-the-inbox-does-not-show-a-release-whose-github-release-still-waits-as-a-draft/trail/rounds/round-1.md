@@ -145,7 +145,7 @@ import { until } from "./waits";
 ```
 
 ```iadd
-verdict: fixed cbbda4a8b
+verdict: fixed 6a58835ad
 answer: `draft-releases-view.test.ts` waits for the opener's three addresses with `until` of `waits.ts`, bound by the suite's own, and reads the addresses with `read: opened`; `expect.poll` stands nowhere in `apps/desktop/test` (`git grep -n -F "expect.poll" -- apps/desktop/test` prints nothing at HEAD). The case ran green and slowed: `OWLERY_TEST_SLOW=1 OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/draft-releases-view.test.ts` passed 4 cases. It is a wait and no new fact, so no red is owed beyond the case it carries.
 ```
 
@@ -184,7 +184,7 @@ const DRAFTS_CALL = DRAFTS_ARGS.join(" ");
 The comments of `chain-run.ts:150`, `chain-run.ts:181` and `chain-run.ts:239` that say the stand-in leaves out "the read of the draft releases (`api graphql`)" change to name the read by its arguments, `DRAFTS_ARGS`.
 
 ```iadd
-verdict: fixed cbbda4a8b
+verdict: fixed 6a58835ad
 answer: Each of the three guards admits the one call of the read by its whole arguments, `DRAFTS_ARGS` joined by a space, and `draft-releases.test.ts` pins that `DRAFTS_QUERY` opens with `query(` and holds no newline, the precondition of the comparison. The guards: `chain-run.ts#ghStandIn` (`isDraftsRead`), `screenshots.test.ts` (`DRAFTS_CALL`) and `shared-github-dialog.test.ts`; the comments of `chain-run.ts` name the read by `DRAFTS_ARGS`. The pin was shown red: `agentic mutate src/daemon/draft-releases.ts --replace 'query($owner: String!' 'mutation($owner: String!' --tests "node scripts/test-in-electron.mjs test/draft-releases.test.ts --bail 1"` printed `red: the cases failed against the mutation (exit 1)` with `expected false to be true`. The guards were shown red by a call that is none of the read: `agentic mutate src/daemon/draft-releases.ts --replace '[...first, ...DRAFTS_ARGS]' '[...first, ...DRAFTS_ARGS, "--paginate"]' --tests "env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/shared-github-dialog.test.ts --bail 1"` printed `red: the cases failed against the mutation (exit 1)` with `expected [ …(2) ] to deeply equal [ Array(1) ]`, where the guard before this change dropped every `api graphql` call and passed. The file ran slowed with `draft-releases-view.test.ts`: `OWLERY_TEST_SLOW=1 OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/draft-releases-view.test.ts test/shared-github-dialog.test.ts` passed 5 cases. The screenshot run's guard (`screenshots.test.ts`) is held by that run, which the spawn leaves to the orchestrator, so it is `unverified` until then
 ```
 
