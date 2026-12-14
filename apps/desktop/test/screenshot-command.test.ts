@@ -173,9 +173,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-merged.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(408);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(408);
-    expect(all[407]).toEqual({ theme: "desk", appearance: "light", view: "merged", file: "desk-light-merged.png" });
+    expect(all).toHaveLength(414);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(414);
+    expect(all[413]).toEqual({ theme: "desk", appearance: "light", view: "merged", file: "desk-light-merged.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {

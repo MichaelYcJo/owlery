@@ -138,8 +138,10 @@ describe("the inbox's group of draft releases in the built app", () => {
     const search = (query: string): Promise<void> => app.evaluate(`(() => { const field = document.getElementById("search-field"); field.value = ${JSON.stringify(query)}; field.dispatchEvent(new Event("input")); })()`);
     await search("Stored");
     await app.until(`document.querySelectorAll("#inbox-lines .draft").length === 0 && document.querySelectorAll("#inbox-lines h2").length === 1`, "the inbox without the group while the search holds a word");
+    expect(await rows()).toEqual([]);
     await search("");
     await app.until(`document.querySelectorAll("#inbox-lines .draft").length === 3`, "the group again with the search empty");
+    expect(await rows()).toHaveLength(3);
   });
 
   it("takes a draft away at the refresh once it is published, and says why a read failed while keeping the rows of the last read that succeeded", async () => {
