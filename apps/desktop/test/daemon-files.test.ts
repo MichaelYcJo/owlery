@@ -146,7 +146,7 @@ describe("findOrStart in a packaged app", () => {
     expect(statSync(join(copy, "node_modules", "node-pty", "build", "Release", "spawn-helper")).mode & 0o777).toBe(0o755);
   });
 
-  it("starts a later daemon from the copy that stands, whose script has the bytes of the app's own, and writes no file under it", async () => {
+  it("starts a later daemon from the copy that stands, whose script has the bytes of the app's own, and writes no file under it or beside it", async () => {
     const base = folder();
     const app = standInApp(base);
     const runDir = join(base, "run");
@@ -156,6 +156,8 @@ describe("findOrStart in a packaged app", () => {
     put(copy, "kept.txt", "a file no copy holds");
     const before = filesOf(copy);
     const times = Object.keys(before).map((path) => statSync(join(copy, path)).mtimeMs);
+    // A folder's time of change moves where an entry is made or removed in it, as a copy written beside this one and removed again would do.
+    const buildsTime = statSync(buildsFolder(runDir)).mtimeMs;
 
     const { acts: given, started } = acts(app, runDir);
     await findOrStart(given);
@@ -163,6 +165,7 @@ describe("findOrStart in a packaged app", () => {
     expect(started).toEqual([join(copy, "daemon.js")]);
     expect(filesOf(copy)).toEqual(before);
     expect(Object.keys(before).map((path) => statSync(join(copy, path)).mtimeMs)).toEqual(times);
+    expect(statSync(buildsFolder(runDir)).mtimeMs).toBe(buildsTime);
   });
 
   it("runs no daemon from a folder an interrupted start left with some of the members under a name that is no build's, and makes the whole copy beside it", async () => {
