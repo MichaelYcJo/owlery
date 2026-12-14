@@ -293,7 +293,7 @@ export function stoppedLine(stopped: string | null): string[] {
 export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
 
 /** What opens the inspection prompt's line of the gate's record that holds text the newest run of a check of the inspector module wrote above that run's block, which the line ends by naming the paragraph of the definition that reads it. */
-export const NOTES_ABOVE_LINE = "The gate's record holds text that the newest run of a check of the work item's inspector module wrote above that run's block, the sentence of an earlier run or the notes the run's command left. Read it by the paragraph of your definition that opens";
+export const NOTES_ABOVE_LINE = "The gate's record holds text that the newest run of a check of the work item's inspector module wrote above that run's block, the note of a failure its pass rejected, the sentence of an earlier run or the notes the run's command left. Read it by the paragraph of your definition that opens";
 
 /** What opens the inspection prompt's line of the findings of the last round record closed `fixed` by a fix of the work item's records alone, which no round read and no confirmation is owed. */
 export const RECORDS_ONLY_LINE = "Findings of the last round record closed `fixed` by a fix that changed the work item's records alone, which no round read:";

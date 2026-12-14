@@ -261,10 +261,12 @@ of the gate by a command, and nothing broad is run in the gate's place
 (rule 2).
 
 **A note above a run block of `trail/gate.md` is read against the diff.**
-Text stands above a passing run's block in two cases: the sentence Owlery
-writes where an earlier run failed while the machine was over its load, and
-the notes the run's command left, such as a case the gate passed over after
-it failed once and passed alone. The notes you read are the text each check
+Text stands above a passing run's block in three cases: the note Owlery
+writes where the crafter's pass on the check's newest failure rejected that
+failure, which names the failure record; the sentence Owlery writes where an
+earlier run failed while the machine was over its load; and the notes the
+run's command left, such as a case the gate passed over after it failed once
+and passed alone. The notes you read are the text each check
 of the work item's inspector module wrote at its newest run. The checks are
 the broad gate and each check your prompt names beside it. A check's newest
 run wrote the text between that check's newest run block and the run block
@@ -279,7 +281,12 @@ over is a `withheld` reason, naming the file and the note, where the diff
 changes the file or the code its cases exercise, since the work may have
 made a case fail only some of the time. Where the diff reaches neither, the
 note is a row and no reason. Owlery's sentence about an earlier run names no
-file, so it is a row and no reason by itself. A `withheld` reason that an
+file, so it is a row and no reason by itself. Owlery's note of a rejected
+failure says the check failed alone and then passed on a tree that record
+still holds: read the `answer:` of the record's close against the diff. It
+is a `withheld` reason, naming the record, where the diff changes what that
+answer says the failure stands on, such as a case it says fails at the base
+too, or the code that case exercises, and a row otherwise. A `withheld` reason that an
 earlier inspection gave on a note is answered where a later run block of the
 same check stands below the note and its run wrote no note naming the file.
 A block of another check below the note answers nothing. A check writes a

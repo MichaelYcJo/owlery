@@ -19,7 +19,7 @@ import { type Ask, type StageRefusals, asksOf, blocksOf, firstDifference } from 
 import { heldCases } from "./chain/failed-gate";
 import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, heavyRunsLines, openingLine, stoppedLine } from "./chain/prompts";
 import { BUILT_BY_TRAILER, failurePassSubject } from "./chain/record-names";
-import { ChainStop } from "./chain/says";
+import { ChainStop, gateName } from "./chain/says";
 import type { ChainBase } from "./chain/standing";
 import type { FailureStanding, Standing } from "./chain/step";
 import { type Lists, heavyRunsOf } from "./build-stages";
@@ -50,6 +50,11 @@ export interface FailedRunText {
 /** The round the pass on a failure is entered under in the chain's stages and the ledger, as a stage of the kind `fix-pass`: the newest round record's at the pass's start, or 0 where none stands. */
 export function failurePassRound(standing: Pick<Standing, "rounds">): number {
   return standing.rounds.at(-1)?.round ?? 0;
+}
+
+/** The chain's sentence while the pass on a failure runs, which names the failure and its check by the name a chain gives it (`chain/says.ts#gateName`), as `chain/says.ts#runningSays` words a stage's. */
+export function failurePassSays(failure: Pick<Failure, "number" | "check">): string {
+  return `The fix pass of failure ${String(failure.number)} of ${gateName(failure.check).replace(/^The /u, "the ")} is running.`;
 }
 
 /** What a pass writes, as each refusal of its record ends. */

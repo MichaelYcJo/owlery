@@ -11,7 +11,7 @@
 import { describe, expect, it } from "vitest";
 import { type HeavyRuns, TAKES_NO_UNMERGED_WORK, promptText } from "../src/daemon/chain/prompts";
 import { ChainStop } from "../src/daemon/chain/says";
-import { FAILURE_PASS_RULE, type FailedRunText, failureCloseOf, failurePassRound, failurePrompt } from "../src/daemon/gate-failure-stages";
+import { FAILURE_PASS_RULE, type FailedRunText, failureCloseOf, failurePassRound, failurePassSays, failurePrompt } from "../src/daemon/gate-failure-stages";
 import { DIRECTORY, NAME } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
@@ -102,8 +102,9 @@ describe("the pass on a failure of a check", () => {
     expect(refusing(answered(`verdict: fixed ${FIX}`, "case: The broad gate failed in test/greet.test.ts."), { ...RAN, notes: null })).toMatch(/^line 5 of its answer names the case /u);
   });
 
-  it("is entered under the newest round's number, or 0 where no round record stands (H3 of #147)", () => {
+  it("is entered under the newest round's number, or 0 where no round record stands, and the chain's sentence while it runs names the failure and its check (H3 and S1 of #147)", () => {
     expect(failurePassRound({ rounds: [] })).toBe(0);
     expect(failurePassRound({ rounds: [{ round: 2 }, { round: 3 }] as never })).toBe(3);
+    expect([failurePassSays({ number: 2, check: "broad gate" }), failurePassSays({ number: 3, check: "lint" })]).toEqual(["The fix pass of failure 2 of the broad gate is running.", "The fix pass of failure 3 of the check lint is running."]);
   });
 });

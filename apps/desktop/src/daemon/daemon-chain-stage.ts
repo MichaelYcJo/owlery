@@ -136,7 +136,9 @@ export class ChainStageSubject {
 
   /**
    * Runs one stage of a chain: a headless session launched as the role, in
-   * the work item's worktree, listed with the chain as its newest stage.
+   * the work item's worktree, listed with the chain as its newest stage,
+   * the chain saying `says` while it works, `chain/says.ts#runningSays` where
+   * the caller gives no sentence of its own.
    * When the session is no longer working, the stage's run is stopped and
    * its process has exited before anything else of the chain happens in the
    * worktree. `after` is then given a finished session's answer, the
@@ -170,7 +172,7 @@ export class ChainStageSubject {
    * and throws a `StageStopped` with the refusal's sentence (`launchReads`),
    * so the chain stops on it.
    */
-  async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null) => Promise<T>): Promise<T> {
+  async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null) => Promise<T>, says: string = runningSays(kind, round)): Promise<T> {
     const directory = workItemDirectory(worktree, this.store.workItem(workItemId)?.item.branch ?? null);
     const read = await this.launchReads(worktree, directory, role.stage);
     const held = this.store.workItem(workItemId);
@@ -201,7 +203,7 @@ export class ChainStageSubject {
       void session.started.then(holdsPid);
     });
     working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null };
-    this.chainStart.chainSet(workItemId, { ...before, says: runningSays(kind, round), stages: withNewestStage(before.stages, working) });
+    this.chainStart.chainSet(workItemId, { ...before, says, stages: withNewestStage(before.stages, working) });
     void session.started.then(holdsPid);
     await Promise.race([session.ended, this.closes]);
     // The stage's process is ended before the next stage starts, and before the daemon reads or commits what the stage left.

@@ -3,9 +3,10 @@
 // chain hands a failure to a crafter's pass at all (`handsOver`), whether a
 // run is a failure alone (`failedAlone`), whether the gate's step runs the
 // check or owes the pass on its open failure record in place of the run
-// (`gateAt`), and, after a failure alone, whether the chain writes the next
+// (`gateAt`), after a failure alone, whether the chain writes the next
 // failure record and owes the pass on it, owes the pass on the open record
-// it ran again for, or stops, with the reason (`afterFailure`). The order
+// it ran again for, or stops, with the reason (`afterFailure`), and which
+// rejected failure a passed run is noted under (`rejectedAt`). The order
 // is unchanged at the step `gate` (`step.ts#stepOwed`): these decide what
 // the daemon alone does there, as `step.ts#gateBefore` decides what it does
 // before a fix pass, so the chain command a pane's session runs, which does
@@ -81,6 +82,19 @@ export function gateAt(check: string, standing: Pick<Standing, "failures" | "rev
   const newest = newestFailureOf(standing.failures, check);
   if (!handsOver(run, standing) || newest === undefined || newest.close !== null || !newest.holds || newest.passedSince || !run.kept) return { is: "run" };
   return { is: "pass", failure: newest };
+}
+
+/**
+ * The failure record a passed run of the check named `check` is noted
+ * under (H4 of #147): the newest failure record of that check, where its
+ * pass closed it `rejected`, it holds at the head and no passed run of the
+ * check is newer than it; otherwise undefined. A run that passes there
+ * passes on a tree whose failure no change of the work answered, so the
+ * gate's record says so above the run's block for the inspector.
+ */
+export function rejectedAt(check: string, standing: Pick<Standing, "failures">): FailureStanding | undefined {
+  const newest = newestFailureOf(standing.failures, check);
+  return newest?.close?.verdict === "rejected" && newest.holds && !newest.passedSince ? newest : undefined;
 }
 
 /** Why the chain stops after a check failed: as it stopped before failure records stood, where no failure is handed over; a repeat of the cases the last pass named; a failure the last pass rejected; an open failure record that no longer holds at the head; or the last round at the ceiling of rounds or past it. */

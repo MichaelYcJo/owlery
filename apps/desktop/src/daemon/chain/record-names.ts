@@ -77,6 +77,11 @@ export function failureNumber(name: string): number | null {
   return digits === undefined ? null : Number(digits);
 }
 
+/** The subject of the commit that records a failure of a check, which the gate's stage writes where it hands the failure to a pass (`stage-records.ts#recordFailed`). */
+export function failureSubject(failure: number): string {
+  return `chore: record failure ${String(failure)} of a check`;
+}
+
 /** The subject of the commit that records the pass on a failure of a check (`gate-failure-stages.ts#recordFailure`). */
 export function failurePassSubject(failure: number): string {
   return `chore: record the fix pass of failure ${String(failure)} of a check`;
@@ -125,7 +130,7 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
  * `stages-before-build.ts#declaredDirectory` and `#recordIssue`,
  * `build-stages.ts#recordRound` and `#recordFixPass`, the send of a batch
  * of line comments (`commentsSubject`) and
- * `comment-stages.ts#recordComments`, `gate-failure-stages.ts#recordFailure`, and the daemon's
+ * `comment-stages.ts#recordComments`, `stage-records.ts#recordFailed` and `gate-failure-stages.ts#recordFailure`, and the daemon's
  * subjects of the person's words (`word-commit.ts#wordSubject`), of a renamed branch's
  * routing (`work-item-setting.ts#RENAMED_ROUTING_SUBJECT`), of each judgment after a round or during the build of a phase (`judgment-records.ts#convergenceRecord`, `#rulingRecord`) and of a failed
  * stage's edit of an ignored `.env` (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
@@ -143,7 +148,7 @@ export function isRecordSubject(subject: string): boolean {
     /^chore: record the fix pass of round \d+$/u,
     /^chore: record the person's line comments, batch \d+$/u,
     /^chore: record the fix pass of line comments, batch \d+$/u,
-    /^chore: record the fix pass of failure \d+ of a check$/u,
+    /^chore: record (?:the fix pass of )?failure \d+ of a check$/u,
     /^chore: record the reframe after round \d+$/u,
     /^chore: record the orchestrator's judgment (?:after round|during the build of phase) \d+$/u,
     /^chore: record the person's (?:answers(?: and the work item's routing)?|word|reversal of decision \d+)$/u,

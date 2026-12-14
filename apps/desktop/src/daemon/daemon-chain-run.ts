@@ -29,7 +29,8 @@ import { chainBranch } from "./daemon-chain-branch";
 import { fixPassAct, judgedAct, stepAct, turnOpens, turnStands, waitSays } from "./chain-turn";
 import { type ChainStageSubject, OWLERY_DECIDES } from "./daemon-chain-stage";
 import { type ChainStartSubject, baseReads } from "./daemon-chain-start";
-import type { GateSubject } from "./daemon-gate";
+import type { GatePass, GateSubject } from "./daemon-gate";
+import { failurePassRound, failurePassSays, failureStage, recordFailure } from "./gate-failure-stages";
 import type { MachineSubject } from "./daemon-machine";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { ReadsSubject } from "./daemon-reads";
@@ -198,7 +199,7 @@ export class ChainRunSubject {
    * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
    * then, before each stage, it reads the step the records owe under the
    * skeleton of the work item's workflow at that head
-   * (`chain/skeletons.ts#stepUnder`), whose refusal stops the chain, and runs that stage, the broad gate (`daemon-gate.ts#GateSubject.runGate`) and the inspection
+   * (`chain/skeletons.ts#stepUnder`), whose refusal stops the chain, and runs that stage, the broad gate (`daemon-gate.ts#GateSubject.runGate`), or the pass on a failure of a check it owes in its place (`runFailurePass`), and the inspection
    * (`runInspection`) among them. It rests `parked` where the records hold an
    * open question, and `rested` where they owe no stage: the step `cleared`,
    * and the step `reviewed`, where the rounds hold and the route takes no
@@ -323,7 +324,8 @@ export class ChainRunSubject {
         const standing = await standingOf(worktree, directory, head, base.named, "worktree");
         if (this.closed) return;
         // The step is the one the skeleton of the work item's workflow at that head owes, read again at each step.
-        const read = stepUnder(await this.skeletonAt(worktree, directory, head), standing);
+        const skeleton = await this.skeletonAt(worktree, directory, head);
+        const read = stepUnder(skeleton, standing);
         // What the step owes, its rest, the accepted inspectors' guard, the judgment, the batch's write, the request's hold and start, the pull request stage or the stage, is decided from the step and the run's state, with the guard, the batch's test and the hold's read taken as functions where the decision reaches them (`chain-turn.ts#stepAct`).
         const act = await stepAct(read, { routeOnly, released, request: held.item.request }, { accepted: () => this.inspectorAccepted(worktree, directory, standing.head, base, reads), batchOwed: () => this.chainStart.batchOwedBeforeBuild(held), batchHeld: () => this.chainStart.batchHeld(workItemId) });
         if (act.is === "rests") return rest(act.state, act.says, act.marks);
@@ -356,7 +358,11 @@ export class ChainRunSubject {
           const asks = await this.runBuild(held, directory, standing, step, base);
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "build", step.phase, asks);
         }
-        else if (step.is === "gate") await this.runGate(held, directory, standing, step.round, base, step.check);
+        else if (step.is === "gate") {
+          // A check's open failure record owes the pass on it in place of the run, and a failure the gate's stage hands over owes it at the next turn (`daemon-gate.ts#GateSubject.runGate`).
+          const pass = await this.runGate(held, directory, standing, step.round, base, step.check, { skeleton, ceiling });
+          if (pass !== null) await this.runFailurePass(held, directory, standing, pass, base);
+        }
         else if (step.is === "inspection") {
           const stops = await this.runInspection(held, directory, standing, step, base);
           if (stops !== null) return rest("stopped", stops);
@@ -431,6 +437,26 @@ export class ChainRunSubject {
     const { worktree, baseBranch, baseCommit } = item;
     const named = (baseBranch !== null && (await reads.commitNamed(baseBranch)) !== null ? baseBranch : baseCommit) ?? head;
     return baseOf(reads, head, directory === null ? null : await recordedBase(worktree, directory, head), { named: roundBase(baseBranch, baseCommit, head), commit: baseCommit, reads: named, branch: baseBranch });
+  }
+
+  /**
+   * Runs the pass on a failure of a check that the gate's step owes
+   * (`daemon-gate.ts#GatePass`): a crafter's session as a stage of the kind
+   * `fix-pass` under the newest round's number, or round 0
+   * (`gate-failure-stages.ts#failurePassRound`), whose sentence names the
+   * failure and its check, handed what the failed run printed and the notes
+   * it left (`gate-failure-stages.ts#failureStage`), and commits the close
+   * its answer hands back (`gate-failure-stages.ts#recordFailure`), whose
+   * refusal fails the stage, then the orchestrator's ruling on the questions
+   * the answer asks.
+   */
+  private async runFailurePass(held: Held, directory: string, standing: Standing, owed: GatePass, base: ChainBase): Promise<void> {
+    const { item } = held;
+    const place = this.placeOf(item, directory);
+    const round = failurePassRound(standing);
+    const { prompt, committed } = await failureStage(place, standing, owed.failure, owed.ran, base, this.listing(), failedPass(item.chain?.stages ?? [], round));
+    const { asks } = await this.runStage(item.id, "fix-pass", round, { role: "crafter", stage: "fix-pass" }, item.worktree, prompt, (answer, refused, named, left) => recordFailure({ ...place, left }, standing, owed.failure, { committed, answer, ran: owed.ran, builtBy: named?.id ?? null, refused }, this.turnOf(item)), failurePassSays(owed.failure));
+    if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", round, asks);
   }
 
   /**

@@ -9,7 +9,7 @@
 // repository in `chain-standing.test.ts`.
 import { describe, expect, it } from "vitest";
 import { type FailureStanding, type Standing, ROUNDS_CEILING, stepOwed } from "../src/daemon/chain/step";
-import { afterFailure, failedAlone, gateAt, handsOver, heldCases, newestFailureOf, nextFailure } from "../src/daemon/chain/failed-gate";
+import { afterFailure, failedAlone, gateAt, handsOver, heldCases, newestFailureOf, nextFailure, rejectedAt } from "../src/daemon/chain/failed-gate";
 import type { FailureClose } from "../src/daemon/gate-failure-record";
 import { closedRecord, round } from "./chain-roles";
 import { A, B, DIRECTORY } from "./chain-work-item";
@@ -81,6 +81,18 @@ describe("the failure records of a check, from values", () => {
     expect([nextFailure(failures), nextFailure([])]).toEqual([4, 1]);
     expect(heldCases(["greets", "waves", "test/b.test.ts"], ["FAIL test/a.test.ts > greets", "The gate failed in `test/b.test.ts`."])).toEqual(["greets", "test/b.test.ts"]);
     expect(heldCases(["Greets"], ["greets"])).toEqual([]);
+  });
+});
+
+describe("the record a passed run is noted under", () => {
+  it("names the check's newest record where its pass rejected it, it holds at the head and no passed run is newer, and none otherwise (S8 of #147)", () => {
+    const rejected = failure(2, { close: REJECTED });
+    expect(rejectedAt("broad gate", { failures: [failure(1, { close: FIXED }), rejected, failure(3, { close: FIXED }, "lint")] })).toEqual(rejected);
+    expect(rejectedAt("broad gate", { failures: [failure(1, { close: REJECTED }), failure(2, { close: FIXED })] })).toBeUndefined();
+    expect(rejectedAt("broad gate", { failures: [failure(2)] })).toBeUndefined();
+    expect(rejectedAt("broad gate", { failures: [failure(2, { close: REJECTED, holds: false })] })).toBeUndefined();
+    expect(rejectedAt("broad gate", { failures: [failure(2, { close: REJECTED, passedSince: true })] })).toBeUndefined();
+    expect(rejectedAt("lint", { failures: [rejected] })).toBeUndefined();
   });
 });
 

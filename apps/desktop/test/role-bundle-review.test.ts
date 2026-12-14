@@ -554,4 +554,15 @@ describe("the role bundle", () => {
     ])
       expect(proofer, said).toContain(said);
   });
+
+  it("tells the inspector that a note of a rejected failure stands above a passing run's block, and what it reads the note for (H4 of #147)", () => {
+    const inspector = read("agents/inspector.md").replace(/\s+/gu, " ");
+    const rule = inspector.slice(inspector.indexOf("**A note above a run block of `trail/gate.md` is read against the diff.**"), inspector.indexOf("**`cleared` is earned by the audit, not by the absence of a finding.**"));
+    for (const said of [
+      "Text stands above a passing run's block in three cases: the note Owlery writes where the crafter's pass on the check's newest failure rejected that failure, which names the failure record;",
+      "Owlery's note of a rejected failure says the check failed alone and then passed on a tree that record still holds: read the `answer:` of the record's close against the diff.",
+      "It is a `withheld` reason, naming the record, where the diff changes what that answer says the failure stands on, such as a case it says fails at the base too, or the code that case exercises, and a row otherwise.",
+    ])
+      expect(rule, said).toContain(said);
+  });
 });
