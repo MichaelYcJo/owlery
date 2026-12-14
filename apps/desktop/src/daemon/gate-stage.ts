@@ -107,12 +107,11 @@ function failurePath(failure: Pick<FailureStanding, "number">): string {
  * past it.
  */
 export function gateFailedSays(check: string, failed: string, why: FailedStop): string {
-  const was = failed.replace(/\.+$/u, "");
-  if (why.is === "as before") return gateStoppedSays(check, was);
-  if (why.is === "repeat") return gateStoppedSays(check, `${was}, and what it printed holds again ${listedWords(why.cases.map((name) => `\`${name}\``))}, which the fix pass of failure ${String(why.failure.number)} named when it closed that failure fixed, at ${failurePath(why.failure)}`);
-  if (why.is === "rejected") return gateStoppedSays(check, `${was}, and the fix pass of failure ${String(why.failure.number)} rejected that failure, at ${failurePath(why.failure)}`);
-  if (why.is === "moved") return gateStoppedSays(check, `${was}, and failure ${String(why.failure.number)}, which no fix pass has closed, no longer holds at the head, at ${failurePath(why.failure)}`);
-  return gateStoppedSays(check, `${was}, and round ${String(why.round)} is at the ceiling of rounds, ${String(why.ceiling)}, or past it, so no fix pass is handed the failure`);
+  if (why.is === "as before") return gateStoppedSays(check, failed);
+  if (why.is === "repeat") return gateStoppedSays(check, `${failed}, and what it printed holds again ${listedWords(why.cases.map((name) => `\`${name}\``))}, which the fix pass of failure ${String(why.failure.number)} named when it closed that failure fixed, at ${failurePath(why.failure)}`);
+  if (why.is === "rejected") return gateStoppedSays(check, `${failed}, and the fix pass of failure ${String(why.failure.number)} rejected that failure, at ${failurePath(why.failure)}`);
+  if (why.is === "moved") return gateStoppedSays(check, `${failed}, and failure ${String(why.failure.number)}, which no fix pass has closed, no longer holds at the head, at ${failurePath(why.failure)}`);
+  return gateStoppedSays(check, `${failed}, and round ${String(why.round)} is at the ceiling of rounds, ${String(why.ceiling)}, or past it, so no fix pass is handed the failure`);
 }
 
 /** The note a passed run's record carries above its block where the newest failure record of its check was closed `rejected` and still holds (`chain/failed-gate.ts#rejectedAt`, H4 of #147): the record by its path from the work item's directory, and that its pass rejected the failure. */

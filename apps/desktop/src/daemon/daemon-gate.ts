@@ -291,7 +291,6 @@ export class GateSubject {
     try {
       await recordFailed(this.placeOf(item, directory), failure, this.turnOf(item));
     } catch (error) {
-      this.dropFailedRun(item.id);
       if (this.closed) throw error;
       throw new StageStopped(gateFailedSays(check, `${failed}, and its failure record was not committed: ${error instanceof Error ? error.message : String(error)}`, { is: "as before" }));
     }

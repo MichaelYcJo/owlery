@@ -11,7 +11,7 @@
 // `chain-failed-gate.test.ts`, the stops where no failure is handed over in
 // `chain-gate.test.ts`, and the pass's stage on a repository in
 // `gate-failure-stages.test.ts`.
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,7 +22,7 @@ import { gateText } from "../src/daemon/inspection-records";
 import { BROAD_GATE, type Chain } from "../src/shared/protocol-chain";
 import { type CrafterWork, clean, fixes, givenInspection, roles, runSection } from "./chain-roles";
 import { GATE_GIVEN, client, standing, stageWorld } from "./chain-run";
-import { type Cleanups, DIRECTORY, NAME, TRAILER, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
+import { type Cleanups, DIRECTORY, NAME, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, write } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { world } from "./worlds";
@@ -212,8 +212,9 @@ describe("a check that fails alone in the daemon's chain", () => {
     expect([owedAgain.says, kinds(owedAgain)]).toEqual([noClose, [["gate", "failed"], ["fix-pass", "failed"], ["fix-pass", "failed"]]]);
     expect(crafted[1]).toBe(crafted[0]);
 
-    // With the output gone, the check runs again at the head, fails alone, and its output is handed to the pass on failure 1.
-    rmSync(join(on.runDir, KEPT));
+    // With no output kept of the record's own run, as where what is kept names another commit, the check runs again at the head, fails alone, and its output is handed to the pass on failure 1.
+    const kept = JSON.parse(readFileSync(join(on.runDir, KEPT), "utf8")) as Record<string, unknown>;
+    writeFileSync(join(on.runDir, KEPT), JSON.stringify({ ...kept, head: "0".repeat(40) }));
     later.messages.length = 0;
     expect(await later.startChain(a.id)).toBe("done");
     const rested = await later.chain(a.id, "rested");
@@ -223,16 +224,29 @@ describe("a check that fails alone in the daemon's chain", () => {
     expect(crafted[2]).toBe(crafted[0]);
   });
 
-  it("commits the run block of a check that passes in place of the pass where the daemon keeps no output, and the open record then decides nothing (S7 of #147)", async () => {
+  it("commits the run block of a check that passes in place of the pass where the daemon keeps no output it reads, and the open record then decides nothing (S7 of #147)", async () => {
     const on = await settled({ crafter: onFailure(() => undefined) });
     const { c, a, out } = on;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "stopped");
-    rmSync(join(on.runDir, KEPT));
+    // A kept file that holds no output reads as none.
+    writeFileSync(join(on.runDir, KEPT), JSON.stringify({ number: 1, check: BROAD_GATE, head: on.failedOn }));
     writeFileSync(join(out, "passes"), "");
     c.messages.length = 0;
     expect(await c.startChain(a.id)).toBe("done");
     expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["fix-pass", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     expect(git(a.worktree, "show", `HEAD:${FAILURE}`)).toBe(failureRecordText({ workItem: NAME, number: 1, check: BROAD_GATE, head: on.failedOn, exit: 3 }));
+  });
+
+  it("stops the chain where the failure record is not committed, saying why, and hands the failure over at the next start (S1 of #147)", async () => {
+    const { c, a, failedOn } = await settled({ crafter: onFailure((cwd) => fixesTheCase(cwd)) });
+    refuseOnce(a.worktree, "chore: record failure 1 of a check");
+    expect(await c.startChain(a.id)).toBe("done");
+    const stopped = await c.chain(a.id, "stopped");
+    expect(stopped.says).toMatch(new RegExp(`^${FAILED}, and its failure record was not committed: ${DIRECTORY}/trail/gate-failures/failure-1\\.md was written and not committed: `, "u"));
+    expect([kinds(stopped), head(a.worktree)]).toEqual([[["gate", "failed"]], failedOn]);
+    c.messages.length = 0;
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
   });
 });
