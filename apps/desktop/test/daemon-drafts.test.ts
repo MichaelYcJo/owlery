@@ -213,8 +213,8 @@ describe("the daemon's reads of the drafts", () => {
     // The repository has a remote, so the failure is `gh`'s own line and not the missing remote's sentence.
     git(kept.repo, "remote", "add", "origin", "https://github.com/owner/project.git");
     kept.gh.answer("api graphql", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
-    const failed = await repositoryWhere(kept.c, (r) => r.draftsFailure !== undefined);
-    expect(failed.draftsFailure).toBe("gh api graphql exited with code 1: HTTP 502: Bad Gateway");
+    // A timed read that came while the stand-in's answer was being changed may print the old answer under the new exit code, so the case waits for the sentence of the answer it set.
+    const failed = await repositoryWhere(kept.c, (r) => r.draftsFailure === "gh api graphql exited with code 1: HTTP 502: Bad Gateway");
     expect(failed.drafts).toEqual([BOTH[0]]);
   });
 
