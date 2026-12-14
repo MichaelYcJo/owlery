@@ -10,6 +10,4 @@
 
 ## Not done
 
-- `README.md` *Install* and `README.ko.md` *설치* name the release from which a plain Quit is enough as "a later version" than 0.7.0, and not by its own number, as *Scope* item 8 of `frame/design.md` asks. The base did not hold the release's version move when phase 2 wrote the paragraph (`trail/phases/phase-2.md`, the first section). Once the base holds it, the sentence can name that version, and the first half, "0.7.0 or earlier", stays as it is.
-
-- The list of the modules a copy holds beside the two scripts, `OUTSIDE_MODULES` of `apps/desktop/src/main/daemon-files.ts`, is written in the module, and is not derived from the `external` lists of `apps/desktop/build.mjs`. The main process's bundle cannot import `build.mjs`, which builds the app when it is loaded, and the package holds no `build.mjs`. A constant the build defines for the main process would also have to be defined for the suite, which runs the sources. Each of the two places now cites the other, and the case of S3 runs the built daemon from a copy that holds the listed modules alone, so a module the built daemon loads and the list leaves out fails that case.
+Nothing.
