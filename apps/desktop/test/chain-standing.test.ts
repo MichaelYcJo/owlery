@@ -337,14 +337,31 @@ describe("the failure records as the standing reads them (#147)", () => {
     expect(stepOwed(passed).is).toBe("inspection");
   });
 
-  it("holds a record past its own commit and its close's where the gate's input names the work item's records too, and not past another record's commit (#147, H1)", async () => {
-    const { repo } = await settled({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Check inputs": { "Broad gate": ["."] } });
-    const { path } = fail(repo, 1);
+  it("holds a record past its own commit, its close's and a gate run's where the gate's input names the work item's records too, and not past another record's commit; owes no round for a `rejected` close; and reads a passed run as newer only where it names a later commit that holds the record's (#147, H1)", async () => {
+    const { repo, main, routed } = await settled({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Check inputs": { "Broad gate": ["."] } });
+    const { path, ran } = fail(repo, 1);
     write(repo, path, withFailureClose(readFileSync(join(repo, path), "utf8"), { verdict: "rejected", answer: "It fails on the base too." }));
     commitAll(repo, "chore: record the pass on failure 1");
-    expect((await read(repo)).failures.map(({ holds, close }) => [holds, close?.verdict])).toEqual([[true, "rejected"]]);
+    const rejected = await read(repo);
+    expect([rejected.failures.map(({ holds, close, passedSince }) => [holds, close?.verdict, passedSince]), rejected.failuresAfter]).toEqual([[[true, "rejected", false]], []]);
+    // A run older than the record, and a run at the record's own head, are no newer runs.
+    for (const at of [routed, ran]) {
+      write(repo, `${DIRECTORY}/trail/gate.md`, gateRecord(NAME, [[at, main]]));
+      commitAll(repo, "chore: record the broad gate's run");
+      expect((await read(repo)).failures.map(({ holds, passedSince }) => [holds, passedSince]), at).toEqual([[true, false]]);
+    }
+    commitGateRun(repo, { workItem: NAME, base: main });
+    expect((await read(repo)).failures.map(({ holds, passedSince }) => [holds, passedSince])).toEqual([[true, true]]);
     write(repo, `${DIRECTORY}/notes.md`, "A note.\n");
     commitAll(repo, "docs: note the work item");
+    expect((await read(repo)).failures.map(({ holds }) => holds)).toEqual([false]);
+  });
+
+  it("holds no record where a merge of the base after its head left the head without the base's content at a path of the check's input (#147, H1)", async () => {
+    const { repo } = await settled();
+    fail(repo, 1);
+    expect((await read(repo)).failures.map(({ holds }) => holds)).toEqual([true]);
+    mergeMain(repo, () => git(repo, "rm", "--quiet", "-f", "on-main.txt"));
     expect((await read(repo)).failures.map(({ holds }) => holds)).toEqual([false]);
   });
 
