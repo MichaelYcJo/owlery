@@ -89,10 +89,26 @@ describe("the stage of the pass on a failure of a check", () => {
     expect(again.prompt.shown).toContain("\n- The chain's last pass stopped: the pass on failure 1 handed back no close block.");
     expect(readFileSync(join(worktree, RECORD), "utf8")).toBe(committed);
     expect(status(worktree)).toEqual([]);
-    // A record the worktree lost is written back too.
+    // A record the worktree lost, one it holds otherwise with nothing staged, and one only its index holds otherwise, are each written back.
+    const writtenBack = async (): Promise<void> => {
+      expect((await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown).toContain("so Owlery wrote it back before the pass");
+      expect(readFileSync(join(worktree, RECORD), "utf8")).toBe(committed);
+      expect(status(worktree)).toEqual([]);
+    };
     rmSync(join(worktree, RECORD));
-    expect((await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown).toContain("so Owlery wrote it back before the pass");
-    expect(status(worktree)).toEqual([]);
+    await writtenBack();
+    writeFileSync(join(worktree, RECORD), committed.replace("exit: 1", "exit: 2"));
+    await writtenBack();
+    writeFileSync(join(worktree, RECORD), committed.replace("exit: 1", "exit: 2"));
+    git(worktree, "add", "--", RECORD);
+    writeFileSync(join(worktree, RECORD), committed);
+    await writtenBack();
+    // A path an earlier stage left uncommitted is a draft, and the person's words in the record of decisions are none.
+    write(worktree, "src/draft.ts", "export {};\n");
+    write(worktree, `${DIRECTORY}/decisions.md`, "# Decisions\n");
+    const drafted = (await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown;
+    expect(drafted).toContain("\nAn earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.\n- `src/draft.ts`\n\n");
+    expect(drafted).not.toContain(`\n- \`${DIRECTORY}/decisions.md\``);
   });
 
   it("commits the record with the `fixed` close the answer hands back under its block, with the pass's subject, the routing's trailer and the session's, and gives the close and the answer's questions (S1 and S6 of #147, H2 and H3)", async () => {
@@ -114,6 +130,18 @@ describe("the stage of the pass on a failure of a check", () => {
     const { close } = await recordFailure(place, standing, failure, { committed, answer: answered("verdict: rejected", "answer: The case fails at the base too."), ran: RAN, builtBy: null });
     expect(close).toEqual({ verdict: "rejected", answer: "The case fails at the base too." });
     expect(commitsAfterMain(worktree).at(-1)).toEqual({ subject: failurePassSubject(1), body: TRAILER, paths: [RECORD] });
+    // So is a name no verdict block can name, such as a person's session's.
+    const named = failed();
+    await recordFailure(named.place, named.standing, named.failure, { committed: named.committed, answer: answered("verdict: rejected", "answer: No change answers it."), ran: RAN, builtBy: "the session" });
+    expect(commitsAfterMain(named.worktree).at(-1)?.body).toBe(TRAILER);
+  });
+
+  it("commits a `fixed` close where the failure's `head:` names a commit the repository no longer holds, which holds no commit of the fix (S6 of #147)", async () => {
+    const { worktree, place, standing, failure, committed } = failed();
+    const fixed = fix(worktree);
+    const { close } = await recordFailure(place, standing, { ...failure, head: "f".repeat(40) }, { committed, answer: answered(`verdict: fixed ${fixed}`, "case: greets with a full stop"), ran: RAN, builtBy: null });
+    expect(close.verdict).toBe("fixed");
+    expect(commitsAfterMain(worktree).at(-1)?.subject).toBe(failurePassSubject(1));
   });
 
   it("commits nothing where Owlery refuses what the pass left, each with the sentence that names which: a head that left the order's, a change outside the directory, a record edited or gone, an answer it does not take, a `fixed` commit the branch does not hold or the failed commit already held, and a record closed already (S6 and S11 of #147)", async () => {
@@ -144,6 +172,7 @@ describe("the stage of the pass on a failure of a check", () => {
     await refuses("line 5 of its answer names the case `greets in Korean`", { answer: answered(`verdict: fixed ${fixed}`, "case: greets in Korean") });
     // A `fixed` commit the branch does not hold, and one the commit the check failed on already held.
     await refuses(`failure 1 is closed \`fixed ${"e".repeat(40)}\`, and the branch holds no such commit`, { answer: answered(`verdict: fixed ${"e".repeat(40)}`, "case: greets with a full stop") });
+    await refuses(`failure 1 is closed \`fixed ${aside}\`, and the branch holds no such commit`, { answer: answered(`verdict: fixed ${aside}`, "case: greets with a full stop") });
     await refuses(`failure 1 is closed \`fixed ${failedOn}\`, and the commit the check failed on already held that commit`, { answer: answered(`verdict: fixed ${failedOn}`, "case: greets with a full stop") });
     // A record whose committed text holds a close already.
     const closed = withFailureClose(committed, { verdict: "rejected", answer: "An earlier pass." });
