@@ -2,20 +2,21 @@
 // A build's daemon files outside the app's folder (`src/main/daemon-files.ts`):
 // the copy of a build's files into `builds/` of a run folder, the judgment of
 // a folder that stands there, the removal of the copies no daemon runs from,
-// and the course of a start through them. Each case builds a stand-in app
+// the course of a start through them, and the hash of a copy's other files
+// that the build writes into the daemon's script. Each case builds a stand-in app
 // folder in a package's layout under a temporary folder of its own, and hands
 // the course a stand-in for the start of a daemon, which notes the script it
 // was handed and starts nothing. The cases that start a process stand in
-// `daemon-files-starts.test.ts`, and the built daemon run from a copy in
-// `daemon-files-app.test.ts`.
+// `daemon-files-starts.test.ts`, and the built daemon run from a copy, with the
+// hash the build wrote into it, in `daemon-files-app.test.ts`.
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildOf } from "../src/daemon/discovery";
 import { DaemonEnded } from "../src/main/daemon-client";
-import { buildsFolder, copyRefusal, type DaemonStartActs, findOrStart, removeOtherCopies } from "../src/main/daemon-files";
+import { buildsFolder, copyHash, copyRefusal, type DaemonStartActs, findOrStart, removeOtherCopies } from "../src/main/daemon-files";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -373,5 +374,40 @@ describe("findOrStart in an app started from a checkout", () => {
 
     expect(started).toEqual([join(app, "dist", "daemon.js")]);
     expect(readdirSync(runDir)).toEqual([]);
+  });
+});
+
+describe("copyHash", () => {
+  /** The hash of a stand-in app folder's copy, read from its `dist/` and its `node_modules/`. */
+  const hashOf = (app: string): string => copyHash(join(app, "dist"), join(app, "node_modules"));
+
+  it.each<[string, (app: string, base: string) => void]>([
+    ["a byte of the chain command", (app) => put(app, "dist/chain.js", "the chain command, changed")],
+    ["a byte of a file of the role bundle", (app) => put(app, "dist/bundle/agents/crafter.md", "a role's definition, changed")],
+    ["a file added to the role bundle", (app) => put(app, "dist/bundle/agents/proofer.md", "a role's definition")],
+    ["a file removed from the role bundle", (app) => rmSync(join(app, "dist/bundle/workflows/owl-chain.json"))],
+    ["a file of the role bundle renamed", (app) => renameSync(join(app, "dist/bundle/agents/crafter.md"), join(app, "dist/bundle/agents/framer.md"))],
+    ["a byte of node-pty's native file", (app) => put(app, "node_modules/node-pty/build/Release/pty.node", "node-pty's native file, changed")],
+    ["a byte of a module the app reaches through a symbolic link", (_app, base) => put(join(base, "store"), "ws/index.js", "ws's code, changed")],
+    ["a module the build leaves out that stands in this app alone", (app) => put(app, "node_modules/bufferutil/index.js", "bufferutil's code")],
+  ])("changes with %s, beside a stand-in app folder of the same files", (_what, change) => {
+    const [one, other] = [folder(), folder()];
+    const changed = standInApp(other);
+    expect(hashOf(changed)).toBe(hashOf(standInApp(one)));
+    change(changed, other);
+    expect(hashOf(changed)).not.toBe(hashOf(join(one, "app")));
+  });
+
+  it("reads no byte of daemon.js, and none of a source map, another file of dist/ or another module", () => {
+    const app = standInApp(folder());
+    const before = hashOf(app);
+    for (const path of ["dist/daemon.js", "dist/chain.js.map", "dist/main.js", "node_modules/electron-store/index.js"]) put(app, path, `${path}, changed`);
+    expect(hashOf(app)).toBe(before);
+  });
+
+  it("gives one hash for two stand-in app folders of the same files at two places, as 64 hexadecimal characters", () => {
+    const one = hashOf(standInApp(folder()));
+    expect(one).toMatch(/^[0-9a-f]{64}$/u);
+    expect(hashOf(standInApp(folder()))).toBe(one);
   });
 });

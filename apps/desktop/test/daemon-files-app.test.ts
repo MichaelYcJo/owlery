@@ -9,7 +9,8 @@
 // the case does not hold the part of the app's binary. The pane's process,
 // the login shell and the CLI are stand-ins, so no shell of the person's and
 // no agent starts, and the case signals only the daemon it started, by the id
-// its start gave. The copy's own decisions stand in `daemon-files.test.ts`.
+// its start gave. A last case reads the hash the build wrote into the built
+// daemon's script. The copy's own decisions stand in `daemon-files.test.ts`.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -17,7 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { wholeCopy } from "../src/main/daemon-files";
+import { copyHash, wholeCopy } from "../src/main/daemon-files";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import { alive, untilGone } from "./built-app";
@@ -202,5 +203,13 @@ describe("a daemon started from a copy of its build's files, once the app's fold
     expect(replaced.printed).toHaveLength(2);
     expect(replaced.pluginDirs).toEqual([join(copy, "bundle"), join(copy, "bundle")]);
     expect(readFileSync(launcher, "utf8")).toContain(` '${join(copy, "chain.js")}' "$@"`);
+  });
+});
+
+describe("the built daemon's script", () => {
+  it("holds, as 64 hexadecimal characters, the hash of the other files a copy of it holds, as copyHash gives it for the app's dist/ and node_modules/ it was built in", () => {
+    const hash = copyHash(join(APP_DIR, "dist"), join(APP_DIR, "node_modules"));
+    expect(hash).toMatch(/^[0-9a-f]{64}$/u);
+    expect(readFileSync(join(APP_DIR, "dist", "daemon.js"), "utf8")).toContain(hash);
   });
 });

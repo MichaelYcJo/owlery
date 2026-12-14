@@ -4,13 +4,15 @@
 // person replaces the app's folder whole. So the packaged app starts its
 // daemon from a copy of those files in `builds/` of the run folder, under the
 // name of the daemon's build, and removes each copy but the one the daemon
-// that answers was started from. An app started from a checkout starts its
+// that answers was started from. The build writes into the daemon's script
+// the hash of the copy's other files (`copyHash`), so a change of any of them
+// makes another build. An app started from a checkout starts its
 // daemon from `dist/`, which a developer rebuilds on purpose. The folders,
 // whether the app is packaged and the acts that find and start a daemon are
 // passed in, and the module imports nothing of Electron, so the cases run
 // without the app.
-import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { buildOf } from "../daemon/discovery";
@@ -24,10 +26,41 @@ export const DIST_MEMBERS = ["daemon.js", "chain.js", "bundle"] as const;
  * command, which Node finds under `node_modules` above the script. A copy
  * holds the folder of each one the app's `node_modules` holds: a package
  * holds `node-pty` and `ws`, and `ws` loads the other two only where they
- * stand. The list follows the `external` lists of `build.mjs`, and the case of
- * the built daemon run from a copy holds it against the build.
+ * stand. `build.mjs` leaves these out of the daemon's script by this list,
+ * and the case of the built daemon run from a copy holds it against the build.
  */
 export const OUTSIDE_MODULES = ["node-pty", "ws", "bufferutil", "utf-8-validate"] as const;
+
+/**
+ * The hash of every member of a copy but `daemon.js`, read from the folders a
+ * copy is made from: `chain.js` and the folder `bundle` of the build's output
+ * `dist`, and the folder of each module of `OUTSIDE_MODULES` that
+ * `nodeModules` holds. It is the SHA-256 over each folder's and each file's
+ * path in the copy, in the order of their names, and each file's bytes, so
+ * a file's bytes, a file added, removed or renamed, and a module that stands
+ * in one app alone each change it. Symbolic links are followed, as a copy
+ * follows them. `build.mjs` writes it into the bytes of `daemon.js`, so the
+ * build `buildOf` names changes with any file of the copy. Throws where a
+ * member of the output cannot be read.
+ */
+export function copyHash(dist: string, nodeModules: string): string {
+  const hash = createHash("sha256");
+  const add = (from: string, path: string): void => {
+    if (statSync(from).isDirectory()) {
+      hash.update(`folder ${path}\0`);
+      for (const name of readdirSync(from).sort()) add(join(from, name), `${path}/${name}`);
+      return;
+    }
+    const bytes = readFileSync(from);
+    hash.update(`file ${path} ${bytes.length}\0`).update(bytes);
+  };
+  for (const name of DIST_MEMBERS) if (name !== "daemon.js") add(join(dist, name), name);
+  for (const name of OUTSIDE_MODULES) {
+    const from = join(nodeModules, name);
+    if (existsSync(from)) add(from, `node_modules/${name}`);
+  }
+  return hash.digest("hex");
+}
 
 /** A copy that a start is writing stands under a name that is no build's, as `buildOf` gives one, and names the process that writes it. */
 const PARTIAL_NAME = /^\.partial-(\d+)-[0-9a-f]+$/u;
