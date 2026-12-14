@@ -533,4 +533,25 @@ describe("the role bundle", () => {
     for (const file of ["skills/code-review/SKILL.md", "templates/records/sdd-round.md", "docs/forms/the-round-record.md"])
       for (const gone of ["a claim of the frame or the build, at", "A claim of the frame or the build that matched", "what matched with nothing earlier to name"]) expect(flat(file), `${file} says ${gone}`).not.toContain(gone);
   });
+
+  it("tells the crafter what the daemon hands it with a failed check and what its pass hands back, and the proofer what a round reads a failure's close for: the cases it names, and a case taken out or a check weakened (Scope item 9 of #147)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const crafter = flat("agents/crafter.md");
+    const rule = crafter.slice(crafter.indexOf("**The broad gate is not yours, and its label is.**"), crafter.indexOf("**A test the sandbox refuses is left to the broad gate, and named.**"));
+    for (const said of [
+      "Where Owlery's daemon hands you a check that failed alone, your prompt names its failure record, the check, the commit it failed on and the code its command exited with, and what the run printed and the notes it left follow the prompt.",
+      "Neither stands in any commit and either can hold a secret, so a file you commit quotes no more of them than a case's name.",
+      "hand back one close block for the failure: `fixed <commit>` with one `case:` line for each failing case the fix answers, each a text the run printed or its notes hold as written, or `rejected` with an `answer:` line where no change of the work answers the failure",
+      "Owlery refuses a `deferred` close and a case that neither text holds, a round reads the fix against the failure, and a later failure whose output holds a case you named stops the chain for the person",
+    ])
+      expect(rule, said).toContain(said);
+    const proofer = flat("agents/proofer.md");
+    for (const said of [
+      "**A failure's close is read against the failure it answers.** Where your prompt names failure records of a check,",
+      "Read whether the fix answers those cases, and whether it took a case out, skipped it, loosened what it asserts, or weakened the check or the input the check runs on.",
+      "A fix that passes the check by changing the check in place of the work is a finding.",
+      "No `confirms:` line names a failure, so a close that does not hold is a finding of your own",
+    ])
+      expect(proofer, said).toContain(said);
+  });
 });

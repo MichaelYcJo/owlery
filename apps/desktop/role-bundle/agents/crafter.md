@@ -266,7 +266,21 @@ the word beside each failing file says what it is: `failing on base too`
 predates the work and is a follow-up to name, not a defect to chase;
 `new?` means nothing at the base measured that file, so run it at the base
 yourself, reaching the base as contract rule 22 states, before treating it as
-either.
+either. Where Owlery's daemon hands you a check that failed alone, your
+prompt names its failure record, the check, the commit it failed on and the
+code its command exited with, and what the run printed and the notes it
+left follow the prompt. Neither stands in any commit and either can hold a
+secret, so a file you commit quotes no more of them than a case's name. Fix
+the work where a case of it failed, then hand back one close block for the
+failure: `fixed <commit>` with one `case:` line for each failing case the
+fix answers, each a text the run printed or its notes hold as written, or
+`rejected` with an `answer:` line where no change of the work answers the
+failure, such as a case that fails at the base too. Owlery refuses a
+`deferred` close and a case that neither text holds, a round reads the fix
+against the failure, and a later failure whose output holds a case you
+named stops the chain for the person, so name what failed and nothing every
+run prints. The chain command of a pane hands no failure over: there a
+failed check stops the chain for the person.
 
 **A test the sandbox refuses is left to the broad gate, and named.** In a
 role session of the daemon your commands run in the operating system's
