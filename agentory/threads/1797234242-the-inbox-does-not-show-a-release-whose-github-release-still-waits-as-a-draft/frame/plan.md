@@ -76,5 +76,4 @@ The texts of the follow-up issues of `frame/design.md` *What the daemon could do
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
 | 2026-12-14 | What did the orchestrator's reading of the frame against the issue at the spawn propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. The one *Done when* item stands in phases 1 and 2, in the inbox. | The frame at `dc938a604`; issue #811's *Done when*. | The plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*. |
