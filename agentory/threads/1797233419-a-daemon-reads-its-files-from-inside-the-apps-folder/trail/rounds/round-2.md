@@ -16,10 +16,10 @@ Carried from round 1, not established again: where the copy's units stand in `ap
 severity: must
 kind: unforeseen defect
 location: `apps/desktop/test/daemon-files-starts.test.ts:119`
-evidence: executed `git grep -n -i -w chrome -- ':!agentory'` at the target, which printed this line alone, and `git grep -n -i -w chrome origin/release/v0.8.0 -- ':!agentory'`, which printed nothing; read `CLAUDE.md` *Framing and research*, the rule that opens "No other product is named in this repository or its tracker"
+evidence: executed `git grep -n -i -w <name> -- ':!agentory'` at the target, which printed this line alone, and `git grep -n -i -w <name> origin/release/v0.8.0 -- ':!agentory'`, which printed nothing; read `CLAUDE.md` *Framing and research*, the rule that opens "No other product is named in this repository or its tracker"
 ```
 
-Why it matters: the constant `QUARANTINE` of the case of S11 reads `"01c1;6b0e4dd7;Chrome;1B05CFE4-3B3A-4BC6-81A7-722FAAD761AD"`. Its third field is the name of the program that downloaded the file, and here that is a web browser made by another company. `CLAUDE.md` *Framing and research* says that no other product is named in this repository, and the product named here is not one Owlery runs or works with. The base names it nowhere, so this work adds the only place it is named. The case does not need that value. It writes the attribute onto the stand-in files with `xattr -w` and then reads that the copy carries none, so any text in the third field holds the same fact.
+Here `<name>` stands for the product the constant's third field named at `4e319397e`, which this record does not write. Why it matters: the constant `QUARANTINE` of the case of S11 reads `"01c1;6b0e4dd7;Chrome;1B05CFE4-3B3A-4BC6-81A7-722FAAD761AD"`. Its third field is the name of the program that downloaded the file, and here that is a web browser made by another company. `CLAUDE.md` *Framing and research* says that no other product is named in this repository, and the product named here is not one Owlery runs or works with. The base names it nowhere, so this work adds the only place it is named. The case does not need that value. It writes the attribute onto the stand-in files with `xattr -w` and then reads that the copy carries none, so any text in the third field holds the same fact.
 
 This round found it outside the fix diff. It reached the case through the `gated` line of `case-candidates.mjs`. Phase 1's commit `dcd349f21` wrote the line. Round 1 judged whether the case should stand, and did not read the value.
 
@@ -33,7 +33,7 @@ The `git grep` above lists every place the tree names the product. It is a searc
 
 ```iadd
 verdict: fixed 3b1cbae81
-answer: The finding holds: the constant's third field named another company's browser, which `CLAUDE.md` *Framing and research* forbids. `QUARANTINE` now reads `01c1;6b0e4dd7;a browser;1B05CFE4-3B3A-4BC6-81A7-722FAAD761AD`, and the comment above it says the program's name was replaced. The case writes the value with `xattr -w` and reads that the copy carries no attribute, so it holds the same fact, and no red is owed for a change of a value it does not read: `node scripts/test-in-electron.mjs test/daemon-files.test.ts test/daemon-files-starts.test.ts` at `3b1cbae81` printed `Test Files  2 passed (2)`. The finding's `git grep -n -i -w chrome -- ':!agentory'` run again prints no tracked line, and the same search over the work item's records prints only round 2's own quotation of the line.
+answer: The finding holds: the constant's third field named another company's browser, which `CLAUDE.md` *Framing and research* forbids. `QUARANTINE` now reads `01c1;6b0e4dd7;a browser;1B05CFE4-3B3A-4BC6-81A7-722FAAD761AD`, and the comment above it says the program's name was replaced. The case writes the value with `xattr -w` and reads that the copy carries no attribute, so it holds the same fact, and no red is owed for a change of a value it does not read: `node scripts/test-in-electron.mjs test/daemon-files.test.ts test/daemon-files-starts.test.ts` at `3b1cbae81` printed `Test Files  2 passed (2)`. The finding's `git grep -n -i -w <name> -- ':!agentory'` run again prints no tracked line, and the same search over the work item's records prints only round 2's own quotation of the line.
 ```
 
 ### 2. The `copyHash` case for one hash from two folders holds nothing that the other `copyHash` cases do not already hold
@@ -116,6 +116,6 @@ What matched: the case candidate `paired` of `apps/desktop/test/discovery.test.t
 | `node scripts/test-in-electron.mjs test/daemon-files.test.ts` in `<root>/apps/desktop` | 1 file, 29 cases passed. |
 | `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/daemon-files-app.test.ts` in `<root>/apps/desktop` | 1 file, 3 cases passed, the case of the built daemon's script among them, with `dist/` built by the run from the target. |
 | `diff -rq role-bundle dist/bundle` in `<root>/apps/desktop` | 11 lines: five definitions differ and the stage agents stand in `dist/bundle` alone, so both steps of `build.mjs` that write into the bundle change what the hash reads. |
-| `git grep -n -i -w chrome -- ':!agentory'` at `<root>`, and the same at `origin/release/v0.8.0` | One line at the target, `apps/desktop/test/daemon-files-starts.test.ts:119`, and none at the base (finding 1). |
+| `git grep -n -i -w <name> -- ':!agentory'` at `<root>`, and the same at `origin/release/v0.8.0` | One line at the target, `apps/desktop/test/daemon-files-starts.test.ts:119`, and none at the base (finding 1). |
 | `node scripts/file-sizes-notice.mjs --grew origin/release/v0.8.0` at `<root>` | No file grew past the guide of 800 lines. |
 | `node apps/desktop/scripts/case-candidates.mjs --new origin/release/v0.8.0` at `<root>` | Two lines: `gated` at `apps/desktop/test/daemon-files-starts.test.ts:121`, and `paired` of `apps/desktop/test/discovery.test.ts:44` and `:57`. Each is judged under `## Confirmations`. |
