@@ -347,7 +347,14 @@ export function barOf(title: string, does: string, index: number, count: number,
   return `${title}, ${index + 1} of ${count}${again ? ", once more: the document read otherwise" : ""}. ${does[0]?.toUpperCase() ?? ""}${does.slice(1)}.`;
 }
 
-/** What the typed run took of one item in one component: the document it expected, none for the Hanja conversion, what it read, whether it was the second typing, and the events noted. */
+/** The scene's pane as the typed run read it once an item ended: the count of the scene's printers the launch's daemon runs, as `memory.ts#printers` counts them; whether the daemon's process still runs; and whether the window's strip of tabs still holds the tab of the pane the scene opened. */
+export interface PaneRead {
+  printers: number;
+  daemon: boolean;
+  tab: boolean;
+}
+
+/** What the typed run took of one item in one component: the document it expected, none for the Hanja conversion, what it read, whether it was the second typing, the events noted, and the scene's pane read once the item ended. */
 export interface TypedResult {
   candidate: CandidateName;
   item: string;
@@ -355,6 +362,7 @@ export interface TypedResult {
   read: string;
   again: boolean;
   noted: EditorNoted[];
+  pane: PaneRead;
 }
 
 /** The three readings only eyes take, which the typed run prints as questions. */
@@ -365,16 +373,26 @@ export const QUESTIONS = [
   "3. Did the Hanja you chose there replace the syllable?",
 ];
 
-/** The typed run's printed lines: for each component, the lines and endings whose document read otherwise than expected, or that none did, and what the document read after the Hanja conversion; then the questions. */
+/** The typed run's printed lines: for each component typed into, the lines and endings whose document read otherwise than expected, or that none did, and what the document read after the Hanja conversion, or how many items it took where the run ended before that conversion; then the questions. A component the run ended before has no line. */
 export function typedVerdicts(results: readonly TypedResult[]): string[] {
   const verdicts = CANDIDATES.flatMap(({ name, title }) => {
     const own = results.filter((result) => result.candidate === name);
+    if (own.length === 0) return [];
     const failed = own.filter((result) => result.expected !== null && result.read !== result.expected);
     const hanja = own.find((result) => result.expected === null);
     return [
       failed.length === 0 ? `${title}: every line and ending arrived as typed.` : `${title}: FAILED ${failed.map((result) => `${result.item}, which read ${shown(result.read)} where ${shown(result.expected as string)} was expected`).join("; ")}.`,
-      ...(hanja === undefined ? [] : [`${title}: after the Hanja conversion the document read ${shown(hanja.read)}.`]),
+      hanja === undefined ? `${title}: the run ended after ${own.length} of its items, before the Hanja conversion.` : `${title}: after the Hanja conversion the document read ${shown(hanja.read)}.`,
     ];
   });
   return [...verdicts, "", ...QUESTIONS];
+}
+
+/** The typed run's line of its scene's pane: that the pane's process ran after every item, or the first item after which the scene's printers read otherwise than its `count`, with that reading of its tab and of the daemon, and where the keys pressed stand. */
+export function paneLine(results: readonly TypedResult[], count: number): string {
+  if (results.length === 0) return "The pane was not read: the run ended before its first item.";
+  const ended = results.find((result) => result.pane.printers !== count);
+  if (ended === undefined) return `The pane's process ran through every item: the scene's printers read ${count} of ${count} after each.`;
+  const place = results.filter((result) => result.candidate === ended.candidate).indexOf(ended) + 1;
+  return `The pane's process did not run through the typing: after ${titleOf(ended.candidate)}'s item ${place}, ${ended.item}, the scene's printers read ${ended.pane.printers} of ${count}, the strip of tabs ${ended.pane.tab ? "still held" : "no longer held"} the pane's tab, and the daemon ${ended.pane.daemon ? "still ran" : "had ended"}. The keys pressed during that item, and during the one before it, stand in their events in the record.`;
 }

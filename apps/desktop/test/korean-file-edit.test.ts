@@ -8,9 +8,7 @@
 // `pnpm run korean:typed`, which a person runs at a release, types the same
 // lines into the same file after it types into the terminal pane, under its
 // variable. The cases of the functions stand in `korean-file-edit-run.test.ts`.
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+// The typed run keeps its record item by item through `typed-record.ts`.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { STOP_MS } from "./built-app";
 import { documentOf } from "./editor-korean";
@@ -30,6 +28,7 @@ import {
 } from "./korean-file-edit";
 import { readFixture, replaySteps, showBar, versions } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
+import { keeping, typedRecord } from "./typed-record";
 
 const items = fileItems(readFixture().lines);
 /** The run a person types at a release, started by `pnpm run korean:typed`. Without it the file is the replayed case. */
@@ -85,6 +84,9 @@ describe.runIf(TYPED)("the typed run of the window's editor", () => {
   it("leaves the file as typed for every line and ending a person types, and prints what read otherwise", async () => {
     const repository = temporaryRepository("korean-file-edit-typed");
     const place = await startEditor(repository, true);
+    const record = typedRecord<FileTyped>("owlery-korean-file-edit-", versions(new Date()));
+    // Written to the run's own output: the suite's runner shows nothing a case hands to `console.log`.
+    process.stdout.write(`\nThe record of the typing is kept in ${record.path}, item by item.\n\n`);
     // A person stops the run with Ctrl-C, which no `finally` outlives. The daemon is no child of the run, so it is ended here.
     const end = (): void => {
       place.app.stopNow();
@@ -97,16 +99,15 @@ describe.runIf(TYPED)("the typed run of the window's editor", () => {
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, interrupted);
     process.once("exit", end);
     try {
-      await place.app.evaluate(NOTE);
-      await showBar(place.app, "The window's editor: the run begins. Type nothing until the bar names a line.");
-      const results: FileTyped[] = [];
-      for (const [index, item] of items.entries()) results.push(await typedItem(place, item, [index, items.length]));
-      await showBar(place.app, "The run is over: its terminal names what read otherwise.");
-      const record = join(mkdtempSync(join(tmpdir(), "owlery-korean-file-edit-")), "record.json");
-      writeFileSync(record, `${JSON.stringify({ ...versions(new Date()), results }, null, 2)}\n`);
-      // Written to the run's own output: the suite's runner shows nothing a case hands to `console.log`.
-      process.stdout.write(`\n${[...fileVerdicts(results), "", `Every event the typing produced is in ${record}.`].join("\n")}\n\n`);
-      expect(results.filter((result) => result.read !== result.expected).map((result) => result.item)).toEqual([]);
+      await keeping(record, async () => {
+        await place.app.evaluate(NOTE);
+        await showBar(place.app, "The window's editor: the run begins. Type nothing until the bar names a line.");
+        for (const [index, item] of items.entries()) record.took(await typedItem(place, item, [index, items.length]));
+        await showBar(place.app, "The run is over: its terminal names what read otherwise.");
+        const results = record.results;
+        process.stdout.write(`\n${[...fileVerdicts(results), "", `Every event the typing produced is in ${record.path}.`].join("\n")}\n\n`);
+        expect(results.filter((result) => result.read !== result.expected).map((result) => result.item)).toEqual([]);
+      });
     } finally {
       for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.off(signal, interrupted);
       process.off("exit", end);

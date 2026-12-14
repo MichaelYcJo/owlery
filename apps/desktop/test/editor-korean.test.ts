@@ -4,10 +4,11 @@
 // variable, and no typed run without its own (acceptance row A2 of #1082);
 // the lines and endings each component is given and what each should leave;
 // the replay's table; and the typed run's end of an item, its bar and what
-// it prints. `editor-measurement.test.ts` holds the replay, and
-// `editor-typed.test.ts` the typed run.
+// it prints, its line of the scene's pane among them (#1230).
+// `editor-measurement.test.ts` holds the replay, and `editor-typed.test.ts`
+// the typed run.
 import { describe, expect, it } from "vitest";
-import { barOf, committedBy, documentOf, type EditorNoted, endedBy, HANJA, type KoreanRead, koreanItems, koreanTable, OTHER, replaysOf, shown, type TypedResult, typedRunning, typedVerdicts } from "./editor-korean";
+import { barOf, committedBy, documentOf, type EditorNoted, endedBy, HANJA, type KoreanRead, koreanItems, koreanTable, OTHER, paneLine, replaysOf, shown, type TypedResult, typedRunning, typedVerdicts } from "./editor-korean";
 import { launchesOf } from "./editor-measurement";
 import { ENTER, type Line, readFixture, type Step } from "./korean-pane";
 
@@ -166,6 +167,7 @@ describe("the replay's table", () => {
 
 describe("the typed run, without a person", () => {
   const event = (over: Partial<EditorNoted>): EditorNoted => ({ type: "keydown", code: "KeyS", meta: false, inEditor: true, ...over });
+  const result = (over: Partial<TypedResult>): TypedResult => ({ candidate: "codemirror", item: "한글", expected: documentOf("한글\n"), read: documentOf("한글\n"), again: false, noted: [], pane: { printers: 1, daemon: true, tab: true }, ...over });
 
   it("ends an item at its key with Command held as it names, or at a press of the pointer in the editor alone", () => {
     expect(endedBy({ type: "keydown", code: "KeyS", meta: true }, [event({})])).toBe(false);
@@ -181,8 +183,7 @@ describe("the typed run, without a person", () => {
     expect(barOf("CodeMirror 6", "type 한 (keys: g k s), then press 1", 0, 19, true)).toBe("CodeMirror 6, 1 of 19, once more: the document read otherwise. Type 한 (keys: g k s), then press 1.");
   });
 
-  it("prints for each component what read otherwise or that nothing did, the document after the Hanja conversion, and the three questions only eyes answer", () => {
-    const result = (over: Partial<TypedResult>): TypedResult => ({ candidate: "codemirror", item: "한글", expected: documentOf("한글\n"), read: documentOf("한글\n"), again: false, noted: [], ...over });
+  it("prints for each component what read otherwise or that nothing did, the document after the Hanja conversion or how many items it took before the run ended, and the three questions only eyes answer", () => {
     const printed = typedVerdicts([
       result({}),
       result({ item: "a Hanja conversion", expected: null, read: documentOf("韓") }),
@@ -193,11 +194,32 @@ describe("the typed run, without a person", () => {
       "CodeMirror 6: every line and ending arrived as typed.",
       'CodeMirror 6: after the Hanja conversion the document read "韓".',
       'Monaco: FAILED 한글, which read "한\\n글" where "한글\\n" was expected; ended by Escape, which read "" where "한" was expected.',
+      "Monaco: the run ended after 2 of its items, before the Hanja conversion.",
       "",
       "Answer for each component, from what you saw:",
       "1. Was the syllable being composed drawn at the caret?",
       "2. Did the candidate window of the Hanja conversion open at the caret?",
       "3. Did the Hanja you chose there replace the syllable?",
     ]);
+  });
+
+  it("prints no line of a component the run ended before", () => {
+    expect(typedVerdicts([result({})]).filter((line) => line.startsWith("Monaco"))).toEqual([]);
+  });
+
+  it("says the pane's process ran through every item where the scene's printers read its count after each", () => {
+    expect(paneLine([result({}), result({ candidate: "monaco" })], 1)).toBe("The pane's process ran through every item: the scene's printers read 1 of 1 after each.");
+  });
+
+  it("names the first item after which the scene's printers read otherwise, with its tab and daemon readings and where the keys stand", () => {
+    const lost = { printers: 0, daemon: true, tab: false };
+    expect(paneLine([result({}), result({ item: "하나", pane: lost }), result({ candidate: "monaco", pane: { printers: 0, daemon: false, tab: true } })], 1)).toBe(
+      "The pane's process did not run through the typing: after CodeMirror 6's item 2, 하나, the scene's printers read 0 of 1, the strip of tabs no longer held the pane's tab, and the daemon still ran. The keys pressed during that item, and during the one before it, stand in their events in the record.",
+    );
+    expect(paneLine([result({ candidate: "monaco", pane: { printers: 0, daemon: false, tab: true } })], 1)).toContain("after Monaco's item 1, 한글, the scene's printers read 0 of 1, the strip of tabs still held the pane's tab, and the daemon had ended.");
+  });
+
+  it("says the pane was not read where the run ended before its first item", () => {
+    expect(paneLine([], 1)).toBe("The pane was not read: the run ended before its first item.");
   });
 });
