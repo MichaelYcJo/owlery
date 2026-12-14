@@ -31,6 +31,11 @@ This round found it outside the fix diff. It reached the case through the `gated
 
 The `git grep` above lists every place the tree names the product. It is a search on one spelling, so the fix pass also reads the comment above the constant and the work item's records, which the same search over `agentory/threads/1797233419-a-daemon-reads-its-files-from-inside-the-apps-folder` found clean.
 
+```iadd
+verdict: fixed 3b1cbae81
+answer: The finding holds: the constant's third field named another company's browser, which `CLAUDE.md` *Framing and research* forbids. `QUARANTINE` now reads `01c1;6b0e4dd7;a browser;1B05CFE4-3B3A-4BC6-81A7-722FAAD761AD`, and the comment above it says the program's name was replaced. The case writes the value with `xattr -w` and reads that the copy carries no attribute, so it holds the same fact, and no red is owed for a change of a value it does not read: `node scripts/test-in-electron.mjs test/daemon-files.test.ts test/daemon-files-starts.test.ts` at `3b1cbae81` printed `Test Files  2 passed (2)`. The finding's `git grep -n -i -w chrome -- ':!agentory'` run again prints no tracked line, and the same search over the work item's records prints only round 2's own quotation of the line.
+```
+
 ### 2. The `copyHash` case for one hash from two folders holds nothing that the other `copyHash` cases do not already hold
 
 ```iadd
@@ -58,6 +63,11 @@ The fix keeps S14's cell as it stands. The case at `:408` keeps the fact of the 
 ```
 
 The row "a byte of a module the app reaches through a symbolic link" writes under `base/store`, which the folder `app` of the same `base` links to, so it keeps its fact with one folder.
+
+```iadd
+verdict: fixed 3b1cbae81
+answer: The finding holds: each `it.each` row's first assertion held the fact of the case "gives one hash for two stand-in app folders…". Applied as given: each row now builds one stand-in folder, reads its hash, makes its change and asserts the hash differs, under the name "changes with %s"; the symbolic-link row writes under `base/store`, which that folder links to. The case of two places keeps that fact alone. Seen red: `agentic mutate src/main/daemon-files.ts --timeout 1800` with seven mutants (reads `daemon.js`; reads no bytes; reads no path; skips `ws`; reads `ws` alone; reads `chain.js` alone; hashes each member by its absolute path, which only the case of two places can catch) and `--tests "node scripts/test-in-electron.mjs test/daemon-files.test.ts -t copyHash"` printed `agentic mutate: 7 mutants, 7 red, 0 SURVIVED, 0 with no verdict (246.7s)`.
+```
 
 ## Confirmations
 
