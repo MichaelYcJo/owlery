@@ -41,3 +41,27 @@ The audited commit is `1da5a7d02`, the branch's HEAD when this run started. The 
 target: 1da5a7d02 against 7914d1658
 Verdict: cleared
 ```
+
+## Run 2: the commit after the cleared block
+
+The pull request's check `inspection / records` found the block above lapsed by `pr.md`. That check is Owlery's own, and its list of closing records (`apps/desktop/src/daemon/chain/record-names.ts#CLOSING_RECORDS`) holds `trail/gate.md`, `inspection.md` and the refusals file, with no `pr.md`. So this run audits what came after `1da5a7d02`, as the inspector's rule *The inspection covers HEAD, and a re-run audits what came after* has it, at HEAD `95bb0c75c`. The base resolves again to `7914d1658` through `origin/release/v0.8.0`.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Only the closing records follow the newest block's target, and no merge of the base or round record came after it | the newest block, `target: 1da5a7d02` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 1da5a7d02..HEAD ^7914d1658`; `git -C <root> log --merges --oneline 1da5a7d02..HEAD`; `git -C <root> diff --ignore-submodules=none 1da5a7d02..HEAD --stat` | holds: one commit, `95bb0c75c`, adds `trail/gate.md`, `inspection.md` and `pr.md` under the work item's directory and nothing else. No merge, and no path under `trail/rounds/`. HEAD descends from `1da5a7d02` |
+| The committed `inspection.md` is the file run 1 wrote | `95bb0c75c` | `diff` of `git show HEAD:<item>/inspection.md` against run 1's file | holds: the two are equal |
+| The broad run, by the step whose lead is **Read the gate's record.** | `trail/gate.md` at HEAD | read; `git -C <root> log --ignore-submodules=none --no-merges --name-only 1da5a7d02..95bb0c75c ^7914d1658` | holds: the last `run:` line names `1da5a7d02 against 7914d1658`, and the run passed. It is followed only by paths under the work item's directory, the three of the row above. No line names a file `failing in one run of two` |
+| The newest block's reasons | the newest block | read | it holds none: it read `cleared`, with no `confirms:` line, so no close is named again |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `pr.md`, the body's first part: `Closes #1228` and the attribution line | the pull request's reader; the release workflow closes #1228 when the release reaches `main` | the prefix row of `frame/plan.md` *Judgments of the run*, read in run 1 | read for what it is, and judged no record of step 4: no inspection clears the body's first part (`docs/forms/the-inspection.md` *The inspection*). It names the issue the prefix row closes, and the run's records changed no other path |
+
+```iadd
+target: 95bb0c75c against 7914d1658
+Verdict: cleared
+```
