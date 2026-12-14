@@ -65,6 +65,18 @@ export function commentsPassSubject(batch: number): string {
   return `chore: record the fix pass of line comments, batch ${String(batch)}`;
 }
 
+/** The folder of a work item's directory that holds the failure records of its checks, and the record of a failure in it (`gate-failure-record.ts`). */
+export const GATE_FAILURES_FOLDER = join("trail", "gate-failures");
+export function failureFile(failure: number): string {
+  return `failure-${String(failure)}.md`;
+}
+
+/** The failure a file's name is the record of, the name `failureFile` gives, or null where it is no failure's record. */
+export function failureNumber(name: string): number | null {
+  const [, digits] = /^failure-([1-9][0-9]*)\.md$/u.exec(name) ?? [];
+  return digits === undefined ? null : Number(digits);
+}
+
 /** The subject of the commit that records a frame a framer wrote. */
 export const FRAME_SUBJECT = "chore: record the frame of the work item";
 

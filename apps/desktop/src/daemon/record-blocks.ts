@@ -345,6 +345,39 @@ export const COMMENT_BATCH_BLOCK = kind("comment batch", [
   ["by:", spec("the person", "one", "it reads `the person`")],
 ]);
 
+/** The block a failure record opens with (`gate-failure-record.ts`): the record's number, the check that failed alone by its name as the inspector module spells it, the commit its run ran on, whole, and the code its command exited with. It holds nothing the command printed. No check reads it, so the pull request check spells none of it. */
+export const FAILURE_BLOCK = kind("failure", [
+  ["failure:", spec(`(?<failure>${ID})`, "one", `it is the record's number, ${ID_SAYS}`)],
+  ["check:", spec(`(?<name>${CHECK_NAME})`, "one", "it names the check of the inspector module that failed, lower-case letters and digits in parts joined by single spaces or single hyphens")],
+  ["head:", spec("(?<commit>[0-9a-f]{40})", "one", "it is the commit the run ran on, as 40 hex digits")],
+  ["exit:", spec(`(?<code>${ID})`, "one", `it is the code the command exited with, ${ID_SAYS}`)],
+]);
+
+/**
+ * The close block of a failure record, which a crafter's pass writes: `fixed
+ * <commit>` with one `case:` line or more, each the name of a failing case
+ * in the spelling of what the failed run printed, each named once, or
+ * `rejected` with the crafter's `answer:` and no `case:` line. A `fixed`
+ * close may say what the pass did on an `answer:` line. No check reads it,
+ * so the pull request check spells none of it.
+ */
+export const FAILURE_CLOSE_BLOCK = kind(
+  "close",
+  [
+    ["verdict:", spec(`rejected|fixed (?<commit>${COMMIT})`, "one", "a failure's verdict is `fixed <commit>` or `rejected`")],
+    ["case:", spec(TEXT, "any number", "a case is the name of a failing case as the failed run printed it, opening with a character that is no white space", true)],
+    ["answer:", spec(TEXT, "at most one", TEXT_SAYS)],
+  ],
+  (block) => {
+    const rejected = field(block, "verdict:")?.value === "rejected";
+    const cases = block.fields.has("case:");
+    if (!rejected && !cases) return "the close block reads `fixed` and holds no `case:` line: a `fixed` close names each failing case on a `case:` line";
+    if (rejected && cases) return "the close block reads `rejected` and holds a `case:` line: a `rejected` close names no case";
+    if (rejected && !block.fields.has("answer:")) return "the close block reads `rejected` and holds no `answer:` line: a `rejected` close holds the crafter's answer";
+    return null;
+  },
+);
+
 /** A step left for the person: what the step does, how the person takes it and why it is theirs, who left it, and whether the person took it. No check reads it, so the pull request check spells none of it. */
 export const STEP_BLOCK = kind("step", [
   ["step:", spec(`(?<id>${ID})`, "one", `it is the id, ${ID_SAYS}`)],
