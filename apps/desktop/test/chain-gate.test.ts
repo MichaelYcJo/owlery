@@ -299,12 +299,12 @@ describe("the broad gate of a work item's chain", () => {
       ]);
     });
 
-    it("hands a gate that failed with the machine calm to a pass after one run, and stops the chain as before, naming both runs, where the second run, alone, was no failure alone, as one stopped at its time limit (scenarios G and H, S1 and S9 of #147)", async () => {
+    it("hands a gate that failed with the machine calm to a pass after one run, and stops the chain as before, naming both runs, where the second run, alone, was no failure alone, as one a signal ended (scenarios G and H, S1 and S9 of #147)", async () => {
       const out = outside();
       const load = { now: 1 };
-      // The first run in a worktree fails, and a later one waits past the time limit.
-      const gate = '[ -e "$OUT/$(basename "$PWD").ran" ] && exec sleep 30; touch "$OUT/$(basename "$PWD").ran"; exit 3';
-      const stood = await standing(cleanups, ["Calm work", "Loaded work"], { world: givenApart, gateCommand: gate, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean, crafter: () => undefined }), load: () => load.now, cores: 4, gateLimitMs: 1_500 });
+      // The first run in a worktree fails, and a later one is ended by a signal the command sends itself, so it is no failure alone.
+      const gate = '[ -e "$OUT/$(basename "$PWD").ran" ] && kill -TERM $$; touch "$OUT/$(basename "$PWD").ran"; exit 3';
+      const stood = await standing(cleanups, ["Calm work", "Loaded work"], { world: givenApart, gateCommand: gate, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean, crafter: () => undefined }), load: () => load.now, cores: 4 });
       const { c } = stood;
       const [calm, loaded] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
       expect(await c.startChain(calm.id)).toBe("done");
@@ -313,14 +313,14 @@ describe("the broad gate of a work item's chain", () => {
       expect(await gateEntries(c, calm.id, 11)).toHaveLength(1);
       expect(git(calm.worktree, "log", "-1", "--format=%s", "HEAD")).toBe("chore: record failure 1 of a check\n");
 
-      // A load above the cores starts the second run on its turn alone at once, and the run reaches its time limit whatever the load.
+      // A load above the cores starts the second run on its turn alone at once.
       load.now = 9;
       expect(await c.startChain(loaded.id)).toBe("done");
       const twice = await c.chain(loaded.id, "stopped");
       // The sentence of two runs is `gate-stage.test.ts`'s call of `lastFailedWhy`; the case reads the one the chain says.
-      expect(twice.says).toBe("The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load, and the command reached its time limit and was stopped on its second, which ran alone.");
+      expect(twice.says).toBe("The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load, and the signal SIGTERM ended the command on its second, which ran alone.");
       expect(kinds(twice)).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "failed"]]);
-      expect(await gateEntries(c, loaded.id, 12)).toMatchObject([{ state: "failed", stopped: null }, { state: "failed", stopped: "limit" }]);
+      expect(await gateEntries(c, loaded.id, 12)).toMatchObject([{ state: "failed", stopped: null }, { state: "failed", stopped: null }]);
       // No record of a run or of a failure was written.
       expect(execFileSync("git", ["ls-files", "--others", "--cached", "--", "agentory/threads"], { cwd: loaded.worktree, encoding: "utf8" })).not.toMatch(/trail\/gate\.md|gate-failures/u);
     });
