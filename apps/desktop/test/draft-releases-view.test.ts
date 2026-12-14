@@ -1,0 +1,160 @@
+// layer: app
+// The inbox's group of draft releases in the built app (#811, D1 to D3, D5 and
+// D7), on the real path but for GitHub itself. The daemon's entry turns the
+// read of drafts on, and the app starts with two repositories in the run
+// folder's `repositories.json`, the second hidden from the sidebar, each with
+// a remote at a GitHub address, and one work item in the first. The daemon's
+// `gh` is a stand-in that answers the read, `gh api graphql`, by the folder it
+// runs in with a file of the case's, and notes its calls. The program
+// `OWLERY_OPENER` names notes each address the window opens, as the system's
+// browser would open it.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
+import { draftsText, releaseNode } from "./github-stand-in";
+import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+
+const HOUR = 3_600_000;
+const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
+/** The address of the page of the draft whose tag is `tag`, in the case's repository `repo`. */
+const page = (repo: string, tag: string): string => `https://github.com/case-owner/${repo}/releases/tag/untagged-${tag}`;
+
+describe("the inbox's group of draft releases in the built app", () => {
+  let app: BuiltApp;
+  let first: ReturnType<typeof temporaryRepository>;
+  let second: ReturnType<typeof temporaryRepository>;
+  let answers: string;
+  let openedFile: string;
+  let callsFile: string;
+
+  /** The rows of the group as the window draws them: each row's title, tag, repository and page, with bars between them. */
+  const rows = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("#inbox-lines .draft")].map((row) => [row.querySelector(".title").textContent, row.querySelector(".tag").textContent, row.querySelector(".repo").textContent, row.dataset.draft].join("|"))`);
+  /** The ages the rows say, in the rows' order. */
+  const ages = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("#inbox-lines .draft .age")].map((age) => age.textContent)`);
+  const note = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("#inbox-lines .draft-note")].map((sentence) => sentence.textContent)`);
+  /** The addresses the opener was handed, in the order it was. */
+  const opened = (): string[] => {
+    try {
+      return readFileSync(openedFile, "utf8").split("\n").filter((line) => line !== "");
+    } catch {
+      return [];
+    }
+  };
+  /** What the stand-in `gh` answers the read in a repository's folder with: the text it prints, and where it fails, its exit code and what it prints on its error stream. */
+  const answer = (repo: "project" | "second", out: string, failure?: { exit: number; err: string }): void => {
+    writeFileSync(join(answers, `${repo}.out`), out);
+    writeFileSync(join(answers, `${repo}.exit`), String(failure?.exit ?? 0));
+    writeFileSync(join(answers, `${repo}.err`), failure?.err ?? "");
+  };
+  const refresh = async (): Promise<void> => {
+    await app.click("#refresh-lists");
+    await app.until(`!document.getElementById("refresh-lists").hasAttribute("aria-busy")`, "the refresh answered");
+  };
+
+  beforeAll(async () => {
+    first = temporaryRepository("project");
+    second = temporaryRepository("second");
+    for (const [made, name] of [[first, "project"], [second, "second"]] as const) git(made.repo, "remote", "add", "origin", `https://github.com/case-owner/${name}`);
+    answers = join(first.base, "answers");
+    mkdirSync(answers);
+    openedFile = join(first.base, "opened");
+    callsFile = join(first.base, "gh-calls");
+    // The first repository holds a published release beside its two drafts, the second one draft.
+    answer("project", draftsText("ADMIN", [releaseNode("v0.8.0", ago(HOUR), { isDraft: false }), releaseNode("v0.7.0", ago(95 * 60_000), { url: page("project", "v0.7.0") }), releaseNode("v0.6.0", ago(50 * HOUR), { name: "", url: page("project", "v0.6.0") })]));
+    answer("second", draftsText("WRITE", [releaseNode("v2.0.0", ago(20 * 60_000), { name: "Second 2.0.0", url: page("second", "v2.0.0") })]));
+    const gh = standIn(
+      join(first.base, "gh"),
+      [
+        `d='${answers}'`,
+        `printf '%s\\n' "$*" >> '${callsFile}'`,
+        'if [ "$1 $2" = "api graphql" ]; then',
+        '  k=$(basename "$(pwd -P)")',
+        '  cat "$d/$k.err" >&2',
+        '  cat "$d/$k.out"',
+        '  exit "$(cat "$d/$k.exit")"',
+        "fi",
+        "echo '[]'",
+      ].join("\n"),
+    );
+    const opener = standIn(join(first.base, "opener.sh"), `printf '%s\\n' "$@" >> '${openedFile}'`);
+    // The login shell ends at once, so no pane of the person's starts.
+    const shell = standIn(join(first.base, "shell"), "exit 0");
+    const worktree = join(first.root, "stored");
+    git(first.repo, "worktree", "add", "--quiet", "-b", "owlery/stored", worktree);
+    const stored = { id: 1, title: "Stored", branch: "owlery/stored", worktree, createdAt: Date.now() - HOUR, baseCommit: null, baseBranch: null, pinned: false, muted: false, groupId: null, archivedAt: null, chain: { state: "stopped", says: "Stopped.", stages: [], since: Date.now() - 60_000 } };
+    const repositories = [
+      { id: 1, folder: first.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - HOUR, groups: [], workItems: [stored] },
+      { id: 2, folder: second.repo, name: null, icon: null, defaultBase: null, hidden: true, addedAt: Date.now() - HOUR, groups: [], workItems: [] },
+    ];
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: first.root, OWLERY_OPENER: opener }, { gh, writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 3, nextGroupId: 1, repositories })) });
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+    await app.click("#nav-inbox");
+    await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox");
+  }, 120_000);
+
+  afterEach(atRestAfterFailure(() => app));
+
+  afterAll(async () => {
+    await app?.stop();
+    first?.remove();
+    second?.remove();
+  }, STOP_MS);
+
+  it("draws, after the groups of the states, a group whose head counts the drafts of every repository, the hidden one among them, with a row for each, the newest first, naming its title or its tag, its tag, its repository and its age", async () => {
+    await app.until(`document.querySelectorAll("#inbox-lines .draft").length === 3`, "the inbox's group of three drafts");
+    expect(await rows()).toEqual([`Second 2.0.0|v2.0.0|second|${page("second", "v2.0.0")}`, `Owlery v0.7.0|v0.7.0|project|${page("project", "v0.7.0")}`, `v0.6.0|v0.6.0|project|${page("project", "v0.6.0")}`]);
+    const [newest, middle, oldest] = await ages();
+    expect(newest).toMatch(/^\d+ min$/u);
+    expect(middle).toMatch(/^1 h \d+ min$/u);
+    expect(oldest).toBe("2 days");
+    // The head is the last of the inbox's heads, after the state's group of the stored work item, and counts the rows.
+    const heads = await app.evaluate<string[]>(`[...document.querySelectorAll("#inbox-lines h2")].map((head) => head.textContent)`);
+    expect(heads).toHaveLength(2);
+    expect(heads.at(-1)).toBe("Draft releases3");
+    expect(await note()).toEqual([]);
+    // No draft counts in the inbox's sentence, and the stored work item's line stays the one selected.
+    expect(await app.evaluate(`document.getElementById("inbox-summary").textContent`)).not.toMatch(/draft/iu);
+    expect(await app.evaluate(`[...document.querySelectorAll("#inbox-lines .line.selected")].length`)).toBe(1);
+    expect(await app.evaluate(`document.querySelectorAll("#inbox-lines .draft.selected, #inbox-lines .draft[aria-current]").length`)).toBe(0);
+    expect(await app.evaluate(`document.getElementById("inbox-preview-title").textContent`)).toBe("Stored");
+  });
+
+  it("opens the draft's page on GitHub at a press of its row, and at Return and Space with the keyboard on it, and selects no line", async () => {
+    const target = `#inbox-lines button.draft[data-draft="${page("project", "v0.7.0")}"]`;
+    await app.click(target);
+    await app.evaluate(`document.querySelector(${JSON.stringify(target)}).focus()`);
+    await app.key(target, KEYS.Enter);
+    await app.key(target, KEYS.Space);
+    const address = page("project", "v0.7.0");
+    await expect.poll(opened, { timeout: 10_000 }).toEqual([address, address, address]);
+    expect(await app.evaluate(`document.querySelectorAll("#inbox-lines .draft.selected, #inbox-lines .draft[aria-current]").length`)).toBe(0);
+    expect(await app.evaluate(`document.querySelector("#inbox-lines .line.selected")?.dataset.workItem`)).toBe("1");
+  });
+
+  it("draws no group while a word is typed in the search, and draws it again once the search is empty", async () => {
+    const search = (query: string): Promise<void> => app.evaluate(`(() => { const field = document.getElementById("search-field"); field.value = ${JSON.stringify(query)}; field.dispatchEvent(new Event("input")); })()`);
+    await search("Stored");
+    await app.until(`document.querySelectorAll("#inbox-lines .draft").length === 0 && document.querySelectorAll("#inbox-lines h2").length === 1`, "the inbox without the group while the search holds a word");
+    await search("");
+    await app.until(`document.querySelectorAll("#inbox-lines .draft").length === 3`, "the group again with the search empty");
+  });
+
+  it("takes a draft away at the refresh once it is published, and says why a read failed while keeping the rows of the last read that succeeded", async () => {
+    answer("project", draftsText("ADMIN", [releaseNode("v0.7.0", ago(95 * 60_000), { url: page("project", "v0.7.0") })]));
+    await refresh();
+    await app.until(`document.querySelectorAll("#inbox-lines .draft").length === 2`, "the group without the published draft");
+    expect((await rows()).map((row) => row.split("|")[1])).toEqual(["v2.0.0", "v0.7.0"]);
+    answer("project", "", { exit: 1, err: "HTTP 502: Bad Gateway" });
+    await refresh();
+    await app.until(`document.querySelectorAll("#inbox-lines .draft-note").length === 1`, "the group's sentence of the failed read");
+    expect((await note())[0]).toMatch(/^GitHub was last read for project (less than a minute|\d+ min) ago, and the latest read failed: gh api graphql exited with code 1: HTTP 502: Bad Gateway\.$/u);
+    expect((await rows()).map((row) => row.split("|")[1])).toEqual(["v2.0.0", "v0.7.0"]);
+    // The read that succeeds again takes the sentence away.
+    answer("project", draftsText("ADMIN", [releaseNode("v0.7.0", ago(95 * 60_000), { url: page("project", "v0.7.0") })]));
+    await refresh();
+    await app.until(`document.querySelectorAll("#inbox-lines .draft-note").length === 0`, "the group without the sentence");
+  });
+});

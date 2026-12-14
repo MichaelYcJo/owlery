@@ -35,6 +35,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     expect(shots(["night-watch"]).map((shot) => shot.file)).toEqual([
       "night-watch-dark-summary.png",
       "night-watch-dark-inbox.png",
+      "night-watch-dark-drafts.png",
       "night-watch-dark-questions.png",
       "night-watch-dark-view.png",
       "night-watch-dark-find.png",
@@ -103,6 +104,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-merged.png",
       "night-watch-light-summary.png",
       "night-watch-light-inbox.png",
+      "night-watch-light-drafts.png",
       "night-watch-light-questions.png",
       "night-watch-light-view.png",
       "night-watch-light-find.png",
