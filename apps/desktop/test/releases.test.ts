@@ -65,12 +65,14 @@ describe("the releases the daemon keeps", () => {
     expect(new ReleaseStore(runDir).releases()).toEqual([open]);
   });
 
-  it("gives no id twice: not to a store started later, and past the highest id of a file whose count stands below it", () => {
+  it("gives no id twice: not to a store started later, not one a file's count gave to a release no longer in it, and past the highest id of a file whose count stands below it", () => {
     const runDir = runFolder();
     const store = new ReleaseStore(runDir, () => PRESS);
     store.add(NEW);
     store.add({ ...NEW, version: "0.9.0" });
     expect(new ReleaseStore(runDir).add({ ...NEW, version: "1.0.0" }).id).toBe(3);
+    writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 9, releases: [ADDED] }));
+    expect(new ReleaseStore(runDir).add(NEW).id).toBe(9);
     writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [{ ...ADDED, id: 7 }] }));
     expect(new ReleaseStore(runDir).add(NEW).id).toBe(8);
   });
