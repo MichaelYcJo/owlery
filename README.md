@@ -31,7 +31,7 @@ Until a build is signed with Apple's Developer ID certificate, macOS refuses its
 
 Owlery opens on the inbox. It runs your own `claude`, `git` and `gh` through your login shell, so each has to be installed and on the `PATH` your login shell sets.
 
-**Owlery does not update itself yet.** To install a newer version, first choose "Quit Owlery Completely…" from the Owlery menu. That ends Owlery's background process and the sessions it holds. Then download the newer `.dmg` and replace the app in Applications.
+**Owlery does not update itself yet.** To install a newer version, download the newer `.dmg` and replace the app in Applications. Where the Owlery you replace is version 0.7.0 or earlier, first choose "Quit Owlery Completely…" from the Owlery menu: its background process reads its files from inside the app and opens no new pane once the app is replaced, and that choice ends the process and the sessions it holds. Where the Owlery you replace is a later version, a plain Quit is enough: its background process runs from a copy of its files outside the app, so it and its sessions keep running while the app is replaced, and the newer app attaches to them.
 
 ## Run it
 
