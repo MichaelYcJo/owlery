@@ -49,6 +49,11 @@ Whichever way the orchestrator takes, the fix pass changes `paneLine` and
 its case at `editor-korean.test.ts:217` with it, as contract rule 14 asks.
 ```
 
+```iadd
+verdict: fixed 67687e6b3
+answer: Built to the fold's H4 and H5 (`5a881e182`, corrected by the row at `61bbdc3b6`). `editor-typed.test.ts` now takes every event into a run-level list, `held`, at each place a splice threw events away (`typedInto` after the drawing, `typedItem` as each typing begins). Each result gets `notedBefore` (up to its first typing, the click wait among them), `notedFirst` (its first typing and the fresh document before the second, where it was typed again) and `noted` (the typing it read). `typingEnd` gets what is left as the typing ends. `TypedResult` holds `notedBefore`, and `paneLine` follows H5: it names the first reading other than the count and where the keys up to it stand, and names an item before it only where one stands. Choices taken from the two new `left to the build` rows of `frame/plan.md` *Alternatives considered*: the events between an item's two typings go into its `notedFirst`, and the window editor's record writes `typingEnd` at `null`, so both records keep one form. Replaced handling, listed from the lines replaced: the first typing's events (kept, now `notedFirst`), the read typing's events (kept, `noted`) and the discarded stretches (dropped, which is the defect). The new line's text is pinned by seven cases in `editor-korean.test.ts`, one for each branch, shown red by `agentic mutate test/editor-korean.ts` (12 mutants, 12 red, 0 survived). The record's `typingEnd` was shown red by `agentic mutate test/typed-record.ts` (4 mutants, 4 red, 0 survived). Driven runs at `67687e6b3`, with comment-only changes after it at `cfe73807b`, all under `OWLERY_BACKGROUND=1`: A1/A2 exited 0, `ended` was `"passed"`, the run printed "The pane's process ran through every item and to the typing's end…", item 1's `notedBefore` held 5 events with the click's focusin, and `typingEnd` held 1 event with pane 1/true/true. A3 (Command-W at CodeMirror 6's item 2) exited 1 with G1's message, and its line named item 2 and pointed at item 1; the keydown stood in item 2's `notedFirst`. A8 (Command-W during Monaco's click wait) exited 1 with G1's message; the keydown stood in Monaco item 1's `notedBefore`, and the line named Monaco's item 1 and CodeMirror 6's item 19, a Hanja conversion. `changelog.md` line 6 is rewritten at `5fe2ad118` and `cfe73807b`. `frame/questions.md:13` was repaired by the fold. The `evidence:` grep, run again at `cfe73807b`, still prints `frame/design.md:32` (G9) and `:73` (H3), which the correction row at `61bbdc3b6` corrects; `frame/plan.md:67`, that row itself; `trail/phases/phase-1.md:35`, run 2b's line as it printed at `bc91a23cf`, a statement of that commit; this round's own lines; and `apps/desktop/test/chain-judgments.test.ts:562`, which is unrelated. Statements of `trail/phases/phase-1.md` that HEAD no longer holds stay as they read of their commit: the pane line's text quoted for run 2b, and the departure paragraph's "`TypedResult` now holds `notedFirst`", whose `notedFirst` now also holds the fresh document before the second typing.
+```
+
 ### 2. Row Q2 reads "the pane's process ran through every item" as "not seen again", and the run prints that line when the pane ended after the last item's reading and the run then failed at the count
 
 ```iadd
@@ -72,6 +77,11 @@ that those show is the answer.
 
 Where the fix pass prefers the line to say it, `paneLine` can take whether the case failed at G1's count and say then that the pane ended after the last item's reading. Its case in `apps/desktop/test/editor-korean.test.ts` changes with it.
 
+```iadd
+verdict: fixed 67687e6b3
+answer: Built to the fold's H4 and H5. The `after` callback of `editor-typed.test.ts` reads the pane once more as the typing ends, after the closing bar, or at an error thrown inside the typing, before the error is thrown again. A failed reading is caught so that the first error still fails the case. The reading goes into the record's `typingEnd` through `typedRecord`'s new `typingEnded`. `paneLine` names that reading where it is the first other than the count ("as the typing ended, after <item>" or "before the run's first item"). It says that the typing's end was not read where `typingEnd` is `null`. It says "ran through every item and to the typing's end" only where every reading held. Row Q2's option **not seen again** was rewritten by the fold at `5a881e182`. Cases: the branches "as the typing ended, after the last item", "before the run's first item", "the typing's end was not read" and "ran through … and to the typing's end" in `editor-korean.test.ts`, and the record's `typingEnd` in `typed-record.test.ts`, each shown red by the mutation runs named in the close of finding 1. Driven run A9 at `67687e6b3`: the driver sent KeyG and KeyK at CodeMirror 6's item 3 and then nothing. The run failed after 600 s with `timed out after 600000 ms waiting for the act that ends 갑시다 in CodeMirror 6`. The record held 2 results, `ended` held that message, and `typingEnd` held 6 events with both keydowns and the pane at 1/true/true. The run printed the two items' verdicts, "CodeMirror 6: the run ended after 2 of its items, before the Hanja conversion." and "The pane's process ran through every item and to the typing's end…". No driven run closes the pane between the reading at the typing's end and `launch`'s count (G13), so that stretch is not shown on the real path. H5 and row Q2 state what it reads as.
+```
+
 ### 3. `gaps.md` hands the orchestrator the window editor's driven run "by the bar's acts alone", which the corrected Verified by cell no longer asks and which stops at item 1
 
 ```iadd
@@ -85,6 +95,11 @@ Why it matters: the second correction row of *Judgments of the run* (`frame/plan
 
 ```markdown
 | The window editor's typed run with no stand-in, a person's `pnpm run korean:typed` at a release. The driven run that phase 1's *Verified by* cell asks, with its three stand-ins (the page's focus, keys sent with their text, and each item's text inserted where its ending adds none), is run 3g of `trail/phases/phase-1.md`. | a person, at the release's `korean:typed` run |
+```
+
+```iadd
+verdict: fixed 5fe2ad118
+answer: The row of `gaps.md` `## Not verified` now reads as the round's paste-ready row, which was read against the second correction row of `frame/plan.md` *Judgments of the run* and against run 3g of `trail/phases/phase-1.md`. What stays owed is a person's `pnpm run korean:typed` with no stand-in, answered by a person at the release's `korean:typed` run. Driven run A5 was taken again at `67687e6b3` with the same three stand-ins, since `typed-record.ts` changed. It exited 1 on its own assertion (`expected [ '한글', '하나', '갑시다', '과일', '어디', …(8) ] to deeply equal []`). Its record held all 19 items, `ended` held that message, and `typingEnd` read `null`.
 ```
 
 ## Confirmations
