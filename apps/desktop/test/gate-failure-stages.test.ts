@@ -17,7 +17,7 @@ import { ChainStop } from "../src/daemon/chain/says";
 import type { ChainBase } from "../src/daemon/chain/standing";
 import type { FailureStanding, Standing } from "../src/daemon/chain/step";
 import { failureRecordText, readFailureRecord, withFailureClose } from "../src/daemon/gate-failure-record";
-import { type FailedRunText, failureStage, recordFailure } from "../src/daemon/gate-failure-stages";
+import { type FailedRunText, failureCommitted, failureStage, recordFailure } from "../src/daemon/gate-failure-stages";
 import { type Cleanups, DIRECTORY, NAME, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 
@@ -78,6 +78,8 @@ describe("the stage of the pass on a failure of a check", () => {
     const { worktree, place, standing, failure, base, committed } = failed();
     const first = await failureStage(place, standing, failure, RAN, base, NO_LISTING);
     expect(first.committed).toBe(committed);
+    // A commit that holds no record gives an empty text.
+    expect(await failureCommitted(place, { head: failure.head }, failure)).toBe("");
     expect(first.prompt.shown).toContain(`- The failure record: \`${RECORD}\``);
     expect(first.prompt.shown).not.toContain("wrote it back");
     expect(first.prompt.diff).toContain(RAN.output);
