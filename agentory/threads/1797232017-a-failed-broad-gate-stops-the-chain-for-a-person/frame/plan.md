@@ -80,3 +80,4 @@ The work adds no migration, no environment variable and no dependency, and carri
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-12-14 | What did the orchestrator's reading of the frame against the issue at the spawn propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. *Done when* items 1 and 2 stand in phases 1 to 3; item 3 moved to #348 by #324's re-triage; the budget item 1 names moved from #141 to #1098 and no code holds one, which the frame states. | The frame at `20839e597`; issue #147's *Done when*. | The plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*. |
