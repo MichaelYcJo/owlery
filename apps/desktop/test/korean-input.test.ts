@@ -13,7 +13,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BuiltApp, STOP_MS, untilGone } from "./built-app";
 import { STATE_MS } from "./waits";
 import {
-  barText,
   compositionView,
   FIXTURE,
   fixtureAfter,
@@ -31,6 +30,7 @@ import {
   Typing,
   verdicts,
   versions,
+  waitForTyped,
   withEnter,
 } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
@@ -193,9 +193,8 @@ describe.runIf(TYPED)("the typed run", () => {
       for (const [index, line] of lines.entries()) {
         const expected = Buffer.from(`${line.text}\r`, "utf8").toString("hex");
         const typed = await typedTwice(expected, async (again) => {
-          await showBar(app, barText(line, index, lines.length, again));
           await recorder.take();
-          const bytes = await received.typed(600_000);
+          const bytes = await waitForTyped(app, received, line, index, lines.length, again, 600_000);
           return { bytes: bytes.toString("hex"), noted: await recorder.take() };
         });
         const result: LineResult = { text: line.text, expected, typed: typed.bytes };

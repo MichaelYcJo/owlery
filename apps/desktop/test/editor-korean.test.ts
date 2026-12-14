@@ -84,6 +84,22 @@ describe("what each component is given", () => {
     expect(spaced).toMatchObject({ whileComposing: " 아", expected: " 아\n" });
   });
 
+  it("says a full stop and a space of the fixture's lines in words, and the bar carries them after the component and the place", () => {
+    const items = koreanItems(readFixture().lines);
+    const does = (name: string): string => items.find((item) => item.name === name)?.does ?? "";
+    expect(does("글.")).toBe("type 글, then a full stop (keys: r m f, then the . key), then press Return");
+    expect(does("한 글")).toBe("type 한, then a space, then 글 (keys: g k s, then Space, then r m f), then press Return");
+    expect(does("안녕하세요 반갑습니다")).toBe("type 안녕하세요, then a space, then 반갑습니다 (keys: d k s s u d g k t p d y, then Space, then q k s r k q t m q s l e k), then press Return");
+    expect(does("한글")).toBe("type 한글 (keys: g k s r m f), then press Return");
+    const at = items.findIndex((item) => item.name === "글.");
+    expect(barOf("Monaco", does("글."), at, items.length, false)).toBe(`Monaco, ${at + 1} of ${items.length}. Type 글, then a full stop (keys: r m f, then the . key), then press Return.`);
+    expect(koreanItems([SPACED])[0]?.does).toBe("type a space, then 아 (keys: Space, then d k), then press Return");
+  });
+
+  it("composes no item of a line it cannot say, and names the line", () => {
+    expect(() => koreanItems([HANGUL, { ...HANGUL, text: "한글?", keys: "g k s r m f ?" }])).toThrow('"한글?"');
+  });
+
   it("ends the first line's syllable left composing in each way, committing it before a key, a press or the shortcut, and not where the keyboard leaves", () => {
     const composing = HANGUL.steps.slice(0, 9);
     expect(endings.map((ending) => [ending.name, ending.expected])).toEqual([
