@@ -146,6 +146,16 @@ Each row holds for the daemon's chain, on a work item whose route takes review r
   file: docs/iadd.ko.md
   section: 데이터로서의 워크플로
   to: **데몬의 체인에서 검사가 혼자 돌고도 실패하면 crafter의 패스가 그 실패에 답하고, 회차가 수정을 읽고, 검사가 다시 돕니다. 패스가 밝힌 케이스에서 검사가 다시 실패하면 체인이 멈춥니다.** 혼자 돌고도 실패했다는 것은 기기가 부하를 넘기지 않은 실행이나 혼자 도는 두 번째 실행에서 명령이 스스로 0이 아닌 코드로 끝났다는 뜻입니다. 데몬은 그것을 실패 기록으로 커밋하고, 어떤 커밋에도 담기지 않는 실행의 출력을 패스에 넘깁니다. 패스는 실행이 출력한 철자 그대로 실패한 케이스를 밝히며 기록을 `fixed`로 닫거나 `rejected`로 닫습니다. 닫는 블록은 어떤 검사도 통과시키지 않고, 전체 검사의 단계가 돌려 통과한 실행만 성립합니다. 검사가 혼자 돌고 다시 실패했는데 그 출력에 지난 패스가 밝힌 케이스가 있으면, 지난 패스가 실패를 `rejected`로 닫았으면, 또는 마지막 회차가 회차의 상한에 닿았으면 체인은 이유를 말하며 멈춥니다. 그래서 이 반복은 회차로 끝납니다. 리뷰 회차가 없는 경로, 수정 패스가 없는 뼈대, 패널의 체인 명령은 실패를 넘기지 않고, 실패한 검사는 거기서 사람을 위해 멈춥니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: A run that fails stops the chain and commits nothing, and what the command printed stays in the daemon's run folder, where the work item's view reads it. A run whose command exited with a code other than 0, or was ended by a signal Owlery did not send, while the machine was over its load is first run once more, alone, and only the second run's failure stops the chain.
+  to: A run that fails commits no run block, and what the command printed stays in the daemon's run folder, where the work item's view reads it. A run whose command exited with a code other than 0, or was ended by a signal Owlery did not send, while the machine was over its load is first run once more, alone. Where a run fails alone, the chain hands it to a crafter's pass as [A workflow as data](iadd.md#a-workflow-as-data) states, and stops where that rule stops it; under a route with no review round, under the skeleton `inspection-alone` and in a pane's chain command, a failure stops the chain.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 실패한 실행은 체인을 멈추고 아무것도 커밋하지 않으며, 명령이 출력한 내용은 데몬의 실행 폴더에 남아 작업 화면이 거기서 읽습니다. 컴퓨터의 부하가 넘친 동안, 명령이 0이 아닌 코드로 끝났거나 Owlery가 보내지 않은 신호로 끝난 실행은 먼저 혼자서 한 번 더 돌리고, 두 번째 실행이 실패해야 체인이 멈춥니다.
+  to: 실패한 실행은 실행 블록을 커밋하지 않으며, 명령이 출력한 내용은 데몬의 실행 폴더에 남아 작업 화면이 거기서 읽습니다. 컴퓨터의 부하가 넘친 동안, 명령이 0이 아닌 코드로 끝났거나 Owlery가 보내지 않은 신호로 끝난 실행은 먼저 혼자서 한 번 더 돌립니다. 혼자 돌고도 실패한 실행은 [데이터로서의 워크플로](iadd.ko.md#데이터로서의-워크플로)가 말하는 대로 체인이 crafter의 패스에 넘기고, 그 규칙이 멈추는 곳에서 멈춥니다. 리뷰 회차가 없는 경로, `inspection-alone` 골격, pane의 체인 명령에서는 실패가 체인을 멈춥니다.
 
 ## Removes
 
