@@ -1,0 +1,234 @@
+// The releases the daemon opened (issue #919, `frame/design.md` H1), kept in
+// `releases.json` of its run folder so that a release and the person's
+// answers outlive the daemon. A daemon of an earlier build neither reads nor
+// writes the file, so it drops nothing of it, which it would drop of a field
+// added to `repositories.json` (`repositories.ts`). The opening of a release
+// (`release-opening.ts`, and the daemon's subject that runs it) says when a
+// release is added and changed; this module reads the file, gives the ids
+// and writes it whole.
+import { renameSync } from "node:fs";
+import { join } from "node:path";
+import { isRouteChoice } from "../shared/protocol-route";
+import { type Answer, OPENING_STEPS, type OpeningStep, type OpeningStop, type Release, type ReleaseMilestone, type ReleaseState, releaseBranch } from "../shared/protocol-release";
+import { type SetAside, keptPath, readJson } from "./repositories";
+import { writeWholeFile } from "./whole-file";
+
+export const RELEASES_FILE = "releases.json";
+
+/** The sentence a release's stop says where the daemon ended while one of its opening's steps ran. */
+export const DAEMON_ENDED = "The daemon ended while this step ran, so the opening stopped here: continue it to run the step again.";
+
+/** What an opening knows at the press, which the store adds a release from. */
+export type NewRelease = Pick<Release, "repositoryId" | "version" | "remote" | "defaultBranch" | "issues" | "versionMove" | "order" | "answers">;
+
+/** What the steps of an opening change of a release: the state only to one this build gives. */
+export type ReleaseChange = Partial<Pick<Release, "cutFrom" | "milestone" | "request" | "stopped">> & { state?: ReleaseState };
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
+
+function isAnswer(value: unknown): value is Answer {
+  return isRecord(value) && (value.by === "person" || value.by === "owlery") && typeof value.words === "string" && typeof value.at === "number";
+}
+
+function isMilestone(value: unknown): value is ReleaseMilestone {
+  return isRecord(value) && isWhole(value.number) && typeof value.title === "string" && typeof value.url === "string" && typeof value.made === "boolean";
+}
+
+function isStop(value: unknown): value is OpeningStop {
+  return isRecord(value) && OPENING_STEPS.some((step) => step === value.step) && typeof value.says === "string";
+}
+
+/** The release an entry of the file holds, every field of H1 read, the state whatever text it is, or null where an entry is not of that form. */
+export function releaseOf(entry: unknown): Release | null {
+  if (!isRecord(entry)) return null;
+  const { id, repositoryId, version, branch, remote, defaultBranch, cutFrom, milestone, issues, versionMove, order, answers, request, state, stopped, openedAt } = entry;
+  if (!isWhole(id) || !isWhole(repositoryId) || typeof version !== "string" || typeof branch !== "string" || typeof remote !== "string" || typeof defaultBranch !== "string") return null;
+  if (!isTextOrNull(cutFrom) || !(milestone === null || isMilestone(milestone))) return null;
+  if (!Array.isArray(issues) || issues.length === 0 || !issues.every(isWhole) || !isWhole(versionMove) || !issues.includes(versionMove)) return null;
+  if (typeof order !== "string" || !isRecord(answers) || !isRouteChoice(answers.route) || !isAnswer(answers.workItemMerges) || !isAnswer(answers.releaseMerge)) return null;
+  if (!(request === null || isWhole(request)) || typeof state !== "string" || !(stopped === null || isStop(stopped)) || typeof openedAt !== "number") return null;
+  const answer = ({ by, words, at }: Answer): Answer => ({ by, words, at });
+  return {
+    id,
+    repositoryId,
+    version,
+    branch,
+    remote,
+    defaultBranch,
+    cutFrom,
+    milestone: milestone === null ? null : { number: milestone.number, title: milestone.title, url: milestone.url, made: milestone.made },
+    issues: [...(issues as number[])],
+    versionMove,
+    order,
+    answers: { route: { route: answers.route.route, destination: answers.route.destination }, workItemMerges: answer(answers.workItemMerges), releaseMerge: answer(answers.releaseMerge) },
+    request,
+    state,
+    stopped: stopped === null ? null : { step: stopped.step, says: stopped.says },
+    openedAt,
+  };
+}
+
+/** A deep copy of a release, so that no caller changes what the store holds. */
+function copyOf(release: Release): Release {
+  return releaseOf(release) as Release;
+}
+
+/** One release as the store holds it: what the file held with each change this build made over it, every field this build does not know among it, inside a field it knows too, the release read from it, and the step of its opening under way, or null where none runs. */
+interface Entry {
+  raw: Record<string, unknown>;
+  release: Release;
+  under: OpeningStep | null;
+}
+
+/** The sentence a person reads of a `releases.json` the store set aside. */
+export function releasesSetAsideNotice({ refused, keptAs }: SetAside): string {
+  return keptAs === null
+    ? `Owlery could not read its list of releases at ${refused}, nor move it aside. The file stays as it is, and no change to a release is kept once the daemon stops.`
+    : `Owlery could not read its list of releases, so it kept the file as ${keptAs} and started with none. Nothing in that file was changed.`;
+}
+
+/**
+ * The daemon's releases, in `releases.json` of its run folder, readable by
+ * the user alone and written whole at each change
+ * (`whole-file.ts#writeWholeFile`): `{ "nextReleaseId", "releases" }`, the
+ * next id beside the releases, so that no id is given twice. A missing file
+ * reads as no release. A file that holds no JSON, or that is not of that
+ * form, a whole `nextReleaseId` and a list of releases each of which
+ * `releaseOf` reads, is kept aside in the run folder as
+ * `releases-unread-<YYYYMMDDTHHMMSSZ>.json` (`repositories.ts#keptPath`), the
+ * store starts with no release, and `setAside()` answers what it did, which
+ * `releasesSetAsideNotice` says to a person. Where the file cannot be moved,
+ * the store keeps its releases in memory alone, so nothing writes over it.
+ *
+ * A field this build does not know, in a release or beside the list, is
+ * written back as it stood, and a release whose state is none of
+ * `RELEASE_STATES` is listed as it stands and changed by nothing. While a
+ * step of an opening runs (`stepping`), the file states the release stopped
+ * at that step with `DAEMON_ENDED`, so a daemon that starts after this one
+ * ended during the step lists the release stopped there; the store lists it
+ * as it holds it. A release the file holds as `opening` with no stop is read
+ * stopped at the first step with that sentence: the daemon ended before its
+ * first step ran. A write that fails keeps the releases in memory, and the
+ * log says so once until a write succeeds. Given no run folder, the store is
+ * kept in memory alone.
+ */
+export class ReleaseStore {
+  private readonly entries: Entry[] = [];
+  private top: Record<string, unknown> = {};
+  private nextId = 1;
+  private file: string | undefined;
+  private aside: SetAside | null = null;
+  private unwritten = false;
+
+  constructor(
+    runDir: string | undefined,
+    private readonly now: () => number = Date.now,
+  ) {
+    if (runDir === undefined) return;
+    this.file = join(runDir, RELEASES_FILE);
+    const value = readJson(this.file);
+    if (value === undefined) return;
+    const read = isRecord(value) && isWhole(value.nextReleaseId) && Array.isArray(value.releases) ? value.releases.map((raw) => ({ raw, release: releaseOf(raw) })) : null;
+    if (read === null || read.some(({ release }) => release === null)) {
+      this.keepAside(runDir, this.file);
+      return;
+    }
+    const { releases: _releases, ...top } = value as Record<string, unknown>;
+    this.top = top;
+    for (const { raw, release } of read) {
+      const held = release as Release;
+      const entry: Entry = { raw: raw as Record<string, unknown>, release: held, under: null };
+      if (held.state === "opening" && held.stopped === null) this.change(entry, { stopped: { step: OPENING_STEPS[0] as OpeningStep, says: DAEMON_ENDED } });
+      this.entries.push(entry);
+    }
+    this.nextId = Math.max(top.nextReleaseId as number, ...this.entries.map(({ release }) => release.id + 1));
+  }
+
+  /** Moves the refused file to a name nothing stands at. Where the move fails, the store writes no file. */
+  private keepAside(runDir: string, file: string): void {
+    let keptAs: string | null = null;
+    try {
+      const path = keptPath(runDir, "releases", this.now());
+      renameSync(file, path);
+      keptAs = path;
+    } catch {
+      this.file = undefined;
+    }
+    this.aside = { refused: file, keptAs };
+  }
+
+  /** What the store did with a file it could not read at its start, or null where it read the file or found none. */
+  setAside(): SetAside | null {
+    return this.aside;
+  }
+
+  /** Every release, in the order they were added. */
+  releases(): Release[] {
+    return this.entries.map(({ release }) => copyOf(release));
+  }
+
+  /** The release of an id, or nothing where the store holds none. */
+  release(id: number): Release | undefined {
+    const found = this.entries.find(({ release }) => release.id === id);
+    return found === undefined ? undefined : copyOf(found.release);
+  }
+
+  /** Adds a release under the next id, `opening` with no stop, its branch the version's, nothing yet cut, taken or handed over, and the daemon's clock as its press, writes the file, and answers the release. */
+  add(fields: NewRelease): Release {
+    const held = releaseOf({ id: this.nextId, repositoryId: fields.repositoryId, version: fields.version, branch: releaseBranch(fields.version), remote: fields.remote, defaultBranch: fields.defaultBranch, cutFrom: null, milestone: null, issues: fields.issues, versionMove: fields.versionMove, order: fields.order, answers: fields.answers, request: null, state: "opening", stopped: null, openedAt: this.now() } satisfies Release);
+    if (held === null) throw new Error("a release is added with its issues, the one of them that moves the version, and the answers of the file's form");
+    this.nextId += 1;
+    this.entries.push({ raw: { ...held }, release: held, under: null });
+    this.write();
+    return copyOf(held);
+  }
+
+  /** The entry of a release whose state this build gives, or undefined for another id and for a release a later build kept in another state. */
+  private known(id: number): Entry | undefined {
+    const entry = this.entries.find(({ release }) => release.id === id);
+    return entry !== undefined && (entry.release.state === "opening" || entry.release.state === "open") ? entry : undefined;
+  }
+
+  /** Sets the change over the fields the entry holds, every field it does not change as it stood. It throws, and changes nothing, where the change leaves no release `releaseOf` reads. */
+  private change(entry: Entry, change: ReleaseChange): void {
+    const raw = { ...entry.raw, ...change };
+    const release = releaseOf(raw);
+    if (release === null) throw new Error(`the change of release ${String(entry.release.id)} leaves no release of the file's form`);
+    entry.raw = raw;
+    entry.release = release;
+  }
+
+  /** Sets what a step of the opening changed, and writes the file. A stop, and the state `open`, end the step under way (`stepping`). It answers whether the store holds the release in a state this build gives, and changes nothing otherwise. */
+  set(id: number, change: ReleaseChange): boolean {
+    const entry = this.known(id);
+    if (entry === undefined) return false;
+    this.change(entry, change);
+    if ((change.stopped !== undefined && change.stopped !== null) || change.state === "open") entry.under = null;
+    this.write();
+    return true;
+  }
+
+  /** Marks the step of the release's opening that runs now, or none with null, and writes the file, which states the release stopped at that step until the next mark. It answers as `set` answers. */
+  stepping(id: number, step: OpeningStep | null): boolean {
+    const entry = this.known(id);
+    if (entry === undefined) return false;
+    entry.under = step;
+    this.write();
+    return true;
+  }
+
+  /** Writes the whole file: the fields beside the list as they stood, the next id, and each release as its entry holds it, stopped at the step under way where one runs. */
+  private write(): void {
+    if (this.file === undefined) return;
+    const releases = this.entries.map(({ raw, under }) => (under === null ? raw : { ...raw, stopped: { step: under, says: DAEMON_ENDED } }));
+    try {
+      writeWholeFile(this.file, `${JSON.stringify({ ...this.top, nextReleaseId: this.nextId, releases }, null, 2)}\n`);
+      this.unwritten = false;
+    } catch (error) {
+      if (!this.unwritten) console.error(`the releases were not written, so the next daemon reads them as they last stood: ${error instanceof Error ? error.message : String(error)}`);
+      this.unwritten = true;
+    }
+  }
+}

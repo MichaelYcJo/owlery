@@ -12,7 +12,10 @@
 // nothing else but the calls that list and read a repository's issues, which
 // are `issues.ts`'s, and the calls of the dialog of a repository's shared
 // workflows, which search repositories by their mark, count a source's
-// copies and read or set the mark, and which are `github-search.ts`'s: it
+// copies and read or set the mark, and which are `github-search.ts`'s, and
+// the calls of a release's opening that read a repository's milestones and
+// a milestone's issues, make the release's milestone or change its
+// description, and set it on an issue, which are `milestones.ts`'s: it
 // writes no review, and it merges a pull request only where
 // `chain/pull-request.ts#mergeOwed` owes Owlery's own merge, or at a person's
 // press of "Merge" in a work item's view, the person's own merge, where
@@ -105,7 +108,7 @@ export interface GitHubCli {
   /** The folder `gh` runs in, where it resolves the repository: a work item's worktree for a pull request's calls, and the repository's folder for the calls of its issues and of its dialog of shared workflows. */
   cwd: string;
   limitMs: number;
-  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
+  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows and for `milestones.ts`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
   ended?: AbortSignal;
 }
 
@@ -125,8 +128,8 @@ export interface Ended {
  * first, and SIGKILL `GATE_KILL_AFTER_MS` later. A command whose turn comes
  * after `ended` fired is not started, and its end says so in `error`. It
  * never rejects. The calls of `gh issue` run through it too (`issues.ts`), and
- * so do the calls of the dialog of a repository's shared workflows
- * (`github-search.ts#callGh`).
+ * so do the calls of the dialog of a repository's shared workflows and of a
+ * release's milestones (`github-search.ts#callGh`).
  */
 export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal }): Promise<Ended> {
   return new Promise((resolve) => {
