@@ -69,6 +69,11 @@ The case at `daemon-drafts.test.ts:193` then holds the new fact. The stand-in of
 
 The opening comment of `daemon-drafts.ts` (lines 10-11, "a look that comes while a repository's read is under way or waits for its turn takes that read's end") states the old fact and changes with the code.
 
+```iadd
+verdict: fixed cbbda4a8b
+answer: `daemon-drafts.ts#queue` now keeps, for each repository, its read and whether the read's call has started. A look takes the read that still waits for its turn, which starts after the look arrived, and queues one more read behind a read whose call has started. The paste-ready fix was read against D9 and the code and applied as written, and the opening comment of the file states the new fact. The reads still run one repository at a time through `tail`, so no two reads of one repository run at once. What the replaced lines handled: a look with no read pending (starts one; held by the first cases of `test/daemon-drafts.test.ts`), a look while a read waits for its turn (takes it; held by the case "reads a repository once more ...", whose hello and readLists take one read between them and no third call comes within 1.2 s), a look while a read's call runs (the defect; it now queues one more), and the entry's removal when its read ends (kept, and guarded so that an older read's end leaves a later entry in place). The case at `daemon-drafts.test.ts` that pinned the defect is replaced by the paste-ready one. It was shown red against `daemon-drafts.ts` and `daemon-clients.ts` as `972c9d258` holds them: `agentic red --from 972c9d258 --tests "node scripts/test-in-electron.mjs test/daemon-drafts.test.ts" src/daemon/daemon-drafts.ts src/daemon/daemon-clients.ts` printed `agentic red: red`, with `timed out after 30000 ms waiting for the read that starts after the look` as the failing line, which is the race's line; the stand-in's `sleep: 0.6` holds the first read's call inside the window while the hello and the readLists arrive. Mutants: `agentic mutate src/daemon/daemon-drafts.ts` over the join's condition without `!pending.started`, and over the removal of `entry.started = true;`, ran with the case's name as its filter: `agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict`. A third mutant, the entry's removal without its guard (`this.reading.delete(id);`), survived the first suite: where the first repository's next read waits behind a second repository's read, an older read's end took the waiting entry out of the map, so a look queued a read more. It is not equivalent, so I wrote the case "takes the read of a repository that waits behind another repository's read ..."; against that mutant it printed `red: the cases failed against the mutation (exit 1)` with `expected [ …(5) ] to have a length of 4 but got 5`. The phase 1 record's sentence that a look takes a read under way and a refresh may be answered with a read one read's time old (`trail/phases/phase-1.md`, *Gaps of the frame filled*, the second bullet) stands as it reads of its own commit and is false of HEAD: HEAD queues a read after the look.
+```
+
 ### 2. The refresh's answer now waits for every repository's draft read, one after another, which the policy's account of the refresh does not include
 
 ```iadd
@@ -115,6 +120,11 @@ The fix leaves the drafts out of the answer's wait, as the pull requests read af
 
 Its title's clause "a readLists whose inbox then carries what GitHub gives now" stays true of the state the case now waits for. Phase 1's record states the old wait under *What a look waits for*; no later step acts on that record.
 
+```iadd
+verdict: fixed cbbda4a8b
+answer: Took the record's first fix. `daemon-clients.ts#readOutside` starts the drafts' reads with `void this.drafts.look()` and returns the commits and the pull requests alone, and `answerReadLists` waits for git and the pull requests as it did before this work item, so the policy sentence at `docs/architecture.md` about the answer time holds and no operation of `## Rule changes` is owed. The first fix is true: `DraftsSubject.read` sends every client an `inbox` where a read changed the drafts, the failure or the permission, so a draft published before the press still goes at once, and the case at `daemon-drafts.test.ts` ("reads each repository at a client's hello, and again at a readLists ...") now waits for that state through `repositoryWhere`, which reads through `waits.ts`, and asserts the third call. The case of D9 with a held read took `listsWaitMs: 60_000`, over the harness's 30 s, so an answer that waited for the held reads fails it; `agentic red --from 972c9d258 --tests "node scripts/test-in-electron.mjs test/daemon-drafts.test.ts" src/daemon/daemon-drafts.ts src/daemon/daemon-clients.ts` printed `agentic red: red`, and that case failed with `timed out after 30000 ms waiting for a message done` on its line for the answer. What the replaced wait handled: the refresh's answer carried the drafts of the read it asked for (dropped, since an inbox follows when they change), and a read that threw (kept; a read of drafts never throws into the answer, its failure is held and sent). The comments of `readOutside` and `answerReadLists` changed with the code. The phase 1 record's sentence under *What a look waits for* (`trail/phases/phase-1.md`) states the old wait and is false of HEAD.
+```
+
 ### 3. The built-app case of the press waits for the opener with a 10-second poll outside the suite's waits
 
 ```iadd
@@ -132,6 +142,11 @@ import { until } from "./waits";
     const address = page("project", "v0.7.0");
     await until(() => (opened().length >= 3 ? true : undefined), "the opener's three addresses", { read: opened });
     expect(opened()).toEqual([address, address, address]);
+```
+
+```iadd
+verdict: fixed cbbda4a8b
+answer: `draft-releases-view.test.ts` waits for the opener's three addresses with `until` of `waits.ts`, bound by the suite's own, and reads the addresses with `read: opened`; `expect.poll` stands nowhere in `apps/desktop/test` (`git grep -n -F "expect.poll" -- apps/desktop/test` prints nothing at HEAD). The case ran green and slowed: `OWLERY_TEST_SLOW=1 OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/draft-releases-view.test.ts` passed 4 cases. It is a wait and no new fact, so no red is owed beyond the case it carries.
 ```
 
 ### 4. The guards that every call of `gh` is a known read now admit any `gh api graphql` call, a write among them
@@ -168,6 +183,11 @@ const DRAFTS_CALL = DRAFTS_ARGS.join(" ");
 
 The comments of `chain-run.ts:150`, `chain-run.ts:181` and `chain-run.ts:239` that say the stand-in leaves out "the read of the draft releases (`api graphql`)" change to name the read by its arguments, `DRAFTS_ARGS`.
 
+```iadd
+verdict: fixed cbbda4a8b
+answer: Each of the three guards admits the one call of the read by its whole arguments, `DRAFTS_ARGS` joined by a space, and `draft-releases.test.ts` pins that `DRAFTS_QUERY` opens with `query(` and holds no newline, the precondition of the comparison. The guards: `chain-run.ts#ghStandIn` (`isDraftsRead`), `screenshots.test.ts` (`DRAFTS_CALL`) and `shared-github-dialog.test.ts`; the comments of `chain-run.ts` name the read by `DRAFTS_ARGS`. The pin was shown red: `agentic mutate src/daemon/draft-releases.ts --replace 'query($owner: String!' 'mutation($owner: String!' --tests "node scripts/test-in-electron.mjs test/draft-releases.test.ts --bail 1"` printed `red: the cases failed against the mutation (exit 1)` with `expected false to be true`. The guards were shown red by a call that is none of the read: `agentic mutate src/daemon/draft-releases.ts --replace '[...first, ...DRAFTS_ARGS]' '[...first, ...DRAFTS_ARGS, "--paginate"]' --tests "env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/shared-github-dialog.test.ts --bail 1"` printed `red: the cases failed against the mutation (exit 1)` with `expected [ …(2) ] to deeply equal [ Array(1) ]`, where the guard before this change dropped every `api graphql` call and passed. The file ran slowed with `draft-releases-view.test.ts`: `OWLERY_TEST_SLOW=1 OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/draft-releases-view.test.ts test/shared-github-dialog.test.ts` passed 5 cases. The screenshot run's guard (`screenshots.test.ts`) is held by that run, which the spawn leaves to the orchestrator, so it is `unverified` until then
+```
+
 ### 5. A timed read whose only change is its failure reaches the window through no case
 
 ```iadd
@@ -194,6 +214,11 @@ Why it matters: `frame/design.md` D7 promises that where a repository's latest r
 ```
 
 The case is shown red by `agentic mutate src/daemon/daemon-drafts.ts --replace 'before?.failure !== after.failure || ' ''` against `test/daemon-drafts.test.ts`, as contract rule 15 asks.
+
+```iadd
+verdict: fixed cbbda4a8b
+answer: Added the paste-ready case "sends every client the sentence of a timed read that failed, with no look asking for it (D7)" to `daemon-drafts.test.ts`. It differs from the paste in two lines I judged against the code: the case adds a remote to its repository, since without one the read's failure is the sentence for a missing remote and not `gh`'s own line, and it waits for the sentence of the answer it set, since a timed read that runs while the stand-in's answer files are being changed can print the old answer under the new exit code. Mutants: `agentic mutate src/daemon/daemon-drafts.ts --replace 'before?.failure !== after.failure || ' ''` against the case printed `red: the cases failed against the mutation (exit 1)`, with `timed out after 30000 ms waiting for` the repository carrying the sentence; the first run of this mutant, in a load of another session's whole run, ended with no verdict at its baseline, which waited for the machine's slots, and the second run is the one quoted.
+```
 
 ## Confirmations
 
