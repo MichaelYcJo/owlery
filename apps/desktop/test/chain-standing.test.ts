@@ -377,6 +377,10 @@ describe("the failure records as the standing reads them (#147)", () => {
     write(repo, path, failureRecordText({ workItem: NAME, number: 2, check: "lint", head: head(repo), exit: 1 }));
     commitAll(repo, "docs: take the note back");
     expect((await read(repo)).failures.map(({ check, holds }) => [check, holds])).toEqual([["lint", false]]);
+    // The records are read in the order of their numbers, failure 10 after failure 2 though git lists it first.
+    write(repo, `${FAILURES}/failure-10.md`, failureRecordText({ workItem: NAME, number: 10, check: "broad gate", head: head(repo), exit: 2 }));
+    commitAll(repo, "chore: record a failure of the broad gate");
+    expect((await read(repo)).failures.map(({ number }) => number)).toEqual([2, 10]);
   });
 });
 
