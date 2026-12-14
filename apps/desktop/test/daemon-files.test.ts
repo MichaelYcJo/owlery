@@ -237,6 +237,18 @@ describe("findOrStart in a packaged app", () => {
     expect(existsSync(buildsFolder(runDir))).toBe(false);
   });
 
+  it("leaves no part of its own copy where a member cannot be copied, rejects with a sentence that names what refused, and starts no daemon", async () => {
+    const base = folder();
+    const app = standInApp(base);
+    rmSync(join(app, "dist", "chain.js"));
+    const runDir = join(base, "run");
+    const { acts: given, started } = acts(app, runDir);
+
+    await expect(findOrStart(given)).rejects.toThrow(`Owlery could not copy the files of its background process into ${buildsFolder(runDir)}, so it started none: ENOENT: no such file or directory, stat '${join(app, "dist", "chain.js")}'`);
+    expect(started).toEqual([]);
+    expect(buildsOf(runDir)).toEqual([]);
+  });
+
   it("removes the copy where the process it started from it ended before it answered, rejects with the start's error, and makes the copy again at the next start", async () => {
     const base = folder();
     const app = standInApp(base);
