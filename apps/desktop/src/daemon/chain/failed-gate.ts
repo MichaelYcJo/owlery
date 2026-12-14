@@ -45,7 +45,7 @@ export function handsOver(run: FailedRun, standing: Pick<Standing, "review">): b
  * at a request, at its time limit or at the daemon's close, a command that
  * did not start and a signal name no case of the work for a crafter to fix.
  */
-export function failedAlone(end: Pick<GateEnd, "exitCode">, stop: string | null): boolean {
+export function failedAlone(end: Pick<GateEnd, "exitCode" | "signal" | "error">, stop: string | null): boolean {
   return stop === null && end.exitCode !== null && end.exitCode !== 0;
 }
 
