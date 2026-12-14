@@ -286,9 +286,10 @@ failure says the check failed alone and then passed on a tree that record
 still holds: read the `answer:` of the record's close against the diff. It
 is a `withheld` reason, naming the record, where the diff changes what that
 answer says the failure stands on, such as a case it says fails at the base
-too, or the code that case exercises, and a row otherwise. A `withheld` reason that an
-earlier inspection gave on a note is answered where a later run block of the
-same check stands below the note and its run wrote no note naming the file.
+too, or the code that case exercises, and a row otherwise. A `withheld`
+reason that an earlier inspection gave on a note is answered where a later
+run block of the same check stands below the note and its run wrote no note
+naming the file.
 A block of another check below the note answers nothing. A check writes a
 new block only after the branch changed that check's input, by the work's
 fix or by a merge of the base that fixed the case's cause.
