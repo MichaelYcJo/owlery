@@ -116,18 +116,26 @@ Each row holds for the daemon's chain, on a work item whose route takes review r
   file: docs/iadd.md
   section: A work item's directory
   to: **`trail/gate-failures/failure-N.md` holds one failure of a check that a crafter's pass answers.** The daemon's chain writes it where a check failed alone, and the order owes a verifying round after a close that reads `fixed`. The pull request check does not read the folder.
+    
+    check: apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-standing.test.ts apps/desktop/test/gate-failure-record.test.ts
 - add
   file: docs/iadd.ko.md
   section: 작업의 디렉터리
   to: **`trail/gate-failures/failure-N.md`는 crafter의 패스가 답하는 검사의 실패 하나를 담습니다.** 데몬의 체인은 검사가 혼자 돌고도 실패했을 때 이 기록을 쓰고, 순서는 `fixed`로 닫힌 뒤에 검증 회차를 빚집니다. PR 검사는 이 폴더를 읽지 않습니다.
+    
+    check: apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-standing.test.ts apps/desktop/test/gate-failure-record.test.ts
 - add
   file: docs/iadd.md
   section: The record blocks
   to: - **A failure of a check** holds one block opened by `failure: <N>`, with `check:`, `head:` and `exit:`, and nothing the command printed. Its close block opens with `verdict:`, `fixed <commit>` or `rejected`. A `fixed` close holds one `case:` line or more, each a failing case as the run printed it, and a `rejected` close holds the crafter's `answer:`.
+    
+    check: apps/desktop/test/gate-failure-record.test.ts apps/desktop/test/gate-failure-pass.test.ts
 - add
   file: docs/iadd.ko.md
   section: 기록의 블록
   to: - **검사의 실패**는 `failure: <N>`으로 여는 블록 하나에 `check:`, `head:`, `exit:`를 담고, 명령이 출력한 글은 담지 않습니다. 닫는 블록은 `verdict:`로 열고 `fixed <commit>`이나 `rejected`를 적습니다. `fixed`로 닫는 블록은 실행이 출력한 철자 그대로의 실패한 케이스를 `case:` 줄로 하나 이상 담고, `rejected`로 닫는 블록은 crafter의 `answer:`를 담습니다.
+    
+    check: apps/desktop/test/gate-failure-record.test.ts apps/desktop/test/gate-failure-pass.test.ts
 - change
   file: docs/iadd.md
   section: A workflow as data
@@ -142,10 +150,14 @@ Each row holds for the daemon's chain, on a work item whose route takes review r
   file: docs/iadd.md
   section: A workflow as data
   to: **Where a check fails alone in the daemon's chain, a crafter's pass answers the failure, a round reads the fix, and the check runs again; a check that fails again on the cases the pass named stops the chain.** A failure alone is a run that the command ended by its own exit with a code other than 0, with the machine not over its load or in the second run, which runs alone. The daemon commits it as a failure record, hands the pass what the run printed, which no commit holds, and the pass closes the record `fixed`, naming each failing case as the run printed it, or `rejected`. A close passes no check: only a passed run of the gate's step holds. The chain stops, and says why, where the check fails alone again and what it printed holds a case the last pass named, where the last pass rejected the failure, and where the last round is at the ceiling of rounds, so the loop ends by the rounds. A route with no review round, a skeleton with no fix pass and the chain command of a pane hand no failure over, and a failed check stops there for the person.
+    
+    check: apps/desktop/test/chain-gate-failures.test.ts apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-gate.test.ts
 - add
   file: docs/iadd.ko.md
   section: 데이터로서의 워크플로
   to: **데몬의 체인에서 검사가 혼자 돌고도 실패하면 crafter의 패스가 그 실패에 답하고, 회차가 수정을 읽고, 검사가 다시 돕니다. 패스가 밝힌 케이스에서 검사가 다시 실패하면 체인이 멈춥니다.** 혼자 돌고도 실패했다는 것은 기기가 부하를 넘기지 않은 실행이나 혼자 도는 두 번째 실행에서 명령이 스스로 0이 아닌 코드로 끝났다는 뜻입니다. 데몬은 그것을 실패 기록으로 커밋하고, 어떤 커밋에도 담기지 않는 실행의 출력을 패스에 넘깁니다. 패스는 실행이 출력한 철자 그대로 실패한 케이스를 밝히며 기록을 `fixed`로 닫거나 `rejected`로 닫습니다. 닫는 블록은 어떤 검사도 통과시키지 않고, 전체 검사의 단계가 돌려 통과한 실행만 성립합니다. 검사가 혼자 돌고 다시 실패했는데 그 출력에 지난 패스가 밝힌 케이스가 있으면, 지난 패스가 실패를 `rejected`로 닫았으면, 또는 마지막 회차가 회차의 상한에 닿았으면 체인은 이유를 말하며 멈춥니다. 그래서 이 반복은 회차로 끝납니다. 리뷰 회차가 없는 경로, 수정 패스가 없는 뼈대, 패널의 체인 명령은 실패를 넘기지 않고, 실패한 검사는 거기서 사람을 위해 멈춥니다.
+    
+    check: apps/desktop/test/chain-gate-failures.test.ts apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-gate.test.ts
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
