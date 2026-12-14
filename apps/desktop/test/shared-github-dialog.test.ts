@@ -76,8 +76,8 @@ describe("the dialog's search of GitHub, its count and its mark in the built app
     value(`[...document.querySelectorAll("#${list} li")].map((item) => ({ title: item.querySelector(".name").textContent, lines: [...item.querySelectorAll(".detail")].map((line) => line.textContent), failed: item.querySelector(".failed")?.textContent ?? null, offer: item.querySelector("button.offer")?.textContent ?? null }))`);
   /** Presses the button of the entry of that title in a list of the dialog. */
   const offer = (list: string, title: string): Promise<void> => value(`[...document.querySelectorAll("#${list} li")].find((item) => item.querySelector(".name").textContent === ${JSON.stringify(title)}).querySelector("button.offer").click()`);
-  /** The calls of `gh` the stand-in noted, each as its arguments joined by spaces. */
-  const calls = (): string[] => gh.calls();
+  /** The calls of `gh` the stand-in noted, each as its arguments joined by spaces, but the daemon's read of each repository's draft releases, which the built app's daemon makes and no case of the dialog asks about. */
+  const calls = (): string[] => gh.calls().filter((call) => !call.startsWith("api graphql"));
 
   beforeAll(async () => {
     made = temporaryRepository();
