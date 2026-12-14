@@ -166,9 +166,15 @@ describe("the typed run, without a person", () => {
       // The timers send the typing and wait for nothing: bytes before the Return, then the Return.
       setTimeout(() => appendFileSync(file, "글."), 400);
       setTimeout(() => appendFileSync(file, "\r"), 1000);
-      expect((await waitForTyped(app, new Received(file), line, 7, 10, false, STATE_MS)).toString()).toBe("글.\r");
-      const last = (): string | undefined => shown.at(-1);
+      const waiting = waitForTyped(app, new Received(file), line, 7, 10, false, STATE_MS);
+      // The bar is up at once, before a look's interval has passed.
+      await pause(50, "the bar's first look, which comes before the first interval");
+      expect(shown).toHaveLength(1);
       expect(shown[0]).toContain("what it received: nothing yet.");
+      expect((await waiting).toString()).toBe("글.\r");
+      const last = (): string | undefined => shown.at(-1);
+      // A look that finds the bar as it stands puts nothing up again.
+      expect(shown.every((text, at) => at === 0 || text !== shown[at - 1])).toBe(true);
       expect(shown).toContain(barText(line, 7, 10, false, Buffer.from("글.")));
       expect(last()).toBe(barText(line, 7, 10, false, Buffer.from("글.")));
       // Bytes after the line's end are the next line's: the bar of this line holds no look at them.
