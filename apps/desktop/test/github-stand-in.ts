@@ -19,6 +19,8 @@ export interface GhAnswer {
   err?: string;
   exit?: number;
   hold?: true;
+  /** Seconds the call waits before it answers. */
+  sleep?: number;
 }
 
 /** The stand-in `gh` in a folder of its own under `base`, the `GitHubCli` that runs it in `cwd`, the calls it noted, the process ids of the calls it holds, and the setting of an answer. */
@@ -34,6 +36,7 @@ export function githubStandIn(base: string, cwd: string) {
       'k="$1-$2"',
       // A held call stands until a signal ends it, or until the case's folder, which holds the stand-in, is gone.
       'if [ -e "$d/$k.hold" ]; then echo $$ >> "$d/held"; while [ -e "$0" ]; do sleep 0.1; done; exit 0; fi',
+      'if [ -e "$d/$k.sleep" ]; then sleep "$(cat "$d/$k.sleep")"; fi',
       'if [ -e "$d/$k.err" ]; then cat "$d/$k.err" >&2; fi',
       'if [ -e "$d/$k.out" ]; then cat "$d/$k.out"; else echo "[]"; fi',
       'exit "$(cat "$d/$k.exit" 2>/dev/null || echo 0)"',
@@ -47,7 +50,7 @@ export function githubStandIn(base: string, cwd: string) {
     held: () => lines("held").map(Number),
     answer: (call: GhCall, answer: GhAnswer): void => {
       const key = call.replace(" ", "-");
-      for (const end of ["out", "err", "exit", "hold"] as const) {
+      for (const end of ["out", "err", "exit", "hold", "sleep"] as const) {
         const value = answer[end];
         if (value === undefined) rmSync(join(folder, `${key}.${end}`), { force: true });
         else writeFileSync(join(folder, `${key}.${end}`), String(value));

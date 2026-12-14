@@ -190,6 +190,19 @@ describe("the daemon's reads of the drafts", () => {
     expect(kept.gh.held()).toHaveLength(1);
   });
 
+  it("answers a look that comes while a repository's read is under way with that read, and starts no second call for it (D9)", async () => {
+    const kept = await watching({ listsWaitMs: 20_000 });
+    kept.gh.answer("api graphql", { out: draftsText("ADMIN", [NEWER]), sleep: 0.6 });
+    await add(kept.c, kept.repo);
+    await until(() => (kept.gh.calls().length === 1 ? true : undefined), "the read under way");
+    const second = await client(kept.url);
+    await second.message("ready");
+    kept.c.send({ type: "readLists", requestId: 4 });
+    await kept.c.message("done", (m) => m.requestId === 4);
+    await repositoryWhere(second, (r) => r.drafts?.length === 1);
+    expect(kept.gh.calls()).toHaveLength(1);
+  });
+
   it("ends the call of gh under way at the daemon's close, starts no read queued behind it, and resolves the close (D10)", async () => {
     const kept = await watching();
     const other = temporaryRepository("other");
