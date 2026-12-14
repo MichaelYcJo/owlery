@@ -9,5 +9,5 @@
 
 ## Not done
 
-- The events of a terminal pane's line that failed are not kept, so a lost key is told from a key nobody pressed: out of scope in `frame/design.md` *Scope*, filed apart by the orchestrator from #1222's comment, which names its text.
+- The events of a terminal pane's line that failed are not kept, so a lost key is told from a key nobody pressed: out of scope in `frame/design.md` *Scope*, filed apart as #1232 on 2026-12-14.
 - A change of `editors:typed` that keeps its record when the pane check fails is #1230's.
