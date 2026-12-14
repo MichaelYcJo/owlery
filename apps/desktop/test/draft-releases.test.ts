@@ -60,15 +60,15 @@ describe("the reader of the answer to the query of the drafts", () => {
 });
 
 describe("the call of gh api graphql", () => {
-  /** A temporary repository and a stand-in for `gh` in it that notes the folder it ran in and its arguments one to a line, sleeps `sleep` seconds, prints `out`, writes `err` and exits with `exit`. */
-  function calling(answer: { out?: string; err?: string; exit?: number; sleep?: number }, limitMs = 20_000) {
+  /** A temporary repository and a stand-in for `gh` in it that notes the folder it ran in and its arguments one to a line, sleeps `sleep` seconds, prints `out`, writes `err` and exits with `exit`; with `onStop` it exits with that code at the signal that ends it. */
+  function calling(answer: { out?: string; err?: string; exit?: number; sleep?: number; onStop?: number }, limitMs = 20_000) {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const gh = join(made.base, "gh");
     const noted = join(made.base, "gh-calls.txt");
     writeFileSync(join(made.base, "out"), answer.out ?? "");
     writeFileSync(join(made.base, "err"), answer.err ?? "");
-    standIn(gh, [`{ pwd -P; printf '%s\\n' "$@"; } > '${noted}'`, answer.sleep === undefined ? "" : `sleep ${String(answer.sleep)}`, `cat '${join(made.base, "out")}'`, `cat '${join(made.base, "err")}' >&2`, `exit ${String(answer.exit ?? 0)}`].join("\n"));
+    standIn(gh, [`{ pwd -P; printf '%s\\n' "$@"; } > '${noted}'`, answer.sleep === undefined ? "" : `${answer.onStop === undefined ? "" : `trap 'exit ${String(answer.onStop)}' TERM\n`}sleep ${String(answer.sleep)} & wait $!`, `cat '${join(made.base, "out")}'`, `cat '${join(made.base, "err")}' >&2`, `exit ${String(answer.exit ?? 0)}`].join("\n"));
     return { ...made, cli: { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs }, noted: () => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "") : []) };
   }
 
@@ -102,6 +102,10 @@ describe("the call of gh api graphql", () => {
   it("says that gh did not end within its limit and was stopped, and that an answer not of the query's form is no list of releases (D7)", async () => {
     expect(await refusal(readDrafts(calling({ sleep: 30 }, 1000).cli))).toBe("gh api graphql did not end within 1 seconds and was stopped");
     expect(await refusal(readDrafts(calling({ out: JSON.stringify({ data: { viewer: {} } }) }).cli))).toBe("gh api graphql printed no list of releases Owlery reads");
+  });
+
+  it("says that gh was stopped at its limit even where it exits with 4 at the signal, and not that it is not logged in (D7)", async () => {
+    expect(await refusal(readDrafts(calling({ sleep: 30, onStop: 4 }, 1000).cli))).toBe("gh api graphql did not end within 1 seconds and was stopped");
   });
 
   it("starts no call once the signal that ends it has fired, and says so", async () => {
