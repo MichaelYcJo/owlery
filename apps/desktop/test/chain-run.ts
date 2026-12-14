@@ -238,9 +238,10 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
   const count = (): number => (existsSync(join(folder, "count")) ? Number(readFileSync(join(folder, "count"), "utf8").trim()) : 0);
   // The built app's daemon reads each repository's draft releases through `gh api graphql` (`src/daemon/draft-releases.ts`), which no case of the calls below asks of it, so the calls the cases read leave it out; the stand-in answers it with a repository that holds no release.
   const raw = (): string[][] => Array.from({ length: count() }, (_, index) => readFileSync(join(folder, `call-${String(index + 1)}`), "utf8").replace(/\n$/u, "").split("\n"));
-  // The numbers, counted from 1, of the calls that are no read of the draft releases: `environments` and `bodies` list the calls `calls` lists, in its order.
-  const asked = (): number[] => raw().flatMap(([group, call], index) => (group === "api" && call === "graphql" ? [] : [index + 1]));
-  const noted = (): string[][] => asked().map((number) => raw()[number - 1] ?? []);
+  // Each call that is no read of the draft releases with its number, counted from 1, from one reading of the folder: `environments` and `bodies` list the calls `calls` lists, in its order.
+  const listed = (): { args: string[]; number: number }[] => raw().flatMap((args, index) => (args[0] === "api" && args[1] === "graphql" ? [] : [{ args, number: index + 1 }]));
+  const asked = (): number[] => listed().map(({ number }) => number);
+  const noted = (): string[][] => listed().map(({ args }) => args);
   const calls = (): string[][] => {
     const all = noted();
     const other = all.find(([group, call]) => (group === "repo" ? call !== "view" : group !== "pr" || call === "repo" || !(GH_CALLS as readonly string[]).includes(call ?? "")));
