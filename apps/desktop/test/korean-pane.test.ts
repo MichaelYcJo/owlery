@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { BuiltApp } from "./built-app";
 import { barText, ENTER, FIXTURE, fixtureAfter, formatFixture, type Line, type LineResult, type Noted, readFixture, Received, type Step, stepsOf, typedTwice, verdicts, waitForTyped, withEnter } from "./korean-pane";
-import { pause, STATE_MS } from "./waits";
+import { pause, STATE_MS, until } from "./waits";
 
 describe("the typed run, without a person", () => {
   const down = (code: string, keyCode: number, key: string): Noted => ({ type: "keydown", code, keyCode, key });
@@ -154,7 +154,7 @@ describe("the typed run, without a person", () => {
     }
   });
 
-  it("changes the bar while a line is typed, and lands no change after the line's Return arrived", async () => {
+  it("changes the bar while a line is typed, and lands no change after the line's wait ended", async () => {
     const folder = mkdtempSync(join(tmpdir(), "owlery-typed-bar-"));
     try {
       const file = join(folder, "received");
@@ -163,25 +163,62 @@ describe("the typed run, without a person", () => {
       const shown: string[] = [];
       // The bar is put over the page by one call of the page's evaluation, whose script holds the text as JSON.
       const app = { evaluate: async (script: string): Promise<void> => void shown.push(JSON.parse(/bar\.textContent = (".*");/u.exec(script)?.[1] ?? '""') as string) } as unknown as BuiltApp;
-      // The timers send the typing and wait for nothing: bytes before the Return, then the Return.
-      setTimeout(() => appendFileSync(file, "글."), 400);
-      setTimeout(() => appendFileSync(file, "\r"), 1000);
+      const typing = barText(line, 7, 10, false, Buffer.from("글."));
       const waiting = waitForTyped(app, new Received(file), line, 7, 10, false, STATE_MS);
-      // The bar is up at once, before a look's interval has passed.
-      await pause(50, "the bar's first look, which comes before the first interval");
-      expect(shown).toHaveLength(1);
-      expect(shown[0]).toContain("what it received: nothing yet.");
+      // The bar is up at once: the first look is made in the call, before a look's interval has passed.
+      expect(shown).toEqual([barText(line, 7, 10, false)]);
+      appendFileSync(file, "글.");
+      // The bytes typed before the Return show in the bar while no Return has arrived.
+      await until(() => (shown.includes(typing) ? true : undefined), "the bar of the bytes typed before the Return");
+      appendFileSync(file, "\r");
       expect((await waiting).toString()).toBe("글.\r");
-      const last = (): string | undefined => shown.at(-1);
       // A look that finds the bar as it stands puts nothing up again.
       expect(shown.every((text, at) => at === 0 || text !== shown[at - 1])).toBe(true);
-      expect(shown).toContain(barText(line, 7, 10, false, Buffer.from("글.")));
-      expect(last()).toBe(barText(line, 7, 10, false, Buffer.from("글.")));
+      expect(shown.at(-1)).toBe(typing);
       // Bytes after the line's end are the next line's: the bar of this line holds no look at them.
       const settled = shown.length;
       appendFileSync(file, "x");
       await pause(500, "a look of the bar after the line's wait, which must not come");
       expect(shown).toHaveLength(settled);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("ends a line's wait only once the look in flight has landed", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-typed-bar-"));
+    try {
+      const file = join(folder, "received");
+      writeFileSync(file, "");
+      const line = readFixture().lines.find((each) => each.text === "글.") as Line;
+      // A page that answers the first bar at once and holds its answer to every later one until the case lets it go, so a look stands in flight when the line's Return arrives.
+      const asked: string[] = [];
+      let answer = (): void => undefined;
+      const app = {
+        evaluate: (script: string): Promise<void> => {
+          asked.push(JSON.parse(/bar\.textContent = (".*");/u.exec(script)?.[1] ?? '""') as string);
+          return asked.length === 1 ? Promise.resolve() : new Promise<void>((resolve) => (answer = resolve));
+        },
+      } as unknown as BuiltApp;
+      // The receiver's file, read as the run reads it, saying when its wait for the line has returned.
+      class Seen extends Received {
+        returned = false;
+        override async typed(ms: number): Promise<Buffer> {
+          const bytes = await super.typed(ms);
+          this.returned = true;
+          return bytes;
+        }
+      }
+      const received = new Seen(file);
+      let ended = false;
+      const waiting = waitForTyped(app, received, line, 7, 10, false, STATE_MS).then((bytes) => ((ended = true), bytes));
+      appendFileSync(file, "글.");
+      await until(() => (asked.length === 2 ? true : undefined), "a look of the bytes typed, which the page holds");
+      appendFileSync(file, "\r");
+      await until(() => (received.returned ? true : undefined), "the wait for the line's Return");
+      expect(ended).toBe(false);
+      answer();
+      expect((await waiting).toString()).toBe("글.\r");
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
