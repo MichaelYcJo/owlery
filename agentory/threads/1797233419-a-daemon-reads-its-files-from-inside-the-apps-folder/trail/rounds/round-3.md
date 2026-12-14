@@ -57,6 +57,11 @@ It then replaces the name with `<name>` in each of the four lines:
 
 Each placeholder stands inside backticks in the middle of its line, so no prose line opens with `<`. After the edit, the search of this record's opening, run at the fix's commit, prints no line. This record writes no instance of the name: its search reads the name from `4e319397e`.
 
+```iadd
+verdict: fixed 51eeded0b
+answer: The record quoted the product in four lines and in the constant's quoted value; `2b97f0c16` and `51eeded0b` write `<name>` there, with one sentence defining it, and `grep -rn -i chrome` over the work item's directory prints nothing at `51eeded0b`. The change touches the work item's records alone.
+```
+
 ## Confirmations
 
 ```iadd
