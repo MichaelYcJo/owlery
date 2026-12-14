@@ -20,7 +20,7 @@ import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-
 import { rejectedNoteSays } from "../src/daemon/gate-stage";
 import { gateText } from "../src/daemon/inspection-records";
 import { BROAD_GATE, type Chain } from "../src/shared/protocol-chain";
-import { type CrafterWork, clean, fixes, givenInspection, roles, runSection } from "./chain-roles";
+import { type CrafterWork, askBlock, clean, fixes, givenInspection, roles, runSection } from "./chain-roles";
 import { GATE_GIVEN, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, write } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
@@ -237,6 +237,13 @@ describe("a check that fails alone in the daemon's chain", () => {
     expect(await c.startChain(a.id)).toBe("done");
     expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["fix-pass", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     expect(git(a.worktree, "show", `HEAD:${FAILURE}`)).toBe(failureRecordText({ workItem: NAME, number: 1, check: BROAD_GATE, head: on.failedOn, exit: 3 }));
+  });
+
+  it("has the orchestrator rule on a question the pass's answer asks, and goes on to the round (S1 of #147)", async () => {
+    const asks = askBlock({ asks: "Does the greeting end with a full stop?", grounds: "The failing case reads one.", options: [["yes", "the fix stands"], ["no", "the case is wrong"]], default: "yes" });
+    const { c, a } = await settled({ crafter: onFailure((cwd) => `${asks}\n${fixesTheCase(cwd)}`) });
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["ruling", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
   });
 
   it("stops the chain where the failure record is not committed, saying why, and hands the failure over at the next start (S1 of #147)", async () => {
