@@ -76,6 +76,11 @@ describe("draftGroup", () => {
     ]);
   });
 
+  it("leaves the time out of the sentence where the daemon sent no time of the last read", () => {
+    const group = draftGroup([repository({ drafts: [draft("v0.7.0", "2026-12-14T11:00:00Z")], draftsFailure: "the repository has no remote" })], "", "all", NOW);
+    expect(group?.notes).toEqual(["GitHub was last read for project, and the latest read failed: the repository has no remote."]);
+  });
+
   it("says nothing of a failed read of a repository that holds no draft, while another repository's drafts stand", () => {
     const group = draftGroup([repository({ id: 1, drafts: [], draftsFailure: "the repository has no remote" }), repository({ id: 2, name: "tool", drafts: [draft("v2.0.0", "2026-12-13T11:00:00Z")], draftsReadAt: NOW })], "", "all", NOW);
     expect(group?.notes).toEqual([]);
