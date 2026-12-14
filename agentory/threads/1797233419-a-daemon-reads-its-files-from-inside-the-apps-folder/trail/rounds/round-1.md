@@ -68,6 +68,12 @@ const copy = join(builds, name);
 
 `package.ts:330` then expects the copy under that name: it computes the name with `copyName(appFiles)`, which `package.ts` imports from `../main/daemon-files`, and plants its folder of the package's own name under it. A case of `daemon-files.test.ts` holds the fix with two stand-in app folders whose `daemon.js` agree and whose `bundle/` differ: the second start runs a copy whose `bundle/` has the second folder's bytes.
 
+```iadd
+verdict: fixed 9ef825d30
+answer: Built to the fold's design (`frame/design.md` *Scope* item 9 and S14, `493c644c3`), not to the round's paste-ready fix, which the fold rejected in `frame/plan.md` *Alternatives considered* ("The copy is named by a hash of its files…"). `copyHash(dist, nodeModules)` of `apps/desktop/src/main/daemon-files.ts` hashes each folder's and file's path in the copy, in name order, with each file's length and bytes, for `chain.js`, `bundle/` and each folder of `OUTSIDE_MODULES` that stands, following symbolic links and leaving out `daemon.js`; `apps/desktop/build.mjs` now builds `daemon.js` last, after the two steps that write into the bundle, writes the hash at its head as a comment and takes its `external` list from `OUTSIDE_MODULES`, so `buildOf`, `wholeCopy`, `mayRun`, `otherBuild` and `package.ts` are unchanged. No mechanism was replaced: the copy is still named by the build of `daemon.js`. Choices from the three new `left to the build` rows: a banner comment, not a constant; no file mode in the hash; the daemon's `external` list from `OUTSIDE_MODULES` (the chain command's `["node-pty"]` and the main process's list stay as written). Cases: eight kinds of difference, no byte of `daemon.js` read, one hash for the same files at two places (`apps/desktop/test/daemon-files.test.ts` *copyHash*), and the built `dist/daemon.js` holding `copyHash` of the `apps/desktop` it was built in (`apps/desktop/test/daemon-files-app.test.ts` *the built daemon's script*). Seen red: `agentic mutate src/main/daemon-files.ts --timeout 1800` with six mutants (reads `daemon.js`; reads no bytes; reads no path; skips `ws`; reads `ws` alone; reads `chain.js` alone) and `--tests "node scripts/test-in-electron.mjs test/daemon-files.test.ts -t copyHash"` printed `agentic mutate: 6 mutants, 6 red, 0 SURVIVED, 0 with no verdict (42.9s)`; `agentic red --from 4f99d4dc1 --timeout 1200 --tests "env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/daemon-files-app.test.ts -t built" build.mjs` printed `agentic red: red (exit 1 with the paths as 4f99d4dc1 holds them, exit 0 at HEAD 1376cf841; …)`, its failing line the `toContain` of the hash. The finding's `git grep` run again at `1376cf841` still prints `daemon-files.ts:6`, `:117`, `:120`, `:133`, `:149`, `package.ts:330`, `daemon-files.test.ts:131`, `changelog.md:5`, `frame/design.md` and `frame/plan.md` lines and this record: each stands, since the fold keeps the copy's name as the build of `daemon.js`, whose bytes now change with every member. Real path at `1376cf841`: `pnpm --filter @owlery/desktop run package` then `package:verify`, every check `ok`, the daemon's `script` under `builds/27714ccb…/`, and the package's `daemon.js` opens with the hash comment. The hash is read from the build machine's `node_modules`, and the package's copy is the packager's copy of those folders, so a change of the packager alone that changes the files it copies would not change the hash (read, not probed). Phase records left as their commits hold them: `trail/phases/phase-1.md` *Decisions settled while writing the code* says `OUTSIDE_MODULES` follows the `external` lists of `build.mjs`, where HEAD's `build.mjs` takes the daemon's list from it; `trail/phases/phase-2.md` *The frame, judged before the build* says the README names 0.7.0, where HEAD names 0.8.0 (round 1's nit, written in `1376cf841`, with the `gaps.md` *Not done* item removed).
+location: `apps/desktop/build.mjs`
+```
+
 ### 2. A daemon a window is attached to loses its copy where two apps of different builds start daemons on one run folder at once
 
 ```iadd
@@ -129,6 +135,11 @@ for (const name of names) {
 
 `DaemonStartActs`' `Found` then reads `{ script?: string; pid?: number }`, which `Discovery` already is. The markers stand beside the copy and not in it, so the case of S2 (`daemon-files.test.ts`, "writes no file under it or beside it") is read again: it now holds that a later start writes no file under the copy. A case holds the fix with two acts on one run folder. The first start's stand-in daemon is a living process, and the second start's answering daemon names another copy: the first copy stays while that process lives and goes once it has ended. The fix needs a correction row of the `chosen` row at `frame/plan.md:39`.
 
+```iadd
+verdict: deferred #1271
+answer: The fold at `493c644c3` rejected the marker fix for this work and moved two daemons on one run folder out of *Scope* (`frame/design.md` *Scope*, out, "Two daemons on one run folder at once"; `frame/plan.md` *Alternatives considered*, the two rows after "The app removes every folder…"), and the orchestrator's row of `frame/plan.md` *Judgments of the run* (`7c704adac`) names #1271, filed on 2026-12-15, as its home. No code changed for it in this pass.
+```
+
 ### 3. The `check:` line `## Rule changes` writes for *What a session survives* names no file that holds a replaced app folder under a running daemon
 
 ```iadd
@@ -145,6 +156,11 @@ Why it matters: the settle writes the `to` of these two operations into `docs/ar
 ```
 
 The same `to` stands for both operations, the English at `design.md:147` and the Korean at `design.md:152`, as a correction row of `frame/plan.md` *Judgments of the run*.
+
+```iadd
+verdict: fixed 493c644c3
+answer: The framer's fold rewrote the `to` of both `check:` operations of `frame/design.md` *Rule changes* (English and Korean) to add `apps/desktop/test/daemon-files-starts.test.ts` and `apps/desktop/test/daemon-files-app.test.ts`, as the finding's text gives it, and the `left to the build` row on test files now keeps a case of the rule's claims in a file its `check:` line names. This pass's new cases stand in `daemon-files.test.ts` and `daemon-files-app.test.ts`, both on that line.
+```
 
 ## Confirmations
 
