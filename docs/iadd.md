@@ -240,4 +240,4 @@ The rounds of the Owl Chain stop fixing every finding where a chain of findings 
 
 ### What no code reads yet
 
-An inspector module's stage agent is the role bundle's definition of the inspector, since a stage of a workflow's own may name a definition of its folder (#756) and a module's may not (#781). The window's editor of a workflow and of an inspector module is issue #350's, in the milestone `milestone 4: the person's hands on the work`. No stage and no check of Owlery compares a repository's code with the original that `agentory/parity.json` declares, since the role bundle holds no tracer and no reader of that file.
+An inspector module's stage agent is the role bundle's definition of the inspector, since a stage of a workflow's own may name a definition of its folder (#756) and a module's may not (#781). The window's editor of a workflow and of an inspector module is issue #350's, in the milestone `workflows: a person's own, and shared`. No stage and no check of Owlery compares a repository's code with the original that `agentory/parity.json` declares, since the role bundle holds no tracer and no reader of that file.

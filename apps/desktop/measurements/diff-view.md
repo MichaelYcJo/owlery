@@ -128,5 +128,5 @@ esbuild's metafile of the head's bundle gives 469,797 bytes of the gain to CodeM
 ## Not measured
 
 - A person's start of the app, as `measurements/memory.md` *The kind of start* describes it.
-- Monaco, which `docs/architecture.md` *Open decisions*, row "Editor component", weighs against CodeMirror 6. #180 measures it.
+- Monaco. `measurements/editor-component.md` measures it beside CodeMirror 6, and `docs/architecture.md` *The editor component* states the decision that measurement gave.
 - The memory with the tab open and a file of 10,000 lines drawn and scrolled through, and the time to draw a file whose row is not in the view's changed files, which list the first 50 files by path.

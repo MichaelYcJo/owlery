@@ -26,6 +26,7 @@ import { spanSays } from "../src/renderer/view/line-comments";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
 import { OFFERED, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
+import { editViews } from "./screenshots-edit";
 import { hotfixCountSays } from "../src/renderer/view/open-pull-request";
 
 /** The finished work item's agent stages and the cell of the sheet's model column each holds, which the broad gate's line leaves empty: the bundle's workflow gives a round and the inspection their models, and the pane that ran the fix pass was handed `PANE_MODEL`. */
@@ -82,6 +83,8 @@ const MENU = `[role="menu"]`;
 const dialogOpen = (id: string): Promise<void> => app.until(`document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id}`);
 const dialogClosed = (id: string): Promise<void> => app.until(`!document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id} closed`);
 const QUEUED_LINE = `#repositories button[data-work-item="${QUEUED_ID}"]`;
+/** The count of the panes' tabs the view draws. */
+const TAB_COUNT = `document.querySelectorAll("#tabs .tab").length`;
 const AT_REVIEW_ID = WORK_ITEMS.findIndex(({ title }) => title === AT_REVIEW) + 1;
 /** What the queued work item's pane, listed again from its record with its turn cut, says over its screen. */
 const RESUME_SAYS = paneOffer({ id: 1, kind: "claude", alive: false, workItemId: QUEUED_ID, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null, resume: { can: true, cut: true } }, PANE_KINDS)?.says;
@@ -239,6 +242,8 @@ async function toChanges(): Promise<void> {
   await show.changes();
 }
 
+const edit = editViews(() => show.files());
+
 export const show: Record<View, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
@@ -345,6 +350,28 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click("#back .finding .places .open");
     await app.until(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent).join() === "A greeting" && document.querySelector("#changes .finding-diff .cm-line.diff-added")?.textContent === "A greeting." && document.querySelector("#place-tabs .tab.changes.active")`, "the finding's file at its line, over the fix's diff, in the Changes tab");
   },
+  files: async () => {
+    // The finished work item's view with its Files tab in front: the folder of the Korean file open and the file drawn as the worktree holds it, under its head.
+    if (!(await app.evaluate<boolean>(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)}`))) await show.finished();
+    await app.click("#place-tabs .tab.files .label");
+    const folder = KOREAN_PATH.slice(0, KOREAN_PATH.lastIndexOf("/"));
+    await app.until(`document.querySelector('#files .tree-row[data-path="${folder}"]')`, "the finished work item's Files tab with its top folder listed");
+    await app.click(`#files .tree-row[data-path="${folder}"]`);
+    await app.until(`document.querySelector('#files .tree-row[data-path="${KOREAN_PATH}"] .mark')?.textContent === "A"`, "the folder of the Korean file open, the file marked added");
+    await app.click(`#files .tree-row[data-path="${KOREAN_PATH}"]`);
+    await app.until(`[...document.querySelectorAll("#files .file-text .cm-line")].map((line) => line.textContent).join("\\n") === ${JSON.stringify(KOREAN_LINES)}`, "the Korean file drawn as the worktree holds it, in the Files tab");
+  },
+  "files-finding": async () => {
+    // The finished work item's view with the finding's file opened in the Files tab from "Open file" on its sentence in the Changes tab: the worktree's file at the finding's line, marked, with the sentence that says it differs from the commit round 1 read. The sheet is reached through its own tab, as in the view `finding`.
+    if (!(await app.evaluate<boolean>(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)}`))) await show.finished();
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .finding .places .open")`, "the finished work item's sheet with its finding's place");
+    await app.click("#back .finding .places .open");
+    await app.until(`document.querySelector("#changes .finding-head button") && document.querySelector("#place-tabs .tab.changes.active")`, "the finding's file with \"Open file\" on its sentence");
+    await app.click("#changes .finding-head button");
+    await app.until(`document.querySelector("#place-tabs .tab.files.active") && document.querySelector("#files .file-head .path")?.textContent === "feature.txt" && [...document.querySelectorAll("#files .file-text .cm-line.diff-marked")].map((line) => line.textContent).join() === "A greeting." && document.querySelector("#files .file-differs")`, "the worktree's file at the finding's line, marked, with the sentence that it differs from the round's commit");
+  },
+  ...edit.show,
   lapsed: async () => {
     await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(LAPSED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Inspection lapsed, cleared at ${lapsedClearedAt.slice(0, 7)}`)} && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(`\`${AFTER_THE_INSPECTION}\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.`)} && [...document.querySelectorAll("#view-inspection button")].filter((button) => button.closest("[hidden]") === null).map((button) => button.textContent).join() === "New inspection" && [...document.querySelectorAll("#back .stage")].length > 0 && [...document.querySelectorAll("#back .stage")].every((line) => line.querySelector(".model")?.textContent === "") && ${CRAFTER_NOTE} === "1 commit" && document.querySelector('${place("inspector")} .note')?.textContent === "Inspection lapsed" && document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .lapsed-by")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${lapsedBy.slice(0, 7)}`)}) && [...document.querySelectorAll("#back .sum")].some((sum) => sum.textContent.includes("ran outside Owlery's daemon")) && !document.getElementById("pull-request-offer").hidden && document.querySelector("[data-pull-request-says]")?.textContent.startsWith(${JSON.stringify(`The inspection cleared at \`${lapsedClearedAt.slice(0, 7)}\` lapsed at \`${lapsedBy.slice(0, 7)}\``)}) && document.querySelector("#pull-request-offer [data-way-back] .new-inspection:not([hidden]) button")?.textContent === "New inspection"`, "the lapsed work item's view with the inspection sheet in front, naming the commit that lapsed it and saying that its stages ran outside the daemon, each line's cell of the model column empty, its crafter's place counting that commit alone, the lapsed inspection and its sentence at its foot, with the control New inspection after them, and its pull request section's refusal with New inspection beside it");
@@ -450,15 +477,14 @@ export const show: Record<View, () => Promise<void>> = {
   },
   resume: async () => {
     await app.click(QUEUED_LINE);
-    // The work item's shell pane stands in front, so the tab of its Claude Code pane is pressed to bring that pane to the stage. The strip scrolls where its tabs overflow it, as they do behind the inspection sheet's and the Changes tab here, so the tab is first scrolled into the strip's view, as a person scrolls to it.
+    // The work item's shell pane stands in front, so the tab of its Claude Code pane is pressed to bring that pane to the stage.
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && [...document.querySelectorAll("#tabs .tab:not(.back) button.label")].some((label) => label.textContent === "Claude Code")`, `the view of ${QUEUED} with the tab of its Claude Code pane`);
     await app.evaluate(`(() => { for (const label of document.querySelectorAll("#tabs .tab:not(.back) button.label")) label.toggleAttribute("data-pressed-here", label.textContent === "Claude Code"); })()`);
-    await app.evaluate(`document.querySelector("#tabs button.label[data-pressed-here]").scrollIntoView({ block: "nearest", inline: "nearest" })`);
     await app.click(`#tabs button.label[data-pressed-here]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer p")?.textContent === ${JSON.stringify(RESUME_SAYS)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer button")?.textContent === "Resume"`, `the view of ${QUEUED} with its pane listed again from its record, offering its resume and saying its turn was cut`);
   },
   conversations: async () => {
-    // The queued work item's pane bar opens the list of the repository's conversations, which reads the transcripts of the run's config folder: the work item's own first, then the shown work item's, the main checkout's, and one in a folder and on a branch since gone, with the one that could not be read counted under them.
+    // The queued work item's view's head opens the list of the repository's conversations, which reads the transcripts of the run's config folder: the work item's own first, then the shown work item's, the main checkout's, and one in a folder and on a branch since gone, with the one that could not be read counted under them.
     await app.click(QUEUED_LINE);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#pane-buttons button[data-list]") !== null`, `the view of ${QUEUED} with the pane bar's button of the conversations`);
     await app.click("#pane-buttons button[data-list]");
@@ -484,9 +510,7 @@ export const show: Record<View, () => Promise<void>> = {
   tabs: async () => {
     await app.click(`#repositories button[data-work-item="${AT_REVIEW_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${TAB_COLOURS_DRAWN} === ",${TAB_COLOURS.join()}" && [...document.querySelectorAll("#tabs .tab .label")].map((label) => label.textContent).join() === "Shell 1,Shell 2,${MARKED_NAME},Shell 4"`, `the view of ${AT_REVIEW} with its first tab plain, its others marked ${TAB_COLOURS.join(", ")}, and its blue tab named ${MARKED_NAME}`);
-    // The marked tabs stand at the strip's end, and the strip scrolls where its tabs overflow it, so it is scrolled to its last tab, as a person scrolls it, and the three marks are in sight. On 2026-12-02 the sheet's tab and the four panes' took 389 px of a strip 244 px wide at the window's size (#560), and the Changes tab stands among them too.
-    await app.evaluate(`document.querySelector("#tabs .tab:last-child").scrollIntoView({ block: "nearest", inline: "nearest" })`);
-    // The strip scrolls by whole pixels and its tabs are laid out in fractions of one, so a tab scrolled to the strip's end can stand a fraction of a pixel past it: 0.08 px on 2026-12-02.
+    // The places' tabs stand still and the four panes' tabs stand in a part of their own, which holds them whole at the window's size (#1207), so the three marks are in sight with no scroll. The tabs are laid out in fractions of a pixel, so a tab can stand a fraction of one past the strip's edge.
     await app.until(`(() => { const strip = document.getElementById("tab-strip").getBoundingClientRect(); return [...document.querySelectorAll("#tabs .tab[data-colour]")].every((tab) => { const box = tab.getBoundingClientRect(); return box.left > strip.left - 1 && box.right < strip.right + 1; }); })()`, "the strip with its marked tabs whole in sight");
     // The menu of the blue tab checks Blue in its row. It is opened by a press of the right button at the bottom left of the tab's label, so it opens under the strip and leaves the tabs' bars in sight.
     await rightPress(`#tabs .tab[data-colour="blue"] .label`, "bottom left");
@@ -500,6 +524,21 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
     await dialogOpen("pane-name-dialog");
     await app.until(`document.getElementById("pane-name-head").textContent === ${JSON.stringify(`Rename ${MARKED_NAME}`)} && document.getElementById("pane-name-field").value === ${JSON.stringify(MARKED_NAME)} && document.activeElement === document.getElementById("pane-name-field")`, `the rename dialog of ${MARKED_NAME}, with the keyboard in its field`);
+  },
+  "tabs-more": async () => {
+    // The work item at review with shells opened from the head's button, as a person opens them, until its panes' tabs are wider than their part of the strip and "More tabs" is drawn. The part is scrolled to its start, so its first tabs stand beside the places' tabs and the later ones are cut at the strip's edge, and "More tabs" is pressed.
+    await app.click(`#repositories button[data-work-item="${AT_REVIEW_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${TAB_COUNT} === ${String(1 + TAB_COLOURS.length)}`, `the view of ${AT_REVIEW} with its ${String(1 + TAB_COLOURS.length)} tabs`);
+    for (let opened = 0; opened < 8 && (await app.evaluate<boolean>(`document.getElementById("tabs-more").hidden`)); opened += 1) {
+      const before = await app.evaluate<number>(TAB_COUNT);
+      await app.evaluate(`(() => { for (const button of document.querySelectorAll("#pane-buttons button")) button.toggleAttribute("data-pressed-here", button.textContent === "+ Shell"); })()`);
+      await app.click(`#pane-buttons button[data-pressed-here]`);
+      await app.until(`${TAB_COUNT} === ${String(before + 1)}`, `a shell pane more in the view of ${AT_REVIEW}`);
+    }
+    await app.until(`!document.getElementById("tabs-more").hidden`, "More tabs drawn");
+    await app.evaluate(`void (document.getElementById("tabs").scrollLeft = 0)`);
+    await app.click("#tabs-more");
+    await app.until(`document.querySelector('${MENU}')?.getAttribute("aria-label") === "More tabs" && document.querySelectorAll('${MENU} [role="menuitem"]').length > 0`, "the menu of More tabs with the tabs out of sight");
   },
   dialog: async () => {
     await show.inbox();
@@ -745,6 +784,7 @@ export const show: Record<View, () => Promise<void>> = {
 
 /** Closes what a view opened over the window, so the next view starts from the window alone. */
 export const leave: Partial<Record<View, () => Promise<void>>> = {
+  ...edit.leave,
   "cleared-again": async () => {
     // The sidebar's list is scrolled back to its top, as every other view draws it.
     await app.evaluate(`(() => { let list = document.querySelector('#repositories button[data-work-item]'); while (list !== null && list.scrollHeight <= list.clientHeight) list = list.parentElement; if (list !== null) list.scrollTop = 0; })()`);
@@ -791,6 +831,13 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   route: async () => {
     await app.click("#route-cancel");
     await dialogClosed("route-dialog");
+  },
+  "tabs-more": async () => {
+    // The menu is closed, and the shells opened for the view are closed through the daemon, so the view `tabs` of the next appearance finds the four tabs the scene made.
+    await leave.menu?.();
+    const own = (await listed()).sessions.filter((session) => session.workItemId === AT_REVIEW_ID).sort((a, b) => a.id - b.id);
+    for (const pane of own.slice(1 + TAB_COLOURS.length)) await listed({ type: "close", id: pane.id });
+    await app.until(`${TAB_COUNT} === ${String(1 + TAB_COLOURS.length)}`, `the ${String(1 + TAB_COLOURS.length)} tabs of ${AT_REVIEW} again`);
   },
   rename: async () => {
     await app.click("#pane-name-cancel");

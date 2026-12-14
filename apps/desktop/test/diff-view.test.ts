@@ -159,8 +159,8 @@ describe("the Changes tab in the built app", () => {
     await app.until(`document.querySelector('#repositories button[data-work-item="${String(shown.id)}"] .mark[data-inspection="cleared"]')`, "the cleared inspection on the work item's line");
     await openView(shown);
     await app.until(`document.querySelector("#place-tabs .tab.changes")`, "the Changes tab");
-    // The view opens to its inspection sheet; the Changes tab stands after the sheet's tab and before the pane's.
-    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.querySelector(".label").textContent)`)).toEqual(["Inspection sheet", "Changes", "Shell"]);
+    // The view opens to its inspection sheet; the Changes tab stands after the sheet's tab, and the Files tab after it before the pane's.
+    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.querySelector(".label").textContent)`)).toEqual(["Inspection sheet", "Changes", "Files", "Shell"]);
     expect(await sent()).toEqual({ readDiffFiles: 0, readDiffFile: 0, readFileAt: 0 });
     expect(await place()).toEqual({ shown: false, parts: 0, editors: 0 });
 
@@ -175,7 +175,7 @@ describe("the Changes tab in the built app", () => {
     expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="한국어.txt"] .cm-line.diff-added')].map((line) => line.textContent)`)).toEqual(KOREAN);
     expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="한국어.txt"] .cm-line.diff-added')].map((line) => line.dataset.new)`)).toEqual(["1", "2", "3"]);
     expect(await app.evaluate(`document.querySelector('#changes [data-path="한국어.txt"] .cm-line.diff-hunk').dataset.hunk`)).toBe("0,0,1,3");
-    expect(await app.evaluate(`document.querySelector('#changes [data-path="feature.txt"] .file-head').textContent`)).toBe("feature.txtModified+1 −3");
+    expect(await app.evaluate(`document.querySelector('#changes [data-path="feature.txt"] .file-head').textContent`)).toBe("feature.txtModified+1 −3Open file");
     // A line that holds a carriage return is one drawn line with that character in its text, and the line after it carries its own number.
     await app.evaluate(`document.querySelector('#changes [data-path="progress.txt"]').scrollIntoView({ block: "start" })`);
     await app.until(`document.querySelector('#changes [data-path="progress.txt"] .cm-line.diff-added')`, "the lines of the file with a carriage return drawn");
@@ -209,7 +209,7 @@ describe("the Changes tab in the built app", () => {
     expect(await app.evaluate(`document.querySelector("#changes .changes-says").textContent`)).toBe(`Commit ${fix} against its first parent ${git(shown.worktree, "rev-parse", "--short=7", `${fixedIn}^`).trim()}.`);
     expect(await app.evaluate(`document.querySelector("#changes .changes-bar select").value`)).toBe(`commit ${fix}`);
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .diff-file")].map((file) => file.dataset.path)`)).toEqual(["feature.txt"]);
-    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false]);
+    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false, false]);
 
     // By keyboard: a changed file's row, focused and pressed with Enter, opens the branch at that file.
     await app.evaluate(`document.querySelector('#view-detail section.files .file > .open[title*="한국어.txt"]').focus()`);
@@ -239,7 +239,7 @@ describe("the Changes tab in the built app", () => {
     await app.until(`document.querySelector("#back .finding .places .open")`, "the finding's place as a button");
     await app.click("#back .finding .places .open");
     await app.until(`document.querySelector("#changes .finding-text .cm-line.diff-marked") && document.querySelector("#changes .finding-diff .cm-line")`, "the finding's file and the fix's diff");
-    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false]);
+    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false, false]);
     expect(await app.evaluate(`document.querySelector("#changes .finding-says").textContent`)).toBe(`Finding 1 of round 1: feature.txt, line 1, as round 1 read it at ${target.slice(0, 7)}.`);
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent)`)).toEqual(["A greeting"]);
     // The file's three lines, the carriage return of the second its own character, and no empty line after the newline that ends the last.

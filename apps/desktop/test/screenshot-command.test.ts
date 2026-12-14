@@ -46,6 +46,10 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-comment.png",
       "night-watch-dark-comments.png",
       "night-watch-dark-finding.png",
+      "night-watch-dark-files.png",
+      "night-watch-dark-files-finding.png",
+      "night-watch-dark-file-edit.png",
+      "night-watch-dark-file-held.png",
       "night-watch-dark-lapsed.png",
       "night-watch-dark-commits.png",
       "night-watch-dark-staging.png",
@@ -68,6 +72,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-route.png",
       "night-watch-dark-tabs.png",
       "night-watch-dark-rename.png",
+      "night-watch-dark-tabs-more.png",
       "night-watch-dark-dialog.png",
       "night-watch-dark-issues.png",
       "night-watch-dark-issues-found.png",
@@ -109,6 +114,10 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-comment.png",
       "night-watch-light-comments.png",
       "night-watch-light-finding.png",
+      "night-watch-light-files.png",
+      "night-watch-light-files-finding.png",
+      "night-watch-light-file-edit.png",
+      "night-watch-light-file-held.png",
       "night-watch-light-lapsed.png",
       "night-watch-light-commits.png",
       "night-watch-light-staging.png",
@@ -131,6 +140,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-route.png",
       "night-watch-light-tabs.png",
       "night-watch-light-rename.png",
+      "night-watch-light-tabs-more.png",
       "night-watch-light-dialog.png",
       "night-watch-light-issues.png",
       "night-watch-light-issues-found.png",
@@ -161,9 +171,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-merged.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(378);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(378);
-    expect(all[377]).toEqual({ theme: "desk", appearance: "light", view: "merged", file: "desk-light-merged.png" });
+    expect(all).toHaveLength(408);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(408);
+    expect(all[407]).toEqual({ theme: "desk", appearance: "light", view: "merged", file: "desk-light-merged.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {

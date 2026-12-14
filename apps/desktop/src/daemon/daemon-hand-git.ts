@@ -1,18 +1,26 @@
-// The person's own git acts in a work item's Changes tab, one subject of the
-// daemon: a file or one hunk staged or unstaged (`index-acts.ts`), the index
-// committed (`hand-commit.ts`) and the branch pushed (`hand-push.ts`), each in
+// The person's own git acts in a work item's Changes tab, and the person's
+// save of a file in its Files tab, one subject of the daemon: a file or one
+// hunk staged or unstaged (`index-acts.ts`), the index committed
+// (`hand-commit.ts`), the branch pushed (`hand-push.ts`) and a file saved
+// and committed alone (`hand-save.ts`), each in
 // the worktree's turn that the daemon's commits of a person's words take, so
-// the acts and the commits of one worktree run git one at a time. Every act
+// the acts and the commits of one worktree run git one at a time. A chain's
+// start takes that turn for its checks and its entry among the running
+// chains (`daemon-chain-start.ts#ChainStartSubject.beginChain`), so an act
+// whose turn comes after a start reads the chain as running. Every act
 // is refused where nothing runs in the work item
-// (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`) and where it has no
-// branch. An act that writes the index or commits is also refused where what
-// holds a person's change of its route holds (`word-tries.ts#owedWaits`), and
-// where the worktree cannot now take a commit on its branch
+// (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), and every act but a
+// save that commits nothing where it has no branch. An act that writes the
+// index, commits or saves is also refused where what holds a person's change
+// of its route holds (`word-tries.ts#owedWaits`), and one that commits where
+// the worktree cannot now take a commit on its branch
 // (`worktree-stands.ts#whyNoCommit`); a push sends commits that stand, so
 // neither holds it. Whether each act is taken, and the sentence of each
 // refusal, are decided from what this subject reads (`hand-git-act.ts`); the
-// subject keeps each read, the worktree's turn, git's acts and every answer,
-// and their order. The commit and the push run with the environment the pull
+// subject keeps each read, the worktree's turn, git's acts of the Changes tab
+// and every answer, and their order, and a save's read of its file, its write
+// and its commit are `hand-save.ts#saveFile`'s. The commit, a save's commit and the
+// push run with the environment the pull
 // request stage's push runs with, the `PATH` of the person's login shell. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
@@ -20,9 +28,10 @@
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { IndexAct } from "../shared/protocol-hand-git";
-import { type HandAct, actTurn, commitMessageTaken, indexRequestTaken, whyNoCommitSays } from "./hand-git-act";
+import { ACT_WORDS, type HandAct, actTurn, commitMessageTaken, indexRequestTaken, saveTurn, whyNoCommitSays } from "./hand-git-act";
 import { commitStaged } from "./hand-commit";
 import { pushWorkItem } from "./hand-push";
+import { saveFile, saveTaken } from "./hand-save";
 import { changeIndex } from "./index-acts";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WhatRuns } from "./word-tries";
@@ -32,7 +41,7 @@ import { COMMIT_LIMIT_MS, type CommitBounds, whyNoCommit } from "./worktree-stan
 export interface HandGitUses {
   /** The repositories and their work items. */
   store: Pick<RepositoryStore, "workItem">;
-  /** The last commit or act asked for in each worktree, by the worktree, which the daemon's commits of a person's words take too, and which the daemon's close waits for. */
+  /** The last commit or act asked for in each worktree, by the worktree, which the daemon's commits of a person's words and a chain's start take too, and which the daemon's close waits for. */
   turns: Map<string, Promise<void>>;
   /** Why nothing starts in a work item now, or null where something can. */
   whyNoRun: (workItemId: number) => string | null;
@@ -121,6 +130,31 @@ export class HandGitSubject {
   }
 
   /**
+   * Saves a file of the work item's worktree at a client's
+   * `saveWorktreeFile`, in the worktree's turn, and answers
+   * `worktreeFileSaved`, or an `error` whose sentence opens by saying nothing
+   * was saved: the request's shape (`hand-save.ts#saveTaken`), the work item
+   * and what holds it (`hand-git-act.ts#saveTurn`) are read in that turn, and
+   * then the file, as `hand-save.ts#saveFile` states. A save whose turn comes
+   * after the daemon's close writes nothing. The daemon reads a new head as
+   * it reads every move of a branch's head, so the work item's inspection
+   * lapses on the lists where the commit's parent held it cleared.
+   */
+  saveWorktreeFile(socket: WebSocket, message: Extract<ClientMessage, { type: "saveWorktreeFile" }>): void {
+    this.inTurn(socket, message, async () => {
+      if (this.isClosed()) throw new Error(`${ACT_WORDS.save.notDone}: the daemon closed.`);
+      const save = saveTaken({ path: message.path as unknown, text: message.text as unknown, read: message.read as unknown, message: message.message as unknown });
+      if ("refused" in save) throw new Error(save.refused);
+      const { workItemId } = message;
+      const turn = saveTurn({ whyNoRun: () => this.whyNoRun(workItemId), workItem: () => this.store.workItem(workItemId), whatRuns: (item) => this.whatRuns(item) });
+      if ("refused" in turn) throw new Error(turn.refused);
+      const { worktree, branch } = turn.held.item;
+      const saved = await saveFile({ worktree, branch, environment: () => this.commandEnvironment() }, save, this.commitBounds());
+      return { type: "worktreeFileSaved", requestId: message.requestId, workItemId, path: save.path, ...saved };
+    });
+  }
+
+  /**
    * Runs one act of a client's request in its work item's worktree's turn,
    * and sends the client the act's answer, or an `error` with the sentence
    * the act threw. A request that arrives after the daemon's close does
@@ -156,7 +190,7 @@ export class HandGitSubject {
    * change of its route. Each read is the subject's, taken where `actTurn`
    * asks for it.
    */
-  private readAgain(workItemId: number, act: HandAct): Held & { item: { branch: string } } {
+  private readAgain(workItemId: number, act: Exclude<HandAct, "save">): Held & { item: { branch: string } } {
     const turn = actTurn(act, { whyNoRun: () => this.whyNoRun(workItemId), workItem: () => this.store.workItem(workItemId), whatRuns: (item) => this.whatRuns(item) });
     if ("refused" in turn) throw new Error(turn.refused);
     return turn.held;

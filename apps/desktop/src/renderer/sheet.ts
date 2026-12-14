@@ -1,5 +1,5 @@
 // The inspection sheet of a work item's view, in the stage's place behind
-// the back's tab: whether it is in front, its drawing from the records
+// the back's tab: its drawing from the records
 // and the ledger it asks the daemon for, the records shown under its
 // lines, and the role of the approval line whose stages it marks. What it
 // says is ./view/inspection, and its parts are drawn by ./shared,
@@ -11,12 +11,10 @@ import type { StageLine } from "../shared/inspection-sheet";
 import { backParts, byId, held, type RecordShown, request, send, stageKey } from "./shared";
 import { BACK_READING, backKey, backShown, noStageSays, untakenSays } from "./view/inspection";
 import { type Role } from "./view/stages";
-import { viewed, showView } from "./screens";
-import { openFinding, setChangesFront } from "./diff-view";
+import { viewed, placeInFront, putInFront, showView } from "./screens";
+import { openFinding } from "./diff-view";
 import { findingOpening } from "./view/diff";
 
-// Whether the inspection sheet is in front in the view on screen, in place of the panes. It is decided where the view is entered and by a press of a tab, and by no later list.
-export let backFront = false;
 // What the back's place last drew, so a list that changes nothing of it draws nothing again and a selection in it stays.
 let backDrawn: string | undefined;
 // What the back asked the daemon while it is in front, and the answers: the work item, the key it was asked at (./view/inspection, `backKey`), each request, each answer, and the daemon's refusal of either. The answers are let go when a pane comes in front or the view is left.
@@ -94,7 +92,7 @@ function showRecord(workItemId: number, line: StageLine): void {
     }
   }
   const workItem = viewed();
-  if (!backFront || workItem?.id !== workItemId) return;
+  if (placeInFront !== "back" || workItem?.id !== workItemId) return;
   showBack(workItem);
   back.querySelector<HTMLElement>(`.stage[data-line="${key}"] .show`)?.focus({ preventScroll: true });
 }
@@ -108,7 +106,7 @@ export function takeRecordFile(requestId: number, answer: { text: string; cut: b
   const records = recordsShown.get(asked.key);
   if (records !== undefined) recordsShown.set(asked.key, records.map((record) => (record.path !== asked.path ? record : "refusal" in answer ? { ...record, refusal: answer.refusal } : { ...record, text: answer.text, cut: answer.cut })));
   const workItem = viewed();
-  if (backFront && workItem !== undefined) showBack(workItem);
+  if (placeInFront === "back" && workItem !== undefined) showBack(workItem);
   return true;
 }
 
@@ -117,7 +115,6 @@ function openPlace(workItemId: number, round: number, finding: number, place: nu
   const records = backAsked?.workItemId === workItemId ? backAsked.records : null;
   const opening = records === null ? null : findingOpening(records, round, finding, place);
   if (opening === null) return;
-  backFront = false;
   openFinding(workItemId, opening);
 }
 
@@ -125,8 +122,7 @@ function openPlace(workItemId: number, round: number, finding: number, place: nu
 export function pickPlace(role: Role): void {
   if (held.viewing === undefined) return;
   picked = role;
-  setChangesFront(false);
-  backFront = true;
+  putInFront("back");
   scrollOwed = true;
   showView();
 }
@@ -146,7 +142,7 @@ function takeBackAnswer(requestId: number, took: (asked: NonNullable<typeof back
   if (backAsked === undefined || (requestId !== backAsked.recordsRequest && requestId !== backAsked.ledgerRequest)) return false;
   took(backAsked);
   const workItem = viewed();
-  if (backFront && workItem?.id === backAsked.workItemId) showBack(workItem);
+  if (placeInFront === "back" && workItem?.id === backAsked.workItemId) showBack(workItem);
   return true;
 }
 
@@ -169,11 +165,6 @@ export function takeBackRefusal(requestId: number, refusal: string): boolean {
   return takeBackAnswer(requestId, (asked) => {
     asked.refusal = refusal;
   });
-}
-
-/** Puts the inspection sheet in front in the view on screen, in place of the panes, or takes it away. */
-export function setBackFront(inFront: boolean): void {
-  backFront = inFront;
 }
 
 /** Makes a role the one whose place of the approval line was pressed last, or none. */

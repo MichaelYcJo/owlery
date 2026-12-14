@@ -366,9 +366,9 @@ describe("what a theme draws can be seen", () => {
     expect(ruled("#changes .cm-line.diff-added::before")).toContainEqual(["color", "var(--added)"]);
     expect(ruled("#changes .cm-line.diff-removed::before")).toContainEqual(["color", "var(--removed)"]);
     expect(ruled("#changes .cm-line[data-no-newline]::after")).toContainEqual(["color", "var(--ink-muted)"]);
-    expect(ruled("#changes .cm-line.diff-marked")).toEqual([["background", "var(--mark)"]]);
-    expect(ruled("#changes .cm-selectionBackground")).toEqual([["background", "var(--mark) !important"]]);
-    expect(ruled("#changes .cm-editor")).toContainEqual(["color", "var(--ink)"]);
+    expect(ruled(":is(#changes, #files) .cm-line.diff-marked")).toEqual([["background", "var(--mark)"]]);
+    expect(ruled(":is(#changes, #files) .cm-selectionBackground")).toEqual([["background", "var(--mark) !important"]]);
+    expect(ruled(":is(#changes, #files) .cm-editor")).toContainEqual(["color", "var(--ink)"]);
     expect(under(WORDS_FLOOR, () => Object.entries(WORDS))).toEqual([]);
   });
 

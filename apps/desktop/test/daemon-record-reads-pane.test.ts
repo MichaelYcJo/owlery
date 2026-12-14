@@ -33,7 +33,8 @@ describe("the decisions made without asking", () => {
     expect(recordIn(directory)).toMatchObject({ decisions: [{ id: 1, kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds, by: null, state: { is: "decided" } }], questions: [], refusals: [], notices: [] });
     for (const told of [c, other]) {
       const inbox = await told.message("inbox");
-      expect(inbox.workItems).toEqual([{ ...a, decisions: [decision] }, b]);
+      // The headless session of `b` works, so a hand act there is held, which the lists sent before it started did not say.
+      expect(inbox.workItems).toEqual([{ ...a, decisions: [decision] }, { ...b, handHeld: "A session of the work item is working." }]);
       expect(inbox.sessions).toEqual(sessions);
       // Nothing but the lists is sent for it, and no headless session was told as changed by it.
       expect(told.messages.filter((m) => m.type !== "headless").map((m) => m.type)).toEqual(["inbox"]);

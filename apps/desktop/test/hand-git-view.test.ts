@@ -176,8 +176,8 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
       ["1,5,1,5", "Stage hunk", "Stage the hunk at line 1 of two.txt"],
       ["8,5,8,5", "Stage hunk", "Stage the hunk at line 8 of two.txt"],
     ]);
-    // Each file's gutter of line comment controls is one stop of Tab, so Tab from the chooser reaches two.txt's first hunk's control in a count that does not grow with the files' lines: "Refresh", the count of the line comments, the commit bar's field and two buttons, then for each file its head's control, its gutter and its hunks' controls.
-    expect(await tabTo('#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="1,5,1,5"] button')).toBe(11);
+    // Each file's gutter of line comment controls is one stop of Tab, so Tab from the chooser reaches two.txt's first hunk's control in a count that does not grow with the files' lines: "Refresh", the count of the line comments, the commit bar's field and two buttons, then for each file its head's control, its "Open file", its gutter and its hunks' controls.
+    expect(await tabTo('#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="1,5,1,5"] button')).toBe(13);
     // In the gutter, ArrowDown from the first hunk's last line moves the keyboard past the second hunk's head to the control of its first line.
     await focusOn('#changes [data-path="two.txt"] .line-comment-add[data-old="5"][data-new="5"]');
     await press("ArrowDown");

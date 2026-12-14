@@ -23,6 +23,7 @@ import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, workItemE
 import { BELL_CHOICE, filterChoices, matchWorkItems, type StateFilter } from "./view/lists";
 import { type Role } from "./view/stages";
 import { changesOf, type Change, type ChangedSet } from "./view/summary";
+import { OPEN_FILE } from "./view/files";
 import { SETUP_HEAD } from "./view/words";
 
 export const held = {
@@ -383,6 +384,18 @@ function opener(says: string, open: () => void, parts: readonly HTMLElement[]): 
   return button;
 }
 
+/** "Open file", a button and not the main button, whose press calls `open`: it opens a file of a work item in the Files tab (./files-view). `says` is its tooltip. The pointer's press leaves the person's selection where it stands, since a file of the Changes tab opens at the line it starts at, and the button still takes the keyboard by Tab. */
+export function openFileButton(says: string, open: () => void): HTMLElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "quiet";
+  button.textContent = OPEN_FILE;
+  button.title = says;
+  button.addEventListener("mousedown", (event) => event.preventDefault());
+  button.addEventListener("click", open);
+  return button;
+}
+
 function item(className: string, ...parts: HTMLElement[]): HTMLElement {
   const element = document.createElement("li");
   element.className = className;
@@ -494,8 +507,10 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * commits are lit. Where `openCommit` is given, each commit's row is a
  * button whose press hands it the commit, and where `openFile` is given,
  * each changed file's row is a button whose press hands it the file's path.
+ * Where `openInFiles` is given, each changed file's row holds "Open file"
+ * after that button, whose press hands it the file's path.
  */
-export function detail(entry: Entry, gained: number, { reverse, take, runSetup, pick, picked, openCommit, openFile }: { reverse?: (decisionId: number) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null; openCommit?: (hash: string) => void; openFile?: (path: string) => void } = {}): HTMLElement[] {
+export function detail(entry: Entry, gained: number, { reverse, take, runSetup, pick, picked, openCommit, openFile, openInFiles }: { reverse?: (decisionId: number) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null; openCommit?: (hash: string) => void; openFile?: (path: string) => void; openInFiles?: (path: string) => void } = {}): HTMLElement[] {
   const parts: HTMLElement[] = [];
   const says = stateSays(entry.session, held.paneKinds);
   // The agent's words are plain text, never markup. Where the agent waits for the person the card says so by its class, and the theme gives that card its edge.
@@ -571,7 +586,7 @@ export function detail(entry: Entry, gained: number, { reverse, take, runSetup, 
   if (files) {
     const lines = files.lines.map((line) => {
       const parts = [part("path", line.path), counts(line.counts)];
-      return item("file", ...(openFile ? [opener(`Show ${line.path} in the Changes tab, in the branch's changes`, () => openFile(line.path), parts)] : parts));
+      return item("file", ...(openFile ? [opener(`Show ${line.path} in the Changes tab, in the branch's changes`, () => openFile(line.path), parts)] : parts), ...(openInFiles ? [openFileButton(`Open ${line.path} in the Files tab`, () => openInFiles(line.path))] : []));
     });
     parts.push(section("files", heading("Changes", part("sum", files.sum)), ...(lines.length > 0 ? [listOf(lines)] : []), ...(files.foot ? [part("hint foot", files.foot)] : [])));
   }
