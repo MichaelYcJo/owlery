@@ -158,6 +158,8 @@ export interface WorkItemsUses {
 export class WorkItemsSubject {
   // The stage a pane's session runs in each work item, by the work item's id, as the chain command told it on the turn socket, with the pane that told it (`stageTold`), which enters the ledger when the stage ends (`pane-stage-entries.ts`). It lives in memory alone, since a pane's process lives as long as the daemon that started it.
   private readonly paneStages = new Map<number, HeldStage>();
+  // Why a person's hand act was held in each work item in the list it was last given in, by the work item's id (`heldGiven`), which the read of the counts compares with why now (`heldMoved`). It lives in memory alone: a daemon that starts gives every client a new list at its hello.
+  private readonly heldLastGiven = new Map<number, string | null>();
   private readonly store: WorkItemsUses["store"];
   private readonly ledger: WorkItemsUses["ledger"];
   private readonly sessions: WorkItemsUses["sessions"];
@@ -537,9 +539,32 @@ export class WorkItemsSubject {
       wordOwed: this.word.wordOwedOf(item),
       routeOwed: this.route.routeOwedOf(item),
       paneStage: this.paneStageOf(item),
-      handHeld: handHeldWhy(this.whyNoRun(item.id), () => this.whatRuns(item)),
+      handHeld: this.heldGiven(item),
       lineComments: this.comments.count(item.id),
     };
+  }
+
+  /** Why a person's hand act is held in the work item now (`hand-git-act.ts#handHeldWhy`), kept as the one a list was last given, which `heldMoved` compares. */
+  private heldGiven(item: Held["item"]): string | null {
+    const held = handHeldWhy(this.whyNoRun(item.id), () => this.whatRuns(item));
+    this.heldLastGiven.set(item.id, held);
+    return held;
+  }
+
+  /**
+   * Whether why a person's hand act is held in the work item reads otherwise
+   * now than in the list it was last given in. The reason is read from the
+   * folder only as a list is composed (`whyNoRun`), and no event tells the
+   * daemon that the folder went or came back, so a list composed while the
+   * folder was away left a client holding the work item read-only after its
+   * return until another change sent the list, however short the absence
+   * (#1225). The daemon's read of the counts asks it at each read
+   * (`daemon-reads.ts#ReadsSubject.readCommits`). A work item no list has carried yet is
+   * no change.
+   */
+  heldMoved({ item }: Held): boolean {
+    const given = this.heldLastGiven.get(item.id);
+    return given !== undefined && given !== handHeldWhy(this.whyNoRun(item.id), () => this.whatRuns(item));
   }
 
   /** What runs in the work item, as a try of a person's change of its route weighs it, and as a person's hand acts weigh it: its chain, a working session of it, and a pane's stage or its worktree's broad gate. */
