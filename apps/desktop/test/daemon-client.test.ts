@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildOf, readDiscovery } from "../src/daemon/discovery";
-import { daemonForLoad, ensureDaemon, otherBuild, stopDaemon } from "../src/main/daemon-client";
+import { DaemonEnded, daemonForLoad, ensureDaemon, otherBuild, stopDaemon } from "../src/main/daemon-client";
 import { alive } from "./built-app";
 import { recordReading } from "./recorded-times";
 import { pause, until } from "./waits";
@@ -42,13 +42,13 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** Calls `ensureDaemon`, and gives what it rejected with and how long it took. */
-async function refusal(runDir: string, daemonScript: string, timeoutMs?: number): Promise<{ message: string; ms: number }> {
+/** Calls `ensureDaemon`, and gives what it rejected with, whether that was a `DaemonEnded`, and how long it took. */
+async function refusal(runDir: string, daemonScript: string, timeoutMs?: number): Promise<{ message: string; ended: boolean; ms: number }> {
   const started = Date.now();
   try {
     await ensureDaemon(runDir, daemonScript, timeoutMs);
   } catch (error) {
-    return { message: (error as Error).message, ms: Date.now() - started };
+    return { message: (error as Error).message, ended: error instanceof DaemonEnded, ms: Date.now() - started };
   }
   throw new Error("ensureDaemon resolved");
 }
@@ -75,14 +75,15 @@ describe("ensureDaemon", () => {
     expect(JSON.parse(readFileSync(join(dir, "daemon.json"), "utf8"))).toEqual(found);
   });
 
-  it("rejects at once with the daemon's last line, its exit code and the log's path where the daemon exits before it answers", async () => {
+  it("rejects at once with the daemon's last line, its exit code and the log's path where the daemon exits before it answers, as a DaemonEnded", async () => {
     const dir = scratch();
     const daemon = script(dir, `console.error("starting"); console.error("listen EINVAL: no socket\\n"); process.exit(3);`);
     // The wait the case hands `ensureDaemon`: a call that did not see the exit would reject at its end, so a refusal before it is one that saw the exit.
     const waitMs = 5000;
-    const { message, ms } = await refusal(dir, daemon, waitMs);
+    const { message, ended, ms } = await refusal(dir, daemon, waitMs);
     recordReading("the milliseconds ensureDaemon took to reject a daemon that exited before it answered", ms);
     expect(message).toBe(`the daemon did not start: listen EINVAL: no socket (exit code 3); see ${join(dir, "daemon.log")}`);
+    expect(ended).toBe(true);
     expect(ms).toBeLessThan(waitMs);
   });
 
@@ -100,7 +101,7 @@ describe("ensureDaemon", () => {
     expect(message).toBe(`the daemon did not start (signal SIGKILL); see ${join(dir, "daemon.log")}`);
   });
 
-  it("refuses a daemon that lives and does not answer once the wait is over, with the log's path alone", async () => {
+  it("refuses a daemon that lives and does not answer once the wait is over, with the log's path alone, and not as a DaemonEnded", async () => {
     const dir = scratch();
     const daemon = script(
       dir,
@@ -109,11 +110,13 @@ describe("ensureDaemon", () => {
        setTimeout(() => {}, 30000);`,
     );
     const waitMs = 600;
-    const { message, ms } = await refusal(dir, daemon, waitMs);
+    const { message, ended, ms } = await refusal(dir, daemon, waitMs);
     pids.push(Number(readFileSync(join(dir, "pid"), "utf8")));
     recordReading("the milliseconds ensureDaemon took to reject a daemon at its limit of 600 ms", ms);
     // A call that waited past its limit for the daemon's own end, 30 s on, would name that end by its exit code.
     expect(message).toBe(`the daemon did not start; see ${join(dir, "daemon.log")}`);
+    // The process lives, so the copy it runs from stays (src/main/daemon-files.ts).
+    expect(ended).toBe(false);
     expect(ms).toBeGreaterThanOrEqual(waitMs);
     // The call gives up at the wait it was handed. A wait that ran its length twice would still pass the daemon's own end, so the bound is the wait twice.
     expect(ms).toBeLessThan(2 * waitMs);

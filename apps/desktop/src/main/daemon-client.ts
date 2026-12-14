@@ -66,6 +66,9 @@ export async function daemonForLoad(runDir: string, daemonScript: string, replac
   return ensureDaemon(runDir, daemonScript, startMs);
 }
 
+/** What `ensureDaemon` rejects with where the process it started ended before it answered, which tells such a start from one whose process lives and did not answer in time (./daemon-files, `findOrStart`). */
+export class DaemonEnded extends Error {}
+
 /** The last line that is not empty of what a start wrote to the log, which held `from` bytes before it. */
 function lastLine(logFile: string, from: number): string | undefined {
   const written = readFileSync(logFile).subarray(from).toString("utf8");
@@ -81,8 +84,9 @@ function lastLine(logFile: string, from: number): string | undefined {
  * Node, detached, so it keeps the sessions when the app quits.
  *
  * Rejects as soon as the process it started has exited without answering, with
- * the last line that process logged, and after `timeoutMs` where the process
- * lives and does not answer. The window shows the rejection's message as it is.
+ * the last line that process logged, as a `DaemonEnded`, and after `timeoutMs`
+ * where the process lives and does not answer. The window shows the
+ * rejection's message as it is.
  */
 export async function ensureDaemon(runDir: string, daemonScript: string, timeoutMs = 10_000): Promise<Discovery> {
   const running = readDiscovery(runDir);
@@ -109,7 +113,7 @@ export async function ensureDaemon(runDir: string, daemonScript: string, timeout
     if (found && found.pid === child.pid && (await answers(found))) return found;
     if (ended) {
       const line = lastLine(logFile, logged);
-      throw new Error(`the daemon did not start${line ? `: ${line}` : ""} (${ended}); see ${logFile}`);
+      throw new DaemonEnded(`the daemon did not start${line ? `: ${line}` : ""} (${ended}); see ${logFile}`);
     }
     await new Promise((r) => setTimeout(r, 100));
   }
