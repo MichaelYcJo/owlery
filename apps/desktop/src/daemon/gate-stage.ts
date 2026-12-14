@@ -108,7 +108,7 @@ function failurePath(failure: Pick<FailureStanding, "number">): string {
  */
 export function gateFailedSays(check: string, failed: string, why: FailedStop): string {
   if (why.is === "as before") return gateStoppedSays(check, failed);
-  if (why.is === "repeat") return gateStoppedSays(check, `${failed}, and what it printed holds again ${listedWords(why.cases.map((name) => `\`${name}\``))}, which the fix pass of failure ${String(why.failure.number)} named when it closed that failure fixed, at ${failurePath(why.failure)}`);
+  if (why.is === "repeat") return gateStoppedSays(check, `${failed}, and what it printed or the notes it left hold again ${listedWords(why.cases.map((name) => `\`${name}\``))}, which the fix pass of failure ${String(why.failure.number)} named when it closed that failure fixed, at ${failurePath(why.failure)}`);
   if (why.is === "rejected") return gateStoppedSays(check, `${failed}, and the fix pass of failure ${String(why.failure.number)} rejected that failure, at ${failurePath(why.failure)}`);
   if (why.is === "moved") return gateStoppedSays(check, `${failed}, and failure ${String(why.failure.number)}, which no fix pass has closed, no longer holds at the head, at ${failurePath(why.failure)}`);
   return gateStoppedSays(check, `${failed}, and round ${String(why.round)} is at the ceiling of rounds, ${String(why.ceiling)}, or past it, so no fix pass is handed the failure`);

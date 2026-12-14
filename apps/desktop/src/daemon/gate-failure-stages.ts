@@ -47,6 +47,20 @@ export interface FailedRunText {
   notes: string | null;
 }
 
+/** What a failed run left as the daemon keeps it beside the failure record that names it (`daemon-gate.ts#GateSubject`): the record's number, its check and its `head:`, so a record that a reset of the branch or another machine wrote under the same number is handed no other run's text, and the run's text. */
+export interface KeptFailure extends Pick<Failure, "number" | "check" | "head"> {
+  ran: FailedRunText;
+}
+
+/** The text of a failed run, from what the daemon kept of it as a value read back (`KeptFailure`, its `ran` written beside the three fields), where that value names the failure record `failure` by its number, its check and its head and holds a run's text; otherwise null, for a value of another record, of no record, or cut short. */
+export function keptRunOf(value: unknown, failure: Pick<Failure, "number" | "check" | "head">): FailedRunText | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { number, check, head, output, cut, notes } = value as Record<string, unknown>;
+  if (number !== failure.number || check !== failure.check || head !== failure.head) return null;
+  if (typeof output !== "string" || typeof cut !== "boolean" || (typeof notes !== "string" && notes !== null)) return null;
+  return { output, cut, notes };
+}
+
 /** The round the pass on a failure is entered under in the chain's stages and the ledger, as a stage of the kind `fix-pass`: the newest round record's at the pass's start, or 0 where none stands. */
 export function failurePassRound(standing: Pick<Standing, "rounds">): number {
   return standing.rounds.at(-1)?.round ?? 0;

@@ -25,7 +25,7 @@ import type { PullRequestSubject } from "./daemon-pull-request";
 import { cutText } from "./daemon-text";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, type GateNotes, type GateProcess, gateNotes, outputCut, startGate } from "./gate";
-import type { FailedRunText } from "./gate-failure-stages";
+import { type FailedRunText, type KeptFailure, keptRunOf } from "./gate-failure-stages";
 import { GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, stopKept } from "./gate-stage";
 import { watchMemory } from "./heavy-runs";
@@ -49,19 +49,6 @@ interface FailedRun extends GateFailed {
   stop: string | null;
   head: string;
   ran: FailedRunText;
-}
-
-/** What the failed run a failure record names left on the machine, tied to that record by its number, its check and the commit its `head:` names, so a record that a reset of the branch or another machine wrote under the same number is handed no other run's text. */
-interface KeptFailure extends Pick<FailureStanding, "number" | "check" | "head"> {
-  ran: FailedRunText;
-}
-
-/** A kept failure as `JSON.parse` read it back from its file, or null where the text is no such value. */
-function keptFailureOf(value: unknown): KeptFailure | null {
-  if (typeof value !== "object" || value === null) return null;
-  const { number, check, head, output, cut, notes } = value as Record<string, unknown>;
-  if (typeof number !== "number" || typeof check !== "string" || typeof head !== "string" || typeof output !== "string" || typeof cut !== "boolean" || (typeof notes !== "string" && notes !== null)) return null;
-  return { number, check, head, ran: { output, cut, notes } };
 }
 
 /** How the daemon's chain runs the gate's step beyond the check: the skeleton of the work item's workflow at the head the order was read at, and the ceiling of rounds (`chain/step.ts#ROUNDS_CEILING`, or the daemon's option). */
@@ -111,8 +98,8 @@ export class GateSubject {
   readonly gates = new Map<number, RunningGate>();
   // What each work item's newest run of a check printed, by the work item's id, where the daemon was given no run folder to keep it in.
   private readonly gateOutputs = new Map<number, string>();
-  // What the failed run each work item's failure record names left, by the work item's id, where the daemon was given no run folder to keep it in.
-  private readonly failedRuns = new Map<number, KeptFailure>();
+  // What the failed run each work item's failure record names left, by the work item's id, as its file holds it, where the daemon was given no run folder to keep it in.
+  private readonly failedRuns = new Map<number, unknown>();
 
   private readonly store: GateUses["store"];
   private readonly ledger: GateUses["ledger"];
@@ -494,13 +481,14 @@ export class GateSubject {
   /** Keeps what a failed run left, tied to the failure record that names it, in place of any kept before: in its file of the run folder, readable by the user alone and written whole, and in memory for a daemon given no run folder. A write that fails is logged, and the pass on the record is then owed a run of the check first (`chain/failed-gate.ts#gateAt`). */
   private keepFailedRun(workItemId: number, kept: KeptFailure): void {
     const file = this.failedRunFile(workItemId);
+    const held = { number: kept.number, check: kept.check, head: kept.head, ...kept.ran };
     if (file === undefined) {
-      this.failedRuns.set(workItemId, kept);
+      this.failedRuns.set(workItemId, held);
       return;
     }
     try {
       mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-      writeWholeFile(file, JSON.stringify({ number: kept.number, check: kept.check, head: kept.head, ...kept.ran }));
+      writeWholeFile(file, JSON.stringify(held));
     } catch (error) {
       console.error(`what the failed run of work item ${String(workItemId)} printed was not written: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -518,18 +506,16 @@ export class GateSubject {
     }
   }
 
-  /** What the failed run the failure record `failure` names left, where the daemon keeps it tied to that record, or null where it keeps none, keeps another record's, or its file does not read. */
+  /** What the failed run the failure record `failure` names left, where the daemon keeps it tied to that record (`gate-failure-stages.ts#keptRunOf`), or null where it keeps none, keeps another record's, or its file does not read. */
   private keptFailure(workItemId: number, failure: Pick<FailureStanding, "number" | "check" | "head">): FailedRunText | null {
     const file = this.failedRunFile(workItemId);
-    let kept: KeptFailure | null = file === undefined ? (this.failedRuns.get(workItemId) ?? null) : null;
-    if (file !== undefined) {
-      try {
-        kept = keptFailureOf(JSON.parse(readFileSync(file, "utf8")));
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error(`what the failed run of work item ${String(workItemId)} printed was not read: ${error instanceof Error ? error.message : String(error)}`);
-      }
+    if (file === undefined) return keptRunOf(this.failedRuns.get(workItemId), failure);
+    try {
+      return keptRunOf(JSON.parse(readFileSync(file, "utf8")), failure);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error(`what the failed run of work item ${String(workItemId)} printed was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
     }
-    return kept !== null && kept.number === failure.number && kept.check === failure.check && kept.head === failure.head ? kept.ran : null;
   }
 
   /** What is kept of a work item's newest run of a check, or null where nothing is. */

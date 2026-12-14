@@ -11,7 +11,7 @@
 import { describe, expect, it } from "vitest";
 import { type HeavyRuns, TAKES_NO_UNMERGED_WORK, promptText } from "../src/daemon/chain/prompts";
 import { ChainStop } from "../src/daemon/chain/says";
-import { FAILURE_PASS_RULE, type FailedRunText, failureCloseOf, failurePassRound, failurePassSays, failurePrompt } from "../src/daemon/gate-failure-stages";
+import { FAILURE_PASS_RULE, type FailedRunText, failureCloseOf, failurePassRound, failurePassSays, failurePrompt, keptRunOf } from "../src/daemon/gate-failure-stages";
 import { DIRECTORY, NAME } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
@@ -100,6 +100,15 @@ describe("the pass on a failure of a check", () => {
     expect(refusing(answered(`verdict: fixed ${FIX}`, "case: greets by name", "case: greets in Korean"))).toBe("line 6 of its answer names the case `greets in Korean`, which neither what the failed run printed nor the notes it left hold: a `case:` line names a failing case as the run printed it");
     // A case its notes alone held is refused where the run left no notes.
     expect(refusing(answered(`verdict: fixed ${FIX}`, "case: The broad gate failed in test/greet.test.ts."), { ...RAN, notes: null })).toMatch(/^line 5 of its answer names the case /u);
+  });
+
+  it("reads what the daemon kept of a failed run only for the record it names, by number, check and head, and only where it holds a run's text (S7 of #147)", () => {
+    const failure = { number: 2, check: "broad gate", head: "a".repeat(40) };
+    const kept = { ...failure, output: "FAIL greets", cut: true, notes: null };
+    expect(keptRunOf(kept, failure)).toEqual({ output: "FAIL greets", cut: true, notes: null });
+    expect(keptRunOf({ ...kept, notes: "The gate failed." }, failure)).toEqual({ output: "FAIL greets", cut: true, notes: "The gate failed." });
+    for (const other of [{ number: 1 }, { check: "lint" }, { head: "b".repeat(40) }, { output: undefined }, { output: 3 }, { cut: "no" }, { notes: undefined }, { notes: 4 }]) expect(keptRunOf({ ...kept, ...other }, failure), JSON.stringify(other)).toBeNull();
+    for (const none of [undefined, null, "kept", 2]) expect(keptRunOf(none, failure), String(none)).toBeNull();
   });
 
   it("is entered under the newest round's number, or 0 where no round record stands, and the chain's sentence while it runs names the failure and its check (H3 and S1 of #147)", () => {

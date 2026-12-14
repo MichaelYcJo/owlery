@@ -142,12 +142,13 @@ describe("a check that fails alone in the daemon's chain", () => {
       crafter: onFailure((cwd) => {
         write(cwd, "unrelated.txt", "not the fix\n");
         const commit = commitAll(cwd, "fix: change something else");
-        return closeBlock(`verdict: fixed ${commit}`, `case: ${CASE}`);
+        // The second case is what the run's notes alone hold.
+        return closeBlock(`verdict: fixed ${commit}`, `case: ${CASE}`, `case: ${NOTES}`);
       }),
     });
     expect(await c.startChain(a.id)).toBe("done");
     const stopped = await c.chain(a.id, "stopped");
-    const says = `${FAILED}, and what it printed holds again \`${CASE}\`, which the fix pass of failure 1 named when it closed that failure fixed, at \`trail/gate-failures/failure-1.md\`.`;
+    const says = `${FAILED}, and what it printed or the notes it left hold again \`${CASE}\` and \`${NOTES}\`, which the fix pass of failure 1 named when it closed that failure fixed, at \`trail/gate-failures/failure-1.md\`.`;
     expect(stopped.says).toBe(says);
     expect(kinds(stopped)).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "failed"]]);
     expect(existsSync(join(a.worktree, DIRECTORY, "trail", "gate-failures", "failure-2.md"))).toBe(false);
