@@ -374,8 +374,8 @@ const REFUSE_WEBGL = `(() => {
   HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return String(kind).startsWith("webgl") ? null : real.call(this, kind, ...rest); };
 })()`;
 
-/** The pane processes the daemon runs now: the printers, without the `sleep` each starts between its lines. */
-function printers(main: number, daemon: number): number[] {
+/** The pane processes the daemon runs now: the printers, without the `sleep` each starts between its lines. The editors' typed run reads its scene's pane with it after each item (`editor-typed.test.ts`). */
+export function printers(main: number, daemon: number): number[] {
   const rows = listed();
   const below = new Set(splitProcesses(rows, main, daemon).panes);
   return rows.filter((row) => below.has(row.pid) && row.command.includes(PRINTER)).map((row) => row.pid);
