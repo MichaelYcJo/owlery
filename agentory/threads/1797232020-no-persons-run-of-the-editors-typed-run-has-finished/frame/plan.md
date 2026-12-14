@@ -50,3 +50,4 @@ None: no migration, no variable, no dependency, and the commands a person types 
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-14 | What did the orchestrator's reading of the frame against the issue at the spawn propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. The issue's first *What would close it* item stands in *Scope* items 1 to 4 and rows A1 to A6; its second, a person's finished run, stands in row A7 and Q1 of `frame/questions.md`, which no party of the run can take. The cause of the printer's end, which the milestone's description names "found and fixed", stands open as Q2 after two probes (G5, G6); the issue's *What would close it* does not ask for it. | The frame at `717ce91d8`; issue #1230's *What would close it*. | The plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*. |
