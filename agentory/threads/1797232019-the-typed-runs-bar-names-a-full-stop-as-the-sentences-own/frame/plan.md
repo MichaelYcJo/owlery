@@ -57,4 +57,4 @@ The other open items of the milestone, #919, #147, #917, #811, #135, #73, #70 an
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-14 | What did the orchestrator's reading of the frame against the issue at the spawn propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. The issue's instances, `글.` and the Space of `한 글`, stand in rows A1, A2 and A3; the three runs of the issue's last paragraph stand in *Scope* items 2 and 3; H2's received part goes past the issue's words on the producer G4 names, and Q2 offers the narrowing. | The frame at `b1454c170`; issue #1228's *What would fix it*. | The plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*. |
