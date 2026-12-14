@@ -10,8 +10,9 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { barText, ENTER, FIXTURE, fixtureAfter, formatFixture, type Line, type LineResult, type Noted, readFixture, Received, type Step, stepsOf, typedTwice, verdicts, withEnter } from "./korean-pane";
-import { STATE_MS } from "./waits";
+import type { BuiltApp } from "./built-app";
+import { barText, ENTER, FIXTURE, fixtureAfter, formatFixture, type Line, type LineResult, type Noted, readFixture, Received, type Step, stepsOf, typedTwice, verdicts, waitForTyped, withEnter } from "./korean-pane";
+import { pause, STATE_MS } from "./waits";
 
 describe("the typed run, without a person", () => {
   const down = (code: string, keyCode: number, key: string): Noted => ({ type: "keydown", code, keyCode, key });
@@ -112,10 +113,28 @@ describe("the typed run, without a person", () => {
     ]);
   });
 
-  it("names the line, its keys and its place in the bar", () => {
+  it("names the line, its keys, the key that ends it and its place in the bar, and says where it asks once more", () => {
     const line: Line = { text: "하나", keys: "g k s k", steps: [], source: "assumed" };
-    expect(barText(line, 1, 10, false)).toBe('Line 2 of 10. Click the terminal, then type 하나 (keys: g k s k) and press Enter. The terminal shows nothing of what you type.');
-    expect(barText(line, 1, 10, true)).toBe('Line 2 of 10, once more: the bytes differed. Click the terminal, then type 하나 (keys: g k s k) and press Enter. The terminal shows nothing of what you type.');
+    expect(barText(line, 1, 10, false)).toBe("Line 2 of 10. Click the terminal, then type 하나 (keys: g k s k) once, and press Return. The terminal shows nothing of what you type, so this bar shows what it received: nothing yet.");
+    expect(barText(line, 1, 10, true)).toBe(
+      "Line 2 of 10, once more: the bytes differed. Click the terminal, then type 하나 (keys: g k s k) once, and press Return. The terminal shows nothing of what you type, so this bar shows what it received: nothing yet.",
+    );
+  });
+
+  it("says a full stop and a space of the fixture's lines in words, and what arrived by the same rule", () => {
+    const lines = readFixture().lines;
+    const stopped = lines.findIndex((each) => each.text === "글.");
+    const spaced = lines.findIndex((each) => each.text === "한 글");
+    expect(barText(lines[stopped] as Line, stopped, lines.length, false)).toBe(
+      `Line ${stopped + 1} of ${lines.length}. Click the terminal, then type 글, then a full stop (keys: r m f, then the . key) once, and press Return. The terminal shows nothing of what you type, so this bar shows what it received: nothing yet.`,
+    );
+    expect(barText(lines[spaced] as Line, spaced, lines.length, false, Buffer.from("한 글"))).toContain("type 한, then a space, then 글 (keys: g k s, then Space, then r m f) once, and press Return.");
+    const arrived = (bytes: Buffer): string => barText(lines[stopped] as Line, stopped, lines.length, false, bytes).split("what it received: ")[1] ?? "";
+    expect(arrived(Buffer.from("글."))).toBe("글, then a full stop.");
+    expect(arrived(Buffer.from("글.글.글."))).toBe("글, then a full stop, then 글, then a full stop, then 글, then a full stop.");
+    // A character with no name reads as its code point, and bytes that are no UTF-8 as the replacement character.
+    expect(arrived(Buffer.from("글,"))).toBe("글, then the character U+002C.");
+    expect(arrived(Buffer.from([0xff]))).toBe("the character U+FFFD.");
   });
 
   it("reads a typed line once its Enter arrived, and what there is where none does", async () => {
@@ -130,6 +149,33 @@ describe("the typed run, without a person", () => {
       appendFileSync(file, "c");
       // A bound shorter than `STATE_MS` whose running out is the case's fact: no Enter comes, and `typed` answers with what there is.
       expect((await received.typed(100)).toString()).toBe("c");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("changes the bar while a line is typed, and lands no change after the line's Return arrived", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-typed-bar-"));
+    try {
+      const file = join(folder, "received");
+      writeFileSync(file, "");
+      const line = readFixture().lines.find((each) => each.text === "글.") as Line;
+      const shown: string[] = [];
+      // The bar is put over the page by one call of the page's evaluation, whose script holds the text as JSON.
+      const app = { evaluate: async (script: string): Promise<void> => void shown.push(JSON.parse(/bar\.textContent = (".*");/u.exec(script)?.[1] ?? '""') as string) } as unknown as BuiltApp;
+      // The timers send the typing and wait for nothing: bytes before the Return, then the Return.
+      setTimeout(() => appendFileSync(file, "글."), 400);
+      setTimeout(() => appendFileSync(file, "\r"), 1000);
+      expect((await waitForTyped(app, new Received(file), line, 7, 10, false, STATE_MS)).toString()).toBe("글.\r");
+      const last = (): string | undefined => shown.at(-1);
+      expect(shown[0]).toContain("what it received: nothing yet.");
+      expect(shown).toContain(barText(line, 7, 10, false, Buffer.from("글.")));
+      expect(last()).toBe(barText(line, 7, 10, false, Buffer.from("글.")));
+      // Bytes after the line's end are the next line's: the bar of this line holds no look at them.
+      const settled = shown.length;
+      appendFileSync(file, "x");
+      await pause(500, "a look of the bar after the line's wait, which must not come");
+      expect(shown).toHaveLength(settled);
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
