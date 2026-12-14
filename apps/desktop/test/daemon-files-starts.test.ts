@@ -115,8 +115,9 @@ describe("findOrStart, with a daemon that does not start from its copy", () => {
 });
 
 describe("wholeCopy on macOS", () => {
-  // The value the files of an app installed from a downloaded `.dmg` carry, as the frame's probe read it on 2026-12-14.
-  const QUARANTINE = "01c1;6b0e4dd7;Chrome;1B05CFE4-3B3A-4BC6-81A7-722FAAD761AD";
+  // The form of the value the files of an app installed from a downloaded `.dmg` carry, as the frame's probe read it on
+  // 2026-12-14, with the name of the program that downloaded the image replaced.
+  const QUARANTINE = "01c1;6b0e4dd7;a browser;1B05CFE4-3B3A-4BC6-81A7-722FAAD761AD";
 
   it.runIf(process.platform === "darwin")("makes no file of the copy carry com.apple.quarantine where each file of the app's folder carries it, gives each its source's bytes, and keeps node-pty's helper one that can be run", async () => {
     const base = folder();

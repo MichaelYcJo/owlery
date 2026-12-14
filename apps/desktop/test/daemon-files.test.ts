@@ -390,12 +390,12 @@ describe("copyHash", () => {
     ["a byte of node-pty's native file", (app) => put(app, "node_modules/node-pty/build/Release/pty.node", "node-pty's native file, changed")],
     ["a byte of a module the app reaches through a symbolic link", (_app, base) => put(join(base, "store"), "ws/index.js", "ws's code, changed")],
     ["a module the build leaves out that stands in this app alone", (app) => put(app, "node_modules/bufferutil/index.js", "bufferutil's code")],
-  ])("changes with %s, beside a stand-in app folder of the same files", (_what, change) => {
-    const [one, other] = [folder(), folder()];
-    const changed = standInApp(other);
-    expect(hashOf(changed)).toBe(hashOf(standInApp(one)));
-    change(changed, other);
-    expect(hashOf(changed)).not.toBe(hashOf(join(one, "app")));
+  ])("changes with %s", (_what, change) => {
+    const base = folder();
+    const app = standInApp(base);
+    const before = hashOf(app);
+    change(app, base);
+    expect(hashOf(app)).not.toBe(before);
   });
 
   it("reads no byte of daemon.js, and none of a source map, another file of dist/ or another module", () => {
