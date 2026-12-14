@@ -216,7 +216,7 @@ describe("the typed run, without a person", () => {
     expect(paneLine([result({}), result({ item: "하나", pane: lost }), result({ candidate: "monaco", pane: { printers: 0, daemon: false, tab: true } })], 1)).toBe(
       "The pane's process did not run through the typing: after CodeMirror 6's item 2, 하나, the scene's printers read 0 of 1, the strip of tabs no longer held the pane's tab, and the daemon still ran. The keys pressed during that item, and during the one before it, stand in their events in the record.",
     );
-    expect(paneLine([result({ candidate: "monaco", pane: { printers: 0, daemon: false, tab: true } })], 1)).toContain("after Monaco's item 1, 한글, the scene's printers read 0 of 1, the strip of tabs still held the pane's tab, and the daemon had ended.");
+    expect(paneLine([result({}), result({ candidate: "monaco", pane: { printers: 0, daemon: false, tab: true } })], 1)).toContain("after Monaco's item 1, 한글, the scene's printers read 0 of 1, the strip of tabs still held the pane's tab, and the daemon had ended.");
   });
 
   it("says the pane was not read where the run ended before its first item", () => {
