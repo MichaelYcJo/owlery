@@ -79,11 +79,14 @@ describe("the releases the daemon keeps", () => {
 
   it("hands out copies, so a caller's change of a release it was given changes nothing the store holds", () => {
     const store = new ReleaseStore(undefined, () => PRESS);
-    const given = store.add(NEW);
+    // The store is given a copy of its own too, so that no change below reaches `NEW` or `ADDED` either.
+    const given = store.add(structuredClone(NEW));
     given.issues.push(1);
     given.answers.releaseMerge.by = "owlery";
     const listed = store.releases()[0] as Release;
     listed.issues.push(2);
+    const read = store.release(1) as Release;
+    read.issues.push(3);
     expect(store.release(1)).toEqual(ADDED);
   });
 

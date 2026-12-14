@@ -46,7 +46,7 @@ export function releaseOf(entry: unknown): Release | null {
   const { id, repositoryId, version, branch, remote, defaultBranch, cutFrom, milestone, issues, versionMove, order, answers, request, state, stopped, openedAt } = entry;
   if (!isWhole(id) || !isWhole(repositoryId) || typeof version !== "string" || typeof branch !== "string" || typeof remote !== "string" || typeof defaultBranch !== "string") return null;
   if (!isTextOrNull(cutFrom) || !(milestone === null || isMilestone(milestone))) return null;
-  if (!Array.isArray(issues) || issues.length === 0 || !issues.every(isWhole) || !isWhole(versionMove) || !issues.includes(versionMove)) return null;
+  if (!Array.isArray(issues) || !issues.every(isWhole) || !isWhole(versionMove) || !issues.includes(versionMove)) return null;
   if (typeof order !== "string" || !isRecord(answers) || !isRouteChoice(answers.route) || !isAnswer(answers.workItemMerges) || !isAnswer(answers.releaseMerge)) return null;
   if (!(request === null || isWhole(request)) || typeof state !== "string" || !(stopped === null || isStop(stopped)) || typeof openedAt !== "number") return null;
   const answer = ({ by, words, at }: Answer): Answer => ({ by, words, at });
