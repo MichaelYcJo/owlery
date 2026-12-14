@@ -8,7 +8,10 @@
 // repository at a time, so the reads reach neither GitHub's limit of
 // requests at once nor the person's own `gh` in a crowd, and never runs two
 // reads of one repository at once: a look that comes while a repository's
-// read is under way or waits for its turn takes that read's end. It holds
+// read waits for its turn takes that read, which starts after the look
+// arrived, and a look that comes after a read's call has started queues one
+// more read behind it, since that call may hold what GitHub gave before the
+// look. It holds
 // what each repository's reads gave in memory alone, and sends every client
 // the lists (`broadcastInbox`) where the drafts, the failure or the
 // permission of a repository changed, which the time of a read that gave the
@@ -70,8 +73,8 @@ export class DraftsSubject {
   private readonly closing = new AbortController();
   // What each repository's reads gave, by the repository's id.
   private readonly held = new Map<number, Held>();
-  // The read of each repository that is under way or waits for its turn, by the repository's id, so a second look takes its end.
-  private readonly reading = new Map<number, Promise<void>>();
+  // The read of each repository that is under way or waits for its turn, by the repository's id, and whether its call of gh has started.
+  private readonly reading = new Map<number, { done: Promise<void>; started: boolean }>();
   // The end of the last read queued: the next read starts once it has ended, so the reads run one repository after another.
   private tail: Promise<void> = Promise.resolve();
   // The next timed read, or undefined where none is arranged.
@@ -143,19 +146,23 @@ export class DraftsSubject {
     this.arm();
   }
 
-  /** The read of a repository, after every read queued before it; the one under way or waiting where there is one. */
+  /** The read of a repository, after every read queued before it. A look takes the read that waits for its turn, which starts after the look arrived, and queues one more after a read whose call has started, which may hold what GitHub gave before the look. */
   private queue(id: number): Promise<void> {
-    const running = this.reading.get(id);
-    if (running !== undefined) return running;
-    const done = this.tail
-      .then(() => this.read(id))
+    const pending = this.reading.get(id);
+    if (pending !== undefined && !pending.started) return pending.done;
+    const entry = { done: Promise.resolve(), started: false };
+    entry.done = this.tail
+      .then(() => {
+        entry.started = true;
+        return this.read(id);
+      })
       .catch(() => undefined)
       .then(() => {
-        this.reading.delete(id);
+        if (this.reading.get(id) === entry) this.reading.delete(id);
       });
-    this.reading.set(id, done);
-    this.tail = done;
-    return done;
+    this.reading.set(id, entry);
+    this.tail = entry.done;
+    return entry.done;
   }
 
   /** Reads one repository's drafts, holds what it gave, and sends every client the lists where that changed what they show. A read the close ended, and one of a repository removed meanwhile, holds nothing. */

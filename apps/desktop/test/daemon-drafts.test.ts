@@ -83,13 +83,11 @@ describe("the daemon's reads of the drafts", () => {
     await second.message("ready");
     await repositoryWhere(second, (r) => r.drafts?.length === 1);
     expect(kept.gh.calls()).toHaveLength(2);
-    // The inbox a readLists is answered with is the one that carries the drafts of the read it asked for, and not a later one.
+    // The read a readLists asks for reaches the client in an inbox once it has ended; the answer does not wait for it.
     answer(kept, "ADMIN", []);
     kept.c.send({ type: "readLists", requestId: 7 });
     await kept.c.message("done", (m) => m.requestId === 7);
-    const done = kept.c.messages.findIndex((m) => m.type === "done" && m.requestId === 7);
-    const answered = kept.c.messages.slice(0, done).filter((m) => m.type === "inbox").at(-1) as Extract<ServerMessage, { type: "inbox" }>;
-    expect(answered.repositories[0]?.drafts).toEqual([]);
+    await repositoryWhere(kept.c, (r) => r.drafts?.length === 0);
     expect(kept.gh.calls()).toHaveLength(3);
   });
 
@@ -190,7 +188,7 @@ describe("the daemon's reads of the drafts", () => {
     expect(kept.gh.held()).toHaveLength(1);
   });
 
-  it("answers a look that comes while a repository's read is under way with that read, and starts no second call for it (D9)", async () => {
+  it("reads a repository once more, after the read under way, where a look comes during that read, and the hello and the readLists that come then take that one read (D9, D3)", async () => {
     const kept = await watching({ listsWaitMs: 20_000 });
     kept.gh.answer("api graphql", { out: draftsText("ADMIN", [NEWER]), sleep: 0.6 });
     await add(kept.c, kept.repo);
@@ -199,8 +197,25 @@ describe("the daemon's reads of the drafts", () => {
     await second.message("ready");
     kept.c.send({ type: "readLists", requestId: 4 });
     await kept.c.message("done", (m) => m.requestId === 4);
+    await until(() => (kept.gh.calls().length === 2 ? true : undefined), "the read that starts after the look");
     await repositoryWhere(second, (r) => r.drafts?.length === 1);
-    expect(kept.gh.calls()).toHaveLength(1);
+    // A wait that measures time on purpose: the hello and the readLists took one read between them, so no third call comes within twice the stand-in's sleep.
+    await pause(1200, "no third read");
+    expect(kept.gh.calls()).toHaveLength(2);
+  });
+
+  it("sends every client the sentence of a timed read that failed, with no look asking for it (D7)", async () => {
+    const kept = await watching({ draftPollMs: POLL_MS });
+    answer(kept, "ADMIN", [NEWER]);
+    await add(kept.c, kept.repo);
+    await repositoryWhere(kept.c, (r) => r.drafts?.length === 1);
+    // Only the timer reads from here: no readLists and no hello, so the inbox that carries the sentence is the one the read's change sends.
+    // The repository has a remote, so the failure is `gh`'s own line and not the missing remote's sentence.
+    git(kept.repo, "remote", "add", "origin", "https://github.com/owner/project.git");
+    kept.gh.answer("api graphql", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
+    const failed = await repositoryWhere(kept.c, (r) => r.draftsFailure !== undefined);
+    expect(failed.draftsFailure).toBe("gh api graphql exited with code 1: HTTP 502: Bad Gateway");
+    expect(failed.drafts).toEqual([BOTH[0]]);
   });
 
   it("ends the call of gh under way at the daemon's close, starts no read queued behind it, and resolves the close (D10)", async () => {

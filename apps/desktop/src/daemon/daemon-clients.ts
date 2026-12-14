@@ -193,12 +193,13 @@ export class ClientsSubject {
    * hello and a `readLists` both read, so a press reads what a window that
    * connects reads. It reads the adapter's notice where one stands, makes
    * every watched pull request due now, reads git (`daemon-reads.ts#ReadsSubject.readCommitsNow`), and
-   * reads each repository's draft releases (`daemon-drafts.ts#DraftsSubject.look`). It
+   * starts the read of each repository's draft releases (`daemon-drafts.ts#DraftsSubject.look`). It
    * gives that read of git, what settles once the watch's turn that
-   * reads those pull requests has ended, at once where the watch reads none,
-   * and what settles once the drafts were read.
+   * reads those pull requests has ended, at once where the watch reads none.
+   * The drafts' reads run one repository at a time, and each that changes what
+   * a window shows sends every client an `inbox`, so no answer waits for them.
    */
-  private readOutside(): { commits: Promise<void>; pullRequests: Promise<void>; drafts: Promise<void> } {
+  private readOutside(): { commits: Promise<void>; pullRequests: Promise<void> } {
     // A notice that stands is read again as a window connects and at a `readLists`, so it goes once the person did what it asks. The daemon outlives the app for days, and a notice read once would stay.
     if (this.agentNotice !== null) void this.readAgentNotice();
     // Each open pull request is read again at a hello and at a `readLists`, which is when a person looks.
@@ -206,7 +207,8 @@ export class ClientsSubject {
     this.pullRequestAsks++;
     const pullRequests = new Promise<void>((resolve) => this.turnWaits.push(resolve));
     this.pullRequest.scheduleWatch();
-    return { commits: this.reads.readCommitsNow(), pullRequests, drafts: this.drafts.look() };
+    void this.drafts.look();
+    return { commits: this.reads.readCommitsNow(), pullRequests };
   }
 
   /**
@@ -237,7 +239,7 @@ export class ClientsSubject {
    * Answers a `readLists`: reads again what a hello reads (`readOutside`),
    * once the read of git under way has ended, since that read began before
    * the message arrived. Once git has been read and the watch's reads of the
-   * pull requests and the reads of the drafts have ended, or `listsWaitMs` has passed since they were
+   * pull requests have ended, or `listsWaitMs` has passed since they were
    * asked for, the client that asked is sent the four lists in an `inbox`,
    * whether or not anything changed, and then `done`. Where a read throws, it
    * is sent an `error` with the read's sentence and no `inbox`. A client that
@@ -248,11 +250,11 @@ export class ClientsSubject {
     try {
       // What a read under way throws is not this request's to say: the read that follows reads the same, and says why.
       await this.readingCommits?.catch(() => undefined);
-      const { commits, pullRequests, drafts } = this.readOutside();
+      const { commits, pullRequests } = this.readOutside();
       const waited = new Promise<void>((resolve) => {
         waitTimer = setTimeout(resolve, this.options.listsWaitMs ?? 5000);
       });
-      await Promise.all([commits, Promise.race([Promise.all([pullRequests, drafts]), waited])]);
+      await Promise.all([commits, Promise.race([pullRequests, waited])]);
     } catch (error) {
       if (!this.closed && this.clients.has(socket)) this.send(socket, { type: "error", requestId, message: `The work items were not read again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.` });
       return;

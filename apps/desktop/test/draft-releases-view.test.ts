@@ -16,6 +16,7 @@ import { KEYS } from "./built-app-presses";
 import { draftsText, releaseNode } from "./github-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 
 const HOUR = 3_600_000;
 const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
@@ -129,7 +130,8 @@ describe("the inbox's group of draft releases in the built app", () => {
     await app.key(target, KEYS.Enter);
     await app.key(target, KEYS.Space);
     const address = page("project", "v0.7.0");
-    await expect.poll(opened, { timeout: 10_000 }).toEqual([address, address, address]);
+    await until(() => (opened().length >= 3 ? true : undefined), "the opener's three addresses", { read: opened });
+    expect(opened()).toEqual([address, address, address]);
     expect(await app.evaluate(`document.querySelectorAll("#inbox-lines .draft.selected, #inbox-lines .draft[aria-current]").length`)).toBe(0);
     expect(await app.evaluate(`document.querySelector("#inbox-lines .line.selected")?.dataset.workItem`)).toBe("1");
   });

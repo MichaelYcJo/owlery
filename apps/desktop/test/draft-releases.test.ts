@@ -81,6 +81,9 @@ describe("the call of gh api graphql", () => {
     expect(DRAFTS_QUERY).toContain(`releases(first: ${String(RELEASES_READ)}, orderBy: {field: CREATED_AT, direction: DESC})`);
     expect(RELEASES_READ).toBe(100);
     expect(DRAFTS_QUERY).toContain("viewerPermission");
+    // The one call of gh about a release reads: Owlery publishes, edits and deletes none. The stand-ins' guards compare the call by its arguments joined by a space, so the query holds no newline.
+    expect(DRAFTS_QUERY.startsWith("query(")).toBe(true);
+    expect(DRAFTS_QUERY).not.toContain("\n");
   });
 
   it("says that gh is not logged in where it exits with 4, whatever it printed, and names what to run (D7)", async () => {
