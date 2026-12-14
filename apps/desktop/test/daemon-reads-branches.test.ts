@@ -9,7 +9,7 @@
 // cases of the group "the inbox" stand in `daemon-inbox.test.ts` and
 // `daemon-panes-agent-state.test.ts`, and the 20 newest commits a branch
 // lists, by a call, in `branch-since-base.test.ts`.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -176,6 +176,21 @@ describe("the inbox", () => {
     expect("inspection" in gone.workItems[0]!).toBe(false);
     // The count went with the reading, in the same message, and no message held the count of the gone head beside no reading.
     expect(inboxes(c).flatMap((m) => m.workItems).filter((item) => item.commits === null && item.newCommits !== null)).toEqual([]);
+  });
+
+  it("tells every client, within a read, that a work item's folder went and that it came back, though nothing else of the work item changed (#1225)", async () => {
+    const { repo, root } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Moved", cols: 80, rows: 24 });
+    const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
+    await c.message("inbox", (m) => m.workItems[0]?.branch === workItem.branch && m.workItems[0]?.handHeld === null);
+    // The folder moves away and back as a person's move in the Finder would, and no commit, record or pane changes meanwhile.
+    renameSync(workItem.worktree, `${workItem.worktree}.away`);
+    await c.message("inbox", (m) => m.workItems[0]?.handHeld === `The folder of work item ${String(workItem.id)} is gone: ${workItem.worktree}.`);
+    renameSync(`${workItem.worktree}.away`, workItem.worktree);
+    expect((await c.message("inbox", (m) => m.workItems[0]?.handHeld !== `The folder of work item ${String(workItem.id)} is gone: ${workItem.worktree}.`)).workItems[0]?.handHeld).toBeNull();
   });
 
   it("tells every client of a branch that is gone where the work item was cut from no branch, though its count ahead of a base and behind it read none before and none after", async () => {
