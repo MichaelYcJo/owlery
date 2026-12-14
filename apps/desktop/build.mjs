@@ -30,6 +30,7 @@ await Promise.all([
     platform: "node",
     format: "cjs",
     define: { OWLERY_VERSION: JSON.stringify(version) },
+    // A packaged app copies each of these the package holds beside the copy of this script it starts its daemon from, by the list `OUTSIDE_MODULES` of src/main/daemon-files.ts, which follows this one and the chain command's.
     external: ["node-pty", "ws", "bufferutil", "utf-8-validate"],
   }),
   // The chain command, which a pane's session runs with Electron's Node through the launcher the daemon writes: it is built from the daemon's modules and stands beside the daemon's script, so it finds the role bundle where the daemon does.
