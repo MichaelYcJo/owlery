@@ -112,7 +112,8 @@ describe("the releases the daemon keeps", () => {
     expect(fileOf(runDir).releases).toEqual([ADDED]);
   });
 
-  it("keeps its releases in memory alone where a file it refused cannot be moved, and writes nothing over that file", () => {
+  it("keeps its releases in memory alone where a file it refused cannot be moved, and tries no write over that file", () => {
+    const said = logged();
     const runDir = runFolder();
     writeFileSync(join(runDir, RELEASES_FILE), "{ not json");
     chmodSync(runDir, 0o500);
@@ -123,6 +124,8 @@ describe("the releases the daemon keeps", () => {
     store.add(NEW);
     expect(store.releases()).toEqual([ADDED]);
     expect(readFileSync(join(runDir, RELEASES_FILE), "utf8")).toBe("{ not json");
+    // The folder refuses a write too, so a write tried would fail and say so: the store tried none.
+    expect(said).toEqual([]);
   });
 
   it("lists a release of a state a later build gave as it stands, changes it by nothing, and writes back each field it does not know, in a release, inside a field of one, and beside the list (A14)", () => {
