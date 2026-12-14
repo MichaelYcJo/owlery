@@ -359,7 +359,7 @@ export class ChainRunSubject {
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "build", step.phase, asks);
         }
         else if (step.is === "gate") {
-          // A check's open failure record owes the pass on it in place of the run, and a failure the gate's stage hands over owes it at the next turn (`daemon-gate.ts#GateSubject.runGate`).
+          // A check's open failure record owes the pass on it in place of the run, or after a run that stands in for its lost output, and a failure the gate's stage hands over owes it at the next turn (`daemon-gate.ts#GateSubject.runGate`).
           const pass = await this.runGate(held, directory, standing, step.round, base, step.check, { skeleton, ceiling });
           if (pass !== null) await this.runFailurePass(held, directory, standing, pass, base);
         }

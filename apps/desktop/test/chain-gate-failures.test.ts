@@ -248,22 +248,30 @@ describe("a check that fails alone in the daemon's chain", () => {
     expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["ruling", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
   });
 
-  it("hands the failure to the pass after one run where the daemon cannot write what the run left to its run folder, from the copy it holds in memory (S1 of #147)", async () => {
+  it("hands the failure to the pass after one more run, at each start, where the daemon cannot write what the run left to its run folder, and holds no copy of it while the chain stands stopped (S1, S7 of #147)", async () => {
     const crafted: string[] = [];
     const on = await settled({
       crafter: onFailure((cwd, prompt) => {
         crafted.push(prompt);
-        return fixesTheCase(cwd);
+        return crafted.length < 2 ? undefined : fixesTheCase(cwd);
       }),
     });
     const { c, a } = on;
     // A folder where the kept file stands refuses its write, its read and its removal.
     mkdirSync(join(on.runDir, KEPT), { recursive: true });
     expect(await c.startChain(a.id)).toBe("done");
-    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(crafted).toHaveLength(1);
-    expect(crafted[0]).toContain(`\`\`\`text\n FAIL  ${CASE}\n\`\`\``);
-    expect(crafted[0]).toContain(`\`\`\`text\n${NOTES}\n\`\`\``);
+    // The run that handed the failure over is followed by one that stands in for its lost output, and that run goes to the pass, which hands back no close.
+    expect(kinds(await c.chain(a.id, "stopped"))).toEqual([["gate", "failed"], ["gate", "failed"], ["fix-pass", "failed"]]);
+    // The stopped chain held nothing of the run, so the start again runs the check once more before the pass.
+    c.messages.length = 0;
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(kinds(await c.chain(a.id, "rested")).slice(3)).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(subjects(a.worktree).filter((subject) => subject.startsWith("chore: record failure"))).toEqual(["chore: record failure 1 of a check"]);
+    expect(crafted).toHaveLength(2);
+    for (const prompt of crafted) {
+      expect(prompt).toContain(`\`\`\`text\n FAIL  ${CASE}\n\`\`\``);
+      expect(prompt).toContain(`\`\`\`text\n${NOTES}\n\`\`\``);
+    }
   });
 
   it("stops the chain where the failure record is not committed, saying why, and hands the failure over at the next start (S1 of #147)", async () => {
