@@ -167,7 +167,7 @@ describe("the replay's table", () => {
 
 describe("the typed run, without a person", () => {
   const event = (over: Partial<EditorNoted>): EditorNoted => ({ type: "keydown", code: "KeyS", meta: false, inEditor: true, ...over });
-  const result = (over: Partial<TypedResult>): TypedResult => ({ candidate: "codemirror", item: "한글", expected: documentOf("한글\n"), read: documentOf("한글\n"), again: false, noted: [], pane: { printers: 1, daemon: true, tab: true }, ...over });
+  const result = (over: Partial<TypedResult>): TypedResult => ({ candidate: "codemirror", item: "한글", expected: documentOf("한글\n"), read: documentOf("한글\n"), again: false, noted: [], notedFirst: [], pane: { printers: 1, daemon: true, tab: true }, ...over });
 
   it("ends an item at its key with Command held as it names, or at a press of the pointer in the editor alone", () => {
     expect(endedBy({ type: "keydown", code: "KeyS", meta: true }, [event({})])).toBe(false);

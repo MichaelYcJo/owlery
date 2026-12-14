@@ -354,7 +354,7 @@ export interface PaneRead {
   tab: boolean;
 }
 
-/** What the typed run took of one item in one component: the document it expected, none for the Hanja conversion, what it read, whether it was the second typing, the events noted, and the scene's pane read once the item ended. */
+/** What the typed run took of one item in one component: the document it expected, none for the Hanja conversion, what it read, whether it was the second typing, the events noted during the typing it read, those noted during the first typing where it typed the item again and none otherwise, so an act made during that typing stays in the record, and the scene's pane read once the item ended. */
 export interface TypedResult {
   candidate: CandidateName;
   item: string;
@@ -362,6 +362,7 @@ export interface TypedResult {
   read: string;
   again: boolean;
   noted: EditorNoted[];
+  notedFirst: EditorNoted[];
   pane: PaneRead;
 }
 

@@ -28,12 +28,14 @@ async function untilNoted(app: BuiltApp, ended: (noted: readonly EditorNoted[]) 
 /**
  * The typing of one item, typed once more where the document read otherwise
  * than `expected`, since a slip of the hand is no failure of the component.
+ * The events of the first typing stay beside the second's.
  * The bar names the item; the run reads the document once the act that ends
  * the item came, and moves the keyboard out of the editor itself where the
  * item asks it to.
  */
 async function typedItem(app: BuiltApp, candidate: Candidate, item: { name: string; does: string; endsAt: EndsAt; leaves: boolean }, expected: string | null, place: [number, number]): Promise<Omit<TypedResult, "pane">> {
   let result: Omit<TypedResult, "pane"> | undefined;
+  let first: EditorNoted[] = [];
   for (const again of [false, true]) {
     await app.evaluate(FRESH);
     await app.evaluate("window.owleryNoteContext(), window.owleryNoted.splice(0), true");
@@ -48,8 +50,9 @@ async function typedItem(app: BuiltApp, candidate: Candidate, item: { name: stri
     await pause(300, "what the act commits");
     const read = await app.evaluate<string>(TEXT);
     const noted = await app.evaluate<EditorNoted[]>("window.owleryNoted.splice(0)");
-    result = { candidate: candidate.name, item: item.name, expected, read, again, noted };
+    result = { candidate: candidate.name, item: item.name, expected, read, again, noted, notedFirst: first };
     if (expected === null || read === expected) break;
+    first = noted;
   }
   return result as Omit<TypedResult, "pane">;
 }
