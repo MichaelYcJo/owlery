@@ -7,7 +7,6 @@
 // builds it once, and passes it by name the state it reads that other
 // subjects share and the acts of other subjects it calls (`ReadsUses`). What
 // it alone reads and writes stands here.
-import { existsSync } from "node:fs";
 import type { WebSocket } from "ws";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
@@ -89,6 +88,8 @@ export interface ReadsUses {
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
   repositories: Pick<RepositoriesSubject, "readRecords">;
   word: Pick<WordSubject, "readOwedAt">;
+  /** Whether why a person's hand act is held in a work item reads otherwise now than in the list it was last given in (`daemon-work-items.ts#WorkItemsSubject.heldMoved`). */
+  workItems: { heldMoved: (held: Held) => boolean };
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -102,8 +103,6 @@ export interface ReadsUses {
 export class ReadsSubject {
   commitTimer: NodeJS.Timeout | undefined;
   private commitsReadAt = 0;
-  /** Whether each open work item's folder stood at the last read of the counts, by the work item's id, so a folder that went or came back is a change of that read (`folderMoved`). */
-  private readonly folderStood = new Map<number, boolean>();
   // The read of the counts under way, which a hello that arrives meanwhile waits on, and after whose end a `readLists` that arrives meanwhile reads again.
   readingCommits: Promise<void> | undefined;
   private readonly store: ReadsUses["store"];
@@ -119,6 +118,7 @@ export class ReadsSubject {
   private readonly record: ReadsUses["record"];
   private readonly repositories: ReadsUses["repositories"];
   private readonly word: ReadsUses["word"];
+  private readonly workItems: ReadsUses["workItems"];
   private readonly send: ReadsUses["send"];
   private readonly broadcastInbox: ReadsUses["broadcastInbox"];
   private readonly queueChange: ReadsUses["queueChange"];
@@ -136,6 +136,7 @@ export class ReadsSubject {
     this.branchReads = uses.branchReads;
     this.isClosed = uses.isClosed;
     this.record = uses.record;
+    this.workItems = uses.workItems;
     this.repositories = uses.repositories;
     this.word = uses.word;
     this.send = uses.send;
@@ -187,8 +188,9 @@ export class ReadsSubject {
    * which words of the person's each record owes (`daemon-word.ts#WordSubject.readOwedAt`), and tells
    * every client where a count changed, a branch's head moved, a record
    * reads otherwise, a repository's records place is another, what a
-   * work item's owed words wait for changed or a work item's folder went or
-   * came back (`folderMoved`). An archived
+   * work item's owed words wait for changed or why a person's hand act is
+   * held reads otherwise than in the list last given, as where the work
+   * item's folder went or came back (#1225). An archived
    * work item keeps what was last read of its branch and of its record. The
    * records are read first and without a wait, so a `ready` that goes out
    * before git has answered still carries them.
@@ -216,25 +218,8 @@ export class ReadsSubject {
     // Every repository is read, so `some` is not what gathers the answers: it would stop at the first that changed.
     const placed = this.store.repositories().map((repository) => this.repositories.readRecords(repository));
     const owing = await Promise.all(open.map((held) => this.word.readOwedAt(held)));
-    const folders = open.map((held) => this.folderMoved(held));
-    for (const id of this.folderStood.keys()) if (!open.some((held) => held.item.id === id)) this.folderStood.delete(id);
-    if (moved.includes(true) || placed.includes(true) || owing.includes(true) || folders.includes(true)) this.broadcastInbox();
-  }
-
-  /**
-   * Whether a work item's folder stands otherwise than at the last read, which
-   * keeps what it finds. Why a hand act is held is read from the folder only
-   * as the list is sent (`daemon-work-items.ts#whyNoRun`), and no event tells
-   * the daemon that the folder went or came back, so without this a list sent
-   * while the folder was away left a client holding the work item read-only
-   * after its return, until another change sent the list (#1225). The first
-   * read of a work item finds nothing to compare and is no change.
-   */
-  private folderMoved(held: Held): boolean {
-    const stands = existsSync(held.item.worktree);
-    const stood = this.folderStood.get(held.item.id);
-    this.folderStood.set(held.item.id, stands);
-    return stood !== undefined && stood !== stands;
+    const held = open.map((each) => this.workItems.heldMoved(each));
+    if (moved.includes(true) || placed.includes(true) || owing.includes(true) || held.includes(true)) this.broadcastInbox();
   }
 
   /**

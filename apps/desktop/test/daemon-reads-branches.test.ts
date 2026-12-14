@@ -193,6 +193,28 @@ describe("the inbox", () => {
     expect((await c.message("inbox", (m) => m.workItems[0]?.handHeld !== `The folder of work item ${String(workItem.id)} is gone: ${workItem.worktree}.`)).workItems[0]?.handHeld).toBeNull();
   });
 
+  it("tells every client that a work item's folder is back where a list sent while it was away said it was gone, though no read saw it away (#1225)", async () => {
+    const { repo, root } = repository();
+    // No read runs by itself in the case: each is the one a `readLists` asks for, so the folder's absence falls between two reads, as a short one does.
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 600_000 });
+    const c = await client(url);
+    const watching = await client(url);
+    await c.message("ready");
+    await watching.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Moved", cols: 80, rows: 24 });
+    const workItem = (await c.message("workItemCreated")).workItem;
+    const gone = `The folder of work item ${String(workItem.id)} is gone: ${workItem.worktree}.`;
+    await watching.message("inbox", (m) => m.workItems[0]?.id === workItem.id && m.workItems[0]?.handHeld === null);
+    renameSync(workItem.worktree, `${workItem.worktree}.away`);
+    // A change of something else sends the list while the folder is away.
+    c.send({ type: "setWorkItem", requestId: 2, id: workItem.id, pinned: true });
+    await watching.message("inbox", (m) => m.workItems[0]?.pinned === true && m.workItems[0]?.handHeld === gone);
+    renameSync(`${workItem.worktree}.away`, workItem.worktree);
+    c.send({ type: "readLists", requestId: 3 });
+    // The read finds the hand no longer held, and tells the client that asked nothing, too.
+    await watching.message("inbox", (m) => m.workItems[0]?.pinned === true && m.workItems[0]?.handHeld === null);
+  });
+
   it("tells every client of a branch that is gone where the work item was cut from no branch, though its count ahead of a base and behind it read none before and none after", async () => {
     const { repo, root } = repository();
     git(repo, "checkout", "--quiet", "--detach");
