@@ -88,6 +88,8 @@ export interface ReadsUses {
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
   repositories: Pick<RepositoriesSubject, "readRecords">;
   word: Pick<WordSubject, "readOwedAt">;
+  /** Whether why a person's hand act is held in a work item reads otherwise now than in the list it was last given in (`daemon-work-items.ts#WorkItemsSubject.heldMoved`). */
+  workItems: { heldMoved: (held: Held) => boolean };
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -116,6 +118,7 @@ export class ReadsSubject {
   private readonly record: ReadsUses["record"];
   private readonly repositories: ReadsUses["repositories"];
   private readonly word: ReadsUses["word"];
+  private readonly workItems: ReadsUses["workItems"];
   private readonly send: ReadsUses["send"];
   private readonly broadcastInbox: ReadsUses["broadcastInbox"];
   private readonly queueChange: ReadsUses["queueChange"];
@@ -133,6 +136,7 @@ export class ReadsSubject {
     this.branchReads = uses.branchReads;
     this.isClosed = uses.isClosed;
     this.record = uses.record;
+    this.workItems = uses.workItems;
     this.repositories = uses.repositories;
     this.word = uses.word;
     this.send = uses.send;
@@ -183,8 +187,10 @@ export class ReadsSubject {
    * repository's working tree what it holds of the records place, then
    * which words of the person's each record owes (`daemon-word.ts#WordSubject.readOwedAt`), and tells
    * every client where a count changed, a branch's head moved, a record
-   * reads otherwise, a repository's records place is another or what a
-   * work item's owed words wait for changed. An archived
+   * reads otherwise, a repository's records place is another, what a
+   * work item's owed words wait for changed or why a person's hand act is
+   * held reads otherwise than in the list last given, as where the work
+   * item's folder went or came back (#1225). An archived
    * work item keeps what was last read of its branch and of its record. The
    * records are read first and without a wait, so a `ready` that goes out
    * before git has answered still carries them.
@@ -212,7 +218,8 @@ export class ReadsSubject {
     // Every repository is read, so `some` is not what gathers the answers: it would stop at the first that changed.
     const placed = this.store.repositories().map((repository) => this.repositories.readRecords(repository));
     const owing = await Promise.all(open.map((held) => this.word.readOwedAt(held)));
-    if (moved.includes(true) || placed.includes(true) || owing.includes(true)) this.broadcastInbox();
+    const held = open.map((each) => this.workItems.heldMoved(each));
+    if (moved.includes(true) || placed.includes(true) || owing.includes(true) || held.includes(true)) this.broadcastInbox();
   }
 
   /**
