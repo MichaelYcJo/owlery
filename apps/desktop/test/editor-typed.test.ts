@@ -6,8 +6,10 @@
 // and takes it. Without the variable the file starts no app and fetches no
 // package. The run's own functions stand in `editor-korean.ts`, and their
 // cases in `editor-korean.test.ts`. The run keeps its record item by item
-// through `typed-record.ts`, and reads its scene's pane after each item, so a
-// run that loses the pane names the item after which it ended (#1230).
+// through `typed-record.ts`, with every event the page noted from the scene's
+// noting to the typing's end, and reads its scene's pane after each item and
+// as the typing ends, so a run that loses the pane names the reading after
+// which it ended (#1230).
 import { describe, expect, it } from "vitest";
 import { alive, type BuiltApp } from "./built-app";
 import { type BundledFile, CANDIDATES, type Candidate, fetchingOf, prepareCandidates, removeBundles } from "./editor-candidates";

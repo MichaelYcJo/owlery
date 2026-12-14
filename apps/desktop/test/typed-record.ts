@@ -6,7 +6,8 @@
 // ends, and once more as the case ends, so every way the run can end after an
 // item leaves each item ended before it on the disk: a failure after the
 // typing, an error inside an item, and a person's Ctrl-C, which ends the
-// process from the launch's handler before any `finally` runs. Its cases stand in `typed-record.test.ts`.
+// process from the launch's handler before any `finally` runs. Its cases
+// stand in `typed-record.test.ts`.
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
