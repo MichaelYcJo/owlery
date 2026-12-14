@@ -102,6 +102,8 @@ async function main(): Promise<void> {
     // The same bundle gives each launch its work item's workflow, whose stage names the model under the person's default, and the Settings
     // dialog the Owl Chain's models.
     ...(beside === undefined ? {} : { bundleDir: join(beside, "bundle") }),
+    // Each repository's draft releases are read through the person's `gh` while a window is connected, for the inbox's group of them.
+    draftReleases: true,
     onIdle: () => void stop(0, "idle"),
   });
   // An error of the daemon's own code that nothing caught writes the stop's line before the process ends as it would have.

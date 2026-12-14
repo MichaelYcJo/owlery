@@ -176,6 +176,16 @@ export async function workflowChanged(worktree: string, directory: string | null
 /** How the daemon's parts read the workflow of the work item at `directory` of the worktree as the commit `head` holds it, or null where they read none. It throws as `workItemWorkflow` throws. */
 export type WorkflowReader = (worktree: string, directory: string | null, head: string) => Promise<Workflow | null>;
 
+/** The bundle's workflow as it stands, the Owl Chain's, which the Settings dialog shows beside each stage's default, or null where the daemon was given no bundle or the loader refuses its files. */
+export function bundleWorkflow(bundleDir: string | undefined): Workflow | null {
+  if (bundleDir === undefined) return null;
+  try {
+    return loadWorkflow(bundleDir);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The reader the daemon gives its parts (`daemon.ts#Daemon`): the work item's
  * workflow at a commit (`workItemWorkflow`) with the bundle at `bundleDir`,
