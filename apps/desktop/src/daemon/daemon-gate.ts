@@ -98,7 +98,7 @@ export class GateSubject {
   readonly gates = new Map<number, RunningGate>();
   // What each work item's newest run of a check printed, by the work item's id, where the daemon was given no run folder to keep it in.
   private readonly gateOutputs = new Map<number, string>();
-  // What the failed run each work item's failure record names left, by the work item's id, as its file holds it, where the daemon was given no run folder to keep it in.
+  // What the failed run each work item's failure record names left, by the work item's id, as its file holds it: the copy the pass reads first, whether or not the daemon was given a run folder, so a file that cannot be written costs no run of the check.
   private readonly failedRuns = new Map<number, unknown>();
 
   private readonly store: GateUses["store"];
@@ -243,8 +243,9 @@ export class GateSubject {
    * record with that text, the pass the chain's run then runs in place of the
    * check (`daemon-chain-run.ts#ChainRunSubject.runFailurePass`). What a
    * failed run left is kept until the next run of a check of the work item
-   * starts, with what the newest run printed, and in a file of the run
-   * folder, so a daemon started again owes the same pass. A passed run of a
+   * starts, with what the newest run printed, in memory and in a file of the
+   * run folder, so a daemon started again owes the same pass, and a file that
+   * cannot be written costs no run in its place. A passed run of a
    * check whose newest failure record was closed `rejected` and still holds
    * carries the note of that record above its block
    * (`chain/failed-gate.ts#rejectedAt`, `gate-stage.ts#rejectedNoteSays`).
@@ -478,14 +479,12 @@ export class GateSubject {
     return this.options.runDir === undefined ? undefined : join(this.options.runDir, GATE_OUTPUT_FOLDER, `${String(workItemId)}-failure.json`);
   }
 
-  /** Keeps what a failed run left, tied to the failure record that names it, in place of any kept before: in its file of the run folder, readable by the user alone and written whole, and in memory for a daemon given no run folder. A write that fails is logged, and the pass on the record is then owed a run of the check first (`chain/failed-gate.ts#gateAt`). */
+  /** Keeps what a failed run left, tied to the failure record that names it, in place of any kept before: in memory, and in its file of the run folder, readable by the user alone and written whole, for a daemon started again. A write that fails is logged, and memory still hands the pass its run (`keptFailure`), so no turn of this daemon runs the check again in place of the pass. */
   private keepFailedRun(workItemId: number, kept: KeptFailure): void {
-    const file = this.failedRunFile(workItemId);
     const held = { number: kept.number, check: kept.check, head: kept.head, ...kept.ran };
-    if (file === undefined) {
-      this.failedRuns.set(workItemId, held);
-      return;
-    }
+    this.failedRuns.set(workItemId, held);
+    const file = this.failedRunFile(workItemId);
+    if (file === undefined) return;
     try {
       mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
       writeWholeFile(file, JSON.stringify(held));
@@ -506,10 +505,12 @@ export class GateSubject {
     }
   }
 
-  /** What the failed run the failure record `failure` names left, where the daemon keeps it tied to that record (`gate-failure-stages.ts#keptRunOf`), or null where it keeps none, keeps another record's, or its file does not read. */
+  /** What the failed run the failure record `failure` names left, where the daemon keeps it tied to that record (`gate-failure-stages.ts#keptRunOf`): in memory first, and otherwise in its file, which a daemon started again reads; or null where it keeps none, keeps another record's, or its file does not read. */
   private keptFailure(workItemId: number, failure: Pick<FailureStanding, "number" | "check" | "head">): FailedRunText | null {
+    const remembered = keptRunOf(this.failedRuns.get(workItemId), failure);
+    if (remembered !== null) return remembered;
     const file = this.failedRunFile(workItemId);
-    if (file === undefined) return keptRunOf(this.failedRuns.get(workItemId), failure);
+    if (file === undefined) return null;
     try {
       return keptRunOf(JSON.parse(readFileSync(file, "utf8")), failure);
     } catch (error) {

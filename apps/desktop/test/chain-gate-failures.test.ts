@@ -11,7 +11,7 @@
 // `chain-failed-gate.test.ts`, the stops where no failure is handed over in
 // `chain-gate.test.ts`, and the pass's stage on a repository in
 // `gate-failure-stages.test.ts`.
-import { existsSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -227,13 +227,15 @@ describe("a check that fails alone in the daemon's chain", () => {
 
   it("commits the run block of a check that passes in place of the pass where the daemon keeps no output it reads, and the open record then decides nothing (S7 of #147)", async () => {
     const on = await settled({ crafter: onFailure(() => undefined) });
-    const { c, a, out } = on;
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "stopped");
-    // A kept file that holds no output reads as none.
+    const { a, out } = on;
+    expect(await on.c.startChain(a.id)).toBe("done");
+    await on.c.chain(a.id, "stopped");
+    // The next daemon, on the same run folder, reads the kept file alone, and a kept file that holds no output reads as none.
+    await on.d.close();
     writeFileSync(join(on.runDir, KEPT), JSON.stringify({ number: 1, check: BROAD_GATE, head: on.failedOn }));
     writeFileSync(join(out, "passes"), "");
-    c.messages.length = 0;
+    const c = await client(await on.start(), cleanups);
+    await c.message("ready");
     expect(await c.startChain(a.id)).toBe("done");
     expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["fix-pass", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     expect(git(a.worktree, "show", `HEAD:${FAILURE}`)).toBe(failureRecordText({ workItem: NAME, number: 1, check: BROAD_GATE, head: on.failedOn, exit: 3 }));
@@ -244,6 +246,24 @@ describe("a check that fails alone in the daemon's chain", () => {
     const { c, a } = await settled({ crafter: onFailure((cwd) => `${asks}\n${fixesTheCase(cwd)}`) });
     expect(await c.startChain(a.id)).toBe("done");
     expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["ruling", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+  });
+
+  it("hands the failure to the pass after one run where the daemon cannot write what the run left to its run folder, from the copy it holds in memory (S1 of #147)", async () => {
+    const crafted: string[] = [];
+    const on = await settled({
+      crafter: onFailure((cwd, prompt) => {
+        crafted.push(prompt);
+        return fixesTheCase(cwd);
+      }),
+    });
+    const { c, a } = on;
+    // A folder where the kept file stands refuses its write, its read and its removal.
+    mkdirSync(join(on.runDir, KEPT), { recursive: true });
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(crafted).toHaveLength(1);
+    expect(crafted[0]).toContain(`\`\`\`text\n FAIL  ${CASE}\n\`\`\``);
+    expect(crafted[0]).toContain(`\`\`\`text\n${NOTES}\n\`\`\``);
   });
 
   it("stops the chain where the failure record is not committed, saying why, and hands the failure over at the next start (S1 of #147)", async () => {
