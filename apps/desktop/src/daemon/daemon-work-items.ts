@@ -559,7 +559,7 @@ export class WorkItemsSubject {
    * folder was away left a client holding the work item read-only after its
    * return until another change sent the list, however short the absence
    * (#1225). The daemon's read of the counts asks it at each read
-   * (`daemon-reads.ts#readCommits`). A work item no list has carried yet is
+   * (`daemon-reads.ts#ReadsSubject.readCommits`). A work item no list has carried yet is
    * no change.
    */
   heldMoved({ item }: Held): boolean {
