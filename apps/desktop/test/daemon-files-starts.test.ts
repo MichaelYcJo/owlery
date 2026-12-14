@@ -12,8 +12,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type Discovery, readDiscovery } from "../src/daemon/discovery";
-import { answers, ensureDaemon } from "../src/main/daemon-client";
+import { answeringDaemon, ensureDaemon } from "../src/main/daemon-client";
 import { findOrStart, wholeCopy } from "../src/main/daemon-files";
 
 const cleanups: (() => void)[] = [];
@@ -97,10 +96,7 @@ describe("findOrStart, with a daemon that does not start from its copy", () => {
       appDir: app,
       runDir,
       packaged: true,
-      answering: async (): Promise<Discovery | undefined> => {
-        const named = readDiscovery(runDir);
-        return named && (await answers(named)) ? named : undefined;
-      },
+      answering: () => answeringDaemon(runDir),
       start: (script: string) => ensureDaemon(runDir, script),
     };
     const script = await wholeCopy(app, runDir);
