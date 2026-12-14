@@ -59,6 +59,11 @@ What the fix keeps: in-memory keeping where the daemon has no run folder, the fi
   }
 ```
 
+```iadd
+verdict: fixed 39b024c77
+answer: The finding holds, and the fix takes the round's first proposal in its own commit. `GateSubject.keepFailedRun` now holds the failed run in memory whether or not the daemon has a run folder, and writes the file beside it for a daemon started again. `keptFailure` reads memory first and the file second, so a write that fails costs no run of the check while the daemon runs. After the daemon's end it costs one run, which is then kept in memory, so the loop is bounded. The class is each path on which `keptFailure` gives null while an open record that holds is owed its pass. It was listed from `keptFailure` and `keepFailedRun` at HEAD. Path 1 is a write that fails: the new case `apps/desktop/test/chain-gate-failures.test.ts`, "hands the failure to the pass after one run where the daemon cannot write…", makes the kept file's path a folder, as the round's probe did, and reads one failed run, one pass with the run's output and notes, then the round and the passed run. It timed out against `b71aed5d0`'s code, still `running` after 30 s. Path 2 is a read that fails while memory holds the run: memory is read first, and the same case holds it. Path 3 is a daemon started again with no memory: the S11 case of that file still reads the file. Path 4 is a kept run of another record: `keptRunOf`'s match, held by `apps/desktop/test/gate-failure-pass.test.ts`. The S7 case of `chain-gate-failures.test.ts` wrote a kept file with no output into the daemon that held the run in memory, so it now writes the file into a daemon started again on the same run folder. The docstrings of `runGate`, `keepFailedRun`, `keptFailure` and the field `failedRuns` say the memory copy, and so does `changelog.md`. The memory copy is at most the 262144 characters a gate's output is cut to, for each work item, until the next run of a check of that work item starts; `docs/architecture.md` *Memory design* sets no rule on it. Mutation run of the fix: taking out the write to memory is red (241.3 s), and taking out the read of memory first is red (42.7 s). Taking out `if (file === undefined) return null;` in `keptFailure` SURVIVED, and that mutant is equivalent: for a daemon with no run folder, `readFileSync(undefined)` throws inside the `try`, and the `catch` returns null, the same value. The only difference is one line on the daemon's error output, which no caller reads. The phase 3 record's sentence on how a kept output is tied to its record says "or in memory where it has no run folder"; HEAD now keeps it in memory always. Runs: `TMPDIR=<scratch> node scripts/test-in-electron.mjs test/chain-gate-failures.test.ts test/chain-gate.test.ts` in `apps/desktop` gave exit 0 with 28 cases, and `pnpm run typecheck` gave exit 0. The slowed run of the changed files was not taken before the machine's reboot.
+```
+
 ### 2. The case of scenarios G and H needs the first runs to finish within a 1.5 s limit, so a slow machine fails it
 
 ```iadd
@@ -82,6 +87,11 @@ The case's fact needs only a second run that is no failure alone, and a signal t
       expect(await gateEntries(c, loaded.id, 12)).toMatchObject([{ state: "failed", stopped: null }, { state: "failed", stopped: null }]);
 ```
 
+```iadd
+verdict: fixed d5ea4740a
+answer: The finding holds, and the round's snippet is applied. The case's command now ends its second run with `kill -TERM $$`. `$$` is the shell the daemon starts with `/bin/sh -c`, and the shell's `eval` keeps it. So the second run is no failure alone, with no time limit, and the case gives the daemon no `gateLimitMs`. The title, the comment and the stop's sentence now name the signal ("the signal SIGTERM ended the command on its second, which ran alone"), and both ledger entries now read `stopped: null`. The class is each case of the change whose time limit bounds a run that must finish. It was listed from `git grep -n gateLimitMs -- apps/desktop/test` and printed four cases. This is the only one whose limit bounds a run meant to finish. The two other cases of `chain-gate.test.ts` and the one of `chain-command-stages.test.ts` run one command that never ends by itself and whose limit is the fact they hold, and this work changed none of them. Runs: `TMPDIR=<scratch> node scripts/test-in-electron.mjs test/chain-gate-failures.test.ts test/chain-gate.test.ts` gave exit 0 with 28 cases. The case was not seen red: the planned mutant that turns the signal into `exit 3` was stopped before it ran, for the machine's reboot. Nor was the slowed run taken.
+```
+
 ### 3. The rules `## Rule changes` adds carry no `check:` line, though the work's cases hold them
 
 ```iadd
@@ -103,6 +113,11 @@ The two `change` operations on *A workflow as data* and on *Code runs the order,
 
 ```markdown
 | 2026-12-15 | Which frame statement this corrects: `frame/design.md` `## Rule changes`, whose `add` operations on `docs/iadd.md` *A work item's directory*, *The record blocks* and *A workflow as data*, and on their editions in `docs/iadd.ko.md`, end with no `check:` line. In their place each of those six `to` values ends with one line, English in both editions: *A work item's directory* and `작업의 디렉터리` with `check: apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-standing.test.ts apps/desktop/test/gate-failure-record.test.ts`; *The record blocks* and `기록의 블록` with `check: apps/desktop/test/gate-failure-record.test.ts apps/desktop/test/gate-failure-pass.test.ts`; *A workflow as data* and `데이터로서의 워크플로` with `check: apps/desktop/test/chain-gate-failures.test.ts apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-gate.test.ts`. | `frame/plan.md` *Alternatives considered*, the `left to the build` row on the test files of the last pair; `trail/phases/phase-3.md`, the paragraph on those files; round 1, finding 3. | The plugin's `skills/implement/SKILL.md` *2. Implement test-first*, on the `check:` line; `skills/settle/rule-changes.md` *A rule has one shape*. |
+```
+
+```iadd
+verdict: fixed 54154e219
+answer: The orchestrator's correction row and the six `check:` lines at `54154e219` answer it; this pass changed no frame file.
 ```
 
 ## Confirmations
