@@ -1,0 +1,466 @@
+// The keeper of ready worktrees, a subject of the daemon (#135): for each
+// repository whose person turned keeping on, one worktree made ahead, as a
+// creation from the form that names no base and no branch would make it,
+// with the included paths copied and the command kept with the switch run
+// with no pane, at the machine's last place (`ready-setup-run.ts`). git lists
+// it locked with the reason `READY_REASON` (H1), and the keeper knows it by
+// that reason alone, never by its folder's name. It counts among the
+// worktrees that stand, and none is kept past the cap on worktrees or under
+// the disk kept free (`heldBy`). It makes the ready worktree again where what
+// it was made from moved (`ready-made-from.ts`), and at its start removes
+// each one its file (`ready-worktrees-file.ts`) does not name as ready. The
+// root (`daemon.ts#Daemon`) builds it once, and passes it by name what it
+// reads of other subjects (`ReadyUses`).
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import type { PlanDisk } from "../shared/protocol-machine";
+import type { ReadyWorktree } from "../shared/protocol-repository";
+import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
+import { type MadeFrom, madeFromNow, sameMadeFrom } from "./ready-made-from";
+import { type ReadySetupEnd, type ReadyStart, runReadySetup } from "./ready-setup-run";
+import { type Keeping, readKeepings, writeKeepings } from "./ready-worktrees-file";
+import type { RepositoryStore } from "./repositories";
+import type { TurnGiver } from "./turn-socket";
+import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
+import { listedWorktrees, placeOf, removeWorktree } from "./worktree-loss";
+import { type PortsOptions, chooseBlock } from "./worktree-ports";
+import { MAIN_CHECKOUT } from "./worktree-repository";
+import { copyIncluded, endedSetup, readSetup } from "./worktree-setup";
+import { worktreesRoot } from "./worktrees";
+
+/** The reason git's lock of a ready worktree gives, spelt so, which `git worktree list --porcelain` prints as `locked owlery ready worktree`. */
+export const READY_REASON = "owlery ready worktree";
+
+/** The start of a ready worktree's folder name: the dot keeps it apart from every folder a title's slug gives. */
+export const READY_PREFIX = ".owlery-ready-";
+
+/** The sentence of a repository whose main checkout holds neither setup file, for which keeping is refused. */
+export function noSetupSays(repo: string): string {
+  return `${basename(repo)} holds neither .worktreeinclude nor .worktreesetup at the top of its main checkout, so there is no setup to keep a worktree ready with. Nothing was changed.`;
+}
+
+/** The sentence of a repository whose `.worktreesetup` holds another command than the one kept with the switch. */
+export const COMMAND_CHANGED_READY = ".worktreesetup holds another command than the one shown when keeping was turned on, so no worktree is kept ready until you turn keeping on with the command it holds now.";
+
+/** The sentence of a repository whose setup files were both removed since keeping was turned on. */
+export const NO_SETUP_NOW = "The main checkout holds neither .worktreeinclude nor .worktreesetup now, so no worktree is kept ready.";
+
+/**
+ * What a `setRepository`'s `keepReady` sets: absent leaves keeping as it is,
+ * null turns it off, and `{ setupCommand }`, a text or null, turns it on with
+ * that command. Anything else is refused with a sentence.
+ */
+export function keepReadySetting(value: unknown): { setupCommand: string | null } | null | undefined {
+  if (value === undefined || value === null) return value;
+  const command = (value as { setupCommand?: unknown }).setupCommand;
+  if (typeof value !== "object" || Array.isArray(value) || !(command === null || typeof command === "string")) throw new Error("keeping a worktree ready is turned on with the setup command the window showed, a text or null, and off with null");
+  return { setupCommand: command };
+}
+
+/** Decimal gigabytes to one place, as the Finder names a disk's bytes. */
+const gigabytes = (bytes: number): string => `${String(Math.round(bytes / 1e8) / 10)} GB`;
+
+/**
+ * Which limit holds a repository's ready worktree, as a sentence, or null
+ * where none does. `stands` says whether one stands, which `disk.standing`
+ * then counts. One that stands is held where the worktrees that stand pass
+ * the cap, or the free disk is under what is kept free; one that does not
+ * stand is held where one more would pass the cap, or where the free disk
+ * less the repository's largest measured worktree, or less nothing where
+ * none is measured, would fall under what is kept free. A daemon that read no
+ * disk holds none.
+ */
+export function heldBy(disk: PlanDisk | undefined, stands: boolean): string | null {
+  if (disk === undefined) return null;
+  const count = stands ? disk.standing : disk.standing + 1;
+  if (disk.cap !== null && count > disk.cap) return stands ? `The ${String(count)} worktrees that stand, this ready one among them, pass the cap of ${String(disk.cap)}.` : `A ready worktree would be worktree ${String(count)} of a cap of ${String(disk.cap)}.`;
+  const left = stands ? disk.freeBytes : disk.freeBytes - (disk.needsBytes ?? 0);
+  if (left < disk.keepFreeBytes) return `The disk would fall under the ${gigabytes(disk.keepFreeBytes)} kept free: ${gigabytes(disk.freeBytes)} free${disk.needsBytes === null ? "" : `, and a worktree of this repository takes ${String(Math.round(disk.needsBytes / 1e6))} MB`}.`;
+  return null;
+}
+
+/** The sentence of a ready setup that failed: its own, or the command's exit code. */
+export function failedSays(end: { exitCode: number | null; failure: string | null }): string {
+  return end.failure ?? `The setup command exited with ${String(end.exitCode)}.`;
+}
+
+/** The sentence of a copy that failed: its own failure, or the first path that could not be copied, with how many did. */
+export function copyFailedSays(copy: { failed: { path: string; why: string }[]; failure: string | null }): string | null {
+  if (copy.failure !== null) return copy.failure;
+  const [first] = copy.failed;
+  if (first === undefined) return null;
+  return `${String(copy.failed.length)} included ${copy.failed.length === 1 ? "path" : "paths"} could not be copied; ${first.path}: ${first.why}`;
+}
+
+/** The options of the daemon the keeper reads, each as `daemon.ts#DaemonOptions` states it, and the start of the setup's command and its bound, which only the keeper's cases give. */
+export interface ReadyOptions {
+  runDir?: string;
+  worktreesRoot?: string;
+  ports?: PortsOptions;
+  now?: () => number;
+  /** What starts a ready setup's command; `ready-setup-run.ts#startInTerminal` when absent. */
+  readyStart?: ReadyStart;
+  /** How long one start of a ready setup's command runs at most; `ready-setup-run.ts#READY_SETUP_BOUND_MS` when absent. */
+  readyBoundMs?: number;
+}
+
+/** What the keeper reads of other subjects and the acts of theirs it calls, each by name. */
+export interface ReadyUses {
+  /** The repositories and their work items, whose blocks of ports a ready worktree's block stands apart from. */
+  store: Pick<RepositoryStore, "repositories" | "workItems">;
+  /** What gives the machine's turns (`daemon-machine.ts#MachineSubject.turnGiver`). */
+  turnGiver: () => TurnGiver;
+  /** The room a worktree of the repository would take, read anew (`daemon-machine.ts#MachineSubject.planDisk`). */
+  planDisk: (repo: string) => PlanDisk | undefined;
+  /** Measures a folder after the measures asked before it and hands `keep` its size (`daemon-machine.ts#MachineSubject.measureFolder`). */
+  measureFolder: (folder: string, keep: (kilobytes: number) => void) => void;
+  /** Tells every client the machine, after a ready worktree came to stand or was removed. */
+  worktreesCounted: () => void;
+  /** The base a person chose for a repository's new work items (`daemon-repositories.ts#RepositoriesSubject.chosenBase`). */
+  chosenBase: (repo: string) => string | null;
+  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
+  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Sends every client the lists, whose repositories carry the ready worktree. */
+  broadcastInbox: () => void;
+}
+
+/** A ready setup's run under way: its stop, the promise of its end and its number, which no later run of the repository shares. */
+interface Running {
+  stop: AbortController;
+  ended: Promise<ReadySetupEnd>;
+  number: number;
+}
+
+/** A shown setup of a ready worktree before its command runs: what the copy gave. */
+type Copied = Pick<WorktreeSetup, "copied" | "copiedCount" | "failedCopies" | "failure">;
+
+export class ReadyKeeper {
+  private readonly keepings: Map<string, Keeping>;
+  private readonly runs = new Map<string, Running>();
+  /** The last step of each repository, which the next waits for, so the steps of one repository run one after another. */
+  private readonly steps = new Map<string, Promise<void>>();
+  private runCount = 0;
+  private closed = false;
+
+  constructor(private readonly options: ReadyOptions, private readonly uses: ReadyUses) {
+    this.keepings = readKeepings(options.runDir);
+  }
+
+  /** The repository's ready worktree as a client is sent it, or null where keeping is off. */
+  shown(repo: string): ReadyWorktree | null {
+    const keeping = this.keepings.get(repo);
+    if (keeping === undefined) return null;
+    return { command: keeping.command, state: keeping.state, commit: keeping.worktree === null ? null : (keeping.made?.commit ?? null), why: keeping.why, since: keeping.since };
+  }
+
+  /** The blocks of ports the ready worktrees that stand hold, which no work item's block takes. */
+  readyPorts(): (WorkItemPorts | null)[] {
+    return [...this.keepings.values()].flatMap((keeping) => (keeping.worktree === null ? [] : [keeping.worktree.ports]));
+  }
+
+  /** Each repository's ready worktree as the machine counts it: whether one stands, and its last measured size in kilobytes. */
+  readyWorktrees(): { repo: string; stands: boolean; kilobytes: number | null }[] {
+    return [...this.keepings].map(([repo, keeping]) => ({ repo, stands: keeping.worktree !== null, kilobytes: keeping.kilobytes }));
+  }
+
+  /**
+   * Turns keeping on for the repository whose main checkout is `repo`, with
+   * the command the window showed, or off with null, and resolves once the
+   * switch is kept; the keeper then makes or removes the ready worktree in a
+   * step of its own. A repository that holds neither setup file is refused
+   * with `noSetupSays`, and nothing is kept. A turn-on with the command kept
+   * already leaves a ready worktree as it stands, and one whose setup failed
+   * is made again.
+   */
+  async setKeeping(repo: string, value: { setupCommand: string | null } | null): Promise<void> {
+    if (value === null) {
+      await this.step(repo, () => this.turnedOff(repo));
+      return;
+    }
+    const named = await readSetup(repo).catch(() => null);
+    if (named !== null && !named.include && named.command === null) throw new Error(noSetupSays(repo));
+    // In a step of the repository, so a turn-off asked before it has ended first.
+    await this.step(repo, async () => {
+      const before = this.keepings.get(repo);
+      const now = (this.options.now ?? Date.now)();
+      const keeping: Keeping = before ?? { command: value.setupCommand, state: "waiting", why: null, since: now, made: null, worktree: null, kilobytes: null };
+      if (before !== undefined && (before.command !== value.setupCommand || before.state === "failed" || before.state === "held")) Object.assign(keeping, { command: value.setupCommand, state: "waiting", why: null, since: now });
+      this.keepings.set(repo, keeping);
+      this.changed();
+    });
+    void this.refresh(repo);
+  }
+
+  /** Turns keeping off for a repository the daemon no longer keeps, in a step of its own: the ready worktree's setup is ended and the worktree removed. */
+  turnOff(repo: string): void {
+    void this.step(repo, () => this.turnedOff(repo));
+  }
+
+  /**
+   * Reads, in a step of its own, whether the repository's ready worktree is
+   * still what a creation would make now, and makes it again where it is not
+   * (`settle`), and gives the promise of that step's end, which no caller in
+   * the daemon waits for. Nothing is read for a repository whose keeping is
+   * off. The daemon calls it at a plan of a work item, after a fetch of a
+   * base, after a creation and at the switch's turn-on, and the keeper at its
+   * start.
+   */
+  refresh(repo: string): Promise<void> {
+    if (!this.keepings.has(repo)) return Promise.resolve();
+    return this.step(repo, () => this.settle(repo));
+  }
+
+  /**
+   * Finds the keeper's own ready worktrees again at the daemon's start. For
+   * each repository the store keeps or the file names, it lists git's
+   * worktrees, and unlocks and removes each one locked with `READY_REASON`
+   * that the file does not name as the repository's ready one, whose setup
+   * succeeded: one of a repository whose keeping is off, one the file does
+   * not name, as after the file was lost, and one the daemon before stopped
+   * while it was made or set up. A repository the store no longer keeps
+   * has its keeping turned off. Each repository whose keeping is on is then
+   * refreshed, so one whose ready worktree was removed has a new one made,
+   * and the promise settles once each refresh has ended, a setup it started
+   * running on. A worktree locked with any other reason, or with none, is
+   * never touched.
+   */
+  async start(): Promise<void> {
+    const kept = new Set(this.uses.store.repositories().map(({ folder }) => folder));
+    // The file is written, and the clients told, only where the start changed what it holds.
+    let altered = false;
+    for (const repo of new Set([...kept, ...this.keepings.keys()])) {
+      await this.step(repo, async () => {
+        if (!kept.has(repo)) altered = this.keepings.delete(repo) || altered;
+        const keeping = this.keepings.get(repo);
+        const own = keeping?.state === "ready" && keeping.worktree !== null ? placeOf(keeping.worktree.folder) : null;
+        let listed: string;
+        try {
+          listed = await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES);
+        } catch {
+          return;
+        }
+        for (const { folder } of listedWorktrees(listed).slice(1).filter(({ lockReason }) => lockReason === READY_REASON)) {
+          if (placeOf(folder) !== own) await this.removeReady(repo, folder);
+        }
+        if (keeping?.worktree !== null && keeping !== undefined && own === null) {
+          // A ready worktree the daemon before stopped at, unlocked by hand, is removed too: the file still names it.
+          await this.removeReady(repo, keeping.worktree.folder);
+          keeping.worktree = null;
+          altered = true;
+        }
+      });
+    }
+    if (altered) this.changed();
+    await Promise.all([...this.keepings.keys()].map((repo) => this.refresh(repo)));
+  }
+
+  /** Ends each ready setup under way and waits for its process, and for each step under way; a step after the close does nothing. The file keeps each state as it stood, so the next daemon removes a ready worktree whose setup the close ended. */
+  async close(): Promise<void> {
+    this.closed = true;
+    for (const run of this.runs.values()) run.stop.abort();
+    await Promise.all([...[...this.runs.values()].map((run) => run.ended.catch(() => undefined)), ...this.steps.values()]);
+  }
+
+  /** Runs `work` after the repository's last step, and gives the promise of its end. A step that throws logs why, and holds back nothing after it. */
+  private step(repo: string, work: () => Promise<void>): Promise<void> {
+    const next = (this.steps.get(repo) ?? Promise.resolve())
+      .then(() => (this.closed ? undefined : work()))
+      .catch((error: unknown) => console.error(`the ready worktree of ${repo} was not kept: ${error instanceof Error ? error.message : String(error)}`));
+    this.steps.set(repo, next);
+    return next;
+  }
+
+  /** Writes the file and sends every client the lists. A write that fails is logged, and the keeper holds its state in memory. */
+  private changed(): void {
+    try {
+      writeKeepings(this.options.runDir, this.keepings);
+    } catch (error) {
+      console.error(`the ready worktrees were not written: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    this.uses.broadcastInbox();
+  }
+
+  /** Sets a keeping's state, its sentence and when it began, and tells it. */
+  private enter(keeping: Keeping, state: Keeping["state"], why: string | null = null): void {
+    Object.assign(keeping, { state, why, since: (this.options.now ?? Date.now)() });
+    this.changed();
+  }
+
+  /**
+   * Decides, for a repository whose keeping is on, whether its ready worktree
+   * stays: none is kept where `.worktreesetup` holds another command than
+   * the one kept, where the main checkout holds neither setup file, or where
+   * a limit holds it (`heldBy`), and the state then says why. One that stands
+   * and was made from what a creation would make now stays, as does a
+   * failed setup's state where nothing it was made from changed. Otherwise
+   * the ready worktree is removed and made again.
+   */
+  private async settle(repo: string): Promise<void> {
+    const keeping = this.keepings.get(repo);
+    if (keeping === undefined) return;
+    const named = await readSetup(repo);
+    if (!named.include && named.command === null) return this.hold(repo, keeping, NO_SETUP_NOW);
+    if (named.command !== keeping.command) return this.hold(repo, keeping, COMMAND_CHANGED_READY);
+    const now = await madeFromNow(repo, this.uses.chosenBase);
+    const stands = keeping.worktree !== null && (await this.listed(repo, keeping.worktree.folder));
+    const limit = heldBy(this.uses.planDisk(repo), stands);
+    if (limit !== null) return this.hold(repo, keeping, limit);
+    const same = keeping.made !== null && sameMadeFrom(keeping.made, now);
+    if (same && (stands || keeping.state === "failed")) return;
+    await this.drop(repo, keeping);
+    await this.make(repo, keeping, now);
+  }
+
+  /** Removes the repository's ready worktree, where one stands, and holds it with `why`. */
+  private async hold(repo: string, keeping: Keeping, why: string): Promise<void> {
+    await this.drop(repo, keeping);
+    if (keeping.state !== "held" || keeping.why !== why) this.enter(keeping, "held", why);
+  }
+
+  /** Turns keeping off: removes the ready worktree, where one stands, and forgets the repository. */
+  private async turnedOff(repo: string): Promise<void> {
+    const keeping = this.keepings.get(repo);
+    if (keeping === undefined) return;
+    await this.drop(repo, keeping);
+    this.keepings.delete(repo);
+    this.changed();
+  }
+
+  /** Whether git lists a linked worktree of the repository at the folder. */
+  private async listed(repo: string, folder: string): Promise<boolean> {
+    const place = placeOf(folder);
+    return listedWorktrees(await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES))
+      .slice(1)
+      .some((known) => placeOf(known.folder) === place);
+  }
+
+  /** Ends the repository's ready setup where one runs, and waits for its process; then removes the ready worktree where one stands, which frees its block of ports. */
+  private async drop(repo: string, keeping: Keeping): Promise<void> {
+    const run = this.runs.get(repo);
+    if (run !== undefined) {
+      this.runs.delete(repo);
+      run.stop.abort();
+      await run.ended.catch(() => undefined);
+    }
+    const standing = keeping.worktree;
+    if (standing === null) return;
+    keeping.worktree = null;
+    this.changed();
+    await this.removeReady(repo, standing.folder);
+    this.uses.worktreesCounted();
+  }
+
+  /** Unlocks and removes a ready worktree with git, in the daemon's queue of changes. A removal that fails is logged; the next start finds the worktree by its lock where it still holds one. */
+  private async removeReady(repo: string, folder: string): Promise<void> {
+    await this.uses.queueChange(async () => {
+      try {
+        await git(repo, ["worktree", "unlock", folder]).catch(() => "");
+        await removeWorktree(repo, folder, true);
+      } catch (error) {
+        console.error(`the ready worktree ${folder} was not removed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    });
+  }
+
+  /** A folder for a new ready worktree of the repository: `<worktrees root>/<repository's folder name>/.owlery-ready-<six hexadecimal digits>`, one that does not stand. */
+  private folderFor(repo: string): string {
+    const parent = join(this.options.worktreesRoot ?? worktreesRoot(process.env), basename(repo));
+    for (;;) {
+      const folder = join(parent, `${READY_PREFIX}${randomBytes(3).toString("hex")}`);
+      if (!existsSync(folder)) return folder;
+    }
+  }
+
+  /**
+   * Makes the repository's ready worktree from `from`: chooses a block of
+   * ports apart from every work item's and every other ready worktree's,
+   * adds the worktree detached at `from.commit` and locked with
+   * `READY_REASON`, in the daemon's queue of changes, copies the included
+   * paths, and starts the command kept with the switch (`runSetup`). A
+   * repository whose keeping keeps no command is ready once the copy is
+   * whole. A worktree git refuses, and a copy that fails, leave the state
+   * failed with why, and the worktree is removed.
+   */
+  private async make(repo: string, keeping: Keeping, from: MadeFrom): Promise<void> {
+    keeping.made = from;
+    this.enter(keeping, "waiting");
+    const ports = await chooseBlock([...this.uses.store.workItems().map(({ item }) => item.ports), ...this.readyPorts()], this.options.ports);
+    const folder = this.folderFor(repo);
+    let refused: string | null = null;
+    await this.uses.queueChange(async () => {
+      try {
+        mkdirSync(dirname(folder), { recursive: true });
+        await git(repo, ["worktree", "add", "--quiet", "--detach", "--lock", "--reason", READY_REASON, folder, from.commit]);
+      } catch (error) {
+        refused = error instanceof Error ? error.message : String(error);
+      }
+    });
+    if (this.closed) return;
+    if (refused !== null) {
+      // The worktree may stand where git failed after it made it.
+      await this.removeReady(repo, folder);
+      return this.enter(keeping, "failed", `git did not make the ready worktree: ${String(refused)}`);
+    }
+    keeping.worktree = { folder, ports, setup: null };
+    this.enter(keeping, "setting up");
+    this.uses.worktreesCounted();
+    const startedAt = (this.options.now ?? Date.now)();
+    const copy = from.include === null ? { copied: [], copiedCount: 0, failed: [], failure: null } : await copyIncluded(repo, folder);
+    const copied: Copied = { copied: copy.copied, copiedCount: copy.copiedCount, failedCopies: copy.failed, failure: copy.failure };
+    const copyFailed = copyFailedSays(copy);
+    if (copyFailed !== null) return this.ended(repo, keeping, { state: "failed", exitCode: null, failure: copyFailed, startedAt, endedAt: (this.options.now ?? Date.now)() }, copied);
+    if (keeping.command === null) return this.ended(repo, keeping, { state: "succeeded", exitCode: null, failure: null, startedAt, endedAt: (this.options.now ?? Date.now)() }, copied);
+    this.runSetup(repo, keeping, folder, ports, copied);
+  }
+
+  /** Starts the ready setup's command, and keeps its run until it ends, which a step of the repository then takes (`ended`). The run tells the state it waits in and when its command starts. */
+  private runSetup(repo: string, keeping: Keeping, folder: string, ports: WorkItemPorts | null, copied: Copied): void {
+    const command = keeping.command;
+    if (command === null) return;
+    const stop = new AbortController();
+    const number = ++this.runCount;
+    const told = (state: "waiting" | "setting up"): void => {
+      if (this.runs.get(repo)?.number === number && keeping.state !== state) this.enter(keeping, state);
+    };
+    // The run is kept before it starts, since it tells its first state as it asks.
+    const run: Running = { stop, number, ended: Promise.resolve({ state: "stopped" }) };
+    this.runs.set(repo, run);
+    const ended = runReadySetup({ repo, folder, command, ports }, { giver: this.uses.turnGiver(), start: this.options.readyStart, boundMs: this.options.readyBoundMs, now: this.options.now, told, stop: stop.signal });
+    run.ended = ended;
+    void ended.then(
+      (end) =>
+        this.step(repo, async () => {
+          // A run a later step ended or replaced is that step's to settle.
+          if (this.runs.get(repo)?.number !== number) return;
+          this.runs.delete(repo);
+          if (end.state !== "stopped") await this.ended(repo, keeping, end, copied);
+        }),
+      (error: unknown) => console.error(`the ready setup of ${repo} ended with an error: ${error instanceof Error ? error.message : String(error)}`),
+    );
+  }
+
+  /**
+   * Takes the end of a ready setup: one that succeeded leaves the worktree
+   * ready, with its setup kept, and measures it; one that failed leaves the
+   * state failed with why, and removes the worktree.
+   */
+  private async ended(repo: string, keeping: Keeping, end: Exclude<ReadySetupEnd, { state: "stopped" }>, copied: Copied): Promise<void> {
+    const standing = keeping.worktree;
+    if (standing === null) return;
+    const begun: WorktreeSetup = { ...copied, command: keeping.command, paneId: null, state: "running", exitCode: null, failure: copied.failure, startedAt: end.startedAt, endedAt: null };
+    const setup = endedSetup(begun, { exitCode: end.exitCode, failure: end.state === "failed" ? failedSays(end) : null }, end.endedAt);
+    standing.setup = setup;
+    if (setup.state === "failed") {
+      // Removed first, so the state that says failed names no commit.
+      await this.drop(repo, keeping);
+      this.enter(keeping, "failed", setup.failure ?? failedSays(setup));
+      return;
+    }
+    this.enter(keeping, "ready");
+    this.uses.measureFolder(standing.folder, (kilobytes) => {
+      keeping.kilobytes = kilobytes;
+      this.changed();
+    });
+  }
+}

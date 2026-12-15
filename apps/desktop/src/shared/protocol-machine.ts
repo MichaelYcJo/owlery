@@ -15,8 +15,9 @@ export interface KeepAwake {
  * What a plan of a work item carries of the room its worktree would take:
  * the free bytes of the worktrees' disk as the daemon read them for the plan,
  * the bytes it keeps free, what a worktree of the repository needs, which is
- * the largest worktree of that repository measured, or null where none is,
- * the worktrees that stand, and the cap on them, the one a person set or the
+ * the largest worktree of that repository measured, a ready worktree's
+ * among them, or null where none is, the worktrees that stand, each ready
+ * worktree among them, and the cap on them, the one a person set or the
  * proposal, or null where neither is.
  */
 export interface PlanDisk {

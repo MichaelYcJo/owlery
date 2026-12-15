@@ -1,0 +1,125 @@
+// layer: logic
+// What the keeper of ready worktrees decides from values
+// (`src/daemon/ready-worktree.ts`): the switch a `setRepository` carries,
+// which limit holds a ready worktree and the sentences of a failure; and
+// its file, `ready-worktrees.json` (`src/daemon/ready-worktrees-file.ts`), and
+// the digest of what an included path holds (`src/daemon/ready-made-from.ts`).
+// The keeper over a repository stands in `ready-worktree.test.ts`.
+import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { PlanDisk } from "../src/shared/protocol-machine";
+import { type MadeFrom, sameMadeFrom, walkDigest } from "../src/daemon/ready-made-from";
+import { copyFailedSays, failedSays, heldBy, keepReadySetting } from "../src/daemon/ready-worktree";
+import { type Keeping, READY_FILE, readKeepings, writeKeepings } from "../src/daemon/ready-worktrees-file";
+
+const folders: string[] = [];
+afterEach(() => {
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+
+/** An empty folder of the case's own. */
+function folder(): string {
+  const made = mkdtempSync(join(tmpdir(), "owlery-ready-"));
+  folders.push(made);
+  return made;
+}
+
+const DISK: PlanDisk = { freeBytes: 50e9, keepFreeBytes: 10e9, needsBytes: 1e9, standing: 2, cap: 4 };
+
+describe("the switch a `setRepository` carries", () => {
+  it("leaves keeping as it is where absent, turns it off with null and on with the command shown, a text or null, and refuses anything else", () => {
+    expect([keepReadySetting(undefined), keepReadySetting(null), keepReadySetting({ setupCommand: "pnpm install\n" }), keepReadySetting({ setupCommand: null })]).toEqual([undefined, null, { setupCommand: "pnpm install\n" }, { setupCommand: null }]);
+    for (const refused of [true, "pnpm install", {}, { setupCommand: 3 }, [{ setupCommand: null }]]) expect(() => keepReadySetting(refused)).toThrow("keeping a worktree ready is turned on with the setup command the window showed");
+  });
+});
+
+describe("which limit holds a ready worktree", () => {
+  it("holds none where no disk was read, and none under the cap with the disk kept free", () => {
+    expect([heldBy(undefined, false), heldBy(DISK, false), heldBy(DISK, true), heldBy({ ...DISK, cap: null }, false)]).toEqual([null, null, null, null]);
+  });
+
+  it("holds one that does not stand where one more would pass the cap, and one that stands where the worktrees that stand, it among them, pass it", () => {
+    expect(heldBy({ ...DISK, standing: 4 }, false)).toBe("A ready worktree would be worktree 5 of a cap of 4.");
+    expect(heldBy({ ...DISK, standing: 4 }, true)).toBeNull();
+    expect(heldBy({ ...DISK, standing: 5 }, true)).toBe("The 5 worktrees that stand, this ready one among them, pass the cap of 4.");
+  });
+
+  it("holds one that does not stand where the free disk less the repository's largest worktree, or less nothing where none is measured, falls under what is kept free, and one that stands where the free disk is under it", () => {
+    expect(heldBy({ ...DISK, freeBytes: 10.9e9 }, false)).toBe("The disk would fall under the 10 GB kept free: 10.9 GB free, and a worktree of this repository takes 1000 MB.");
+    expect(heldBy({ ...DISK, freeBytes: 11e9 }, false)).toBeNull();
+    expect(heldBy({ ...DISK, freeBytes: 9.9e9, needsBytes: null }, false)).toBe("The disk would fall under the 10 GB kept free: 9.9 GB free.");
+    expect(heldBy({ ...DISK, freeBytes: 10e9, needsBytes: null }, false)).toBeNull();
+    expect([heldBy({ ...DISK, freeBytes: 10.5e9 }, true), heldBy({ ...DISK, freeBytes: 9.5e9 }, true)]).toEqual([null, "The disk would fall under the 10 GB kept free: 9.5 GB free, and a worktree of this repository takes 1000 MB."]);
+  });
+});
+
+describe("the sentences of a ready setup that failed", () => {
+  it("says the setup's own failure, or the command's exit code where it gives none; and a copy's failure, or how many paths failed with the first", () => {
+    expect([failedSays({ exitCode: 2, failure: null }), failedSays({ exitCode: 0, failure: "The setup command was ended by SIGTERM." })]).toEqual(["The setup command exited with 2.", "The setup command was ended by SIGTERM."]);
+    expect(copyFailedSays({ failed: [], failure: null })).toBeNull();
+    expect(copyFailedSays({ failed: [], failure: "fatal: not a git repository" })).toBe("fatal: not a git repository");
+    expect(copyFailedSays({ failed: [{ path: ".env", why: "EACCES" }, { path: "node_modules/", why: "ENOSPC" }], failure: null })).toBe("2 included paths could not be copied; .env: EACCES");
+    expect(copyFailedSays({ failed: [{ path: ".env", why: "EACCES" }], failure: null })).toBe("1 included path could not be copied; .env: EACCES");
+  });
+});
+
+const MADE: MadeFrom = { commit: "a".repeat(40), include: ".env\n", setup: "pnpm install\n", paths: { ".env": "d1", "node_modules/": "d2" } };
+const KEEPING: Keeping = {
+  command: "pnpm install\n",
+  state: "ready",
+  why: null,
+  since: 1,
+  made: MADE,
+  worktree: { folder: "/w/project/.owlery-ready-a1b2c3", ports: { first: 41000, count: 10 }, setup: { copied: [".env"], copiedCount: 1, failedCopies: [], command: "pnpm install\n", paneId: null, state: "succeeded", exitCode: 0, failure: null, startedAt: 1, endedAt: 2 } },
+  kilobytes: 4_096,
+};
+
+describe("the keeper's file", () => {
+  it("reads back what it wrote, by the main checkout's folder, readable by the user alone", () => {
+    const runDir = folder();
+    writeKeepings(runDir, new Map([["/r/project", KEEPING], ["/r/other", { ...KEEPING, state: "held", why: "held", made: null, worktree: null, kilobytes: null }]]));
+    expect(readKeepings(runDir)).toEqual(new Map([["/r/project", KEEPING], ["/r/other", { ...KEEPING, state: "held", why: "held", made: null, worktree: null, kilobytes: null }]]));
+    expect(statSync(join(runDir, READY_FILE)).mode & 0o777).toBe(0o600);
+  });
+
+  it("reads keeping off everywhere where no run folder is given, the file is absent, as an earlier build's run folder holds none, or does not read; and keeping off for an entry that does not read", () => {
+    const runDir = folder();
+    expect([readKeepings(undefined).size, readKeepings(runDir).size]).toEqual([0, 0]);
+    writeFileSync(join(runDir, READY_FILE), "{ not json");
+    expect(readKeepings(runDir).size).toBe(0);
+    writeFileSync(join(runDir, READY_FILE), JSON.stringify({ repositories: { "/r/project": KEEPING, "/r/odd": { ...KEEPING, state: "asleep" }, "/r/bare": { ...KEEPING, made: { commit: 1 } } } }));
+    expect([...readKeepings(runDir).keys()]).toEqual(["/r/project"]);
+  });
+});
+
+describe("what a ready worktree was made from", () => {
+  it("reads the same where the commit, both texts and each path's digest are the same, in any order, and differs where any of them does", () => {
+    expect(sameMadeFrom(MADE, { ...MADE, paths: { "node_modules/": "d2", ".env": "d1" } })).toBe(true);
+    const others: Partial<MadeFrom>[] = [{ commit: "b".repeat(40) }, { include: null }, { setup: "npm ci\n" }, { paths: { ".env": "d1" } }, { paths: { ".env": "d9", "node_modules/": "d2" } }];
+    for (const other of others) expect(sameMadeFrom(MADE, { ...MADE, ...other })).toBe(false);
+  });
+
+  it("digests a path and every entry under it by kind, size and modification time, without following a link, and changes where an entry changes, comes or goes", async () => {
+    const top = folder();
+    const path = join(top, "node_modules");
+    mkdirSync(join(path, "pkg"), { recursive: true });
+    writeFileSync(join(path, "pkg", "index.js"), "module.exports = 1;\n");
+    symlinkSync(join(top, "elsewhere"), join(path, "link"));
+    const first = await walkDigest(path);
+    expect(await walkDigest(path)).toBe(first);
+    // A link's target is not read: what stands there changes nothing.
+    mkdirSync(join(top, "elsewhere"));
+    writeFileSync(join(top, "elsewhere", "file"), "x");
+    expect(await walkDigest(path)).toBe(first);
+    utimesSync(join(path, "pkg", "index.js"), new Date(2_000_000_000_000), new Date(2_000_000_000_000));
+    const touched = await walkDigest(path);
+    expect(touched).not.toBe(first);
+    writeFileSync(join(path, "pkg", "more.js"), "");
+    const added = await walkDigest(path);
+    expect(added).not.toBe(touched);
+    rmSync(path, { recursive: true });
+    expect(await walkDigest(path)).not.toBe(added);
+  });
+});

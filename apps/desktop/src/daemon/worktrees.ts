@@ -191,6 +191,24 @@ export async function planWorktree(options: Naming & { folder: string; root: str
   return { branch, worktree, held: heldBranches(listed), ...bases };
 }
 
+/**
+ * The commit a creation that names no base and no branch starts from, read
+ * from the clone as it stands, with no fetch: the commit of the
+ * repository's default base, as `createWorktree` chooses it, or of the
+ * checkout's `HEAD` where the repository has no default base, with that
+ * base's name. The keeper of ready worktrees reads it (`ready-worktree.ts`).
+ */
+export async function defaultStart(repo: string, chosenBase?: ChosenBase): Promise<{ baseBranch: string | null; commit: string }> {
+  const { defaultBase } = await basesOf(repo, chosenBase);
+  let start = "HEAD";
+  if (defaultBase !== null) {
+    const ref = await baseRef(repo, defaultBase);
+    if (ref === null) throw noBase(repo, defaultBase);
+    start = ref;
+  }
+  return { baseBranch: defaultBase, commit: (await git(repo, ["rev-parse", "--verify", `${start}^{commit}`])).trim() };
+}
+
 /** Each local branch a worktree has checked out, among what `git worktree list --porcelain` printed, with that worktree's folder. */
 function heldBranches(listed: string): HeldBranch[] {
   return listedWorktrees(listed).flatMap(({ branch, folder }) => (branch === null ? [] : [{ branch, folder }]));

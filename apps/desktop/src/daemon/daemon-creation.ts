@@ -25,6 +25,7 @@ import type { GitHubCli } from "./github";
 import { basePrefix } from "./hotfix-prefix";
 import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues } from "./issues";
 import { routingSays } from "./release-opening";
+import type { ReadyKeeper } from "./ready-worktree";
 import type { RecordTimes } from "./record-times";
 import { onOwlChain, rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
@@ -93,6 +94,8 @@ export interface CreationUses {
   machine: Pick<MachineSubject, "measureWorktree" | "planDisk">;
   panes: Pick<PanesSubject, "startSetup" | "startSession">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
+  /** The keeper of ready worktrees: the blocks of ports its worktrees hold, which no work item's block takes, and its refresh after a plan and after a creation. */
+  ready: Pick<ReadyKeeper, "readyPorts" | "refresh">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -139,6 +142,7 @@ export class CreationSubject {
   private readonly machine: CreationUses["machine"];
   private readonly panes: CreationUses["panes"];
   private readonly record: CreationUses["record"];
+  private readonly ready: CreationUses["ready"];
   private readonly send: CreationUses["send"];
   private readonly broadcastInbox: CreationUses["broadcastInbox"];
   private readonly queueChange: CreationUses["queueChange"];
@@ -169,6 +173,7 @@ export class CreationSubject {
     this.machine = uses.machine;
     this.panes = uses.panes;
     this.record = uses.record;
+    this.ready = uses.ready;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.queueChange = uses.queueChange;
@@ -243,6 +248,8 @@ export class CreationSubject {
         this.broadcastInbox();
         // The route the person left to the orchestrator is judged from the issue once its records stand (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`).
         if (picked !== null && route?.route === "left") this.judgeRoute(stored.item.id);
+        // A creation may have moved what the repository's ready worktree was made from, as a fetch of its base does.
+        void this.ready.refresh(place.repo);
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -310,6 +317,8 @@ export class CreationSubject {
         const disk = this.machine.planDisk(repo);
         // Whether the form offers a route is read from the main checkout, as a repository's chain is (`daemon-repositories.ts#RepositoriesSubject.readRecords`).
         this.send(socket, { type: "workItemPlan", requestId: message.requestId, ...planned, setupCommand: named.command, includes: named.include, ...(disk === undefined ? {} : { disk }), owl: repo !== null && onOwlChain(repo), personMerges: this.personMergesOf(repo) });
+        // A plan is the moment a person is about to create, so the ready worktree is read against the repository as it stands now.
+        if (repo !== null) void this.ready.refresh(repo);
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -365,9 +374,9 @@ export class CreationSubject {
     }
   }
 
-  /** A block for a work item about to be made, apart from every block the store's work items hold and from `chosen`, the blocks a creation chose for work items it has not stored yet; null where none is free. A creation calls it inside the queue of changes, so no two choices run at once. */
+  /** A block for a work item about to be made, apart from every block the store's work items hold, from every block a ready worktree holds and from `chosen`, the blocks a creation chose for work items it has not stored yet; null where none is free. A creation calls it inside the queue of changes, so no two choices run at once. */
   private portsFor(chosen: readonly (WorkItemPorts | null)[] = []): Promise<WorkItemPorts | null> {
-    return chooseBlock([...this.store.workItems().map(({ item }) => item.ports), ...chosen], this.options.ports);
+    return chooseBlock([...this.store.workItems().map(({ item }) => item.ports), ...this.ready.readyPorts(), ...chosen], this.options.ports);
   }
 
   /** The main checkout of the repository a folder of a list, a search or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in (`creation-checks.ts#wholeFolder`). */
@@ -520,6 +529,8 @@ export class CreationSubject {
     }
     this.record.flushTimes();
     this.broadcastInbox();
+    // The repository is read by its main checkout, as the keeper keeps it.
+    for (const repo of new Set(places.map(({ place }) => place.repo))) void this.ready.refresh(repo);
     return stored;
   }
 }

@@ -249,6 +249,25 @@ async function copyPath(clone: string, source: string, target: string): Promise<
 }
 
 /**
+ * The paths of the main checkout `repo` that a pattern of its
+ * `.worktreeinclude` matches and git ignores, each as git names it, a
+ * folder with a slash at its end: those that `git ls-files --others
+ * --ignored --exclude-from` lists with a folder as one path, which `git
+ * check-ignore` then confirms git ignores. Where either git command fails,
+ * none, and `failure` says why. `copyIncluded` copies them, and the keeper
+ * of ready worktrees reads what they hold (`ready-worktree.ts`).
+ */
+export async function includedPaths(repo: string): Promise<{ paths: string[]; failure: null } | { paths: []; failure: string }> {
+  const listed = await gitWith(repo, ["ls-files", "--others", "--ignored", `--exclude-from=${join(repo, INCLUDE_FILE)}`, "--directory", "-z"], "");
+  if (listed.code !== 0) return { paths: [], failure: complaint("ls-files", listed) };
+  // A folder that holds an ignored path is listed too, and git ignores no such folder itself.
+  const ignored = await gitWith(repo, ["check-ignore", "--stdin", "-z"], listed.stdout);
+  // `check-ignore` exits 1 where it prints nothing: none of the paths is ignored.
+  if (ignored.code !== 0 && !(ignored.code === 1 && ignored.stdout === "")) return { paths: [], failure: complaint("check-ignore", ignored) };
+  return { paths: ignored.stdout.split("\0").filter((entry) => entry !== ""), failure: null };
+}
+
+/**
  * Copies into `worktree` each path of the main checkout `repo` that a
  * pattern of its `.worktreeinclude` matches and git ignores. The paths are
  * those that `git ls-files --others --ignored --exclude-from` lists with a
@@ -278,12 +297,8 @@ async function copyPath(clone: string, source: string, target: string): Promise<
  */
 export async function copyIncluded(repo: string, worktree: string, clone = CLONE): Promise<{ copied: string[]; copiedCount: number; failed: { path: string; why: string }[]; failure: string | null }> {
   const none = { copied: [], copiedCount: 0, failed: [] };
-  const listed = await gitWith(repo, ["ls-files", "--others", "--ignored", `--exclude-from=${join(repo, INCLUDE_FILE)}`, "--directory", "-z"], "");
-  if (listed.code !== 0) return { ...none, failure: complaint("ls-files", listed) };
-  // A folder that holds an ignored path is listed too, and git ignores no such folder itself.
-  const ignored = await gitWith(repo, ["check-ignore", "--stdin", "-z"], listed.stdout);
-  // `check-ignore` exits 1 where it prints nothing: none of the paths is ignored.
-  if (ignored.code !== 0 && !(ignored.code === 1 && ignored.stdout === "")) return { ...none, failure: complaint("check-ignore", ignored) };
+  const included = await includedPaths(repo);
+  if (included.failure !== null) return { ...none, failure: included.failure };
   let root: string;
   try {
     // macOS reaches its temporary folders through a link, so the worktree is compared by its real path.
@@ -294,7 +309,7 @@ export async function copyIncluded(repo: string, worktree: string, clone = CLONE
   const copied: string[] = [];
   const failed: { path: string; why: string }[] = [];
   const swept = new Set<string>();
-  for (const path of ignored.stdout.split("\0").filter((entry) => entry !== "")) {
+  for (const path of included.paths) {
     // A folder is listed with a slash at its end, and stands in the worktree without it. `cp` given a folder with the slash would copy what it holds.
     const source = join(repo, path.replace(/\/$/, ""));
     const target = join(worktree, path.replace(/\/$/, ""));
