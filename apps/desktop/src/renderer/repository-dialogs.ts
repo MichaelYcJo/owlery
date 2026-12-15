@@ -61,7 +61,7 @@ function showSettingsBases(value: string): void {
  * against a daemon of an earlier build, the command, and what it says of
  * keeping or of the ready worktree's state. `fresh` sets the box to whether
  * keeping is on, as the dialog opens; otherwise the box stays as the person
- * left it, and stays pressable while it is ticked.
+ * left it.
  */
 function showSettingsReady(fresh: boolean): void {
   const repository = repositoryOf(settingsOf);
@@ -69,7 +69,7 @@ function showSettingsReady(fresh: boolean): void {
   const row = readyRow(repository, settingsPlan, Date.now());
   settingsReadyField.hidden = !row.shown;
   if (fresh) settingsReady.checked = row.on;
-  settingsReady.disabled = !row.enabled && !settingsReady.checked;
+  settingsReady.disabled = !row.enabled;
   byId("settings-ready-command").textContent = row.command;
   byId("settings-ready-says").textContent = row.says;
 }
