@@ -148,6 +148,41 @@ const commitPlan = (worktree: string, plan: string): void => {
   git(worktree, "commit", "--quiet", "-am", "docs: change the work the build waits for");
 };
 
+/** Lands the first's work, a file `first.txt`, on the bare remote's `main` from a clone of its own under `base`, as a squash merge on GitHub does, which the daemon's clone has not fetched, and gives the commit it made. */
+const landsOnRemote = (base: string, remote: string): string => {
+  const landing = join(base, "landing");
+  git(base, "clone", "--quiet", remote, landing);
+  write(landing, "first.txt", "The first work\n");
+  git(landing, "add", "first.txt");
+  git(landing, "-c", "user.name=Owner", "-c", "user.email=owner@example.com", "commit", "--quiet", "-m", "feat: the first work (#1)");
+  git(landing, "push", "--quiet", "origin", "HEAD:main");
+  return git(landing, "rev-parse", "HEAD").trim();
+};
+
+/** What the stand-in `gh` prints for the first's pull request once it merged, with the merge commit given, or with none. */
+const mergedView = (merge: string | null) => ({ out: JSON.stringify({ number: 1, url: "https://github.com/owner/project/pull/1", state: "MERGED", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: "2026-12-15T00:00:00Z", ...(merge === null ? {} : { mergeCommit: { oid: merge } }), statusCheckRollup: [] }) });
+
+/**
+ * Makes the clone's `origin` a remote whose fetch, once begun, waits until
+ * the case releases it, as a remote that does not answer: its URL names a
+ * host that does not exist, and the clone's own `core.sshCommand` is a
+ * stand-in, so nothing reaches the network. The stand-in notes that a fetch
+ * began, waits for the release, and then serves the folder `served` with
+ * git's own `upload-pack`. The release is also a cleanup, so no stand-in
+ * waits past the case.
+ */
+function heldOrigin(made: { base: string; repo: string }, served: string): { begun: () => boolean; release: () => void } {
+  const folder = join(made.base, "held-origin");
+  mkdirSync(folder);
+  // Git first asks the command, with `-G`, which options it takes, as it asks an `ssh`, and that call is answered at once.
+  standIn(join(folder, "ssh"), [`d='${folder}'`, '[ "$1" = -G ] && exit 0', 'touch "$d/begun"', 'until [ -e "$d/release" ]; do sleep 0.05; done', `exec git upload-pack '${served}'`].join("\n"));
+  git(made.repo, "remote", "set-url", "origin", "ssh://owlery.invalid/x.git");
+  git(made.repo, "config", "core.sshCommand", `'${join(folder, "ssh")}'`);
+  const release = (): void => write(folder, "release", "");
+  cleanups.push(release);
+  return { begun: () => existsSync(join(folder, "begun")), release };
+}
+
 describe("a build waits for the work it is built after, and starts once that work has merged (#917, Scope items 5 and 6)", () => {
   it("rests each of two work items built after the first before its build, with no session, and, with no client connected after the daemon's start, starts each build with no person's act once the watch reads the first's pull request merged with a merge commit the base holds (P3, P4, P17, P18, H4)", async () => {
     const { adapter, started } = noted(framesAfterFirst());
@@ -188,15 +223,9 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect(kinds(rested)).toEqual(["frame"]);
     await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
     // The first's work lands on the remote's base as a squash merge does, which the clone has not fetched, and the remote is then out of reach.
-    const landing = join(made.base, "landing");
-    git(made.base, "clone", "--quiet", remote, landing);
-    write(landing, "first.txt", "The first work\n");
-    git(landing, "add", "first.txt");
-    git(landing, "-c", "user.name=Owner", "-c", "user.email=owner@example.com", "commit", "--quiet", "-m", "feat: the first work (#1)");
-    git(landing, "push", "--quiet", "origin", "HEAD:main");
-    const merge = git(landing, "rev-parse", "HEAD").trim();
+    const merge = landsOnRemote(made.base, remote);
     renameSync(remote, `${remote}-gone`);
-    gh.answer("view", { out: JSON.stringify({ number: 1, url: "https://github.com/owner/project/pull/1", state: "MERGED", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: "2026-12-15T00:00:00Z", mergeCommit: { oid: merge }, statusCheckRollup: [] }) });
+    gh.answer("view", mergedView(merge));
     const failed = `The build waits for the work it is built after: #7 (First work) merged as ${merge.slice(0, 7)}, which \`origin/main\` does not hold yet, since Owlery's fetch of it failed (`;
     const heldAgain = (): Promise<Chain> =>
       c().until(() => {
@@ -273,20 +302,88 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect([c().workItem(first)?.baseBranch, kinds(chain), started.filter(({ role }) => role?.role === "crafter").length]).toEqual(["side", ["frame"], 1]);
   });
 
-  it("says that a local base does not hold a merge commit it has not been brought up to, and starts the build at the next daemon's start once it does (P16, P18)", async () => {
+  it("says that a local base does not hold a merge commit it has not been brought up to and that a start of the chain reads it again, and starts the build at a person's start once that branch holds it (P16, P12)", async () => {
     const { adapter } = noted(framesAfterFirst());
-    const { c, gh, made, handMany, restart } = await handing(adapter);
+    const { c, gh, made, handMany } = await handing(adapter);
     const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
     await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
     await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
     // The merge commit stands in the clone on another branch, so `main` does not hold it until it is brought up.
     git(made.repo, "branch", "--quiet", "landed", "main");
     const merge = git(made.repo, "commit-tree", "-m", "feat: the first work (#1)", "-p", "landed", "landed^{tree}").trim();
-    gh.answer("view", { out: JSON.stringify({ number: 1, url: "https://github.com/owner/project/pull/1", state: "MERGED", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: "2026-12-15T00:00:00Z", mergeCommit: { oid: merge }, statusCheckRollup: [] }) });
-    const chain = await restsOn(c, second, `The build waits for the work it is built after: #7 (First work) merged as ${merge.slice(0, 7)}, which the local branch \`main\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it.`);
+    gh.answer("view", mergedView(merge));
+    const chain = await restsOn(c, second, `The build waits for the work it is built after: #7 (First work) merged as ${merge.slice(0, 7)}, which the local branch \`main\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again.`);
     expect(kinds(chain)).toEqual(["frame"]);
-    // The daemon ends with the chain at rest, and the person brings `main` up before the next one starts.
+    // The person brings `main` up and starts the chain, as the sentence says.
+    git(made.repo, "merge", "--quiet", "--ff-only", merge);
+    expect(await c().startChain(second)).toBe("done");
+    await c().until(() => (kinds(c().workItem(second)?.chain).includes("build") ? true : undefined));
+  });
+
+  it("builds the second once the first's pull request merged with a merge commit the base holds, though the first was archived with its folder removed and the daemon started again, by reading the first's records at its branch (H1, P4, P18)", async () => {
+    const { adapter } = noted(framesAfterFirst());
+    const { c, gh, made, handMany, restart } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" && c().workItem(first)?.chain?.state !== "running" ? true : undefined));
+    // The first's pull request merges with a commit `main` does not hold yet, so the second waits on.
+    git(made.repo, "branch", "--quiet", "landed", "main");
+    const merge = git(made.repo, "commit-tree", "-m", "feat: the first work (#1)", "-p", "landed", "landed^{tree}").trim();
+    gh.answer("view", mergedView(merge));
+    await restsOn(c, second, `The build waits for the work it is built after: #7 (First work) merged as ${merge.slice(0, 7)}, which the local branch \`main\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again.`);
+    // The person archives the first and removes its folder; its branch stays.
+    const worktree = c().workItem(first)?.worktree ?? "";
+    c().send({ type: "planArchive", requestId: 800, id: first });
+    const plan = await c().message("archivePlan", (m) => m.requestId === 800);
+    c().send({ type: "archiveWorkItem", requestId: 801, id: first, running: { panes: [], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } });
+    const archived = await c().until(() => c().messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 801));
+    expect([archived.type, existsSync(worktree)]).toEqual(["done", false]);
+    // The daemon starts again once the person brought `main` up, with no record of the first read since.
     const next = await restart(() => git(made.repo, "merge", "--quiet", "--ff-only", merge));
-    await next.until(() => (kinds(next.workItem(second)?.chain).includes("build") ? true : undefined));
+    const read = await next.until(() => {
+      const chain = next.workItem(second)?.chain;
+      return chain?.says.includes("Owlery holds no work item") === true || kinds(chain).includes("build") ? chain : undefined;
+    });
+    expect([read?.says.includes("Owlery holds no work item"), kinds(read).includes("build")]).toEqual([false, true]);
+  });
+
+  it("builds the second on a branch that took the remote's base, fetched for it, once the first's pull request reads merged with no merge commit, as a store of an earlier build or a merge whose second read failed holds it (P19, P4)", async () => {
+    const builds: { cwd: string; holds: boolean }[] = [];
+    const { adapter } = noted(framesAfterFirst((cwd) => builds.push({ cwd, holds: existsSync(join(cwd, "first.txt")) })));
+    const { c, gh, made, remote, handMany } = await handing(adapter);
+    git(made.repo, "push", "--quiet", "origin", "main");
+    const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number], "origin/main");
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `origin/main`.");
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
+    const merge = landsOnRemote(made.base, remote);
+    gh.answer("view", mergedView(null));
+    await c().until(() => (builds.length === 2 ? true : undefined));
+    // The build started on the head the merge of the base made, which holds the first's work.
+    expect(builds[1]).toEqual({ cwd: c().workItem(second)?.worktree, holds: true });
+    expect(git(builds[1]?.cwd ?? "", "log", "--merges", "--format=%P").trim().split(" ")[1]).toBe(merge);
+  });
+
+  it("answers a person's creation and archive while the hold's fetch of a remote's base waits for the remote, starts no chain archived while the hold read it, and builds the second once the fetch ends (P4, P17)", async () => {
+    const builds: string[] = [];
+    const { adapter } = noted(framesAfterFirst((cwd) => builds.push(cwd)));
+    const { c, gh, made, remote, handMany } = await handing(adapter);
+    git(made.repo, "push", "--quiet", "origin", "main");
+    const [first = 0, second = 0, third = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number, THIRD.number], "origin/main");
+    const waits = "The build waits for the work it is built after: #7 (First work) has not merged into `origin/main`.";
+    await Promise.all([restsOn(c, second, waits), restsOn(c, third, waits)]);
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
+    const merge = landsOnRemote(made.base, remote);
+    const held = heldOrigin(made, remote);
+    gh.answer("view", mergedView(merge));
+    await until(() => (held.begun() ? true : undefined), "the hold's fetch of `origin/main`, begun");
+    // While that fetch waits, the person creates a work item from the local base and archives the third, and each is answered at once.
+    c().send({ type: "createWorkItem", requestId: 900, repo: made.repo, title: "Another work", cols: 80, rows: 24, base: "main" });
+    await c().until(() => c().messages.find((m) => m.type === "workItemCreated" && m.requestId === 900));
+    c().send({ type: "archiveWorkItem", requestId: 901, id: third, running: { panes: [], headless: [] } });
+    const archived = await c().until(() => c().messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 901));
+    expect([archived.type, c().workItem(second)?.chain?.says]).toEqual(["done", waits]);
+    held.release();
+    await c().until(() => (builds.length === 2 ? true : undefined));
+    expect([builds[1], c().workItem(third)?.chain?.state, c().workItem(third)?.chain?.waits]).toEqual([c().workItem(second)?.worktree, "rested", "prerequisites"]);
   });
 });

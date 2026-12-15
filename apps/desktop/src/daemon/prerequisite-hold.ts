@@ -7,7 +7,10 @@
 // prerequisite has merged where one of its work items holds a pull request
 // that reads `merged` and the base holds that pull request's merge commit, or
 // where the pull request holds no merge commit, as one an earlier build
-// stored, on its state alone. The function reads no file, starts nothing and
+// stored, on its state alone, and then the branch takes the base as the
+// caller reads it, since no commit names what it waited for
+// (`daemon-prerequisites.ts#PrerequisitesSubject.builtAfterAt`). The
+// function reads no file, starts nothing and
 // writes nothing: the caller looks each issue's work items up and reads what
 // each holds, and the base's hold of a merge commit after its fetch.
 import type { Chain } from "../shared/protocol-chain";
@@ -38,8 +41,8 @@ export interface HoldBase {
   fetchFailed?: string;
 }
 
-/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, or waits, with the sentence the rest says. */
-export type Hold = { waits: false; commits: string[] } | { waits: true; says: string };
+/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, and whether a prerequisite it passed on named none (`unnamed`), or waits, with the sentence the rest says. */
+export type Hold = { waits: false; commits: string[]; unnamed: boolean } | { waits: true; says: string };
 
 /** Where one work item of a named issue stands, the first passing the hold and each after it holding the build, in the order the hold prefers one of an issue's work items over another. */
 type Standing = "merged" | "unheld" | "waiting" | "archived" | "closed" | "stopped" | "ended";
@@ -71,7 +74,7 @@ function heldSays(issue: number, found: { item: Prerequisite; standing: Standing
     case "unheld": {
       const commit = (pull?.mergeCommit ?? "").slice(0, 7);
       return base.local
-        ? `${named} merged as ${commit}, which the local branch \`${base.name}\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it`
+        ? `${named} merged as ${commit}, which the local branch \`${base.name}\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again`
         : `${named} merged as ${commit}, which \`${base.name}\` does not hold yet${base.fetchFailed === undefined ? "" : `, since Owlery's fetch of it failed (${base.fetchFailed.replace(/\.+$/u, "")}), and a start of the chain fetches it again`}`;
     }
     case "archived":
@@ -133,8 +136,9 @@ export function notStartedSays(why: string): string {
  * refuses it, its base, and `held`, the work items of an
  * issue as the caller looked them up, which it reads for each named issue
  * and, where `own` is one, for each issue the ring's walk reaches. The build
- * starts where every named issue has merged, and the commits are the merge
- * commits of those that name one. Otherwise the sentence names each named
+ * starts where every named issue has merged, the commits are the merge
+ * commits of those that name one, and `unnamed` says whether one of them
+ * named none. Otherwise the sentence names each named
  * issue that has not, in the block's order: one with no work item; one that
  * merged and whose merge commit the base does not hold, with what a local
  * base waits for; one archived without a merged pull request; one whose pull
@@ -148,15 +152,17 @@ export function notStartedSays(why: string): string {
  */
 export function prerequisiteHold(named: readonly number[], own: number | null, base: HoldBase, held: (issue: number) => readonly Prerequisite[]): Hold {
   const commits: string[] = [];
+  let unnamed = false;
   const holding: { issue: number; found: ReturnType<typeof chosen> }[] = [];
   for (const issue of named) {
     const found = chosen(held(issue));
     if (found?.standing === "merged") {
       const commit = found.item.pullRequest?.mergeCommit;
       if (commit !== undefined) commits.push(commit);
+      else unnamed = true;
     } else holding.push({ issue, found });
   }
-  if (holding.length === 0) return { waits: false, commits };
+  if (holding.length === 0) return { waits: false, commits, unnamed };
   const ring = own === null ? null : ringOf(own, named, held);
   const rest = holding.filter(({ issue }) => issue !== ring?.[1]);
   const ringSays = ring === null ? "" : `This work item is built after ${ring.slice(1).map((issue) => `#${String(issue)}`).join(", which is built after ")}, which is built after this work item's #${String(own)}, so none of ${joinedWithAnd(ring.map((issue) => `#${String(issue)}`))} can start.`;

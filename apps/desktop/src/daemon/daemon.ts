@@ -861,8 +861,8 @@ export class Daemon {
     clearTimeout(waitTimer);
     this.ending.abort();
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
-    // A read of git under way, of the commits or of one branch, the watch's turn and a person's press of a pull request, whose calls of gh and push the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
-    const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching, ...this.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
+    // A read of git under way, of the commits or of one branch, the watch's turn, the turn of the hold of a build on the work it is built after and a person's press of a pull request, whose calls of gh and push the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
+    const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching, this.prerequisites.turning, ...this.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
     await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, diffsRead, commentsSent, snapshotsWritten]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;

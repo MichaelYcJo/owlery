@@ -171,7 +171,7 @@ export type Act =
   | { is: "pull request"; step: Extract<Step, { is: "cleared" }>; says: string; starts: number | null }
   | { is: "runs"; step: StagedStep; starts: number | null; unchanged: boolean };
 
-/** What the hold of the work a build is built after owes at the head the step was read at: a rest with its sentence where it holds, the merge of the base where it passes and the head does not hold each merge commit it passed on, or nothing (`daemon-prerequisites.ts#PrerequisitesSubject.builtAfterAt`). */
+/** What the hold of the work a build is built after owes at the head the step was read at: a rest with its sentence where it holds, the merge of the base where it passes and the head does not hold each merge commit it passed on, or the base's commit where a prerequisite it passed on names no merge commit, or nothing (`daemon-prerequisites.ts#PrerequisitesSubject.builtAfterAt`). */
 export type BuiltAfter = { is: "waits"; says: string } | { is: "takes"; base: TakenBase } | null;
 
 /** What the act of a step reads, each where `stepAct` asks for it. */

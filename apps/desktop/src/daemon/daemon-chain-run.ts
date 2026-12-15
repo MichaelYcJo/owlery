@@ -252,7 +252,8 @@ export class ChainRunSubject {
    * `daemon-prerequisites.ts#PrerequisitesSubject.builtAfterAt` where its plan
    * names work that has not merged, and that subject's turn starts it once
    * it has; a plan whose block does not read stops the chain. Where that work
-   * has merged and the head does not hold it, the run merges the base, as the
+   * has merged and the head does not hold it, or the base as the hold read it
+   * where that work's pull request names no merge commit, the run merges the base, as the
    * hold read it, into the branch in the worktree's turn
    * (`take-base.ts#mergeBase`), whose conflict stops the chain, and reads the
    * step again at the head the merge made. Before each step, while a session of the

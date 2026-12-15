@@ -30,14 +30,14 @@ function says(judged: ReturnType<typeof prerequisiteHold>): string | string[] {
 
 describe("the hold of a build on the work it is built after", () => {
   it("starts a build whose plan names no issue, and reads no work item for it (P9)", () => {
-    expect(prerequisiteHold([], 917, REMOTE, () => expect.unreachable())).toEqual({ waits: false, commits: [] });
+    expect(prerequisiteHold([], 917, REMOTE, () => expect.unreachable())).toEqual({ waits: false, commits: [], unnamed: false });
   });
 
   it("holds a build whose prerequisite has not merged, naming its issue, its title and the base, whatever its chain and its open pull request read, and starts it with the merge commit once the base holds it (P3, P4)", () => {
     for (const facts of [{}, { chain: null }, { chain: { state: "parked" as const, says: "Asks." } }, { chain: { state: "rested" as const, says: "Framed." } }, { pullRequest: { number: 40, state: "open" as const } }, { chain: { state: "rested" as const, says: "Opened.", atEnd: true as const } }]) {
       expect(says(hold([12], { 12: [item("Read the plan", facts)] })), JSON.stringify(facts)).toBe("The build waits for the work it is built after: #12 (Read the plan) has not merged into `origin/main`.");
     }
-    expect(hold([12], { 12: [item("Read the plan", merged())] })).toEqual({ waits: false, commits: [MERGE] });
+    expect(hold([12], { 12: [item("Read the plan", merged())] })).toEqual({ waits: false, commits: [MERGE], unnamed: false });
   });
 
   it("holds a build whose prerequisite stopped, saying which holds: archived without a merged pull request, its pull request closed, its chain stopped with its own sentence, or its chain at the end of a route that opens no pull request, in that order where several hold (P5)", () => {
@@ -81,11 +81,16 @@ describe("the hold of a build on the work it is built after", () => {
     expect(says(hold([12], { 12: [item("First", { after: [917] })] }, REMOTE, null))).toBe("The build waits for the work it is built after: #12 (First) has not merged into `origin/main`.");
   });
 
-  it("holds a build whose prerequisite merged where the base does not hold its merge commit yet, saying of a local base that Owlery fetches it not, and passes one whose stored pull request holds no merge commit on its state alone (P16, P19)", () => {
+  it("holds a build whose prerequisite merged where the base does not hold its merge commit yet, saying of a local base that Owlery fetches it not and that a start of the chain reads it again (P16)", () => {
     const unheld = item("First", merged({ baseHolds: false }));
     expect(says(hold([12], { 12: [unheld] }))).toBe("The build waits for the work it is built after: #12 (First) merged as 0123456, which `origin/main` does not hold yet.");
-    expect(says(hold([12], { 12: [unheld] }, LOCAL))).toBe("The build waits for the work it is built after: #12 (First) merged as 0123456, which the local branch `main` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it.");
-    expect(says(hold([12], { 12: [item("First", merged({ pullRequest: { number: 40, state: "merged" }, baseHolds: false }))] }, LOCAL))).toEqual([]);
+    expect(says(hold([12], { 12: [unheld] }, LOCAL))).toBe("The build waits for the work it is built after: #12 (First) merged as 0123456, which the local branch `main` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again.");
+  });
+
+  it("passes a prerequisite whose stored pull request reads merged and holds no merge commit on its state alone, and says that one it passed on named none, beside the merge commits of those that name one (P19)", () => {
+    const unnamed = item("First", merged({ pullRequest: { number: 40, state: "merged" }, baseHolds: false }));
+    expect(hold([12], { 12: [unnamed] }, LOCAL)).toEqual({ waits: false, commits: [], unnamed: true });
+    expect(hold([3, 12], { 3: [item("Second", merged())], 12: [unnamed] })).toEqual({ waits: false, commits: [MERGE], unnamed: true });
   });
 
   it("holds a build whose prerequisite merged where the fetch that was to bring the remote's base up to its merge commit failed, with git's reason less its full stop, and passes one the base holds whatever the fetch gave (P14)", () => {
