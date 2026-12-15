@@ -118,17 +118,38 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
     expect(events([PASSED, at("records", "inspection", "COMPLETED", "FAILURE", "2026-12-15T15:00:00Z", 3)])).toEqual(["records"]);
   });
 
+  // The check `inspection` as its workflow posts it, whose address is the check run's own, ending in its id, filed under the suite of the workflow `workflowName`.
+  const inspection = (conclusion: string | null, startedAt: string | undefined, job: number, status = "COMPLETED", workflowName = "inspection") => ({ __typename: "CheckRun", name: "inspection", workflowName, status, conclusion, startedAt, detailsUrl: `https://github.com/owner/project/runs/${String(job)}` });
+  const earlier = inspection("SUCCESS", "2026-12-15T14:00:00Z", 1);
+
   it("reads the head as inspected only where the newest run of the check inspection concluded success, whatever an earlier run concluded (A4)", () => {
-    // The check `inspection` as its workflow posts it, whose address is the check run's own, ending in its id.
-    const inspection = (conclusion: string | null, startedAt: string, job: number, status = "COMPLETED") => ({ __typename: "CheckRun", name: "inspection", workflowName: "inspection", status, conclusion, startedAt, detailsUrl: `https://github.com/owner/project/runs/${String(job)}` });
-    const earlier = inspection("SUCCESS", "2026-12-15T14:00:00Z", 1);
-    expect(inspectedIn([earlier], EVENTS)).toBe(true);
-    expect(inspectedIn([inspection("SUCCESS", "2026-12-15T14:00:00Z", 1), context("inspection", "SUCCESS")], EVENTS)).toBe(true);
+    expect(inspectedIn([earlier])).toBe(true);
+    expect(inspectedIn([inspection("SUCCESS", "2026-12-15T14:00:00Z", 1), context("inspection", "SUCCESS")])).toBe(true);
     for (const later of [inspection("NEUTRAL", "2026-12-15T15:00:00Z", 2), inspection("SKIPPED", "2026-12-15T15:00:00Z", 2), inspection("FAILURE", "2026-12-15T15:00:00Z", 2), inspection(null, "2026-12-15T15:00:00Z", 2, "IN_PROGRESS")]) {
-      expect(inspectedIn([earlier, later], EVENTS), String(later.conclusion)).toBe(false);
-      expect(inspectedIn([later, earlier], EVENTS), String(later.conclusion)).toBe(false);
+      expect(inspectedIn([earlier, later]), String(later.conclusion)).toBe(false);
+      expect(inspectedIn([later, earlier]), String(later.conclusion)).toBe(false);
     }
-    expect(inspectedIn([inspection("CANCELLED", "2026-12-15T14:00:00Z", 1), inspection("SUCCESS", "2026-12-15T15:00:00Z", 2)], EVENTS)).toBe(true);
-    expect(inspectedIn([run("build", "COMPLETED", "SUCCESS")], EVENTS)).toBe(false);
+    expect(inspectedIn([inspection("CANCELLED", "2026-12-15T14:00:00Z", 1), inspection("SUCCESS", "2026-12-15T15:00:00Z", 2)])).toBe(true);
+    expect(inspectedIn([run("build", "COMPLETED", "SUCCESS")])).toBe(false);
+  });
+
+  it("reads the newest post of inspection by its name alone, whichever workflow's suite GitHub filed each post under (A4)", () => {
+    for (const later of ["NEUTRAL", "SKIPPED"]) expect(inspectedIn([inspection("SUCCESS", "2026-12-15T14:00:00Z", 1, "COMPLETED", "check"), inspection(later, "2026-12-15T15:00:00Z", 2)]), `${later}, two workflows`).toBe(false);
+    expect(inspectedIn([inspection("NEUTRAL", "2026-12-15T14:00:00Z", 2, "COMPLETED", "check"), inspection("SUCCESS", "2026-12-15T15:00:00Z", 1)]), "a later SUCCESS").toBe(true);
+  });
+
+  it("reads a run of inspection that has not begun as newer than every run that has, and of two that began together the one listed later (A4)", () => {
+    expect(inspectedIn([earlier, inspection(null, undefined, 2, "QUEUED")]), "no start").toBe(false);
+    expect(inspectedIn([inspection(null, "0001-01-01T00:00:00Z", 2, "QUEUED"), earlier]), "the zero date").toBe(false);
+    expect(inspectedIn([inspection("NEUTRAL", "2026-12-15T14:00:00Z", 2), earlier]), "SUCCESS listed later").toBe(true);
+    expect(inspectedIn([earlier, inspection("NEUTRAL", "2026-12-15T14:00:00Z", 2)]), "NEUTRAL listed later").toBe(false);
+  });
+
+  it("reads a status context inspection as inspected at success alone, beside any run of the check, and passes over an entry it cannot read (A4)", () => {
+    expect(inspectedIn([context("inspection", "SUCCESS")])).toBe(true);
+    for (const state of ["PENDING", "FAILURE"]) expect(inspectedIn([context("inspection", state)]), state).toBe(false);
+    expect(inspectedIn([context("ci/inspection", "SUCCESS")])).toBe(false);
+    expect(inspectedIn([earlier, inspection("NEUTRAL", "2026-12-15T15:00:00Z", 2), context("inspection", "SUCCESS")])).toBe(true);
+    expect(inspectedIn(["a line", null, 3, earlier])).toBe(true);
   });
 });

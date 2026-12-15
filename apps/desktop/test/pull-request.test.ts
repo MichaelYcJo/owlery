@@ -155,8 +155,13 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
     const read = (rollup: unknown[], graphql: string) => viewPullRequest(viewing(made, rollup, graphql).cli, "https://github.com/owner/project/pull/3");
     const replaced = await read([ran("records", "inspection", "COMPLETED", "CANCELLED", "2026-12-15T14:16:07Z", 1), ran("records", "inspection", "COMPLETED", "SUCCESS", "2026-12-15T14:21:12Z", 2), ran("inspection", "inspection", "COMPLETED", "CANCELLED", "2026-12-15T14:16:07Z", 3), ran("inspection", "inspection", "COMPLETED", "SUCCESS", "2026-12-15T14:21:23Z", 4)], suites(["pull_request", [1, 3, 4]], ["pull_request", [2]]));
     expect([replaced.checks, replaced.listCount, replaced.inspected]).toEqual(["passed", 2, true]);
-    const later = await read([ran("inspection", "inspection", "COMPLETED", "SUCCESS", "2026-12-15T14:16:07Z", 3), ran("inspection", "inspection", "COMPLETED", "NEUTRAL", "2026-12-15T14:21:23Z", 4)], suites(["pull_request", [3, 4]]));
+    const posts = [ran("inspection", "inspection", "COMPLETED", "SUCCESS", "2026-12-15T14:16:07Z", 3), ran("inspection", "inspection", "COMPLETED", "NEUTRAL", "2026-12-15T14:21:23Z", 4)];
+    const later = await read(posts, suites(["pull_request", [3, 4]]));
     expect([later.checks, later.inspected]).toEqual(["passed", false]);
+    // The newest post of `inspection` decides where the read of the events fails, and where GitHub filed the two posts for two events.
+    const unread = await viewPullRequest(viewing(made, posts, suites(["pull_request", [3, 4]]), 1).cli, "https://github.com/owner/project/pull/3");
+    expect([unread.listCount, unread.inspected], "no event read").toEqual([2, false]);
+    expect((await read(posts, suites(["push", [3]], ["pull_request", [4]]))).inspected, "two events").toBe(false);
   });
 
   it("reads the events of the head's workflow runs through one gh api graphql of the pull request's repository only where two check runs share a name, and drops no run of a check whose event it did not read (#918, H2)", async () => {

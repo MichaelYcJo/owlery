@@ -398,8 +398,8 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
  * it (`mergeStateOf`), and the id of its merge commit where it reads
  * `merged` and `gh` sent one; and `inspected`, which they do not store:
  * whether the newest run of the check `INSPECTION_CHECK` that GitHub lists on
- * the head (`newestRuns`), among all it lists and not only the kept ones,
- * concluded `SUCCESS`, which
+ * the head, read by its name alone (`inspectedIn`), among all it lists and
+ * not only the kept ones, concluded `SUCCESS`, which
  * `chain/pull-request.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED`
  * one, such as the check's "Draft: judged when it is ready", passes the line's
  * mark and judged nothing.
@@ -423,9 +423,23 @@ export function mergeStateOf(value: { mergeable?: unknown; mergeStateStatus?: un
 /** Whether a value is what GitHub says of a merge, as the store writes it. */
 const isMergeState = (value: unknown): value is MergeState => isRecord(value) && MERGEABLE.includes(value.mergeable as MergeState["mergeable"]) && MERGE_STATUSES.includes(value.status as MergeState["status"]);
 
-/** Whether the newest run of the check `INSPECTION_CHECK` in a `statusCheckRollup` completed as `SUCCESS`, or a status context of that name is `SUCCESS` (`newestRuns`, with the events of the workflow runs `events` gives). A run that concluded `NEUTRAL`, `SKIPPED` or `FAILURE` after an earlier one concluded `SUCCESS` leaves the head not inspected. */
-export function inspectedIn(rollup: readonly unknown[], events: ReadonlyMap<string, string>): boolean {
-  return newestRuns(rollup, events).some(({ entry }) => isRecord(entry) && ((entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK && entry.status === "COMPLETED" && entry.conclusion === "SUCCESS") || (entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS")));
+/**
+ * Whether the newest run of the check `INSPECTION_CHECK` in a
+ * `statusCheckRollup`, read by its name alone, completed as `SUCCESS`, or a
+ * status context of that name is `SUCCESS`. Owlery's check posts `inspection`
+ * itself, and GitHub files the posted run under the check suite of one of the
+ * head's workflow runs, so two posts at one head can stand under two workflow
+ * names and two events, and where `viewPullRequest` reads no event
+ * `newestRuns` keeps every run of a check. The newest post is the verdict,
+ * whichever of those GitHub files it under: the run that began last, the one
+ * listed later where two began together, a run that has not begun being newer
+ * than every run that has (`startedAt`). A run that concluded `NEUTRAL`,
+ * `SKIPPED` or `FAILURE` after an earlier one concluded `SUCCESS` leaves the
+ * head not inspected (`frame/design.md` H2 of #918).
+ */
+export function inspectedIn(rollup: readonly unknown[]): boolean {
+  const newest = rollup.reduce<Record<string, unknown> | undefined>((kept, entry) => (isRecord(entry) && entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK && (kept === undefined || startedAt(entry) >= startedAt(kept)) ? entry : kept), undefined);
+  return (newest?.status === "COMPLETED" && newest.conclusion === "SUCCESS") || rollup.some((entry) => isRecord(entry) && entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS");
 }
 
 /**
@@ -463,7 +477,7 @@ export async function viewPullRequest(cli: GitHubCli, url: string): Promise<View
       // No event is read, and `newestRuns` drops no run of a check whose event it lacks.
     }
   }
-  const inspected = inspectedIn(rollup, events);
+  const inspected = inspectedIn(rollup);
   const mergeState = mergeStateOf(value);
   const mergeCommit = state === "merged" && isRecord(value.mergeCommit) && typeof value.mergeCommit.oid === "string" ? value.mergeCommit.oid : undefined;
   return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(rollup, events), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };

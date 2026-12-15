@@ -47,7 +47,7 @@ export interface PullRequest {
   checks: "none" | "pending" | "passed" | "failed";
   /** Its checks, 50 at most. */
   list: PullRequestCheck[];
-  /** How many checks GitHub listed in all, a run that a later run of the same check by the same workflow for the same event replaced not counted. */
+  /** How many checks GitHub listed in all, a run that a later run of the same check by the same workflow for the same event replaced not counted where Owlery read the event of each run of that check (`daemon/github.ts#newestRuns`). */
   listCount: number;
   /** The daemon's clock at the last read that succeeded. */
   readAt: number;
