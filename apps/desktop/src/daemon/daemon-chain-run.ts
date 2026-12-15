@@ -10,7 +10,7 @@
 // other subjects it calls (`ChainRunUses`). What it alone reads and writes
 // stands here.
 import { existsSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import type { Chain } from "../shared/protocol-chain";
 import { buildStage, fixPassStage, recordBuild, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { commentsRound, commentsStage, recordComments } from "./comment-stages";
@@ -18,6 +18,7 @@ import { type Ask, passFails, undecidedAsk } from "./chain/answers";
 import { ORCHESTRATOR, convergenceOf, convergencePrompt, foldOf, foldPrompt, type OrchestratorRoute, routeHistory, routeJudgmentOf, rulingPrompt, rulingsOf } from "./chain/judgments";
 import { INSPECTOR } from "./chain/prompts";
 import { dayOf, type RouteAnswer } from "./chain/routing";
+import { ROUTING_TRAILER } from "./chain/record-names";
 import { ChainStop, StageStopped, chainStoppedSays, withheldSays } from "./chain/says";
 import { settledWhole, settlementOf, settlementOffers, settlementPrompt, settlementSplit, settlementWhy, withSettlementCloses, workItemCost } from "./chain/settlement";
 import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
@@ -46,6 +47,7 @@ import { writeRecordFile } from "./record-writer";
 import { type Asker, type JudgmentRecord, type Written, convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord } from "./judgment-records";
 import type { Held, RepositoryStore } from "./repositories";
 import { inspectionStage, recordVerdict } from "./stage-records";
+import { mergeBase } from "./take-base";
 import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
 import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
 
@@ -94,8 +96,8 @@ export interface ChainRunUses {
   releases: Pick<ReleasesSubject, "releaseOf">;
   /** Runs the broad gate of a work item's chain (`daemon-gate.ts#GateSubject.runGate`). */
   runGate: GateSubject["runGate"];
-  /** Why a build waits for the work it is built after (`daemon-prerequisites.ts#PrerequisitesSubject.waitsAt`). */
-  prerequisites: Pick<PrerequisitesSubject, "waitsAt">;
+  /** What the hold of the work a build is built after owes (`daemon-prerequisites.ts#PrerequisitesSubject.builtAfterAt`). */
+  prerequisites: Pick<PrerequisitesSubject, "builtAfterAt">;
 }
 
 export class ChainRunSubject {
@@ -247,9 +249,13 @@ export class ChainRunSubject {
    * item was in, so the request's other work items start or say what they
    * wait for now. A build then rests `rested` on the hold of the work it is
    * built after (`Chain.waits` `prerequisites`) with the sentence of
-   * `daemon-prerequisites.ts#PrerequisitesSubject.waitsAt` where its plan
+   * `daemon-prerequisites.ts#PrerequisitesSubject.builtAfterAt` where its plan
    * names work that has not merged, and that subject's turn starts it once
-   * it has; a plan whose block does not read stops the chain. Before each step, while a session of the
+   * it has; a plan whose block does not read stops the chain. Where that work
+   * has merged and the head does not hold it, the run merges the base, as the
+   * hold read it, into the branch in the worktree's turn
+   * (`take-base.ts#mergeBase`), whose conflict stops the chain, and reads the
+   * step again at the head the merge made. Before each step, while a session of the
    * work item works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
    * pane, the chain keeps `running` with `chain/says.ts#paneWorksSays`, given
    * the command where only the setup runs and said again each time the
@@ -334,7 +340,7 @@ export class ChainRunSubject {
         const skeleton = await this.skeletonAt(worktree, directory, head);
         const read = stepUnder(skeleton, standing);
         // What the step owes, its rest, the accepted inspectors' guard, the judgment, the batch's write, the request's hold and start, the hold of the work a build is built after, the pull request stage or the stage, is decided from the step and the run's state, with the guard, the batch's test and the holds' reads taken as functions where the decision reaches them (`chain-turn.ts#stepAct`).
-        const act = await stepAct(read, { routeOnly, released, request: held.item.request }, { accepted: () => this.inspectorAccepted(worktree, directory, standing.head, base, reads), batchOwed: () => this.chainStart.batchOwedBeforeBuild(held), batchHeld: () => this.chainStart.batchHeld(workItemId), builtAfter: () => this.prerequisites.waitsAt(held, standing.directory, standing.head) });
+        const act = await stepAct(read, { routeOnly, released, request: held.item.request }, { accepted: () => this.inspectorAccepted(worktree, directory, standing.head, base, reads), batchOwed: () => this.chainStart.batchOwedBeforeBuild(held), batchHeld: () => this.chainStart.batchHeld(workItemId), builtAfter: () => this.prerequisites.builtAfterAt(held, standing.directory, standing.head) });
         if (act.is === "rests") return rest(act.state, act.says, act.marks);
         if (act.is === "judges") {
           const judged = await this.runRoute(held, directory, standing, base);
@@ -354,6 +360,12 @@ export class ChainRunSubject {
         if (act.starts !== null) {
           released = true;
           this.chainStart.startRequest(act.starts);
+        }
+        // The work the build is built after has merged and the branch does not hold it: the base as the hold read it is merged in, and the next turn reads the step at the head the merge made.
+        if (act.is === "takes base") {
+          await this.turnOf(held.item)(() => mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds()));
+          first = false;
+          continue;
         }
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
         if (act.is === "pull request") return rest("rested", (await this.pullRequest.runPullRequest(held, directory, standing, act.step, base)) ?? act.says, { atEnd: true });

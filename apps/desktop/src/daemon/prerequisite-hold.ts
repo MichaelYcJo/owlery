@@ -31,10 +31,11 @@ export interface Prerequisite {
   after: readonly number[];
 }
 
-/** The base the waiting work item merges into: its name as the sentence gives it, and whether it is a local branch, which the daemon does not fetch. */
+/** The base the waiting work item merges into: its name as the sentence gives it, whether it is a local branch, which the daemon does not fetch, and git's reason where the fetch that was to bring a remote's branch up to a merge commit failed (`take-base.ts#fetchForHold`). */
 export interface HoldBase {
   name: string;
   local: boolean;
+  fetchFailed?: string;
 }
 
 /** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, or waits, with the sentence the rest says. */
@@ -71,7 +72,7 @@ function heldSays(issue: number, found: { item: Prerequisite; standing: Standing
       const commit = (pull?.mergeCommit ?? "").slice(0, 7);
       return base.local
         ? `${named} merged as ${commit}, which the local branch \`${base.name}\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it`
-        : `${named} merged as ${commit}, which \`${base.name}\` does not hold yet`;
+        : `${named} merged as ${commit}, which \`${base.name}\` does not hold yet${base.fetchFailed === undefined ? "" : `, since Owlery's fetch of it failed (${base.fetchFailed.replace(/\.+$/u, "")}), and a start of the chain fetches it again`}`;
     }
     case "archived":
       return `${named} was archived without a merged pull request`;

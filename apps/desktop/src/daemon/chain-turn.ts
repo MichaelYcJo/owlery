@@ -8,8 +8,8 @@
 // accepted inspectors' guard, the judgment of the route and the rest after
 // it, the batch's write, the rest on the request's hold, the start of the
 // request's others, the pull request stage, the module's guard before the
-// gate, the rest on the hold of the work a build is built after, or the
-// stage; and at the step `fix-pass`, which act the turn owes
+// gate, the rest on the hold of the work a build is built after or the merge
+// of the base it passed on, or the stage; and at the step `fix-pass`, which act the turn owes
 // before the pass, or the pass. `turnOpens`, `waitSays` and `turnStands` take each read
 // of the daemon's close, the store, the sessions and git as a function, and
 // `stepAct` takes the accepted inspectors' guard, the batch's test and the
@@ -25,7 +25,7 @@
 // ceiling of rounds, the run's state and the standing. None of them writes the store, commits, starts a
 // session or a stage, or asks the request's others to start: the run keeps
 // the commit of the route's change, the directory's declaration, the reads
-// of the base and the standing, the batch's write, the request's start, each
+// of the base and the standing, the batch's write, the merge of the base, the request's start, each
 // stage, the rest's write of the store, the stop, the run's end and the
 // run's state, and their order.
 import type { Chain, ChainStage } from "../shared/protocol-chain";
@@ -34,6 +34,7 @@ import { type OrchestratorRoute, routeJudgedSays } from "./chain/judgments";
 import { PARKED_SAYS, ROUTE_NOT_OWED_SAYS, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays } from "./chain/says";
 import { type Fold, type Standing, type Step, gateBefore, passedBefore } from "./chain/step";
 import { chainBranch } from "./daemon-chain-branch";
+import type { TakenBase } from "./take-base";
 import type { Stands } from "./worktree-stands";
 
 /** A work item as a turn of its chain reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
@@ -154,7 +155,9 @@ export interface Rest {
 /**
  * What the step a turn read owes. A rest; the orchestrator's judgment of the
  * route; the batch's write, after which the turn reads the records again;
- * the pull request stage, after which the chain rests at the end of its
+ * the merge of the base, as the hold of the work a build is built after read
+ * it, into the work item's branch, after which the turn reads the records
+ * again; the pull request stage, after which the chain rests at the end of its
  * route with the stage's sentence, or `says` where the stage gives none; or
  * the stage of the step. `starts` is the request whose other work items
  * start before the act, or null, and `unchanged` whether the inspector
@@ -164,8 +167,12 @@ export type Act =
   | Rest
   | { is: "judges"; step: Extract<Step, { is: "route" }> }
   | { is: "writes batch" }
+  | { is: "takes base"; base: TakenBase; starts: number | null }
   | { is: "pull request"; step: Extract<Step, { is: "cleared" }>; says: string; starts: number | null }
   | { is: "runs"; step: StagedStep; starts: number | null; unchanged: boolean };
+
+/** What the hold of the work a build is built after owes at the head the step was read at: a rest with its sentence where it holds, the merge of the base where it passes and the head does not hold each merge commit it passed on, or nothing (`daemon-prerequisites.ts#PrerequisitesSubject.builtAfterAt`). */
+export type BuiltAfter = { is: "waits"; says: string } | { is: "takes"; base: TakenBase } | null;
 
 /** What the act of a step reads, each where `stepAct` asks for it. */
 export interface ActReads {
@@ -175,8 +182,8 @@ export interface ActReads {
   batchOwed: () => boolean;
   /** Why the work item waits for its request, or null (`daemon-chain-start.ts#ChainStartSubject.batchHeld`). */
   batchHeld: () => string | null;
-  /** Why the build waits for the work it is built after, or null, read at the head; it throws a `ChainStop` where the plan's block does not read (`daemon-prerequisites.ts#PrerequisitesSubject.waitsAt`). */
-  builtAfter: () => Promise<string | null>;
+  /** What the hold of the work the build is built after owes, read at the head; it throws a `ChainStop` where the plan's block does not read (`daemon-prerequisites.ts#PrerequisitesSubject.builtAfterAt`). */
+  builtAfter: () => Promise<BuiltAfter>;
 }
 
 /** What the run holds when the step is read, as values: whether it runs for the judgment of the route alone, whether it already asked the request's others to start, and the request the work item is in as the turn read it. */
@@ -209,7 +216,9 @@ const BUILDS = new Set<Step["is"]>(["build", "comments", "round", "fix-pass", "g
  * work it is built after, whose refusal of the plan's block throws, and rests
  * `rested` on it with its sentence and the mark `waits: "prerequisites"`
  * where it holds, owing no start of the request's others, which the run's end
- * asks for; no other step reads it. Then `cleared` owes the pull
+ * asks for, and owes the merge of the base where it passes and the head does
+ * not hold the work it waited for, with the start of the request's others
+ * before it; no other step reads it. Then `cleared` owes the pull
  * request stage and the rest at the end of the route with its sentence or
  * `chain/says.ts#clearedSays`; `reviewed` the rest at the end of the route
  * with `chain/says.ts#reviewedSays`; `framed` and `unplanned` their rests;
@@ -228,7 +237,8 @@ export async function stepAct(step: Step, given: ActGiven, reads: ActReads): Pro
     if (waits !== null) return { is: "rests", state: "rested", says: waits, marks: { waits: "request" } };
     if (!given.released) starts = given.request;
     const after = step.is === "build" ? await reads.builtAfter() : null;
-    if (after !== null) return { is: "rests", state: "rested", says: after, marks: { waits: "prerequisites" } };
+    if (after?.is === "waits") return { is: "rests", state: "rested", says: after.says, marks: { waits: "prerequisites" } };
+    if (after?.is === "takes") return { is: "takes base", base: after.base, starts };
   }
   if (step.is === "cleared") return { is: "pull request", step, says: clearedSays(step.round, step.at), starts };
   if (step.is === "reviewed") return { is: "rests", state: "rested", says: reviewedSays(step.round), marks: { atEnd: true } };

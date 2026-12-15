@@ -664,7 +664,7 @@ export class Daemon {
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
       turnOf: (item) => this.chainStage.turnOf(item),
     });
-    this.prerequisites = new PrerequisitesSubject(options, { store: this.store, recordsRead: this.recordsRead, chains: this.chains, isClosed: () => this.closed, queueChange: (step) => this.queueChange(step), chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain), startBuiltAfter: (workItemId) => this.chainStart.startBuiltAfter(workItemId), scheduleWatch: () => this.pullRequest.scheduleWatch() });
+    this.prerequisites = new PrerequisitesSubject(options, { store: this.store, recordsRead: this.recordsRead, chains: this.chains, isClosed: () => this.closed, queueChange: (step) => this.queueChange(step), chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain), startBuiltAfter: (workItemId) => this.chainStart.startBuiltAfter(workItemId), scheduleWatch: () => this.pullRequest.scheduleWatch(), fetches: this.fetches });
     this.chainRun = new ChainRunSubject(options, {
       store: this.store,
       ledger: this.ledger,

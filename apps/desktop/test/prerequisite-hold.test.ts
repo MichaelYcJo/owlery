@@ -87,6 +87,12 @@ describe("the hold of a build on the work it is built after", () => {
     expect(says(hold([12], { 12: [unheld] }, LOCAL))).toBe("The build waits for the work it is built after: #12 (First) merged as 0123456, which the local branch `main` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it.");
     expect(says(hold([12], { 12: [item("First", merged({ pullRequest: { number: 40, state: "merged" }, baseHolds: false }))] }, LOCAL))).toEqual([]);
   });
+
+  it("holds a build whose prerequisite merged where the fetch that was to bring the remote's base up to its merge commit failed, with git's reason less its full stop, and passes one the base holds whatever the fetch gave (P14)", () => {
+    const failed: HoldBase = { ...REMOTE, fetchFailed: "fatal: 'origin' does not appear to be a git repository." };
+    expect(says(hold([12], { 12: [item("First", merged({ baseHolds: false }))] }, failed))).toBe("The build waits for the work it is built after: #12 (First) merged as 0123456, which `origin/main` does not hold yet, since Owlery's fetch of it failed (fatal: 'origin' does not appear to be a git repository), and a start of the chain fetches it again.");
+    expect(says(hold([12], { 12: [item("First", merged())] }, failed))).toEqual([MERGE]);
+  });
 });
 
 describe("which work items the hold looks a named issue up in (#917, H1)", () => {

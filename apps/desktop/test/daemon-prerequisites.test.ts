@@ -6,11 +6,12 @@
 // one other work item, and hands the issues over to a stand-in for `gh` that
 // reads them; every stage runs on the fake adapter, whose framer writes a
 // frame of one phase and whose crafter builds it, so no case starts an agent
-// or reaches GitHub. The judgment of the hold from values stands in
+// or reaches GitHub. The world's bare remote stands in for the remote a
+// base is fetched from (P20). The judgment of the hold from values stands in
 // `prerequisite-hold.test.ts`, the turn's rest from values in
 // `chain-turn.test.ts`, and the watch's choice of what it reads in
 // `pull-request-watch.test.ts`.
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
@@ -55,8 +56,8 @@ function issueGh(base: string, rest: string): [string] {
 /** The plan of one phase, with the block that names the issues given, or `none`. */
 const planNaming = (after: string): string => `${planOf([""])}\n## Overlap with the release\n\n\`\`\`iadd\nbuild-after: ${after}\n\`\`\`\n`;
 
-/** A fake adapter whose framer writes a frame of one phase whose plan's block names `#7` for each work item but the first, whose crafter builds each phase, whose orchestrator judges, whose proofer finds nothing and whose inspector clears. */
-function framesAfterFirst(): RoleAdapter {
+/** A fake adapter whose framer writes a frame of one phase whose plan's block names `#7` for each work item but the first, whose crafter builds each phase, whose orchestrator judges, whose proofer finds nothing and whose inspector clears. `built` is told the worktree of each build as its crafter starts it. */
+function framesAfterFirst(built: (cwd: string) => void = () => {}): RoleAdapter {
   const answers = workedAnswers();
   return fakeAdapter({
     pieces: (prompt, role) => {
@@ -67,7 +68,10 @@ function framesAfterFirst(): RoleAdapter {
       return [answered("The phase is built.", answers.said(prompt))];
     },
     work: async (cwd, prompt, role) => {
-      if (role?.role === "crafter") answers.keep(prompt, builds(cwd, prompt));
+      if (role?.role === "crafter") {
+        built(cwd);
+        answers.keep(prompt, builds(cwd, prompt));
+      }
       if (role?.role !== "framer") return;
       const directory = /^- The work item's directory: `(.+)`$/mu.exec(prompt)?.[1] ?? "";
       write(cwd, `${directory}/frame/design.md`, "# Design: greeting\n\n## Rule changes\n\n- nothing\n  why: the work changes no rule.\n\nFramed 2026-12-14 by framer, before the build.\n");
@@ -169,6 +173,50 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect(next.workItem(first)?.pullRequest).toMatchObject({ state: "merged", mergeCommit: merge });
     const builtFor = (id: number): number => kinds(next.workItem(id)?.chain).filter((kind) => kind === "build").length;
     expect([builtFor(second), builtFor(third)]).toEqual([1, 1]);
+    // Each took the base once, in its own worktree, by a merge whose second parent is the base that holds the first's work.
+    const merges = (id: number): string => git(next.workItem(id)?.worktree ?? "", "log", "--merges", "--format=%P").trim();
+    expect([merges(second).split(" ")[1], merges(third).split(" ")[1], merges(second).split("\n").length, merges(third).split("\n").length]).toEqual([merge, merge, 1, 1]);
+  });
+
+  it("builds the second of two work items handed over from a remote's base on a branch that took that base, once the first's pull request reads merged and the remote's base holds its merge commit, after a fetch that failed held it with git's reason and a start fetched again (P20, P2, P3, P4, P14)", async () => {
+    const builds: { cwd: string; holds: boolean }[] = [];
+    const { adapter } = noted(framesAfterFirst((cwd) => builds.push({ cwd, holds: existsSync(join(cwd, "first.txt")) })));
+    const { c, gh, made, remote, handMany } = await handing(adapter);
+    git(made.repo, "push", "--quiet", "origin", "main");
+    const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number], "origin/main");
+    const rested = await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `origin/main`.");
+    expect(kinds(rested)).toEqual(["frame"]);
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
+    // The first's work lands on the remote's base as a squash merge does, which the clone has not fetched, and the remote is then out of reach.
+    const landing = join(made.base, "landing");
+    git(made.base, "clone", "--quiet", remote, landing);
+    write(landing, "first.txt", "The first work\n");
+    git(landing, "add", "first.txt");
+    git(landing, "-c", "user.name=Owner", "-c", "user.email=owner@example.com", "commit", "--quiet", "-m", "feat: the first work (#1)");
+    git(landing, "push", "--quiet", "origin", "HEAD:main");
+    const merge = git(landing, "rev-parse", "HEAD").trim();
+    renameSync(remote, `${remote}-gone`);
+    gh.answer("view", { out: JSON.stringify({ number: 1, url: "https://github.com/owner/project/pull/1", state: "MERGED", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: "2026-12-15T00:00:00Z", mergeCommit: { oid: merge }, statusCheckRollup: [] }) });
+    const failed = `The build waits for the work it is built after: #7 (First work) merged as ${merge.slice(0, 7)}, which \`origin/main\` does not hold yet, since Owlery's fetch of it failed (`;
+    const heldAgain = (): Promise<Chain> =>
+      c().until(() => {
+        const chain = c().workItem(second)?.chain;
+        return chain?.state === "rested" && chain.says.startsWith(failed) && chain.says.includes("does not appear to be a git repository") ? chain : undefined;
+      });
+    await heldAgain();
+    // A start fetches again, and rests again while the remote is out of reach; a turn of the hold that a write queued before it has ended by then, since the start waits for it.
+    expect(await c().startChain(second)).toBe("done");
+    const held = await heldAgain();
+    expect([kinds(held), builds.length]).toEqual([["frame"], 1]);
+    renameSync(`${remote}-gone`, remote);
+    expect(await c().startChain(second)).toBe("done");
+    await c().until(() => (builds.length === 2 ? true : undefined));
+    const worktree = c().workItem(second)?.worktree ?? "";
+    // The build started on the head the merge of the base made, which holds the first's work.
+    expect(builds[1]).toEqual({ cwd: worktree, holds: true });
+    const branch = git(worktree, "branch", "--show-current").trim();
+    expect(git(worktree, "log", "--merges", "--format=%P%n%s").trim().split("\n").slice(1)).toEqual([`Merge branch 'origin/main' into ${branch}`]);
+    expect(git(worktree, "log", "--merges", "--format=%P").trim().split(" ")[1]).toBe(merge);
   });
 
   it("writes the second's sentence again when the first rests at the end of a route that opens no pull request, rests it again at a person's start with no build, stops it at a block the reader refuses at the next daemon's start, and builds at the next start once a commit names none (P5, P10, P11, P12)", async () => {

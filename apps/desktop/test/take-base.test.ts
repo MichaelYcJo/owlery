@@ -1,0 +1,103 @@
+// layer: process
+// The base a work item's branch takes once the work it is built after has
+// merged (`src/daemon/take-base.ts`, #917 Scope item 7): the fetch that brings
+// a remote's base up before the hold reads it, and the merge of the base into
+// the branch in one commit of its own, which a conflict takes back (scenarios
+// P4, P14, P15 and P16). Each case runs git in a temporary clone whose remote
+// is a folder of the machine, with the clone's own folder on a branch of the
+// work in place of a work item's worktree.
+import { existsSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { ChainStop } from "../src/daemon/chain/says";
+import { conflictSays, fetchForHold, mergeBase, takenSubject } from "../src/daemon/take-base";
+import { BaseFetches } from "../src/daemon/worktree-bases";
+import { commitFile, git } from "./repositories";
+import { cleanups, clone, commitOf } from "./worktrees-cases";
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+const TRAILER = "IADD-Routing: 1795388700-second-work";
+
+/** A clone on the branch `feat/second`, cut from `origin/main` with one commit of its own, and the commit it was cut from. */
+function working(): ReturnType<typeof clone> & { cut: string } {
+  const made = clone();
+  const cut = commitOf(made.repo, "refs/remotes/origin/main");
+  git(made.repo, "checkout", "--quiet", "-b", "feat/second", "origin/main");
+  commitFile(made.repo, "second.txt");
+  return { ...made, cut };
+}
+
+/** Moves the remote's `main` by a commit that adds the file given, fetches it into the clone, and gives the commit. */
+function landed(made: { origin: string; repo: string }, file: string, text = `${file}\n`): string {
+  writeFileSync(join(made.origin, file), text);
+  git(made.origin, "add", file);
+  git(made.origin, "commit", "--quiet", "-m", `feat: add ${file} (#1)`);
+  git(made.repo, "fetch", "--quiet", "origin");
+  return commitOf(made.repo, "refs/remotes/origin/main");
+}
+
+describe("the fetch of the base before the hold reads it", () => {
+  it("asks the remote for a remote's base whatever an earlier fetch gave, and gives null once the clone's ref holds what the remote holds", async () => {
+    const { origin, repo } = working();
+    const fetches = new BaseFetches();
+    cleanups.push(() => void fetches.close());
+    await fetches.fetch(repo, "origin/main", { reuse: true });
+    const moved = commitFile(origin, "first.txt");
+    expect(await fetchForHold(fetches, repo, "origin/main", "refs/remotes/origin/main")).toBeNull();
+    expect(commitOf(repo, "refs/remotes/origin/main")).toBe(moved);
+  });
+
+  it("gives git's reason where the fetch fails, with the clone's ref as it was, and the keeper's refusal where it fetches no more (P14)", async () => {
+    const { origin, repo, cut } = working();
+    commitFile(origin, "first.txt");
+    renameSync(origin, `${origin}-gone`);
+    const fetches = new BaseFetches();
+    const failed = await fetchForHold(fetches, repo, "origin/main", "refs/remotes/origin/main");
+    expect([failed?.includes("does not appear to be a git repository"), commitOf(repo, "refs/remotes/origin/main")]).toEqual([true, cut]);
+    await fetches.close();
+    expect(await fetchForHold(fetches, repo, "origin/main", "refs/remotes/origin/main")).toBe("the daemon closed, so origin/main is not fetched");
+  });
+
+  it("asks nothing for a local base, which Owlery does not move (P16)", async () => {
+    const { repo } = working();
+    expect(await fetchForHold({ fetch: () => Promise.reject(new Error("a local base was fetched")) }, repo, "main", "refs/heads/main")).toBeNull();
+  });
+});
+
+describe("the merge of the base into the work item's branch", () => {
+  it("merges the base at the commit the hold read into the branch in one commit of its own, with its subject and trailers, and pushes nothing (P4)", async () => {
+    const made = working();
+    const before = commitOf(made.repo, "HEAD");
+    const read = landed(made, "first.txt");
+    // The base moves on after the hold read it, and the merge takes the commit the hold read.
+    landed(made, "later.txt");
+    await mergeBase(made.repo, "feat/second", { name: "origin/main", commit: read }, [TRAILER]);
+    expect(git(made.repo, "log", "-1", "--format=%P%n%s%n%b").trim().split("\n")).toEqual([`${before} ${read}`, takenSubject("origin/main", "feat/second"), TRAILER]);
+    expect([existsSync(join(made.repo, "first.txt")), existsSync(join(made.repo, "later.txt")), git(made.repo, "status", "--porcelain")]).toEqual([true, false, ""]);
+    expect(git(made.origin, "branch", "--list", "feat/second")).toBe("");
+  });
+
+  it("takes back a merge that stops in conflict, leaving the branch, the index and the files as they stood, and stops the chain with the base and the paths in conflict (P15)", async () => {
+    const made = working();
+    writeFileSync(join(made.repo, "README.md"), "the branch's own\n");
+    git(made.repo, "commit", "--quiet", "-am", "feat: change the readme");
+    const before = commitOf(made.repo, "HEAD");
+    const read = landed(made, "README.md", "the base's own\n");
+    const merging = mergeBase(made.repo, "feat/second", { name: "origin/main", commit: read }, [TRAILER]);
+    await expect(merging).rejects.toThrow(ChainStop);
+    await expect(merging).rejects.toThrow(conflictSays("origin/main", ["README.md"]));
+    expect([commitOf(made.repo, "HEAD"), git(made.repo, "status", "--porcelain"), existsSync(join(made.repo, ".git", "MERGE_HEAD"))]).toEqual([before, "", false]);
+  });
+
+  it("merges nothing where the worktree is not on the work item's branch, and says why", async () => {
+    const made = working();
+    const read = landed(made, "first.txt");
+    git(made.repo, "checkout", "--quiet", "--detach");
+    const before = commitOf(made.repo, "HEAD");
+    await expect(mergeBase(made.repo, "feat/second", { name: "origin/main", commit: read }, [TRAILER])).rejects.toThrow("the worktree is not on the branch feat/second");
+    expect(commitOf(made.repo, "HEAD")).toBe(before);
+  });
+});
