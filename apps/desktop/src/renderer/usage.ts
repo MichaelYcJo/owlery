@@ -138,8 +138,8 @@ function drawPanel(id: number): void {
   if (focused !== undefined) (blocksPlace.querySelector<HTMLElement>(`[data-usage-key="${focused}"]`) ?? panel).focus();
 }
 
-/** Draws the usage meter for the account in front, and the panel where it is open; hides both against a daemon that keeps no accounts. */
-export function drawUsage(): void {
+/** Draws the usage meter for the account in front, and the panel where it is open and `withPanel` holds; hides both against a daemon that keeps no accounts. */
+export function drawUsage(withPanel = true): void {
   const id = accountInFront();
   const shown = id === undefined ? null : usageMeter(held.accounts, id, Date.now());
   meter.hidden = shown === null;
@@ -153,7 +153,7 @@ export function drawUsage(): void {
   if (figure) figure.textContent = shown.share === null ? "" : shareWords(shown.share);
   meter.title = shown.says;
   meter.setAttribute("aria-label", shown.says);
-  if (!panel.hidden) drawPanel(id);
+  if (withPanel && !panel.hidden) drawPanel(id);
 }
 
 /** Places the open panel above the meter, at its left edge, moved in where it would pass the window's edge. */
@@ -231,10 +231,13 @@ function openWorkItem(workItemId: number): void {
   openView(workItemId);
 }
 
-/** Wires the meter, the panel and its last item, and has the meter follow the pane and the place in front. `open` opens a work item's view. `draws` is the root's hold on the window's draws, through which a move of the pane in front draws the meter and the open panel again: the daemon's `inbox` moves it where it closed the pane in front, and a press held in the open panel then keeps its click (./press). */
+/** Wires the meter, the panel and its last item, and has the meter follow the pane and the place in front. `open` opens a work item's view. `draws` is the root's hold on the window's draws. A move of the pane or the place in front draws the meter at once, whoever made it and whether or not a press is held, since the meter's draw replaces no button: a press on a pane's terminal puts that pane in front before its release. It draws the open panel through the hold, since the panel's draw replaces its buttons: the daemon's `inbox` moves the pane in front where it closed that pane, and a press held in the open panel then keeps its click (./press). */
 export function initUsage(open: (workItemId: number) => void, draws: Pick<DrawHold, "draw">): void {
   openView = open;
-  whenFrontMoves(() => draws.draw(drawUsage));
+  whenFrontMoves(() => {
+    drawUsage(false);
+    if (!panel.hidden) draws.draw(drawUsage);
+  });
   meter.addEventListener("click", () => {
     if (panel.hidden) openPanel();
     else closePanel(true);

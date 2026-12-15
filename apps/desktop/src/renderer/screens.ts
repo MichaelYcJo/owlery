@@ -77,7 +77,7 @@ export function initScreens(isMac: boolean, draw: () => void): void {
   showView = draw;
 }
 
-// What draws again what follows the pane in front, which ./usage hands this module (`whenFrontMoves`): the usage meter and its open panel, drawn through the root's hold on the window's draws.
+// What draws again what follows the pane in front, which ./usage hands this module (`whenFrontMoves`): the usage meter, drawn at once, and its open panel, drawn through the root's hold on the window's draws.
 let frontMoved: () => void = () => {};
 
 /** Takes what draws again what follows the pane in front and the place in front, which each change of either calls, the view's entry and its leave among them. */
