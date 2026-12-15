@@ -285,12 +285,12 @@ export class ReadyKeeper {
    * while it was made or set up. It removes each ready worktree the file
    * lists as leaving, locked or not, and lists it until git has removed it.
    * Where the file names a take under way, it removes the ready worktree's
-   * folder and the folder it was moved to, each where no work item holds it. A repository the store no longer keeps
-   * has its keeping turned off. Each repository whose keeping is on is then
-   * refreshed, so one whose ready worktree was removed has a new one made,
-   * and the promise settles once each refresh has ended, a setup it started
-   * running on. A worktree locked with any other reason, or with none, is
-   * never touched.
+   * folder and the folder it was moved to, each where no work item holds it.
+   * A repository the store no longer keeps has its keeping turned off. Each
+   * repository whose keeping is on is then refreshed, so one whose ready
+   * worktree was removed has a new one made, and the promise settles once
+   * each refresh has ended, a setup it started running on. A worktree locked
+   * with any other reason, or with none, is never touched.
    */
   async start(): Promise<void> {
     const kept = new Set(this.uses.store.repositories().map(({ folder }) => folder));
