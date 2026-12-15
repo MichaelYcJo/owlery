@@ -125,9 +125,9 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
   it("reads the head as inspected only where the newest run of the check inspection concluded success, whatever an earlier run concluded (A4)", () => {
     expect(inspectedIn([earlier])).toBe(true);
     expect(inspectedIn([inspection("SUCCESS", "2026-12-15T14:00:00Z", 1), context("inspection", "SUCCESS")])).toBe(true);
-    for (const later of [inspection("NEUTRAL", "2026-12-15T15:00:00Z", 2), inspection("SKIPPED", "2026-12-15T15:00:00Z", 2), inspection("FAILURE", "2026-12-15T15:00:00Z", 2), inspection(null, "2026-12-15T15:00:00Z", 2, "IN_PROGRESS")]) {
-      expect(inspectedIn([earlier, later]), String(later.conclusion)).toBe(false);
-      expect(inspectedIn([later, earlier]), String(later.conclusion)).toBe(false);
+    for (const later of [inspection("NEUTRAL", "2026-12-15T15:00:00Z", 2), inspection("SKIPPED", "2026-12-15T15:00:00Z", 2), inspection("FAILURE", "2026-12-15T15:00:00Z", 2), inspection(null, "2026-12-15T15:00:00Z", 2, "IN_PROGRESS"), inspection("SUCCESS", "2026-12-15T15:00:00Z", 2, "IN_PROGRESS")]) {
+      expect(inspectedIn([earlier, later]), `${later.status} ${String(later.conclusion)}`).toBe(false);
+      expect(inspectedIn([later, earlier]), `${later.status} ${String(later.conclusion)}`).toBe(false);
     }
     expect(inspectedIn([inspection("CANCELLED", "2026-12-15T14:00:00Z", 1), inspection("SUCCESS", "2026-12-15T15:00:00Z", 2)])).toBe(true);
     expect(inspectedIn([run("build", "COMPLETED", "SUCCESS")])).toBe(false);
