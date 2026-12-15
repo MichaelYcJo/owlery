@@ -302,7 +302,8 @@ describe("a release opened from a milestone's issues", () => {
     await c.message("error", (m) => m.requestId === 1);
     const kept = `Release 0.8.0 of this repository stopped while it opened, and it opens with the issues #7, #8 and the answers its first press gave: continue it from the list of releases, or type another version`;
     for (const [requestId, other] of [
-      [2, { issues: [7], versionMove: 7 }],
+      [2, { issues: [8] }],
+      [8, { issues: [8, 7] }],
       [3, { versionMove: 7 }],
       [4, { order: "Track 1: #8, #7." }],
       [5, { route: { route: "inspection", destination: "pull-request" } }],
