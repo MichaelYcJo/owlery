@@ -27,13 +27,13 @@ interface Download {
   ends: Fetched | Promise<Fetched>;
 }
 
-/** A course on a source that answers each look with the next of `looks`, or waits on the next of `held` where `looks` is empty, each download with the next of `downloads`, and each install with the next of `installs`, the reason of a hand-over that failed or a promise to wait on, a trust module that answers each zip with the next of `trusts`, a daemon that each reading answers with the next of `daemons`, a timer the case fires by hand, and a window that notes each state it is told. A stand-in that is given no answer throws, so a call the case did not expect fails it. */
+/** A course on a source that answers each look with the next of `looks`, or waits on the next of `held` where `looks` is empty, each download with the next of `downloads`, and each install with the next of `installs`, the reason of a hand-over that failed or a promise to wait on, a trust module that notes each zip with the version it is judged against and answers it with the next of `trusts`, a daemon that each reading answers with the next of `daemons`, a timer the case fires by hand, and a window that notes each state it is told. A stand-in that is given no answer throws, so a call the case did not expect fails it. */
 function course(looks: Look[], { updates = true, held = [] as Promise<Look>[], downloads = [] as Download[], trusts = [] as (Trust | Promise<Trust>)[], installs = [] as (string | Promise<string>)[], daemons = [] as (DaemonAtInstall | null | Promise<DaemonAtInstall | null>)[] } = {}) {
   let asked = 0;
   let installed = 0;
   let read = 0;
   const fetched: string[] = [];
-  const judged: string[] = [];
+  const judged: [string, string][] = [];
   const told: UpdateState[] = [];
   const timers: { ms: number; run: () => void }[] = [];
   const made = updateCourse({
@@ -63,8 +63,8 @@ function course(looks: Look[], { updates = true, held = [] as Promise<Look>[], d
       if (daemons.length === 0) throw new Error("the case gave no daemon to read");
       return daemons.shift() ?? null;
     },
-    trust: async (file) => {
-      judged.push(file);
+    trust: async (file, version) => {
+      judged.push([file, version]);
       const next = trusts.shift();
       if (next === undefined) throw new Error("the case gave the trust module no answer");
       return next;
@@ -165,7 +165,7 @@ describe("updateCourse", () => {
     expect(told).toEqual([{ kind: "available", version: "0.9.0" }]);
   });
 
-  it("downloads on the person's word alone, tells how far the download is by whole percents, has the zip it wrote judged, and holds the version once it passed (S6, S7)", async () => {
+  it("downloads on the person's word alone, tells how far the download is by whole percents, has the zip it wrote judged against the version the look found, and holds the version once it passed (S6, S7)", async () => {
     const { made, told, timers, fetched, judged } = course([{ kind: "newer", version: "0.9.0" }, { kind: "newer", version: "0.9.0" }], { downloads: [{ percents: [0, 12.7, 12.9, 50, 100], ends: { kind: "downloaded", file: "/cache/pending/Owlery-0.9.0-arm64-mac.zip" } }], trusts: [{ kind: "trusted" }] });
     made.start();
     await turn();
@@ -174,7 +174,7 @@ describe("updateCourse", () => {
     expect(fetched).toEqual([]);
     await made.download();
     expect(fetched).toEqual(["download"]);
-    expect(judged).toEqual(["/cache/pending/Owlery-0.9.0-arm64-mac.zip"]);
+    expect(judged).toEqual([["/cache/pending/Owlery-0.9.0-arm64-mac.zip", "0.9.0"]]);
     expect(told).toEqual([
       { kind: "available", version: "0.9.0" },
       { kind: "downloading", version: "0.9.0", percent: 0 },

@@ -1,18 +1,23 @@
 // The trust in a downloaded update: the judgment on the app inside the zip
 // the update's source downloaded, before anything hands it to Electron's
 // updater. The zip is unpacked into a folder of its own, which is removed
-// afterwards, and the app in it is judged by the exit codes of the system's
-// own tools: its signature holds, deep and strict; it is signed by a
-// certificate Apple issued to the running app's team, the team the running
-// app's own signature names; and macOS's assessment accepts it, which for a
-// Developer ID app means its notarization holds. The library's hash only
-// shows that the zip is the file the release names, and Electron's updater
-// reads no notarization. The first check that fails names what failed. The
-// tools are run through acts passed in, so the cases can stand in for them,
-// and `systemTrust` gives the acts of the Mac itself. The course that calls
-// it is ./update.
+// afterwards. The zip holds one entry alone, and that entry is a folder
+// itself and not a symbolic link: at a link the tools below would judge the
+// app the link names, outside the zip, and Electron's updater looks for the
+// app to install through every folder the zip holds. The app in it is then
+// judged by the system's own tools: its signature holds, deep and strict; the
+// version its sealed `Info.plist` names is the version the release offers, so
+// an older app of the same team is not taken for the newer release; it is
+// signed by a certificate Apple issued to the running app's team, the team
+// the running app's own signature names; and macOS's assessment accepts it,
+// which for a Developer ID app means its notarization holds. The library's
+// hash only shows that the zip is the file the release names, and Electron's
+// updater reads no notarization and no version. The first check that fails
+// names what failed. The tools are run through acts passed in, so the cases
+// can stand in for them, and `systemTrust` gives the acts of the Mac itself.
+// The course that calls it is ./update.
 import { execFile } from "node:child_process";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -33,8 +38,10 @@ export interface TrustActs {
   runningApp: string;
   /** Makes a new empty folder to unpack the zip into. */
   folder(): Promise<string>;
-  /** The names a folder holds. */
+  /** The names a folder holds, hidden ones among them. */
   names(folder: string): Promise<string[]>;
+  /** Whether `path` is a folder itself, read without following a symbolic link at `path`: a link named as an app names an app outside the unpacked folder. */
+  isFolder(path: string): Promise<boolean>;
   /** Removes a folder with what it holds. */
   remove(folder: string): Promise<void>;
 }
@@ -52,22 +59,32 @@ export function teamOf(display: string): string | null {
 const untrusted = (reason: string): Trust => ({ kind: "untrusted", reason });
 
 /**
- * The judgment on the zip at `zip`, in this order: the zip unpacks, it holds
- * one app, the app's signature holds, the running app names a team, the app
- * is signed by that team with a certificate Apple issued, and macOS accepts
- * it as notarized. The first that fails is the answer, and the folder the
- * zip was unpacked into is removed whatever the answer.
+ * The judgment on the zip at `zip` of the release that offers `version`, in
+ * this order: the zip unpacks, it holds one entry alone, that entry is an
+ * app's folder itself, the app's signature holds, the app is that version,
+ * the running app names a team, the app is signed by that team with a
+ * certificate Apple issued, and macOS accepts it as notarized. The first
+ * that fails is the answer, and the folder the zip was unpacked into is
+ * removed whatever the answer.
  */
-export function updateTrust(acts: TrustActs): (zip: string) => Promise<Trust> {
-  return async (zip) => {
+export function updateTrust(acts: TrustActs): (zip: string, version: string) => Promise<Trust> {
+  return async (zip, version) => {
     let folder: string | null = null;
     try {
       folder = await acts.folder();
       if ((await acts.run(DITTO, ["-x", "-k", zip, folder])).code !== 0) return untrusted("The downloaded zip could not be unpacked");
-      const apps = (await acts.names(folder)).filter((name) => name.endsWith(".app"));
-      if (apps.length !== 1 || apps[0] === undefined) return untrusted("The downloaded zip holds no app");
-      const app = join(folder, apps[0]);
+      const names = await acts.names(folder);
+      if (names.length > 1) return untrusted("The downloaded zip holds more than one entry, where an update holds its app alone");
+      const name = names[0];
+      if (name === undefined || !name.endsWith(".app")) return untrusted("The downloaded zip holds no app");
+      const app = join(folder, name);
+      if (!(await acts.isFolder(app))) return untrusted("The downloaded zip holds no app");
       if ((await acts.run(CODESIGN, ["--verify", "--deep", "--strict", app])).code !== 0) return untrusted("The downloaded app's signature does not hold");
+      // Read once the signature holds, which seals the Info.plist, by the system's own tool at its path.
+      const read = await acts.run("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleShortVersionString", join(app, "Contents", "Info.plist")]);
+      const named = read.code === 0 ? read.out.trim() : "";
+      if (named === "") return untrusted(`The downloaded app names no version to compare with the ${version} the release offers`);
+      if (named !== version) return untrusted(`The downloaded app is Owlery ${named}, not the ${version} the release offers`);
       const own = await acts.run(CODESIGN, ["--display", "--verbose=2", acts.runningApp]);
       const team = own.code === 0 ? teamOf(own.out) : null;
       if (team === null) return untrusted("The running app's signature names no team to compare the downloaded app's with");
@@ -98,6 +115,7 @@ export function systemTrust(runningApp: string): TrustActs {
     runningApp,
     folder: () => mkdtemp(join(tmpdir(), "owlery-update-")),
     names: (folder) => readdir(folder),
+    isFolder: async (path) => (await lstat(path)).isDirectory(),
     remove: (folder) => rm(folder, { recursive: true, force: true }),
   };
 }

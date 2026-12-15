@@ -44,8 +44,8 @@ export interface UpdateActs {
   /** Whether this build can update itself (./update-source, `updatesItself`). Where it cannot, the source is never called. */
   updates: boolean;
   source: UpdateSource;
-  /** Judges the downloaded zip of the app (./update-trust). It never rejects. */
-  trust(file: string): Promise<Trust>;
+  /** Judges the downloaded zip of the app against the version the look found (./update-trust). It never rejects. */
+  trust(file: string, version: string): Promise<Trust>;
   /** The daemon the window attaches to, or null where none answers. It never rejects. */
   daemon(): Promise<DaemonAtInstall | null>;
   /** The running app's version, which the answer that it is up to date names. */
@@ -131,7 +131,7 @@ export function updateCourse(acts: UpdateActs): UpdateCourse {
       return;
     }
     hold({ kind: "checking", version });
-    const trust = await acts.trust(fetched.file);
+    const trust = await acts.trust(fetched.file, version);
     hold(trust.kind === "trusted" ? { kind: "downloaded", version } : { kind: "downloadFailed", version, reason: trust.reason });
   };
   return {
