@@ -185,11 +185,12 @@ export class MergePullRequestSubject {
       await turn.ready;
       // A press the person sent before an archive, a delete or a chain's start that came while GitHub was asked, or while an earlier merge into the base took its turn, merges nothing.
       this.runnable(workItemId);
-      await mergePullRequest(cli, read.url, method, head);
-    } catch (error) {
-      if (error instanceof Refused) throw error;
-      if (this.closing.signal.aborted) throw new Refused("The daemon closed before GitHub answered the merge.");
-      throw new Refused(`GitHub did not merge pull request #${String(read.number)}: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
+      try {
+        await mergePullRequest(cli, read.url, method, head);
+      } catch (error) {
+        if (this.closing.signal.aborted) throw new Refused("The daemon closed before GitHub answered the merge.");
+        throw new Refused(`GitHub did not merge pull request #${String(read.number)}: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
+      }
     } finally {
       turn.end();
     }

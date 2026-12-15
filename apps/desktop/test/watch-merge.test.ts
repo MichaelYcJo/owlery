@@ -232,6 +232,21 @@ describe("the watch's merge of a delegated pull request", () => {
     expect(calls.filter((call) => call.includes(" pr merge "))).toEqual([`${basename(w.first.worktree)} pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`]);
   });
 
+  it("asks a person's press of Merge into a base after the watch's merge into it under way has ended (A10)", async () => {
+    // The watch's merge of the first work item is held, so its turn of release/x stands while the person presses Merge on the second.
+    const w = await watching((gh) => gh.set("merge-held"));
+    await w.c.until(() => (w.callsIn(w.first).some((call) => call.startsWith("pr merge")) ? true : undefined));
+    const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.second.id });
+    await w.c.until(() => (w.callsIn(w.second).includes(RULES_PATH) ? true : undefined));
+    // A wait that measures time on purpose: the press waits for the watch's turn, so it asks no merge in this time.
+    await pause(500, "the press waits for the watch's turn");
+    expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toHaveLength(1);
+    w.gh.set("merge-released");
+    expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.second.id });
+    const calls = w.gh.calls();
+    expect(calls.indexOf(`${basename(w.second.worktree)} pr merge ${urlOf(2)} --squash --match-head-commit ${head(w.second.worktree)}`)).toBeGreaterThan(calls.indexOf("merged 1"));
+  });
+
   it("ends the turn it took of the base GitHub names where the store named another, once that read's merge has ended, so a later press into that base merges", async () => {
     // The store names another base for the first pull request, as before GitHub's base changed, so the watch takes its turn of release/x only at the merge, behind the second's.
     const w = await watching(undefined, { 1: "release/old" });
