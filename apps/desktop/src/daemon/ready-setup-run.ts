@@ -6,7 +6,7 @@
 // `ready`, the last (`machine-turns.ts`): where any other heavy command asks
 // while it holds the turn, it ends the command at once, lets the turn go and
 // asks again. It ends the command too where the run passes its bound, and
-// where its caller stops it. The command's output is read and not kept. The
+// where its caller stops it. The command's output is not kept. The
 // daemon's keeper of ready worktrees runs it, and nothing here reads git or
 // the repository's files.
 import { execFile } from "node:child_process";
@@ -110,8 +110,6 @@ async function endGroups(pid: number): Promise<void> {
 /** Starts the command under a pseudo-terminal of 80 by 24, as `pty.ts#TerminalSession` starts a pane's, with the daemon's environment less the variables and the ports of the pane it was started from (`hooks.ts#withoutPaneVariables`). */
 export const startInTerminal: ReadyStart = ({ command, args, env }, cwd, base) => {
   const session = TerminalSession.spawn({ command, args, cwd, cols: 80, rows: 24, env: { ...withoutPaneVariables(base), ...env } });
-  // Nothing keeps the output, and a terminal nobody reads stops the command once its buffer is full.
-  session.onData(() => {});
   const exited = new Promise<{ exitCode: number; signal: number }>((resolve) => session.onExit((exitCode, signal) => resolve({ exitCode, signal })));
   const memory = watchMemory(session.pid);
   return {
