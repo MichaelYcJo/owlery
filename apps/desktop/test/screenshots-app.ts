@@ -21,6 +21,7 @@ import { PR_POLL_MS } from "../src/daemon/github";
 import { gateText } from "../src/daemon/inspection-records";
 import { PANES_FILE } from "../src/daemon/pane-records";
 import { MARKER } from "../src/shared/protocol-repository";
+import { BUDGETS_FILE } from "../src/daemon/budgets";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { copyIncluded } from "../src/daemon/worktree-setup";
@@ -379,6 +380,8 @@ export function startApp(): void {
           // One stage off its default, so the Settings dialog shows a row with "Use the default" enabled beside the rows that follow the Owl Chain's model, and two ranges: the review rounds' from Sonnet to Opus, and the builds' from Sonnet with no highest.
           writeFileSync(join(runDir, STAGE_MODELS_FILE), JSON.stringify({ round: "sonnet" }), { mode: 0o600 });
           writeFileSync(join(runDir, STAGE_RANGES_FILE), JSON.stringify({ build: { lowest: "sonnet" }, round: { lowest: "sonnet", highest: "opus" } }), { mode: 0o600 });
+          // Two budgets, so the Settings dialog shows a row of its budgets with a value in each unit beside the rows that hold none: the review rounds at 400,000 tokens and each work item at $20.00.
+          writeFileSync(join(runDir, BUDGETS_FILE), JSON.stringify({ stages: { round: { tokens: 400_000, usd: null } }, workItem: { tokens: null, usd: 20 } }), { mode: 0o600 });
           // What the parked chain's gate and the shown chain's gate printed, which each line's "Show output" draws.
           mkdirSync(join(runDir, GATE_OUTPUT_FOLDER), { mode: 0o700 });
           writeFileSync(join(runDir, GATE_OUTPUT_FOLDER, "1.txt"), GATE_PRINTED, { mode: 0o600 });

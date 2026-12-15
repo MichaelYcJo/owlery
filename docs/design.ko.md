@@ -610,6 +610,9 @@ check: apps/desktop/test/screenshots.test.ts
 **스크린샷 실행의 장면은 한 단계를 기본 모델에서 벗어나게 두고, 범위 둘을 정해 둡니다.** 실행은 앱을 띄우기 전에 데몬의 실행 폴더에 `stage-models.json`을 써서 리뷰 회차를 Sonnet으로 정해 두고, 그 옆에 `stage-ranges.json`을 써서 리뷰 회차의 범위를 Sonnet부터 Opus까지, 빌드의 범위를 가장 높은 끝 없이 Sonnet부터로 정해 둡니다. 그래서 Settings 대화 상자의 스크린샷에서 "Review rounds"는 Sonnet에 놓이고 "Use the default"가 켜져 있으며 범위는 Sonnet과 Opus에 놓이고, "Builds"는 Opus에 놓이고 범위는 Sonnet과 "No limit"에 놓이며, 다른 단계는 모두 Opus에 놓이고 "Use the default"가 꺼져 있으며 두 끝이 "No limit"에 놓입니다.
 check: apps/desktop/test/screenshots.test.ts
 
+**스크린샷 실행의 장면은 예산 둘을 정해 둡니다.** 실행은 앱을 띄우기 전에 데몬의 실행 폴더에 `stage-models.json` 옆으로 `budgets.json`을 써서, 리뷰 회차의 토큰 예산을 400,000으로, 작업마다의 달러 예산을 $20.00으로 정해 둡니다. 그래서 Settings 대화 상자의 스크린샷에서 "Review rounds"의 "Tokens"에는 "400,000"이, "Each work item"의 "Dollars"에는 "20.00"이 있고, 나머지 칸은 "No budget"을 둔 채 비어 있습니다.
+check: apps/desktop/test/screenshots.test.ts
+
 **스크린샷 실행의 장면에는 다른 브랜치가 갖지 않은 커밋이 많은 작업이 하나 있고, 실행은 그 작업의 삭제 대화 상자를 찍습니다.** 실행은 둘러본 시점을 잡기 전에, 체인의 단계가 컴퓨터를 기다리는 작업의 브랜치에 커밋 39개를 합니다. 그 가운데 몇 커밋의 제목은 대화 상자의 한 행보다 깁니다. 실행은 그 작업의 워크트리에 깊은 경로의 추적하지 않는 파일 하나와 무시되는 `.env`를 씁니다. 삭제 대화 상자의 화면은 사이드바에서 그 작업의 메뉴를 열고 Delete를 누른 뒤, 커밋 절의 머리가 39 이상을 셀 때까지 기다립니다. 그 브랜치에는 기록의 커밋도 있기 때문입니다. 그다음 Cancel이 대화 상자를 닫고, 아무것도 지우지 않습니다. 그래서 이 스크린샷은 대화 상자가 한 번에 보이는 것보다 긴 목록, 잘린 제목, 추적하지 않는 경로 목록과 무시되는 경로 목록을 보입니다.
 check: apps/desktop/test/screenshots.test.ts
 
