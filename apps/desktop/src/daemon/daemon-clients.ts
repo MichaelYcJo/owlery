@@ -11,11 +11,14 @@ import type { WebSocket } from "ws";
 import { type ClientMessage, type ServerMessage, UNAUTHORIZED } from "../shared/protocol";
 import { withLineStates } from "../shared/line-state";
 import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
+import type { ListedRelease } from "../shared/protocol-release";
 import type { Repository } from "../shared/protocol-repository";
 import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
 import type { WorkItem } from "../shared/protocol-work-item";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountsSubject } from "./daemon-accounts";
+import type { DraftsSubject } from "./daemon-drafts";
+import type { ReleasesSubject } from "./daemon-releases";
 import { type Handlers, dispatch } from "./daemon-handlers";
 import type { MachineSubject } from "./daemon-machine";
 import type { Session } from "./daemon-panes";
@@ -77,6 +80,9 @@ export interface ClientsUses {
   reads: Pick<ReadsSubject, "readCommitsNow" | "readingCommits">;
   pullRequest: Pick<PullRequestSubject, "scheduleWatch">;
   resume: Pick<ResumeSubject, "offerOf">;
+  drafts: Pick<DraftsSubject, "look">;
+  /** The releases the lists carry, and what the store did with a file it could not read. */
+  releases: Pick<ReleasesSubject, "listed" | "notice">;
 }
 
 export class ClientsSubject {
@@ -111,6 +117,8 @@ export class ClientsSubject {
   private readonly reads: ClientsUses["reads"];
   private readonly pullRequest: ClientsUses["pullRequest"];
   private readonly resume: ClientsUses["resume"];
+  private readonly drafts: ClientsUses["drafts"];
+  private readonly releases: ClientsUses["releases"];
 
   constructor(private readonly options: ClientsOptions, uses: ClientsUses) {
     this.store = uses.store;
@@ -132,6 +140,8 @@ export class ClientsSubject {
     this.reads = uses.reads;
     this.pullRequest = uses.pullRequest;
     this.resume = uses.resume;
+    this.drafts = uses.drafts;
+    this.releases = uses.releases;
     const setAside = this.store.setAside();
     this.storeNotice = setAside === null ? null : setAsideNotice(setAside);
   }
@@ -188,9 +198,12 @@ export class ClientsSubject {
    * Reads again what the daemon holds from outside: the one list a client's
    * hello and a `readLists` both read, so a press reads what a window that
    * connects reads. It reads the adapter's notice where one stands, makes
-   * every watched pull request due now, and reads git (`daemon-reads.ts#ReadsSubject.readCommitsNow`). It
-   * gives that read of git, and what settles once the watch's turn that
+   * every watched pull request due now, reads git (`daemon-reads.ts#ReadsSubject.readCommitsNow`), and
+   * starts the read of each repository's draft releases (`daemon-drafts.ts#DraftsSubject.look`). It
+   * gives that read of git, what settles once the watch's turn that
    * reads those pull requests has ended, at once where the watch reads none.
+   * The drafts' reads run one repository at a time, and each that changes what
+   * a window shows sends every client an `inbox`, so no answer waits for them.
    */
   private readOutside(): { commits: Promise<void>; pullRequests: Promise<void> } {
     // A notice that stands is read again as a window connects and at a `readLists`, so it goes once the person did what it asks. The daemon outlives the app for days, and a notice read once would stay.
@@ -200,6 +213,7 @@ export class ClientsSubject {
     this.pullRequestAsks++;
     const pullRequests = new Promise<void>((resolve) => this.turnWaits.push(resolve));
     this.pullRequest.scheduleWatch();
+    void this.drafts.look();
     return { commits: this.reads.readCommitsNow(), pullRequests };
   }
 
@@ -223,7 +237,7 @@ export class ClientsSubject {
     // A client that connects reads the load and the free disk as they are now.
     this.machine.readMachineNow();
     const machine = this.machine.machineNow();
-    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), answersUnknown: true });
+    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.releases.notice(), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), answersUnknown: true });
     for (const message of early) dispatch(this.handlers, socket, message, (socket, message) => this.send(socket, message));
   }
 
@@ -232,7 +246,7 @@ export class ClientsSubject {
    * once the read of git under way has ended, since that read began before
    * the message arrived. Once git has been read and the watch's reads of the
    * pull requests have ended, or `listsWaitMs` has passed since they were
-   * asked for, the client that asked is sent the four lists in an `inbox`,
+   * asked for, the client that asked is sent the lists in an `inbox`,
    * whether or not anything changed, and then `done`. Where a read throws, it
    * is sent an `error` with the read's sentence and no `inbox`. A client that
    * left meanwhile is sent nothing.
@@ -303,8 +317,8 @@ export class ClientsSubject {
     return this.linedWorkItems(this.sessionList()).filter((workItem) => workItem.archivedAt === null);
   }
 
-  /** The four lists a `ready` and an `inbox` carry: the sessions, every repository, the work items that are not archived, and the archived ones, each work item with its line's state. */
-  private lists(): { sessions: SessionInfo[]; repositories: Repository[]; workItems: WorkItem[]; archived: WorkItem[] } {
+  /** The lists a `ready` and an `inbox` carry: the sessions, every repository, the work items that are not archived, and the archived ones, each work item with its line's state, and every release the daemon keeps. */
+  private lists(): { sessions: SessionInfo[]; repositories: Repository[]; workItems: WorkItem[]; archived: WorkItem[]; releases: ListedRelease[] } {
     const sessions = this.sessionList();
     const workItems = this.linedWorkItems(sessions);
     return {
@@ -312,15 +326,18 @@ export class ClientsSubject {
       repositories: this.store.repositories().map((repository) => this.repositories.repositoryOf(repository)),
       workItems: workItems.filter((workItem) => workItem.archivedAt === null),
       archived: workItems.filter((workItem) => workItem.archivedAt !== null),
+      releases: this.releases.listed(),
     };
   }
 
-  /** Sends every client the whole of the four lists, after one of them changed. */
+  /** Sends every client the whole of the lists, after one of them changed, and arranges the watch's next turn from the work items they now hold. */
   broadcastInbox(): void {
     this.broadcast({ type: "inbox", ...this.lists() });
     // Every change of a pane's `alive` or `state` ends here.
     this.machine.settleHold();
     this.machine.agentsCounted();
+    // A creation, a hand-over, a restore, a rename and a branch taken up send the lists once the store holds the change, so a work item one of them made followed or looked for is read or looked for from that change, and not at the next hello or `readLists` (`daemon-pull-request.ts#PullRequestSubject.scheduleWatch`).
+    this.pullRequest.scheduleWatch();
     for (const ask of [...this.idleWaits]) ask();
   }
 

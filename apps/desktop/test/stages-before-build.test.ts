@@ -21,6 +21,7 @@ import { type Standing, stepOwed } from "../src/daemon/chain/step";
 import { readDecisionRecord, withAnswer, withDecision, withReversal } from "../src/daemon/decision-record-text";
 import { routeRows } from "../src/daemon/routing-declaration";
 import { declaredDirectory, recordFrame, recordRouteJudgment, reframeStage, routeStage } from "../src/daemon/stages-before-build";
+import { issueRecordText } from "../src/daemon/issue-record";
 import { MARKER } from "../src/shared/protocol-repository";
 import { OWL_CHAIN_SKELETON } from "../src/shared/protocol-skeletons";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
@@ -372,19 +373,19 @@ describe("the orchestrator's judgment of a route left to it", () => {
 
 describe("the frame's commit, its prompt and the reframe (#52, #55)", () => {
   const HEAD = "c".repeat(40);
-  const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [] };
+  const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
   /** The routing a first start writes, with `Planning` `framer`, as the handover to the daemon's chain writes it. */
   const framerRouting = (branch: string): string => routingText(NAME, branch, TODAY).replace("| Planning | the session |", "| Planning | framer |");
   /** The design a framer writes, with its mark as its last line unless `mark` gives another. */
   const design = (mark = "Framed 2026-11-29 by framer, before the build."): string => `# Design: cleared work\n\n## Rule changes\n\n- nothing\n  why: the work changes no rule.\n\n${mark}\n`;
   const FRAME = { "design.md": design(), "plan.md": "# Implementation Plan: cleared work\n", "questions.md": "# Questions for the planner: cleared work\n" };
   /** A repository on `main` whose one commit after its first holds the routing given and the record of the issue #52 it was picked from, as a handover leaves a work item that names a framer, with the frame's files given written and not committed. It gives the stage's place, the standing it reads and the commit. */
-  const handedOver = (routing: string, frame: Record<string, string>) => {
+  const handedOver = (routing: string, frame: Record<string, string>, issue = "# Issue #52: a role session frames the work\n") => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const worktree = made.repo;
     write(worktree, `${DIRECTORY}/routing.md`, routing);
-    write(worktree, `${DIRECTORY}/issue.md`, "# Issue #52: a role session frames the work\n");
+    write(worktree, `${DIRECTORY}/issue.md`, issue);
     const at = commitAll(worktree, "chore: declare the routing of the work item made from issue #52, and record the issue");
     for (const [file, text] of Object.entries(frame)) write(worktree, `${DIRECTORY}/frame/${file}`, text);
     return { worktree, at, place: { worktree, branch: "main", directory: join(worktree, DIRECTORY) }, given: { ...NOTHING, head: at, planning: "framer" as const } };
@@ -402,6 +403,26 @@ describe("the frame's commit, its prompt and the reframe (#52, #55)", () => {
     await expect(recordFrame(torn.place, torn.given)).rejects.toThrow(`${DIRECTORY}/frame/questions.md does not give the batch its questions: line 5 holds 5 cells, and the table's head 6`);
     expect(head(torn.worktree)).toBe(torn.at);
     expect(status(torn.worktree)).toEqual(["design.md", "plan.md", "questions.md"].map((file) => `?? ${DIRECTORY}/frame/${file}`));
+  });
+
+  it("refuses, with nothing committed and the files left as the next stage's draft, a frame whose plan holds a block of prerequisites that does not read, a second block, or a block that names the issue of the head's issue record, each with the plan's path and the line; and commits a plan whose block names other issues (P1 of #917)", async () => {
+    const record = issueRecordText({ number: 52, url: "https://github.com/owner/repo/issues/52", title: "A role session frames the work", state: "open", labels: [], assignees: [], updatedAt: "", body: "", author: null, createdAt: "2026-11-29T10:00:00Z", comments: [] }, NOW);
+    const plan = (...lines: string[]): string => ["# Implementation Plan: cleared work", "", "## Overlap with the release", "", ...lines, ""].join("\n");
+    const refused = async (text: string): Promise<string> => {
+      const { worktree, at, place, given } = handedOver(framerRouting("main"), { ...FRAME, "plan.md": text }, record);
+      try {
+        await recordFrame(place, given);
+      } catch (error) {
+        expect([head(worktree), status(worktree)]).toEqual([at, ["design.md", "plan.md", "questions.md"].map((file) => `?? ${DIRECTORY}/frame/${file}`)]);
+        return `${error instanceof ChainStop ? "ChainStop" : "Error"}: ${error instanceof Error ? error.message : String(error)}`;
+      }
+      return "committed";
+    };
+    const says = (line: number, why: string): string => `ChainStop: ${DIRECTORY}/frame/plan.md does not name the work its build waits for: line ${String(line)}: ${why}`;
+    expect(await refused(plan("```iadd", "build-after: 12", "```"))).toBe(says(6, "`build-after: 12` does not read whole as `build-after: <value>`: it is `none`, or one issue or more, each written `#<N>` with `<N>` a whole number from 1 with no leading zero and at most 15 digits, separated by single spaces"));
+    expect(await refused(plan("```iadd", "build-after: #12", "```", "", "```iadd", "build-after: #3", "```"))).toBe(says(9, "a second `build-after:` block, where the plan holds one and the first stands at line 5"));
+    expect(await refused(plan("```iadd", "build-after: #12 #52", "```"))).toBe(says(6, "the block names #52, the work item's own issue, and a work item is not built after itself"));
+    expect(await refused(plan("```iadd", "build-after: #12 #3", "```"))).toBe("committed");
   });
 
   it("refuses the frame of a work item whose judged routing holds a `recommends:` line a hand wrote that names no stage after the batch, with a sentence that names the routing and its line, and commits nothing (#129, round 1 finding 4)", async () => {

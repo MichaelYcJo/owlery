@@ -1,10 +1,11 @@
 // A view's facts, apart from the page that draws them: a work item's
-// commits, its files, its setup and its pull request, the facts of the right
+// commits, its files, its setup and its pull request with what a failed
+// check's row shows of the failure's text, the facts of the right
 // column, and the list of the daemon's chain at the view's foot with a gate's
 // output. Like every module of this folder, it draws nothing.
 import { joined } from "../../shared/inspection-sheet";
 import { BROAD_GATE, type ChainStage } from "../../shared/protocol-chain";
-import type { PullRequest, PullRequestCheck } from "../../shared/protocol-github";
+import type { FailedCheck, PullRequest, PullRequestCheck } from "../../shared/protocol-github";
 import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName, type WorkItemRoute } from "../../shared/protocol-route";
 import { MODEL_WORDS, STAGE_WORDS } from "../../shared/stage-models";
 import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/protocol-sessions";
@@ -205,8 +206,8 @@ export interface PullRequestFacts {
   state: string;
   /** The result of its checks: "Checks running", "Checks passed", "1 check failed" or "No checks". */
   checks: string;
-  /** Each check the daemon kept, in its order, the failed ones first: its name, the mark of its state, the state's word, and the address its row opens, or null. */
-  rows: { name: string; mark: HeadlessMark; words: string; link: string | null }[];
+  /** Each check the daemon kept, in its order, the failed ones first: its name, the mark of its state, the state's word, the address its row opens, or null, and, for a check that failed at the head whose event the daemon sent, what its row offers and shows of the failure's text (`CheckRowOutput`). */
+  rows: { name: string; mark: HeadlessMark; words: string; link: string | null; output?: CheckRowOutput }[];
   /** How many more checks GitHub listed than the daemon kept, or nothing. */
   foot: string;
   /** Why Owlery did not merge a pull request whose work item delegated the merge to it, or why its merge did not go through, as the daemon said it (`PullRequest.held`), or nothing. */
@@ -219,15 +220,62 @@ const PULL_REQUEST_STATE: Record<PullRequest["state"], string> = { open: "Open",
 
 const CHECK_SAYS: Record<PullRequestCheck["state"], { mark: HeadlessMark; words: string }> = { pending: { mark: "working", words: "Running" }, passed: { mark: "finished", words: "Passed" }, failed: { mark: "failed", words: "Failed" } };
 
+/** The note above an output whose start the daemon cut, a gate's or a failed check's, since it keeps the output's last characters alone. */
+const OUTPUT_CUT_NOTE = "Owlery kept the end of the output alone.";
+
+/** The words of the button that ends a failed check's row where the daemon keeps text of the failure. */
+export const CHECK_OUTPUT_SHOWS = "Show output";
+
+/** The sentence under a failed check's row where the daemon has not read the failure's text yet. */
+export const CHECK_OUTPUT_UNREAD = "Owlery has not read the output of this check yet.";
+
+/** What the window last read of a failed check's output (`renderer/check-output.ts`): the work item, the check's name and the head the event failed at, and the text with whether the daemon cut its start, or the daemon's refusal of the read in its words. */
+export type CheckOutputRead = { workItemId: number; name: string; head: string } & ({ text: string; cut: boolean } | { refusal: string });
+
+/** What a failed check's row offers and shows of the failure's text, as `frame/design.md` P10 of #70 states it. */
+export interface CheckRowOutput {
+  /** The head the event failed at, which tells the event a press of "Show output" asks for from a later one of the same check. */
+  head: string;
+  /** Whether the row ends with "Show output": the daemon keeps text of the failure. */
+  offer: boolean;
+  /** The sentence under the row: that the daemon has not read the text yet, the daemon's refusal of the last read in its words, or nothing. */
+  says: string;
+  /** The text the window last read of this event, whole, with the note that says its start was cut where the daemon cut it, or null where the window read none. Plain text, never markup. */
+  shown: { text: string; note: string } | null;
+}
+
+/**
+ * What a check's row offers and shows of a failure's text, or nothing where
+ * the check did not fail, where the pull request holds no event of it, as a
+ * daemon of an earlier build sends none, and where GitHub gave no text of
+ * it (`none`), whose row offers nothing. An event whose text the daemon has
+ * not read yet (`unread`) says so under the row and offers nothing. An event
+ * whose text it keeps (`kept`) offers "Show output", and under the row
+ * stands what `read` holds where it was read of this work item's event,
+ * the event being its check's name at its head: the text, or the daemon's
+ * refusal.
+ */
+function checkRowOutput(workItemId: number, check: PullRequestCheck, events: readonly FailedCheck[], read: CheckOutputRead | null): CheckRowOutput | undefined {
+  const event = check.state === "failed" ? events.find((each) => each.name === check.name) : undefined;
+  if (event === undefined || event.output === "none") return undefined;
+  if (event.output === "unread") return { head: event.head, offer: false, says: CHECK_OUTPUT_UNREAD, shown: null };
+  const ours = read !== null && read.workItemId === workItemId && read.name === event.name && read.head === event.head ? read : null;
+  if (ours === null) return { head: event.head, offer: true, says: "", shown: null };
+  if ("refusal" in ours) return { head: event.head, offer: true, says: ours.refusal, shown: null };
+  return { head: event.head, offer: true, says: "", shown: { text: ours.text, note: ours.cut ? OUTPUT_CUT_NOTE : "" } };
+}
+
 /**
  * The facts of a work item's pull request as its view lists them, as GitHub
  * last answered the daemon: the number with its address, the state, the
- * result of the checks and each check's row. Why Owlery held a merge it was
- * delegated stands under the rows. A read that failed keeps the facts of the
- * read before it, and its sentence stands under them. Null for a work item
- * without a pull request.
+ * result of the checks and each check's row, with what a failed check's row
+ * offers and shows of the failure's text (`checkRowOutput`), `read` being
+ * what the window last read of a failed check's output, or null. Why Owlery
+ * held a merge it was delegated stands under the rows. A read that failed
+ * keeps the facts of the read before it, and its sentence stands under them.
+ * Null for a work item without a pull request.
  */
-export function pullRequestFacts(workItem: WorkItem): PullRequestFacts | null {
+export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | null = null): PullRequestFacts | null {
   const pullRequest = pullRequestOf(workItem);
   if (pullRequest === null) return null;
   const failed = pullRequest.list.filter((check) => check.state === "failed").length;
@@ -238,7 +286,10 @@ export function pullRequestFacts(workItem: WorkItem): PullRequestFacts | null {
     url: pullRequest.url,
     state: PULL_REQUEST_STATE[pullRequest.state],
     checks,
-    rows: pullRequest.list.map((check) => ({ name: check.name, ...CHECK_SAYS[check.state], link: check.link })),
+    rows: pullRequest.list.map((check) => {
+      const output = checkRowOutput(workItem.id, check, pullRequest.failedChecks ?? [], read);
+      return { name: check.name, ...CHECK_SAYS[check.state], link: check.link, ...(output === undefined ? {} : { output }) };
+    }),
     foot: listFoot(pullRequest.list.length, pullRequest.listCount, "check", "checks", ""),
     held: pullRequest.held ?? "",
     failure: failure === "" || /[.?!]$/u.test(failure) ? failure : `${failure}.`,
@@ -375,7 +426,7 @@ export function gateLine(workItem: WorkItem, read: GateOutput | null): GateLine 
     text: stage.failure === null ? "" : asSentence(stage.failure),
     stop: state === "working",
     output: run.output,
-    printed: shown ? { text: read.text, note: read.cut ? "Owlery kept the end of the output alone." : "" } : null,
+    printed: shown ? { text: read.text, note: read.cut ? OUTPUT_CUT_NOTE : "" } : null,
   };
 }
 
@@ -414,20 +465,25 @@ export interface SetupSection {
   runAgain: boolean;
 }
 
+/** What the "Setup" section says first of a work item that took the worktree its repository kept ready (`WorktreeSetup.takenReady`), before how the command ended. */
+export const TAKEN_READY_SAYS = "The setup ran ahead, in a worktree the repository kept ready.";
+
 /**
  * The "Setup" section of a work item, or nothing where its repository named
  * no setup or a daemon of an earlier build sent none. Its sentence is the
  * daemon's own where the daemon said why the setup failed, and otherwise
  * says how long the command has run, that no command was named, or the code
- * the command ended with. It names the command the record holds, the one a
- * run again carries.
+ * the command ended with. A setup the work item took ready says so first
+ * (`TAKEN_READY_SAYS`). It names the command the record holds, the one a run
+ * again carries.
  */
 export function setupSection(workItem: WorkItem, now: number): SetupSection | null {
   const setup = workItem.setup ?? null;
   if (setup === null) return null;
   const running = setup.state === "running";
   const ended = setup.command === null ? "No command runs: .worktreesetup names none." : setup.exitCode === null ? "The command ended." : `The command ended with code ${setup.exitCode}.`;
-  const says = running ? `The command has run for ${ageOf(setup.startedAt, now)}.` : (setup.failure ?? ended);
+  const how = setup.failure ?? ended;
+  const says = running ? `The command has run for ${ageOf(setup.startedAt, now)}.` : setup.takenReady === true ? `${TAKEN_READY_SAYS} ${how}` : how;
   const more = setup.copiedCount - setup.copied.length;
   return { says, command: setup.command?.trim() ?? "", copied: [...setup.copied], more: more > 0 ? `and ${more} more` : "", failed: setup.failedCopies.map(({ path, why }) => ({ path, why })), runAgain: !running };
 }

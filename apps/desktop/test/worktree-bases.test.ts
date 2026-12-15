@@ -225,10 +225,11 @@ describe("the fetch of a base", () => {
     expect(signalled.mock.calls.filter(([pid, signal]) => pid < 0 && signal === "SIGTERM")).toEqual([]);
   });
 
-  it("keeps a fetch's result for a creation while it is fresh, fetches again for a creation once it is not, and fetches for whoever asks without reuse", async () => {
+  it("keeps a fetch's result for a creation while it is fresh, fetches again for a creation once it is not, and fetches for whoever asks without reuse, telling its listener the repository of each fetch that ended and of no result it reused", async () => {
     const { origin, repo, root } = clone();
     let clock = 1000;
-    const fetches = new BaseFetches({ freshMs: 60, now: () => clock });
+    const told: string[] = [];
+    const fetches = new BaseFetches({ freshMs: 60, now: () => clock, fetched: (folder) => told.push(folder) });
     const first = commitFile(origin, "first.txt");
     expect(await fetches.fetch(repo, "origin/main", { reuse: false })).toMatchObject({ commit: first, fetch: "fetched" });
     const second = commitFile(origin, "second.txt");
@@ -241,6 +242,7 @@ describe("the fetch of a base", () => {
     const third = commitFile(origin, "third.txt");
     expect(await fetches.fetch(repo, "origin/main", { reuse: false })).toMatchObject({ commit: third, fetch: "fetched" });
     expect(await fetches.fetch(repo, "main", { reuse: true })).toMatchObject({ base: "main", fetch: "none" });
+    expect(told).toEqual([repo, repo, repo, repo]);
   });
 
   it("starts one fetch for two who ask for a branch at once, and ends it when the keeper closes", async () => {

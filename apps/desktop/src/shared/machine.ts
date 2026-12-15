@@ -112,7 +112,8 @@ export function panesProposal(reading: MachineReading): number {
 }
 
 /**
- * The proposal of the cap on worktrees: the worktrees that stand, and as many
+ * The proposal of the cap on worktrees: the worktrees that stand, each ready
+ * worktree among them (`daemon/ready-worktree.ts`), and as many
  * more as the free disk less `KEEP_FREE_BYTES` holds at the size of the
  * largest worktree measured on this machine. Nothing until one is measured,
  * and nothing where the disk was not read.

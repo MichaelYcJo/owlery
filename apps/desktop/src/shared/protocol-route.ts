@@ -10,7 +10,7 @@ export type RouteName = "whole" | "left" | "inspection" | "review" | "direct";
 /** Where a work item's run ends, as the person names it: at the branch, at an open pull request, or at a merge into the work item's base. */
 export type DestinationChoice = "stop" | "pull-request" | "merge";
 
-/** The person's answer on a work item's route, in the "New work item" form, in a Claude Code pane of the work item or in the work item's view: the route, and where its run ends, which is null for the direct route alone. Only the person's answer in Owlery's window, in the form or in the view, grants the merge. */
+/** The person's answer on a work item's route, in the "New work item" form, in the dialog "Open a release", for each work item the release hands over, in a Claude Code pane of the work item or in the work item's view: the route, and where its run ends, which is null for the direct route alone. Only the person's answer in Owlery's window, in the form, in the dialog that opens a release or in the view, grants the merge. */
 export interface RouteChoice {
   route: RouteName;
   destination: DestinationChoice | null;

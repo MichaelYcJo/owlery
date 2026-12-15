@@ -1,0 +1,171 @@
+// Whether a work item's build starts or waits for the work it is built after,
+// what the wait says, which work items of the store it looks an issue up in,
+// and what a chain says whose start was refused once the wait ended, decided
+// from values alone: the issues its plan's
+// block names (`prerequisites-record.ts#readPrerequisites`), and what the
+// daemon holds of each issue's work items on the work item's base. A
+// prerequisite has merged where one of its work items holds a pull request
+// that reads `merged` and the base holds that pull request's merge commit, or
+// where the pull request holds no merge commit, as one an earlier build
+// stored, on its state alone, and then the branch takes the base as the
+// caller reads it, since no commit names what it waited for
+// (`daemon-prerequisites.ts#PrerequisitesSubject.builtAfterAt`). The
+// function reads no file, starts nothing and
+// writes nothing: the caller looks each issue's work items up and reads what
+// each holds, and the base's hold of a merge commit after its fetch.
+import type { Chain } from "../shared/protocol-chain";
+import type { PullRequest } from "../shared/protocol-github";
+import { ofRelease } from "../shared/protocol-release";
+import { joinedWithAnd } from "./daemon-text";
+
+/** A work item of a named issue as the hold reads it: one of the repository, archived or not, whose base branch is the waiting work item's and whose `issue.md` names the issue. */
+export interface Prerequisite {
+  /** The issue's title as the work item's `issue.md` holds it. */
+  title: string;
+  archived: boolean;
+  chain: Pick<Chain, "state" | "says" | "atEnd"> | null;
+  /** Whether the work item's route sends its work to a pull request. */
+  opensPullRequest: boolean;
+  /** Its stored pull request, with the merge commit a read that found it merged keeps, or null where it holds none. */
+  pullRequest: (Pick<PullRequest, "number" | "state"> & { mergeCommit?: string }) | null;
+  /** Whether the base, as the caller read it, holds the pull request's merge commit. It is read only for a pull request that reads `merged` and holds one. */
+  baseHolds: boolean;
+  /** The issues its own plan's block names, and none where its plan names none or does not read. */
+  after: readonly number[];
+}
+
+/** The base the waiting work item merges into: its name as the sentence gives it, whether it is a local branch, which the daemon does not fetch, and git's reason where the fetch that was to bring a remote's branch up to a merge commit failed (`take-base.ts#fetchForHold`). */
+export interface HoldBase {
+  name: string;
+  local: boolean;
+  fetchFailed?: string;
+}
+
+/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, and whether a prerequisite it passed on named none (`unnamed`), or waits, with the sentence the rest says. */
+export type Hold = { waits: false; commits: string[]; unnamed: boolean } | { waits: true; says: string };
+
+/** Where one work item of a named issue stands, the first passing the hold and each after it holding the build, in the order the hold prefers one of an issue's work items over another. */
+type Standing = "merged" | "unheld" | "waiting" | "archived" | "closed" | "stopped" | "ended";
+const PREFERRED: readonly Standing[] = ["merged", "unheld", "waiting", "archived", "closed", "stopped", "ended"];
+
+function standingOf(item: Prerequisite): Standing {
+  const pull = item.pullRequest;
+  if (pull?.state === "merged") return pull.mergeCommit === undefined || item.baseHolds ? "merged" : "unheld";
+  if (item.archived) return "archived";
+  if (pull?.state === "closed") return "closed";
+  if (item.chain?.state === "stopped") return "stopped";
+  if (item.chain?.state === "rested" && item.chain.atEnd === true && !item.opensPullRequest) return "ended";
+  return "waiting";
+}
+
+/** The work item of an issue the hold reads, the one whose standing it prefers, the first in the caller's order among equals, or undefined where the issue has none. */
+function chosen(items: readonly Prerequisite[]): { item: Prerequisite; standing: Standing } | undefined {
+  const ranked = items.map((item) => ({ item, standing: standingOf(item) }));
+  return ranked.sort((a, b) => PREFERRED.indexOf(a.standing) - PREFERRED.indexOf(b.standing))[0];
+}
+
+/** What the sentence says of one issue that holds the build. */
+function heldSays(issue: number, found: { item: Prerequisite; standing: Standing } | undefined, base: HoldBase): string {
+  if (found === undefined) return `Owlery holds no work item for #${String(issue)} on \`${base.name}\``;
+  const { item, standing } = found;
+  const named = `#${String(issue)} (${item.title})`;
+  const pull = item.pullRequest;
+  switch (standing) {
+    case "unheld": {
+      const commit = (pull?.mergeCommit ?? "").slice(0, 7);
+      return base.local
+        ? `${named} merged as ${commit}, which the local branch \`${base.name}\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again`
+        : `${named} merged as ${commit}, which \`${base.name}\` does not hold yet${base.fetchFailed === undefined ? "" : `, since Owlery's fetch of it failed (${base.fetchFailed.replace(/\.+$/u, "")}), and a start of the chain fetches it again`}`;
+    }
+    case "archived":
+      return `${named} was archived without a merged pull request`;
+    case "closed":
+      return `${named}'s pull request #${String(pull?.number ?? 0)} was closed without a merge`;
+    case "stopped":
+      return `${named} stopped: ${(item.chain?.says ?? "").replace(/\.+$/u, "")}`;
+    case "ended":
+      return `${named} rests at the end of a route that opens no pull request`;
+    default:
+      return `${named} has not merged into \`${base.name}\``;
+  }
+}
+
+/** The issues of a ring the work item stands in, from its own issue through the issues each is built after back to it, or null where it stands in none. A work item of an issue that has merged breaks the ring. */
+function ringOf(own: number, named: readonly number[], held: (issue: number) => readonly Prerequisite[]): number[] | null {
+  const seen = new Set<number>();
+  const walk = (issue: number, path: readonly number[]): number[] | null => {
+    if (issue === own) return [...path];
+    if (seen.has(issue)) return null;
+    seen.add(issue);
+    const items = held(issue);
+    if (items.some((item) => standingOf(item) === "merged")) return null;
+    for (const item of items) {
+      for (const next of item.after) {
+        const ring = walk(next, [...path, issue]);
+        if (ring !== null) return ring;
+      }
+    }
+    return null;
+  };
+  for (const issue of named) {
+    const ring = walk(issue, [own]);
+    if (ring !== null) return ring;
+  }
+  return null;
+}
+
+/** Whether two work items share a base: both name one, and the two read the same without a remote's name, as `protocol-release.ts#ofRelease` reads a base. */
+export function sameBase(one: string | null, other: string | null): boolean {
+  return one !== null && other !== null && (ofRelease(one, other) || ofRelease(other, one));
+}
+
+/** The work items among `all` that the hold of `held` looks a named issue up in, in their order: each of the same repository, archived or not, but `held` itself, whose base is `held`'s (`sameBase`). */
+export function besideOn<H extends { item: { id: number; baseBranch: string | null }; repository: { id: number } }>(held: H, all: readonly H[]): H[] {
+  return all.filter(({ item, repository }) => item.id !== held.item.id && repository.id === held.repository.id && sameBase(item.baseBranch, held.item.baseBranch));
+}
+
+/** The sentence of a chain that rested on the hold and did not start once the hold passed (`daemon-prerequisites.ts#PrerequisitesSubject`): what refused the start, as a sentence of its own. */
+export function notStartedSays(why: string): string {
+  return `The chain did not start after the work it is built after merged. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
+}
+
+/**
+ * Whether the build of a work item starts, from `named`, the issues its
+ * plan's block names in their order, `own`, the issue of its own `issue.md`
+ * or null where it holds none, which `named` does not hold since the reader
+ * refuses it, its base, and `held`, the work items of an
+ * issue as the caller looked them up, which it reads for each named issue
+ * and, where `own` is one, for each issue the ring's walk reaches. The build
+ * starts where every named issue has merged, the commits are the merge
+ * commits of those that name one, and `unnamed` says whether one of them
+ * named none. Otherwise the sentence names each named
+ * issue that has not, in the block's order: one with no work item; one that
+ * merged and whose merge commit the base does not hold, with what a local
+ * base waits for; one archived without a merged pull request; one whose pull
+ * request was closed; one whose chain stopped, with its sentence; one whose
+ * chain rests at the end of a route that opens no pull request; and one that
+ * has not merged. Of an issue's work items, it reads the one whose standing
+ * stands first in that order, after a merged one. Where the work item stands
+ * in a ring of plans, each built after the next, the sentence opens with the
+ * ring's issues from its own, and leaves out the issue it is built after on
+ * that ring.
+ */
+export function prerequisiteHold(named: readonly number[], own: number | null, base: HoldBase, held: (issue: number) => readonly Prerequisite[]): Hold {
+  const commits: string[] = [];
+  let unnamed = false;
+  const holding: { issue: number; found: ReturnType<typeof chosen> }[] = [];
+  for (const issue of named) {
+    const found = chosen(held(issue));
+    if (found?.standing === "merged") {
+      const commit = found.item.pullRequest?.mergeCommit;
+      if (commit !== undefined) commits.push(commit);
+      else unnamed = true;
+    } else holding.push({ issue, found });
+  }
+  if (holding.length === 0) return { waits: false, commits, unnamed };
+  const ring = own === null ? null : ringOf(own, named, held);
+  const rest = holding.filter(({ issue }) => issue !== ring?.[1]);
+  const ringSays = ring === null ? "" : `This work item is built after ${ring.slice(1).map((issue) => `#${String(issue)}`).join(", which is built after ")}, which is built after this work item's #${String(own)}, so none of ${joinedWithAnd(ring.map((issue) => `#${String(issue)}`))} can start.`;
+  const restSays = rest.length === 0 ? "" : `The build waits for the work it is built after: ${rest.map(({ issue, found }) => heldSays(issue, found, base)).join("; ")}.`;
+  return { waits: true, says: [ringSays, restSays].filter((said) => said !== "").join(" ") };
+}

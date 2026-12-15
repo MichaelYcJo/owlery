@@ -41,7 +41,10 @@ framer as you.
      which order puts the integration inside rounds the later item spends
      anyway: the item likelier to be cleared first, often the smaller diff,
      merges first, and an item that adds a check reading the whole tree
-     merges after the items whose content that check reads.
+     merges after the items whose content that check reads. Whether this
+     work's build waits for an item's merge is another judgment, which
+     `agents/framer.md` *A frame names the work its build waits for*
+     states.
 3. Read the rest only for a question the plan turns on, each source for the
    question it answers:
    - a policy document that governs the work's subject, with the unsettled
@@ -112,7 +115,8 @@ framer as you.
      no-change block.
    - What you put out of scope, and why, one line each.
    - The rows of `frame/plan.md` *Overlap with the release* and the merge
-     order they state, or its one sentence where none meets.
+     order they state, or its one sentence where none meets, and the
+     issues its `build-after:` block names, or that it names none.
    - Each row of `frame/questions.md` whose `Who can answer` cell reads
      `a person`, in full, and the count of the rows under each other value.
      Nobody can answer a question they were handed a count of.

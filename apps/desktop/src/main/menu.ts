@@ -23,6 +23,12 @@ export const ACCOUNTS = "accounts";
 /** The id of the entry that opens the window's Settings dialog, given its click as "Accounts…" is. */
 export const SETTINGS = "settings";
 
+/** The id of the entry that looks for a newer release and opens the window's update dialog with what it found. The main process gives it its click (./main), which the window takes. */
+export const CHECK_FOR_UPDATES = "check-for-updates";
+
+// The label ends in an ellipsis, because the entry opens a dialog, and the entry has no key.
+const CHECK: MenuEntry = { id: CHECK_FOR_UPDATES, label: "Check for Updates…" };
+
 // Each label ends in an ellipsis, because each entry opens a dialog. "Accounts…" has no key, and "Settings…" has the key a Mac app's settings open on, which the window's page does not read.
 const OPEN_ACCOUNTS: MenuEntry[] = [SEPARATOR, { id: ACCOUNTS, label: "Accounts…" }, { id: SETTINGS, label: "Settings…", accelerator: "CommandOrControl+," }];
 
@@ -41,10 +47,11 @@ const END_DAEMON: MenuEntry[] = [SEPARATOR, { id: RESTART_DAEMON, label: "Restar
  *
  * On macOS it is the menu Electron gives an app that sets none, with four
  * differences: the app's menu says "Owlery" where Electron would write the
- * package's name, it holds "Accounts…" and "Settings…" after "About Owlery"
- * and the two entries that end the daemon before its quit, and "Close
- * Window" is on Shift+Command+W. Another platform has no app menu, so
- * "Accounts…", "Settings…", those two entries and "Quit" stand under "File". Its "Window" menu is
+ * package's name, it holds "Check for Updates…", "Accounts…" and
+ * "Settings…" after "About Owlery" and the two entries that end the daemon
+ * before its quit, and "Close Window" is on Shift+Command+W. Another platform
+ * has no app menu, so "Check for Updates…", "Accounts…", "Settings…", those
+ * two entries and "Quit" stand under "File". Its "Window" menu is
  * written out entry by entry: no case runs on such a platform to read which
  * keys the menu Electron fills there would bring.
  */
@@ -55,6 +62,7 @@ export function menuTemplate(platform: NodeJS.Platform): MenuEntry[] {
         label: "Owlery",
         submenu: [
           { label: "About Owlery", role: "about" },
+          CHECK,
           ...OPEN_ACCOUNTS,
           SEPARATOR,
           { role: "services" },
@@ -72,5 +80,5 @@ export function menuTemplate(platform: NodeJS.Platform): MenuEntry[] {
       { role: "windowMenu" },
     ];
   }
-  return [{ label: "File", submenu: [CLOSE_WINDOW, ...OPEN_ACCOUNTS, ...END_DAEMON, { role: "quit" }] }, { role: "editMenu" }, { role: "viewMenu" }, { label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }] }];
+  return [{ label: "File", submenu: [CLOSE_WINDOW, SEPARATOR, CHECK, ...OPEN_ACCOUNTS, ...END_DAEMON, { role: "quit" }] }, { role: "editMenu" }, { role: "viewMenu" }, { label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }] }];
 }

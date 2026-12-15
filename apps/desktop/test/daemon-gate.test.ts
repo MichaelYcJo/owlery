@@ -111,12 +111,14 @@ describe("the broad gate as the daemon runs it", () => {
     expect(existsSync(join(archiving, "ran"))).toBe(false);
   });
 
-  it("keeps nothing an earlier work item's gate printed under an id that is given to a new work item", async () => {
+  it("keeps nothing an earlier work item's gate printed, nor the texts of its failed checks, under an id that is given to a new work item", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const runDir = join(made.base, "run");
     mkdirSync(join(runDir, "gate-output"), { recursive: true });
     writeFileSync(join(runDir, "gate-output", "1.txt"), "printed for a work item the daemon no longer lists\n");
+    mkdirSync(join(runDir, "check-output", "1"), { recursive: true });
+    writeFileSync(join(runDir, "check-output", "1", "kept.txt"), "what GitHub gave of a failed check of a work item the daemon no longer lists\n");
     const d = new Daemon({ token: TOKEN, paneKinds: PANE_KINDS, roleAdapter: roles(), commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }), runDir, worktreesRoot: made.root, now: () => NOW });
     const port = await d.listen(0);
     cleanups.push(() => d.close());
@@ -126,15 +128,18 @@ describe("the broad gate as the daemon runs it", () => {
     expect(created).toMatchObject({ type: "workItemCreated", workItem: { id: 1 } });
     expect(await output(c, 1, 2)).toBe("error: Owlery keeps no output of a broad gate of work item 1.");
     expect(existsSync(join(runDir, "gate-output", "1.txt"))).toBe(false);
+    expect(existsSync(join(runDir, "check-output", "1"))).toBe(false);
   });
 
-  it("keeps what the command printed in memory where the daemon was given no run folder, and drops it with the work item", async () => {
+  it("keeps what the command printed in memory where the daemon was given no run folder, with what the failed run a failure record names left, which the pass on it is handed with no second run, and drops it with the work item", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     write(made.repo, "agentory/README.md", `${MARKER}\n`);
     write(made.repo, "agentory/config.json", '{ "Broad gate": "echo kept; exit 1" }\n');
     commitAll(made.repo, "chore: add the place for work records");
-    const d = new Daemon({ token: TOKEN, paneKinds: PANE_KINDS, roleAdapter: roles({ proofer: clean }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }), worktreesRoot: made.root, now: () => NOW, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+    const passed: string[] = [];
+    const crafter = (_cwd: string, prompt: string): undefined => void passed.push(prompt);
+    const d = new Daemon({ token: TOKEN, paneKinds: PANE_KINDS, roleAdapter: roles({ proofer: clean, crafter }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }), worktreesRoot: made.root, now: () => NOW, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
     const port = await d.listen(0);
     cleanups.push(() => d.close());
     const c = await client({ url: `ws://127.0.0.1:${String(port)}`, d }, cleanups);
@@ -148,7 +153,12 @@ describe("the broad gate as the daemon runs it", () => {
     write(worktree, "feature.txt", "A greeting\n");
     commitAll(worktree, "feat: greet");
     expect(await c.startChain(id)).toBe("done");
-    expect((await c.chain(id, "stopped")).stages.at(-1)).toMatchObject({ kind: "gate", state: "failed", gate: { exitCode: 1, output: true } });
+    const stopped = await c.chain(id, "stopped");
+    // The crafter's pass, handed what the run printed from memory, hands back no close, so the chain stops after it.
+    expect(stopped.stages.map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"], ["gate", "failed"], ["fix-pass", "failed"]]);
+    expect(passed).toHaveLength(1);
+    expect(passed[0]).toContain("What the run printed:\n\n```text\nkept\n```");
+    expect(stopped.stages.at(-2)).toMatchObject({ kind: "gate", state: "failed", gate: { exitCode: 1, output: true } });
     expect(await output(c, id, 3)).toBe("kept\n");
     const loss = await c.asked({ type: "readLoss", requestId: 4, id });
     const stamp = loss.type === "workItemLoss" ? loss.loss.stamp : "";

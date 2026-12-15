@@ -20,17 +20,8 @@ await Promise.all([
     outfile: join(out, "main.js"),
     platform: "node",
     format: "cjs",
-    // Native and Electron modules load at run time, never bundled.
-    external: ["electron", "node-pty", "ws", "bufferutil", "utf-8-validate"],
-  }),
-  esbuild.build({
-    ...common,
-    entryPoints: ["src/daemon/main.ts"],
-    outfile: join(out, "daemon.js"),
-    platform: "node",
-    format: "cjs",
-    define: { OWLERY_VERSION: JSON.stringify(version) },
-    external: ["node-pty", "ws", "bufferutil", "utf-8-validate"],
+    // Native and Electron modules load at run time, never bundled. So does electron-updater, from the package's `node_modules`, and only in a build that can update itself (src/main/update-source.ts).
+    external: ["electron", "node-pty", "ws", "bufferutil", "utf-8-validate", "electron-updater"],
   }),
   // The chain command, which a pane's session runs with Electron's Node through the launcher the daemon writes: it is built from the daemon's modules and stands beside the daemon's script, so it finds the role bundle where the daemon does.
   esbuild.build({
@@ -72,7 +63,8 @@ await copyFile("assets/icon/app-icon.png", join(out, "app-icon.png"));
 await rm(join(out, "bundle"), { recursive: true, force: true });
 await cp("role-bundle", join(out, "bundle"), { recursive: true });
 // The two steps that write into the built copy of the bundle, each a module of the daemon bundled and run from memory, as scripts/settle.mjs runs the
-// settle, and neither writes anything else. A step loads the built bundle first, so a file its loader refuses stops the build.
+// settle, and neither writes anything else. A step loads the built bundle first, so a file its loader refuses stops the build. The hash the daemon's
+// script carries, below, is read through a module bundled the same way.
 const bundled = async (path) => {
   const entry = resolve(path);
   const built = await esbuild.build({ entryPoints: [entry], bundle: true, platform: "node", format: "cjs", write: false, logLevel: "warning" });
@@ -87,3 +79,17 @@ const bundled = async (path) => {
 // The stage agents, one definition for each pair of the protocol, which a stage that runs a definition of a repository's own workflow is launched as, and which
 // the tree's bundle holds none of (`writeStageAgents` of src/daemon/adapters/claude-stage-agents.ts). They are written after the models, which they name none of.
 (await bundled("src/daemon/adapters/claude-stage-agents.ts")).writeStageAgents(join(resolve(out), "bundle"));
+// The daemon's script, built last: it carries the hash of the other files a packaged app copies beside it, `chain.js`, the role bundle as the steps above
+// left it and the modules this build leaves out, so a change of any of them changes the script's bytes and with them its build (`copyHash` and
+// `OUTSIDE_MODULES` of src/main/daemon-files.ts). A packaged app copies each of those modules the package holds beside the copy of this script.
+const { copyHash, OUTSIDE_MODULES } = await bundled("src/main/daemon-files.ts");
+await esbuild.build({
+  ...common,
+  entryPoints: ["src/daemon/main.ts"],
+  outfile: join(out, "daemon.js"),
+  platform: "node",
+  format: "cjs",
+  define: { OWLERY_VERSION: JSON.stringify(version) },
+  banner: { js: `// The hash of the files a copy of this build holds beside this script: ${copyHash(resolve(out), resolve("node_modules"))}` },
+  external: [...OUTSIDE_MODULES],
+});

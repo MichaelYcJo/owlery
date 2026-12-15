@@ -2,7 +2,8 @@
 // chain, by the daemon's own code, after a creation and by a hand-over, and
 // by a person's press of the way back to a cleared inspection, the resume of
 // a chain that rests and the start again of a chain the daemon's end cut,
-// which `chain-restart.ts` decides, the reads and the writes of the hold of a
+// which `chain-restart.ts` decides, the start of a chain whose hold on the
+// work it is built after passed, the reads and the writes of the hold of a
 // request's batch on the chains of its work items, which `request-hold.ts`
 // decides, the reads of why a chain cannot start, which
 // `chain-start-refusal.ts` decides, and the write of a chain's state. The
@@ -308,6 +309,24 @@ export class ChainStartSubject {
       const stopped = restartStopped(this.store.workItem(workItemId)?.item.chain, from, why, () => (this.options.now ?? Date.now)());
       if (stopped !== null) this.chainSet(workItemId, stopped);
     }
+  }
+
+  /**
+   * Starts a chain that rests on the hold of the work it is built after
+   * (`Chain.waits` `prerequisites`), once the hold's turn read that the hold
+   * passes (`daemon-prerequisites.ts#PrerequisitesSubject`), in that turn's
+   * step of the queue of changes, so it takes no step of its own. It throws,
+   * with nothing started, where nothing runs in the work item
+   * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`) and where the start is
+   * refused as any start is (`whyNoChain`), and the turn stores the stop.
+   */
+  async startBuiltAfter(workItemId: number): Promise<void> {
+    const gone = this.workItems.whyNoRun(workItemId);
+    if (gone !== null) throw new Error(gone);
+    const held = this.store.workItem(workItemId);
+    if (!held) return;
+    await this.beginChain(workItemId, held.item.worktree, false);
+    this.broadcastInbox();
   }
 
   /**

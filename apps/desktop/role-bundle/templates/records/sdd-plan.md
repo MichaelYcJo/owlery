@@ -30,6 +30,12 @@ The tree as read at `<commit>`.
 |---|---|---|---|
 | | | | |
 
+<the issue of each work item whose pull request merges into the base before this work's build starts, as `agents/framer.md` *A frame names the work its build waits for* states, each `#<N>` and named once, separated by single spaces, or `none`, in the one block below>
+
+```iadd
+build-after: none
+```
+
 ## Operational impact
 
 <migrations, new environment variables, new dependencies and compatibility breaks a deployer must not miss; where this pull request carries the release's version move, that it does, the phase whose commit adding `changelog.md` carries it, and the file or the command that phase reads the version from, with a version number stated only of a named moment, as contract rule 19 states>

@@ -2,9 +2,8 @@
 // view of ./screenshots.ts's list to the front of the app ./screenshots-app.ts
 // started, as a person does, waits until it is drawn, and closes what it
 // opened over the window.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { afterAll } from "vitest";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { stoppedSays } from "../src/daemon/chain/says";
 import { modelText } from "../src/shared/inspection-sheet";
 import { workflowText } from "../src/daemon/records-place";
@@ -25,8 +24,15 @@ import { paneOffer } from "../src/renderer/view/pane";
 import { spanSays } from "../src/renderer/view/line-comments";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { OFFERED, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
+import { OFFERED, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
 import { editViews } from "./screenshots-edit";
+import { releaseViews } from "./screenshots-release";
+import { keepNoneReady, readySettings } from "./screenshots-ready";
+import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
+import type { UpdateView } from "./screenshots-update";
+import { checkViews } from "./screenshots-check";
+import { adoptionViews } from "./screenshots-adoptions";
+import type { UsageView } from "./screenshots-usage";
 import { hotfixCountSays } from "../src/renderer/view/open-pull-request";
 
 /** The finished work item's agent stages and the cell of the sheet's model column each holds, which the broad gate's line leaves empty: the bundle's workflow gives a round and the inspection their models, and the pane that ran the fix pass was handed `PANE_MODEL`. */
@@ -82,6 +88,10 @@ const ROUTE_WORDS = "#view-detail section.approval h3 .route";
 const MENU = `[role="menu"]`;
 const dialogOpen = (id: string): Promise<void> => app.until(`document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id}`);
 const dialogClosed = (id: string): Promise<void> => app.until(`!document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id} closed`);
+/** The rows of the inbox's group of draft releases as the window draws them, each as its title, its tag and its repository, with bars between the three and commas between the rows. */
+const DRAFT_ROWS = `[...document.querySelectorAll("#inbox-lines .draft")].map((row) => [row.querySelector(".title").textContent, row.querySelector(".tag").textContent, row.querySelector(".repo").textContent].join("|")).join()`;
+/** What the scene's stand-in for gh gives the group (`fixtures/sample-gh/gh`): the three drafts, the newest first, the second with no title, so its tag stands as its title. */
+const DRAFTS_SHOWN = "Release 0.3.0|v0.3.0|project,v0.2.1|v0.2.1|project,Release 0.2.0|v0.2.0|project";
 const QUEUED_LINE = `#repositories button[data-work-item="${QUEUED_ID}"]`;
 /** The count of the panes' tabs the view draws. */
 const TAB_COUNT = `document.querySelectorAll("#tabs .tab").length`;
@@ -113,78 +123,6 @@ const writeAccepted = (): void => {
   writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), "Accepted inspectors": ACCEPTED }, null, 2)}\n`);
   git(made.repo, "add", CONFIG);
 };
-/**
- * The scene's source repository, made at the first view of the dialog of the
- * shared workflows, which every later one reads. It stands under `/tmp`, not
- * under the scene's folder, because the dialog prints its `file://` address,
- * and the system's temporary folder would put this machine's own folder name
- * into a committed shot. It is removed after the run's last case.
- */
-let shared: ReturnType<typeof sharedSource> | undefined;
-/** The title of the copy's entry in that dialog, and the expression that reads the entry of a title in one of its lists. */
-/** An entry's title as the window shows it, the name drawn as code with no backtick shown. */
-const SHARED_COPY_TITLE = `Inspector module ${SHARED_MODULE}`;
-const sharedEntry = (list: string, title: string): string => `[...document.querySelectorAll("#${list} li")].find((item) => item.querySelector(".name").textContent === ${JSON.stringify(title)})`;
-
-/**
- * Opens the dialog of the scene repository's shared workflows from its
- * menu, once the scene's source repository stands and the repository's
- * branch holds a copy of the source's module adopted at its first commit,
- * which the source has a newer version of. It waits until the dialog has
- * read the copy's source. The leave of the last view of the dialog takes
- * the commit of the copy back.
- */
-const openShared = async (): Promise<void> => {
-  shared ??= sharedSource(sharedFolder(), git, (path, text) => {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-  });
-  if (git(made.repo, "log", "-1", "--format=%s").trim() !== SHARED_COPY_SUBJECT) {
-    for (const [path, text] of Object.entries(shared.copy)) {
-      mkdirSync(dirname(join(made.repo, path)), { recursive: true });
-      writeFileSync(join(made.repo, path), text);
-    }
-    git(made.repo, "add", ...Object.keys(shared.copy));
-    git(made.repo, "commit", "--quiet", "-m", SHARED_COPY_SUBJECT);
-  }
-  await show.inbox();
-  await app.click(`#repositories section[data-repository="1"] .repository-menu`);
-  await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
-  await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
-  await app.until(`document.getElementById("adoptions-dialog").open && ${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}?.querySelector(".why")?.textContent === ${JSON.stringify(`A newer version at ${shared.newer}.`)} && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows with the copy's newer version");
-};
-/** The folder of the scene's source repository, once it is made. */
-let sharedAt: string | undefined;
-/** A new folder under `/tmp` for the scene's source repository. */
-const sharedFolder = (): string => (sharedAt = mkdtempSync("/tmp/team-flows-"));
-afterAll(() => {
-  if (sharedAt !== undefined) rmSync(sharedAt, { recursive: true, force: true });
-});
-/** Closes the dialog of the shared workflows, which commits nothing. */
-const closeShared = async (): Promise<void> => {
-  await app.click("#adoptions-close");
-  await dialogClosed("adoptions-dialog");
-};
-/** Opens the dialog of the scene repository's shared workflows from its menu, as the branch stands, and waits until it has read the repository. */
-const openSharedAsItStands = async (): Promise<void> => {
-  await show.inbox();
-  await app.click(`#repositories section[data-repository="1"] .repository-menu`);
-  await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
-  await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
-  await app.until(`document.getElementById("adoptions-dialog").open && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows");
-};
-/** Whether the scene's source at its GitHub address stands: the view of the count makes it at its first appearance, and every later one reads it. */
-let sharedOnGitHubMade = false;
-/** Commits each file to the scene repository's branch, as one commit the view's leave takes back. */
-const commitToScene = (files: Record<string, string>, subject: string): void => {
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(made.repo, path)), { recursive: true });
-    writeFileSync(join(made.repo, path), text);
-  }
-  git(made.repo, "add", ...Object.keys(files));
-  git(made.repo, "commit", "--quiet", "-m", subject);
-};
-
 /**
  * A press of the right button on the element a selector finds, as a person's press arrives: in its middle, or at the bottom left of
  * its box, 4 pixels from its left edge and 1 from its bottom edge. A press there that the page would give to another element would
@@ -243,8 +181,10 @@ async function toChanges(): Promise<void> {
 }
 
 const edit = editViews(() => show.files());
+const release = releaseViews(() => show.inbox());
+const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 
-export const show: Record<View, () => Promise<void>> = {
+export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
     await app.until(`!document.getElementById("summary-screen").hidden && document.getElementById("summary-sentence").textContent.startsWith("1 cleared, 1 inspection lapsed") && ${SUMMARY_LINES}.slice(0, 2).map((line) => line.dataset.workItem + " " + line.querySelector(".mark").dataset.inspection).join() === "${FINISHED_ID} cleared,${LAPSED_ID} lapsed"`, `the summary, leading with the inspection given on ${FINISHED} and the inspection lapsed on ${LAPSED}`);
@@ -256,6 +196,13 @@ export const show: Record<View, () => Promise<void>> = {
     // The request's two lines each wait for answers, and the sidebar's "Questions" counts the request.
     await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll("#inbox-lines button[data-work-item]").length === ${WORK_ITEMS.length} && ${JSON.stringify(HANDED_IDS)}.every((id) => document.querySelector('#inbox-lines button[data-work-item="' + String(id) + '"] .second .says')?.textContent.startsWith("Waiting for answers (")) && document.getElementById("nav-questions-count")?.textContent === "1" && document.querySelector('#inbox-screen [data-part="preview-title"]').textContent === ${JSON.stringify(SHOWN)} && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .says')?.textContent === "Cleared" && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .says')?.textContent === "Inspection lapsed" && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .mark[data-inspection="lapsed"]') && document.querySelector('#inbox-lines button[data-work-item="1"] .account')?.textContent === ${JSON.stringify(HANDED)} && document.querySelector('#inbox-lines button[data-work-item="1"] .second .decided')?.textContent === ${JSON.stringify(PARKED_MARK)} && document.querySelector('#inbox-lines button[data-work-item="${QUEUED_ID}"] .says')?.textContent === "Waiting for the machine" && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .says')?.textContent === ${JSON.stringify(stoppedSays("gate", 1, GATE_FAILURE))} && (() => { const line = document.querySelector('#inbox-lines button[data-work-item="${UPLOADS_ID}"] .second'); return line?.querySelector(".says")?.textContent === ${JSON.stringify(UPLOADS_SAYS)} && line.querySelector(".decided")?.textContent === ${JSON.stringify(UPLOADS_MARK)} && line.querySelector(".setup.failed")?.textContent === "Setup failed" && line.querySelector(".badge")?.textContent === ${JSON.stringify(UPLOADS_BADGE)}; })() && document.querySelector('#inbox-lines button[data-work-item="${REVIEWED_ID}"] .says')?.textContent === ${JSON.stringify(REVIEWED_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${DIRECT_ID}"] .mark[data-inspection="untaken"]')?.getAttribute("aria-label") === ${JSON.stringify(DIRECT_ROUTE_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .state-icon.waiting') && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .says')?.textContent === ${JSON.stringify(tookSays)} && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .issue')?.textContent === "#${String(SHOWN_ISSUE.number)}" && document.querySelector('#inbox-lines button[data-work-item="${BUILDING_ID}"] .second .decided')?.textContent === ${JSON.stringify(BUILDING_MARK)} && document.querySelector('#inbox-preview-detail section.approval .place[data-role="crafter"] .note')?.textContent === "2 commits"`, `the inbox with its lines, the issue's number on the line of ${SHOWN}, the cleared state, over its pull request whose checks passed, and the lit inspection on the line of ${FINISHED}, the lapsed inspection on the line of ${LAPSED}, the account and the word not committed on the line of ${PARKED}, the wait for the machine on the line of ${QUEUED}, the failed gate's sentence on the line of ${SHOWN}, the agent's words, the count of the decisions, the failed setup and the badge on the line of ${UPLOADS}, the line of ${REVIEWED} that says its route took no inspection, the line of ${DIRECT}, whose inspection's place draws nothing and says that its route takes no inspection, the line of ${TOOK} that waits and says the commit its branch took, the heavy decision and the step counted on the line of ${BUILDING}, and the preview of ${SHOWN}, whose crafter's place counts its two commits of code and not the two of its records`);
   },
+  drafts: async () => {
+    // The scene's stand-in for gh answers the daemon's read of the repository's draft releases with three drafts and one published release, and the inbox draws the drafts in a group after its states' groups, which the list is scrolled to.
+    await show.inbox();
+    await app.until(`${DRAFT_ROWS} === ${JSON.stringify(DRAFTS_SHOWN)}`, `the inbox's group of draft releases with ${DRAFTS_SHOWN}`);
+    await app.evaluate(`document.getElementById("inbox-lines").scrollTop = document.getElementById("inbox-lines").scrollHeight`);
+    await app.until(`document.querySelector("#inbox-lines .draft").getBoundingClientRect().bottom <= document.getElementById("inbox-lines").getBoundingClientRect().bottom`, "the group's first row in sight");
+  },
   questions: async () => {
     // The sidebar's "Questions" opens the screen at the request, with every question's default chosen. Each work item's head is its title, then its issue's number.
     await app.click("#nav-questions");
@@ -263,7 +210,7 @@ export const show: Record<View, () => Promise<void>> = {
   },
   view: async () => {
     await app.click(SIDEBAR_LINE);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(SHOWN)} && document.querySelector("#stage .pane .xterm-scrollable-element") && document.querySelector("#view-detail section.setup") && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector('${place("crafter")} .state-icon.finished') && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Gate failed" && !document.getElementById("view-chain").hidden && document.querySelector("#view-chain li.gate .state.failed") && document.querySelector("#view-chain li.gate .answer")?.textContent === "The command exited with code 1." && document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(SHOWN_ISSUE_FACT)}`, "the work item's view with its terminal, its setup, its issue among its facts, its approval line, whose crafter's place counts the two commits of code and not the two of its records and whose inspector's place says that the gate failed, and the line of its broad gate, which failed");
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(SHOWN)} && document.querySelector("#stage .pane .xterm-scrollable-element") && document.querySelector("#view-detail section.setup .setup-says")?.textContent.startsWith(${JSON.stringify(TAKEN_READY_SAYS)}) && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector('${place("crafter")} .state-icon.finished') && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Gate failed" && !document.getElementById("view-chain").hidden && document.querySelector("#view-chain li.gate .state.failed") && document.querySelector("#view-chain li.gate .answer")?.textContent === "The command exited with code 1." && document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(SHOWN_ISSUE_FACT)}`, "the work item's view with its terminal, its setup taken ready, its issue among its facts, its approval line, whose crafter's place counts the two commits of code and not the two of its records and whose inspector's place says that the gate failed, and the line of its broad gate, which failed");
     // What the failed gate printed, as a press of "Show output" draws it under the gate's line.
     await app.click(`#view-chain li.gate button[data-answer="gate:output"]`);
     await app.until(`document.querySelector("#view-chain li.gate .error-output")?.textContent === ${JSON.stringify(GATE_FAILED_PRINTED)}`, "what the failed gate printed, under its line");
@@ -372,6 +319,9 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`document.querySelector("#place-tabs .tab.files.active") && document.querySelector("#files .file-head .path")?.textContent === "feature.txt" && [...document.querySelectorAll("#files .file-text .cm-line.diff-marked")].map((line) => line.textContent).join() === "A greeting." && document.querySelector("#files .file-differs")`, "the worktree's file at the finding's line, marked, with the sentence that it differs from the round's commit");
   },
   ...edit.show,
+  ...release.show,
+  ...checkViews.show,
+  ...adoptions.show,
   lapsed: async () => {
     await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(LAPSED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Inspection lapsed, cleared at ${lapsedClearedAt.slice(0, 7)}`)} && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(`\`${AFTER_THE_INSPECTION}\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.`)} && [...document.querySelectorAll("#view-inspection button")].filter((button) => button.closest("[hidden]") === null).map((button) => button.textContent).join() === "New inspection" && [...document.querySelectorAll("#back .stage")].length > 0 && [...document.querySelectorAll("#back .stage")].every((line) => line.querySelector(".model")?.textContent === "") && ${CRAFTER_NOTE} === "1 commit" && document.querySelector('${place("inspector")} .note')?.textContent === "Inspection lapsed" && document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .lapsed-by")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${lapsedBy.slice(0, 7)}`)}) && [...document.querySelectorAll("#back .sum")].some((sum) => sum.textContent.includes("ran outside Owlery's daemon")) && !document.getElementById("pull-request-offer").hidden && document.querySelector("[data-pull-request-says]")?.textContent.startsWith(${JSON.stringify(`The inspection cleared at \`${lapsedClearedAt.slice(0, 7)}\` lapsed at \`${lapsedBy.slice(0, 7)}\``)}) && document.querySelector("#pull-request-offer [data-way-back] .new-inspection:not([hidden]) button")?.textContent === "New inspection"`, "the lapsed work item's view with the inspection sheet in front, naming the commit that lapsed it and saying that its stages ran outside the daemon, each line's cell of the model column empty, its crafter's place counting that commit alone, the lapsed inspection and its sentence at its foot, with the control New inspection after them, and its pull request section's refusal with New inspection beside it");
@@ -588,10 +538,7 @@ export const show: Record<View, () => Promise<void>> = {
     await pickOneIssue();
     await app.until(`document.getElementById("work-item-kind").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(HAND_OVER_OPTION.hint)} && !document.getElementById("work-item-kind-hint").hidden && document.getElementById("work-item-kind-remembered").textContent === ${JSON.stringify(REMEMBERED_SAYS)} && !document.getElementById("work-item-kind-remembered").hidden && document.getElementById("work-item-remember-field").hidden && ["work-item-title-field", "work-item-branch-field"].every((id) => document.getElementById(id).hidden) && !document.getElementById("work-item-kind-field").hidden`, 'the form with one issue picked, standing on the remembered "Nothing: Owlery builds it" with its sentence and the remembered sentence under it, no box, and Name and Branch hidden');
   },
-  settings: async () => {
-    await show.inbox();
-    await openSettings();
-  },
+  settings: () => readySettings(show.inbox, openSettings),
   accounts: async () => {
     await show.inbox();
     await app.click("#accounts-button");
@@ -613,7 +560,7 @@ export const show: Record<View, () => Promise<void>> = {
   machine: async () => {
     await show.inbox();
     await app.click("#machine-button");
-    await app.until(`document.getElementById("machine-dialog").open && [...document.querySelectorAll("#machine-caps .cap-queue li")].map((entry) => entry.querySelector(".name").textContent + " / " + entry.querySelector(".detail").textContent).join() === ${JSON.stringify(`${QUEUED} / Proofer, round 1`)} && document.querySelectorAll("#machine-caps .heavy-queue li").length === 2 && document.querySelectorAll("#machine-caps .heavy-ran li").length === 3`, `the Machine dialog with the stage of ${QUEUED}'s chain that waits for the machine under the cap on agents, and the heavy commands that run, wait and ran under their limit`);
+    await app.until(`document.getElementById("machine-dialog").open && [...document.querySelectorAll("#machine-caps .cap-queue li")].map((entry) => entry.querySelector(".name").textContent + " / " + entry.querySelector(".detail").textContent).join() === ${JSON.stringify(`${QUEUED} / Proofer, round 1`)} && document.querySelectorAll("#machine-caps .heavy-queue li").length === 3 && document.querySelector("#machine-caps .heavy-queue li:last-child .detail")?.textContent.startsWith("Waiting · Ready worktree · set up ahead, after every other · ") && document.querySelectorAll("#machine-caps .heavy-ran li").length === 3`, `the Machine dialog with the stage of ${QUEUED}'s chain that waits for the machine under the cap on agents, and the heavy commands that run, wait and ran under their limit, the ready worktree's setup last at the place ready`);
     // The dialog keeps the scroll the theme before left it at (`leave.machine`), so each shot starts at its heading.
     await app.evaluate(`document.getElementById("machine-dialog").scrollTop = 0`);
   },
@@ -687,61 +634,6 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click(CHECK_BUTTON);
     await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && document.getElementById("records-move").textContent.includes("does not read \`Accepted inspectors\`, so every inspector module clears a pull request there until the move.") && document.getElementById("records-move").textContent.endsWith("does not read \`Hotfix prefix\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move, which says that the older check does not read the list of accepted inspectors");
   },
-  adoptions: openShared,
-  "adoptions-plan": async () => {
-    await openShared();
-    await app.evaluate(`${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}.querySelector("button.offer").click()`);
-    await app.until(`!document.getElementById("adoptions-plan").hidden && !document.getElementById("adoptions-submit").disabled && document.querySelectorAll("#adoptions-plan-files .removed").length > 0`, "the plan of the copy's update with the lines it removes and adds");
-  },
-  "adoptions-listed": async () => {
-    await openShared();
-    await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(shared?.address ?? "")}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-    await app.click("#adoptions-list");
-    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.querySelector("button.offer")?.textContent === "Adopt…"`, "the source's listing");
-    // The listing stands under the copies, so the dialog scrolls until the line of what it read is at its top.
-    await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
-  },
-  "adoptions-search": async () => {
-    // The same words searched twice: the second answer is the one the daemon kept, whichever appearance came before it, so every shot says the time GitHub gave it.
-    await openSharedAsItStands();
-    await app.evaluate(`(() => { const field = document.getElementById("adoptions-words"); field.value = ${JSON.stringify(SHARED_WORDS)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-    for (const _ of [0, 1]) {
-      await app.click("#adoptions-search");
-      await app.until(`document.querySelectorAll("#adoptions-found li").length === 3 && document.getElementById("adoptions-search-says").textContent.startsWith("GitHub's search finds 3 repositories")`, "the repositories GitHub's search found");
-    }
-    await app.until(`document.getElementById("adoptions-search-says").textContent.includes("GitHub gave this answer at")`, "the search answered from the answer the daemon kept");
-    await app.evaluate(`document.getElementById("adoptions-words-label").scrollIntoView({ block: "start" })`);
-  },
-  "adoptions-counted": async () => {
-    // The scene's source at its GitHub address, listed twice under a list of accepted inspectors that leaves its module out: the second count is the one the daemon kept, so the shot says the time GitHub counted the copies.
-    if (!sharedOnGitHubMade) {
-      sharedSource(join(made.base, SHARED_ON_GITHUB_FOLDER), git, (path, text) => {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, text);
-      });
-      sharedOnGitHubMade = true;
-    }
-    writeAccepted();
-    git(made.repo, "commit", "--quiet", "-m", "chore: name the inspector modules the repository accepts");
-    await openSharedAsItStands();
-    await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(SHARED_ON_GITHUB)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-    for (const _ of [0, 1]) {
-      await app.click("#adoptions-list");
-      await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("In ana-dev/web, kim-lab/api.") && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("leaves out the inspector module ${SHARED_MODULE}")`, "the source's listing with each file's count and the note of the module the list leaves out");
-    }
-    await app.until(`document.getElementById("adoptions-read").textContent.includes("GitHub counted these copies at")`, "the listing answered from the count the daemon kept");
-    await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
-  },
-  "adoptions-mark": async () => {
-    // The repository at a GitHub address with a module of its own, whose topics the stand-in for gh reads as none, so the dialog offers the mark; the press shows what the setting does, and nothing is set.
-    git(made.repo, "remote", "add", "origin", OWN_ORIGIN);
-    commitToScene(OWN_MODULE, "feat: an inspector module of our own");
-    await openSharedAsItStands();
-    await app.until(`!document.getElementById("adoptions-mark-offer").hidden`, "the offer of the mark");
-    await app.click("#adoptions-mark-offer");
-    await app.until(`!document.getElementById("adoptions-mark-confirm").hidden`, "what the setting of the mark does");
-    await app.evaluate(`document.getElementById("adoptions-own-head").scrollIntoView({ block: "start" })`);
-  },
   "merge-conflict": async () => {
     // The finished work item's view once GitHub reads its pull request as conflicting: the stand-in for gh answers so while its file stands, and the refresh of the sidebar's head has the daemon read the pull request again. The button stays pressable, with GitHub's sentence after its own.
     writeFileSync(CONFLICT_FILE(), "");
@@ -785,6 +677,13 @@ export const show: Record<View, () => Promise<void>> = {
 /** Closes what a view opened over the window, so the next view starts from the window alone. */
 export const leave: Partial<Record<View, () => Promise<void>>> = {
   ...edit.leave,
+  ...release.leave,
+  ...checkViews.leave,
+  ...adoptions.leave,
+  drafts: async () => {
+    // The inbox's list is scrolled back to its top, as every other view draws it.
+    await app.evaluate(`document.getElementById("inbox-lines").scrollTop = 0`);
+  },
   "cleared-again": async () => {
     // The sidebar's list is scrolled back to its top, as every other view draws it.
     await app.evaluate(`(() => { let list = document.querySelector('#repositories button[data-work-item]'); while (list !== null && list.scrollHeight <= list.clientHeight) list = list.parentElement; if (list !== null) list.scrollTop = 0; })()`);
@@ -894,6 +793,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await app.evaluate(`document.getElementById("machine-cancel").scrollIntoView({ block: "nearest" })`);
     await app.click("#machine-cancel");
     await dialogClosed("machine-dialog");
+    await keepNoneReady();
   },
   "app-settings": async () => {
     // A cancel keeps no choice.
@@ -934,25 +834,6 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await dialogClosed("records-dialog");
     git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
     await app.until(`document.querySelector('#repositories section[data-repository="1"]') && !document.querySelector('${CHECK_BUTTON}')`, "the repository's row with no button of an older check");
-  },
-  adoptions: closeShared,
-  "adoptions-plan": closeShared,
-  "adoptions-listed": async () => {
-    // The commit of the copy is taken back, so the next appearance's first view of the dialog makes it again and every other view draws the branch as before.
-    await closeShared();
-    if (git(made.repo, "log", "-1", "--format=%s").trim() === SHARED_COPY_SUBJECT) git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
-  },
-  "adoptions-search": closeShared,
-  "adoptions-counted": async () => {
-    // The list of accepted inspectors is taken back with its commit.
-    await closeShared();
-    git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
-  },
-  "adoptions-mark": async () => {
-    // The module of the repository's own is taken back with its commit, and so is its remote `origin`, which no other view draws.
-    await closeShared();
-    git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
-    git(made.repo, "remote", "remove", "origin");
   },
   "merge-conflict": async () => {
     // GitHub reads the pull request clean again, and the view says nothing of GitHub, as every other view draws it.

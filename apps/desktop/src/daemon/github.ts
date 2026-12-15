@@ -10,10 +10,16 @@
 // and `daemon-pull-request.ts#PullRequestSubject.readPullRequest` store what it gives, and the daemon arranges
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
 // nothing else but the calls that list and read a repository's issues, which
-// are `issues.ts`'s, and the calls of the dialog of a repository's shared
+// are `issues.ts`'s, the call that reads a repository's releases with the
+// person's permission on it, whose drafts the inbox shows, which is
+// `draft-releases.ts`'s, and the calls of the dialog of a repository's shared
 // workflows, which search repositories by their mark, count a source's
-// copies and read or set the mark, and which are `github-search.ts`'s: it
-// writes no review, and it merges a pull request only where
+// copies and read or set the mark, and which are `github-search.ts`'s, and
+// the calls of a release's opening that read a repository's milestones and
+// a milestone's issues, make the release's milestone or change its
+// description, and set it on an issue, which are `milestones.ts`'s, and the
+// calls that read what GitHub gives of a check that failed at a pull
+// request's head, which are `check-output.ts`'s: it writes no review, and it merges a pull request only where
 // `chain/pull-request.ts#mergeOwed` owes Owlery's own merge, or at a person's
 // press of "Merge" in a work item's view, the person's own merge, where
 // `../shared/merge-offer.ts#mergeOffer` offers it at the head the daemon read
@@ -39,6 +45,7 @@ import { GATE_KILL_AFTER_MS } from "./gate";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
+import { failedCheckOf, isFailedCheck } from "./check-failures";
 
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
 export const GITHUB_LIMIT_MS = 60_000;
@@ -46,7 +53,7 @@ export const GITHUB_LIMIT_MS = 60_000;
 /** How long the watch waits between two reads of an open pull request while its checks run, or while GitHub's head is not the commit the stage pushed, where the options name no time. */
 export const PR_POLL_MS = 30_000;
 
-/** How long the watch waits between two reads of any other open pull request, and after a read that failed, where the options name no time. */
+/** How long the watch waits between two reads of any other open pull request, after a read that failed, and between two looks for the pull requests of a repository's work items (`pull-request-find.ts#PullRequestFind`), where the options name no time. */
 export const PR_REST_POLL_MS = 5 * 60_000;
 
 /** How many of a pull request's checks the daemon keeps and sends. */
@@ -88,10 +95,10 @@ export function markerOf(line: string): string | null {
 }
 
 /** The fields a read of a pull request asks `gh pr view` for. */
-export const VIEW_FIELDS = "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,statusCheckRollup,mergeable,mergeStateStatus";
+export const VIEW_FIELDS = "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,mergeCommit,statusCheckRollup,mergeable,mergeStateStatus";
 
-/** How much of what one process prints on each stream is kept. A list of open pull requests carries their bodies. */
-const PRINTED_CHARS = 16 * 1024 * 1024;
+/** How much of what one process prints on each stream is kept: its first characters, or its last for a stream read from its end (`runProcess`'s `keepEnd`). A list of open pull requests carries their bodies. */
+export const PRINTED_CHARS = 16 * 1024 * 1024;
 
 /** How long after a process's exit its end waits for its streams to close, which a process it started can hold open. */
 const STREAMS_GRACE_MS = 300;
@@ -105,7 +112,7 @@ export interface GitHubCli {
   /** The folder `gh` runs in, where it resolves the repository: a work item's worktree for a pull request's calls, and the repository's folder for the calls of its issues and of its dialog of shared workflows. */
   cwd: string;
   limitMs: number;
-  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
+  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows and for `milestones.ts`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
   ended?: AbortSignal;
 }
 
@@ -125,10 +132,12 @@ export interface Ended {
  * first, and SIGKILL `GATE_KILL_AFTER_MS` later. A command whose turn comes
  * after `ended` fired is not started, and its end says so in `error`. It
  * never rejects. The calls of `gh issue` run through it too (`issues.ts`), and
- * so do the calls of the dialog of a repository's shared workflows
- * (`github-search.ts#callGh`).
+ * so do the calls of the dialog of a repository's shared workflows and of a
+ * release's milestones (`github-search.ts#callGh`). Each stream keeps its first
+ * `PRINTED_CHARS` characters, and with `keepEnd` the output stream keeps its
+ * last, for a text read from its end, as a failed step's log is.
  */
-export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal }): Promise<Ended> {
+export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean }): Promise<Ended> {
   return new Promise((resolve) => {
     const { ended } = options;
     if (ended?.aborted) {
@@ -137,13 +146,20 @@ export function runProcess(command: string, args: readonly string[], options: { 
     }
     const child = spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     const printed = { out: "", err: "" };
+    // The output's last pieces, where it keeps its end: a piece leaves once the pieces after it hold the bound, so no more than the bound and one piece is held.
+    const tail: string[] = [];
+    let tailLength = 0;
     for (const [stream, key] of [
       [child.stdout, "out"],
       [child.stderr, "err"],
     ] as const) {
       stream.setEncoding("utf8");
       stream.on("data", (text: string) => {
-        if (printed[key].length < PRINTED_CHARS) printed[key] += text;
+        if (key === "out" && options.keepEnd === true) {
+          tail.push(text);
+          tailLength += text.length;
+          while (tailLength - (tail[0]?.length ?? 0) >= PRINTED_CHARS) tailLength -= tail.shift()?.length ?? 0;
+        } else if (printed[key].length < PRINTED_CHARS) printed[key] += text;
       });
     }
     let exited = false;
@@ -180,6 +196,7 @@ export function runProcess(command: string, args: readonly string[], options: { 
       clearTimeout(grace);
       child.stdout.destroy();
       child.stderr.destroy();
+      if (options.keepEnd === true) printed.out = tail.join("").slice(-PRINTED_CHARS);
       resolve({ ...end, ...printed, stopped });
     };
     child.once("error", (error) => {
@@ -312,10 +329,10 @@ export async function pushBranch(cli: GitHubCli, remote: string, branch: string,
 // ---------------------------------------------------------------------------
 // The calls of `gh`.
 
-/** Runs `gh <group> <call>` with the arguments, and gives what it printed. It throws, with the second half of a sentence, where the call did not end well. */
-async function ghCall(cli: GitHubCli, group: "pr" | "repo", call: string, args: readonly string[]): Promise<string> {
+/** Runs `gh <group> <call>` with the arguments, and gives what it printed, its end where `keepEnd` is true (`runProcess`). It throws, with the second half of a sentence, where the call did not end well. */
+export async function ghCall(cli: GitHubCli, group: "pr" | "repo" | "api" | "run", call: string, args: readonly string[], keepEnd = false): Promise<string> {
   const [command, ...first] = cli.gh;
-  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended });
+  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended, keepEnd });
   const why = whyFailed(`gh ${group} ${call}`, ended, cli.limitMs);
   if (why !== null) throw new Error(why);
   return ended.out;
@@ -371,15 +388,16 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
 /**
  * What `gh pr view` gives of a pull request: what the stage and the watch
  * store, its number, its address, its state, its head, its base, whether it
- * is a draft, its checks, and what GitHub says of its merge where `gh` sent
- * it (`mergeStateOf`); and `inspected`, which they do not store:
+ * is a draft, its checks, what GitHub says of its merge where `gh` sent
+ * it (`mergeStateOf`), and the id of its merge commit where it reads
+ * `merged` and `gh` sent one; and `inspected`, which they do not store:
  * whether a check `INSPECTION_CHECK` that GitHub lists on the head, among
  * all it lists and not only the kept ones, concluded `SUCCESS`, which
  * `chain/pull-request.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED`
  * one, such as the check's "Draft: judged when it is ready", passes the line's
  * mark and judged nothing.
  */
-export type Viewed = Pick<PullRequest, "number" | "url" | "state" | "head" | "checks" | "list" | "listCount" | "mergeState"> & Required<Pick<PullRequest, "base" | "draft">> & { inspected: boolean };
+export type Viewed = Pick<PullRequest, "number" | "url" | "state" | "head" | "checks" | "list" | "listCount" | "mergeState" | "mergeCommit"> & Required<Pick<PullRequest, "base" | "draft">> & { inspected: boolean };
 
 const STATES: Record<string, PullRequest["state"]> = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
 
@@ -405,7 +423,8 @@ export async function viewPullRequest(cli: GitHubCli, url: string): Promise<View
   if (!isRecord(value) || typeof value.number !== "number" || typeof value.url !== "string" || typeof value.headRefOid !== "string" || typeof value.baseRefName !== "string" || typeof value.isDraft !== "boolean" || state === undefined || !Array.isArray(value.statusCheckRollup)) throw new Error("gh pr view printed no pull request Owlery reads");
   const inspected = value.statusCheckRollup.some((entry) => isRecord(entry) && ((entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK && entry.status === "COMPLETED" && entry.conclusion === "SUCCESS") || (entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS")));
   const mergeState = mergeStateOf(value);
-  return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(value.statusCheckRollup), ...(mergeState === undefined ? {} : { mergeState }), inspected };
+  const mergeCommit = state === "merged" && isRecord(value.mergeCommit) && typeof value.mergeCommit.oid === "string" ? value.mergeCommit.oid : undefined;
+  return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(value.statusCheckRollup), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
 }
 
 /** The merge methods as `gh repo view` names the one GitHub's merge button offers the person first. */
@@ -791,12 +810,14 @@ export function isPullRequest(value: unknown): value is PullRequest {
     (value.base === undefined || typeof value.base === "string") &&
     (value.draft === undefined || typeof value.draft === "boolean") &&
     (value.held === undefined || value.held === null || typeof value.held === "string") &&
-    (value.mergeState === undefined || isMergeState(value.mergeState))
+    (value.mergeState === undefined || isMergeState(value.mergeState)) &&
+    (value.failedChecks === undefined || (Array.isArray(value.failedChecks) && value.failedChecks.every(isFailedCheck))) &&
+    (value.mergeCommit === undefined || typeof value.mergeCommit === "string")
   );
 }
 
-/** Only the fields of a pull request, each check a copy, and the base, the draft, why Owlery holds its merge and what GitHub says of the merge only where they stand, as a store of an earlier build holds none of them. */
+/** Only the fields of a pull request, each check and each failed-check event a copy, and the base, the draft, why Owlery holds its merge, what GitHub says of the merge, the events and the merge commit only where they stand, as a store of an earlier build holds none of them. */
 export function pullRequestOf(value: PullRequest): PullRequest {
-  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, base, draft, held, mergeState } = value;
-  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link }) => ({ name, state: checked, link })), listCount, readAt, failure, ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }) };
+  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, base, draft, held, mergeState, failedChecks, mergeCommit } = value;
+  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link }) => ({ name, state: checked, link })), listCount, readAt, failure, ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(mergeCommit === undefined ? {} : { mergeCommit }) };
 }

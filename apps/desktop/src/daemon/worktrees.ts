@@ -191,6 +191,24 @@ export async function planWorktree(options: Naming & { folder: string; root: str
   return { branch, worktree, held: heldBranches(listed), ...bases };
 }
 
+/**
+ * The commit a creation that names no base and no branch starts from, read
+ * from the clone as it stands, with no fetch: the commit of the
+ * repository's default base, as `createWorktree` chooses it, or of the
+ * checkout's `HEAD` where the repository has no default base, with that
+ * base's name. The keeper of ready worktrees reads it (`ready-worktree.ts`).
+ */
+export async function defaultStart(repo: string, chosenBase?: ChosenBase): Promise<{ baseBranch: string | null; commit: string }> {
+  const { defaultBase } = await basesOf(repo, chosenBase);
+  let start = "HEAD";
+  if (defaultBase !== null) {
+    const ref = await baseRef(repo, defaultBase);
+    if (ref === null) throw noBase(repo, defaultBase);
+    start = ref;
+  }
+  return { baseBranch: defaultBase, commit: (await git(repo, ["rev-parse", "--verify", `${start}^{commit}`])).trim() };
+}
+
 /** Each local branch a worktree has checked out, among what `git worktree list --porcelain` printed, with that worktree's folder. */
 function heldBranches(listed: string): HeldBranch[] {
   return listedWorktrees(listed).flatMap(({ branch, folder }) => (branch === null ? [] : [{ branch, folder }]));
@@ -249,11 +267,17 @@ async function pickedBranch(repo: string, name: string, fetches?: BaseFetches): 
  * `pickedBranch` states, and only a local branch made to track a remote's
  * is Owlery's.
  *
+ * Where no `branch` is sent and `take` is given, it is asked first with the
+ * base's commit after the fetch and the folder, and where it took a
+ * worktree there, as the keeper of ready worktrees moves its own
+ * (`ready-worktree.ts#ReadyKeeper.take`), that worktree is the creation's
+ * and git adds none.
+ *
  * A folder that names no repository, as `worktree-repository.ts#repositoryOf` reads it, a `base`
  * that is none of the repository's, and a `branch` that `pickedBranch`
  * refuses, are refused before anything is created.
  */
-export async function createWorktree(options: Naming & { folder: string; root: string; base?: string; branch?: string; chosenBase?: ChosenBase; fetches?: BaseFetches }): Promise<Worktree> {
+export async function createWorktree(options: Naming & { folder: string; root: string; base?: string; branch?: string; chosenBase?: ChosenBase; fetches?: BaseFetches; take?: (repo: string, commit: string, folder: string) => Promise<boolean> }): Promise<Worktree> {
   const repo = await repositoryOf(options.folder);
   const baseBranch = options.base ?? (await basesOf(repo, options.chosenBase)).defaultBase;
   let start = "HEAD";
@@ -267,6 +291,10 @@ export async function createWorktree(options: Naming & { folder: string; root: s
   const worktree = folderFor(repo, options.root, options);
   mkdirSync(dirname(worktree), { recursive: true });
   if (picked === null) {
+    if (options.take !== undefined) {
+      const commit = (await git(repo, ["rev-parse", "--verify", `${start}^{commit}`])).trim();
+      if (await options.take(repo, commit, worktree)) return { repo, branch: null, ownsBranch: false, worktree, baseCommit: commit, baseBranch };
+    }
     await git(repo, ["worktree", "add", "--quiet", "--detach", worktree, start]);
     const baseCommit = (await git(worktree, ["rev-parse", "--verify", "HEAD"])).trim();
     return { repo, branch: null, ownsBranch: false, worktree, baseCommit, baseBranch };

@@ -8,8 +8,7 @@ import type { RoleAdapter } from "./adapters/adapter";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
 import { StageRangesStore } from "./stage-ranges";
-import { type Workflow, loadWorkflow } from "./workflow";
-import { workflowReader } from "./workflow-choice";
+import { bundleWorkflow, workflowReader } from "./workflow-choice";
 import { LastLook } from "./last-look";
 import { type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
 import type { MachineReader } from "./machine";
@@ -29,9 +28,12 @@ import { RouteSubject } from "./daemon-route";
 import { RepositoriesSubject } from "./daemon-repositories";
 import { AdoptionsSubject } from "./daemon-adoptions";
 import { SharedGitHubSubject } from "./daemon-shared-github";
+import { DraftsSubject, type DraftsOptions } from "./daemon-drafts";
 import { type BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import { ArchiveSubject } from "./daemon-archive";
 import { CreationSubject } from "./daemon-creation";
+import { ReadyKeeper } from "./ready-worktree";
+import { ReleasesSubject } from "./daemon-releases";
 import { ReadsSubject } from "./daemon-reads";
 import { DiffsSubject } from "./daemon-diffs";
 import { LineCommentsSubject } from "./daemon-line-comments";
@@ -45,6 +47,7 @@ import { OpenPullRequestSubject } from "./daemon-open-pull-request";
 import { ChainStartSubject } from "./daemon-chain-start";
 import { ChainStageSubject } from "./daemon-chain-stage";
 import { ChainRunSubject } from "./daemon-chain-run";
+import { PrerequisitesSubject } from "./daemon-prerequisites";
 import { GateSubject } from "./daemon-gate";
 import { ClientsSubject } from "./daemon-clients";
 import { Ledger } from "./ledger";
@@ -56,7 +59,7 @@ import { BaseFetches } from "./worktree-bases";
 import { SourceReads } from "./source-reads";
 import type { CommitBounds } from "./worktree-stands";
 import type { PortsOptions } from "./worktree-ports";
-export interface DaemonOptions {
+export interface DaemonOptions extends DraftsOptions {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */
   paneKinds: readonly PaneKindInfo[];
@@ -68,7 +71,7 @@ export interface DaemonOptions {
   ports?: PortsOptions;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
-  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, each work item's pending line comments, in `line-comments.json`, the pane records, in `panes.json` (`pane-records.ts`), the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, the scratch folder of each headless session whose commands write in one, in `scratch/`, the index file of each snapshot of a pane's turn while it is written, in `snapshots/`, and the store of each work item whose folder an archive removed, in `archives/`; without it the first twelve are in memory alone, no heavy command's run is kept, each scratch folder and each snapshot's index file is made under the system's temporary folder, and no archive removes a folder. */
+  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, each work item's pending line comments, in `line-comments.json`, the pane records, in `panes.json` (`pane-records.ts`), the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, with what the failed run its newest failure record names printed and the notes it left, in `gate-output/`, the text of what GitHub gave of each check failed at a work item's pull request's head, in `check-output/`, and what each heavy command took, in `heavy-runs.jsonl`, the scratch folder of each headless session whose commands write in one, in `scratch/`, the index file of each snapshot of a pane's turn while it is written, in `snapshots/`, and the store of each work item whose folder an archive removed, in `archives/`; without it the first thirteen are in memory alone, no heavy command's run is kept, each scratch folder and each snapshot's index file is made under the system's temporary folder, and no archive removes a folder. */
   runDir?: string;
   /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no check's run as over the machine's load by its load. */
   load?: () => number | null;
@@ -194,12 +197,18 @@ export class Daemon {
   private readonly adoptions: AdoptionsSubject;
   // The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for.
   private readonly sharedGitHub: SharedGitHubSubject;
+  // The draft releases of the repositories: when the daemon reads each one's through the person's `gh`, and what it holds of what it read.
+  private readonly drafts: DraftsSubject;
   // The work items: what a person sets on one, its rename and deletion, the end of its sessions, why nothing runs in it, the stage a pane told of it, and a work item as the lists carry it.
   private readonly workItems: WorkItemsSubject;
   // The archive and the restore: the plan and the act of an archive that removes a work item's folder and keeps its work in a store of the run folder, the archive that keeps the folder, the plan and the act of a restore, and the stores the daemon finds at its start.
   private readonly archive: ArchiveSubject;
   // The creation of a work item, from issues and by hand-over among it, its plan, the fetch of its base, and the reads of the issues it picks from.
   private readonly creation: CreationSubject;
+  // The ready worktrees: the switch of each repository, the worktree made ahead with its setup run at the machine's last place, its refresh, and the ones it finds again at the daemon's start.
+  private readonly ready: ReadyKeeper;
+  // The releases: the dialog that opens one from a milestone's issues, its opening's steps, and the releases the lists carry, kept in `releases.json` of the run folder.
+  private readonly releases: ReleasesSubject;
   // The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet.
   private readonly reads: ReadsSubject;
   // The diffs: a client's reads of a work item's Changes tab, a source's files, one file's hunks and a file as a commit holds it.
@@ -225,6 +234,8 @@ export class Daemon {
   private readonly gate: GateSubject;
   // The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs.
   private readonly chainRun: ChainRunSubject;
+  // The hold of a build on the work it is built after: its read at the step `build`, its turn at each write of the store, and the pull requests the watch reads for it.
+  private readonly prerequisites: PrerequisitesSubject;
   // The handler of each kind of message a client sends after its hello.
   private readonly handlers: Handlers;
   // The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit.
@@ -330,7 +341,7 @@ export class Daemon {
       chainBase: (item, directory, head, reads) => this.chainRun.chainBase(item, directory, head, reads),
     });
     this.lastLook = new LastLook(options.runDir);
-    this.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now });
+    this.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now, fetched: (repo) => void this.ready.refresh(repo) });
     this.stageModels = new StageModelsStore(options.runDir);
     this.stageRanges = new StageRangesStore(options.runDir);
     this.comments = new LineCommentStore(options.runDir, options.now);
@@ -349,7 +360,9 @@ export class Daemon {
       sessionList: () => this.clientsSubject.sessionList(),
       headlessList: () => this.clientsSubject.headlessList(),
       worktreeNamed: (folder) => this.workItems.worktreeNamed(folder),
+      readyWorktrees: () => this.ready.readyWorktrees(),
     });
+    this.ready = new ReadyKeeper(options, { store: this.store, turnGiver: () => this.machine.turnGiver(), planDisk: (repo) => this.machine.planDisk(repo), measureFolder: (folder, keep) => this.machine.measureFolder(folder, keep), worktreesCounted: () => this.machine.worktreesCounted(), chosenBase: (repo) => this.repositories.chosenBase(repo), queueChange: (step) => this.queueChange(step), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.times = new RecordTimes(options.runDir);
     this.turns = new TurnBounds({ snapshot: (worktree, ended) => snapshotWorktree(worktree, snapshotFolder(options.runDir), ended), boundMs: options.snapshotBoundMs, nameOf: (id) => this.panes.paneName(id), now: options.now });
     this.panes = new PanesSubject(options, {
@@ -414,12 +427,7 @@ export class Daemon {
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
       workflowOf,
     });
-    this.record = new RecordSubject(options, {
-      store: this.store,
-      recordsRead: this.recordsRead,
-      times: this.times,
-      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
-    });
+    this.record = new RecordSubject(options, { store: this.store, recordsRead: this.recordsRead, times: this.times, broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.route = new RouteSubject(options, {
       store: this.store,
       stageModels: this.stageModels,
@@ -445,7 +453,7 @@ export class Daemon {
       batchItemOf: (held) => this.chainStart.batchItemOf(held),
       mergeBase: (repo, asked, naming) => this.repositories.mergeBase(repo, asked, naming),
       commitBounds: () => this.commitBounds(),
-      workflowNow: () => this.workflowNow(),
+      workflowNow: () => bundleWorkflow(options.bundleDir),
       workflowOf,
       armWordPass: () => this.word.armWordPass(),
       inWorktree: (worktree, act) => this.word.inWorktree(worktree, act),
@@ -506,7 +514,7 @@ export class Daemon {
       checkIdle: () => this.clientsSubject.checkIdle(),
       queueChange: (step) => this.queueChange(step),
       readBranchNow: (workItemId) => this.reads.readBranchNow(workItemId),
-      dropGateOutput: (workItemId) => this.gate.dropGateOutput(workItemId),
+      dropKept: (workItemId) => (this.gate.dropGateOutput(workItemId), this.pullRequest.dropCheckOutputs(workItemId)),
       comments: this.comments,
       stopGate: (workItemId, by, why) => this.gate.stopGate(workItemId, by, why),
       commitBounds: () => this.commitBounds(),
@@ -529,8 +537,11 @@ export class Daemon {
       broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
       readBranchNow: (workItemId) => this.reads.readBranchNow(workItemId),
+      readyPorts: () => this.ready.readyPorts(),
     });
+    this.drafts = new DraftsSubject(options, { store: this.store, clients: this.clients, commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => this.pullRequest.githubCli(env, folder, does), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.repositories = new RepositoriesSubject(options, {
+      drafts: this.drafts,
       store: this.store,
       branches: this.branches,
       archiving: this.archiving,
@@ -545,6 +556,7 @@ export class Daemon {
       archivingSays: (id) => this.workItems.archivingSays(id),
       runningTold: (workItemIds, told) => this.workItems.runningTold(workItemIds, told),
       deleteOne: (id, stamp, force, told) => this.workItems.deleteOne(id, stamp, force, told),
+      ready: this.ready,
     });
     this.adoptions = new AdoptionsSubject(options, { store: this.store, reads: this.sources, send: (socket, message) => this.clientsSubject.send(socket, message), queueChange: (step) => this.queueChange(step) });
     this.sharedGitHub = new SharedGitHubSubject(options, { store: this.store, reads: this.sources, send: (socket, message) => this.clientsSubject.send(socket, message), commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => this.pullRequest.githubCli(env, folder, does) });
@@ -559,11 +571,12 @@ export class Daemon {
       machine: this.machine,
       panes: this.panes,
       record: this.record,
+      ready: this.ready,
       send: (socket, message) => this.clientsSubject.send(socket, message),
       broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
       readBranch: (held) => this.reads.readBranch(held),
-      dropGateOutput: (workItemId) => this.gate.dropGateOutput(workItemId),
+      dropKept: (workItemId) => (this.gate.dropGateOutput(workItemId), this.pullRequest.dropCheckOutputs(workItemId)),
       dropPaneRecords: (ids) => this.resume.dropWorkItems(ids),
       commandEnvironment: () => this.pullRequest.commandEnvironment(),
       githubCli: (env, worktree, does) => this.pullRequest.githubCli(env, worktree, does),
@@ -578,6 +591,7 @@ export class Daemon {
       takenPath: (folder) => this.archive.holdsPath(folder),
       folderRemoved: (workItemId) => this.archive.folderRemovedOf(workItemId) !== null,
     });
+    this.releases = new ReleasesSubject(options, { store: this.store, send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox(), commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => this.pullRequest.githubCli(env, folder, does), personMergesOf: (folder) => this.repositories.personMergesOf(folder), handOverFrom: (socket, given) => this.creation.handOverFrom(socket, given) });
     this.reads = new ReadsSubject(options, {
       store: this.store,
       clients: this.clients,
@@ -617,7 +631,6 @@ export class Daemon {
       recordsRead: this.recordsRead,
       chains: this.chains,
       branches: this.branches,
-      clients: this.clients,
       pullRequestDue: this.pullRequestDue,
       turnWaits: this.turnWaits,
       pullRequestAsksNow: () => this.clientsSubject.pullRequestAsks,
@@ -657,6 +670,7 @@ export class Daemon {
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
       turnOf: (item) => this.chainStage.turnOf(item),
     });
+    this.prerequisites = new PrerequisitesSubject(options, { store: this.store, recordsRead: this.recordsRead, chains: this.chains, isClosed: () => this.closed, queueChange: (step) => this.queueChange(step), chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain), startBuiltAfter: (workItemId) => this.chainStart.startBuiltAfter(workItemId), fetches: this.fetches });
     this.chainRun = new ChainRunSubject(options, {
       store: this.store,
       ledger: this.ledger,
@@ -676,19 +690,13 @@ export class Daemon {
       decided: (workItemId, decision) => this.record.decided(workItemId, decision),
       checkIdle: () => this.clientsSubject.checkIdle(),
       commitBounds: () => this.commitBounds(),
-      runStage: (workItemId, kind, round, role, worktree, prompt, after) => this.chainStage.runStage(workItemId, kind, round, role, worktree, prompt, after),
-      launchReads: (worktree, directory, stage) => this.chainStage.launchReads(worktree, directory, stage),
-      skeletonAt: (worktree, directory, head) => this.chainStage.skeletonAt(worktree, directory, head),
-      inspectorUnchanged: (worktree, directory, head, base) => this.chainStage.inspectorUnchanged(worktree, directory, head, base),
-      inspectorAccepted: (worktree, directory, head, base, reads) => this.chainStage.inspectorAccepted(worktree, directory, head, base, reads),
-      chainCommit: (item, directory, files, subject, stage) => this.chainStage.chainCommit(item, directory, files, subject, stage),
-      placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
-      turnOf: (item) => this.chainStage.turnOf(item),
-      listing: () => this.chainStage.listing(),
-      runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
+      chainStage: this.chainStage,
+      releases: this.releases,
+      prerequisites: this.prerequisites,
+      runGate: (held, directory, standing, round, base, check, run) => this.gate.runGate(held, directory, standing, round, base, check, run),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, openPullRequest: this.openPullRequest, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, mergePullRequest: this.mergePullRequest, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, releases: this.releases, gate: this.gate, openPullRequest: this.openPullRequest, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, mergePullRequest: this.mergePullRequest, pullRequest: { readCheckOutput: (socket, message) => this.clientsSubject.send(socket, this.pullRequest.answerCheckOutput(message)) }, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,
@@ -710,6 +718,8 @@ export class Daemon {
       reads: this.reads,
       pullRequest: this.pullRequest,
       resume: this.resume,
+      drafts: this.drafts,
+      releases: this.releases,
     });
     this.chainStart.resumeCuts();
     this.resume.restore();
@@ -720,6 +730,8 @@ export class Daemon {
     await this.archive.recovered;
     await this.creation.portsAtStart();
     if (this.closed) throw new Error("the daemon closed before it listened");
+    // The ready worktrees a daemon before left are found again, after the work items' blocks are given, and in the background: no client waits for git's listings.
+    void this.ready.start();
     const server = new WebSocketServer({ host: "127.0.0.1", port });
     this.server = server;
     server.on("connection", (socket) => this.clientsSubject.accept(socket));
@@ -733,7 +745,7 @@ export class Daemon {
         void this.clientsSubject.readAgentNotice();
         // A sign-in pane keeps no record, so no later daemon lists it again, and a folder whose first sign-in had not ended when the last one stopped is decided now.
         for (const { id } of this.accounts.adding()) void this.accountsSubject.endAdd(id);
-        // A merge the person delegated is read whether or not a client ever connects.
+        // Each followed pull request is read, and each work item's pull request looked for, whether or not a client ever connects.
         this.pullRequest.scheduleWatch();
         resolve((server.address() as AddressInfo).port);
       });
@@ -841,11 +853,13 @@ export class Daemon {
     // The fetches under way are ended now, and the close waits for their git to exit.
     const fetched = this.fetches.close();
     const sourcesRead = this.sources.close();
-    const githubAsked = this.sharedGitHub.close();
+    const githubAsked = Promise.all([this.sharedGitHub.close(), this.drafts.close(), this.releases.close()]);
     // A press of "Merge" under way is ended with its calls of gh, and stores nothing.
     const merging = this.mergePullRequest.close();
     // The reads of a Changes tab under way are waited for, so the close leaves no git of theirs at work.
     const diffsRead = this.diffs.close();
+    // The ready setups under way are ended, and their processes waited for.
+    const readyEnded = this.ready.close();
     const commentsSent = this.lineComments.close();
     this.machine.releaseHold();
     for (const client of this.clients.keys()) client.terminate();
@@ -857,9 +871,9 @@ export class Daemon {
     clearTimeout(waitTimer);
     this.ending.abort();
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
-    // A read of git under way, of the commits or of one branch, the watch's turn and a person's press of a pull request, whose calls of gh and push the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
-    const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching, ...this.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
-    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, diffsRead, commentsSent, snapshotsWritten]);
+    // A read of git under way, of the commits or of one branch, the watch's turn, the turn of the hold of a build on the work it is built after and a person's press of a pull request, whose calls of gh and push the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
+    const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching, this.prerequisites.turning, ...this.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
+    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, diffsRead, commentsSent, snapshotsWritten, readyEnded]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;
     await this.machine.measured();
@@ -884,15 +898,7 @@ export class Daemon {
     return { panesAlive: panes.length, agentsWorking: panes.filter((session) => session.info.state === "working").length + headless.length };
   }
 
-  /**
-   * What gives turns to the commands that ask on the turn socket
-   * (`turn-socket.ts`), and to the daemon's own broad gate: the keeper's
-   * giver, which asks the keeper with the folder named as the work item
-   * whose worktree it is names it. git names a worktree's top by its real
-   * path, and the daemon names a work item's worktree as it was given,
-   * which may run through a link, so the work item finds the wait of its
-   * worktree (`daemon-work-items.ts#WorkItemsSubject.workItemOf`) whichever name the command asked with.
-   */
+  /** What gives turns to the commands that ask on the turn socket, to the daemon's own broad gate and to a ready worktree's setup (`daemon-machine.ts#MachineSubject.turnGiver`). */
   turnGiver(): TurnGiver {
     return this.machine.turnGiver();
   }
@@ -929,7 +935,7 @@ export class Daemon {
    * kept. It refuses, with a sentence and with nothing stored, a folder that
    * is no work item's worktree, a choice that names no route
    * (`isRouteChoice`), the merge, which only the person's answer in Owlery's
-   * window grants, in the form or in the work item's view, and a work item
+   * window grants, in the form, in the dialog that opens a release or in the work item's view, and a work item
    * that already stores a route, which the person changes in the view.
    */
   routeKept(line: Extract<RouteLine, { is: "keep-route" }>): RouteReply {
@@ -984,15 +990,5 @@ export class Daemon {
   /** Starts the chains a request's batch held, once the batch no longer holds them (`daemon-chain-start.ts#ChainStartSubject.startRequest`). The root's own code calls the subject's; a case holds the daemon and calls this. */
   private startRequest(request: number): void {
     this.chainStart.startRequest(request);
-  }
-
-  /** The bundle's workflow as it stands, the Owl Chain's, which the Settings dialog shows beside each stage's default, or null where the daemon was given no bundle or the loader refuses its files. */
-  private workflowNow(): Workflow | null {
-    if (this.options.bundleDir === undefined) return null;
-    try {
-      return loadWorkflow(this.options.bundleDir);
-    } catch {
-      return null;
-    }
   }
 }

@@ -16,6 +16,7 @@ import { basename, join } from "node:path";
 import WebSocket from "ws";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
+import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { MARKER } from "../src/shared/protocol-repository";
 import { createWorktree } from "../src/daemon/worktrees";
@@ -140,14 +141,23 @@ export interface GhAnswer {
 /** How long the stand-in's call that `hangs` sleeps, which a case's bound reads: a close or a stop that waited for the call's own end would take this long from before the call started. */
 export const HANG_MS = 30_000;
 
-/** The calls Owlery makes of `gh`, each named as the stand-in keys its answer: a `pr` subcommand, and `repo` for `gh repo view`. */
-export const GH_CALLS = ["list", "create", "edit", "view", "merge", "repo"] as const;
+/** The calls Owlery makes of `gh`, each named as the stand-in keys its answer: a `pr` subcommand, `repo` for `gh repo view`, and the reads of a failed check's output (`src/daemon/check-output.ts#readCheckOutput`): `checks` for the `gh api` of a commit's check runs, `annotations` for that of a check run's annotations, `status` for that of a commit's statuses, and `log` for `gh run view`. */
+export const GH_CALLS = ["list", "create", "edit", "view", "merge", "repo", "checks", "annotations", "status", "log"] as const;
+
+/** The kind a call of `gh` is keyed by (`GH_CALLS`), or null for a call that is none of them: `gh api graphql`, the read of the draft releases, among them. */
+export function callKind(args: readonly string[]): (typeof GH_CALLS)[number] | null {
+  const [group = "", call = ""] = args;
+  if (group === "repo") return call === "view" ? "repo" : null;
+  if (group === "run") return call === "view" ? "log" : null;
+  if (group === "api") return /\/annotations(\?|$)/u.test(call) ? "annotations" : /\/check-runs(\?|$)/u.test(call) ? "checks" : /\/status(\?|$)/u.test(call) ? "status" : null;
+  return group === "pr" && (["list", "create", "edit", "view", "merge"] as readonly string[]).includes(call) ? (call as (typeof GH_CALLS)[number]) : null;
+}
 
 /** A stand-in for the person's `gh`, as `ghStandIn` makes one. */
 export interface GhStandIn {
   /** The command a daemon's `gh` option names. */
   gh: [string];
-  /** Each call's arguments, in the order the calls came. It throws where a call was none of `pr list`, `pr create`, `pr edit`, `pr view`, `pr merge` and `repo view`. */
+  /** Each call's arguments, in the order the calls came, the read of the draft releases (the call of `DRAFTS_ARGS` alone) left out. It throws where a call was none of the kinds of `GH_CALLS` (`callKind`) and that read. */
   calls: () => string[][];
   /** The text of the file each call's `--body-file` named, read when the call came, and null for a call that named none. */
   bodies: () => (string | null)[];
@@ -173,13 +183,19 @@ export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
  * edit` print the address `PULL_REQUEST_URL`, `pr view` answers that pull
  * request open into `main`, no draft, with the worktree's head as its head
  * and no check, `pr merge` prints nothing and exits with 0, and `repo view`
- * names `main` as the default branch and squash as the merge method. Owlery
+ * names `main` as the default branch and squash as the merge method, the
+ * reads of a failed check's output answer that the commit holds no check run,
+ * no status and the check run no annotation, and `run view` prints nothing.
+ * Owlery
  * merges a pull request only where `chain/pull-request.ts#mergeOwed` owes it,
  * or at a press of "Merge" in a work item's view
  * (`daemon-merge-pull-request.ts`), so a case that delegates no merge and
- * presses no "Merge" sees no `pr merge`. A call that is none of
- * the six is answered with exit 97 and noted, and the case's cleanup then
- * fails: Owlery writes no review.
+ * presses no "Merge" sees no `pr merge`. The daemon's read of a
+ * repository's draft releases, the call of `DRAFTS_ARGS`, is answered with a repository
+ * the person cannot push to and no release, and `calls` leaves it out. A
+ * call that is none of the kinds of `GH_CALLS` and none of that is answered
+ * with exit 97 and noted, and the case's cleanup then fails: Owlery writes no
+ * review.
  */
 export function ghStandIn(cleanups: Cleanups, base: string): GhStandIn {
   const folder = join(base, `gh-${String(cleanups.length)}`);
@@ -196,8 +212,9 @@ function writeGhStandIn(folder: string): void {
     script,
     [
       `d='${folder}'`,
-      // A call's answer is keyed by its `pr` subcommand, and `gh repo view`'s by `repo`.
-      'k=$2; if [ "$1" = repo ]; then k=repo; fi',
+      // A call's answer is keyed by its `pr` subcommand, `gh repo view`'s by `repo`, and the reads of a failed check's output by their kind (`GH_CALLS`).
+      'k=$2; if [ "$1" = repo ]; then k=repo; elif [ "$1" = run ]; then k=log; fi',
+      'if [ "$1" = api ]; then case "$2" in */annotations\\?*|*/annotations) k=annotations ;; */check-runs\\?*|*/check-runs) k=checks ;; */status\\?*|*/status) k=status ;; esac; fi',
       'a="$d/answer-$k"',
       // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count names it once its arguments are noted. A call fails once this stand-in is gone, with the folder of a case that ended while the call waited.
       'until mkdir "$d/lock" 2>/dev/null; do [ -e "$0" ] || exit 1; sleep 0.01; done',
@@ -210,7 +227,7 @@ function writeGhStandIn(folder: string): void {
       'rmdir "$d/lock"',
       'prev=""',
       'for arg in "$@"; do if [ "$prev" = "--body-file" ]; then cat "$arg" > "$d/body-$n"; fi; prev=$arg; done',
-      'case "$1 $2" in "pr list"|"pr create"|"pr edit"|"pr view"|"pr merge"|"repo view") ;; *) exit 97 ;; esac',
+      'case "$1 $2" in "pr list"|"pr create"|"pr edit"|"pr view"|"pr merge"|"repo view"|"api graphql"|"run view") ;; "api "*) case "$k" in checks|annotations|status) ;; *) exit 97 ;; esac ;; *) exit 97 ;; esac',
       // A held call takes the release, and also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
       'if [ -e "$d/held-$n" ]; then while [ ! -e "$d/released-$k" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$k"; fi',
       'if [ -e "$a.stubborn" ]; then trap "" TERM; exec sleep 30; fi',
@@ -218,7 +235,11 @@ function writeGhStandIn(folder: string): void {
       'if [ -e "$a.seconds" ]; then sleep "$(cat "$a.seconds")"; fi',
       'if [ -e "$a.err" ]; then cat "$a.err" >&2; fi',
       'if [ -e "$a.out" ]; then cat "$a.out"',
-      'elif [ "$k" = list ]; then echo "[]"',
+      'elif [ "$k" = graphql ]; then echo \'{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}\'',
+      'elif [ "$k" = list ] || [ "$k" = annotations ]; then echo "[]"',
+      `elif [ "$k" = checks ]; then echo '{"total_count":0,"check_runs":[]}'`,
+      `elif [ "$k" = status ]; then echo '{"state":"pending","statuses":[]}'`,
+      'elif [ "$k" = log ]; then :',
       `elif [ "$k" = view ]; then printf '${view}\\n' "$(git rev-parse HEAD)"`,
       'elif [ "$k" = merge ]; then :',
       `elif [ "$k" = repo ]; then echo '{"defaultBranchRef":{"name":"main"},"viewerDefaultMergeMethod":"SQUASH"}'`,
@@ -233,19 +254,26 @@ function writeGhStandIn(folder: string): void {
 function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
   const script = join(folder, "gh");
   const count = (): number => (existsSync(join(folder, "count")) ? Number(readFileSync(join(folder, "count"), "utf8").trim()) : 0);
-  const noted = (): string[][] => Array.from({ length: count() }, (_, index) => readFileSync(join(folder, `call-${String(index + 1)}`), "utf8").replace(/\n$/u, "").split("\n"));
+  // The built app's daemon reads each repository's draft releases through the call of `DRAFTS_ARGS` (`src/daemon/draft-releases.ts`), which no case of the calls below asks of it, so the calls the cases read leave it out; the stand-in answers it with a repository that holds no release.
+  const raw = (): string[][] => Array.from({ length: count() }, (_, index) => readFileSync(join(folder, `call-${String(index + 1)}`), "utf8").replace(/\n$/u, "").split("\n"));
+  // Each call that is no read of the draft releases with its number, counted from 1, from one reading of the folder: `environments` and `bodies` list the calls `calls` lists, in its order.
+  // Only the one call of the read is left out: any other call of `gh api graphql`, a mutation among them, is a call the case's guard reads.
+  const isDraftsRead = (args: readonly string[]): boolean => args.length === DRAFTS_ARGS.length && args.every((arg, index) => arg === DRAFTS_ARGS[index]);
+  const listed = (): { args: string[]; number: number }[] => raw().flatMap((args, index) => (isDraftsRead(args) ? [] : [{ args, number: index + 1 }]));
+  const asked = (): number[] => listed().map(({ number }) => number);
+  const noted = (): string[][] => listed().map(({ args }) => args);
   const calls = (): string[][] => {
     const all = noted();
-    const other = all.find(([group, call]) => (group === "repo" ? call !== "view" : group !== "pr" || call === "repo" || !(GH_CALLS as readonly string[]).includes(call ?? "")));
-    if (other !== undefined) throw new Error(`gh was called with ${other.join(" ")}, which is none of pr list, pr create, pr edit, pr view, pr merge and repo view`);
+    const other = all.find((args) => callKind(args) === null);
+    if (other !== undefined) throw new Error(`gh was called with ${other.join(" ")}, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view and the gh api of a commit's check runs or statuses or of a check run's annotations`);
     return all;
   };
   cleanups.push(() => void calls());
   return {
     gh: [script],
     calls,
-    environments: () => Array.from({ length: count() }, (_, index) => readFileSync(join(folder, `env-${String(index + 1)}`), "utf8")),
-    bodies: () => Array.from({ length: count() }, (_, index) => (existsSync(join(folder, `body-${String(index + 1)}`)) ? readFileSync(join(folder, `body-${String(index + 1)}`), "utf8") : null)),
+    environments: () => asked().map((number) => readFileSync(join(folder, `env-${String(number)}`), "utf8")),
+    bodies: () => asked().map((number) => (existsSync(join(folder, `body-${String(number)}`)) ? readFileSync(join(folder, `body-${String(number)}`), "utf8") : null)),
     answer: (call, answer) => {
       const at = join(folder, `answer-${call}`);
       for (const end of ["out", "err", "seconds", "exit", "hangs", "stubborn", "held"]) rmSync(`${at}.${end}`, { force: true });
@@ -262,7 +290,7 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
     },
     release: (call) => writeFileSync(join(folder, `released-${call}`), ""),
     heldBy: (call) => {
-      const held = join(folder, `held-${String(call)}`);
+      const held = join(folder, `held-${String(asked()[call - 1] ?? call)}`);
       return existsSync(held) ? Number(readFileSync(held, "utf8").trim()) : null;
     },
   };

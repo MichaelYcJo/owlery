@@ -36,6 +36,8 @@ export interface SidebarActions {
   leaveSearch(): void;
   /** Chooses All in the filter and takes the emptied search, and draws the sidebar and the list in front at once. */
   showEvery(): void;
+  /** The notice of a newer release the status line ends in, or null where there is none (./update). */
+  updateNotice(): HTMLElement | null;
 }
 
 const searchField = byId<HTMLInputElement>("search-field");
@@ -108,11 +110,20 @@ export function untell(text: string): void {
   tell(noticeWithout(notice, text));
 }
 
-/** Draws the status line: the window's own notice first, then what there is to say of the daemon, then what the daemon said of a `repositories.json` it kept aside, then what the daemon said of its agent, then the daemon's state, once the daemon said it. */
+/**
+ * Draws the status line: the window's own notice first, then what there is
+ * to say of the daemon, then what the daemon said of a `repositories.json` it
+ * kept aside, then what the daemon said of its agent, then the daemon's
+ * state, once the daemon said it. Where the main process holds a newer
+ * release, the line ends in the notice that names it, which the update's
+ * part of the window draws (./update) and the actions hand over.
+ */
 export function showStatus(): void {
   const said = statusNotice(notice, held.daemonNotice, held.storeNotice, held.agentNotice);
   status.textContent = said || (held.ready ? daemonStatus(held.sessions, held.paneKinds, held.keepAwake?.held ?? false, held.machine) : "");
   status.classList.toggle("notice", said !== "");
+  const update = actions.updateNotice();
+  if (update !== null) status.append(update);
 }
 
 /** A button of a repository's row that shows an icon alone: a screen reader is told its name, and a pointer that rests on it what a press does. */

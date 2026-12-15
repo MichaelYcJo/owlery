@@ -170,9 +170,11 @@ describe("the pass of a batch of line comments in a pane", () => {
     refuseOnce(on.repo, "chore: record the fix pass of line comments, batch 1");
     await refuses(["comments", full, "--by", "agent-crafter"], `${RECORD} was written and not committed: the hook refuses; the batch's record at ${RECORD} stands as committed again, ${again}`);
     expect([read(file), status(on.repo)]).toEqual([text, []]);
+    // A record of the work item's directory the pass corrected and left, as its definition gives it to, is committed with the batch's record (round 4 of #147).
+    write(on.repo, `${DIRECTORY}/gaps.md`, "# Closing memo\n\nCorrected by the pass.\n");
     const recorded = await on.said<{ recorded: string; batch: number; commit: string }>(["comments", full, "--by", "agent-crafter"]);
     expect(recorded).toEqual({ recorded: "comments", batch: 1, commit: head(on.repo) });
-    expect(commitsAfterMain(on.repo).at(-1)).toEqual({ subject: "chore: record the fix pass of line comments, batch 1", body: "IADD-Routing: 1795388700-greet\nIADD-Built-By: agent-crafter", paths: [RECORD] });
+    expect(commitsAfterMain(on.repo).at(-1)).toEqual({ subject: "chore: record the fix pass of line comments, batch 1", body: "IADD-Routing: 1795388700-greet\nIADD-Built-By: agent-crafter", paths: [`${DIRECTORY}/gaps.md`, RECORD] });
     expect(readBatchRecord(readFileSync(file, "utf8")).comments.map(({ number, close }) => [number, close?.verdict, close?.commit, close?.answer])).toEqual([
       [1, "fixed", fix, null],
       [2, "rejected", null, "The notes need no name."],

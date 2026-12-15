@@ -345,6 +345,39 @@ export const COMMENT_BATCH_BLOCK = kind("comment batch", [
   ["by:", spec("the person", "one", "it reads `the person`")],
 ]);
 
+/** The block a failure record opens with (`gate-failure-record.ts`): the record's number, the check that failed alone by its name as the inspector module spells it, the commit its run ran on, whole, and the code its command exited with. It holds nothing the command printed. No check reads it, so the pull request check spells none of it. */
+export const FAILURE_BLOCK = kind("failure", [
+  ["failure:", spec(`(?<failure>${ID})`, "one", `it is the record's number, ${ID_SAYS}`)],
+  ["check:", spec(`(?<name>${CHECK_NAME})`, "one", "it names the check of the inspector module that failed, lower-case letters and digits in parts joined by single spaces or single hyphens")],
+  ["head:", spec("(?<commit>[0-9a-f]{40})", "one", "it is the commit the run ran on, as 40 hex digits")],
+  ["exit:", spec(`(?<code>${ID})`, "one", `it is the code the command exited with, ${ID_SAYS}`)],
+]);
+
+/**
+ * The close block of a failure record, which a crafter's pass writes: `fixed
+ * <commit>` with one `case:` line or more, each the name of a failing case
+ * in the spelling of what the failed run printed, each named once, or
+ * `rejected` with the crafter's `answer:` and no `case:` line. A `fixed`
+ * close may say what the pass did on an `answer:` line. No check reads it,
+ * so the pull request check spells none of it.
+ */
+export const FAILURE_CLOSE_BLOCK = kind(
+  "close",
+  [
+    ["verdict:", spec(`rejected|fixed (?<commit>${COMMIT})`, "one", "a failure's verdict is `fixed <commit>` or `rejected`")],
+    ["case:", spec(TEXT, "any number", "a case is the name of a failing case as the failed run printed it, opening with a character that is no white space", true)],
+    ["answer:", spec(TEXT, "at most one", TEXT_SAYS)],
+  ],
+  (block) => {
+    const rejected = field(block, "verdict:")?.value === "rejected";
+    const cases = block.fields.has("case:");
+    if (!rejected && !cases) return "the close block reads `fixed` and holds no `case:` line: a `fixed` close names each failing case on a `case:` line";
+    if (rejected && cases) return "the close block reads `rejected` and holds a `case:` line: a `rejected` close names no case";
+    if (rejected && !block.fields.has("answer:")) return "the close block reads `rejected` and holds no `answer:` line: a `rejected` close holds the crafter's answer";
+    return null;
+  },
+);
+
 /** A step left for the person: what the step does, how the person takes it and why it is theirs, who left it, and whether the person took it. No check reads it, so the pull request check spells none of it. */
 export const STEP_BLOCK = kind("step", [
   ["step:", spec(`(?<id>${ID})`, "one", `it is the id, ${ID_SAYS}`)],
@@ -523,6 +556,22 @@ export const ISSUE_BLOCK = kind("issue", [
   ["picked:", spec("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", "one", "it is the time the issue was picked, written as `2026-11-29T10:00:00Z`")],
 ]);
 
+/**
+ * The issues a work item's build waits for, as `frame/plan.md` holds them
+ * (`prerequisites-record.ts`): `none`, or one issue or more, each `#<N>`,
+ * separated by single spaces and each named once. No check reads it, so the
+ * pull request check spells none of it.
+ */
+export const PREREQUISITES_BLOCK = kind(
+  "prerequisites",
+  [["build-after:", spec(`none|#${ID}(?: #${ID})*`, "one", `it is \`none\`, or one issue or more, each written \`#<N>\` with \`<N>\` ${ID_SAYS}, separated by single spaces`)]],
+  (block) => {
+    const named = (field(block, "build-after:")?.value ?? "").split(" ");
+    const twice = named.find((issue, at) => issue !== "none" && named.indexOf(issue) !== at);
+    return twice === undefined ? null : `the prerequisites block names \`${twice}\` twice: it names each issue once`;
+  },
+);
+
 // ---------------------------------------------------------------------------
 // What each refusal and notice says. The sentences shared with the Python
 // reader are its own, word for word, and the fixtures compare them.
@@ -530,7 +579,7 @@ export const ISSUE_BLOCK = kind("issue", [
 export const UNCLOSED = "a fence opened here never closes, so every line after it is hidden from the reader";
 export const COMMENT_LINE = "the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment";
 export const UNSURE =
-  "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so no `iadd` block from there on is read; write each fence at the start of its line";
+  "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so it opens no `iadd` block; write each fence at the start of its line";
 const LINE_BREAK = "a value holds a line break, and a block's line holds one field";
 
 /** The words in backticks as a list in prose: `a`, `b` and `c`, with another word than "and" before the last where `last` names one. */

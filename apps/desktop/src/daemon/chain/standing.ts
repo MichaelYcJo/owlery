@@ -22,11 +22,14 @@ import { carriedOf } from "./carried";
 import { atThird, chainsOf } from "./finding-chains";
 import { convergedOf, foldsOf } from "./judgments";
 import { settlementStands, settlementsOf } from "./settlement";
-import { CLOSING_RECORDS, COMMENTS_FOLDER, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, INSPECTION_RULING_SUBJECT, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, VERDICT_SUBJECT, batchNumber, frameFoot, roundFile, roundNumber } from "./record-names";
+import { CLOSING_RECORDS, COMMENTS_FOLDER, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, roundFile, roundNumber } from "./record-names";
 import { openComments, readBatchRecord } from "../comment-batch";
+import { type Failure, type FailureClose, readFailureRecord } from "../gate-failure-record";
 import { ChainStop, firstRefusal } from "./says";
 import type { MergeAfter } from "../round-commits";
-import { type CheckStanding, type RoundStanding, type Standing, closingRecord, confirmationsOwed, inFolder } from "./step";
+import type { Check } from "../workflow";
+import type { Run } from "../inspection-records";
+import { type CheckStanding, type FailureStanding, type RoundStanding, type Standing, closingRecord, confirmationsOwed, inFolder } from "./step";
 
 /**
  * What round 1's target names the branch against: the work item's base
@@ -207,7 +210,12 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * `trail/comments/` are read as that commit holds them, and the lowest that
  * holds a comment with no close block is the one a pass is owed on
  * (`Standing.comments`, `batchesOwed`); those the last round record's
- * target does not hold are listed (`Standing.batchesAfter`). A
+ * target does not hold are listed (`Standing.batchesAfter`). The failure
+ * records of `trail/gate-failures/` are read as that commit holds them, each
+ * with whether it holds at the head and whether a passed run of its check is
+ * newer than it (`failuresAt`, `Standing.failures`), and those closed
+ * `fixed` whose close the last round record's target does not hold are
+ * listed (`Standing.failuresAfter`). A
  * round record that only the worktree holds is not read: a round reads a
  * committed tree, and the next round reads what a commit holds. The record
  * of decisions is read as the worktree holds it, committed or not, where
@@ -217,8 +225,9 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * round record the head holds does not read whole or names no target,
  * where its target names no commit, where the plan the head holds under a
  * crafter does not read before the first round record, where the reader
- * refuses a line of a batch of line comments or the batch's block names
- * another number than its file, and where the reader refuses a line of
+ * refuses a line of a batch of line comments or of a failure record, or the
+ * batch's or the failure's block names another number than its file, and
+ * where the reader refuses a line of
  * the gate's record or of the inspection, with the file and the line, and what
  * `repository-file.ts#repositoryFileText` throws where the record of
  * decisions stands in the worktree and cannot be read.
@@ -324,6 +333,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
     const read = await inputSince(worktree, { from: commit, head, against, directory: from(directory), config, input: declared, entry: check.command.config });
     beyond.push({ name: check.name, commit, holds: read.since.every((path) => closingRecord(path, from(directory))) && read.dropped.length === 0, inputUnread: read.input.unread });
   }
+  const failures = await failureStandings(worktree, await failuresAt(worktree, head, from(directory)), { head, against, directory: from(directory), config, configText, checks, runs: gate.runs });
   // The newest verdict's question is owed its ruling where it reads `undecided` and, on the branch's own line after the commit the head and the base last shared, the newest commit that records a verdict or a ruling on an inspector's question records the verdict.
   let unruled = false;
   if (verdict?.is === "undecided") {
@@ -373,7 +383,91 @@ export async function standingOf(worktree: string, directory: string, head: stri
     built,
     comments: await batchesOwed(worktree, head, from(directory)),
     batchesAfter: await batchesSince(worktree, head, from(directory), last?.target.commit ?? null),
+    failures,
+    failuresAfter: await failuresSince(worktree, failures, last?.target.commit ?? null),
   };
+}
+
+/**
+ * The failure records the commit `head` holds in the folder
+ * `trail/gate-failures/` of the work item's directory `item`, from the
+ * worktree's top, the lowest number first, each with its failure and its
+ * close (`gate-failure-record.ts#readFailureRecord`). A file whose name is no
+ * failure record's is not read. It throws a `ChainStop` where the reader
+ * refuses a line of a record, with the file and the line, and where a
+ * record's block names another number than its file.
+ */
+export async function failuresAt(worktree: string, head: string, item: string): Promise<{ path: string; failure: Failure; close: FailureClose | null }[]> {
+  const numbered = (await filesAt(worktree, head, join(item, GATE_FAILURES_FOLDER))).flatMap((path) => {
+    const number = failureNumber(path.slice(path.lastIndexOf("/") + 1));
+    return number === null ? [] : [{ number, path }];
+  });
+  numbered.sort((a, b) => a.number - b.number);
+  const held: { path: string; failure: Failure; close: FailureClose | null }[] = [];
+  for (const { number, path } of numbered) {
+    const record = readFailureRecord((await fileAt(worktree, head, path)) ?? "");
+    const refused = firstRefusal(record, path);
+    if (refused !== null) throw new ChainStop(refused);
+    if (record.failure?.number !== number) throw new ChainStop(`${path} holds the block of failure ${String(record.failure?.number ?? 0)}, and its name is failure ${String(number)}'s`);
+    held.push({ path, failure: record.failure, close: record.close });
+  }
+  return held;
+}
+
+/**
+ * Each failure record of `held` as the order reads it at the commit `head`
+ * (`step.ts#FailureStanding`). It holds at the head where the head's
+ * inspector module, `checks`, names its check, the repository holds the
+ * commit its `head:` line names, and, read from that commit with the check's
+ * own input as `config`, the records root's `config.json` from the
+ * worktree's top, gives it in `configText` (`gate-checks.ts#inputSince`),
+ * every path that changed is a closing record or a failure record of the
+ * work item's directory `directory`, and no merge of the base dropped a path
+ * of the input: a failure record's own commit and its close's do not move
+ * it. A passed run of its check is newer than it where the newest run block
+ * of `runs` that names the check, the block with no `check:` line for the
+ * broad gate, names a commit the repository holds, other than the record's
+ * `head:`, that holds that commit.
+ */
+async function failureStandings(
+  worktree: string,
+  held: readonly { path: string; failure: Failure; close: FailureClose | null }[],
+  given: { head: string; against: string; directory: string; config: string; configText: string | null; checks: readonly Check[]; runs: readonly Run[] },
+): Promise<FailureStanding[]> {
+  const { head, against, directory, config, configText, checks, runs } = given;
+  const records = posix.join(directory.split("\\").join("/"), GATE_FAILURES_FOLDER.split("\\").join("/"));
+  const standings: FailureStanding[] = [];
+  for (const { path, failure, close } of held) {
+    const at = await commitNamed(worktree, failure.head);
+    const check = checks.find(({ name }) => name === failure.check);
+    let holds = false;
+    if (at !== null && check !== undefined) {
+      const read = await inputSince(worktree, { from: at, head, against, directory, config, input: checkInputOf(configText, directory, check), entry: check.command.config });
+      holds = read.since.every((changed) => closingRecord(changed, directory) || inFolder(changed, records)) && read.dropped.length === 0;
+    }
+    const run = newestRunOf(runs, failure.check === BROAD_GATE_CHECK.name ? null : failure.check);
+    const passed = run === undefined ? null : await commitNamed(worktree, run.commit);
+    const passedSince = at !== null && passed !== null && passed !== at && (await holdsCommit(worktree, passed, at));
+    standings.push({ ...failure, path, close, holds, passedSince });
+  }
+  return standings;
+}
+
+/**
+ * The failure records of `failures` closed `fixed` whose close the commit
+ * `since` does not hold, by their paths, in their order: `since` holds no
+ * file at the record's path, or one that reads with no close block. Every
+ * record closed `fixed` where `since` is null. The step owed reads it from
+ * the last round record's target (`Standing.failuresAfter`).
+ */
+export async function failuresSince(worktree: string, failures: readonly Pick<FailureStanding, "path" | "close">[], since: string | null): Promise<string[]> {
+  const after: string[] = [];
+  for (const { path, close } of failures) {
+    if (close?.verdict !== "fixed") continue;
+    const text = since === null ? null : await fileAt(worktree, since, path);
+    if (text === null || readFailureRecord(text).close === null) after.push(path);
+  }
+  return after;
 }
 
 /** The records of the batches of the person's line comments that the commit `commit` holds in the folder `trail/comments/` of the work item's directory `item`, with their numbers, from the worktree's top, the lowest batch first. A file whose name is no batch's is left out. */

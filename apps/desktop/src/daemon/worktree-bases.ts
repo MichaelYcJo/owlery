@@ -201,6 +201,8 @@ export async function fetchBase(repo: string, base: string, options: { waitMs?: 
  * under way, and each branch's last result with the time it ended at, read
  * from `now`. `waitMs` bounds each fetch, as in `fetchBase`, and `freshMs`,
  * `BASE_FRESH_MS` where none is given, is how long a result serves a creation.
+ * `fetched` is told the repository of each fetch that ended, whatever it gave,
+ * as the keeper of ready worktrees reads it (`ready-worktree.ts#ReadyKeeper.refresh`).
  */
 export class BaseFetches {
   private readonly underWay = new Map<string, Promise<BaseFetch>>();
@@ -209,7 +211,7 @@ export class BaseFetches {
   // Every call of `fetch` that has not ended, a read of the ref before its fetch among them, which the close waits for.
   private readonly asked = new Set<Promise<BaseFetch>>();
 
-  constructor(private readonly options: { waitMs?: number; freshMs?: number; now?: () => number } = {}) {}
+  constructor(private readonly options: { waitMs?: number; freshMs?: number; now?: () => number; fetched?: (repo: string) => void } = {}) {}
 
   /**
    * The fetch of a base, as `fetchBase` gives it. It joins a fetch of the same
@@ -241,6 +243,7 @@ export class BaseFetches {
     const fetching = fetchRef(repo, base, ref, { waitMs: this.options.waitMs, ended: this.closing.signal })
       .then((result) => {
         this.last.set(key, { result, at: now() });
+        this.options.fetched?.(repo);
         return result;
       })
       .finally(() => this.underWay.delete(key));

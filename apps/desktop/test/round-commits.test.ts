@@ -4,12 +4,14 @@
 // with their resolutions, the merges that owe a round, and the paths and the
 // diff of the branch's own commits and each resolution with none of the
 // content the base alone brought; and the cleared inspection a later commit
-// lapsed, which the round's prompt names (`build-stages.ts#lapseOf`). Each
+// lapsed, which the round's prompt names (`build-stages.ts#lapseOf`), with
+// the failure records of the work item's checks it names. Each
 // case runs git in a temporary repository.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { lapseOf, roundStage } from "../src/daemon/build-stages";
+import { FAILURES_LINE } from "../src/daemon/chain/prompts";
 import type { Standing, Step } from "../src/daemon/chain/step";
 import { mergesAfter, owingRound, roundChanges } from "../src/daemon/round-commits";
 import { git } from "./repositories";
@@ -103,9 +105,9 @@ describe("the commits a verifying round reads where a merge stands among them", 
 
 describe("a verifying round's prompt", () => {
   /** The prompt `roundStage` writes for the verifying round after `target` at the head of `repo`. */
-  async function prompt(repo: string, target: string): Promise<{ shown: string; diff: string }> {
+  async function prompt(repo: string, target: string, failuresAfter: string[] = []): Promise<{ shown: string; diff: string }> {
     const head = commitOf(repo, "HEAD");
-    const standing = { rounds: [], head, base: "main", directory: DIRECTORY, verdicts: [], clearedCommit: null } as unknown as Standing;
+    const standing = { rounds: [], head, base: "main", directory: DIRECTORY, verdicts: [], clearedCommit: null, failuresAfter } as unknown as Standing;
     const step: Extract<Step, { is: "round" }> = { is: "round", round: 2, target: `${head}, fixes ${target}..${head}`, from: target };
     return roundStage({ worktree: repo, branch: "work", directory: join(repo, DIRECTORY) }, standing, step, { named: "main", commit: commitOf(repo, "main"), reads: "main", branch: "main" });
   }
@@ -118,6 +120,13 @@ describe("a verifying round's prompt", () => {
     expect(given.shown).not.toContain("base-only.txt");
     expect(given.diff).toContain("+own, edited in the merge");
     expect(given.diff).not.toContain("only the base has this");
+  });
+
+  it("names each failure record of a check whose `fixed` close the last round's target does not hold, as the standing gives them (Scope item 6 of #147)", async () => {
+    const made = history((repo) => writeFileSync(join(repo, "own.txt"), "own, edited in the merge\n"));
+    const failure = `${DIRECTORY}/trail/gate-failures/failure-1.md`;
+    expect((await prompt(made.repo, made.target, [failure])).shown).toContain(`\n- ${FAILURES_LINE} \`${failure}\`. `);
+    expect((await prompt(made.repo, made.target)).shown).not.toContain(FAILURES_LINE);
   });
 
   it("gives the prompt it gives today, the two trees' diff, where no merge stands among the commits", async () => {

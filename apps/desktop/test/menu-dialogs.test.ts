@@ -1,7 +1,8 @@
 // layer: app
 // The dialogs and the screen the menus open, in the built app: the form's
 // choice to register a repository alone, the form opened at a repository's
-// + button, a repository's settings, its icon and hiding it; a work item's
+// + button, a repository's settings and the worktree they keep ready, its
+// icon and hiding it; a work item's
 // archive that keeps its folder, the screen of a repository's archived work
 // items and a restore (the archive that removes the folder stands in
 // ./archive-dialogs.test.ts);
@@ -20,7 +21,7 @@
 // the cases run in the order they stand in. Before the first case the file
 // mutes and renames the two work items, for the reasons its own
 // `beforeAll` gives.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -28,6 +29,7 @@ import { readDiscovery } from "../src/daemon/discovery";
 import { PLAN_WAIT_MS } from "../src/renderer/dialog";
 import { REGISTER_ONLY_SAYS } from "../src/renderer/view/form";
 import { deleteSays } from "../src/renderer/view/removal";
+import { READY_OFF_SAYS } from "../src/renderer/view/ready-worktree";
 import {
   aside,
   app,
@@ -67,7 +69,7 @@ import {
   value,
 } from "./menus-app";
 import { commitFile, git } from "./repositories";
-import { CASE_MS } from "./waits";
+import { CASE_MS, until } from "./waits";
 
 describe("the menus in the built app", () => {
   startApp();
@@ -188,6 +190,57 @@ describe("the menus in the built app", () => {
     expect(await value<string[]>(`[document.getElementById("settings-name").value, document.getElementById("settings-base").value]`)).toEqual(["Docs site", "main"]);
     await app.click("#settings-cancel");
     await dialogClosed("settings-dialog");
+  });
+
+  it("keeps a worktree ready from a repository's settings: the row shows the command .worktreesetup holds, a Save with the box ticked turns keeping on and the dialog opened again says the ready worktree's state, the open dialog follows the daemon's lists and keeps the box as the person left it, a Save with the box cleared turns keeping off and removes the ready worktree, and the dialog opened where keeping is on stands ticked, whatever the box was left at", async () => {
+    // The receiver is the app's login shell here and never ends, so the ready worktree's setup runs while the case reads it.
+    writeFileSync(join(second.repo, ".worktreesetup"), "make setup\n");
+    const box = `[document.getElementById("settings-ready-field").hidden, document.getElementById("settings-ready").checked, document.getElementById("settings-ready").disabled, document.getElementById("settings-ready-says").textContent]`;
+    const state = (checked: boolean): string => `document.getElementById("settings-ready").checked === ${String(checked)} && /^(Waiting to be set up|Being set up), for /.test(document.getElementById("settings-ready-says").textContent)`;
+    try {
+      await fromMenu(2, "Settings");
+      await dialogOpen("settings-dialog");
+      await app.until(`document.getElementById("settings-ready-command").textContent === "make setup"`, "the command under the box");
+      expect(await value<unknown[]>(box)).toEqual([false, false, false, READY_OFF_SAYS]);
+      await app.click("#settings-ready");
+      await app.click("#settings-submit");
+      await dialogClosed("settings-dialog");
+      await fromMenu(2, "Settings");
+      await dialogOpen("settings-dialog");
+      await app.until(state(true), "the box ticked and the ready worktree's state");
+      // Keeping turned off from another window: the open dialog says so, and its box stays ticked, so a Save turns keeping on again.
+      await fromElsewhere({ type: "setRepository", requestId: 3, id: 2, keepReady: null }, `document.getElementById("settings-ready-says").textContent === ${JSON.stringify(READY_OFF_SAYS)} && document.getElementById("settings-ready").checked`, "the open settings saying keeping is off, the box still ticked");
+      await app.click("#settings-submit");
+      await dialogClosed("settings-dialog");
+      await fromMenu(2, "Settings");
+      await dialogOpen("settings-dialog");
+      await app.until(state(true), "the box ticked and the ready worktree's state again");
+      // The settings say "Waiting to be set up" before the daemon's git adds the worktree, so the listing is waited for.
+      await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? true : undefined), "the ready worktree listed");
+      await app.click("#settings-ready");
+      await app.click("#settings-submit");
+      await dialogClosed("settings-dialog");
+      await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? undefined : true), "the ready worktree removed");
+      await fromMenu(2, "Settings");
+      await dialogOpen("settings-dialog");
+      await app.until(`document.getElementById("settings-ready-says").textContent === ${JSON.stringify(READY_OFF_SAYS)}`, "the settings saying keeping is off");
+      expect(await value<unknown[]>(box)).toEqual([false, false, false, READY_OFF_SAYS]);
+      // Keeping turned on from another window: the open dialog says the state with its box left clear, and the dialog opened again stands ticked.
+      await fromElsewhere({ type: "setRepository", requestId: 4, id: 2, keepReady: { setupCommand: "make setup\n" } }, state(false), "the open settings saying the ready worktree's state, the box still clear");
+      await app.click("#settings-cancel");
+      await dialogClosed("settings-dialog");
+      await fromMenu(2, "Settings");
+      await dialogOpen("settings-dialog");
+      await app.until(state(true), "the dialog opened again ticked, with the ready worktree's state");
+      // The worktree is listed before the turn-off, so the wait for its removal below reads a removal and not a worktree not yet added.
+      await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? true : undefined), "the ready worktree listed again");
+      await app.click("#settings-ready");
+      await app.click("#settings-submit");
+      await dialogClosed("settings-dialog");
+      await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? undefined : true), "the ready worktree removed again");
+    } finally {
+      rmSync(join(second.repo, ".worktreesetup"), { force: true });
+    }
   });
 
   it("shows before a repository's name the one character its icon dialog takes, and refuses two there", async () => {

@@ -4,10 +4,11 @@
 // variable, and no typed run without its own (acceptance row A2 of #1082);
 // the lines and endings each component is given and what each should leave;
 // the replay's table; and the typed run's end of an item, its bar and what
-// it prints. `editor-measurement.test.ts` holds the replay, and
-// `editor-typed.test.ts` the typed run.
+// it prints, its line of the scene's pane among them (#1230).
+// `editor-measurement.test.ts` holds the replay, and `editor-typed.test.ts`
+// the typed run.
 import { describe, expect, it } from "vitest";
-import { barOf, committedBy, documentOf, type EditorNoted, endedBy, HANJA, type KoreanRead, koreanItems, koreanTable, OTHER, replaysOf, shown, type TypedResult, typedRunning, typedVerdicts } from "./editor-korean";
+import { barOf, committedBy, documentOf, type EditorNoted, endedBy, HANJA, type KoreanRead, koreanItems, koreanTable, OTHER, paneLine, replaysOf, shown, type TypedResult, typedLines, typedRunning, typedVerdicts } from "./editor-korean";
 import { launchesOf } from "./editor-measurement";
 import { ENTER, type Line, readFixture, type Step } from "./korean-pane";
 
@@ -81,6 +82,22 @@ describe("what each component is given", () => {
     expect(line?.does).toBe("type 한글 (keys: g k s r m f), then press Return");
     // What the steps before the syllable committed stands before it in the document.
     expect(spaced).toMatchObject({ whileComposing: " 아", expected: " 아\n" });
+  });
+
+  it("says a full stop and a space of the fixture's lines in words, and the bar carries them after the component and the place", () => {
+    const items = koreanItems(readFixture().lines);
+    const does = (name: string): string => items.find((item) => item.name === name)?.does ?? "";
+    expect(does("글.")).toBe("type 글, then a full stop (keys: r m f, then the . key), then press Return");
+    expect(does("한 글")).toBe("type 한, then a space, then 글 (keys: g k s, then Space, then r m f), then press Return");
+    expect(does("안녕하세요 반갑습니다")).toBe("type 안녕하세요, then a space, then 반갑습니다 (keys: d k s s u d g k t p d y, then Space, then q k s r k q t m q s l e k), then press Return");
+    expect(does("한글")).toBe("type 한글 (keys: g k s r m f), then press Return");
+    const at = items.findIndex((item) => item.name === "글.");
+    expect(barOf("Monaco", does("글."), at, items.length, false)).toBe(`Monaco, ${at + 1} of ${items.length}. Type 글, then a full stop (keys: r m f, then the . key), then press Return.`);
+    expect(koreanItems([SPACED])[0]?.does).toBe("type a space, then 아 (keys: Space, then d k), then press Return");
+  });
+
+  it("composes no item of a line it cannot say, and names the line", () => {
+    expect(() => koreanItems([HANGUL, { ...HANGUL, text: "한글?", keys: "g k s r m f ?" }])).toThrow('"한글?"');
   });
 
   it("ends the first line's syllable left composing in each way, committing it before a key, a press or the shortcut, and not where the keyboard leaves", () => {
@@ -166,6 +183,7 @@ describe("the replay's table", () => {
 
 describe("the typed run, without a person", () => {
   const event = (over: Partial<EditorNoted>): EditorNoted => ({ type: "keydown", code: "KeyS", meta: false, inEditor: true, ...over });
+  const result = (over: Partial<TypedResult>): TypedResult => ({ candidate: "codemirror", item: "한글", expected: documentOf("한글\n"), read: documentOf("한글\n"), again: false, notedBefore: [], notedFirst: [], noted: [], pane: { printers: 1, daemon: true, tab: true }, ...over });
 
   it("ends an item at its key with Command held as it names, or at a press of the pointer in the editor alone", () => {
     expect(endedBy({ type: "keydown", code: "KeyS", meta: true }, [event({})])).toBe(false);
@@ -181,8 +199,7 @@ describe("the typed run, without a person", () => {
     expect(barOf("CodeMirror 6", "type 한 (keys: g k s), then press 1", 0, 19, true)).toBe("CodeMirror 6, 1 of 19, once more: the document read otherwise. Type 한 (keys: g k s), then press 1.");
   });
 
-  it("prints for each component what read otherwise or that nothing did, the document after the Hanja conversion, and the three questions only eyes answer", () => {
-    const result = (over: Partial<TypedResult>): TypedResult => ({ candidate: "codemirror", item: "한글", expected: documentOf("한글\n"), read: documentOf("한글\n"), again: false, noted: [], ...over });
+  it("prints for each component what read otherwise or that nothing did, the document after the Hanja conversion or how many items it took before the run ended, and the three questions only eyes answer", () => {
     const printed = typedVerdicts([
       result({}),
       result({ item: "a Hanja conversion", expected: null, read: documentOf("韓") }),
@@ -193,11 +210,67 @@ describe("the typed run, without a person", () => {
       "CodeMirror 6: every line and ending arrived as typed.",
       'CodeMirror 6: after the Hanja conversion the document read "韓".',
       'Monaco: FAILED 한글, which read "한\\n글" where "한글\\n" was expected; ended by Escape, which read "" where "한" was expected.',
+      "Monaco: the run ended after 2 of its items, before the Hanja conversion.",
       "",
       "Answer for each component, from what you saw:",
       "1. Was the syllable being composed drawn at the caret?",
       "2. Did the candidate window of the Hanja conversion open at the caret?",
       "3. Did the Hanja you chose there replace the syllable?",
     ]);
+  });
+
+  it("prints no line of a component the run ended before", () => {
+    expect(typedVerdicts([result({})]).filter((line) => line.startsWith("Monaco"))).toEqual([]);
+  });
+
+  const held = { printers: 1, daemon: true, tab: true };
+  const closed = { printers: 0, daemon: true, tab: false };
+
+  it("says the pane's process ran through every item and to the typing's end where every reading holds the scene's count", () => {
+    expect(paneLine([result({}), result({ candidate: "monaco" })], { noted: [], pane: held }, 1)).toBe("The pane's process ran through every item and to the typing's end: the scene's printers read 1 of 1 at each reading.");
+  });
+
+  it("says the typing's end was not read where every item's reading holds the count and the run kept no reading at the typing's end", () => {
+    expect(paneLine([result({}), result({ candidate: "monaco" })], null, 1)).toBe("The pane's process ran through every item: the scene's printers read 1 of 1 after each. The typing's end was not read.");
+  });
+
+  it("names the first item after which the scene's printers read otherwise, with its tab and daemon readings and where the keys up to it stand", () => {
+    expect(paneLine([result({}), result({ item: "하나", pane: closed }), result({ candidate: "monaco", pane: { printers: 0, daemon: false, tab: true } })], { noted: [], pane: closed }, 1)).toBe(
+      "The pane's process did not run through the typing: after CodeMirror 6's item 2, 하나, the scene's printers read 0 of 1, the strip of tabs no longer held the pane's tab, and the daemon still ran. The keys pressed up to that reading stand in that item's notedBefore, notedFirst and noted in the record, and in those of CodeMirror 6's item 1, 한글.",
+    );
+    expect(paneLine([result({}), result({ candidate: "monaco", pane: { printers: 0, daemon: false, tab: true } })], null, 1)).toBe(
+      "The pane's process did not run through the typing: after Monaco's item 1, 한글, the scene's printers read 0 of 1, the strip of tabs still held the pane's tab, and the daemon had ended. The keys pressed up to that reading stand in that item's notedBefore, notedFirst and noted in the record, and in those of CodeMirror 6's item 1, 한글.",
+    );
+  });
+
+  it("names no item before the run's first item where its reading is the first other than the count", () => {
+    expect(paneLine([result({ pane: closed })], null, 1)).toBe(
+      "The pane's process did not run through the typing: after CodeMirror 6's item 1, 한글, the scene's printers read 0 of 1, the strip of tabs no longer held the pane's tab, and the daemon still ran. The keys pressed up to that reading stand in that item's notedBefore, notedFirst and noted in the record.",
+    );
+  });
+
+  it("names the reading as the typing ended, after the last item that ended, where it is the first other than the count", () => {
+    expect(paneLine([result({}), result({ candidate: "monaco", item: "a Hanja conversion" })], { noted: [], pane: { printers: 0, daemon: false, tab: false } }, 1)).toBe(
+      "The pane's process did not run through the typing: as the typing ended, after Monaco's item 1, a Hanja conversion, the scene's printers read 0 of 1, the strip of tabs no longer held the pane's tab, and the daemon had ended. The keys pressed up to that reading stand in the record's typingEnd, and in the notedBefore, notedFirst and noted of Monaco's item 1, a Hanja conversion.",
+    );
+  });
+
+  it("names the reading as the typing ended before the run's first item where no item ended", () => {
+    expect(paneLine([], { noted: [], pane: closed }, 1)).toBe(
+      "The pane's process did not run through the typing: as the typing ended, before the run's first item, the scene's printers read 0 of 1, the strip of tabs no longer held the pane's tab, and the daemon still ran. The keys pressed up to that reading stand in the record's typingEnd.",
+    );
+  });
+
+  it("prints the pane's line and the record's path where the case ended before any reading, and the verdicts first where an item ended", () => {
+    expect(typedLines([], null, 1, "/tmp/owlery-editors-typed-x/record.json")).toEqual([
+      "The pane was not read: no item ended, and the typing's end was not read.",
+      "",
+      "Every event the typing produced is in /tmp/owlery-editors-typed-x/record.json.",
+    ]);
+    expect(typedLines([result({})], null, 1, "/tmp/owlery-editors-typed-x/record.json").slice(0, 2)).toEqual(["CodeMirror 6: every line and ending arrived as typed.", "CodeMirror 6: the run ended after 1 of its items, before the Hanja conversion."]);
+  });
+
+  it("says the pane was not read where no item ended and the typing's end was not read", () => {
+    expect(paneLine([], null, 1)).toBe("The pane was not read: no item ended, and the typing's end was not read.");
   });
 });

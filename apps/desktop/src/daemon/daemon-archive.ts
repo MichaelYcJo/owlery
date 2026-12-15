@@ -19,7 +19,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Running } from "../shared/protocol-sessions";
-import type { WorktreeSetup } from "../shared/protocol-work-item";
+import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { ARCHIVE_CHANGED, type Removal, archivePlanChecked, archiveTaken, keptRestored, restorePlanChecked, restoreTaken } from "./archive-delete";
 import { type PanesSubject, type Session, shownCommand } from "./daemon-panes";
@@ -64,6 +64,8 @@ export interface ArchiveUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Reads one work item's branch again, and sends every client the lists once the read has ended. */
   readBranchNow: (workItemId: number) => void;
+  /** The blocks of ports the ready worktrees hold, which a restored work item's block stands apart from (`ready-worktree.ts#ReadyKeeper.readyPorts`). */
+  readyPorts: () => (WorkItemPorts | null)[];
 }
 
 export class ArchiveSubject {
@@ -84,6 +86,7 @@ export class ArchiveSubject {
   private readonly broadcastInbox: ArchiveUses["broadcastInbox"];
   private readonly queueChange: ArchiveUses["queueChange"];
   private readonly readBranchNow: ArchiveUses["readBranchNow"];
+  private readonly readyPorts: ArchiveUses["readyPorts"];
   /** The end of the read of the stores at the daemon's start (`recover`), which never fails: the daemon gives the work items blocks only after it, since a work item whose folder an archive removed takes none. */
   readonly recovered: Promise<void>;
 
@@ -101,6 +104,7 @@ export class ArchiveSubject {
     this.broadcastInbox = uses.broadcastInbox;
     this.queueChange = uses.queueChange;
     this.readBranchNow = uses.readBranchNow;
+    this.readyPorts = uses.readyPorts;
     // The stores are read before any creation can take a folder or a branch, so a creation never takes the path of a removed folder.
     this.recovered = options.runDir === undefined ? Promise.resolve() : this.queueChange(() => this.recover());
   }
@@ -361,7 +365,7 @@ export class ArchiveSubject {
       if (refused !== null) throw new Error(refused);
       await restoreFromStore(store, manifest);
       this.stores.delete(id);
-      const ports = await chooseBlock(this.store.workItems().map(({ item }) => item.ports), this.options.ports);
+      const ports = await chooseBlock([...this.store.workItems().map(({ item }) => item.ports), ...this.readyPorts()], this.options.ports);
       if (ports === null) console.error(noBlockSaid(id, this.options.ports?.pool));
       this.store.setWorkItem(id, { archivedAt: null, ports });
       this.record.readRecord(held);

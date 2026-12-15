@@ -30,9 +30,9 @@ describe("finding the user's CLI", () => {
 });
 
 describe("the Claude adapter's run", () => {
-  it("declares its name and the four features: it sets a session's tools by its role, it reports permission requests and takes their answers, it launches a session under an account's folder, and it starts the refresh of an account's usage", () => {
+  it("declares its name and its features: it sets a session's tools by its role, it reports permission requests and takes their answers, it launches a session under an account's folder, it starts the refresh of an account's usage, and its sessions hand over limit values (H1)", () => {
     expect(claudeAdapter({}).name).toBe("claude");
-    expect(claudeAdapter({}).features).toEqual(["role-tools", "permission-requests", "accounts", "limit-refresh"]);
+    expect(claudeAdapter({}).features).toEqual(["role-tools", "permission-requests", "accounts", "limit-refresh", "limits"]);
   });
 
   describe("the notice of an old CLI", () => {

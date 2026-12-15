@@ -32,6 +32,18 @@ export interface Account {
   /** The refresh of the account's usage that runs, or how the last one ended, and null where none ran since the daemon started. */
   refresh: AccountRefresh | null;
   /**
+   * Whether the latest turn under the account, of a headless session or of
+   * a refresh, reported a cost billed to the account's login, so that it
+   * runs under an API key: true where that turn's usage was not converted at
+   * API prices (`Usage.converted` false), false where it was, and null where
+   * no turn under the account reported a usage since the daemon first kept
+   * the account. A turn whose usage is null changes nothing. The daemon
+   * keeps it in its run folder beside the limit values, which it keeps
+   * whatever this says. A daemon of an earlier build sends no such field,
+   * and a client reads its absence as null.
+   */
+  keyed?: boolean | null;
+  /**
    * The real path of the folder the account's agent keeps its conversations
    * in, which the daemon asks of the adapter and reads each time it sends the
    * accounts, and it sends them again where the adapter's lookup, which

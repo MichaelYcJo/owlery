@@ -1,6 +1,6 @@
 // The creation of a work item, a part of the work items' subject of the
 // daemon: a creation from the form, from issues and by hand-over among it,
-// its plan, the fetch of the base it starts from, and the lists, the
+// the hand-over a release's opening asks for (`handOverFrom`), its plan, the fetch of the base it starts from, and the lists, the
 // searches and the reads of the issues it picks from. The rest of the work
 // items stands in `daemon-work-items.ts`. The root (`daemon.ts#Daemon`)
 // builds it once, and passes it by name the state it reads that other
@@ -11,6 +11,7 @@
 import type { WebSocket } from "ws";
 import { basename } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { Release } from "../shared/protocol-release";
 import type { RouteChoice } from "../shared/protocol-route";
 import type { WorkItemPorts } from "../shared/protocol-work-item";
 import { type RouteAnswer, dayOf } from "./chain/routing";
@@ -23,6 +24,8 @@ import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import type { GitHubCli } from "./github";
 import { basePrefix } from "./hotfix-prefix";
 import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues } from "./issues";
+import { routingSays } from "./release-opening";
+import type { ReadyKeeper, ReadyTaken } from "./ready-worktree";
 import type { RecordTimes } from "./record-times";
 import { onOwlChain, rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
@@ -49,6 +52,18 @@ async function undoCreation(place: Worktree, owned: string | null, number: numbe
   } catch (undo) {
     console.error(`the creation from issue #${String(number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
   }
+}
+
+/** What a hand-over is given: the repository's folder, the base its work items start from, as `createWorkItem` names one, the issues' numbers in order, the route, the setup command as the person was shown it, the size of each setup pane, and the release the hand-over is made for, or null for a hand-over from the form. */
+export interface HandOverGiven {
+  repo: string;
+  base: string | undefined;
+  numbers: readonly number[];
+  route: RouteChoice | null;
+  setupCommand: string | null;
+  cols: number;
+  rows: number;
+  release: Release | null;
 }
 
 /** The options of the daemon a creation reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -79,6 +94,8 @@ export interface CreationUses {
   machine: Pick<MachineSubject, "measureWorktree" | "planDisk">;
   panes: Pick<PanesSubject, "startSetup" | "startSession">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
+  /** The keeper of ready worktrees: the blocks of ports its worktrees hold, which no work item's block takes, its refresh after a plan, and the take of a creation from the form. A creation's fetch of its base refreshes it through the listener of `worktree-bases.ts#BaseFetches`. */
+  ready: Pick<ReadyKeeper, "readyPorts" | "refresh" | "take">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -87,8 +104,8 @@ export interface CreationUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Reads one work item's branch, and says whether anything the lists carry changed. */
   readBranch: (held: Held) => Promise<boolean>;
-  /** Removes what is kept of a work item's broad gate. */
-  dropGateOutput: (workItemId: number) => void;
+  /** Removes what the daemon keeps of a work item in its run folder: what its broad gate printed, and the texts of its failed checks. */
+  dropKept: (workItemId: number) => void;
   /** Takes out the pane records of the work items given (`daemon-resume.ts#ResumeSubject.dropWorkItems`). */
   dropPaneRecords: (ids: ReadonlySet<number>) => void;
   /** The environment the person's `gh` runs with. */
@@ -125,11 +142,12 @@ export class CreationSubject {
   private readonly machine: CreationUses["machine"];
   private readonly panes: CreationUses["panes"];
   private readonly record: CreationUses["record"];
+  private readonly ready: CreationUses["ready"];
   private readonly send: CreationUses["send"];
   private readonly broadcastInbox: CreationUses["broadcastInbox"];
   private readonly queueChange: CreationUses["queueChange"];
   private readonly readBranch: CreationUses["readBranch"];
-  private readonly dropGateOutput: CreationUses["dropGateOutput"];
+  private readonly dropKept: CreationUses["dropKept"];
   private readonly dropPaneRecords: CreationUses["dropPaneRecords"];
   private readonly commandEnvironment: CreationUses["commandEnvironment"];
   private readonly githubCli: CreationUses["githubCli"];
@@ -155,11 +173,12 @@ export class CreationSubject {
     this.machine = uses.machine;
     this.panes = uses.panes;
     this.record = uses.record;
+    this.ready = uses.ready;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.queueChange = uses.queueChange;
     this.readBranch = uses.readBranch;
-    this.dropGateOutput = uses.dropGateOutput;
+    this.dropKept = uses.dropKept;
     this.dropPaneRecords = uses.dropPaneRecords;
     this.commandEnvironment = uses.commandEnvironment;
     this.githubCli = uses.githubCli;
@@ -178,6 +197,8 @@ export class CreationSubject {
   /** Creates a work item, from issues or by hand-over among it, at a client's `createWorkItem`, and answers it. */
   createWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>): void {
     const create = async (): Promise<void> => {
+      // What the creation took of the repository's ready worktree, where it took it.
+      const took: { taken: ReadyTaken | null } = { taken: null };
       try {
         // The message is checked first, inside the creation's turn of the queue: a hand-over's work items take their names and branches from their issues, so its title, name, branch and kind of pane are not read. A base and a branch that are texts reach git only as refs the repository holds.
         const { numbers, handing, route } = creationAsked(message);
@@ -191,20 +212,24 @@ export class CreationSubject {
         // The issue is read again, so its record holds it as it stood when the person pressed Create, and nothing is made where gh cannot read it.
         const picked = number === undefined ? null : await this.pickedIssue(message.repo, number);
         // The block is chosen before anything is made, inside the queue of changes, so no other choice runs meanwhile, and a creation that fails or is undone leaves no work item holding it.
-        const ports = await this.portsFor();
-        const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches });
+        const chosen = await this.portsFor();
+        // A creation that names no branch takes the ready worktree where it is still what this creation would make, with the command this creation was shown.
+        const take = async (repo: string, commit: string, folder: string): Promise<boolean> => (took.taken = await this.ready.take(repo, commit, folder, shownCommand(message))) !== null;
+        const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches, take });
+        // A taken worktree keeps the block its setup ran with, where it holds one.
+        const ports = took.taken?.ports ?? chosen;
         // The issue's record is committed before the setup copies a path or runs a command, so nothing of the setup stands in the worktree an undo removes.
         const place = picked === null ? made : await this.recordPicked(made, message.title.trim() || basename(made.worktree), picked, route);
-        // The included paths are copied before the work item is listed, so no pane of it starts before they stand. The command runs only as the form showed it.
-        const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message));
+        // The included paths are copied before the work item is listed, so no pane of it starts before they stand. The command runs only as the form showed it. A taken worktree's setup ran ahead, and no pane starts for it.
+        const setup = took.taken?.setup ?? (await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message)));
         // A work item nobody named is called what its folder is, the number it got among it. The store adds the repository first where it does not keep it, and shows it again where it was hidden. A work item made from an issue is handed over, in a request of its own, whose batch the daemon holds it to.
         const stored = this.store.addWorkItem({ title: message.title.trim() || basename(place.worktree), ...place }, route, picked === null ? null : this.store.newRequest(), ports);
         if (ports === null) console.error(noBlockSaid(stored.item.id, this.options.ports?.pool));
         // The times of the records are keyed by a work item's id, which `repositories.json` gives. Where that file was lost, or was refused and stated no counts, its ids begin again, so what the store holds under the id given now was an earlier work item's. It is dropped here, as the id is given, and not at the daemon's start. A refused file that states its counts keeps them (`repositories.ts#RepositoryStore`), so no id given after it is one of that file's.
         this.times.drop([stored.item.id]);
         this.record.flushTimes();
-        // What an earlier work item's broad gate printed, and the records of its panes, are kept under its id too, and are none of this one's: a record left would list another work item's pane in this one at the daemon's next start.
-        this.dropGateOutput(stored.item.id);
+        // What an earlier work item's broad gate printed, the texts of its failed checks and the records of its panes are kept under its id too, and are none of this one's: a record left would list another work item's pane in this one at the daemon's next start.
+        this.dropKept(stored.item.id);
         this.dropPaneRecords(new Set([stored.item.id]));
         // A creation is also how a repository is added, so the inbox below says what it holds of the records place.
         this.readRecords(stored.repository);
@@ -231,6 +256,8 @@ export class CreationSubject {
         if (picked !== null && route?.route === "left") this.judgeRoute(stored.item.id);
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      } finally {
+        took.taken?.done();
       }
     };
     void this.queueChange(create);
@@ -296,6 +323,8 @@ export class CreationSubject {
         const disk = this.machine.planDisk(repo);
         // Whether the form offers a route is read from the main checkout, as a repository's chain is (`daemon-repositories.ts#RepositoriesSubject.readRecords`).
         this.send(socket, { type: "workItemPlan", requestId: message.requestId, ...planned, setupCommand: named.command, includes: named.include, ...(disk === undefined ? {} : { disk }), owl: repo !== null && onOwlChain(repo), personMerges: this.personMergesOf(repo) });
+        // A plan is the moment a person is about to create, so the ready worktree is read against the repository as it stands now.
+        if (repo !== null) void this.ready.refresh(repo);
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -351,9 +380,9 @@ export class CreationSubject {
     }
   }
 
-  /** A block for a work item about to be made, apart from every block the store's work items hold and from `chosen`, the blocks a creation chose for work items it has not stored yet; null where none is free. A creation calls it inside the queue of changes, so no two choices run at once. */
+  /** A block for a work item about to be made, apart from every block the store's work items hold, from every block a ready worktree holds and from `chosen`, the blocks a creation chose for work items it has not stored yet; null where none is free. A creation calls it inside the queue of changes, so no two choices run at once. */
   private portsFor(chosen: readonly (WorkItemPorts | null)[] = []): Promise<WorkItemPorts | null> {
-    return chooseBlock([...this.store.workItems().map(({ item }) => item.ports), ...chosen], this.options.ports);
+    return chooseBlock([...this.store.workItems().map(({ item }) => item.ports), ...this.ready.readyPorts(), ...chosen], this.options.ports);
   }
 
   /** The main checkout of the repository a folder of a list, a search or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in (`creation-checks.ts#wholeFolder`). */
@@ -381,14 +410,15 @@ export class CreationSubject {
    * commit, with the routing of the route the person chose in the form where
    * `route` gives one, answered on the day of the creation, and with the
    * framer and the crafter in its rows where `handedOver` says a hand-over
-   * made it (`chain/routing.ts#routingText`).
+   * made it, and with the sentences of the release `release` names where a
+   * release's opening made it (`chain/routing.ts#routingText`).
    * It gives the worktree as the work item is stored, with its branch. Where
    * a step fails, it removes the worktree, with every file the creation wrote
    * there, and the branch the creation made, a local branch made to track a
    * remote's among them, and throws what failed: no work item is kept. A
    * branch the person picked that was theirs stays.
    */
-  private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null, handedOver = false): Promise<Worktree> {
+  private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null, handedOver = false, release: Release | null = null): Promise<Worktree> {
     let made: string | null = null;
     try {
       let { branch } = place;
@@ -402,7 +432,7 @@ export class CreationSubject {
       const now = (this.options.now ?? Date.now)();
       // The direct route is refused before a creation from an issue reaches here, so a route stands with its destination.
       const answer: RouteAnswer | null = route === null || route.route === "direct" || route.destination === null ? null : { route: route.route, destination: route.destination, answered: dayOf(now) };
-      await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer, handedOver);
+      await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer, handedOver, release === null ? null : routingSays(release, issue.number));
       return { ...place, branch, ownsBranch: place.ownsBranch || made !== null };
     } catch (error) {
       await undoCreation(place, made ?? (place.ownsBranch ? place.branch : null), issue.number);
@@ -428,6 +458,42 @@ export class CreationSubject {
    * (`daemon-chain-start.ts#ChainStartSubject.startHandedOver`).
    */
   private async handOver(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>, numbers: readonly number[], route: RouteChoice | null): Promise<void> {
+    const stored = await this.handIssuesOver(socket, { repo: message.repo, base: message.base, numbers, route, setupCommand: shownCommand(message), cols: message.cols, rows: message.rows, release: null });
+    this.send(socket, { type: "done", requestId: message.requestId });
+    // Nobody drives the work from a pane, so the daemon starts each chain, a judgment of a route left to the orchestrator among its stages.
+    for (const held of stored) this.startHandedOver(held.item.id);
+  }
+
+  /**
+   * A hand-over another subject of the daemon asks for, with no client's
+   * message: a release's opening hands its picked issues over from the
+   * release branch (`daemon-releases.ts#ReleasesSubject`). It runs in the
+   * queue of changes as a creation does, hands the issues over as `handOver`
+   * does, each routing with the sentences of the release `given` names, the setup pane of each work item sized as `given` names it, starts
+   * each chain, and gives the request the work items share. It throws the
+   * sentence of the issue it failed at, and keeps no work item then.
+   */
+  async handOverFrom(socket: WebSocket, given: HandOverGiven): Promise<number> {
+    let request: number | null = null;
+    let failure: unknown = null;
+    await this.queueChange(async () => {
+      try {
+        const stored = await this.handIssuesOver(socket, given);
+        request = stored[0]?.item.request ?? null;
+        for (const held of stored) this.startHandedOver(held.item.id);
+      } catch (error) {
+        failure = error;
+      }
+    });
+    if (failure !== null) throw failure;
+    if (request === null) throw new Error("the hand-over made no work item");
+    return request;
+  }
+
+  /** The hand-over of `handOver` and `handOverFrom`: it reads the issues, makes and stores the work items, runs their setups and sends every client the lists, and gives the work items it stored. */
+  private async handIssuesOver(socket: WebSocket, given: HandOverGiven): Promise<Held[]> {
+    const { numbers, route } = given;
+    const message = { repo: given.repo, base: given.base, setupCommand: given.setupCommand, cols: given.cols, rows: given.rows };
     const failedAt = async <T>(number: number, step: () => Promise<T>): Promise<T> => {
       try {
         return await step();
@@ -444,7 +510,7 @@ export class CreationSubject {
         const ports = await this.portsFor(places.map((chosen) => chosen.ports));
         const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches }));
         const title = issue.title.trim() || basename(made.worktree);
-        places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route, true)), title, number: issue.number, ports });
+        places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route, true, given.release)), title, number: issue.number, ports });
       }
     } catch (error) {
       // The last made goes first, so each undo meets the repository as its creation left it.
@@ -459,7 +525,7 @@ export class CreationSubject {
       const held = this.store.addWorkItem({ title, ...place }, route, request, ports);
       if (ports === null) console.error(noBlockSaid(held.item.id, this.options.ports?.pool));
       this.times.drop([held.item.id]);
-      this.dropGateOutput(held.item.id);
+      this.dropKept(held.item.id);
       this.dropPaneRecords(new Set([held.item.id]));
       stored.push(held);
       this.readRecords(held.repository);
@@ -469,8 +535,6 @@ export class CreationSubject {
     }
     this.record.flushTimes();
     this.broadcastInbox();
-    this.send(socket, { type: "done", requestId: message.requestId });
-    // Nobody drives the work from a pane, so the daemon starts each chain, a judgment of a route left to the orchestrator among its stages.
-    for (const held of stored) this.startHandedOver(held.item.id);
+    return stored;
   }
 }

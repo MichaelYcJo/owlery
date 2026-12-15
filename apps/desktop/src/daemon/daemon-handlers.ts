@@ -21,9 +21,11 @@ import type { HandGitSubject } from "./daemon-hand-git";
 import type { MachineSubject } from "./daemon-machine";
 import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
 import type { OpenPullRequestSubject } from "./daemon-open-pull-request";
+import type { PullRequestSubject } from "./daemon-pull-request";
 import type { PanesSubject } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
+import type { ReleasesSubject } from "./daemon-releases";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
 import type { SharedGitHubSubject } from "./daemon-shared-github";
@@ -60,6 +62,7 @@ export interface Subjects {
   workItems: WorkItemsSubject;
   archive: ArchiveSubject;
   creation: CreationSubject;
+  releases: ReleasesSubject;
   gate: GateSubject;
   openPullRequest: Pick<OpenPullRequestSubject, "openAtRequest">;
   /** The chain's start's handler: the press of the way back to a cleared inspection. */
@@ -67,6 +70,8 @@ export interface Subjects {
   reads: ReadsSubject;
   diffs: DiffsSubject;
   mergePullRequest: Pick<MergePullRequestSubject, "mergePullRequest">;
+  /** The watch's handler: the read of a failed check's output, which the root sends the subject's answer to. */
+  pullRequest: { readCheckOutput: Handler<"readCheckOutput"> };
   lineComments: LineCommentsSubject;
   handGit: HandGitSubject;
   /** The clients' connection's handlers, which the root builds after the table. */
@@ -74,7 +79,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, openPullRequest, chainStart, reads, diffs, mergePullRequest, lineComments, handGit, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, reads, diffs, mergePullRequest, pullRequest, lineComments, handGit, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -128,6 +133,11 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     searchIssues: (socket, message) => creation.searchIssues(socket, message),
     planWorkItem: (socket, message) => creation.planWorkItem(socket, message),
     fetchBase: (socket, message) => creation.fetchBase(socket, message),
+    listMilestones: (socket, message) => releases.listMilestones(socket, message),
+    listMilestoneIssues: (socket, message) => releases.listMilestoneIssues(socket, message),
+    planRelease: (socket, message) => releases.planRelease(socket, message),
+    openRelease: (socket, message) => releases.openRelease(socket, message),
+    continueRelease: (socket, message) => releases.continueRelease(socket, message),
     setWorkItem: (socket, message) => workItems.setWorkItem(socket, message),
     planRename: (socket, message) => workItems.planRename(socket, message),
     renameWorkItem: (socket, message) => workItems.renameWorkItem(socket, message),
@@ -141,6 +151,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     stopGate: (socket, message) => gate.stopAtRequest(socket, message),
     openPullRequest: (socket, message) => openPullRequest.openAtRequest(socket, message),
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
+    readCheckOutput: (socket, message) => pullRequest.readCheckOutput(socket, message),
     startInspection: (socket, message) => chainStart.startInspection(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
     readRecordFile: (socket, message) => reads.readRecordFile(socket, message),

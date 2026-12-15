@@ -149,7 +149,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(calls[0]).toEqual(["pr", "list", "--head", a.branch, "--state", "open", "--json", "number,url,headRefOid,body"]);
     const file = calls[1]?.[calls[1].indexOf("--body-file") + 1] ?? "";
     expect(calls[1]).toEqual(["pr", "create", "--head", a.branch, "--title", "Cleared work", "--body-file", file, "--base", "main"]);
-    expect(calls[2]).toEqual(["pr", "view", PULL_REQUEST_URL, "--json", "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,statusCheckRollup,mergeable,mergeStateStatus"]);
+    expect(calls[2]).toEqual(["pr", "view", PULL_REQUEST_URL, "--json", "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,mergeCommit,statusCheckRollup,mergeable,mergeStateStatus"]);
     // gh asks nothing and colours nothing.
     expect(gh.environments()).toEqual(["1 1", "1 1", "1 1"]);
     // The body's file was the daemon's, outside the worktree, and is gone once the stage ended.
@@ -245,6 +245,33 @@ describe("the pull request stage of a work item's chain", () => {
     gh.answer("view", viewed(head(a.worktree), "COMPLETED", "SUCCESS"));
     await c.until(() => (c.workItem(a.id)?.pullRequest?.checks === "passed" ? true : undefined));
     expect(gh.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr create", "pr view", "pr view"]);
+  });
+
+  it("keeps the pull request the stage stored while a read of the watch asked gh, and the stage's short wait before the next read, where that read ends after the stage", async () => {
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), prPollMs: 300, prRestPollMs: 60_000 });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    const earlier = head(a.worktree);
+    const views = (): number => gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
+    // The watch's read a `readLists` starts is held until the stage below has stored.
+    gh.answer("view", { held: true });
+    c.send({ type: "readLists", requestId: 9 });
+    await c.until(() => (gh.calls().some((_, index) => gh.heldBy(index + 1) !== null) ? true : undefined));
+    // GitHub has not taken the stage's push in yet when the stage reads the pull request back, nor when the held read answers.
+    gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: earlier, body: "" }]) });
+    gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: earlier, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
+    write(a.worktree, "feature.txt", "A greeting, edited\n");
+    commitAll(a.worktree, "feat: edit the greeting");
+    await again(c, a.id, "rested");
+    const at = head(a.worktree);
+    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ head: earlier, pushed: at });
+    const after = views();
+    gh.release("view");
+    // A wait that measures time on purpose: the stage's next read comes within it, a short wait after the stage, and a read at the held read's wait of a minute would not.
+    await pause(1500, "the read a short wait after the stage");
+    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ head: earlier, pushed: at });
+    expect(views()).toBeGreaterThan(after);
   });
 
   it("runs no stage and calls no gh where the stored pull request was pushed at the branch's head", async () => {
@@ -354,8 +381,9 @@ describe("the pull request stage of a work item's chain", () => {
     const routing = git(a.worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((path) => path.endsWith("/routing.md")) ?? "";
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toContain("| Merge | Owlery |");
     first.socket.close();
-    // A pane's session opened the pull request, and the repository's merge button offers merge commits first.
-    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: "" }]) });
+    // A pane's session pushed the branch and opened the pull request, and the repository's merge button offers merge commits first.
+    git(a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branchOf(a), isCrossRepository: false }]) });
     stood.gh.answer("view", viewAt(at));
     stood.gh.answer("repo", { out: JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "MERGE" }) });
     const { d, url } = await stood.start({ gh: stood.gh.gh, prPollMs: 100, prRestPollMs: 200 });
@@ -430,7 +458,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", cleared]]);
   });
 
-  it("makes no merge where git cannot name the base the person chose as GitHub names it, as in a clone whose remote was removed, and keeps the pull request it found with no sentence of a hold (scenario 9)", async () => {
+  it("makes no merge where git cannot name the base the person chose as GitHub names it, as in a clone of two remotes neither named origin, and keeps the pull request it found with no sentence of a hold (scenario 9)", async () => {
     // The chain clears with no gh on its PATH, so its pull request stage stores no pull request, as a pane's chain leaves it.
     const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
     const a = stood.workItems[0]!;
@@ -440,9 +468,11 @@ describe("the pull request stage of a work item's chain", () => {
     expect((await first.chain(a.id, "stopped")).says).toMatch(/^The pull request stage failed: no gh stands on the PATH/u);
     const at = head(a.worktree);
     first.socket.close();
-    // With no remote, github.ts#pushTarget throws, and every other arm of the merge passes: a cleared head into release/x, every check passed.
-    git(stood.made.repo, "remote", "remove", "origin");
-    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: "" }]) });
+    // A pane's session pushed the branch and opened the pull request. With two remotes, neither named origin, and the base on neither, github.ts#pushTarget throws, and every other arm of the merge passes: a cleared head into release/x, every check passed.
+    git(a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
+    git(stood.made.repo, "remote", "rename", "origin", "fork");
+    git(stood.made.repo, "remote", "add", "mirror", join(stood.made.base, "mirror.git"));
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branchOf(a), isCrossRepository: false }]) });
     stood.gh.answer("view", viewAt(at));
     stood.gh.answer("repo", { out: JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "SQUASH" }) });
     const { d, url } = await stood.start({ gh: stood.gh.gh, prPollMs: 100, prRestPollMs: 200 });
@@ -738,10 +768,11 @@ describe("the pull request stage of a work item's chain", () => {
     const directory = git(a.worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((path) => path.endsWith("/routing.md"))?.replace(/\/routing\.md$/u, "") ?? "";
     expect(routeRows(git(a.worktree, "show", `HEAD:${directory}/routing.md`))).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request", merge: "Owlery", left: { judged: { grounds: "Done is the person's eye." } } });
     expect(readDecisionRecord(git(a.worktree, "show", `HEAD:${directory}/decisions.md`)).steps.map(({ how, state }) => [how, state])).toEqual([["Read the greeting.", "left"]]);
-    // A pane's session opened the pull request, whose every check passed into release/x, the base the person chose.
-    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: "" }]) });
+    // A pane's session pushed the branch and opened the pull request, whose every check passed into release/x, the base the person chose.
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branchOf(a), isCrossRepository: false }]) });
     stood.gh.answer("view", viewAt(at));
     stood.gh.answer("repo", { out: JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "SQUASH" }) });
+    git(a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
     expect(await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined)).toBe("No inspection is cleared at the pull request's head, so Owlery does not merge it.");
     expect(merges(stood.gh)).toEqual([]);
   });

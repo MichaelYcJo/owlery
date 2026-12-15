@@ -44,7 +44,7 @@ export interface StoredWorkItem {
   accountId: number | null;
   /** Its worktree's size, as `du -sk` measured it once after its setup, in kilobytes of 1,024 bytes, with the time of the measure; null until it is measured. */
   worktreeSize: WorktreeSize | null;
-  /** The person's latest answer on its route, with the daemon's clock at the answer: in the "New work item" form at the creation, in a Claude Code pane of the work item where the creation carried none (`RepositoryStore#answerRoute`), or in the work item's view of Owlery's window (`RepositoryStore#setRoute`), whose answer replaces the one that stood; null where none of them carried one. Only the person's answer in Owlery's window, in the form or in the view, carries the merge, and no file of the branch changes it: the merge reads it as the person's choice (`chain/pull-request.ts#mergeOwed`). */
+  /** The person's latest answer on its route, with the daemon's clock at the answer: in the "New work item" form or the dialog "Open a release" at the creation, in a Claude Code pane of the work item where the creation carried none (`RepositoryStore#answerRoute`), or in the work item's view of Owlery's window (`RepositoryStore#setRoute`), whose answer replaces the one that stood; null where none of them carried one. Only the person's answer in Owlery's window, in the form, in the dialog that opens a release or in the view, carries the merge, and no file of the branch changes it: the merge reads it as the person's choice (`chain/pull-request.ts#mergeOwed`). */
   route: StoredRoute | null;
   /** The person's change of the route in the work item's view that no commit of its `routing.md` holds yet, with the grounds the person gave and the daemon's clock at the change, which `RepositoryStore#routeWritten` clears once a commit holds it; null where none waits, and in every store an earlier build wrote. */
   routeChange: RouteChange | null;
@@ -372,6 +372,8 @@ export class RepositoryStore {
   private setAsideFile: SetAside | null = null;
   // The work items whose chain the file held `running`, which the load read as stopped (`chain/store.ts#chainRead`), in the file's order.
   private readonly cut: number[] = [];
+  // What is told of each change the store writes (`onWrite`), in the order given.
+  private readonly told: (() => void)[] = [];
 
   constructor(
     runDir: string | undefined,
@@ -504,7 +506,8 @@ export class RepositoryStore {
    * stored it: not where no work item has the id, where the work item
    * stores a route, where the choice is no route (`isRouteChoice`), and
    * where its destination is the merge, which only the person's answer in
-   * Owlery's window grants, in the form or in the view (`setRoute`). The
+   * Owlery's window grants, in the form, in the dialog that opens a release
+   * or in the view (`setRoute`). The
    * store is written only where the route is stored.
    */
   answerRoute(id: number, choice: RouteChoice, at: "pane"): boolean {
@@ -701,7 +704,13 @@ export class RepositoryStore {
     }
   }
 
+  /** Tells `listener` after each change the store writes, its file or none, once the change stands in memory: an added or removed repository or work item, and each field set to another value. It is called inside the write, so it writes nothing into the store there, and what it owes from the change it takes later. */
+  onWrite(listener: () => void): void {
+    this.told.push(listener);
+  }
+
   private write(): void {
+    for (const tell of this.told) tell();
     if (this.file === undefined) return;
     // A daemon that starts meanwhile never reads a half-written file, and a write that fails removes its partial file.
     writeWholeFile(this.file, JSON.stringify({ ...this.counts, repositories: this.held } satisfies Stored));

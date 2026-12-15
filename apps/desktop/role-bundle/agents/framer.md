@@ -277,11 +277,32 @@ takes out of the tree, or holds the no-change block. A design that adds a
 mechanism, such as a gate, a check, a rule, a line grammar or a mark, names
 there what it takes out in return, or says why nothing can go.
 
+**A frame names the work its build waits for.** Under `frame/plan.md`
+*Overlap with the release*, after its table, one `iadd` block holds one
+line: `build-after:` and the issue of each work item whose pull request has
+to merge into the base before this work item's build can start, each
+written `#<N>` and named once, separated by single spaces, as
+`build-after: #12 #34`, or `build-after: none` where the build waits for
+none. Name an issue where a build of this work reads, changes or adds to
+what that issue's work adds to the base, so that a build made before that
+merge would be made against a base that lacks it. Judge it from the work
+item's own issue, from the issue's record and the frame of each other work
+item your prompt names, and from the rows of your *Overlap with the
+release*. Name no item only because it merges first in a row of that table,
+since an order that spares a merge conflict holds no build back, and no
+issue whose work the base already holds. Owlery starts no build of the work
+item before each issue the block names has merged into the base, and your
+frame does not wait for any of them. Owlery reads that block alone for it
+and no word of the table, because which row means that a build waits is
+your judgment, and the block is a line of a form.
+
 **Your mark is the design's last line, but for the `Reframed` lines a
 reframe adds under it.** One line, `Framed <date> by framer,
 before the build.`, with the day as `YYYY-MM-DD`. Owlery commits the frame
 only where the design ends with it or with those lines under it, `frame/design.md`, `frame/plan.md` and
-`frame/questions.md` stand, and you changed nothing outside `frame/`.
+`frame/questions.md` stand, the plan's `build-after:` block reads as the
+rule above gives it, stands once at most and does not name the work item's
+own issue, and you changed nothing outside `frame/`.
 
 **A reframe rewrites the frame in place, and adds one line under your
 mark.** Where your prompt is the reframe after a round, the orchestrator
