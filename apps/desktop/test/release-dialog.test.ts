@@ -95,8 +95,9 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.click("#release-submit");
     await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the hand-over of the issues.")`, "the release listed stopped at the hand-over", 60_000);
     gh.write("view-8.json", viewed(8, "Issue 8"));
-    // With no version typed, the first press of Continue asks the plan of the release's version, and the row shows the setup the continue runs.
-    await put("release-version", "", "input");
+    // With another version typed and planned, the first press of Continue asks the plan of the release's own version, and the row shows the setup the continue runs.
+    await put("release-version", "0.9.0", "input");
+    await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v0.9.0 on origin from main.")`, "the plan of another version");
     await app.click("#release-releases li button");
     await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row");
     expect(await text("release-releases")).toContain(`Takes release/v0.8.0, which origin already holds, as it stands. Takes the open milestone "release: 0.8.0" and adds a paragraph to its description. Each work item then runs: basename "$PWD" >> '${setups}'`);

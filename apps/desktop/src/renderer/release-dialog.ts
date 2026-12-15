@@ -80,7 +80,7 @@ export function showRelease(): void {
       item.append(Object.assign(document.createElement("span"), { textContent: row.planned === "" ? row.says : `${row.says} ${row.planned}` }));
       if (row.continues) {
         const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: row.sends ? "Continue with this setup" : "Continue" });
-        button.disabled = waiting(RELEASE) || (row.planned !== "" && !row.sends);
+        button.disabled = waiting(RELEASE);
         button.addEventListener("click", () => {
           const plan = planOf(dialog);
           if (row.sends && plan !== null && !("error" in plan)) {
