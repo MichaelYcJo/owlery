@@ -1,8 +1,9 @@
 // layer: process
 // The package command's decisions: the way of signing the variables give,
 // the check of a release's tag against the app's version, the configuration
-// the packager is handed, the images of the icon file, and the Dock's image
-// of a packaged app. No case runs the packager: a run downloads Electron's
+// the packager is handed, the files the release carries, the check of a
+// packaged app's update configuration, the images of the icon file, and the
+// Dock's image of a packaged app. No case runs the packager: a run downloads Electron's
 // archive and takes many seconds, so `package` and `package:verify` are
 // recorded runs of the phase that built them.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { dockImage } from "../src/main/dock-image";
-import { BUNDLE_ID, checkTag, iconImages, packageApp, packagerConfig, SIGNING_VARIABLES, signingWay } from "../src/package/package";
+import { BUNDLE_ID, checkTag, iconImages, packageApp, packagerConfig, releaseFiles, SIGNING_VARIABLES, signingWay, updateConfigFinding } from "../src/package/package";
 
 /** Each of the five variables, set to text. */
 const ALL = Object.fromEntries(SIGNING_VARIABLES.map((name) => [name, `${name}-value`]));
@@ -142,6 +143,50 @@ describe("packagerConfig", () => {
     expect("identity" in mac).toBe(false);
     expect(mac.notarize).toBe(true);
     expect(mac.forceCodeSigning).toBe(true);
+  });
+
+  it("names no publish configuration and no zip in the ad hoc way, so the app holds no update configuration and the packager writes no update's files", () => {
+    const config = packagerConfig("ad-hoc", ICNS);
+    expect(config.publish).toBeUndefined();
+    expect(config.mac.target).toEqual([{ target: "dmg", arch: ["arm64"] }]);
+    expect(config.mac.artifactName).toBeUndefined();
+  });
+
+  it("names this repository's GitHub releases and a zip of the app for arm64 beside the .dmg in the Developer ID way, so the packager writes the update's files and the app's update configuration", () => {
+    const config = packagerConfig("developer-id", ICNS);
+    expect(config.publish).toEqual({ provider: "github", owner: "MichaelYcJo", repo: "owlery" });
+    expect(config.mac.target).toEqual([
+      { target: "dmg", arch: ["arm64"] },
+      { target: "zip", arch: ["arm64"] },
+    ]);
+    expect(config.dmg).toEqual({ artifactName: "Owlery-arm64.dmg" });
+  });
+});
+
+describe("releaseFiles", () => {
+  it("lists the .dmg alone for an app signed ad hoc", () => {
+    expect(releaseFiles("ad-hoc", "0.8.0")).toEqual(["Owlery-arm64.dmg"]);
+  });
+
+  it("lists the update's files beside the .dmg for an app signed with the Developer ID certificate, the zip named by the version as the configuration names it", () => {
+    expect(releaseFiles("developer-id", "0.8.0")).toEqual(["Owlery-arm64.dmg", "latest-mac.yml", "Owlery-0.8.0-arm64-mac.zip", "Owlery-0.8.0-arm64-mac.zip.blockmap"]);
+    const pattern = packagerConfig("developer-id", "/tmp/icon/Owlery.icns").mac.artifactName;
+    expect(pattern?.replace("${version}", "0.8.0").replace("${ext}", "zip")).toBe("Owlery-0.8.0-arm64-mac.zip");
+  });
+});
+
+describe("updateConfigFinding", () => {
+  it("lets through an app signed with a Developer ID certificate that holds the update configuration, and an app signed otherwise that holds none", () => {
+    expect(updateConfigFinding(true, true)).toBeUndefined();
+    expect(updateConfigFinding(false, false)).toBeUndefined();
+  });
+
+  it("refuses an app signed with a Developer ID certificate that holds no update configuration, since it could not update itself", () => {
+    expect(updateConfigFinding(true, false)).toBe("the app is signed with a Developer ID certificate and holds no Contents/Resources/app-update.yml, so it cannot update itself");
+  });
+
+  it("refuses an app signed otherwise that holds the update configuration, since it would ask GitHub for an update it cannot install", () => {
+    expect(updateConfigFinding(false, true)).toBe("the app is not signed with a Developer ID certificate and holds Contents/Resources/app-update.yml, so it would ask GitHub for an update it cannot install");
   });
 });
 

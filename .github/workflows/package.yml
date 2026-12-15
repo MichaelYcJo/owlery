@@ -1,5 +1,6 @@
 # Builds the macOS app's .dmg at a release's tag and attaches it to that
-# tag's GitHub release. It runs at a pushed tag `v*`, and on a person's
+# tag's GitHub release, with the update's files where the app was signed
+# with the Developer ID certificate. It runs at a pushed tag `v*`, and on a person's
 # request that names a tag, which is how a released tag is built again once
 # the Developer ID certificate's secrets are set. It runs at no pull request,
 # so no run that a fork starts reads the signing secrets.
@@ -83,19 +84,31 @@ jobs:
       - name: verify
         run: pnpm --filter @owlery/desktop run package:verify
 
-      # A tag with a release gets the .dmg there, in place of one of the same
-      # name. A tag with none gets a draft release, which is published with
-      # the release's note once it is written.
+      # The release's files are the ones the package step listed in
+      # out/release-files.txt (`releaseFiles` of
+      # apps/desktop/src/package/package.ts): the .dmg alone where it signed
+      # ad hoc, and beside it, where it signed with the Developer ID
+      # certificate, the update's files an installed app reads: latest-mac.yml,
+      # the zip it names and the zip's .blockmap. A tag with a release gets
+      # them there, each in place of one of the same name. A tag with none
+      # gets a draft release, which is published with the release's note once
+      # it is written.
       - name: upload
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          dmg=apps/desktop/out/Owlery-arm64.dmg
+          out=apps/desktop/out
+          files=()
+          names=""
+          while IFS= read -r name; do
+            files+=("$out/$name")
+            names="$names $name"
+          done < "$out/release-files.txt"
           # The list holds the drafts too. grep reads it whole, so the list command never meets a closed pipe.
           if gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -Fx "$TAG" > /dev/null; then
-            gh release upload "$TAG" "$dmg" --clobber
-            echo "Attached Owlery-arm64.dmg to the release of $TAG." >> "$GITHUB_STEP_SUMMARY"
+            gh release upload "$TAG" "${files[@]}" --clobber
+            echo "Attached to the release of $TAG:$names." >> "$GITHUB_STEP_SUMMARY"
           else
-            gh release create "$TAG" "$dmg" --draft --verify-tag --title "Owlery ${TAG#v}" --notes ""
-            echo "Created a draft release of $TAG holding Owlery-arm64.dmg." >> "$GITHUB_STEP_SUMMARY"
+            gh release create "$TAG" "${files[@]}" --draft --verify-tag --title "Owlery ${TAG#v}" --notes ""
+            echo "Created a draft release of $TAG holding:$names." >> "$GITHUB_STEP_SUMMARY"
           fi
