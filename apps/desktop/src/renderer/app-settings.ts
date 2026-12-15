@@ -3,7 +3,8 @@
 // chosen. It holds the editor the files a pane printed open in, under it
 // what the "New work item" form's Create does with one issue picked, and
 // under that a row for each stage with the person's default model of the
-// stage and the lowest and the highest model it may take. The editor and
+// stage and the lowest and the highest model it may take, and under them the
+// budgets of each stage and of each work item. The editor and
 // that choice are this client's own: the main process keeps them
 // (src/main/editor.ts, src/main/create-choice.ts). The window
 // holds what the main process last said of the editor, so a link's card and
@@ -11,10 +12,12 @@
 // form's pick reads the file as well. The models are the daemon's state and not the
 // window's, so the rows draw what the daemon last said, a Save sends what the
 // person changed, and the daemon's `stageModels` is what the rows then draw.
+// The budgets are the daemon's state too, and stand the same way.
 import type { EditorState } from "../shared/ipc";
 import { type ModelChoice, type StageName, type StageRow, chosenOf, settingsRows } from "../shared/stage-models";
 import { RANGE_OPTIONS, type StageRange, endOf, rangeRefusal } from "../shared/stage-ranges";
 import { byId, held, request, send } from "./shared";
+import { BUDGET_ROWS, BUDGETS_SAYS, type BudgetKey, NO_BUDGET, budgetOfRow, fieldLabel, fieldsOf, readBudgets, sameBudgets } from "./view/budgets";
 import { SETTINGS_KEEP_FAILED, settingsChoice, settingsOptions, settingsValue } from "./view/create-choice";
 import { fileOpener, type FileOpener } from "./view/pane";
 
@@ -23,6 +26,8 @@ const field = byId<HTMLSelectElement>("app-settings-editor");
 const createField = byId<HTMLSelectElement>("app-settings-create");
 const stagesPlace = byId("app-settings-stages");
 const stagesSays = byId("app-settings-stages-says");
+const budgetsPlace = byId("app-settings-budgets");
+const budgetRows = byId("app-settings-budget-rows");
 const refusal = byId("app-settings-error");
 const submit = byId<HTMLButtonElement>("app-settings-submit");
 
@@ -37,6 +42,8 @@ let drawn: StageRow[] = [];
 const chosen = new Set<StageName>();
 const toDefault = new Set<StageName>();
 const rangeChosen = new Set<StageName>();
+// The fields of the budgets the person typed in since the dialog opened, by their ids, which a `budgets` that arrives while they type does not overwrite.
+const budgetTyped = new Set<string>();
 // The requests of the Save under way that the daemon has not answered, and whether one of them was refused.
 const asked = new Set<number>();
 let refused = false;
@@ -149,6 +156,76 @@ export function showStageModels(): void {
   stagesSays.textContent = says;
 }
 
+/** The field of a budget's unit in its row, or null where the row is not drawn. */
+function budgetField(key: BudgetKey, unit: "tokens" | "usd"): HTMLInputElement | null {
+  return budgetRows.querySelector<HTMLInputElement>(`#app-settings-budget-${key}-${unit}`);
+}
+
+/** Makes a budget's row, empty, on one line: its name, its field of tokens and its field of dollars with "$" before it. The columns are named once, above the rows. The values are `showBudgets`'s to fill. */
+function budgetPart(key: BudgetKey, name: string): HTMLElement {
+  const part = document.createElement("div");
+  part.className = "budget";
+  part.dataset.budget = key;
+  const label = document.createElement("span");
+  label.className = "budget-name";
+  label.textContent = name;
+  part.append(label);
+  const dollars = document.createElement("span");
+  dollars.className = "budget-dollars";
+  dollars.append(Object.assign(document.createElement("span"), { className: "budget-dollar", textContent: "$" }));
+  for (const unit of ["tokens", "usd"] as const) {
+    const id = `app-settings-budget-${key}-${unit}`;
+    const field = document.createElement("input");
+    field.id = id;
+    field.className = "budget-field";
+    field.inputMode = unit === "tokens" ? "numeric" : "decimal";
+    field.autocomplete = "off";
+    field.placeholder = NO_BUDGET;
+    field.setAttribute("aria-label", fieldLabel(name, unit));
+    field.addEventListener("input", () => budgetTyped.add(id));
+    if (unit === "tokens") part.append(field);
+    else {
+      dollars.append(field);
+      part.append(dollars);
+    }
+  }
+  return part;
+}
+
+/**
+ * Draws the budgets from what the daemon last said: a row for each stage in the
+ * order of the stages' rows and a last row for each work item, each with its
+ * fields of tokens and of dollars, and the sentence under them. The rows are
+ * made once for each opening and filled in place afterwards, so a `budgets`
+ * that arrives while a person types takes no field from under them: a field
+ * the person typed in keeps its text. Against a daemon that sends no budgets,
+ * no part stands.
+ */
+export function showBudgets(): void {
+  const budgets = held.budgets;
+  budgetsPlace.hidden = budgets === null;
+  if (budgets === null) {
+    budgetRows.replaceChildren();
+    return;
+  }
+  for (const { key, label } of BUDGET_ROWS) {
+    if (budgetField(key, "tokens") === null) budgetRows.append(budgetPart(key, label));
+    const shown = fieldsOf(budgetOfRow(budgets, key));
+    for (const unit of ["tokens", "usd"] as const) {
+      const field = budgetField(key, unit);
+      if (field && !budgetTyped.has(field.id)) field.value = shown[unit];
+    }
+  }
+  byId("app-settings-budgets-says").textContent = BUDGETS_SAYS;
+}
+
+/** The budgets as the fields hold them now, read as the daemon reads a request: the budgets, or the sentence that refuses the first value that does not read. A daemon that sends no budgets gives none, and nothing is read. */
+function budgetsAsked(): { budgets: NonNullable<typeof held.budgets> } | { refused: string } | null {
+  if (held.budgets === null) return null;
+  const fields = Object.fromEntries(BUDGET_ROWS.map(({ key }) => [key, { tokens: budgetField(key, "tokens")?.value ?? "", usd: budgetField(key, "usd")?.value ?? "" }])) as Record<BudgetKey, { tokens: string; usd: string }>;
+  return readBudgets(fields);
+}
+
 /**
  * Opens the dialog, where no other dialog or menu is open, with "Open files
  * in" offering each editor the Mac holds and "Show in Finder" last, on the
@@ -171,9 +248,12 @@ export async function openSettings(then?: () => void): Promise<void> {
   chosen.clear();
   toDefault.clear();
   rangeChosen.clear();
+  budgetTyped.clear();
   asked.clear();
   stagesPlace.replaceChildren();
   showStageModels();
+  budgetRows.replaceChildren();
+  showBudgets();
   refusal.textContent = "";
   submit.disabled = false;
   thenOpen = then;
@@ -232,7 +312,7 @@ export function takeStageModelAnswer(requestId: number, said: string | null): bo
   return true;
 }
 
-/** Has the dialog's buttons act: Cancel closes it, and Save keeps the editor and, where the person changed it, the choice of "Open, with one issue picked", sends the daemon each stage the person changed, and closes the dialog once every request is answered. A range that cannot hold its stage's model is refused before anything is kept or sent, and the dialog stays open on its sentence. */
+/** Has the dialog's buttons act: Cancel closes it, and Save keeps the editor and, where the person changed it, the choice of "Open, with one issue picked", sends the daemon each stage the person changed and the budgets where a field of them changed, and closes the dialog once every request is answered. A range that cannot hold its stage's model, and a budget that does not read, are refused before anything is kept or sent, and the dialog stays open on the sentence. */
 export function initSettings(): void {
   byId("app-settings-cancel").addEventListener("click", () => dialog.close());
   createField.addEventListener("change", () => {
@@ -254,6 +334,12 @@ export function initSettings(): void {
       refusal.textContent = rangeSays;
       return;
     }
+    const budgets = budgetsAsked();
+    if (budgets !== null && "refused" in budgets) {
+      refusal.textContent = budgets.refused;
+      return;
+    }
+    const budgetsChanged = budgets !== null && held.budgets !== null && !sameBudgets(held.budgets, budgets.budgets);
     submit.disabled = true;
     refusal.textContent = "";
     refused = false;
@@ -273,6 +359,11 @@ export function initSettings(): void {
         const requestId = request();
         asked.add(requestId);
         send({ type: "setStageModel", requestId, stage, model, ...(range === undefined ? {} : { lowest: range.lowest, highest: range.highest }) });
+      }
+      if (budgets !== null && "budgets" in budgets && budgetsChanged) {
+        const requestId = request();
+        asked.add(requestId);
+        send({ type: "setBudgets", requestId, budgets: budgets.budgets });
       }
       closeOnceAnswered();
     });

@@ -36,7 +36,7 @@ import type { ListedRelease } from "../shared/protocol-release";
 import type { Repository } from "../shared/protocol-repository";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { listScreen, type ListScreen } from "./list";
-import { initSettings, readEditorState, showStageModels, takeStageModelAnswer } from "./app-settings";
+import { initSettings, readEditorState, showBudgets, showStageModels, takeStageModelAnswer } from "./app-settings";
 import { initKeepAwake, showKeepAwake } from "./keep-awake";
 import { drawMachineDialog, initMachine, MACHINE, openMachine, showMachine, showMachineEntry } from "./machine";
 import { menuOpen } from "./menu";
@@ -455,6 +455,7 @@ const HANDLERS: Handlers = {
     showStageModels();
     // A daemon of an earlier build sends no budgets, and the window then holds none.
     held.budgets = message.budgets ?? null;
+    showBudgets();
     // A window that connected again holds terminals made under what the daemon said before.
     showScrollback();
     // A daemon of an earlier build sends no notice of its agent.
@@ -500,6 +501,7 @@ const HANDLERS: Handlers = {
   budgets(message) {
     // A budget changed, here or in another client.
     held.budgets = message.budgets;
+    showBudgets();
   },
   keepAwake(message) {
     // The daemon's choice changed, here or in another client, or its hold began or ended.
