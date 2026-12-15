@@ -25,6 +25,12 @@ describe("the watch of an open pull request", () => {
   const SECOND_URL = "https://github.com/owner/project/pull/2";
   const run = (name: string, status: string, conclusion: string | null = null) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "inspection" });
 
+  /** The pull request the store in the run folder holds for the work item of the id, read from its file with no client, whose hello would read it again. */
+  const storedIn = (runDir: string, id: number): PullRequest | null | undefined => {
+    const value = JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { workItems: { id: number; pullRequest: PullRequest | null }[] }[] | { repositories: { workItems: { id: number; pullRequest: PullRequest | null }[] }[] };
+    return (Array.isArray(value) ? value : value.repositories)[0]?.workItems.find((each) => each.id === id)?.pullRequest;
+  };
+
   /** What gh pr view answers for the first work item's pull request at the head given, with its checks and anything else given, after `seconds` where given. */
   type Answer = (rollup: unknown[], more?: Record<string, unknown>, seconds?: number) => void;
 
@@ -57,11 +63,7 @@ describe("the watch of an open pull request", () => {
     before({ gh, answer, repo: made.repo, base: made.base, branch: place.branch, worktree: place.worktree });
     const given: Partial<DaemonOptions> = { runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, prPollMs: 100, prRestPollMs: 60_000, now: () => 7, holdAwake: () => (seen.held++, { release: () => undefined }), ...options };
     const { daemon: d, url } = await daemon(given);
-    /** The pull request the daemon's store holds for the work item of the id, read from its file with no client, whose hello would read it again. */
-    const inStore = (id = 1): PullRequest | null | undefined => {
-      const value = JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { workItems: { id: number; pullRequest: PullRequest | null }[] }[] | { repositories: { workItems: { id: number; pullRequest: PullRequest | null }[] }[] };
-      return (Array.isArray(value) ? value : value.repositories)[0]?.workItems.find((each) => each.id === id)?.pullRequest;
-    };
+    const inStore = (id = 1): PullRequest | null | undefined => storedIn(runDir, id);
     /** Closes the daemon and starts a new one on the same folders and options, as a restart of the daemon does. */
     const restart = async () => {
       await d.close();
@@ -210,6 +212,28 @@ describe("the watch of an open pull request", () => {
     // A wait that measures time on purpose: the read let go would store the pull request within it.
     await pause(300, "no store once the read is let go");
     expect(w.inStore()).toBeNull();
+  });
+
+  it("looks at once for the pull request of a work item created while the daemon runs and follows nothing, and stores it before the rest wait with no hello or readLists after the creation (P3)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const runDir = join(made.base, "run");
+    mkdirSync(runDir);
+    bareRemote(made.base, made.repo);
+    // A person pushed the branch and opened its pull request on GitHub, outside Owlery.
+    git(made.repo, "push", "--quiet", "origin", "HEAD:refs/heads/opened-outside");
+    const gh = ghStandIn(cleanups, made.base);
+    gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: "opened-outside", isCrossRepository: false }]) });
+    // The rest wait is longer than the wait below, so only a look made at the creation stores the pull request within it.
+    const { url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, prPollMs: 100, prRestPollMs: 60_000, now: () => 7 });
+    const c = await client(url);
+    // The hello comes while the daemon holds no work item, so it arranges no turn of the watch.
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Opened outside", branch: "origin/opened-outside", cols: 80, rows: 24 });
+    const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
+    const found = await until(() => storedIn(runDir, workItem.id) ?? undefined, "the pull request the look found for the work item created");
+    expect(found).toMatchObject({ number: 1, url: PULL_REQUEST_URL, state: "open", failure: null });
+    expect(gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW]);
   });
 
   /** The `gh api` of the check runs of the check's name at the head given, as the read of a failed check's output asks it (`src/daemon/check-output.ts#readCheckOutput`). */

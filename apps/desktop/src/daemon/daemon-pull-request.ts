@@ -315,7 +315,11 @@ export class PullRequestSubject {
    * arranges no turn. The daemon arranges a turn once it listens, so each
    * followed pull request is read from the daemon's start, before any client
    * connects. A daemon that closed arranges none, and nothing the watch does
-   * holds the daemon or the Mac. What waits for the next turn (`turnWaits`)
+   * holds the daemon or the Mac. The daemon arranges it again each time it
+   * sends the lists (`daemon-clients.ts#ClientsSubject.broadcastInbox`), so a
+   * work item that a change made while the daemon runs followed or looked
+   * for, such as one created on a branch a person pushed, is read or looked
+   * for from that change. What waits for the next turn (`turnWaits`)
    * is settled once that turn has ended, and at once where no pull request is
    * followed, since only the followed ones are read again at once. The
    * outputs of the failed checks a turn's reads owe are read from the
