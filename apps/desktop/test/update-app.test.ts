@@ -145,7 +145,7 @@ describe("the update in the built app", () => {
     await done();
   });
 
-  // It puts a handler of its own on the main process's channel of the restart, which the app keeps until it stops and no later case asks. The handler tells the restart and answers once the case hands it the answer.
+  // It puts handlers of its own on the main process's channels of the restart and of the ask, which the app keeps until it stops and no later case asks. The handler of the restart tells the restart and answers once the case hands it the answer.
   it('offers the restart into the downloaded version, names the live pane as a session that keeps running, takes its press to the main process, says the restart while the main process holds it, says why the app keeps running where the main process answers that the daemon at work started from inside the app\'s folder, and draws no answer over a later opening or where nothing was offered (S8, S9)', async () => {
     // The main process's own handler first: in an app that cannot update itself the course holds no downloaded version, so the word installs nothing and answers null.
     expect(await app.evaluate<string>(`window.owlery.restartUpdate().then((answer) => JSON.stringify(answer), (error) => String(error))`)).toBe("null");
@@ -198,6 +198,13 @@ describe("the update in the built app", () => {
     await tell({ kind: "downloaded", version: "9.9.5" });
     await app.until(`document.querySelector("#status #update-notice")?.textContent === "Owlery 9.9.5 is downloaded and checked."`, "the notice of 9.9.5 downloaded after the answer");
     expect((await dialog()).head).toBe("Owlery 9.9.5 waits for the running sessions");
+    await done();
+    // Opened from the menu on the answer that the version is downloaded, the dialog says what the main process tells from the press on too.
+    await app.evaluateMain(`(electron.ipcMain.removeHandler(${JSON.stringify(Channel.checkForUpdates)}), electron.ipcMain.handle(${JSON.stringify(Channel.checkForUpdates)}, () => ({ kind: "downloaded", version: "9.9.5" })), true)`);
+    expect(await app.evaluateMain<boolean>(`(() => { const entry = electron.Menu.getApplicationMenu()?.getMenuItemById("check-for-updates"); if (!entry) return false; entry.click(); return true; })()`)).toBe(true);
+    await app.until(`document.getElementById("update-dialog").open && document.getElementById("update-head").textContent === "Owlery 9.9.5 is downloaded"`, "the dialog's answer at the menu that 9.9.5 is downloaded");
+    await pressRestart(4);
+    await answerRestart({ kind: "daemonAtWork", version: "9.9.5" });
     await done();
     await tell({ kind: "none" });
     await app.until(`document.querySelector("#status #update-notice") === null`, "the notice taken back");
