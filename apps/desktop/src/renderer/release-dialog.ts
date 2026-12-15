@@ -87,9 +87,9 @@ export function showRelease(): void {
             // The continue runs the setup command the row showed, as the press that opens a release runs the one the plan showed (`daemon-panes.ts#shownCommand`).
             ask(RELEASE, (requestId) => (presses.add(requestId), { type: "continueRelease", requestId, release: row.id, setupCommand: plan.setupCommand }));
           } else {
-            // The first press asks the plan of the release's version, so the row shows the setup before a press runs it.
+            // The first press asks the plan of the release's version afresh, since an earlier plan read the remote before the opening moved it, so the row shows the setup before a press runs it.
             versionField.value = row.version;
-            dialog = { ...dialog, version: row.version };
+            dialog = { ...dialog, version: row.version, plan: null };
             askPlan();
           }
           showRelease();
