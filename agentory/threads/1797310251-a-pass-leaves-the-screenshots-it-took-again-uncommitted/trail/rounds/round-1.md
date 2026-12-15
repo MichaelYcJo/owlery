@@ -45,6 +45,10 @@ A write not named here is a write you do not make.
 
 The fix also rewrites the `### Process changes` row of `changelog.md:11`. That row should say that the *Job* names the copy of a retaken shot as the crafter's write, and that Owlery commits the copy with the pass's record.
 
+```iadd
+verdict: fixed de4760825
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issue's first *Done when* line asks. `passWrites` now also takes each uncommitted file under `<directory>/screenshots/` (`stage-commit.ts:83`). Each pass has a case that writes a shot after the fix and finds it in the pass's record commit, with nothing left uncommitted:
