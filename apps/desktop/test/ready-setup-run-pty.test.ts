@@ -3,15 +3,16 @@
 // its real path: the command in a login shell, interactive, under a
 // pseudo-terminal, in a turn at `ready` of a daemon's keeper of turns, ended
 // by an ask at `build` that comes on the daemon's turn socket as the runner
-// of heavy commands sends it, and ended at its bound. The run's other arms,
+// of heavy commands sends it, ended at its bound, and ended by the close of a
+// daemon whose keeper of ready worktrees started it. The run's other arms,
 // with a start that runs no process, stand in `ready-setup-run.test.ts`.
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
-import { READY_SETUP_NAME, type ReadySetupEnd, boundSays, runReadySetup } from "../src/daemon/ready-setup-run";
+import { READY_SETUP_NAME, type ReadySetupEnd, type ReadyStart, boundSays, runReadySetup, startInTerminal } from "../src/daemon/ready-setup-run";
 import { TURN_SOCKET, TurnServer, takeTurn } from "../src/daemon/turn-socket";
-import { cleanups, daemon } from "./daemon-run";
+import { cleanups, client, daemon } from "./daemon-run";
 import { temporaryRepository } from "./repositories";
 import { until } from "./waits";
 
@@ -114,5 +115,33 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     await until(() => (!stands(-job) && !stands(child) ? true : undefined), "the end of the job's group, its second process among it");
     // The memory is read at the command's start and every 5 s after, so a run of 3 s holds the first reading, where a run ended at once may end before it.
     expect(readHeavyRuns(runDir)).toMatchObject([{ name: READY_SETUP_NAME, peakMemory: expect.any(Number) }]);
+  });
+
+  it("is ended by the daemon's close where a repository keeps a worktree ready whose setup runs, and the close settles once its command has ended and its turn's line is written", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const runDir = join(made.base, "run");
+    const home = join(made.base, "home");
+    const out = join(made.base, "out");
+    for (const dir of [runDir, home, out]) mkdirSync(dir);
+    // A command that does not end by itself, which writes its id once it runs.
+    const command = 'echo $$ > "$OUT/command.pid"; sleep 600\n';
+    writeFileSync(join(made.repo, ".worktreesetup"), command);
+    // The keeper's own start, under `/bin/zsh` with a home of the case's own, so no person's profile is read.
+    const readyStart: ReadyStart = (started, cwd, base) => startInTerminal({ ...started, command: "/bin/zsh" }, cwd, { ...base, HOME: home, OUT: out });
+    const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, readyStart });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "addRepository", requestId: 1, folder: made.repo });
+    await c.message("done", (m) => m.requestId === 1);
+    c.send({ type: "setRepository", requestId: 2, id: 1, keepReady: { setupCommand: command } });
+    const pid = await numberIn(out, "command.pid");
+    cleanups.push(() => {
+      if (stands(pid)) process.kill(pid, "SIGKILL");
+    });
+    expect([stands(pid), readHeavyRuns(runDir)]).toEqual([true, []]);
+    await d.close();
+    expect(stands(pid)).toBe(false);
+    expect(readHeavyRuns(runDir)).toMatchObject([{ repo: made.repo, workItemId: null, name: READY_SETUP_NAME, exitCode: null }]);
   });
 });
