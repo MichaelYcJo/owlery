@@ -684,15 +684,8 @@ export class Daemon {
       decided: (workItemId, decision) => this.record.decided(workItemId, decision),
       checkIdle: () => this.clientsSubject.checkIdle(),
       commitBounds: () => this.commitBounds(),
-      runStage: (workItemId, kind, round, role, worktree, prompt, after) => this.chainStage.runStage(workItemId, kind, round, role, worktree, prompt, after),
-      launchReads: (worktree, directory, stage) => this.chainStage.launchReads(worktree, directory, stage),
-      skeletonAt: (worktree, directory, head) => this.chainStage.skeletonAt(worktree, directory, head),
-      inspectorUnchanged: (worktree, directory, head, base) => this.chainStage.inspectorUnchanged(worktree, directory, head, base),
-      inspectorAccepted: (worktree, directory, head, base, reads) => this.chainStage.inspectorAccepted(worktree, directory, head, base, reads),
-      chainCommit: (item, directory, files, subject, stage) => this.chainStage.chainCommit(item, directory, files, subject, stage),
-      placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
-      turnOf: (item) => this.chainStage.turnOf(item),
-      listing: () => this.chainStage.listing(),
+      chainStage: this.chainStage,
+      releases: this.releases,
       runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.

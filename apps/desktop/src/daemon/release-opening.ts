@@ -3,9 +3,10 @@
 // person's input opens a release, whether a merge of each work item into the
 // release branch is offered, whether what already stands refuses the
 // version, the answers as the release keeps them, the paragraph the
-// milestone's description gains, and which picked issues the opening moves
-// into the milestone. The daemon's subject that runs an opening reads the
-// facts these take, and does what they decide.
+// milestone's description gains, which picked issues the opening moves
+// into the milestone, and the sentences a release's work item reads in its
+// routing and in its frame stage's prompt (H5, H6). The daemon's subject that
+// runs an opening reads the facts these take, and does what they decide.
 import { type OpenRelease, type Release, type ReleaseAnswers, isReleaseVersion, releaseBranch, releaseMilestoneTitle } from "../shared/protocol-release";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, isRouteChoice, mergesInto } from "../shared/protocol-route";
 import { dayOf } from "./chain/routing";
@@ -133,6 +134,31 @@ export function describedWith(text: string, release: Release): string {
   if (text.includes(paragraphLead(release.version))) return text;
   const kept = text.trimEnd();
   return kept === "" ? openingParagraph(release) : `${kept}\n\n${openingParagraph(release)}`;
+}
+
+/**
+ * The sentences that end *Why this way* of the routing a release's hand-over
+ * commits for the work item of `issue` (`frame/design.md` H5): the release's
+ * version and branch, the day the person opened it in the dialog "Open a
+ * release", the answer on the merge of each work item and the answer on who
+ * merges the release and tags it, each with its words and its day, and that
+ * the second grants the work item nothing (A6). The routing of the issue the
+ * release names for the version's move says, last, that its pull request is
+ * the release's first and moves the version (`versionMoveSays`).
+ */
+export function routingSays(release: Release, issue: number): string {
+  const { workItemMerges, releaseMerge } = release.answers;
+  return [
+    `The work item belongs to release ${release.version}, whose branch is ${release.branch}: the person opened the release on ${dayOf(release.openedAt)} in the dialog "Open a release" of Owlery's window.`,
+    `On the merge of each cleared work item into ${release.branch}, the person answered "${workItemMerges.words}" on ${dayOf(workItemMerges.at)}.`,
+    `On who merges the release into ${release.defaultBranch} and tags it, the person answered "${releaseMerge.words}" on ${dayOf(releaseMerge.at)}, which grants this work item nothing.`,
+    ...(issue === release.versionMove ? [versionMoveSays(release.version)] : []),
+  ].join(" ");
+}
+
+/** What the work item of the issue a release names for the version's move is told, in its routing and in its frame stage's prompt (`frame/design.md` H5, H6): its pull request is the release's first, and moves the version as the repository's documents give the move. */
+export function versionMoveSays(version: string): string {
+  return `This work item's pull request is the first of release ${version}, and moves the repository's version to ${version}, as the repository's documents give the move.`;
 }
 
 /** The picked issues the opening moves into the milestone: each that is not among the milestone's issues, in the person's order. */

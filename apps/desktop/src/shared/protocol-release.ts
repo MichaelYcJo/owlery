@@ -197,3 +197,14 @@ export function releaseBranch(version: string): string {
 export function releaseMilestoneTitle(version: string): string {
   return `release: ${version}`;
 }
+
+/**
+ * Whether a work item whose base branch is `baseBranch` is a work item of the
+ * release built on `branch` (`frame/design.md` H2): its base branch, read
+ * without a remote's name, is the release's branch. A base that names the
+ * branch itself, as a local branch, is one too, and a work item with no base
+ * branch is none.
+ */
+export function ofRelease(baseBranch: string | null, branch: string): boolean {
+  return baseBranch !== null && (baseBranch === branch || baseBranch.slice(baseBranch.indexOf("/") + 1) === branch);
+}

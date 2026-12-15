@@ -1,11 +1,12 @@
 // layer: daemon
 // A release opened from a milestone's issues (`src/daemon/daemon-releases.ts`,
-// #919, `frame/design.md` A1 to A4 and A7 to A12): the dialog's reads, the
+// #919, `frame/design.md` A1 to A5 and A7 to A12): the dialog's reads, the
 // press that cuts the release branch on a bare remote, takes or makes the
 // milestone through a stand-in for `gh`, moves the picked issues and hands
 // them over as one request, the refusals before anything is made, a step
 // that fails and the press that continues it, two presses at once, and the
-// daemon's end during a step. Every daemon runs on the fake adapter, on a
+// daemon's end during a step, and what each work item a release hands over
+// reads of it in its routing and its frame stage's prompt. Every daemon runs on the fake adapter, on a
 // temporary repository whose remote is a bare repository beside it, and no
 // case reaches GitHub. The decisions these cases see the daemon act on are
 // calls in `release-opening.test.ts`, the store's in `releases.test.ts`, and
@@ -14,9 +15,14 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
+import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { remoteReadOf, releaseRemoteOf } from "../src/daemon/daemon-releases";
+import { routingSays, versionMoveSays } from "../src/daemon/release-opening";
 import { DAEMON_ENDED, RELEASES_FILE } from "../src/daemon/releases";
+import type { Release } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
+import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
+import { noted } from "./chain-roles";
 import { cleanups, client, daemon } from "./daemon-run";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -96,7 +102,7 @@ function environment(): Record<string, string> {
 }
 
 /**
- * A temporary repository whose `main` holds the records place, pushed to a
+ * A temporary repository whose `main` holds the records place with a broad gate, pushed to a
  * bare remote `origin` beside it, the stand-in for `gh` with issues 7 and 8
  * to read, and a daemon on a run folder of the case's own that keeps the
  * repository, with a client that was told what it holds.
@@ -106,6 +112,8 @@ async function releasing(more: Partial<DaemonOptions> = {}) {
   cleanups.push(made.remove);
   mkdirSync(join(made.repo, "agentory"));
   writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+  // A broad gate the chain of each work item a release hands over can name, so it reaches its frame stage.
+  writeFileSync(join(made.repo, "agentory", "config.json"), `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true" }, null, 2)}\n`);
   git(made.repo, "add", "agentory");
   git(made.repo, "commit", "--quiet", "-m", "chore: the records place");
   const remote = join(made.base, "remote.git");
@@ -214,6 +222,35 @@ describe("a release opened from a milestone's issues", () => {
     expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8"))).toMatchObject({ nextReleaseId: 2, releases: [{ id: 1, state: "open" }] });
     const later = await client(url);
     expect((await later.message("ready")).releases?.map(({ id, state }) => [id, state])).toEqual([[1, "open"]]);
+  });
+
+  it("commits in each work item's routing the release's sentences, the version's move in the routing of the issue named for it alone, and puts the line of the move in that work item's frame stage's prompt alone (A5)", async () => {
+    const { adapter, started } = noted(fakeAdapter());
+    const { repo, c } = await releasing({ roleAdapter: adapter });
+    c.send(press(repo, 1, { issues: [7, 8], versionMove: 8 }));
+    await c.message("releaseOpened", (m) => m.requestId === 1);
+    const lists = await c.message("inbox", (m) => m.releases?.[0]?.state === "open" && m.workItems.length === 2);
+    const release = lists.releases?.[0] as Release;
+    const routingOf = (number: number): string => {
+      const item = lists.workItems.find((workItem) => workItem.issue?.number === number);
+      if (item === undefined || item.branch === null) throw new Error(`no work item of issue #${String(number)} with a branch`);
+      const [directory = ""] = git(item.worktree, "ls-tree", "--name-only", `${item.branch}:agentory/threads`).split("\n");
+      return git(item.worktree, "show", `${item.branch}:agentory/threads/${directory}/routing.md`);
+    };
+    expect(routingOf(7)).toContain(`\n## Why this way\n\nThe person chose the route "${ROUTE_OPTIONS.find((option) => option.value === "whole")?.label ?? ""}" and "${DESTINATION_LABELS["pull-request"]}". Handed over 2026-12-15 by the person, in the dialog "Open a release" of Owlery's window. The work item was made from issue #7, which \`issue.md\` beside this file holds as it stood then. ${routingSays(release, 7)}\n`);
+    expect(routingOf(8)).toContain(` ${routingSays(release, 8)}\n`);
+    expect(routingSays(release, 8)).toContain(versionMoveSays("0.8.0"));
+    expect(routingOf(7)).not.toContain(versionMoveSays("0.8.0"));
+    // Each work item's chain reaches its frame stage, whose prompt names the version's move in the work item of issue 8 alone.
+    const framers = await until(() => {
+      const prompts = started.filter((options) => options.role?.role === "framer");
+      return prompts.length === 2 ? prompts : undefined;
+    }, "the frame stage of each work item", { read: () => started.map((options) => options.role) });
+    const line = `- The version: ${versionMoveSays("0.8.0")}`;
+    const ofIssue = (number: number) => framers.find((options) => lists.workItems.find((item) => item.issue?.number === number)?.worktree === options.cwd);
+    expect(ofIssue(8)?.prompt).toContain(`/issue.md\`\n${line}\n`);
+    expect(ofIssue(7)?.prompt).toBeDefined();
+    expect(ofIssue(7)?.prompt).not.toContain("- The version:");
   });
 
   it("takes a release branch and an open milestone that already stand: the branch is not moved, the description keeps its text and gains the paragraph, and only the picked issue not in the milestone moves (A7)", async () => {

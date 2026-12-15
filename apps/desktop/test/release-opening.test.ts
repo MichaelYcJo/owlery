@@ -4,11 +4,13 @@
 // release's branch and its milestone (`src/shared/protocol-release.ts`):
 // which input opens a release, where a merge of each work item is offered,
 // what already standing refuses a version, the answers a release keeps, the
-// paragraph its milestone gains once, and the issues the opening moves (#919,
-// `frame/design.md` A4, A7, A8 and H4).
+// paragraph its milestone gains once, the issues the opening moves, the work
+// items that are a release's, and what a release's work item is told in its
+// routing and its frame stage's prompt (#919, `frame/design.md` A4, A7, A8,
+// H2, H4, H5 and H6).
 import { describe, expect, it } from "vitest";
-import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, openingParagraph, paragraphLead, releaseTag, standingRefusal } from "../src/daemon/release-opening";
-import { type Release, isReleaseVersion, releaseBranch, releaseMilestoneTitle } from "../src/shared/protocol-release";
+import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, openingParagraph, paragraphLead, releaseTag, routingSays, standingRefusal, versionMoveSays } from "../src/daemon/release-opening";
+import { type Release, isReleaseVersion, ofRelease, releaseBranch, releaseMilestoneTitle } from "../src/shared/protocol-release";
 import { DEFAULT_BRANCH_PATTERN } from "../src/shared/protocol-route";
 
 /** The 2026-12-15 09:00 of the machine's own clock, the day the paragraph names. */
@@ -50,6 +52,31 @@ describe("the names a version gives", () => {
   it("reads a version that starts with a digit and holds ASCII letters, digits, dots and hyphens, with no two dots together and no dot, hyphen or .lock at its end", () => {
     expect(["0.8.0", "1", "2.0.0-rc1", "10.4-beta.2"].filter(isReleaseVersion)).toEqual(["0.8.0", "1", "2.0.0-rc1", "10.4-beta.2"]);
     expect(["", "v0.8.0", ".8", "0..8", "0.8.", "0.8-", "0.8.lock", "0.8 0", "0.8/1", "0.8_1", "0.8.é"].filter(isReleaseVersion)).toEqual([]);
+  });
+
+  it("reads a work item as the release's where its base branch, without a remote's name, is the release's branch, and as none with no base branch or another (H2)", () => {
+    expect(["origin/release/v0.8.0", "upstream/release/v0.8.0", "release/v0.8.0"].map((base) => ofRelease(base, "release/v0.8.0"))).toEqual([true, true, true]);
+    expect([null, "main", "origin/main", "origin/release/v0.8.1", "release/v0.8.0-rc", "origin/hotfix/release/v0.8.0"].map((base) => ofRelease(base, "release/v0.8.0"))).toEqual([false, false, false, false, false, false]);
+  });
+});
+
+describe("what a release's work item is told", () => {
+  /** The release with the answer on each work item's merge given on 2026-12-15 and the one on the release's merge on 2026-12-16, so each sentence's day is its own answer's. */
+  const answered: Release = { ...RELEASE, answers: { ...RELEASE.answers, releaseMerge: { ...RELEASE.answers.releaseMerge, at: new Date(2026, 11, 16, 9).getTime() } } };
+
+  it("ends the routing with the release's version and branch, the day the person opened it in the dialog, and each answer with its words and its day, and grants nothing by the answer on the release's merge (H5, A6)", () => {
+    expect(routingSays(answered, 919)).toBe(
+      [
+        `The work item belongs to release 0.8.0, whose branch is release/v0.8.0: the person opened the release on 2026-12-15 in the dialog "Open a release" of Owlery's window.`,
+        `On the merge of each cleared work item into release/v0.8.0, the person answered "Merge each into release/v0.8.0" on 2026-12-15.`,
+        `On who merges the release into main and tags it, the person answered "I merge it and tag it" on 2026-12-16, which grants this work item nothing.`,
+      ].join(" "),
+    );
+  });
+
+  it("tells the work item of the issue named for the version's move alone, last, that its pull request is the release's first and moves the version (H5, H6)", () => {
+    expect(routingSays(answered, 917)).toBe(`${routingSays(answered, 919)} ${versionMoveSays("0.8.0")}`);
+    expect(versionMoveSays("0.8.0")).toBe("This work item's pull request is the first of release 0.8.0, and moves the repository's version to 0.8.0, as the repository's documents give the move.");
   });
 });
 

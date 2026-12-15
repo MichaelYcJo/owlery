@@ -24,7 +24,7 @@
 import { join } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import { type ListedRelease, OPENING_STEPS, type OpeningStep, type Release, isReleaseVersion, releaseBranch, releaseMilestoneTitle } from "../shared/protocol-release";
+import { type ListedRelease, OPENING_STEPS, type OpeningStep, type Release, isReleaseVersion, ofRelease, releaseBranch, releaseMilestoneTitle } from "../shared/protocol-release";
 import { wholeFolder } from "./creation-checks";
 import type { HandOverGiven } from "./daemon-creation";
 import { workItemDirectory } from "./decision-record";
@@ -127,6 +127,11 @@ export class ReleasesSubject {
   listed(): ListedRelease[] {
     const folders = new Map(this.uses.store.repositories().map((repository) => [repository.id, repository.folder]));
     return this.releases.releases().map((release) => ({ ...release, repo: folders.get(release.repositoryId) ?? null }));
+  }
+
+  /** The release a work item of the repository `repositoryId` whose base branch is `baseBranch` belongs to (`frame/design.md` H2), or null where it belongs to none, as the frame stage's prompt reads it (H6). */
+  releaseOf(repositoryId: number, baseBranch: string | null): Release | null {
+    return this.releases.releases().find((release) => release.repositoryId === repositoryId && ofRelease(baseBranch, release.branch)) ?? null;
   }
 
   /** What `ready` says of a `releases.json` the store could not read at the daemon's start (`releases.ts#releasesSetAsideNotice`), and nothing where it read its file or found none. */
@@ -317,7 +322,7 @@ export class ReleasesSubject {
         // An issue that has a work item of the release already, from a hand-over a failure or the daemon's end cut short, is not handed over again.
         const made = this.workItemsOf(release);
         const left = release.issues.filter((number) => !made.has(number));
-        const request = left.length === 0 ? (made.values().next().value ?? null) : await this.uses.handOverFrom(opening.socket, { repo: opening.folder, base: `${release.remote}/${release.branch}`, numbers: left, route: release.answers.route, setupCommand: opening.setupCommand, ...SETUP_SIZE });
+        const request = left.length === 0 ? (made.values().next().value ?? null) : await this.uses.handOverFrom(opening.socket, { repo: opening.folder, base: `${release.remote}/${release.branch}`, numbers: left, route: release.answers.route, setupCommand: opening.setupCommand, ...SETUP_SIZE, release });
         this.releases.set(release.id, { request });
         return;
       }
@@ -333,9 +338,7 @@ export class ReleasesSubject {
   private workItemsOf(release: Release): Map<number, number | null> {
     const made = new Map<number, number | null>();
     for (const { repository, item } of this.uses.store.workItems()) {
-      if (repository.id !== release.repositoryId || item.baseBranch === null) continue;
-      const base = item.baseBranch === release.branch ? release.branch : item.baseBranch.slice(item.baseBranch.indexOf("/") + 1);
-      if (base !== release.branch) continue;
+      if (repository.id !== release.repositoryId || !ofRelease(item.baseBranch, release.branch)) continue;
       const directory = workItemDirectory(item.worktree, item.branch);
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
       const issue = text === null ? null : readIssueRecord(text);

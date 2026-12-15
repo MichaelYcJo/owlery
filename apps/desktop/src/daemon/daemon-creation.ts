@@ -11,6 +11,7 @@
 import type { WebSocket } from "ws";
 import { basename } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { Release } from "../shared/protocol-release";
 import type { RouteChoice } from "../shared/protocol-route";
 import type { WorkItemPorts } from "../shared/protocol-work-item";
 import { type RouteAnswer, dayOf } from "./chain/routing";
@@ -23,6 +24,7 @@ import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import type { GitHubCli } from "./github";
 import { basePrefix } from "./hotfix-prefix";
 import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues } from "./issues";
+import { routingSays } from "./release-opening";
 import type { RecordTimes } from "./record-times";
 import { onOwlChain, rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
@@ -51,7 +53,7 @@ async function undoCreation(place: Worktree, owned: string | null, number: numbe
   }
 }
 
-/** What a hand-over is given: the repository's folder, the base its work items start from, as `createWorkItem` names one, the issues' numbers in order, the route, the setup command as the person was shown it, and the size of each setup pane. */
+/** What a hand-over is given: the repository's folder, the base its work items start from, as `createWorkItem` names one, the issues' numbers in order, the route, the setup command as the person was shown it, the size of each setup pane, and the release the hand-over is made for, or null for a hand-over from the form. */
 export interface HandOverGiven {
   repo: string;
   base: string | undefined;
@@ -60,6 +62,7 @@ export interface HandOverGiven {
   setupCommand: string | null;
   cols: number;
   rows: number;
+  release: Release | null;
 }
 
 /** The options of the daemon a creation reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -392,14 +395,15 @@ export class CreationSubject {
    * commit, with the routing of the route the person chose in the form where
    * `route` gives one, answered on the day of the creation, and with the
    * framer and the crafter in its rows where `handedOver` says a hand-over
-   * made it (`chain/routing.ts#routingText`).
+   * made it, and with the sentences of the release `release` names where a
+   * release's opening made it (`chain/routing.ts#routingText`).
    * It gives the worktree as the work item is stored, with its branch. Where
    * a step fails, it removes the worktree, with every file the creation wrote
    * there, and the branch the creation made, a local branch made to track a
    * remote's among them, and throws what failed: no work item is kept. A
    * branch the person picked that was theirs stays.
    */
-  private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null, handedOver = false): Promise<Worktree> {
+  private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null, handedOver = false, release: Release | null = null): Promise<Worktree> {
     let made: string | null = null;
     try {
       let { branch } = place;
@@ -413,7 +417,7 @@ export class CreationSubject {
       const now = (this.options.now ?? Date.now)();
       // The direct route is refused before a creation from an issue reaches here, so a route stands with its destination.
       const answer: RouteAnswer | null = route === null || route.route === "direct" || route.destination === null ? null : { route: route.route, destination: route.destination, answered: dayOf(now) };
-      await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer, handedOver);
+      await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer, handedOver, release === null ? null : routingSays(release, issue.number));
       return { ...place, branch, ownsBranch: place.ownsBranch || made !== null };
     } catch (error) {
       await undoCreation(place, made ?? (place.ownsBranch ? place.branch : null), issue.number);
@@ -439,7 +443,7 @@ export class CreationSubject {
    * (`daemon-chain-start.ts#ChainStartSubject.startHandedOver`).
    */
   private async handOver(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>, numbers: readonly number[], route: RouteChoice | null): Promise<void> {
-    const stored = await this.handIssuesOver(socket, { repo: message.repo, base: message.base, numbers, route, setupCommand: shownCommand(message), cols: message.cols, rows: message.rows });
+    const stored = await this.handIssuesOver(socket, { repo: message.repo, base: message.base, numbers, route, setupCommand: shownCommand(message), cols: message.cols, rows: message.rows, release: null });
     this.send(socket, { type: "done", requestId: message.requestId });
     // Nobody drives the work from a pane, so the daemon starts each chain, a judgment of a route left to the orchestrator among its stages.
     for (const held of stored) this.startHandedOver(held.item.id);
@@ -450,7 +454,7 @@ export class CreationSubject {
    * message: a release's opening hands its picked issues over from the
    * release branch (`daemon-releases.ts#ReleasesSubject`). It runs in the
    * queue of changes as a creation does, hands the issues over as `handOver`
-   * does, the setup pane of each work item sized as `given` names it, starts
+   * does, each routing with the sentences of the release `given` names, the setup pane of each work item sized as `given` names it, starts
    * each chain, and gives the request the work items share. It throws the
    * sentence of the issue it failed at, and keeps no work item then.
    */
@@ -491,7 +495,7 @@ export class CreationSubject {
         const ports = await this.portsFor(places.map((chosen) => chosen.ports));
         const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches }));
         const title = issue.title.trim() || basename(made.worktree);
-        places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route, true)), title, number: issue.number, ports });
+        places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route, true, given.release)), title, number: issue.number, ports });
       }
     } catch (error) {
       // The last made goes first, so each undo meets the repository as its creation left it.

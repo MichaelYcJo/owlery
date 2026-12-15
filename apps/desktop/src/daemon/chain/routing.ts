@@ -150,9 +150,14 @@ export function routeQuestions(skeleton: SkeletonName = OWL_CHAIN_SKELETON): { a
  * sentence that names the person's own session; every other routing holds
  * `the session` in both rows. Where `answer` is null, `skeleton` is the work
  * item's, and a skeleton whose route where nobody chose is the inspection
- * alone writes that route's rows and says so in *Why this way*.
+ * alone writes that route's rows and says so in *Why this way*. Where
+ * `release` gives the sentences of a release's work item
+ * (`release-opening.ts#routingSays`), the hand-over was made at the opening of
+ * that release: the routing names the dialog "Open a release" where it would
+ * name the "New work item" form, and *Why this way* ends with the sentences
+ * (`frame/design.md` H5 of #919).
  */
-export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, issue: number | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map(), grounds: string | null = null, handedOver = false, skeleton: SkeletonName = OWL_CHAIN_SKELETON): string {
+export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, issue: number | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map(), grounds: string | null = null, handedOver = false, skeleton: SkeletonName = OWL_CHAIN_SKELETON, release: string | null = null): string {
   const chosen = modelsValue(models);
   const left = answer?.route === "left";
   const automated = left ? "yes" : automation;
@@ -162,8 +167,10 @@ export function routingText(workItem: string, branch: string, date: string, auto
   const destination = answer === null ? null : DESTINATIONS[answer.destination];
   // A route left to the orchestrator says why it holds `Automation` `yes` in its own sentence.
   const gave = automation === null ? "" : " The session that started the chain gave the answer on `Automation`.";
+  // Where the person answered: the form of a work item, or the dialog that opened the release the work item was handed over for.
+  const form = release === null ? `the "New work item" form` : `the dialog "Open a release"`;
   // A hand-over names the framer and the crafter, so no sentence of it names the person's own session.
-  const handed = ` Handed over ${date} by the person, in the "New work item" form of Owlery's window.`;
+  const handed = ` Handed over ${date} by the person, in ${form} of Owlery's window.`;
   const session = handedOver ? handed : " The person's own session plans and builds the work.";
   const pane = answer?.in === "pane" ? " in a Claude Code pane of Owlery" : answer?.in === "view" ? " in the work item's view of Owlery's window" : "";
   // A pane's answer is given before the pane's first edit, and the view's whenever the person changes the route.
@@ -173,7 +180,7 @@ export function routingText(workItem: string, branch: string, date: string, auto
   const picked = issue === null ? "" : ` The work item was made from issue #${String(issue)}, which \`issue.md\` beside this file holds as it stood then.`;
   // The sentence of a routing written where nobody chose a route and the skeleton runs no review round.
   const alone = `The work item's workflow runs the skeleton ${skeleton}, which runs no review round, so the routing holds the inspection alone.`;
-  const why =
+  const said =
     answer === null
       ? issue === null
         ? `The branch was built in the person's own session, and its chain was started for an inspection of it.${unchosen ? ` ${alone}` : ""}${gave}`
@@ -183,7 +190,8 @@ export function routingText(workItem: string, branch: string, date: string, auto
       : left
         ? `The person left the route to the orchestrator${pane} and chose "${destination?.words ?? ""}".${reasons} The run goes on without stopping for a question.${session} ${LEFT_SAYS}${picked}`
         : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}"${pane}${when}.${reasons}${session}${gave}${picked}`;
-  const answeredBy = answer === null ? "" : left ? `Answered ${answer.answered} by the person, who left the route to the orchestrator${pane}.` : pane === "" ? `Answered ${answer.answered} by the person, in the "New work item" form of Owlery's window.` : `Answered ${answer.answered} by the person,${pane}.`;
+  const why = release === null ? said : `${said} ${release}`;
+  const answeredBy = answer === null ? "" : left ? `Answered ${answer.answered} by the person, who left the route to the orchestrator${pane}.` : pane === "" ? `Answered ${answer.answered} by the person, in ${form} of Owlery's window.` : `Answered ${answer.answered} by the person,${pane}.`;
   const text = [
     `# Routing: ${workItem}`,
     "",
