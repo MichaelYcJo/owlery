@@ -259,7 +259,7 @@ describe("the turns on the machine", () => {
     expect((await ask(turns, "third", "build").turn)?.load).toBeNull();
   });
 
-  it("gives a ready worktree's setup its turn after every other place, only where no other ask waits, and to the one that asked first at `ready`", async () => {
+  it("gives a ready worktree's setup its turn after every other place, only where no other ask waits or holds a turn at another place, and to the one that asked first at `ready`", async () => {
     const { turns, tick } = keeper(1);
     const first = ask(turns, "first", "outside");
     const ready = ask(turns, "ready", "ready");
@@ -306,9 +306,27 @@ describe("the turns on the machine", () => {
     const { turns } = keeper(3);
     const ready = (await ask(turns, "ready", "ready").turn)!;
     const build = (await ask(turns, "build", "build").turn)!;
-    const later = (await ask(turns, "later ready", "ready").turn)!;
+    const laterAsk = ask(turns, "later ready", "ready");
     expect([build.beside(), overLoad(build, CORES)]).toEqual([0, false]);
-    expect([ready.beside(), later.beside()]).toEqual([1, 1]);
+    build.end();
+    const later = (await laterAsk.turn)!;
+    expect([ready.beside(), later.beside()]).toEqual([1, 0]);
+  });
+
+  it("gives an ask at `ready` no turn while a turn at another place is held, though the limit has room, so a setup that gave its turn up does not start again beside the command it gave it up to, and gives it once that turn ends", async () => {
+    const { turns } = keeper(2);
+    const ready = (await ask(turns, "ready", "ready").turn)!;
+    const gate = ask(turns, "gate", "gate");
+    expect([gate.waits, ready.wanted.aborted]).toEqual([false, true]);
+    ready.end();
+    const again = ask(turns, "ready again", "ready");
+    expect(again.waits).toBe(true);
+    expect(shown(turns)).toEqual(["running gate", "waiting ready again"]);
+    const gateTurn = (await gate.turn)!;
+    expect(gateTurn.beside()).toBe(0);
+    gateTurn.end();
+    expect(shown(turns)).toEqual(["running ready again"]);
+    expect(await within(settledOf(again.turn), { ms: 100 })).toBe(true);
   });
 });
 

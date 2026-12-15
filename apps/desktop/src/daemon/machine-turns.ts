@@ -125,9 +125,12 @@ interface Entry {
  * turn no other is given one, whatever the limit. A turn is never taken
  * back for an ask that waits: a turn at `ready` has its asker told, through
  * `Turn.wanted`, that another ask came, and a turn at `ready` counts in no
- * other turn's `beside`. An ask at `ready` tells no turn at `ready`, so two
- * ready worktrees' setups do not end each other in turn and neither
- * finishes. A turn ends at its `end` and where its asker is gone; a lower
+ * other turn's `beside`. An ask at `ready` is given its turn only while no
+ * turn at another place is held, so a ready worktree's setup that gave its
+ * turn up does not start again beside the command it gave it up to, which
+ * would load the machine for a turn that does not count it. An ask at
+ * `ready` tells no turn at `ready`, so two ready worktrees' setups do not end
+ * each other in turn and neither finishes. A turn ends at its `end` and where its asker is gone; a lower
  * limit stops nothing and holds for the next turn, and a higher one gives
  * the next turns at once. Each ask and each grant is one synchronous step,
  * so the daemon's one thread needs no lock.
@@ -216,11 +219,13 @@ export class MachineTurns {
     return [...this.waiting].sort((a, b) => rank(a) - rank(b));
   }
 
-  /** Gives turns to those that wait first while fewer hold one than the limit, none of them alone, and the first that waits must not run alone or finds none holding one. */
+  /** Gives turns to those that wait first while fewer hold one than the limit, none of them alone, and the first that waits must not run alone or finds none holding one, and at `ready` finds no turn at another place held. */
   private give(): void {
     while (this.running.length < this.limit && !this.running.some((entry) => entry.ask.alone === true)) {
       const [next] = this.ordered();
       if (next === undefined || (next.ask.alone === true && this.running.length > 0)) return;
+      // A ready worktree's setup runs beside no command at another place, whose turn does not count it (`Turn.beside`); `ready` is the last place, so no ask after it waits behind this return.
+      if (next.ask.place === "ready" && this.running.some((entry) => entry.ask.place !== "ready")) return;
       this.waiting.splice(this.waiting.indexOf(next), 1);
       for (const other of this.running) {
         if (other.ask.place !== "ready") next.beside.add(other);
