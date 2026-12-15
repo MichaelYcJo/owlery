@@ -7,11 +7,12 @@
 // `.worktreeinclude` and no `.worktreesetup`, so no setup command runs and no
 // case starts a pane or a pty: the command's run, its turn and every other
 // arm of the keeper stand in `ready-worktree.test.ts`.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { MachineReader } from "../src/daemon/machine";
 import { READY_REASON, noSetupSays } from "../src/daemon/ready-worktree";
+import { READY_FILE } from "../src/daemon/ready-worktrees-file";
 import { READING } from "./daemon-machine-cases";
 import { answerTo, archivePlanOf, restorePlanOf } from "./daemon-archive-cases";
 import { FIRST_BLOCK, NONE_RUNNING, SECOND_BLOCK, cleanups, client, daemon } from "./daemon-run";
@@ -42,14 +43,14 @@ const linked = (repo: string): [string, string | null][] =>
 
 /** A daemon on the repository with keeping turned on, and its client, once the ready worktree is ready. */
 async function keptReady(made: ReturnType<typeof includeOnly>) {
-  const { url } = await daemon({ runDir: made.runDir, worktreesRoot: made.root });
+  const { daemon: d, url } = await daemon({ runDir: made.runDir, worktreesRoot: made.root });
   const c = await client(url);
   await c.message("ready");
   c.send({ type: "addRepository", requestId: 1, folder: made.repo });
   await c.message("done", (m) => m.requestId === 1);
   c.send({ type: "setRepository", requestId: 2, id: 1, keepReady: { setupCommand: null } });
   await c.message("inbox", (m) => m.repositories[0]?.readyWorktree?.state === "ready");
-  return c;
+  return Object.assign(c, { d });
 }
 
 /** Waits for the lists that carry the repository's ready worktree ready at `commit`. */
@@ -125,6 +126,20 @@ describe("a ready worktree through the daemon", () => {
     expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: restore.stamp, setupCommand: null })).toMatchObject({ type: "done" });
     const listed = await c.message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && item.ports !== null));
     expect(listed.workItems.find((item) => item.id === workItem.id)?.ports).toEqual(SECOND_BLOCK);
+  });
+
+  it("removes at its start a ready worktree that no file of the keeper names, as after the file was lost", async () => {
+    const made = includeOnly();
+    const first = await keptReady(made);
+    const [[ready] = []] = linked(made.repo);
+    // The first daemon closes before the next starts on the same run folder, whose keeper's file is then lost.
+    await first.d.close();
+    rmSync(join(made.runDir, READY_FILE));
+    const { url } = await daemon({ runDir: made.runDir, worktreesRoot: made.root });
+    const c = await client(url);
+    expect((await c.message("ready")).repositories[0]?.readyWorktree).toBeNull();
+    await c.until(() => (linked(made.repo).length === 0 ? true : undefined));
+    expect(existsSync(ready!)).toBe(false);
   });
 
   it("refuses keeping for a repository that holds neither setup file, and sets nothing else of the message", async () => {

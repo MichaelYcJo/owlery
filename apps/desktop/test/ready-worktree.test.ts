@@ -9,14 +9,14 @@
 // the file's world. The decisions it makes from values stand in
 // `ready-worktree-decisions.test.ts`, and the switch through a running
 // daemon in `daemon-ready-worktree.test.ts`.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { PlanDisk } from "../src/shared/protocol-machine";
 import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import type { ReadyStart } from "../src/daemon/ready-setup-run";
-import { COMMAND_CHANGED_READY, READY_REASON, ReadyKeeper, type ReadyUses, noSetupSays } from "../src/daemon/ready-worktree";
+import { COMMAND_CHANGED_READY, NO_SETUP_NOW, READY_REASON, ReadyKeeper, type ReadyUses, noSetupSays } from "../src/daemon/ready-worktree";
 import { READY_FILE, readKeepings } from "../src/daemon/ready-worktrees-file";
 import { type HeavyRunTaken, turnGiver } from "../src/daemon/turn-socket";
 import { commitFile, git, temporaryRepository } from "./repositories";
@@ -88,7 +88,9 @@ async function keeperOf(held: WorkItemPorts[] = []) {
   const { start, started } = fakeStart();
   const room: { disk: PlanDisk | undefined } = { disk: undefined };
   const measured: string[] = [];
-  const store = { repositories: () => [{ folder: made.repo }], workItems: () => held.map((ports) => ({ item: { ports } })) } as unknown as ReadyUses["store"];
+  // The repositories the store keeps, which a case empties to read a repository the daemon no longer keeps.
+  const repos = [made.repo];
+  const store = { repositories: () => repos.map((folder) => ({ folder })), workItems: () => held.map((ports) => ({ item: { ports } })) } as unknown as ReadyUses["store"];
   const uses: ReadyUses = {
     store,
     turnGiver: () => giver,
@@ -109,7 +111,7 @@ async function keeperOf(held: WorkItemPorts[] = []) {
     cleanups.push(() => keeper.close());
     return keeper;
   };
-  return { ...made, turns, kept, started, room, measured, keeper: keeperNow(), again: keeperNow };
+  return { ...made, turns, kept, started, room, measured, repos, keeper: keeperNow(), again: keeperNow };
 }
 
 /** The linked worktrees git lists, each as its folder, its `HEAD`, whether it stands detached and the reason of its lock. */
@@ -224,8 +226,33 @@ describe("the keeper of ready worktrees", () => {
     expect(k.keeper.shown(k.repo)).toMatchObject({ command: COMMAND, why: COMMAND_CHANGED_READY, commit: null });
     expect([linked(k.repo), k.keeper.readyPorts(), k.started.length]).toEqual([[], [], 1]);
     await k.keeper.setKeeping(k.repo, { setupCommand: "npm ci\n" });
+    // Both setup files gone hold it too, with its own sentence.
+    rmSync(join(k.repo, ".worktreesetup"));
+    rmSync(join(k.repo, ".worktreeinclude"));
+    await k.keeper.refresh(k.repo);
+    expect(k.keeper.shown(k.repo)).toMatchObject({ state: "held", why: NO_SETUP_NOW });
+    writeFileSync(join(k.repo, ".worktreesetup"), "npm ci\n");
+    await k.keeper.setKeeping(k.repo, { setupCommand: "npm ci\n" });
     const next = await startOf(k.started, 1);
     expect(next.args.at(-1)).toBe("npm ci\n");
+  });
+
+  it("fails where an included path cannot be copied, starts no command and removes the worktree", async () => {
+    const k = await keeperOf();
+    chmodSync(join(k.repo, ".env"), 0o000);
+    await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    expect((await reaches(k.keeper, k.repo, "failed")).why).toMatch(/^1 included path could not be copied; \.env: /u);
+    expect([k.started, linked(k.repo)]).toEqual([[], []]);
+  });
+
+  it("gives a second repository's ready worktree a block apart from the first one's", async () => {
+    const k = await readyOne();
+    const other = temporaryRepository("other");
+    cleanups.push(other.remove);
+    writeFileSync(join(other.repo, ".worktreesetup"), COMMAND);
+    await k.keeper.setKeeping(other.repo, { setupCommand: COMMAND });
+    expect((await startOf(k.started, 1)).env).toMatchObject({ OWLERY_PORT: "41010" });
+    expect(k.keeper.readyPorts()).toEqual([{ first: 41000, count: 10 }, { first: 41010, count: 10 }]);
   });
 
   it("holds the ready worktree where the worktrees that stand would pass the cap or the disk would fall under what is kept free, removing the one that stands, and makes it once the limit lets it", async () => {
@@ -273,6 +300,15 @@ describe("the keeper of ready worktrees", () => {
     const third = k.again();
     await third.start();
     expect([linked(k.repo).map(({ folder }) => folder), third.shown(k.repo)?.state, k.started.length]).toEqual([[remade.cwd], "ready", 2]);
+  });
+
+  it("turns keeping off at its start for a repository the daemon no longer keeps, and removes its ready worktree", async () => {
+    const k = await readyOne();
+    await k.keeper.close();
+    k.repos.length = 0;
+    const next = k.again();
+    await next.start();
+    expect([next.shown(k.repo), linked(k.repo), [...readKeepings(k.runDir).keys()]]).toEqual([null, [], []]);
   });
 
   it("removes at its start each worktree locked with its reason that no file names, as after the file was lost, and never one locked with another reason or none", async () => {
