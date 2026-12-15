@@ -5,9 +5,10 @@
 // its file, `ready-worktrees.json` (`src/daemon/ready-worktrees-file.ts`), and
 // the digest of what an included path holds (`src/daemon/ready-made-from.ts`).
 // The keeper over a repository stands in `ready-worktree.test.ts`.
-import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { PlanDisk } from "../src/shared/protocol-machine";
 import { type MadeFrom, sameMadeFrom, walkDigest } from "../src/daemon/ready-made-from";
@@ -127,5 +128,34 @@ describe("what a ready worktree was made from", () => {
     expect(added).not.toBe(touched);
     rmSync(path, { recursive: true });
     expect(await walkDigest(path)).not.toBe(added);
+  });
+
+  it("digests a folder it cannot list as one that holds nothing below it, and throws for none", async () => {
+    const path = join(folder(), "closed");
+    mkdirSync(path);
+    writeFileSync(join(path, "inside"), "x");
+    chmodSync(path, 0o000);
+    try {
+      expect(await walkDigest(path)).toMatch(/^[0-9a-f]{64}$/u);
+    } finally {
+      chmodSync(path, 0o755);
+    }
+  });
+
+  it("reads an `.asar` file as the file it is under the Electron the daemon runs on, so a change of the archive's modification time changes the digest", async () => {
+    // Electron's own `fs` reads an archive as a folder and refuses to copy it, so the case copies and touches it through `original-fs`.
+    const original = createRequire(process.execPath)("original-fs") as typeof import("node:fs");
+    const path = join(folder(), "node_modules");
+    mkdirSync(path);
+    const archive = join(path, "app.asar");
+    original.copyFileSync(join(dirname(process.execPath), "..", "Resources", "default_app.asar"), archive);
+    try {
+      original.utimesSync(archive, new Date(1_000_000_000_000), new Date(1_000_000_000_000));
+      const first = await walkDigest(path);
+      original.utimesSync(archive, new Date(2_000_000_000_000), new Date(2_000_000_000_000));
+      expect(await walkDigest(path)).not.toBe(first);
+    } finally {
+      original.rmSync(archive, { force: true });
+    }
   });
 });

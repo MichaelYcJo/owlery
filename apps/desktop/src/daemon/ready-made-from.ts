@@ -8,7 +8,8 @@
 // where it differs. Nothing here writes.
 import { createHash } from "node:crypto";
 import { type Stats } from "node:fs";
-import { lstat, readFile, readdir } from "node:fs/promises";
+import * as nodeFs from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { INCLUDE_FILE, SETUP_FILE, includedPaths } from "./worktree-setup";
 import { defaultStart } from "./worktrees";
@@ -35,21 +36,28 @@ function kindOf(stats: Stats): string {
  * its kind, its size and its modification time, the entries of a folder in
  * the order of their names. An entry that does not stand gives no line. A change of any entry's kind, size or modification time, an entry
  * added and an entry removed each change the digest; a change that keeps all
- * three of every entry does not.
+ * three of every entry does not. Electron's own `fs`, which the daemon runs
+ * on, reads an `.asar` file as a folder of the archive's entries, each with
+ * the time of the process that reads it, so a walk through it would differ
+ * in each process and miss a change of the archive. Under Electron the walk
+ * reads through `original-fs`, which reads the archive as the file it is, as
+ * Node.js does; `original-fs` is a module of Electron alone, so outside
+ * Electron the walk reads through `node:fs/promises`.
  */
 export async function walkDigest(path: string): Promise<string> {
+  const fs: Pick<typeof nodeFs, "lstat" | "readdir"> = process.versions.electron === undefined ? nodeFs : (createRequire(process.execPath)("original-fs") as typeof import("node:fs")).promises;
   const hash = createHash("sha256");
   const walk = async (entry: string, below: string): Promise<void> => {
     let stats: Stats;
     try {
-      stats = await lstat(entry);
+      stats = await fs.lstat(entry);
     } catch {
       // An entry that does not stand adds no line, which tells it from any entry that does.
       return;
     }
     hash.update(`${below}\t${kindOf(stats)}\t${String(stats.size)}\t${String(stats.mtimeMs)}\n`);
     if (!stats.isDirectory()) return;
-    const names = (await readdir(entry).catch(() => [] as string[])).sort();
+    const names = (await fs.readdir(entry).catch(() => [] as string[])).sort();
     for (const name of names) await walk(join(entry, name), below === "" ? name : `${below}/${name}`);
   };
   await walk(path, "");
@@ -58,7 +66,7 @@ export async function walkDigest(path: string): Promise<string> {
 
 /** The text of a file of the main checkout, or null where none stands or it cannot be read as a file. */
 async function textOf(file: string): Promise<string | null> {
-  return readFile(file, "utf8").catch(() => null);
+  return nodeFs.readFile(file, "utf8").catch(() => null);
 }
 
 /**
