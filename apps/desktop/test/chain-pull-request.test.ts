@@ -266,8 +266,8 @@ describe("the pull request stage of a work item's chain", () => {
     await again(c, a.id, "rested");
     const at = head(a.worktree);
     expect(c.workItem(a.id)?.pullRequest).toMatchObject({ head: earlier, pushed: at });
-    gh.release("view");
     const after = views();
+    gh.release("view");
     // A wait that measures time on purpose: the stage's next read comes within it, a short wait after the stage, and a read at the held read's wait of a minute would not.
     await pause(1500, "the read a short wait after the stage");
     expect(c.workItem(a.id)?.pullRequest).toMatchObject({ head: earlier, pushed: at });

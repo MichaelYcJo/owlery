@@ -142,9 +142,9 @@ describe("the press of Merge", () => {
     expect(await p.press(1)).toMatchObject({ type: "error", requestId: 1 });
     // The watch's read, let go, gives the head as it read it before the press.
     p.gh.answer("view", viewed(p.at));
+    const after = views();
     p.gh.release("view");
     const done = await p.c.message("done", (m) => m.requestId === 7);
-    const after = views();
     // The lists the answer carries hold what was stored as the watch's read ended.
     const lists = p.c.messages.slice(0, p.c.messages.indexOf(done)).filter((m) => m.type === "inbox").at(-1) as Extract<ServerMessage, { type: "inbox" }> | undefined;
     expect(lists?.workItems.find((item) => item.id === p.a.id)?.pullRequest?.head).toBe("e".repeat(40));
