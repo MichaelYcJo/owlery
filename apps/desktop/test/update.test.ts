@@ -215,10 +215,10 @@ describe("updateCourse", () => {
     ]);
   });
 
-  it("starts no look while a download or its check runs, at the timer or at the person's ask, and answers the ask with what it holds (S16)", async () => {
+  it("starts no look while a download or its check runs, at the timer or at the person's ask, answers the ask with what it holds, and looks again at the timer once they ended (S16)", async () => {
     const ends = gate<Fetched>();
     const trusted = gate<Trust>();
-    const { made, timers, asked } = course([{ kind: "newer", version: "0.9.0" }], { downloads: [{ percents: [40], ends: ends.promise }], trusts: [trusted.promise] });
+    const { made, timers, asked } = course([{ kind: "newer", version: "0.9.0" }, { kind: "newer", version: "0.9.0" }], { downloads: [{ percents: [40], ends: ends.promise }], trusts: [trusted.promise] });
     made.start();
     await turn();
     const download = made.download();
@@ -233,6 +233,9 @@ describe("updateCourse", () => {
     trusted.open({ kind: "trusted" });
     await download;
     expect(made.state()).toEqual({ kind: "downloaded", version: "0.9.0" });
+    timers[0]?.run();
+    await turn();
+    expect(asked()).toBe(2);
   });
 
   it("downloads once a look under way has ended, the version that look found", async () => {

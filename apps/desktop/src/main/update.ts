@@ -124,9 +124,9 @@ export function updateCourse(acts: UpdateActs): UpdateCourse {
       return { kind: "failed", reason: found.reason };
     },
     async download() {
-      if (!acts.updates || fetching !== null) return;
       if (running !== null) await running;
-      if (fetching !== null || (held.kind !== "available" && held.kind !== "downloadFailed")) return;
+      // A download under way holds its own state, and a build that cannot update itself holds `cannot`, so each word but the first finds no version offered.
+      if (held.kind !== "available" && held.kind !== "downloadFailed") return;
       fetching = fetch(held.version).finally(() => {
         fetching = null;
       });
