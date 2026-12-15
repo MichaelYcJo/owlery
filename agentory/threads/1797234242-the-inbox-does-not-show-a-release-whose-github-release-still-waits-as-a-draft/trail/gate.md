@@ -13,3 +13,10 @@ The gate at 530f4d86dd83 ran the typecheck and 14 test files for the change sinc
 run: 530f4d86d against 671c95094
 plugin: 0.59.0
 ```
+
+The gate at 99d8ac91e70e ran the typecheck and 82 test files for the change since its last run at 530f4d86dd83: passed. The 1-minute load was 11.63 when the run started and 11.20 when it ended, on 12 cores.
+
+```iadd
+run: 99d8ac91e against 5b1929705
+plugin: 0.59.0
+```
