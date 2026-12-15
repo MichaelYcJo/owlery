@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { accountChoices, accountName, accountRemoval, accountRows, heldAccounts, type HeldAccounts, lineAccount, newPaneMenu, offersAccounts, paneAccountChange, paneButtonTitle, REFRESH_SAYS, tabAccount, viewAccount } from "../src/renderer/view/accounts";
+import { accountChoices, accountName, accountRemoval, accountRows, heldAccounts, type HeldAccounts, lineAccount, newPaneMenu, offersAccounts, paneAccountChange, paneButtonTitle, tabAccount, viewAccount } from "../src/renderer/view/accounts";
 import { inboxLine } from "../src/renderer/view/line";
 import { paneMenu } from "../src/renderer/view/pane";
 import { runningSessions } from "../src/renderer/view/removal";
@@ -15,8 +15,11 @@ describe("accounts in the window", () => {
   const HOME = { id: 2, name: "Home", made: false, folder: "/Users/person/.claude-home", signedIn: null, loginEndsAt: null, limits: [], refresh: null };
   const HELD = { accounts: [SYSTEM, WORK, HOME], defaultId: 0 };
 
-  it("holds the accounts and the default a daemon sends, and none against a daemon of an earlier build, which sends neither, so the window shows no account control and no account name (scenario 14)", () => {
-    expect(heldAccounts({ accounts: [SYSTEM, WORK], defaultAccountId: 1 })).toEqual({ accounts: [SYSTEM, WORK], defaultId: 1, refreshesUsage: false });
+  it("holds the accounts and the default a daemon sends, and none against a daemon of an earlier build, which sends neither, so the window shows no account control and no account name (scenario 14); reads whether the agent hands over limit values from `handsLimits`, and from `refreshesUsage` where a daemon of an earlier build sends none (#73 S12)", () => {
+    expect(heldAccounts({ accounts: [SYSTEM, WORK], defaultAccountId: 1 })).toEqual({ accounts: [SYSTEM, WORK], defaultId: 1, refreshesUsage: false, handsLimits: false });
+    expect(heldAccounts({ accounts: [SYSTEM], defaultAccountId: 0, refreshesUsage: true })).toMatchObject({ refreshesUsage: true, handsLimits: true });
+    expect(heldAccounts({ accounts: [SYSTEM], defaultAccountId: 0, refreshesUsage: true, handsLimits: false })).toMatchObject({ refreshesUsage: true, handsLimits: false });
+    expect(heldAccounts({ accounts: [SYSTEM], defaultAccountId: 0, refreshesUsage: false, handsLimits: true })).toMatchObject({ refreshesUsage: false, handsLimits: true });
     expect(heldAccounts({})).toBeNull();
     expect(offersAccounts(null)).toBe(false);
     expect(lineAccount({ ...LOGIN, accountId: 1 }, PROJECT, [], [], null)).toBe("");
@@ -87,7 +90,6 @@ describe("accounts in the window", () => {
     // A session that waits for the machine will hand over its values once it starts, as the daemon reads it.
     expect(offers(held, [], [headless(5, { accountId: 1, state: "queued" })])).toEqual([true, false, true]);
     expect(offers({ ...held, accounts: [SYSTEM, { ...WORK, refresh: { state: "running", startedAt: NOW } }, HOME] })).toEqual([true, false, true]);
-    expect(REFRESH_SAYS).toBe("A refresh starts one short Claude Code session under the account, and uses a little of its limit.");
   });
 
   it("says each limit value the CLI handed over with its window and its time, and no number it did not hand over; and the last refresh, running or ended, with what it handed over and its cost (scenario 15's row)", () => {

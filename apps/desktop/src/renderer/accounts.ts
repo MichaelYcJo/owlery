@@ -6,7 +6,8 @@
 import { type ClientMessage } from "../shared/protocol";
 import { byId, held, request, send } from "./shared";
 import { askedSignIn, closeSignIn, showSignIn, SIGN_IN_SIZE, signInRefused } from "./sign-in-pane";
-import { accountRemoval, accountRows, REFRESH_SAYS } from "./view/accounts";
+import { accountRemoval, accountRows } from "./view/accounts";
+import { REFRESH_SAYS } from "./view/usage";
 import { dialogOpen } from "./dialog";
 
 export const accountsDialog = byId<HTMLDialogElement>("accounts-dialog");
@@ -51,8 +52,8 @@ export function showAccountsEntry(): void {
   accountsButton.hidden = held.accounts === null;
 }
 
-/** Opens the Accounts dialog, against a daemon that keeps accounts and where no other dialog is open. */
-function openAccounts(): void {
+/** Opens the Accounts dialog, against a daemon that keeps accounts and where no other dialog is open: from its entry in the sidebar's foot, from the application menu and from the usage panel (./usage). */
+export function openAccounts(): void {
   if (held.accounts === null || dialogOpen()) return;
   renamingAccount = undefined;
   removingAccount = undefined;

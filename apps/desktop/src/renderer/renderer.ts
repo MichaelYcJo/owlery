@@ -16,7 +16,8 @@
 // with the dialog that names the sessions it ends, its delete with the
 // dialog that names what would be lost, and the dialog that asks before the
 // daemon ends, for a restart or for a complete quit, at a choice of the
-// application menu, are ./removal; and the Accounts dialog is ./accounts.
+// application menu, are ./removal; and the Accounts dialog is ./accounts,
+// and the usage meter with its panel ./usage.
 // What a dialog's wait on the daemon's answer needs is ./dialog, and the
 // lists several dialogs draw are ./dialog-lists. How a menu is drawn is ./menu. The theme, the appearance
 // and their two controls are ./theme, and the choice of when the Mac is kept awake
@@ -79,6 +80,7 @@ import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPl
 import { initRelease, releaseDialogElement, showRelease, takeRelease, takeReleaseRefusal } from "./release-dialog";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
+import { drawUsage, initUsage, takeUsageAnswer } from "./usage";
 import { lineOf, rowOf, rowButton, openRepositoryMenu, openWorkItemMenu, initMenus } from "./menus";
 import { initRestore, readRestorePlan, restore, restoreDialogElement, showRestore, takeRestorePlan, takeRestorePlanRefused } from "./restore";
 import { openWorkItemForm, workItemDialog, issues, takeLateRegistration, kindField, formRequest, createdSays, takeCreated, takePlan, takeBase, takeHandedOver, takeRegistered, takeRegistrationRefused, takeFormRefusal, initForm } from "./form";
@@ -303,6 +305,8 @@ function readAgain(): void {
 /** Takes a headless session the daemon sent, and names it in the removal's dialog, in the dialog before an archive, in the delete dialog and in the dialog that asks before the daemon ends, where one is open: a session that started or ended is one the dialog has to say. */
 function takeHeadlessSession(headless: HeadlessInfo): void {
   takeHeadless(headless);
+  // The usage panel counts the sessions that run under each account.
+  drawUsage();
   if (removeDialog.open) showRemove();
   if (sessionsDialog.open) showArchive();
   if (deleteDialog.open) showDelete();
@@ -342,6 +346,8 @@ function onNotificationClick(session: Pick<SessionInfo, "id" | "workItemId">): v
  */
 function drawLists(): void {
   showSidebar();
+  // The meter and the open usage panel read the accounts, the panes and the work items.
+  drawUsage();
   // The archived screen lists the archived work items of a repository the daemon keeps.
   if (front === "archived" && !repositoryOf(held.archivedOf)) openList("inbox");
   else listInFront()?.show();
@@ -453,6 +459,7 @@ const HANDLERS: Handlers = {
     // A daemon of an earlier build sends no accounts, and the window then shows no control of them.
     held.accounts = heldAccounts(message);
     showAccountsEntry();
+    drawUsage();
     // The counts of this `ready` were read from git at this window's hello, so the work items the summary lists are chosen here, and held until the next load. What each line says is worked out again at each drawing.
     held.changed = held.lastLook ? changedSet(held.lastLook, held.workItems, held.sessions, held.paneKinds) : { ids: [], unread: [] };
     showPaneButtons();
@@ -584,6 +591,7 @@ const HANDLERS: Handlers = {
     if (answered(message.requestId, null)) return;
     if (takeStageModelAnswer(message.requestId, null)) return;
     if (takeAccountsAnswer(message.requestId, null)) return;
+    if (takeUsageAnswer(message.requestId, null)) return;
     // The answers a person sent to a parked work item's questions, or to a request's batch, were taken.
     if (takeAnswers(message.requestId, null) || takeBatchAnswers(message.requestId, null) || takeAccountChange(message.requestId, null) || takePaneName(message.requestId, null)) return;
     takeRenamed(message);
@@ -685,6 +693,8 @@ const HANDLERS: Handlers = {
     if (takeReleaseRefusal(message)) return;
     // A refused request of the Accounts dialog is said in it.
     if (takeAccountsAnswer(message.requestId, said)) return;
+    // A refused refresh of the usage panel is said in it, which stays open.
+    if (takeUsageAnswer(message.requestId, said)) return;
     // A refused default of a stage is the Settings dialog's to show.
     if (takeStageModelAnswer(message.requestId, said)) return;
     takeRegistrationRefused(message);
@@ -833,6 +843,7 @@ initForm();
 initWorkItemDialogs();
 initRepositoryDialogs();
 initAccounts();
+initUsage(openView);
 initSettings();
 // A link's card names the editor the person chose, read once the page loads and again at each Save (./app-settings).
 void readEditorState();

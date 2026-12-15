@@ -1,0 +1,119 @@
+// layer: logic
+import { describe, expect, it } from "vitest";
+import type { HeldAccounts } from "../src/renderer/view/accounts";
+import { frontAccount, fullestLimit, KEYED_SAYS, NO_VALUE_SAYS, NOT_HANDED_SAYS, REFRESH_SAYS, usageBlocks, usageMeter } from "../src/renderer/view/usage";
+import type { Account, AccountLimit } from "../src/shared/protocol-accounts";
+import { headless, LOGIN, NOW, PROJECT, SEARCH, session } from "./view-fixtures";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/** A limit value of `window`, `used` of it, resetting in two hours and arrived five minutes ago, with the fields given over those. */
+function limit(window: string, used: number | null, fields: Partial<AccountLimit> = {}): AccountLimit {
+  return { status: "ok", used, resetsAt: NOW + 2 * HOUR, window, at: NOW - 5 * MINUTE, ...fields };
+}
+
+describe("the usage meter and its panel", () => {
+  const SYSTEM: Account = { id: 0, name: "System default", made: false, folder: null, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null };
+  const WORK: Account = { id: 1, name: "Work", made: false, folder: "/Users/person/.claude-work", signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null };
+  const HOME: Account = { id: 2, name: "Home", made: false, folder: "/Users/person/.claude-home", signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null };
+  const HELD: HeldAccounts = { accounts: [SYSTEM, WORK, HOME], defaultId: 0, refreshesUsage: true, handsLimits: true };
+  const withLimits = (id: number, limits: AccountLimit[], fields: Partial<Account> = {}): HeldAccounts => ({ ...HELD, accounts: HELD.accounts.map((account) => (account.id === id ? { ...account, limits, ...fields } : account)) });
+  const block = (held: HeldAccounts, id: number, front = 0) => usageBlocks(held, front, NOW, [], [], []).find((shown) => shown.id === id);
+
+  it("takes as the account in front the one the pane in front names in a work item's view, else that work item's account as its sessions take it, else the default on every other screen, and passes over an account the window no longer holds (S2)", () => {
+    const repository = { ...PROJECT, accountId: 1 };
+    const view = (pane: ReturnType<typeof session> | undefined, workItem = LOGIN) => ({ workItem, repository, pane });
+    expect(frontAccount({ ...HELD, defaultId: 2 }, null)).toBe(2);
+    expect(frontAccount(HELD, view(session(3, { accountId: 2 })))).toBe(2);
+    // A place in front of the panes, a pane launched under none, and one under an account removed since, each leave it to the work item.
+    expect(frontAccount(HELD, view(undefined))).toBe(1);
+    expect(frontAccount(HELD, view(session(3, { accountId: null })))).toBe(1);
+    expect(frontAccount(HELD, view(session(3, { accountId: 9 })))).toBe(1);
+    expect(frontAccount(HELD, view(undefined, { ...LOGIN, accountId: 2 }))).toBe(2);
+    expect(frontAccount(HELD, { workItem: LOGIN, repository: undefined, pane: undefined })).toBe(0);
+    expect(frontAccount(HELD, view(undefined, { ...LOGIN, accountId: 9 }))).toBe(0);
+  });
+
+  it("shows on the meter the fullest window: the largest share among the values whose reset time has not passed, the first where two are equal, with the account, the window and the value's age in its tooltip, and no meter against a daemon that keeps no accounts (S1, S3, S12)", () => {
+    const passed = limit("an_hourly", 0.9, { resetsAt: NOW - MINUTE });
+    const weekly = limit("seven_day", 0.57, { status: "near" });
+    expect(fullestLimit([limit("five_hour", 0.2), weekly, passed, limit("seven_day_opus", 0.57)], NOW)).toBe(weekly);
+    expect(usageMeter(withLimits(1, [limit("five_hour", 0.2), weekly, passed]), 1, NOW)).toEqual({ share: 0.57, status: "near", says: "Usage of Work: Weekly limit, 57% used, as of 5 min ago" });
+    // A value with no reset time has not reset.
+    expect(fullestLimit([limit("five_hour", 0.3, { resetsAt: null })], NOW)?.used).toBe(0.3);
+    expect(usageMeter(null, 0, NOW)).toBeNull();
+    expect(usageMeter(HELD, 9, NOW)).toBeNull();
+  });
+
+  it("draws no share where an account handed over no value, or only values that hold no share or whose windows have reset, and says why in its tooltip and in the panel, where a value with a status and no share says the status in words (S3, S4)", () => {
+    expect(usageMeter(HELD, 1, NOW)).toEqual({ share: null, status: null, says: `Usage of Work: ${NO_VALUE_SAYS}` });
+    expect(block(HELD, 1)).toMatchObject({ age: null, says: NO_VALUE_SAYS, windows: [] });
+    const statusOnly = withLimits(1, [limit("seven_day", null, { status: "near" })]);
+    expect(usageMeter(statusOnly, 1, NOW)).toEqual({ share: null, status: null, says: "Usage of Work: Its values show no share of a window that has not reset." });
+    expect(block(statusOnly, 1)).toMatchObject({ says: null, windows: [{ name: "Weekly limit", share: null, status: "near", says: "resets in 2 h, near the limit" }] });
+    // A value that holds neither a share nor a status is no value of the window.
+    expect(block(withLimits(1, [limit("five_hour", null, { status: null })]), 1)).toMatchObject({ says: NO_VALUE_SAYS, windows: [] });
+    const reset = withLimits(1, [limit("five_hour", 0.95, { status: "reached", resetsAt: NOW - MINUTE })]);
+    expect(usageMeter(reset, 1, NOW)?.share).toBeNull();
+    expect(block(reset, 1)?.windows).toEqual([{ name: "5-hour limit", share: null, status: null, says: "has reset since this value arrived" }]);
+  });
+
+  it("shows no number for an account whose latest turn reported a cost billed to its login, which runs under an API key, and shows its kept values again once a turn reports a converted cost; an account that carries no such word reads as one with none (S5, S12)", () => {
+    const values = [limit("five_hour", 0.42)];
+    const keyed = withLimits(1, values, { keyed: true });
+    expect(usageMeter(keyed, 1, NOW)).toEqual({ share: null, status: null, says: `Usage of Work: ${KEYED_SAYS}` });
+    expect(block(keyed, 1)).toMatchObject({ age: null, says: KEYED_SAYS, windows: [] });
+    expect(usageMeter(withLimits(1, values, { keyed: false }), 1, NOW)?.share).toBe(0.42);
+    const earlier: Account = { ...WORK, limits: values };
+    delete earlier.keyed;
+    expect(usageMeter({ ...HELD, accounts: [SYSTEM, earlier] }, 1, NOW)?.share).toBe(0.42);
+  });
+
+  it("shows no number for any account where the role adapter does not declare that its sessions hand over limit values (S6)", () => {
+    const held = { ...withLimits(1, [limit("five_hour", 0.42)]), handsLimits: false };
+    expect([0, 1, 2].map((id) => usageMeter(held, id, NOW)?.says)).toEqual([0, 1, 2].map((id) => `Usage of ${held.accounts[id]!.name}: ${NOT_HANDED_SAYS}`));
+    expect(usageBlocks(held, 0, NOW, [], [], []).map((shown) => [shown.says, shown.windows])).toEqual([0, 1, 2].map(() => [NOT_HANDED_SAYS, []]));
+  });
+
+  it("lists the account in front first, marked as in front, then every other in the daemon's order, each saying how old its newest value is, a window whose value is older saying its own age, and the time until each window resets (S2, S7)", () => {
+    const held = withLimits(2, [limit("five_hour", 0.42, { at: NOW - 3 * MINUTE, resetsAt: NOW + 90 * MINUTE }), limit("seven_day", 0.18, { at: NOW - 3 * HOUR, resetsAt: NOW + 4 * 24 * HOUR })]);
+    const blocks = usageBlocks(held, 2, NOW, [], [], []);
+    expect(blocks.map(({ id, name, inFront }) => [id, name, inFront])).toEqual([
+      [2, "Home", true],
+      [0, "System default", false],
+      [1, "Work", false],
+    ]);
+    expect(blocks[0]).toMatchObject({
+      age: "As of 3 min ago",
+      windows: [
+        { name: "5-hour limit", share: 0.42, status: "ok", says: "resets in 1 h 30 min" },
+        { name: "Weekly limit", share: 0.18, status: "ok", says: "resets in 4 days, as of 3 h ago" },
+      ],
+    });
+  });
+
+  it("counts under each account its live panes and its headless sessions that work or wait for the machine, names each of their work items once, and counts a pane launched under no account under none (S9)", () => {
+    const sessions = [session(3, { accountId: 1 }), session(4, { accountId: 1, workItemId: 2 }), session(5, { accountId: 1, alive: false }), session(6, { accountId: null }), session(7, { accountId: 2, workItemId: 2 })];
+    const running = [headless(8, { accountId: 1 }), headless(9, { accountId: 2, state: "queued", workItemId: 2 }), headless(10, { accountId: 2, state: "finished" })];
+    const blocks = usageBlocks(HELD, 0, NOW, sessions, running, [LOGIN, SEARCH]);
+    expect(blocks.map(({ id, runs, workItems }) => [id, runs, workItems])).toEqual([
+      [0, null, []],
+      [1, "2 panes and 1 headless session run under it", [{ id: 1, title: LOGIN.title }, { id: 2, title: SEARCH.title }]],
+      [2, "1 pane and 1 headless session run under it", [{ id: 2, title: SEARCH.title }]],
+    ]);
+    expect(usageBlocks(HELD, 0, NOW, [session(3, { accountId: 2 })], [], [LOGIN]).find((shown) => shown.id === 2)?.runs).toBe("1 pane runs under it");
+  });
+
+  it("offers \"Refresh usage\" in an account's block only where the daemon refreshes usage, no refresh of it runs and nothing runs under it, with what a refresh spends, and says a refresh that runs (S8)", () => {
+    const offered = (held: HeldAccounts, sessions = [session(3, { accountId: 1 })], running = [headless(4, { accountId: 2, state: "queued" })]) => usageBlocks(held, 0, NOW, sessions, running, [LOGIN]).map((shown) => shown.offersRefresh);
+    expect(offered(HELD)).toEqual([true, false, false]);
+    expect(offered(HELD, [], [])).toEqual([true, true, true]);
+    expect(offered({ ...HELD, refreshesUsage: false }, [], [])).toEqual([false, false, false]);
+    const refreshing = withLimits(0, [], { refresh: { state: "running", startedAt: NOW } });
+    expect(offered(refreshing, [], [])).toEqual([false, true, true]);
+    expect(block(refreshing, 0)?.refreshed).toBe("Refreshing the usage…");
+    expect(block(HELD, 0)?.refreshed).toBeNull();
+    expect(REFRESH_SAYS).toBe("A refresh starts one short Claude Code session under the account, and uses a little of its limit.");
+  });
+});

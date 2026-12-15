@@ -4,18 +4,13 @@
 // of accounts and of a button that opens a pane, and what the window offers
 // before a running pane's account changes. Like every module of this folder,
 // it draws nothing.
-import { costWords } from "../../shared/inspection-sheet";
-import { type Account, accountFor, type AccountLimit, type AccountRefresh, SYSTEM_DEFAULT_ID } from "../../shared/protocol-accounts";
+import { type Account, accountFor, type AccountLimit, SYSTEM_DEFAULT_ID } from "../../shared/protocol-accounts";
 import type { Repository } from "../../shared/protocol-repository";
 import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { type MenuItem } from "./menus";
+import { headlessRuns, offersRefresh, refreshWords, statusWords, windowWords } from "./usage";
 import { ageOf } from "./words";
-
-/** Whether a headless session runs for whoever would end it, or names the account it runs under: one that works, and one that waits for the machine, which starts once a place frees. */
-function headlessRuns(session: HeadlessInfo): boolean {
-  return session.state === "working" || session.state === "queued";
-}
 
 /** The accounts a daemon keeps and the id of the default one, as the window holds them. */
 export interface HeldAccounts {
@@ -23,12 +18,15 @@ export interface HeldAccounts {
   defaultId: number;
   /** Whether the daemon refreshes an account's usage; no where absent. */
   refreshesUsage?: boolean;
+  /** Whether the role adapter's sessions hand over limit values; yes where absent. */
+  handsLimits?: boolean;
 }
 
-/** The accounts and the default a `ready` or an `accounts` message carries, with whether the daemon refreshes usage, or null for a daemon of an earlier build, which sends no accounts: the window then shows no account control and no account's name. */
-export function heldAccounts(message: { accounts?: Account[]; defaultAccountId?: number; refreshesUsage?: boolean }): HeldAccounts | null {
+/** The accounts and the default a `ready` or an `accounts` message carries, with whether the daemon refreshes usage and whether its sessions hand over limit values, read as whether it refreshes usage where the daemon, of an earlier build, says nothing of it, since that daemon had only the Claude adapter, which did both; or null for a daemon of an earlier build, which sends no accounts: the window then shows no account control and no account's name. */
+export function heldAccounts(message: { accounts?: Account[]; defaultAccountId?: number; refreshesUsage?: boolean; handsLimits?: boolean }): HeldAccounts | null {
   if (message.accounts === undefined || message.defaultAccountId === undefined) return null;
-  return { accounts: [...message.accounts], defaultId: message.defaultAccountId, refreshesUsage: message.refreshesUsage === true };
+  const refreshesUsage = message.refreshesUsage === true;
+  return { accounts: [...message.accounts], defaultId: message.defaultAccountId, refreshesUsage, handsLimits: message.handsLimits ?? refreshesUsage };
 }
 
 /** Whether the window offers a choice of account: only where the daemon keeps an account beside System default, since with System default alone there is nothing to choose. */
@@ -101,32 +99,14 @@ export interface AccountRow {
   offersRefresh: boolean;
 }
 
-/** What the Accounts dialog says beside "Refresh usage", before the press. */
-export const REFRESH_SAYS = "A refresh starts one short Claude Code session under the account, and uses a little of its limit.";
-
-/** A limit's name as the agent names it, in words where Owlery knows the name, and as the agent wrote it otherwise. */
-function windowWords(window: string | null): string {
-  if (window === null) return "Usage limit";
-  return { five_hour: "5-hour limit", seven_day: "Weekly limit", seven_day_opus: "Weekly Opus limit", seven_day_sonnet: "Weekly Sonnet limit" }[window] ?? window;
-}
-
-/** One limit value in words, `now` being the window's clock: its name, each value the agent gave and no other, and how long ago it arrived. */
+/** One limit value in words, `now` being the window's clock: its name, each value the agent gave and no other, and how long ago it arrived. The words of the name and of the status are ./usage's. */
 function limitWords(limit: AccountLimit, now: number): string {
   const said = [
-    ...(limit.status === null ? [] : [{ ok: "within the limit", near: "near the limit", reached: "the limit is reached" }[limit.status]]),
+    ...(limit.status === null ? [] : [statusWords(limit.status)]),
     ...(limit.used === null ? [] : [`${String(Math.round(limit.used * 100))}% used`]),
     ...(limit.resetsAt === null ? [] : [limit.resetsAt > now ? `resets in ${ageOf(now, limit.resetsAt)}` : "its reset time has passed"]),
   ];
   return `${windowWords(limit.window)}: ${said.length === 0 ? "Claude Code gave no value" : said.join(", ")}, as of ${ageOf(limit.at, now)} ago`;
-}
-
-/** An account's last refresh in words, `now` being the window's clock: that it runs, or how it ended, whether Claude Code handed over a value, and the cost its turn reported. Nothing where none ran. */
-function refreshWords(refresh: AccountRefresh | null, now: number): string | null {
-  if (refresh === null) return null;
-  if (refresh.state === "running") return "Refreshing the usage\u2026";
-  const cost = refresh.usage === null || refresh.usage.costUsd === null ? "It reported no cost." : `It cost ${costWords(refresh.usage.costUsd)}${refresh.usage.converted ? ", converted at API prices and not charged" : ""}.`;
-  if (refresh.error !== null) return `The refresh ${ageOf(refresh.at, now)} ago failed: ${refresh.error} ${cost}`;
-  return refresh.handed === 0 ? `The refresh ${ageOf(refresh.at, now)} ago ended, and Claude Code handed over no usage value. ${cost}` : `Refreshed ${ageOf(refresh.at, now)} ago. ${cost}`;
 }
 
 /** An account's sign-in in words, as the agent last gave it, `now` being the window's clock: whether a login stands, and the time until it ends where the agent named an end. Once that time is past the login may have ended, which the agent says when asked again. */
@@ -141,14 +121,10 @@ function signInWords(account: Account, now: number): string | null {
 /**
  * The rows of the Accounts dialog, in the daemon's order, System default
  * first, `now` being the window's clock. "Refresh usage" stands where the
- * daemon refreshes usage, no refresh of the account runs, and none of the
- * `sessions` is a live pane under it nor any of `headless` a session under
- * it that works or waits for the machine, since a session hands over its
- * values itself once it runs.
+ * usage panel offers it (./usage, `offersRefresh`).
  */
 export function accountRows(held: HeldAccounts | null, now: number, sessions: readonly SessionInfo[] = [], headless: readonly HeadlessInfo[] = []): AccountRow[] {
   if (held === null) return [];
-  const runs = (id: number): boolean => sessions.some((session) => session.alive && session.accountId === id) || headless.some((session) => headlessRuns(session) && session.accountId === id);
   return held.accounts.map((account) => ({
     id: account.id,
     name: account.name,
@@ -159,7 +135,7 @@ export function accountRows(held: HeldAccounts | null, now: number, sessions: re
     offersSignIn: account.folder !== null,
     usage: account.limits.map((limit) => limitWords(limit, now)),
     refreshed: refreshWords(account.refresh, now),
-    offersRefresh: held.refreshesUsage === true && account.refresh?.state !== "running" && !runs(account.id),
+    offersRefresh: offersRefresh(held, account, sessions, headless),
   }));
 }
 
