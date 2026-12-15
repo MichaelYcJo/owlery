@@ -77,6 +77,13 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
       { row: "Judgments between rounds", tokens: "", usd: "", placeholders: none },
       { row: "Each work item", tokens: "", usd: "20.00", placeholders: none },
     ]);
+    // Each field is named for a screen reader by its row and its unit, and asks the keyboard for digits, with a point for dollars.
+    expect(await app.evaluate<string[][]>(`[...document.querySelectorAll("#app-settings-budget-rows input")].map((field) => [field.getAttribute("aria-label"), field.inputMode])`)).toEqual(
+      ["Frames", "Builds", "Review rounds", "Fix passes", "Inspection", "Judgments between rounds", "Each work item"].flatMap((row) => [
+        [`${row}, Tokens`, "numeric"],
+        [`${row}, Dollars`, "decimal"],
+      ]),
+    );
     expect(await app.evaluate<string>(`document.querySelector("#app-settings-budgets > h3").textContent`)).toBe("Budgets");
     expect(await app.evaluate<string>(`document.getElementById("app-settings-budgets-says").textContent`)).toContain("A pane's stages are held by no budget.");
     // A Save that changed no field sends nothing, and the file stays as the person left it.

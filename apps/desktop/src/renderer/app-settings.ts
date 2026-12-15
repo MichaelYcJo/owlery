@@ -165,7 +165,6 @@ function budgetField(key: BudgetKey, unit: "tokens" | "usd"): HTMLInputElement |
 function budgetPart(key: BudgetKey, name: string): HTMLElement {
   const part = document.createElement("div");
   part.className = "budget";
-  part.dataset.budget = key;
   const label = document.createElement("span");
   label.className = "budget-name";
   label.textContent = name;
