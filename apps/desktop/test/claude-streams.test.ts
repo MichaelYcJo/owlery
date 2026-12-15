@@ -419,8 +419,15 @@ describe("the output stream, as one real run printed it", () => {
     const delta = JSON.stringify({ type: "stream_event", event: { type: "message_delta", usage: { output_tokens: 777 } }, api_message_id: "msg_1" });
     expect(eventsForLine(delta)).toEqual([]);
     const open: OpenCalls = new Map();
-    for (const kind of ["content_block_delta", "message_stop", "content_block_start"]) expect(eventsForLine(JSON.stringify({ type: "stream_event", event: { type: kind }, api_message_id: "msg_1" }), undefined, false, open), kind).toEqual([]);
+    // A call is open, and only its `message_delta` closes it.
+    eventsForLine(JSON.stringify({ type: "stream_event", event: { type: "message_start", message: { model: "owl", usage: {} } }, api_message_id: "msg_1" }), undefined, false, open);
+    for (const kind of ["content_block_delta", "message_stop", "content_block_start"]) expect(eventsForLine(JSON.stringify({ type: "stream_event", event: { type: kind, usage: { output_tokens: 1 } }, api_message_id: "msg_1" }), undefined, false, open), kind).toEqual([]);
+    expect(open.size).toBe(1);
+    // A line that names no call by `api_message_id` is read as none: neither its opening nor its end is kept or reported.
     expect(eventsForLine(JSON.stringify({ type: "stream_event", event: { type: "message_delta", usage: { output_tokens: 1 } } }), undefined, false, open)).toEqual([]);
+    expect(eventsForLine(JSON.stringify({ type: "stream_event", event: { type: "message_start", message: { id: "msg_5", model: "owl", usage: {} } } }), undefined, false, open)).toEqual([]);
+    expect(eventsForLine(JSON.stringify({ type: "stream_event", event: { type: "message_delta", usage: { output_tokens: 1 } }, api_message_id: 5 }), undefined, false, open)).toEqual([]);
+    expect(open.size).toBe(1);
     expect(eventsForLine(JSON.stringify({ type: "stream_event" }), undefined, false, open)).toEqual([]);
     expect(eventsForLine(JSON.stringify({ type: "assistant", message: { id: "msg_1", model: "owl", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: "a" }] } }), undefined, false, open)).toEqual([{ type: "text", text: "a" }]);
   });

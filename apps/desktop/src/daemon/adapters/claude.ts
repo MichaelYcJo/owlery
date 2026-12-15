@@ -424,10 +424,10 @@ export type OpenCalls = Map<string, { model: string; inputTokens: number | null;
 function callEventsOf(record: Record<string, unknown>, keyed: boolean, open: OpenCalls): RoleEvent[] {
   const event = recordOrNothing(record.event);
   if (event === undefined) return [];
-  const message = recordOrNothing(event.message);
-  const id = typeof record.api_message_id === "string" ? record.api_message_id : message !== undefined && typeof message.id === "string" ? message.id : undefined;
-  if (id === undefined) return [];
+  const id = record.api_message_id;
+  if (typeof id !== "string") return [];
   if (event.type === "message_start") {
+    const message = recordOrNothing(event.message);
     const counts = recordOrNothing(message?.usage) ?? {};
     if (typeof message?.model === "string" && message.model !== "") open.set(id, { model: message.model, inputTokens: numberOf(counts.input_tokens), cacheReadTokens: numberOf(counts.cache_read_input_tokens), cacheWriteTokens: numberOf(counts.cache_creation_input_tokens) });
     return [];
