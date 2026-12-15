@@ -171,9 +171,9 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect([builtFor(second), builtFor(third)]).toEqual([1, 1]);
   });
 
-  it("writes the second's sentence again when the first rests at the end of a route that opens no pull request, rests it again at a person's start with no build, stops it at a block the reader refuses, and builds at the next start once a commit names none (P5, P10, P11, P12)", async () => {
+  it("writes the second's sentence again when the first rests at the end of a route that opens no pull request, rests it again at a person's start with no build, stops it at a block the reader refuses at the next daemon's start, and builds at the next start once a commit names none (P5, P10, P11, P12)", async () => {
     const { adapter, started } = noted(framesAfterFirst());
-    const { c, handMany } = await handing(adapter);
+    const { c, handMany, restart } = await handing(adapter);
     const [first = 0, second = 0] = await handMany("inspection", "stop", [FIRST.number, SECOND.number]);
     const ended = "The build waits for the work it is built after: #7 (First work) rests at the end of a route that opens no pull request.";
     await c().until(() => (c().workItem(first)?.chain?.atEnd === true ? true : undefined));
@@ -185,13 +185,13 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect([kinds(again), crafters()]).toEqual([["frame"], 1]);
     const worktree = c().workItem(second)?.worktree ?? "";
     const plan = readFileSync(join(worktree, SECOND_DIRECTORY, "frame/plan.md"), "utf8");
-    commitPlan(worktree, plan.replace("build-after: #7", "build-after: #7 #7"));
-    expect(await c().startChain(second)).toBe("done");
-    const stopped = await c().chain(second, "stopped");
+    // The turn of the hold at the next daemon's start reads the block a commit left unreadable, and the run it starts stops before the build.
+    const next = await restart(() => commitPlan(worktree, plan.replace("build-after: #7", "build-after: #7 #7")));
+    const stopped = await next.chain(second, "stopped");
     expect([stopped.says.startsWith(`The chain stopped: ${SECOND_DIRECTORY}/frame/plan.md does not name the work its build waits for: line `), kinds(stopped), crafters()]).toEqual([true, ["frame"], 1]);
     commitPlan(worktree, plan.replace("build-after: #7", "build-after: none"));
-    expect(await c().startChain(second)).toBe("done");
-    await c().until(() => (kinds(c().workItem(second)?.chain).includes("build") ? true : undefined));
+    expect(await next.startChain(second)).toBe("done");
+    await next.until(() => (kinds(next.workItem(second)?.chain).includes("build") ? true : undefined));
   });
 
   it("stops a chain whose hold passed at the daemon's start and whose start is refused, with what refused it (P11, P18)", async () => {
