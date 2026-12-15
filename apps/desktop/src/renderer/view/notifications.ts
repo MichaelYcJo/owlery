@@ -1,15 +1,16 @@
 // The notifications, apart from the window that raises them: the ones for a
 // request whose batch became ready, a work item parked with its questions, a
 // chain that stopped, an inspection that lapsed, a pull request that made a
-// line finish, a check that failed at a pull request's head and a session
+// line finish, a check that failed at a pull request's head, a person's
+// writing on a pull request, and a session
 // whose agent waits or finished, and what a click on a session's
 // notification opens. Like every module of this folder, it draws nothing.
-import type { FailedCheck, PullRequest } from "../../shared/protocol-github";
+import type { CommentEvent, FailedCheck, PullRequest } from "../../shared/protocol-github";
 import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { INSPECTION_LAPSED } from "./inspection-words";
 import { lineStateOf, pullRequestRow } from "../../shared/line-state";
-import { checkFailedSays, stateHeading } from "./line";
+import { checkFailedSays, stateHeading, writerOf } from "./line";
 import { readyRequests } from "./questions";
 import { tabLabel } from "./words";
 import { chainOf, parkedWith, pullRequestOf } from "../../shared/work-item-reads";
@@ -78,13 +79,24 @@ export function lapseNotifications(before: readonly WorkItem[], workItems: reado
     .map((workItem) => ({ workItemId: workItem.id, title: workItem.title, body: INSPECTION_LAPSED }));
 }
 
-/** The rows of the rule of a line's state that a work item's branch gives, after its inspection lapsed: its pull request's and a cleared inspection's (`line-state.ts#lineState`, rows 13 to 18). */
+/** The rows of the rule of a line's state that a work item's branch gives, after its inspection lapsed: its pull request's and a cleared inspection's (`line-state.ts#lineState`, rows 14 to 19). */
 const BRANCH_ROWS: readonly string[] = ["checks", "check", "merged", "closed", "cleared", "pull-request"];
 
 /** The failed-check events of `pullRequest` that `was`, the work item's pull request as the window held it before, did not hold: an event is the same while its check's name and its head are (`protocol-github.ts#FailedCheck`). */
 function newFailures(pullRequest: PullRequest, was: PullRequest | null): FailedCheck[] {
   const held = was?.failedChecks ?? [];
   return (pullRequest.failedChecks ?? []).filter((event) => !held.some((earlier) => earlier.name === event.name && earlier.head === event.head));
+}
+
+/** The person's events of `pullRequest`, not a bot's, that the person has neither handed nor set aside and that `was`, the work item's pull request as the window held it before, did not hold: an event is the same while its kind and its id are (`protocol-github.ts#CommentEvent`). */
+function newWriting(pullRequest: PullRequest, was: PullRequest | null): CommentEvent[] {
+  const held = was?.comments ?? [];
+  return (pullRequest.comments ?? []).filter((event) => !event.bot && event.taken === null && !held.some((earlier) => earlier.kind === event.kind && earlier.id === event.id));
+}
+
+/** What the notification of new writing on a pull request says, `events` being the new events, oldest first: the author of the first and "wrote on the pull request", followed by how many came where more than one did, as in "dana wrote on the pull request (3 new)". */
+export function writingSays(events: readonly Pick<CommentEvent, "author">[]): string {
+  return `${writerOf(events[0]?.author ?? null)} wrote on the pull request${events.length > 1 ? ` (${String(events.length)} new)` : ""}`;
 }
 
 /**
@@ -101,6 +113,13 @@ function newFailures(pullRequest: PullRequest, was: PullRequest | null): FailedC
  *   so is each event of a pull request the window first holds, as at its
  *   start. A daemon of an earlier build sends no events, so its failed
  *   checks are told by none;
+ * - then one where the pull request holds a person's events that the work
+ *   item's pull request in `before` did not hold (`newWriting`), which says
+ *   who wrote the first of them and how many came (`writingSays`,
+ *   `frame/design.md` C5 of #71). The events of a pull request the window
+ *   first holds are told, as at its start, but for those the person already
+ *   handed or set aside. A bot's event is told by none, and so is the
+ *   writing a daemon of an earlier build, which sends no events, read;
  * - then one where the pull request made the line finish: its line's state,
  *   as the daemon sent it or the rule gives it with `sessions`
  *   (`line-state.ts#lineStateOf`), comes from one of `BRANCH_ROWS`, and the
@@ -125,11 +144,12 @@ export function pullRequestNotifications(before: readonly WorkItem[], workItems:
       const told = (body: string) => ({ workItemId: workItem.id, title: workItem.title, body });
       const earlier = before.find((item) => item.id === workItem.id);
       const was = earlier ? pullRequestOf(earlier) : null;
-      const failed = newFailures(pullRequest, was).map((event) => told(checkFailedSays(event.name)));
+      const wrote = newWriting(pullRequest, was);
+      const changed = [...newFailures(pullRequest, was).map((event) => told(checkFailedSays(event.name))), ...(wrote.length > 0 ? [told(writingSays(wrote))] : [])];
       const why = lineStateOf(workItem, workItems, sessions, paneKinds).why;
       const gives = pullRequestRow(pullRequest).is;
-      if (why === null || !BRANCH_ROWS.includes(why) || gives !== "finished") return failed;
-      return was !== null && pullRequestRow(was).is === gives ? failed : [...failed, told(stateHeading(gives))];
+      if (why === null || !BRANCH_ROWS.includes(why) || gives !== "finished") return changed;
+      return was !== null && pullRequestRow(was).is === gives ? changed : [...changed, told(stateHeading(gives))];
     });
 }
 
