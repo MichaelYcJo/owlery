@@ -3,13 +3,15 @@
 // comments read gives (`pull-request-comments.ts#commentsOf`) and those the
 // daemon stores, which events stand after the read, each keeping its `since`
 // and its `taken`, and which are new; the pull request with its events; the
-// person's set aside of events; and how the store reads an event. The
+// person's set aside of events; which events a hand to the crafter takes, and
+// the mark of each handed in its batch; and how the store reads an event. The
 // comments reads' subject (`daemon-pull-request-comments.ts`) calls these,
 // stores, and removes the text of each event that no longer stands
 // (`comment-texts.ts`). Nothing here calls git or `gh`, stores, logs or sends
 // a message.
 import type { CommentEvent, CommentPlace, PullRequest } from "../shared/protocol-github";
-import type { ReadEvent } from "./pull-request-comments";
+import { type HandedComment, locatable } from "./comment-batch";
+import type { CommentText, ReadEvent } from "./pull-request-comments";
 
 /** An event as a client names it: its kind and its whole id. */
 export type CommentRef = Pick<CommentEvent, "kind" | "id">;
@@ -70,6 +72,45 @@ export function setAside(pullRequest: PullRequest | null, workItemId: number, ev
     if (typeof event.taken === "number") return `The ${named(ref)} was handed to the crafter in batch ${String(event.taken)}, so it is not set aside.`;
   }
   return { ...(pullRequest as PullRequest), comments: stored.map((each) => (events.some((ref) => sameComment(each, ref)) ? { ...each, taken: "set aside" } : each)) };
+}
+
+/** The sentence a hand that names no event is refused with. */
+export const NOTHING_PICKED = "Pick at least one comment to hand to the crafter.";
+
+/**
+ * The events a hand to the crafter names (`frame/design.md` H5 and C9 of
+ * #71), each with what the writer of a batch takes of it
+ * (`comment-batch.ts#HandedComment`), in the order the pull request holds
+ * them, an event named twice taken once; or the sentence that refuses the
+ * hand, with nothing handed: where the list names no event, where an entry
+ * names none, where the pull request holds no event named, holds one handed
+ * already, holds one with no words, or holds one whose text `textOf` gives
+ * none of, and where a comment on the diff stands on a path a `location:`
+ * line cannot name (`comment-batch.ts#locatable`). An event set aside can be
+ * handed.
+ */
+export function handPicked(pullRequest: PullRequest | null, workItemId: number, events: readonly CommentRef[], textOf: (event: CommentRef) => CommentText | null): { event: CommentEvent; comment: HandedComment }[] | string {
+  if (events.length === 0) return NOTHING_PICKED;
+  const stored = pullRequest?.comments ?? [];
+  for (const ref of events) {
+    // A client of another build may send what this one does not: an entry that is no object names no event.
+    if (!isRecord(ref)) return "Name each comment to hand by its kind and its id.";
+    const event = stored.find((each) => sameComment(each, ref));
+    if (event === undefined) return `The pull request of work item ${String(workItemId)} holds no ${named(ref)}.`;
+    if (typeof event.taken === "number") return `The ${named(ref)} was handed to the crafter in batch ${String(event.taken)} already.`;
+    if (!event.words) return `The ${named(ref)} holds no words to hand to the crafter.`;
+    if (textOf(event) === null) return `Owlery keeps no text of the ${named(ref)}, so it cannot hand it. Refresh, and hand it once the view shows its text.`;
+    if (event.place !== null && !locatable(event.place.path)) return `Owlery cannot hand the ${named(ref)}: it is on \`${event.place.path}\`, and a review finding's location cannot name a path that holds white space, a colon, a \`#\` or a backtick, or that opens with \`/\`.`;
+  }
+  return stored.flatMap((event) => {
+    const text = events.some((ref) => sameComment(event, ref)) ? textOf(event) : null;
+    return text === null ? [] : [{ event, comment: { event, text: text.text, hunk: text.hunk } }];
+  });
+}
+
+/** The pull request with each event named marked handed in the batch given, an event it no longer holds left out, as one a comments read let go while the batch was committed. */
+export function handedIn(pullRequest: PullRequest, events: readonly CommentRef[], batch: number): PullRequest {
+  return { ...pullRequest, comments: (pullRequest.comments ?? []).map((each) => (events.some((ref) => sameComment(each, ref)) ? { ...each, taken: batch } : each)) };
 }
 
 const KINDS: readonly unknown[] = ["review", "line", "conversation"];

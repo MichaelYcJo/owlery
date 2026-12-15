@@ -4,8 +4,10 @@
 // texts with a `readPullRequestComments` where the lists bring events it has
 // not read the texts of, draws a row for each event with a box that picks it,
 // a press of its place opens that place in the Changes tab (./diff-view,
-// `openCommentPlace`), and "Set aside" sends the picked events'
-// `setAsidePullRequestComments`. What each row says is
+// `openCommentPlace`), "Hand to the crafter" sends the picked events'
+// `handPullRequestComments` and says what the hand did as the Changes tab's
+// send says it (./view/line-comments, `sentSays`), and "Set aside" sends the
+// picked events' `setAsidePullRequestComments`. What each row says is
 // ./view/pull-request-comments. ./column draws the section and passes the
 // draw this module calls once an answer is held.
 import type { ServerMessage } from "../shared/protocol";
@@ -14,7 +16,8 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import { pullRequestOf } from "../shared/work-item-reads";
 import { openCommentPlace } from "./diff-view";
 import { byId, held, part, request, send } from "./shared";
-import { type CommentRow, type CommentTextsRead, commentsFacts, FROM_BOTS, pickedEvents, SET_ASIDE } from "./view/pull-request-comments";
+import { sentSays } from "./view/line-comments";
+import { type CommentRow, type CommentTextsRead, commentsFacts, FROM_BOTS, HAND, pickedEvents, SET_ASIDE } from "./view/pull-request-comments";
 
 // The read of the texts the part waits on: its request, the work item and the key of the events it was asked at.
 let asked: { requestId: number; workItemId: number; key: string } | undefined;
@@ -23,8 +26,10 @@ let read: (CommentTextsRead & { key: string }) | null = null;
 // The events the person picked, by their key, and the work item they were picked on: a pick does not pass to another work item's view.
 const picked = new Set<string>();
 let pickedOn: number | undefined;
-// The press of "Set aside" the part waits on, and the daemon's refusal of the last press, or nothing.
+// The press the part waits on, of "Set aside" or of "Hand to the crafter", one at a time; what the last hand did, as the Changes tab's send says it; and the daemon's refusal of the last press. Each is nothing where none stands.
 let settingAside: number | undefined;
+let handing: number | undefined;
+let handed = "";
 let refused = "";
 // The key of the rows as they are drawn: they are drawn again only where it differs, so a selection in a text and the keyboard on a box stay through every `inbox` that changes none of them.
 let drawn: string | undefined;
@@ -86,10 +91,12 @@ function rowItem(workItemId: number, row: CommentRow): HTMLLIElement {
   return item;
 }
 
-/** Sets "Set aside" pressable while a pick names an event the person can pick and no press waits, and says the last press's refusal under it. */
+/** Sets "Hand to the crafter" and "Set aside" pressable while a pick names an event the person can pick and no press waits, and says under them what the last hand did and the last press's refusal. */
 function showActs(workItemId: number): void {
-  const button = element.querySelector<HTMLButtonElement>("button.set-aside");
-  if (button !== null) button.disabled = settingAside !== undefined || pickable(workItemId).length === 0;
+  const off = settingAside !== undefined || handing !== undefined || pickable(workItemId).length === 0;
+  for (const button of element.querySelectorAll<HTMLButtonElement>("button.hand, button.set-aside")) button.disabled = off;
+  const did = element.querySelector(".comments-handed");
+  if (did !== null) did.textContent = handed;
   const says = element.querySelector(".comments-refused");
   if (says !== null) says.textContent = refused;
 }
@@ -104,18 +111,42 @@ function pickable(workItemId: number): Pick<CommentEvent, "kind" | "id">[] {
 /** Sets aside the picked events of the work item, as a press of "Set aside" does: one press waits at a time. */
 function setAside(workItemId: number): void {
   const events = pickable(workItemId);
-  if (settingAside !== undefined || events.length === 0) return;
+  if (settingAside !== undefined || handing !== undefined || events.length === 0) return;
   settingAside = request();
+  handed = "";
   refused = "";
   showActs(workItemId);
   send({ type: "setAsidePullRequestComments", requestId: settingAside, workItemId, events });
+}
+
+/** Hands the picked events of the work item to the crafter as one batch, as a press of "Hand to the crafter" does: one press waits at a time. */
+function hand(workItemId: number): void {
+  const events = pickable(workItemId);
+  if (settingAside !== undefined || handing !== undefined || events.length === 0) return;
+  handing = request();
+  handed = "";
+  refused = "";
+  showActs(workItemId);
+  send({ type: "handPullRequestComments", requestId: handing, workItemId, events });
+}
+
+/** A button under the rows that acts on the picked events. */
+function actButton(className: string, words: string, title: string, act: () => void): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `quiet ${className}`;
+  button.textContent = words;
+  button.title = title;
+  button.addEventListener("click", act);
+  return button;
 }
 
 /**
  * Draws the events of the work item's pull request under the checks' rows,
  * or hides the part where it holds none: the people's rows, then under
  * "From bots" the bots' rows, the sentence of the read of the texts, and
- * "Set aside" with the refusal of its last press. It asks the daemon for the
+ * "Hand to the crafter" and "Set aside" with what the last hand did and the
+ * refusal of the last press. It asks the daemon for the
  * texts where the window holds no read of the events as the lists carry
  * them, and no read of them waits.
  */
@@ -124,6 +155,7 @@ export function showPullRequestComments(workItem: WorkItem): void {
   if (pickedOn !== workItem.id) {
     picked.clear();
     pickedOn = workItem.id;
+    handed = "";
     refused = "";
   }
   if (events.length === 0) {
@@ -149,20 +181,18 @@ export function showPullRequestComments(workItem: WorkItem): void {
       made.append(...rows.map((row) => rowItem(workItem.id, row)));
       return made;
     };
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "quiet set-aside";
-    button.textContent = SET_ASIDE;
-    button.title = "Set the picked writing aside, so it holds the line no more";
-    button.addEventListener("click", () => setAside(workItem.id));
     const acts = document.createElement("div");
     acts.className = "comments-acts";
-    acts.append(button);
+    acts.append(
+      actButton("hand", HAND, "Hand the picked writing to the crafter as one batch, which the crafter's pass answers", () => hand(workItem.id)),
+      actButton("set-aside", SET_ASIDE, "Set the picked writing aside, so it holds the line no more", () => setAside(workItem.id)),
+    );
     element.replaceChildren(
       ...(facts.people.length > 0 ? [list(facts.people, "comments-people")] : []),
       ...(facts.bots.length > 0 ? [part("comments-bots-head", FROM_BOTS), list(facts.bots, "comments-bots")] : []),
       ...(facts.says === "" ? [] : [part("comments-says", facts.says)]),
       acts,
+      part("comments-handed", handed),
       part("comments-refused", refused),
     );
   }
@@ -188,7 +218,18 @@ export function takePullRequestCommentsDone(requestId: number): boolean {
   return true;
 }
 
-/** Takes the daemon's refusal `said` of the request `requestId`, and answers whether it refused a request of the part: the read of the texts, whose refusal stands under the rows in place of the texts, or a press of "Set aside", whose refusal stands under the button with the picks kept. */
+/** Takes the daemon's `lineCommentsSent`, and answers whether it answered the press of "Hand to the crafter" the part waits on: the picks are let go, the part says what the hand did, and the lists that follow carry each event handed. */
+export function takePullRequestCommentsHanded(message: Extract<ServerMessage, { type: "lineCommentsSent" }>): boolean {
+  if (message.requestId !== handing) return false;
+  handing = undefined;
+  picked.clear();
+  handed = sentSays(message);
+  drawn = undefined;
+  redraw();
+  return true;
+}
+
+/** Takes the daemon's refusal `said` of the request `requestId`, and answers whether it refused a request of the part: the read of the texts, whose refusal stands under the rows in place of the texts, or a press of "Hand to the crafter" or "Set aside", whose refusal stands under the buttons with the picks kept. */
 export function takePullRequestCommentsRefusal(requestId: number, said: string): boolean {
   if (requestId === asked?.requestId) {
     read = { workItemId: asked.workItemId, refusal: said, key: asked.key };
@@ -196,8 +237,9 @@ export function takePullRequestCommentsRefusal(requestId: number, said: string):
     redraw();
     return true;
   }
-  if (requestId !== settingAside) return false;
+  if (requestId !== settingAside && requestId !== handing) return false;
   settingAside = undefined;
+  handing = undefined;
   refused = said;
   drawn = undefined;
   redraw();

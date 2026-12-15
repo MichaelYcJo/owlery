@@ -18,6 +18,9 @@ export const FROM_BOTS = "From bots";
 /** The words of the button that sets the picked events aside, and of an event the person set aside. */
 export const SET_ASIDE = "Set aside";
 
+/** The words of the button that hands the picked events to the crafter as one batch. */
+export const HAND = "Hand to the crafter";
+
 /** What the part says until the daemon answers the read of the texts. */
 export const TEXTS_READING = "Reading what was written.";
 

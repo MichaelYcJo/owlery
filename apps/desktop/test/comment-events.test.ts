@@ -2,12 +2,13 @@
 // The comment events of a followed pull request across reads, judged from
 // values (`src/daemon/comment-events.ts`): which events stand after a
 // comments read, the pull request with its events, the events a store of
-// the same pull request carries, the person's set aside, and how the store
+// the same pull request carries, the person's set aside, the events a hand
+// to the crafter takes and their mark once handed, and how the store
 // reads an event and a pull request that holds them (`src/daemon/github.ts`).
 // The events read through a daemon stand in
 // `daemon-pull-request-comments.test.ts`.
 import { describe, expect, it } from "vitest";
-import { commentEventOf, commentsAfter, commentsCarried, isCommentEvent, sameComment, setAside, withComments } from "../src/daemon/comment-events";
+import { NOTHING_PICKED, commentEventOf, commentsAfter, commentsCarried, handPicked, handedIn, isCommentEvent, sameComment, setAside, withComments } from "../src/daemon/comment-events";
 import { isPullRequest, pullRequestOf } from "../src/daemon/github";
 import type { ReadEvent } from "../src/daemon/pull-request-comments";
 import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
@@ -70,6 +71,37 @@ describe("the person's set aside", () => {
     expect(setAside(held, 1, [{ kind: "conversation", id: 3 }])).toBe("The comment of the conversation 3 was handed to the crafter in batch 4, so it is not set aside.");
     expect(setAside(held, 1, [null as unknown as { kind: "review"; id: number }])).toBe("Name each comment to set aside by its kind and its id.");
     expect(held.comments.map(({ taken }) => taken)).toEqual([null, "set aside", 4, null]);
+  });
+});
+
+describe("the person's hand to the crafter", () => {
+  const held = { ...pullRequest, comments: [stored("review", 1), stored("line", 2, { taken: "set aside" }), stored("conversation", 3, { taken: 4 }), stored("conversation", 5, { words: false }), stored("conversation", 6)] };
+  /** The texts the daemon keeps: every event's but the sixth's, a comment on the diff's with its hunk. */
+  const textOf = (event: { kind: string; id: number }) => (event.id === 6 ? null : { text: `Text ${String(event.id)}.`, hunk: event.kind === "line" ? "@@ -1 +1 @@" : null });
+
+  it("takes each named event with its text and hunk, in the pull request's order, once where it is named twice, an event set aside among them (C8, C9)", () => {
+    const picked = handPicked(held, 1, [{ kind: "line", id: 2 }, { kind: "review", id: 1 }, { kind: "line", id: 2 }], textOf);
+    expect(typeof picked === "string" ? picked : picked.map(({ event, comment }) => [event.kind, event.id, comment.text, comment.hunk, comment.event.place?.path ?? null])).toEqual([
+      ["review", 1, "Text 1.", null, null],
+      ["line", 2, "Text 2.", "@@ -1 +1 @@", "src/a.ts"],
+    ]);
+  });
+
+  it("refuses an empty pick, an entry that names no event, an event the pull request does not hold, one handed already, one with no words, one whose text the daemon keeps none of, and a comment on a path a location cannot name (C9)", () => {
+    expect(handPicked(held, 1, [], textOf)).toBe(NOTHING_PICKED);
+    expect(handPicked(held, 1, [null as unknown as { kind: "review"; id: number }], textOf)).toBe("Name each comment to hand by its kind and its id.");
+    expect(handPicked(held, 1, [{ kind: "review", id: 1 }, { kind: "review", id: 9 }], textOf)).toBe("The pull request of work item 1 holds no review 9.");
+    expect(handPicked(null, 1, [{ kind: "review", id: 1 }], textOf)).toBe("The pull request of work item 1 holds no review 1.");
+    expect(handPicked(held, 1, [{ kind: "conversation", id: 3 }], textOf)).toBe("The comment of the conversation 3 was handed to the crafter in batch 4 already.");
+    expect(handPicked(held, 1, [{ kind: "conversation", id: 5 }], textOf)).toBe("The comment of the conversation 5 holds no words to hand to the crafter.");
+    expect(handPicked(held, 1, [{ kind: "conversation", id: 6 }], textOf)).toBe("Owlery keeps no text of the comment of the conversation 6, so it cannot hand it. Refresh, and hand it once the view shows its text.");
+    const spaced = { ...held, comments: [stored("line", 7, { place: { ...stored("line", 7).place!, path: "src/a b.ts" } })] };
+    expect(handPicked(spaced, 1, [{ kind: "line", id: 7 }], textOf)).toBe("Owlery cannot hand the comment on the diff 7: it is on `src/a b.ts`, and a review finding's location cannot name a path that holds white space, a colon, a `#` or a backtick, or that opens with `/`.");
+  });
+
+  it("marks each named event handed in the batch, leaves the others as they were, and lets go a name of an event the pull request no longer holds (H5)", () => {
+    expect(handedIn(held, [{ kind: "review", id: 1 }, { kind: "line", id: 2 }, { kind: "review", id: 9 }], 7).comments?.map(({ taken }) => taken)).toEqual([7, 7, 4, null, null]);
+    expect(handedIn(pullRequest, [{ kind: "review", id: 1 }], 7).comments).toEqual([]);
   });
 });
 

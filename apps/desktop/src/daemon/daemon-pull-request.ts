@@ -729,6 +729,11 @@ export class PullRequestSubject {
     return this.comments.answerTexts(message);
   }
 
+  /** The text kept of a comment event of a work item's pull request, or null (`daemon-pull-request-comments.ts#PullRequestCommentsSubject.textOf`), which a hand of the event to the crafter quotes. */
+  commentText(workItemId: number, event: Parameters<PullRequestCommentsSubject["textOf"]>[1]): ReturnType<PullRequestCommentsSubject["textOf"]> {
+    return this.comments.textOf(workItemId, event);
+  }
+
   /** A client's `setAsidePullRequestComments` (`daemon-pull-request-comments.ts#PullRequestCommentsSubject.setAsideComments`), which gives the answer to send. */
   setAsideComments(message: Extract<ClientMessage, { type: "setAsidePullRequestComments" }>): ServerMessage {
     return this.comments.setAsideComments(message);

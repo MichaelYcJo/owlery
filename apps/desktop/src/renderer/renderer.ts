@@ -63,7 +63,7 @@ import { findable, finding, openFind, stepFind } from "./find-bar";
 import { closeFront, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
 import { takeCheckOutput, takeCheckOutputRefusal } from "./check-output";
-import { takePullRequestComments, takePullRequestCommentsDone, takePullRequestCommentsRefusal } from "./pull-request-comments";
+import { takePullRequestComments, takePullRequestCommentsDone, takePullRequestCommentsHanded, takePullRequestCommentsRefusal } from "./pull-request-comments";
 import { takeMerged, takeMergeRefusal } from "./merge-pull-request";
 import { takeOpened, takeOpenRefused } from "./open-pull-request";
 import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
@@ -641,7 +641,10 @@ const HANDLERS: Handlers = {
   worktreeFile: takeWorktreeFile,
   // The answers to the line comments of the Changes tab, and the daemon's word that a work item's comments changed, which reads them again. An answer to a request the tab let go is let go.
   lineComments: takeLineComments,
-  lineCommentsSent: takeLineCommentsSent,
+  lineCommentsSent(message) {
+    // A send of the tab's comments, or a hand of what others wrote on a pull request, which the view's pull request section says.
+    if (!takeLineCommentsSent(message)) takePullRequestCommentsHanded(message);
+  },
   lineCommentsChanged: takeLineCommentsChanged,
   // The answers to a staging control's act and to the commit bar's, after which the tab reads its source again or the bar says what was pushed.
   indexChanged: takeIndexChanged,
@@ -694,7 +697,7 @@ const HANDLERS: Handlers = {
     if (takeRecordFile(message.requestId, { refusal: said })) return;
     // So is the refusal of a failed check's output, under the row whose "Show output" asked for it.
     if (takeCheckOutputRefusal(message.requestId, said)) return;
-    // So is the refusal of a read of what others wrote on a pull request, under its rows, and of a press of its "Set aside", under the button.
+    // So is the refusal of a read of what others wrote on a pull request, under its rows, and of a press of its "Hand to the crafter" or "Set aside", under the buttons.
     if (takePullRequestCommentsRefusal(message.requestId, said)) return;
     // The refusal of a read of the Changes tab is said in its place, or in the place of the file that asked.
     if (takeChangesRefusal(message.requestId, said)) return;

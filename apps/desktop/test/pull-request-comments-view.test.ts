@@ -1,6 +1,6 @@
 // layer: app
 // What others wrote on a work item's pull request, in the built app
-// (`src/renderer/pull-request-comments.ts`, `frame/design.md` C4 to C8 of
+// (`src/renderer/pull-request-comments.ts`, `frame/design.md` C4 to C9 of
 // #71): on a cleared work item whose stored pull request is open with nothing
 // written on it, a refresh after the window holds it has the daemon read it
 // again through a stand-in for `gh` the case gives, whose `updatedAt` moved,
@@ -10,7 +10,8 @@
 // notification is kept, the view's pull request section lists the people's
 // rows and the bot's with their texts, a press of the comment's place opens
 // the Changes tab at that file with its lines marked, and "Set aside" on the
-// picked writing lets the line go. The app starts in the background, so the
+// picked writing lets the line go, and "Hand to the crafter" on a picked row
+// commits it as a batch of its own. The app starts in the background, so the
 // page keeps its notifications in place of the system's, on the stand-in for
 // `gh` the case names to the start, which puts its folder first on the `PATH`
 // the login shell answers with (`built-app.ts#BuiltApp.start`), so nothing
@@ -23,6 +24,7 @@ import type { PullRequest } from "../src/shared/protocol-github";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { COMMENTS_CALL, PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
+import { sentSays } from "../src/renderer/view/line-comments";
 import { git, writeStore } from "./repositories";
 import { removeFolder } from "./remove-folder";
 import { standIn } from "./stand-ins";
@@ -94,7 +96,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     if (built !== undefined) removeFolder(built.base);
   }, STOP_MS);
 
-  it("makes the line wait naming who wrote, keeps a notification, lists the people's writing and the bot's with their texts, opens a comment's lines in the Changes tab marked, and lets the line go once the person sets the writing aside, writing nothing to GitHub (C4 to C8)", async () => {
+  it("makes the line wait naming who wrote, keeps a notification, lists the people's writing and the bot's with their texts, opens a comment's lines in the Changes tab marked, lets the line go once the person sets the writing aside, and hands a comment to the crafter as a batch, writing nothing to GitHub (C4 to C9)", async () => {
     await app.until(`document.querySelector('${SAYS}')?.textContent === "Cleared" && document.querySelector("#refresh-lists")`, "the cleared line, with nothing written on its pull request");
     await until(() => (gh.commentReads().length > 0 ? true : undefined), "the daemon's first comments read", { read: () => gh.commentReads() });
     // GitHub moves the pull request's `updatedAt` as people write on it, and the refresh has the daemon read the pull request and then its comments again.
@@ -131,6 +133,17 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     // The inbox draws its lines while it is in front, so its line is read there.
     await app.click("#nav-inbox");
     await app.until(`document.querySelector('${SAYS}')?.textContent === "Cleared"`, "the inbox's line cleared again, no longer naming who wrote");
+
+    // "Hand to the crafter" on the review set aside writes it as batch 1 of the work item's comments, committed alone, which waits for the pane's chain since the daemon ran none; the part says so, and the row says it was handed.
+    await app.click(LINE);
+    await app.click(`${PART} li[data-event="review:401"] input[type="checkbox"]`);
+    await app.until(`!document.querySelector("${PART} button.hand").disabled`, "Hand to the crafter pressable once a row is picked");
+    await app.evaluate(`document.querySelector("${PART} button.hand").scrollIntoView({ block: "nearest" })`);
+    await app.click(`${PART} button.hand`);
+    await app.until(`document.querySelector("${PART} .comments-handed")?.textContent === ${JSON.stringify(sentSays({ batch: 1, to: "pane", started: null }))}`, "the sentence of the hand");
+    await app.until(`document.querySelector('${PART} li[data-event="review:401"] .comment-state')?.textContent === "Handed in batch 1" && document.querySelector('${PART} li[data-event="review:401"] input[type="checkbox"]').disabled`, "the review's row handed in batch 1");
+    const [a] = built.workItems;
+    expect(git(a!.worktree, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n").at(-1)).toMatch(/\/trail\/comments\/batch-1\.md$/u);
     // No call of gh the daemon made wrote to GitHub.
     expect(gh.calls().filter(([group, call]) => group === "pr" && call !== "view" && call !== "list")).toEqual([]);
     expect(gh.commentReads().length).toBeGreaterThan(0);
