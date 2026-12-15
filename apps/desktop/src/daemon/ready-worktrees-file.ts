@@ -3,7 +3,10 @@
 // on, by its main checkout's folder, the command kept with the switch, the
 // state the window shows, what the last ready worktree was made from, the
 // ready worktree that stands with its folder, its ports and its setup as it
-// ended, its measured size, and the folders of a take under way. It is written whole, readable by the user
+// ended, its measured size, and the folders of a take under way. It also
+// names a repository the daemon no longer keeps until git has removed its
+// ready worktree, so a start visits that repository and removes the worktree
+// where the daemon stopped first. It is written whole, readable by the user
 // alone, and read once, at the daemon's start. A file that is absent or does
 // not read is keeping off everywhere, and an entry that does not read is
 // keeping off for its repository; the keeper then removes at its start each
@@ -27,7 +30,7 @@ export interface ReadyStanding {
   setup: WorktreeSetup | null;
 }
 
-/** What the keeper keeps for one repository whose keeping is on. */
+/** What the keeper keeps for one repository whose keeping is on, or for one leaving, which the daemon no longer keeps, until git has removed its ready worktree. */
 export interface Keeping {
   /** The command kept with the person's switch, whole, or null where the window showed none. */
   command: string | null;
