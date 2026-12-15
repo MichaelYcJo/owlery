@@ -101,6 +101,10 @@ describe("failedLook", () => {
     expect(failedLook(new Error("net::ERR_INTERNET_DISCONNECTED"))).toEqual({ kind: "failed", reason: "No connection reached GitHub (net::ERR_INTERNET_DISCONNECTED)" });
     const wrapped = libraryError("Unable to find latest version on GitHub (https://github.com/MichaelYcJo/owlery/releases/latest), please ensure a production release exists: Error: net::ERR_NAME_NOT_RESOLVED\n    at SimpleURLLoaderWrapper.<anonymous>", "ERR_UPDATER_LATEST_VERSION_NOT_FOUND");
     expect(failedLook(wrapped)).toEqual({ kind: "failed", reason: "No connection reached GitHub (net::ERR_NAME_NOT_RESOLVED)" });
+    expect(failedLook(new Error("net::ERR_HTTP2_PROTOCOL_ERROR"))).toEqual({ kind: "failed", reason: "No connection reached GitHub (net::ERR_HTTP2_PROTOCOL_ERROR)" });
+    expect(failedDownload(new Error("net::ERR_HTTP_1_1_REQUIRED"))).toEqual({ kind: "failed", reason: "No connection reached GitHub (net::ERR_HTTP_1_1_REQUIRED)" });
+    const http2 = libraryError("Unable to find latest version on GitHub (https://github.com/MichaelYcJo/owlery/releases/latest), please ensure a production release exists: Error: net::ERR_HTTP2_PROTOCOL_ERROR\n    at SimpleURLLoaderWrapper.<anonymous>", "ERR_UPDATER_LATEST_VERSION_NOT_FOUND");
+    expect(failedLook(http2)).toEqual({ kind: "failed", reason: "No connection reached GitHub (net::ERR_HTTP2_PROTOCOL_ERROR)" });
   });
 
   it("says that GitHub's answer could not be read where the library could not read the feed, the update file or its version, and names a repository with no published release (S17)", () => {
