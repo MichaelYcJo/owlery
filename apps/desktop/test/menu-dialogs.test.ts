@@ -192,7 +192,7 @@ describe("the menus in the built app", () => {
     await dialogClosed("settings-dialog");
   });
 
-  it("keeps a worktree ready from a repository's settings: the row shows the command .worktreesetup holds, a Save with the box ticked turns keeping on and the dialog opened again says the ready worktree's state, the open dialog follows the daemon's lists and keeps the box as the person left it, and a Save with the box cleared turns keeping off and removes the ready worktree", async () => {
+  it("keeps a worktree ready from a repository's settings: the row shows the command .worktreesetup holds, a Save with the box ticked turns keeping on and the dialog opened again says the ready worktree's state, the open dialog follows the daemon's lists and keeps the box as the person left it, a Save with the box cleared turns keeping off and removes the ready worktree, and the dialog opened where keeping is on stands ticked, whatever the box was left at", async () => {
     // The receiver is the app's login shell here and never ends, so the ready worktree's setup runs while the case reads it.
     writeFileSync(join(second.repo, ".worktreesetup"), "make setup\n");
     const box = `[document.getElementById("settings-ready-field").hidden, document.getElementById("settings-ready").checked, document.getElementById("settings-ready").disabled, document.getElementById("settings-ready-says").textContent]`;
@@ -224,8 +224,17 @@ describe("the menus in the built app", () => {
       await dialogOpen("settings-dialog");
       await app.until(`document.getElementById("settings-ready-says").textContent === ${JSON.stringify(READY_OFF_SAYS)}`, "the settings saying keeping is off");
       expect(await value<unknown[]>(box)).toEqual([false, false, false, READY_OFF_SAYS]);
+      // Keeping turned on from another window: the open dialog says the state with its box left clear, and the dialog opened again stands ticked.
+      await fromElsewhere({ type: "setRepository", requestId: 4, id: 2, keepReady: { setupCommand: "make setup\n" } }, state(false), "the open settings saying the ready worktree's state, the box still clear");
       await app.click("#settings-cancel");
       await dialogClosed("settings-dialog");
+      await fromMenu(2, "Settings");
+      await dialogOpen("settings-dialog");
+      await app.until(state(true), "the dialog opened again ticked, with the ready worktree's state");
+      await app.click("#settings-ready");
+      await app.click("#settings-submit");
+      await dialogClosed("settings-dialog");
+      await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? undefined : true), "the ready worktree removed again");
     } finally {
       rmSync(join(second.repo, ".worktreesetup"), { force: true });
     }
