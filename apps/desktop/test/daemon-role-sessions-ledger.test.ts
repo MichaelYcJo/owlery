@@ -212,6 +212,14 @@ describe("headless sessions", () => {
       });
     });
 
+    it("takes no state from the `used` event of a model call: the session goes on working until its result, which gives the entry its usage and its answer (H3)", async () => {
+      const call = { usage: { costUsd: null, converted: true, models: [{ model: "owl-1", inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, costUsd: null }] }, costUsd: 0.01 };
+      const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ calls: () => [call, call], usage: () => USAGE, pieces: () => ["An owl."] }) });
+      const info = await ended(d, c, workItem.id, "Which owl?");
+      expect(info).toMatchObject({ state: "finished", answer: "An owl.", usage: USAGE });
+      expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [{ state: "finished", stopped: null, usage: USAGE }], unread: 0 });
+    });
+
     it("keeps a deleted work item's entries in its file, and answers a read of the deleted work item with an error", async () => {
       const runDir = runFolder();
       const { daemon: d, c, workItem } = await withWorkItem({ runDir });
