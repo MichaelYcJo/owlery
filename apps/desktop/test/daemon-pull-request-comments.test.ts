@@ -19,7 +19,7 @@ import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { ServerMessage } from "../src/shared/protocol";
 import { COMMENTS_CALL, type GhStandIn, PULL_REQUEST_URL, ghStandIn } from "./chain-run";
 import { cleanups, client, daemon } from "./daemon-run";
-import { branchedWorktree, git, temporaryRepository } from "./repositories";
+import { branchedWorktree, git, runs, temporaryRepository } from "./repositories";
 import { pause, until } from "./waits";
 
 describe("when a read of the watch owes a comments read", () => {
@@ -182,7 +182,7 @@ describe("the comments reads of a daemon", () => {
     expect(w.inStore()?.comments).toEqual(after);
   });
 
-  it("keeps each event with its since and its set aside, and its text, across a restart, and the new daemon makes one comments read at its first read (C11)", async () => {
+  it("keeps each event with its since and its set aside, and its text, across a restart, the new daemon makes one comments read at its first read, and the texts go with the work item (C11)", async () => {
     const clock = { at: 7 };
     const w = await watched({ now: () => clock.at });
     await until(() => w.inStore()?.comments, "the events of the first read");
@@ -200,6 +200,29 @@ describe("the comments reads of a daemon", () => {
     second.send({ type: "readPullRequestComments", requestId: 3, workItemId: 1 });
     expect((await second.message("pullRequestComments", (m) => m.requestId === 3)).texts).toEqual(TEXTS);
     expect(w.gh.commentReads()).toHaveLength(2);
+    second.send({ type: "readLoss", requestId: 4, id: 1 });
+    const loss = await second.message("workItemLoss", (m) => m.requestId === 4);
+    second.send({ type: "deleteWorkItem", requestId: 5, id: 1, stamp: loss.loss.stamp, force: true, running: { panes: [], headless: [] } });
+    await second.message("done", (m) => m.requestId === 5);
+    expect(existsSync(join(w.runDir, "comment-texts", "1"))).toBe(false);
+  });
+
+  it("stores a read of the watch whose call of gh spans a set aside, with the set aside and what the read gave (C11)", async () => {
+    const w = await watched();
+    await until(() => w.inStore()?.comments, "the events of the first read");
+    const c = await client(w.url);
+    await c.message("ready");
+    const views = w.gh.calls().length;
+    // The next read gives a draft, which only its store shows, and is held while the person sets the review aside.
+    w.gh.answer("view", { held: true, out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: true, headRefOid: w.stored.head, baseRefName: "main", mergedAt: null, statusCheckRollup: [], updatedAt: "2026-12-16T09:10:00Z" }) });
+    c.send({ type: "readLists", requestId: 1 });
+    await until(() => (w.gh.calls().length === views + 1 ? true : undefined), "the held read of the watch");
+    c.send({ type: "setAsidePullRequestComments", requestId: 2, workItemId: 1, events: [{ kind: "review", id: 1 }] });
+    await c.message("done", (m) => m.requestId === 2);
+    w.gh.release("view");
+    await c.message("done", (m) => m.requestId === 1);
+    const stored = await until(() => (w.inStore()?.draft === true ? w.inStore() : undefined), "the held read's store");
+    expect(stored?.comments).toEqual([{ ...events(7)[0], taken: "set aside" }, ...events(7).slice(1)]);
   });
 
   it("leaves the stored events as they were where a comments read fails, says why in the log, and reads again only a rest wait after it began, though the updatedAt moved (C12, C13)", async () => {
@@ -265,7 +288,11 @@ describe("the comments reads of a daemon", () => {
     const w = await watched({}, (gh) => gh.answer(COMMENTS_CALL, { held: true, out: WRITING("2026-12-16T09:10:00Z") }));
     await until(() => (w.gh.commentReads().length === 1 ? true : undefined), "the held comments read at the daemon's start");
     await until(() => (w.inStore()?.readAt === 7 ? true : undefined), "the read at the daemon's start stored");
+    const held = readdirSync(dirname(w.gh.gh[0])).find((file) => file.startsWith("held-"));
+    const pid = held === undefined ? null : Number(readFileSync(join(dirname(w.gh.gh[0]), held), "utf8").trim());
+    expect(pid === null ? null : runs(pid)).toBe(true);
     await w.d.close();
+    expect(runs(pid!)).toBe(false);
     w.gh.release(COMMENTS_CALL);
     // A wait that measures time on purpose: a call that outlived the close would take its release and answer within it.
     await pause(300, "no call takes the release");

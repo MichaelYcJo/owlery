@@ -15,6 +15,7 @@ import { branchedWorktree, git, runs, temporaryRepository } from "./repositories
 import { type GhStandIn, bareRemote, ghStandIn, PULL_REQUEST_URL } from "./chain-run";
 import { PRINTED_CHARS, VIEW_FIELDS } from "../src/daemon/github";
 import { LIST_ARGS } from "../src/daemon/pull-request-find";
+import { commentsArgs } from "../src/daemon/pull-request-comments";
 import { cleanups, daemon, client } from "./daemon-run";
 import { leastSpan } from "./timer-bounds";
 import { pause, until } from "./waits";
@@ -179,7 +180,7 @@ describe("the watch of an open pull request", () => {
     expect(new Set(w.gh.calls().map((call) => call[2]))).toEqual(new Set([SECOND_URL]));
   });
 
-  it("follows a pull request a person opened outside Owlery for a work item whose branch was pushed, found with one gh pr list of its repository that a fork's pull request of the same branch name does not answer, and lists nothing for a work item whose branch never left the Mac (P3, P8)", async () => {
+  it("follows a pull request a person opened outside Owlery for a work item whose branch was pushed, found with one gh pr list of its repository that a fork's pull request of the same branch name does not answer, reads what others wrote on it in the same turn, and lists nothing for a work item whose branch never left the Mac (P3, P8; #71 Scope item 4)", async () => {
     const w = await watched({}, { pullRequest: null }, { pullRequest: null }, ({ gh, repo, base, branch, worktree }) => {
       bareRemote(base, repo);
       // A person pushed the branch with no upstream, as a push by a commit's id leaves it, and opened its pull request on GitHub.
@@ -193,6 +194,8 @@ describe("the watch of an open pull request", () => {
     // A wait that measures time on purpose: a second list of the repository, or a list for the branch never pushed, would have called gh within it.
     await pause(300, "no second list within the rest wait");
     expect(w.gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW]);
+    await until(() => (w.gh.commentReads().length === 1 ? true : undefined), "the comments read of the pull request the look found");
+    expect(w.gh.commentReads()).toEqual([["api", "graphql", ...commentsArgs(PULL_REQUEST_URL, 1)]]);
   });
 
   it("stores no pull request the look found for a work item archived while gh read it (P3)", async () => {

@@ -43,20 +43,20 @@ describe("what a read gives", () => {
     const read = commentsOf(
       answer(
         [said(3, person("dana"), "Could you split this?", "2026-12-16T09:03:00Z")],
-        [reviewed(1, person("lee"), "CHANGES_REQUESTED", "Please rename it.", "2026-12-16T09:01:00Z")],
+        [reviewed(1, person("lee"), "CHANGES_REQUESTED", "Please rename it.", "2026-12-16T09:02:00Z")],
         [thread([noted(2, person("lee"), "Why a loop here?", "2026-12-16T09:01:00Z")])],
       ),
     );
     expect(read?.viewer).toBe("me");
     expect(read?.updatedAt).toBe("2026-12-16T10:00:00Z");
     expect(read?.comments).toEqual([
-      { event: { kind: "review", id: 1, author: "lee", bot: false, review: "changes-requested", place: null, url: `${URL}#pullrequestreview-1`, written: "2026-12-16T09:01:00Z", words: true }, text: { text: "Please rename it.", hunk: null } },
       { event: { kind: "line", id: 2, author: "lee", bot: false, review: null, place: { path: "src/a.ts", lines: { first: 4, last: 6 }, side: "new", commit: HEAD, outdated: false, resolved: false }, url: `${URL}#discussion_r2`, written: "2026-12-16T09:01:00Z", words: true }, text: { text: "Why a loop here?", hunk: "@@ -1,3 +1,4 @@\n a\n+b" } },
+      { event: { kind: "review", id: 1, author: "lee", bot: false, review: "changes-requested", place: null, url: `${URL}#pullrequestreview-1`, written: "2026-12-16T09:02:00Z", words: true }, text: { text: "Please rename it.", hunk: null } },
       { event: { kind: "conversation", id: 3, author: "dana", bot: false, review: null, place: null, url: `${URL}#issuecomment-3`, written: "2026-12-16T09:03:00Z", words: true }, text: { text: "Could you split this?", hunk: null } },
     ]);
   });
 
-  it("places an outdated thread's comment at its original lines and commit, a comment on one line at that line, one on the old side on the old side, one on a file at no line, and keeps whether GitHub resolved the thread (C1)", () => {
+  it("places an outdated thread's comment at its original lines and commit, a comment on one line at that line, one on the old side on the old side, one on a file at no line whatever line GitHub gives, and keeps whether GitHub resolved the thread (C1)", () => {
     const at = "2026-12-16T09:00:00Z";
     const read = commentsOf(
       answer(
@@ -65,7 +65,7 @@ describe("what a read gives", () => {
         [
           thread([noted(1, person("lee"), "a", at, { commit: null })], { isOutdated: true, line: null, startLine: null }),
           thread([noted(2, person("lee"), "b", at)], { startLine: null, diffSide: "LEFT", isResolved: true }),
-          thread([noted(3, person("lee"), "c", at)], { subjectType: "FILE", line: null, startLine: null }),
+          thread([noted(3, person("lee"), "c", at)], { subjectType: "FILE", startLine: null }),
         ],
       ),
     );

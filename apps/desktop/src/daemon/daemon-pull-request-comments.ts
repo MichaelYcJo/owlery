@@ -104,15 +104,13 @@ export class PullRequestCommentsSubject {
 
   /**
    * After the chain's stage stored a pull request in place of the one the
-   * work item held: a comments read under way stores nothing, one owed is
-   * owed no more, which the next read of the watch owes again where
-   * `commentsDue` owes one, and the texts of the events the stored pull
-   * request no longer holds go.
+   * work item held: a comments read under way, or owed before the store,
+   * stores nothing, and the next read of the watch owes one again where
+   * `commentsDue` owes one. The texts of events the stored pull request no
+   * longer holds go at the next comments read that stores.
    */
   replaced(workItemId: number): void {
     this.stores.set(workItemId, (this.stores.get(workItemId) ?? 0) + 1);
-    this.owed.delete(workItemId);
-    this.texts.keepOnly(workItemId, this.uses.store.workItem(workItemId)?.item.pullRequest?.comments ?? []);
   }
 
   /**
