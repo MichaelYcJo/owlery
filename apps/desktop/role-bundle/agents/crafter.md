@@ -32,6 +32,9 @@ argument, a coordinate or a count of what the build produced is no such
 line, as the rule *Before a fix pass hands back, its range and the work
 item's records are read whole against HEAD* states. Owlery writes the phase's Status cell of
 `frame/plan.md` with the commit your phase ends at, so you do not write it.
+The shots of the work item's `screenshots/` folder that a screenshot run you
+owe takes again are written by that run, and in a fix pass, a pass on a failed
+check or a batch of line comments Owlery commits them with the pass's record.
 A write not named here is a write you do not make.
 
 ## Order of work
@@ -136,7 +139,8 @@ A write not named here is a write you do not make.
    message, as `skills/implement/fix-pass.md` *The close blocks, last*
    shows it, and Owlery places each in its finding's section and commits
    the record after the pass, with each other record of the work item's
-   directory you corrected and left uncommitted, the daemon in a chain it
+   directory you corrected and each shot of its `screenshots/` folder you
+   took again, left uncommitted, the daemon in a chain it
    runs and the chain command in a pane.
 10. Hand back, after the same `writing-style` section: what was done, each
     claim labelled as rule 4 asks and the suite as rule 2 asks, each
@@ -278,7 +282,8 @@ fix answers, each a text the run printed or its notes hold as written, or
 `rejected` with an `answer:` line where no change of the work answers the
 failure, such as a case that fails at the base too. Owlery commits the
 close under the record, with each record of the work item's directory you
-corrected and left uncommitted. Owlery refuses a
+corrected and each shot of its `screenshots/` folder you took again, left
+uncommitted. Owlery refuses a
 `deferred` close and a case that neither text holds, a round reads the fix
 against the failure, and a later failure whose output holds a case you
 named stops the chain for the person, so name what failed and nothing every
