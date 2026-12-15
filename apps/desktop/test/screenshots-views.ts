@@ -29,6 +29,7 @@ import { editViews } from "./screenshots-edit";
 import { releaseViews } from "./screenshots-release";
 import { keepNoneReady, readySettings } from "./screenshots-ready";
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
+import type { UpdateView } from "./screenshots-update";
 import { checkViews } from "./screenshots-check";
 import { adoptionViews } from "./screenshots-adoptions";
 import type { UsageView } from "./screenshots-usage";
@@ -183,7 +184,7 @@ const edit = editViews(() => show.files());
 const release = releaseViews(() => show.inbox());
 const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 
-export const show: Record<Exclude<View, UsageView>, () => Promise<void>> = {
+export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
     await app.until(`!document.getElementById("summary-screen").hidden && document.getElementById("summary-sentence").textContent.startsWith("1 cleared, 1 inspection lapsed") && ${SUMMARY_LINES}.slice(0, 2).map((line) => line.dataset.workItem + " " + line.querySelector(".mark").dataset.inspection).join() === "${FINISHED_ID} cleared,${LAPSED_ID} lapsed"`, `the summary, leading with the inspection given on ${FINISHED} and the inspection lapsed on ${LAPSED}`);

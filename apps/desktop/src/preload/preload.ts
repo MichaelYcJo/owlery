@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { appearanceFor, lookChoice } from "../shared/appearance";
-import { Channel, type OwleryApi } from "../shared/ipc";
+import { Channel, type OwleryApi, type UpdateState } from "../shared/ipc";
 
 // The saved choice is read before the page exists, and its theme and its
 // appearance put on the page's root as soon as the parser makes it, so no
@@ -59,6 +59,16 @@ const api: OwleryApi = {
   onSettingsMenu: (listener) => {
     ipcRenderer.on(Channel.settingsMenu, () => listener());
   },
+  updateState: () => ipcRenderer.invoke(Channel.updateState),
+  onUpdateState: (listener) => {
+    ipcRenderer.on(Channel.updateChanged, (_event, state: UpdateState) => listener(state));
+  },
+  checkForUpdates: () => ipcRenderer.invoke(Channel.checkForUpdates),
+  onUpdateMenu: (listener) => {
+    ipcRenderer.on(Channel.updateMenu, () => listener());
+  },
+  downloadUpdate: () => ipcRenderer.invoke(Channel.downloadUpdate),
+  restartUpdate: () => ipcRenderer.invoke(Channel.restartUpdate),
 };
 
 contextBridge.exposeInMainWorld("owlery", api);
