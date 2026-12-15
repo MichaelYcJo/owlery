@@ -75,7 +75,7 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
   it("reads a run that has not begun as newer than every run that has, and one that runs again as pending (A3)", () => {
     expect(checksOf([PASSED, at("records", "inspection", "QUEUED", null, "0001-01-01T00:00:00Z")]).checks).toBe("pending");
     expect(checksOf([PASSED, at("records", "inspection", "QUEUED", null, undefined)]).checks).toBe("pending");
-    expect(checksOf([at("records", "inspection", "QUEUED", null, undefined), PASSED]).checks).toBe("passed");
+    expect(checksOf([at("records", "inspection", "QUEUED", null, undefined), PASSED]).checks, "listed before the earlier run").toBe("pending");
     expect(checksOf([run("records", "COMPLETED", "CANCELLED"), run("records", "COMPLETED", "SUCCESS")]).checks, "two runs that began together, the one listed later").toBe("passed");
   });
 
