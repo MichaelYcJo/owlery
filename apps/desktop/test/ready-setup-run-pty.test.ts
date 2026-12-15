@@ -94,9 +94,7 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     expect(await run).toEqual({ state: "stopped" });
     await until(() => (!stands(again) ? true : undefined), "the end of the second start's job");
 
-    const runs = readHeavyRuns(runDir);
-    expect(runs[0]?.peakMemory).toBeGreaterThan(0);
-    const lines = runs.map(({ repo, workItemId, folder: ranIn, name, exitCode }) => ({ repo, workItemId, folder: ranIn, name, exitCode }));
+    const lines = readHeavyRuns(runDir).map(({ repo, workItemId, folder: ranIn, name, exitCode }) => ({ repo, workItemId, folder: ranIn, name, exitCode }));
     expect(lines).toEqual([
       { repo: made.repo, workItemId: null, folder, name: READY_SETUP_NAME, exitCode: null },
       { repo: null, workItemId: null, folder: made.repo, name: "test", exitCode: 0 },
@@ -104,8 +102,8 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     ]);
   });
 
-  it("ends the shell and the job it leads once the command runs past its bound, and fails with the bound's sentence", async () => {
-    const { out, giver, env, children, setup } = await standing();
+  it("ends the shell and the job it leads once the command runs past its bound, fails with the bound's sentence, and keeps the most memory the run read", async () => {
+    const { runDir, out, giver, env, children, setup } = await standing();
     // A bound of 3 s is the case's fact: the command never ends by itself, and 3 s leaves the login shell time to start the job before the bound ends it.
     const run = runReadySetup(setup, { giver, env, boundMs: 3_000 });
     const job = await numberIn(out, "job.pid");
@@ -114,5 +112,7 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     expect([stands(-job), stands(child)]).toEqual([true, true]);
     expect(await run).toMatchObject({ state: "failed", failure: boundSays(3_000) });
     await until(() => (!stands(-job) && !stands(child) ? true : undefined), "the end of the job's group, its second process among it");
+    // The memory is read at the command's start and every 5 s after, so a run of 3 s holds the first reading, where a run ended at once may end before it.
+    expect(readHeavyRuns(runDir)).toMatchObject([{ name: READY_SETUP_NAME, peakMemory: expect.any(Number) }]);
   });
 });
