@@ -88,6 +88,7 @@ describe("the reads of a failure's output (H3)", () => {
   it("throws where a call fails, and where an answer of the check runs, the annotations or the statuses does not read (P6)", async () => {
     await expect(readCheckOutput(gh({}), URL, EVENT)).rejects.toThrow(`gh api ${CHECKS} exited with code 1`);
     await expect(readCheckOutput(gh({ [`api ${CHECKS}`]: "not json" }), URL, EVENT)).rejects.toThrow("gh api printed no check runs Owlery reads");
+    await expect(readCheckOutput(gh({ [`api ${CHECKS}`]: { total_count: 0 } }), URL, EVENT)).rejects.toThrow("gh api printed no check runs Owlery reads");
     await expect(readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [checkRun({}, { annotations_count: 1 })] }, "api repos/owner/project/check-runs/21/annotations?per_page=100": {} }), URL, EVENT)).rejects.toThrow("gh api printed no annotations Owlery reads");
     await expect(readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: [] }), URL, EVENT)).rejects.toThrow("gh api printed no statuses Owlery reads");
     await expect(readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [checkRun()] } }), URL, EVENT)).rejects.toThrow("gh run view exited with code 1");
