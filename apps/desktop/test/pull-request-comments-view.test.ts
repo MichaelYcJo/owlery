@@ -123,6 +123,8 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.evaluate(`document.querySelector("${PART} button.set-aside").scrollIntoView({ block: "nearest" })`);
     await app.click(`${PART} button.set-aside`);
     await app.until(`[...document.querySelectorAll("${PART} li.comment .comment-state")].map((state) => state.textContent).join() === "Set aside,Set aside"`, "both rows set aside");
+    // The press was answered: its picks are let go, so "Set aside" is off again until a row is picked.
+    await app.until(`[...document.querySelectorAll("${PART} input[type=checkbox]")].every((box) => !box.checked) && document.querySelector("${PART} button.set-aside").disabled`, "the picks let go once the press was answered");
     // The inbox draws its lines while it is in front, so its line is read there.
     await app.click("#nav-inbox");
     await app.until(`document.querySelector('${SAYS}')?.textContent === "Cleared"`, "the inbox's line cleared again, no longer naming who wrote");

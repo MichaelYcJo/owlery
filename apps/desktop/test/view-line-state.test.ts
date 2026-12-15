@@ -46,8 +46,9 @@ describe("the state the window reads", () => {
     expect(writing(wrote(1, "dana"))).toEqual({ says: "pull-request", text: "dana wrote on the pull request" });
     expect(writing(wrote(1, "dana"), wrote(2, "dana"), wrote(3, "lee"), wrote(4, "kim", { kind: "review", review: "approved" }), wrote(5, "bot", { bot: true }), wrote(6, "ana", { taken: "set aside" }))).toEqual({ says: "pull-request", text: "dana wrote on the pull request (and 1 more person)" });
     expect(writing(wrote(1, null), wrote(2, "lee"), wrote(3, "kim"))).toEqual({ says: "pull-request", text: "A deleted account wrote on the pull request (and 2 more people)" });
-    // The row a daemon sent that the pull request in the lists no longer holds says what its pane says.
+    // The row a daemon sent that the pull request in the lists no longer holds says what its pane says, and so does another row the daemon sent over a pull request that holds writing.
     expect(writing()).toEqual({ says: "state", text: "Running the tests" });
+    expect(row(is("waiting", "pane", NOW), { pullRequest: { ...pullRequest("passed"), comments: [wrote(1, "dana")] } })).toEqual({ says: "state", text: "Running the tests" });
     // A daemon of a later build may name a row this build's rule does not hold: the line says what its pane says, and no lookup gives it nothing.
     expect(row(is("working", "a row of a later build"))).toEqual({ says: "state", text: "Running the tests" });
   });
@@ -107,6 +108,7 @@ describe("the pull request's notification", () => {
     expect(notified([], writtenOn([wrote(2, "lee", { taken: "set aside" }), dana, wrote(3, "kim", { kind: "review", review: "approved" }), wrote(4, "lee")]))).toEqual(told("dana wrote on the pull request (3 new)"));
     // Writing the window held is told no more, and an event is one by its kind and its id.
     expect(notified([writtenOn([dana])], writtenOn([dana, wrote(5, "lee")]))).toEqual(told("lee wrote on the pull request"));
+    expect(notified([writtenOn([])], writtenOn([dana, wrote(5, "lee")]))).toEqual(told("dana wrote on the pull request (2 new)"));
     expect(notified([writtenOn([dana])], writtenOn([{ ...dana, words: false, since: NOW + 1 }]))).toEqual([]);
     expect(notified([writtenOn([dana])], writtenOn([dana, { ...dana, kind: "line" }]))).toEqual(told("dana wrote on the pull request"));
     for (const quiet of [wrote(6, "bot", { bot: true }), wrote(7, "lee", { taken: 2 })]) expect(notified([writtenOn([])], writtenOn([quiet])), String(quiet.id)).toEqual([]);
