@@ -27,6 +27,12 @@ The statements of the fact are the one comment. `git grep -F 'taken back after i
 apps/desktop/test/screenshots.ts:11, the docstring of VIEWS: after "..., each taken back after its shot, and the view of the work item the run stores with its pull request merged, which offers "Archive" in that pull request's place, and the finished work item's view once the stand-in for gh reads its pull request's check `records` failed at its head, with the row of that check ending in "Show output" and, after its press, the text GitHub gave of the failure under the row, taken back after its shot", the next words are "; and after the dialog "Open a release", the summary with the status line ending in the notice of a newer release, ...". The copy of those two clauses that stands between them is deleted.
 ```
 
+```iadd
+verdict: fixed 32fe302ff
+answer: the repeated tail of the `VIEWS` comment is removed; the clause about the merged view and the failed check now stands once, before the base's update views, as `VIEWS` lists them.
+location: `apps/desktop/test/screenshots.ts:11`
+```
+
 ## Confirmations
 
 What matched: the change still does what issue #135 asks after the merge. The merge changes none of the keeper's, the take's, the protocol's or the settings row's files, and `git diff --name-only 85f244a75 c30621543` lists, outside the work item's records, the base's update files and the nine files both sides changed. The nine are `agentory/config.json`, `apps/desktop/src/renderer/index.html`, `apps/desktop/src/renderer/renderer.ts`, `apps/desktop/test/screenshots-views.ts`, `apps/desktop/test/screenshots.ts`, and the documents `README.md`, `README.ko.md`, `docs/design.md` and `docs/design.ko.md`. The issue's three bullets stand where rounds 1 to 5 read them, and nothing in the base's update work reads or writes a ready worktree.
