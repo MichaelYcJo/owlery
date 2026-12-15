@@ -121,7 +121,8 @@ async function main(): Promise<void> {
   // that came between the write and the handlers met the system's default action, which ended the daemon with no stop line (issue #441).
   process.on("SIGTERM", () => void stop(0, "signal SIGTERM"));
   process.on("SIGINT", () => void stop(0, "signal SIGINT"));
-  writeDiscovery(runDir, { port, token, pid: process.pid, build });
+  // The file names the script this process runs, which Node gives as an absolute path, so the app keeps the copy of a build's files that holds it (src/main/daemon-files.ts).
+  writeDiscovery(runDir, { port, token, pid: process.pid, build, script: process.argv[1] });
   console.log(`owlery daemon ${process.pid} listening on 127.0.0.1:${port}`);
 }
 

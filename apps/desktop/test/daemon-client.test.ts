@@ -12,8 +12,8 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildOf, readDiscovery } from "../src/daemon/discovery";
-import { daemonForLoad, ensureDaemon, otherBuild, stopDaemon } from "../src/main/daemon-client";
+import { buildOf, type Discovery, readDiscovery } from "../src/daemon/discovery";
+import { DaemonEnded, daemonForLoad, ensureDaemon, otherBuild, stopDaemon } from "../src/main/daemon-client";
 import { alive } from "./built-app";
 import { recordReading } from "./recorded-times";
 import { pause, until } from "./waits";
@@ -42,13 +42,13 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** Calls `ensureDaemon`, and gives what it rejected with and how long it took. */
-async function refusal(runDir: string, daemonScript: string, timeoutMs?: number): Promise<{ message: string; ms: number }> {
+/** Calls `ensureDaemon`, and gives what it rejected with, whether that was a `DaemonEnded`, and how long it took. */
+async function refusal(runDir: string, daemonScript: string, timeoutMs?: number): Promise<{ message: string; ended: boolean; ms: number }> {
   const started = Date.now();
   try {
     await ensureDaemon(runDir, daemonScript, timeoutMs);
   } catch (error) {
-    return { message: (error as Error).message, ms: Date.now() - started };
+    return { message: (error as Error).message, ended: error instanceof DaemonEnded, ms: Date.now() - started };
   }
   throw new Error("ensureDaemon resolved");
 }
@@ -75,14 +75,15 @@ describe("ensureDaemon", () => {
     expect(JSON.parse(readFileSync(join(dir, "daemon.json"), "utf8"))).toEqual(found);
   });
 
-  it("rejects at once with the daemon's last line, its exit code and the log's path where the daemon exits before it answers", async () => {
+  it("rejects at once with the daemon's last line, its exit code and the log's path where the daemon exits before it answers, as a DaemonEnded", async () => {
     const dir = scratch();
     const daemon = script(dir, `console.error("starting"); console.error("listen EINVAL: no socket\\n"); process.exit(3);`);
     // The wait the case hands `ensureDaemon`: a call that did not see the exit would reject at its end, so a refusal before it is one that saw the exit.
     const waitMs = 5000;
-    const { message, ms } = await refusal(dir, daemon, waitMs);
+    const { message, ended, ms } = await refusal(dir, daemon, waitMs);
     recordReading("the milliseconds ensureDaemon took to reject a daemon that exited before it answered", ms);
     expect(message).toBe(`the daemon did not start: listen EINVAL: no socket (exit code 3); see ${join(dir, "daemon.log")}`);
+    expect(ended).toBe(true);
     expect(ms).toBeLessThan(waitMs);
   });
 
@@ -100,7 +101,7 @@ describe("ensureDaemon", () => {
     expect(message).toBe(`the daemon did not start (signal SIGKILL); see ${join(dir, "daemon.log")}`);
   });
 
-  it("refuses a daemon that lives and does not answer once the wait is over, with the log's path alone", async () => {
+  it("refuses a daemon that lives and does not answer once the wait is over, with the log's path alone, and not as a DaemonEnded", async () => {
     const dir = scratch();
     const daemon = script(
       dir,
@@ -109,11 +110,13 @@ describe("ensureDaemon", () => {
        setTimeout(() => {}, 30000);`,
     );
     const waitMs = 600;
-    const { message, ms } = await refusal(dir, daemon, waitMs);
+    const { message, ended, ms } = await refusal(dir, daemon, waitMs);
     pids.push(Number(readFileSync(join(dir, "pid"), "utf8")));
     recordReading("the milliseconds ensureDaemon took to reject a daemon at its limit of 600 ms", ms);
     // A call that waited past its limit for the daemon's own end, 30 s on, would name that end by its exit code.
     expect(message).toBe(`the daemon did not start; see ${join(dir, "daemon.log")}`);
+    // The process lives, so the copy it runs from stays (src/main/daemon-files.ts).
+    expect(ended).toBe(false);
     expect(ms).toBeGreaterThanOrEqual(waitMs);
     // The call gives up at the wait it was handed. A wait that ran its length twice would still pass the daemon's own end, so the bound is the wait twice.
     expect(ms).toBeLessThan(2 * waitMs);
@@ -277,13 +280,33 @@ function thisBuild(dir: string): string {
 /** What a stand-in that stays at SIGTERM does: it notes the signal in the file `signals` of its run folder. */
 const NOTES_SIGTERM = `require("node:fs").appendFileSync(require("node:path").join(process.env.OWLERY_RUN_DIR, "signals"), "t");`;
 
+/** A load of the window on the run folder `dir` whose attach finds the daemon that answers or starts `daemonScript`, as `ensureDaemon` does. */
+function load(dir: string, daemonScript: string, replaced: Set<string | undefined>, options?: { stopMs?: number }): Promise<Discovery> {
+  return daemonForLoad(dir, daemonScript, replaced, () => ensureDaemon(dir, daemonScript), options);
+}
+
 describe("daemonForLoad", () => {
+  it("gives the daemon its attach act gives, which it calls once, after the daemon of another build it replaced is gone, and starts no daemon of its own", async () => {
+    const dir = scratch();
+    const earlier = await standingIn(dir, "earlier", undefined, IDLE);
+    names(dir, { port: earlier.port, token: "earlier", pid: earlier.pid });
+    const given: Discovery = { port: 1, token: "given", pid: process.pid, build: "0a1b" };
+    const earlierAliveAtAttach: boolean[] = [];
+    const attach = async (): Promise<Discovery> => {
+      earlierAliveAtAttach.push(alive(earlier.pid));
+      return given;
+    };
+    expect(await daemonForLoad(dir, thisBuild(dir), new Set(), attach)).toBe(given);
+    expect(earlierAliveAtAttach).toEqual([false]);
+    expect(existsSync(join(dir, "this-build-started"))).toBe(false);
+  });
+
   it("replaces a daemon of another build whose lists show it runs nothing: it ends it, starts the script, and gives the daemon it started, which is of the script's build", async () => {
     const dir = scratch();
     const earlier = await standingIn(dir, "earlier", undefined, IDLE);
     names(dir, { port: earlier.port, token: "earlier", pid: earlier.pid });
     const app = thisBuild(dir);
-    const found = await daemonForLoad(dir, app, new Set());
+    const found = await load(dir, app, new Set());
     pids.push(found.pid);
     expect(alive(earlier.pid)).toBe(false);
     expect(found.pid).not.toBe(earlier.pid);
@@ -297,7 +320,7 @@ describe("daemonForLoad", () => {
     const app = thisBuild(dir);
     const own = await standingIn(dir, "own", NOTES_SIGTERM, IDLE);
     names(dir, { port: own.port, token: "own", pid: own.pid, build: buildOf(app) });
-    expect(await daemonForLoad(dir, app, new Set())).toEqual({ port: own.port, token: "own", pid: own.pid, build: buildOf(app) });
+    expect(await load(dir, app, new Set())).toEqual({ port: own.port, token: "own", pid: own.pid, build: buildOf(app) });
     expect(alive(own.pid)).toBe(true);
     expect(existsSync(join(dir, "signals"))).toBe(false);
     expect(existsSync(join(dir, "this-build-started"))).toBe(false);
@@ -309,7 +332,7 @@ describe("daemonForLoad", () => {
     const dir = scratch();
     const kept = await standingIn(dir, "kept", NOTES_SIGTERM, lists);
     names(dir, { port: kept.port, token: "kept", pid: kept.pid });
-    expect(await daemonForLoad(dir, thisBuild(dir), new Set())).toEqual({ port: kept.port, token: "kept", pid: kept.pid });
+    expect(await load(dir, thisBuild(dir), new Set())).toEqual({ port: kept.port, token: "kept", pid: kept.pid });
     expect(alive(kept.pid)).toBe(true);
     expect(existsSync(join(dir, "signals"))).toBe(false);
     expect(existsSync(join(dir, "this-build-started"))).toBe(false);
@@ -323,14 +346,14 @@ describe("daemonForLoad", () => {
     const replaced = new Set<string | undefined>();
     const first = await standingIn(dir, "first", undefined, IDLE);
     names(dir, { port: first.port, token: "first", pid: first.pid, build });
-    pids.push((await daemonForLoad(dir, thisBuild(dir), replaced)).pid);
+    pids.push((await load(dir, thisBuild(dir), replaced)).pid);
     expect(alive(first.pid)).toBe(false);
 
     // The second runs in a folder of its own, so its files stand apart from the first's.
     const own = scratch();
     const second = await standingIn(own, "second", NOTES_SIGTERM, IDLE);
     names(dir, { port: second.port, token: "second", pid: second.pid, build });
-    expect(await daemonForLoad(dir, thisBuild(dir), replaced)).toEqual({ port: second.port, token: "second", pid: second.pid, ...(build === undefined ? {} : { build }) });
+    expect(await load(dir, thisBuild(dir), replaced)).toEqual({ port: second.port, token: "second", pid: second.pid, ...(build === undefined ? {} : { build }) });
     expect(alive(second.pid)).toBe(true);
     expect(existsSync(join(own, "signals"))).toBe(false);
   });
@@ -339,7 +362,7 @@ describe("daemonForLoad", () => {
     const dir = scratch();
     const stays = await standingIn(dir, "stays", NOTES_SIGTERM, IDLE);
     names(dir, { port: stays.port, token: "stays", pid: stays.pid });
-    await expect(daemonForLoad(dir, thisBuild(dir), new Set(), { stopMs: 400 })).rejects.toThrow(new Error(`Owlery's background process did not stop. It is process ${stays.pid}.`));
+    await expect(load(dir, thisBuild(dir), new Set(), { stopMs: 400 })).rejects.toThrow(new Error(`Owlery's background process did not stop. It is process ${stays.pid}.`));
     expect(readFileSync(join(dir, "signals"), "utf8")).toBe("t");
     expect(existsSync(join(dir, "this-build-started"))).toBe(false);
     expect(readDiscovery(dir)?.pid).toBe(stays.pid);
