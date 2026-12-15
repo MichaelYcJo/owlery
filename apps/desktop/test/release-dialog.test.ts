@@ -95,12 +95,18 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.click("#release-submit");
     await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the hand-over of the issues.")`, "the release listed stopped at the hand-over", 60_000);
     gh.write("view-8.json", viewed(8, "Issue 8"));
-    // With another version typed and planned, the first press of Continue asks the plan of the release's own version, and the row shows the setup the continue runs.
+    // With no version typed, the first press of Continue asks the plan of the release's version afresh, since the plan the dialog holds read the remote before the press pushed the branch, and the row shows the setup the continue runs.
+    const planned = `Takes release/v0.8.0, which origin already holds, as it stands. Takes the open milestone "release: 0.8.0" and adds a paragraph to its description. Each work item then runs: basename "$PWD" >> '${setups}'`;
+    await put("release-version", "", "input");
+    await app.click("#release-releases li button");
+    await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row");
+    expect(await text("release-releases")).toContain(planned);
+    // With another version typed and planned, a press of Continue asks the plan of the release's own version again, and sends nothing.
     await put("release-version", "0.9.0", "input");
     await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v0.9.0 on origin from main.")`, "the plan of another version");
     await app.click("#release-releases li button");
-    await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row");
-    expect(await text("release-releases")).toContain(`Takes release/v0.8.0, which origin already holds, as it stands. Takes the open milestone "release: 0.8.0" and adds a paragraph to its description. Each work item then runs: basename "$PWD" >> '${setups}'`);
+    await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row again");
+    expect(await text("release-releases")).toContain(planned);
     await app.click("#release-releases li button");
     await app.until(`!document.getElementById("release-dialog").open`, "the dialog closed at the release's opening", 60_000);
     // Each work item the continue handed over ran the setup the row showed, and none was refused as changed.
