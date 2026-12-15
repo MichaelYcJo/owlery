@@ -418,7 +418,7 @@ describe("the keeper of ready worktrees", () => {
     expect(linked(k.repo)).toEqual([expect.objectContaining({ head, lock: READY_REASON })]);
   });
 
-  it("removes at its start the folder a take the daemon stopped in had moved the ready worktree to, where no work item holds it, keeps it where one does, and makes a new ready worktree", async () => {
+  it("removes at its start the folder a take the daemon stopped in had moved the ready worktree to, where no work item holds it, keeps it where one does, removes the ready worktree it unlocked and did not move, and makes a new ready worktree", async () => {
     const k = await readyOne();
     const head = git(k.repo, "rev-parse", "main").trim();
     const cut = join(k.root, "project", "cut-short");
@@ -436,6 +436,17 @@ describe("the keeper of ready worktrees", () => {
     const third = k.again();
     await third.start();
     expect(linked(k.repo).map(({ folder }) => folder)).toContain(kept);
+    // A take cut between its unlock and its move leaves the ready worktree unlocked where it stood, which the file names.
+    (await startOf(k.started, 2)).exit(0);
+    await reaches(third, k.repo, "ready");
+    const unlocked = linked(k.repo).find(({ lock }) => lock === READY_REASON)!.folder;
+    git(k.repo, "worktree", "unlock", unlocked);
+    await third.close();
+    const file = JSON.parse(readFileSync(join(k.runDir, READY_FILE), "utf8")) as { repositories: Record<string, { worktree: unknown; taking: unknown }> };
+    Object.assign(file.repositories[k.repo]!, { worktree: null, taking: { from: unlocked, to: join(k.root, "project", "never-moved") } });
+    writeFileSync(join(k.runDir, READY_FILE), JSON.stringify(file));
+    await k.again().start();
+    expect(existsSync(unlocked)).toBe(false);
   });
 
   it("chooses a ready worktree's block in the queue of changes, so a work item stored while a creation held the queue keeps its block apart", async () => {
