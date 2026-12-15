@@ -177,9 +177,11 @@ export class ReadyKeeper {
    * the command the window showed, or off with null, and resolves once the
    * switch is kept; the keeper then makes or removes the ready worktree in a
    * step of its own. A repository that holds neither setup file is refused
-   * with `noSetupSays`, and nothing is kept. A turn-on with the command kept
-   * already leaves a ready worktree as it stands, and one whose setup failed
-   * is made again.
+   * with `noSetupSays`, and nothing is kept. A turn-on with no command, whose
+   * ready worktree holds only the included paths, is refused with a sentence
+   * where the main checkout names no `.worktreeinclude` or could not be read,
+   * and nothing is changed. A turn-on with the command kept already leaves a
+   * ready worktree as it stands, and one whose setup failed is made again.
    */
   async setKeeping(repo: string, value: { setupCommand: string | null } | null): Promise<void> {
     if (value === null) {
@@ -188,6 +190,10 @@ export class ReadyKeeper {
     }
     const named = await readSetup(repo).catch(() => null);
     if (named !== null && !named.include && named.command === null) throw new Error(noSetupSays(repo));
+    // A window whose plan could not read `.worktreesetup` shows no command, and a ready worktree kept with none would be held as one whose command changed once the file reads again.
+    if (value.setupCommand === null && named?.include !== true) {
+      throw new Error(named === null ? `The main checkout of ${basename(repo)} could not be read, so no worktree is kept ready with no setup command. Nothing was changed.` : `${basename(repo)} holds a .worktreesetup and no .worktreeinclude at the top of its main checkout, so a worktree kept ready with no setup command would hold no setup. Nothing was changed.`);
+    }
     // In a step of the repository, so a turn-off asked before it has ended first.
     await this.step(repo, async () => {
       const before = this.keepings.get(repo);
@@ -344,10 +350,19 @@ export class ReadyKeeper {
     this.uses.broadcastInbox();
   }
 
-  /** Sets a keeping's state, its sentence and when it began, and tells it. */
-  private enter(keeping: Keeping, state: Keeping["state"], why: string | null = null): void {
-    Object.assign(keeping, { state, why, since: (this.options.now ?? Date.now)() });
+  /**
+   * Sets a keeping's state, its sentence and when it began, tells it, and
+   * gives whether it told. The sentence ends with a full stop where the text
+   * it was built from, such as an error's message, ends without one, since
+   * the window shows a sentence after it. A keeping already in the state with
+   * that sentence keeps when it began, and is not told again.
+   */
+  private enter(keeping: Keeping, state: Keeping["state"], why: string | null = null): boolean {
+    const said = why === null || /[.!?]$/u.test(why) ? why : `${why}.`;
+    if (keeping.state === state && keeping.why === said) return false;
+    Object.assign(keeping, { state, why: said, since: (this.options.now ?? Date.now)() });
     this.changed();
+    return true;
   }
 
   /**
@@ -385,23 +400,20 @@ export class ReadyKeeper {
     if (limit !== null) return this.hold(repo, keeping, limit);
     const same = keeping.made !== null && sameMadeFrom(keeping.made, now);
     if (same && (stands || keeping.state === "failed")) return;
-    await this.drop(repo, keeping);
+    await this.drop(repo, keeping, { state: "waiting" });
     await this.make(repo, keeping, now);
   }
 
-  /** Removes the repository's ready worktree, where one stands, and holds it with `why`. */
+  /** Removes the repository's ready worktree, where one stands, and holds it with `why`, telling both in one send. */
   private async hold(repo: string, keeping: Keeping, why: string): Promise<void> {
-    await this.drop(repo, keeping);
-    if (keeping.state !== "held" || keeping.why !== why) this.enter(keeping, "held", why);
+    await this.drop(repo, keeping, { state: "held", why });
   }
 
-  /** Turns keeping off: removes the ready worktree, where one stands, and forgets the repository. */
+  /** Turns keeping off: forgets the repository, telling it in the send that says no ready worktree stands, and removes the ready worktree where one stood. */
   private async turnedOff(repo: string): Promise<void> {
     const keeping = this.keepings.get(repo);
     if (keeping === undefined) return;
-    await this.drop(repo, keeping);
-    this.keepings.delete(repo);
-    this.changed();
+    await this.drop(repo, keeping, null);
   }
 
   /** Whether git lists a linked worktree of the repository at the folder. */
@@ -412,8 +424,16 @@ export class ReadyKeeper {
       .some((known) => placeOf(known.folder) === place);
   }
 
-  /** Ends the repository's ready setup where one runs, and waits for its process; then removes the ready worktree where one stands, which frees its block of ports. */
-  private async drop(repo: string, keeping: Keeping): Promise<void> {
+  /**
+   * Ends the repository's ready setup where one runs, and waits for its
+   * process; then enters `next`, the state the caller leaves the keeping in,
+   * or forgets the repository where `next` is null, in the one send that says
+   * no ready worktree stands, so no list reads the state before it, such as
+   * ready, beside no commit; then removes the ready worktree where one stood,
+   * which frees its block of ports. Nothing is sent where no worktree stood
+   * and the state does not change.
+   */
+  private async drop(repo: string, keeping: Keeping, next: { state: Keeping["state"]; why?: string } | null): Promise<void> {
     const run = this.runs.get(repo);
     if (run !== undefined) {
       this.runs.delete(repo);
@@ -421,9 +441,12 @@ export class ReadyKeeper {
       await run.ended.catch(() => undefined);
     }
     const standing = keeping.worktree;
-    if (standing === null) return;
     keeping.worktree = null;
-    this.changed();
+    if (next === null) {
+      this.keepings.delete(repo);
+      this.changed();
+    } else if (!this.enter(keeping, next.state, next.why) && standing !== null) this.changed();
+    if (standing === null) return;
     await this.removeReady(repo, standing.folder);
     this.uses.worktreesCounted();
   }
@@ -479,7 +502,8 @@ export class ReadyKeeper {
     if (refused !== null) {
       // The worktree may stand where git failed after it made it.
       await this.removeReady(repo, folder);
-      return this.enter(keeping, "failed", `git did not make the ready worktree: ${String(refused)}`);
+      this.enter(keeping, "failed", `git did not make the ready worktree: ${String(refused)}`);
+      return;
     }
     const ports = keeping.worktree?.ports ?? null;
     this.enter(keeping, "setting up");
@@ -531,9 +555,8 @@ export class ReadyKeeper {
     const setup = endedSetup(begun, { exitCode: end.exitCode, failure: end.state === "failed" ? failedSays(end) : null }, end.endedAt);
     standing.setup = setup;
     if (setup.state === "failed") {
-      // Removed first, so the state that says failed names no commit.
-      await this.drop(repo, keeping);
-      this.enter(keeping, "failed", setup.failure ?? failedSays(setup));
+      // The state that says failed is told with the worktree gone, so it names no commit.
+      await this.drop(repo, keeping, { state: "failed", why: setup.failure ?? failedSays(setup) });
       return;
     }
     this.enter(keeping, "ready");

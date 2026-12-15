@@ -40,7 +40,9 @@ function answeredOf(plan: PlanAnswered | null): Exclude<PlanAnswered, { error: s
  * hold's. Where `.worktreesetup` holds another command than the one kept with
  * the switch, it adds that Save keeps the command shown, and where the setup
  * failed, that Save sets it up again, since a Save with the box ticked sends
- * the switch again (`keepReadyField`).
+ * the switch again (`keepReadyField`). It adds neither where the plan names
+ * no setup file, as where the main checkout could not be read, or has not
+ * answered, since a Save then sends no switch.
  */
 export function readyRow(repository: Pick<Repository, "readyWorktree">, plan: PlanAnswered | null, now: number): ReadyRow {
   const ready = repository.readyWorktree;
@@ -60,7 +62,7 @@ export function readyRow(repository: Pick<Repository, "readyWorktree">, plan: Pl
             ? `The setup failed. ${ready.why ?? ""}`.trim()
             : `Held. ${ready.why ?? ""}`.trim();
   const changed = answered !== null && answered.setupCommand !== ready.command;
-  const then = changed ? " Save keeps it with the command shown." : ready.state === "failed" ? " Save sets it up again." : "";
+  const then = !names ? "" : changed ? " Save keeps it with the command shown." : ready.state === "failed" ? " Save sets it up again." : "";
   return { shown: true, on: true, enabled: true, command, says: state + then };
 }
 
@@ -72,14 +74,17 @@ export function readyRow(repository: Pick<Repository, "readyWorktree">, plan: Pl
  * another command than that one, and where the setup failed, which the
  * daemon then begins again. Nothing where the box changes nothing, and
  * nothing to turn on until the daemon has answered the plan, since the
- * window sends only a command it showed.
+ * window sends only a command it showed. Nothing to turn on where the plan
+ * names no setup file, as where the main checkout could not be read, whose
+ * plan reads no command: a turn-on with the command it shows would keep the
+ * ready worktree with none.
  */
 export function keepReadyField(repository: Pick<Repository, "readyWorktree">, ticked: boolean, plan: PlanAnswered | null): { keepReady?: { setupCommand: string | null } | null } {
   const ready = repository.readyWorktree;
   if (ready === undefined) return {};
   if (!ticked) return ready === null ? {} : { keepReady: null };
   const answered = answeredOf(plan);
-  if (answered === null) return {};
+  if (answered === null || (answered.setupCommand === null && !answered.includes)) return {};
   if (ready !== null && ready.command === answered.setupCommand && ready.state !== "failed") return {};
   return { keepReady: { setupCommand: answered.setupCommand } };
 }

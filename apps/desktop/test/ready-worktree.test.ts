@@ -10,9 +10,10 @@
 // `ready-worktree-decisions.test.ts`, and the switch through a running
 // daemon in `daemon-ready-worktree.test.ts`.
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { PlanDisk } from "../src/shared/protocol-machine";
+import type { ReadyWorktree } from "../src/shared/protocol-repository";
 import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import type { ReadyStart } from "../src/daemon/ready-setup-run";
@@ -79,7 +80,7 @@ const project = world(() => {
   return { base: made.base, repo: made.repo, root: made.root, runDir: join(made.base, "run") };
 });
 
-/** A keeper of the repository, with what it was given and what it told: the starts of its command, the lines of its runs, the folders it measured, and the room each refresh reads, which a case sets. `held` are the blocks the store's work items hold, and `holders` the folders of the store's work items, which a case adds to. */
+/** A keeper of the repository, with what it was given and what it told: the starts of its command, the lines of its runs, the folders it measured, what each send of the lists carried of the repository's ready worktree, and the room each refresh reads, which a case sets. `held` are the blocks the store's work items hold, and `holders` the folders of the store's work items, which a case adds to. */
 async function keeperOf(held: WorkItemPorts[] = []) {
   const made = await project.copy(cleanups);
   const turns = new MachineTurns({ limit: 1, now: () => AT, load: () => null });
@@ -94,6 +95,9 @@ async function keeperOf(held: WorkItemPorts[] = []) {
   // The daemon's queue of changes, one step after another, with the count of the steps queued, which a case reads where it holds the queue.
   const queue = { steps: 0, tail: Promise.resolve() };
   const store = { repositories: () => repos.map((folder) => ({ folder })), workItems: () => [...held.map((ports) => ({ item: { ports, worktree: "/work/held" } })), ...holders.map((worktree) => ({ item: { ports: null, worktree } }))] } as unknown as ReadyUses["store"];
+  // What each send of the lists carried of the repository's ready worktree, from the keeper made last.
+  const lists: (ReadyWorktree | null)[] = [];
+  let latest: ReadyKeeper | undefined;
   const uses: ReadyUses = {
     store,
     turnGiver: () => giver,
@@ -110,16 +114,17 @@ async function keeperOf(held: WorkItemPorts[] = []) {
       queue.tail = run.catch(() => undefined);
       return run;
     },
-    broadcastInbox: () => {},
+    broadcastInbox: () => lists.push(latest?.shown(made.repo) ?? null),
   };
   const options = { runDir: made.runDir, worktreesRoot: made.root, ports: { refused: () => Promise.resolve(false) }, now: () => AT, readyStart: start };
   /** A keeper on the run folder, as a daemon's, which the case's end closes. */
   const keeperNow = (): ReadyKeeper => {
     const keeper = new ReadyKeeper(options, uses);
+    latest = keeper;
     cleanups.push(() => keeper.close());
     return keeper;
   };
-  return { ...made, turns, kept, started, room, measured, repos, held, holders, queue, queueChange: uses.queueChange, keeper: keeperNow(), again: keeperNow };
+  return { ...made, turns, kept, started, room, measured, repos, held, holders, queue, lists, queueChange: uses.queueChange, keeper: keeperNow(), again: keeperNow };
 }
 
 /** The linked worktrees git lists, each as its folder, its `HEAD`, whether it stands detached and the reason of its lock. */
@@ -183,6 +188,17 @@ describe("the keeper of ready worktrees", () => {
     const k = await keeperOf();
     await expect(k.keeper.setKeeping(made.repo, { setupCommand: null })).rejects.toThrow(noSetupSays(made.repo));
     expect([k.keeper.shown(made.repo), linked(made.repo), existsSync(join(k.runDir, READY_FILE))]).toEqual([null, [], false]);
+  });
+
+  it("refuses keeping with no command where `.worktreesetup` cannot be read, or where the main checkout names no `.worktreeinclude`, and leaves keeping as it stood", async () => {
+    const k = await readyOne();
+    const before = k.keeper.shown(k.repo);
+    chmodSync(join(k.repo, ".worktreesetup"), 0o000);
+    await expect(k.keeper.setKeeping(k.repo, { setupCommand: null })).rejects.toThrow(`The main checkout of ${basename(k.repo)} could not be read, so no worktree is kept ready with no setup command. Nothing was changed.`);
+    chmodSync(join(k.repo, ".worktreesetup"), 0o644);
+    rmSync(join(k.repo, ".worktreeinclude"));
+    await expect(k.keeper.setKeeping(k.repo, { setupCommand: null })).rejects.toThrow(`${basename(k.repo)} holds a .worktreesetup and no .worktreeinclude at the top of its main checkout, so a worktree kept ready with no setup command would hold no setup. Nothing was changed.`);
+    expect([k.keeper.shown(k.repo), readKeepings(k.runDir).get(k.repo)?.command, linked(k.repo).length]).toEqual([before, COMMAND, 1]);
   });
 
   it("is ready once the copy is whole where keeping keeps no command, and starts none", async () => {
@@ -269,7 +285,8 @@ describe("the keeper of ready worktrees", () => {
     chmodSync(join(k.repo, ".worktreesetup"), 0o000);
     await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
     await k.keeper.refresh(k.repo);
-    expect(k.keeper.shown(k.repo)).toMatchObject({ state: "held", commit: null, why: `${unread}EACCES: permission denied, open '${join(k.repo, ".worktreesetup")}'` });
+    // The error's message ends with a quote, and the sentence with a full stop after it, since the window shows a sentence after it.
+    expect(k.keeper.shown(k.repo)).toMatchObject({ state: "held", commit: null, why: `${unread}EACCES: permission denied, open '${join(k.repo, ".worktreesetup")}'.` });
     expect([linked(k.repo), k.keeper.readyPorts(), k.started]).toEqual([[], [], []]);
     chmodSync(join(k.repo, ".worktreesetup"), 0o644);
     void k.keeper.refresh(k.repo);
@@ -287,11 +304,33 @@ describe("the keeper of ready worktrees", () => {
     await reaches(k.keeper, k.repo, "ready");
   });
 
+  it("sends no list that reads a ready worktree with no commit: a hold, a make again after the base moved and a turn-off each tell the state they leave the ready worktree in with the send that says it no longer stands", async () => {
+    const k = await readyOne();
+    const setupFile = join(k.repo, ".worktreesetup");
+    let from = k.lists.length;
+    chmodSync(setupFile, 0o000);
+    await k.keeper.refresh(k.repo);
+    chmodSync(setupFile, 0o644);
+    expect(k.lists.slice(from).map((list) => [list?.state, list?.commit])).toEqual([["held", null]]);
+    void k.keeper.refresh(k.repo);
+    (await startOf(k.started, 1)).exit(0);
+    await reaches(k.keeper, k.repo, "ready");
+    from = k.lists.length;
+    const moved = commitFile(k.repo, "next.txt");
+    void k.keeper.refresh(k.repo);
+    (await startOf(k.started, 2)).exit(0);
+    expect(await reaches(k.keeper, k.repo, "ready")).toMatchObject({ commit: moved });
+    expect([k.lists[from], k.lists.slice(from).filter((list) => list?.state === "ready" && list.commit === null)]).toEqual([expect.objectContaining({ state: "waiting", commit: null }), []]);
+    from = k.lists.length;
+    await k.keeper.setKeeping(k.repo, null);
+    expect(k.lists.slice(from)).toEqual([null]);
+  });
+
   it("fails where an included path cannot be copied, starts no command and removes the worktree", async () => {
     const k = await keeperOf();
     chmodSync(join(k.repo, ".env"), 0o000);
     await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
-    expect((await reaches(k.keeper, k.repo, "failed")).why).toMatch(/^1 included path could not be copied; \.env: /u);
+    expect((await reaches(k.keeper, k.repo, "failed")).why).toMatch(/^1 included path could not be copied; \.env: .*[^.]\.$/u);
     expect([k.started, linked(k.repo)]).toEqual([[], []]);
   });
 

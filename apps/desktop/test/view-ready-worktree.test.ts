@@ -43,6 +43,13 @@ describe("readyRow", () => {
     expect(readyRow({ readyWorktree: held }, { ...PLAN, setupCommand: "make setup\n" }, NOW)).toMatchObject({ command: "make setup", says: "Held. The command changed. Save keeps it with the command shown." });
     expect(readyRow({ readyWorktree: held }, null, NOW)).toMatchObject({ command: "pnpm install", says: "Held. The command changed." });
   });
+
+  it("offers no Save where the plan names no setup file, as where the main checkout could not be read, nor while the plan is asked, since a Save then sends no switch", () => {
+    const unread = { ...WAITING, state: "held" as const, why: "The main checkout could not be read for the ready worktree: EACCES: permission denied, open '/r/project/.worktreesetup'." };
+    expect(readyRow({ readyWorktree: unread }, { ...PLAN, setupCommand: null, includes: false }, NOW)).toMatchObject({ command: "", says: `Held. ${unread.why}` });
+    const failed = { ...WAITING, state: "failed" as const, why: "The setup command exited with 1." };
+    expect([readyRow({ readyWorktree: failed }, { ...PLAN, setupCommand: null, includes: false }, NOW).says, readyRow({ readyWorktree: failed }, null, NOW).says]).toEqual(["The setup failed. The setup command exited with 1.", "The setup failed. The setup command exited with 1."]);
+  });
 });
 
 describe("keepReadyField", () => {
@@ -66,5 +73,10 @@ describe("keepReadyField", () => {
   it("sends the switch again with the command shown where that command changed, and where the setup failed", () => {
     expect(keepReadyField({ readyWorktree: WAITING }, true, { ...PLAN, setupCommand: "make setup\n" })).toEqual({ keepReady: { setupCommand: "make setup\n" } });
     expect(keepReadyField({ readyWorktree: { ...WAITING, state: "failed", why: "The setup command exited with 1." } }, true, PLAN)).toEqual({ keepReady: { setupCommand: "pnpm install\n" } });
+  });
+
+  it("sends no switch where the plan names no setup file, as where the main checkout could not be read, so keeping stays as it is and never keeps no command", () => {
+    const nothing = { ...PLAN, setupCommand: null, includes: false };
+    expect([keepReadyField({ readyWorktree: { ...WAITING, state: "held", why: "The main checkout could not be read." } }, true, nothing), keepReadyField({ readyWorktree: { ...WAITING, state: "failed", why: "The setup command exited with 1." } }, true, nothing), keepReadyField({ readyWorktree: null }, true, nothing)]).toEqual([{}, {}, {}]);
   });
 });
