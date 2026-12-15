@@ -1,0 +1,89 @@
+# Implementation Plan: a stage and a work item held to a budget (#1098)
+
+## Technical context
+
+The tree as read at `7cac6e98b`.
+
+- `apps/desktop/src/daemon/adapters/adapter.ts`, `apps/desktop/src/daemon/adapters/claude.ts` and `apps/desktop/src/daemon/adapters/fake.ts`: what a launch takes, the events a session reports, the launch's options and how the stream's lines are read (G1, G4, G5).
+- `apps/desktop/src/daemon/daemon-role-sessions.ts`: a headless session's start, its time limit, its stop, its events and its ledger entry (G1, G2, G8).
+- `apps/desktop/src/daemon/daemon-chain-stage.ts` and `apps/desktop/src/daemon/chain/says.ts`: a chain's stage, the reads before its launch, and the sentence it stops with (G3).
+- `apps/desktop/src/daemon/ledger.ts` and `apps/desktop/src/shared/protocol-ledger.ts`: the entries a work item's spend is read from (G2, G8).
+- `apps/desktop/src/daemon/accounts.ts`: each account's `keyed` (G6).
+- `apps/desktop/src/daemon/stage-models.ts`, `apps/desktop/src/daemon/stage-ranges.ts`, `apps/desktop/src/daemon/daemon-route.ts`, `apps/desktop/src/daemon/daemon-handlers.ts`, `apps/desktop/src/daemon/daemon.ts` and `apps/desktop/src/daemon/daemon-clients.ts`: how a setting of the person's is kept, answered, wired and sent in `ready` (G7, G9).
+- `apps/desktop/src/shared/protocol.ts`, `apps/desktop/src/shared/stage-models.ts` and `apps/desktop/src/shared/protocol-roles.ts`: the messages and the stages' names (G7).
+- `apps/desktop/src/renderer/app-settings.ts`, `apps/desktop/src/renderer/view/settings.ts`, `apps/desktop/src/renderer/renderer.ts`, `apps/desktop/src/renderer/shared.ts` and `apps/desktop/src/renderer/index.html`: the Settings dialog, the window's state and its handlers (G7, G9).
+- `apps/desktop/src/shared/inspection-sheet.ts`, `apps/desktop/src/shared/line-state.ts` and `apps/desktop/src/renderer/view/line.ts`: what the sheet and the inbox say of a stopped stage (G2, G3).
+- `apps/desktop/test/screenshots-app.ts` and `apps/desktop/test/screenshots.test.ts`: the scene and its cases (G10).
+
+## Alternatives considered
+
+| Approach | Failure scenario | Verdict |
+|---|---|---|
+| 1. The unit that holds a session follows the billing of the account it runs under, as the daemon holds it at the launch: dollars where `keyed` is true, tokens otherwise (H6) | A new account under an API key whose `keyed` is still null runs its first stage under the token budgets; from its first turn on, the dollar budgets hold it. | chosen: the issue asks for tokens under a subscription and dollars under an API key, and `keyed` is the one word on billing the daemon keeps (G6). |
+| 1b. The person picks one unit for every stage and work item | A person with a subscription login and an API-key login holds one of them in a unit that does not measure what it spends. | rejected |
+| 1c. The unit is read from the session's own `init` line | The dollar cap must stand on the command line before the CLI starts, so a session under a key would run with no cap. | rejected |
+| 2. A dollar cap reaches the agent as `--max-budget-usd`, and the CLI ends the turn at it (H1, H2) | The CLI checks after each call, so a stage passes its cap by its last call's cost (G4: $0.60 against $0.01). | chosen: the CLI prices each call as the ledger's cost does, so the cap and the spend are one measure. |
+| 2b. The daemon prices each call's tokens itself and stops the session at the dollar cap | The daemon holds no price table, and its price differs from the cost the CLI reports and the ledger keeps. | rejected |
+| 3. The daemon counts tokens from one `used` event for each model call (H3), read from the `message_start` and `message_delta` stream events of `--include-partial-messages` | The stream carries a line for each piece of text as well, which the adapter reads and drops. | chosen: these lines carry each call's final counts as the call ends (G5). |
+| 3b. The daemon counts the `usage` of each `assistant` line | The output count is the call's count as it opened: 1 where the call wrote 777 (G5), so a stage that writes long answers is undercounted. | rejected |
+| 3c. The daemon counts tokens at the `result` alone | The `result` comes at the end of the turn, which is the stage's end, so a token budget never stops a stage. | rejected |
+| 3d. A token budget is turned into a dollar cap at API prices and passed as `--max-budget-usd` under a subscription too | The person set tokens, and a converted price is no measure of a subscription; the stop would name dollars the person never set. | rejected |
+| 4. A launch's cap is the smaller of the stage's budget and what the work item has left at the launch (H6) | A chain's stage and a person's role session that run at once can pass the work item's budget together (S11). | chosen: a chain runs one stage at a time (G8), and a dollar cap cannot change once the CLI has started. |
+| 4b. The daemon sums the live counts of every running session of a work item and stops them all at the work item's budget | It holds tokens alone, since a dollar cap is fixed at the launch, so the two units would hold differently. | rejected |
+| 5. A session that reaches its cap ends `failed` with `stopped: "limit"`, and its stage stops the chain with a sentence that names the budget (S4, S5) | A person reads the stop as any stopped chain and starts it again without raising the budget; a stage's own budget then runs again whole (S8). | chosen: the issue asks that the stage end as `limit` and that the inbox say so. `limit` is already the ledger's and the session's word for a stop at a limit (G2), and the chain's sentence is what the inbox shows (G3). |
+| 5b. The chain goes on to its next stage after a stage stopped at its budget | The next stage reads records that the stopped stage did not finish, and spends again. | rejected |
+| 5c. A chain's stage gains a state of its own for a stop at a limit | Every reader of `ChainStage.state`, the window and an older build's among them, meets a value it does not know. #74 weighs a stop at the usage limit, which may need it (*Overlap with the release*). | rejected |
+| 6. Where a work item stands at its budget, the launch begins no session and the chain stops with the clause (S7) | The person starts the chain and sees it stop at once, rather than a refused start. | chosen: the launch reads H6 for every stage, so one place holds the rule for a person's start and for a chain going on. |
+| 6b. The chain's start is refused too, before any stage | A second place states the same rule, and the two drift. | rejected |
+| 7. A session that ends with no `result` enters its `used` events summed (H7) | An entry that held no usage now holds tokens with no cost, which the sheet shows with its cost as none. | chosen: without it a stage stopped at its token budget enters no usage, and the work item's spend never counts it, so its budget never holds. |
+| 7b. Such an entry keeps no usage, as today | The stage that reached the budget is missing from the spend that decides the next launch. | rejected |
+| 8. The budgets are the daemon's state, in `budgets.json` of its run folder, sent to every client (H4, H5) | A file written by a later build with a field this build does not know loses that field at the next write. | chosen: the daemon holds each session to them while no window runs, and the stages' models are kept the same way (G7). |
+| 8b. The budgets are kept in the app's user data folder | The daemon, which outlives the window, could not read them. | rejected |
+| 9. No budget is set until the person sets one (S3) | A person who never opens the dialog is held by nothing, as today. | chosen: any number set for the person would stop work nobody asked to stop. |
+| 9b. Each stage and each work item has a default budget | A long build stops at a number the person never chose. | rejected |
+| 10. The count of a running session and its stop at the cap stand in `apps/desktop/src/daemon/daemon-role-sessions.ts`, beside the time limit, and the judgment of the cap and the clause in `apps/desktop/src/daemon/budget-hold.ts` | The role sessions' file grows by the count and the stop. | chosen: a session's limit and its stop are that file's subject, and its time limit stands there; the judgment is a module of its own (*Scope* item 4). |
+| 10b. A module of its own watches each session's events and stops it | The events reach the role sessions' subject alone, which would hand each one on, and two places would stop a session. | rejected |
+| 11. The budgets are a part of the Settings dialog, drawn by `apps/desktop/src/renderer/app-settings.ts`, with their words and reading in `apps/desktop/src/renderer/view/budgets.ts` | The dialog grows taller. | chosen: the issue asks that Settings hold them, and the dialog already lists the stages they are set for. |
+| 11b. A dialog of its own for the budgets, opened from the menu | A second list of the stages to keep in step with the first. | rejected |
+| 12. Which wiring of the root `apps/desktop/src/daemon/daemon.ts` moves out where phase 2 or phase 3 would pass 1,000 lines (G9) | | left to the build: no person, program or later phase reads where the root's wiring stands, and `apps/desktop/test/file-sizes.test.ts` holds the limit at each phase's run. |
+| 13. Which tokens a token budget counts: the four counts, input, output, cache read and cache written | A long stage reads millions of tokens from the cache, so a person's number has to allow for them. | chosen until `frame/questions.md` Q1 is answered: it is the sum of the two token columns of the inspection sheet, so the number the person sets is the one the sheet shows. |
+| 14. After a work item reaches its budget, the person goes on by raising or removing the budget in Settings | A person who wants one work item to go further raises the budget of every work item. | chosen until `frame/questions.md` Q2 is answered: one setting holds every work item, as the issue names it. |
+
+No other choice is left to the build.
+
+## Phases
+
+| Phase | Stands on | Delivers | Verified by | Status |
+|---|---|---|---|---|
+| 1 | nothing | The agent's adapter can be given a dollar cap, says when a turn ended at it, and reports each model call's tokens as the call ends. *Scope* item 1; H1, H2, H3. Writes the two operations on `docs/architecture.md` *Options for launching Claude Code* and their two on `docs/architecture.ko.md` *Claude Code를 띄우는 옵션*. | `node scripts/test-in-electron.mjs test/<file>` in `apps/desktop` for each file that `node apps/desktop/scripts/tests-reading.mjs <paths>` names for the phase's paths, `test/claude-adapter.test.ts`, `test/claude-streams.test.ts`, `test/claude-launch.test.ts` and `test/fake-adapter.test.ts` among them; `pnpm run typecheck` in `apps/desktop`. Real path of H1 to H3 on Claude Code: the probes of G4 and G5 ran the real CLI against a stand-in API; a run under a real login is phase 3's. | |
+| 2 | nothing | The daemon keeps the person's budgets of each stage and of each work item, and sends them to every window. *Scope* items 2 and 3; H4, H5. | The same launcher for each file the listing names, `test/budgets.test.ts` and `test/budgets-store.test.ts` among them, and a daemon-layer case that sends `setBudgets`, reads `budgets` and `done`, reads a refusal, and starts the daemon again on the run folder to read them in `ready`; `pnpm run typecheck`. Real path of S1's daemon part and S13: that case, which starts the daemon's own entry point on a run folder. | |
+| 3 | H1, H2, H3, H4, H5 | A stage that reaches its budget, or its work item's, stops as stopped at its limit, and the inbox says which budget stopped it. *Scope* items 4 and 5; H6, H7. Writes the operations on `docs/architecture.md` *Agent adapters* and *State lives in three places* and their two on `docs/architecture.ko.md`. | The same launcher for each file the listing names, `test/budget-hold.test.ts`, `test/daemon-budgets.test.ts`, `test/daemon-role-sessions-ledger.test.ts` and `test/ledger.test.ts` among them; `pnpm run typecheck`. Real path of *Done when* item 2, a stage and a work item ending as `limit` with the inbox saying so: the orchestrator takes it, since it spawns an agent. It starts the app's daemon as `docs/architecture.md` *Measure before building* states, sets the frame stage's token budget to 30,000 on the login of the machine, starts a work item's chain, and reads the frame stage's session `failed` with `stopped: "limit"`, its ledger entry with `stopped: "limit"` and a usage, and the work item's line with the chain's sentence. Under an API-key login, which no machine of the run holds: Q3. | |
+| 4 | H5 | A person sets a token and a dollar budget for each stage and for each work item in the Settings dialog. *Scope* item 6. Writes the operations on `docs/design.md` and `docs/design.ko.md` *Components and their states* and *부분과 그 상태*. | The same launcher for each file the listing names, `test/view-budgets.test.ts` and `test/view-settings.test.ts` among them, and an app-layer file whose case starts the built app on a daemon, opens Settings, types budgets, saves, opens the dialog again to read them, and types a value that does not read to read the refusal; `pnpm run typecheck`. Real path of *Done when* item 1's Settings and of S1 and S2: that app-layer case, the product's own entry point with the real daemon reading its run folder. | |
+| 5 | H4 | The pull request's screenshots of the Settings dialog with the scene's budgets, in each theme and appearance. *Scope* item 7. Writes the operations on `docs/design.md` and `docs/design.ko.md` *A pull request that changes the window carries its screenshots* and *창을 바꾸는 PR은 스크린샷을 싣습니다*. | `pnpm --filter @owlery/desktop run screenshots`, which `Heavy commands` in `agentory/config.json` names, and `node scripts/test-in-electron.mjs test/screenshots.test.ts test/file-sizes.test.ts` in `apps/desktop`; the shots under the work item's `screenshots/` read against `docs/design.md` *Components and their states*. Real path of S16: that run. | |
+
+## Overlap with the release
+
+Read on 2026-12-16 from `origin` and from the milestone's description. #74's branch held its `routing.md` alone, and no other item of the milestone had a branch. The description ordered #1100's frame after this frame's commit, and #74's beside this one. The issues' *Done when* items below are as `gh issue view` printed them that day.
+
+| Work item | Where both change | Merges first | Grounds |
+|---|---|---|---|
+| #74 | Both read limits before each stage's launch, in `apps/desktop/src/daemon/daemon-chain-stage.ts` and `apps/desktop/src/daemon/daemon-role-sessions.ts`, and both stop a stage at a limit that is no failure, through the `stopped` of `apps/desktop/src/shared/protocol-sessions.ts` and `apps/desktop/src/shared/protocol-ledger.ts` (G2). Both add a setting to the Settings dialog, `apps/desktop/src/renderer/app-settings.ts` and the Settings dialog's row of `docs/design.md` *Components and their states* with its Korean edition, and both add to `apps/desktop/src/shared/protocol.ts`. Both state rules in `docs/architecture.md`: #74 in *Reading usage limits*, this work in *Agent adapters*, *Options for launching Claude Code* and *State lives in three places*. | #1098 | This work's *Done when* holds two items, and #74's holds six, a held run that starts by itself after a reset among them, so this diff is likely the smaller. #74's frame is drawn beside this one, and can put its check of the usage limit beside the budget's check at the launch (*Scope* item 5) and its threshold beside the budgets in the dialog (*Scope* item 6). This work keeps `stopped: "limit"` for a stop at the session's time limit or its budget, and adds no value to `stopped` and no state to a chain's stage (*Alternatives considered* rows 5 and 5c), so #74 chooses its own word for a stop at the usage limit. The item that merges second takes the base and its screenshot run of the Settings dialog again. |
+| #1100 | #1100 reads this work's budgets to warn before a work item starts that its expected spend passes one. It can take the type and the messages of H5, the daemon's store of `apps/desktop/src/daemon/budgets.ts` (H4), the spend of a work item and the unit of a launch of H6 in `apps/desktop/src/daemon/budget-hold.ts`, and the clause words there. Its warning compares an expected spend with the work item's budget in the unit H6 gives the account the work item would run under. | #1098 | #1100 stands on the code this work adds. |
+
+The spawn and the issue order this work against no other item of the milestone. This work carries no version move.
+
+## Operational impact
+
+- The daemon's run folder gains `budgets.json` (H4). A daemon of an earlier build does not read it.
+- The protocol gains the optional `budgets` of `ready`, the message `budgets` and the request `setBudgets` (H5), each read by a client of another build as H5 and S13 state. No message is removed.
+- Every role session's launch gains `--include-partial-messages` (H3), and a role session under a login billed for each token gains `--max-budget-usd` where a dollar budget holds it (H1). Claude Code 2.1.347 lists both options (G4); the oldest version the daemon runs, 2.1.329, was not run with them (G4).
+- A ledger entry of a session that ended with no `result` may now hold a usage with no cost (H7). Its line keeps the shape an earlier build reads.
+- No new dependency and no environment variable.
+- The work is one pull request. A daemon that holds budgets nobody can set, or a dialog whose budgets hold nothing, meets no item of the issue's *Done when* alone, so no phase merges apart.
+- The pull request carries the screenshots of phase 5, and `Closes #1098` where each *Done when* item is met, or `Part of #1098` while Q3 waits.
+
+## Judgments of the run
+
+| Date | Judgment | Grounds | Judged against |
+|---|---|---|---|
+| | | | |
