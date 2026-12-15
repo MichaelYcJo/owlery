@@ -54,7 +54,7 @@ export const checkViews: { show: Record<CheckView, () => Promise<void>>; leave: 
       // The finished work item's view once the daemon read its check failed and kept what GitHub gave of the failure: the row ends with "Show output", and its press draws the text under the row.
       writeFileSync(FAILED_FILE(), "");
       await app.click(`#repositories button[data-work-item="${String(FINISHED_ID)}"]`);
-      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)}`, `the view of ${FINISHED}`);
+      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${FINISHED} with its inspection sheet drawn`);
       await app.click("#refresh-lists");
       await app.until(`[...document.querySelectorAll("${ROW} button")].some((button) => button.textContent === ${JSON.stringify(CHECK_OUTPUT_SHOWS)})`, "the failed check's row with Show output");
       await app.evaluate(`[...document.querySelectorAll("${ROW} button")].find((button) => button.textContent === ${JSON.stringify(CHECK_OUTPUT_SHOWS)}).click()`);
