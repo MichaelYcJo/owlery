@@ -81,9 +81,8 @@ Each run below was taken in `apps/desktop` at `1a15d0abe`, unless it names anoth
   - `node scripts/test-in-electron.mjs test/chain-routing.test.ts test/daemon-releases.test.ts` passed the 11 cases `daemon-releases.test.ts` held then. It failed one case of `chain-routing.test.ts`, whose own expectation was wrong.
   - Once that case was rewritten, `node scripts/test-in-electron.mjs test/chain-routing.test.ts` printed `Tests  26 passed (26)`.
 - At `4d1e4eea3`, `node scripts/test-in-electron.mjs test/daemon-releases.test.ts -t "belongs to"` printed `Tests  1 passed | 11 skipped (12)`.
-- **The phase boundary did not run to a result.** The set was 223 test files: `node apps/desktop/scripts/tests-reading.mjs` over the paths `git diff --name-only 3235201bd HEAD` names.
-  - The command was `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs <the 223 files>` in `apps/desktop`, at `4d1e4eea3`. It printed `Test Files  165 failed | 51 passed | 7 skipped (223)`.
-  - Its log names the refusal of the machine's git 1,075 times. The refusal reads: "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license."
-  - `git --version` then exited 69 with the same words. Every git call a case makes failed, so the run says nothing of the code.
-  - The files of this phase's logic cases passed in it: `chain-prompts.test.ts`, `chain-routing.test.ts` and `release-opening.test.ts`.
-  - `gaps.md` *Not verified* names the run and who takes it.
+- **The phase boundary.** The set was 223 test files: `node apps/desktop/scripts/tests-reading.mjs` over the paths `git diff --name-only 3235201bd 4d1e4eea3` names. The command was `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs <the 223 files>` in `apps/desktop`.
+  - At `4d1e4eea3` it printed `Test Files  165 failed | 51 passed | 7 skipped (223)`. The machine's git refused every call until the Xcode license was agreed: the log names the refusal 1,075 times, and `git --version` exited 69 with the same words. That run says nothing of the code.
+  - Once the license was agreed, at `1547c58b3`, whose code is `4d1e4eea3`'s, it printed `Test Files  216 passed | 7 skipped (223)` and `Tests  2570 passed | 13 skipped (2583)`, exit 0. The seven skipped files are the ones phase 2's run skipped, each outside a run that measures or that the person types.
+- `node apps/desktop/scripts/case-candidates.mjs --new 3235201bd`, from the worktree's top at `1547c58b3`: exit 0. It printed no line, so no case of this phase is a candidate to judge.
+- `node scripts/file-sizes-notice.mjs --grew 3235201bd`, from the worktree's top at `1547c58b3`: "No file under apps/desktop/src or apps/desktop/test grew past the guide of 800 lines since the merge base with 3235201bd."
