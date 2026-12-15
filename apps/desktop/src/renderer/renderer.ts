@@ -305,8 +305,8 @@ function readAgain(): void {
 /** Takes a headless session the daemon sent, and names it in the removal's dialog, in the dialog before an archive, in the delete dialog and in the dialog that asks before the daemon ends, where one is open: a session that started or ended is one the dialog has to say. */
 function takeHeadlessSession(headless: HeadlessInfo): void {
   takeHeadless(headless);
-  // The usage panel counts the sessions that run under each account.
-  drawUsage();
+  // The usage panel counts the sessions that run under each account. Its blocks are buttons a draw replaces, so it is drawn through the hold, as `drawLists` is, and a press held in the open panel keeps its click.
+  draws.draw(drawUsage);
   if (removeDialog.open) showRemove();
   if (sessionsDialog.open) showArchive();
   if (deleteDialog.open) showDelete();
@@ -843,7 +843,7 @@ initForm();
 initWorkItemDialogs();
 initRepositoryDialogs();
 initAccounts();
-initUsage(openView);
+initUsage(openView, draws);
 initSettings();
 // A link's card names the editor the person chose, read once the page loads and again at each Save (./app-settings).
 void readEditorState();

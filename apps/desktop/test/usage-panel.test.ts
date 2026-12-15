@@ -10,13 +10,17 @@
 // once there, so a refresh ends failed and reaches no network. The work item
 // "Alpha" is made through the form with a shell pane, which runs under the
 // default, and a second shell pane is opened under "Home" from the pane
-// button's menu of accounts. A second client of the daemon reads its lists
-// and removes an account while the panel is open.
+// button's menu of accounts. A second client of the daemon reads its lists,
+// removes an account while the panel is open and closes a pane while a press
+// on the panel lasts. The case of a `headless` message hands the window the
+// message on its own socket to the daemon, so no `machine` or `inbox`
+// message follows it.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { NO_VALUE_SAYS, REFRESH_SAYS } from "../src/renderer/view/usage";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
+import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { RECEIVER } from "./korean-pane";
@@ -64,6 +68,28 @@ describe("the usage meter and its panel in the built app", () => {
       socket.close();
     }
   }
+
+  /** Runs `body` in the page once for each of the window's open sockets to its daemon, found from outside as in inspection-sheet-view.test.ts, `socket` being that socket, and answers how many it found. */
+  const onDaemonSocket = async (body: string): Promise<number> => {
+    const { port } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number };
+    const prototype = await app.cdp<{ result: { objectId: string } }>("Runtime.evaluate", { expression: "WebSocket.prototype" });
+    const found = await app.cdp<{ objects: { objectId: string } }>("Runtime.queryObjects", { prototypeObjectId: prototype.result.objectId });
+    const ran = await app.cdp<{ result: { value: number } }>("Runtime.callFunctionOn", {
+      objectId: found.objects.objectId,
+      functionDeclaration: `function () { const daemon = this.filter((socket) => socket.readyState === WebSocket.OPEN && socket.url === ${JSON.stringify(`ws://127.0.0.1:${String(port)}/`)}); for (const socket of daemon) { ${body} } return daemon.length; }`,
+      returnByValue: true,
+    });
+    return ran.result.value;
+  };
+  /** Hands the window `message` on its socket to the daemon, as though the daemon had sent it: the page's listener takes it at once, and no message of the daemon's follows it. */
+  const told = async (message: ServerMessage): Promise<void> => {
+    expect(await onDaemonSocket(`socket.dispatchEvent(new MessageEvent("message", { data: ${JSON.stringify(JSON.stringify(message))} }));`)).toBe(1);
+  };
+  /** Marks the element `selector` names, and answers the middle of its box, where a press is sent apart from its release. */
+  const pressPoint = (selector: string): Promise<{ x: number; y: number }> =>
+    app.evaluate(`(() => { const element = document.querySelector(${JSON.stringify(selector)}); element.toggleAttribute("data-pressed-here", true); const box = element.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+  /** Whether the element `pressPoint` marked still stands in the page, so no draw has replaced it. */
+  const pressedStands = (): Promise<boolean> => app.evaluate(`document.querySelector("[data-pressed-here]") !== null`);
 
   beforeAll(async () => {
     made = temporaryRepository();
@@ -158,7 +184,7 @@ describe("the usage meter and its panel in the built app", () => {
     await app.until(`document.getElementById("usage-panel").hidden && document.getElementById("usage-meter").getAttribute("aria-expanded") === "false"`, "the panel closed by Escape");
   });
 
-  it("opens at a press on an account the work item's account dialog with that account chosen and the sentence on running panes, sets nothing until Save, and after Save leaves each running pane under its account; elsewhere a press and \"Accounts…\" open the Accounts dialog (S10, S11)", async () => {
+  it("opens at a press on an account the work item's account dialog with that account chosen and the sentence on running panes, sets nothing until Save, and after Save leaves each running pane under its account; elsewhere a press and \"Accounts…\" open the Accounts dialog; and a press on a work item a block names opens that work item's view and closes the panel (S9, S10, S11)", async () => {
     await meterOf("Home");
     const alpha = (await listed()).workItems.find((workItem) => workItem.title === "Alpha");
     if (alpha === undefined) throw new Error("the daemon lists no Alpha");
@@ -196,5 +222,63 @@ describe("the usage meter and its panel in the built app", () => {
     await app.until(`document.getElementById("accounts-dialog").open && document.getElementById("usage-panel").hidden`, 'the Accounts dialog from "Accounts…"');
     await app.click("#accounts-close");
     await app.until(`!document.getElementById("accounts-dialog").open`, "the Accounts dialog closed");
+
+    // Home's block names Alpha, whose second pane runs under it, as a button that opens Alpha's view.
+    await openPanel();
+    await app.click('#usage-blocks [data-account="2"] .usage-runs button');
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "Alpha" && document.getElementById("usage-panel").hidden`, "Alpha's view, opened from the panel, with the panel closed");
+  });
+
+  it("draws the open panel again at a `headless` message that no other message follows, and holds that drawing while a press on the panel lasts, so the press opens the work item it was made on (S9)", async () => {
+    await app.click("#nav-inbox");
+    await meterOf("Work");
+    const alpha = (await listed()).workItems.find((workItem) => workItem.title === "Alpha");
+    if (alpha === undefined) throw new Error("the daemon lists no Alpha");
+    await openPanel();
+    const systemDefault = '#usage-blocks [data-account="0"]';
+    const refreshed = expect.stringMatching(/^The refresh .+ failed: /);
+    expect((await blocks()).find(({ account }) => account === "0")?.words).toEqual(["System default", NO_VALUE_SAYS, refreshed, REFRESH_SAYS, "Refresh usage"]);
+    // A stage's session of Alpha starts under System default.
+    const session: HeadlessInfo = { id: 1_000, workItemId: alpha.id, prompt: "", state: "working", answer: "", error: null, usage: null, startedAt: Date.now(), errorOutput: "", stopped: null, role: null, accountId: 0 };
+    await told({ type: "headless", headless: session });
+    await app.until(`document.querySelector('${systemDefault} .usage-runs span')?.textContent === "1 headless session runs under it"`, "the working session counted in System default's block");
+    expect((await blocks()).find(({ account }) => account === "0")?.words).toEqual(["System default", NO_VALUE_SAYS, "1 headless session runs under it", "Alpha", refreshed]);
+
+    // The press and its release are sent apart, as the page stands: the case's fact is what the window draws while the button is down. The session ends during the press, which takes Alpha's button out of the block it draws.
+    const at = await pressPoint(`${systemDefault} .usage-runs button`);
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+    await told({ type: "headless", headless: { ...session, state: "finished" } });
+    const keptWhilePressed = await pressedStands();
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "Alpha" && document.getElementById("usage-panel").hidden`, "Alpha's view, opened by the press held over the session's end");
+    expect(keptWhilePressed).toBe(true);
+  });
+
+  it("holds the drawing of the open panel while a press on it lasts where the daemon closes the pane in front, so the press opens what it was made on", async () => {
+    const panesOfAlpha = async (): Promise<number[]> => {
+      const lists = await listed();
+      const alpha = lists.workItems.find((workItem) => workItem.title === "Alpha");
+      return lists.sessions.filter((session) => session.workItemId === alpha?.id).map((session) => session.id);
+    };
+    const before = await panesOfAlpha();
+    // A third pane of Alpha, a shell under Home, comes in front.
+    await app.click(`#pane-buttons button[data-kind="shell"]`);
+    await app.until(`document.querySelectorAll("#tabs .tab").length === 3 && document.querySelector("#tabs .tab:last-child").classList.contains("active")`, "Alpha's third pane in front");
+    const pane = (await panesOfAlpha()).find((id) => !before.includes(id));
+    if (pane === undefined) throw new Error("the daemon lists no third pane of Alpha");
+    await openPanel();
+    expect(await onDaemonSocket(`window.tookClose = false; socket.addEventListener("message", (event) => { const message = JSON.parse(event.data); if (message.type === "inbox" && !message.sessions.some((session) => session.id === ${String(pane)})) window.tookClose = true; });`)).toBe(1);
+
+    // The press on Work's block is held while another client closes the pane in front, whose `inbox` moves the pane in front.
+    const at = await pressPoint('#usage-blocks [data-account="1"] .usage-head');
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+    await second((message) => (message.type === "inbox" && !message.sessions.some((session) => session.id === pane) ? true : undefined), { type: "close", id: pane });
+    await app.until("window.tookClose", "the window's socket taking the inbox that no longer lists the pane");
+    const keptWhilePressed = await pressedStands();
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+    await app.until(`document.getElementById("account-dialog").open && document.getElementById("account-menu").value === "1" && document.getElementById("usage-panel").hidden`, "Alpha's account dialog with Work chosen, opened by the press held over the pane's close");
+    expect(keptWhilePressed).toBe(true);
+    await app.click("#account-cancel");
+    await app.until(`!document.getElementById("account-dialog").open`, "the account dialog closed");
   });
 });

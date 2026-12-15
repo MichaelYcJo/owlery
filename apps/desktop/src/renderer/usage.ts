@@ -8,6 +8,7 @@
 // change of the screen, the pane or the place in front. What the meter and
 // the panel say is ./view/usage's.
 import { openAccounts } from "./accounts";
+import type { DrawHold } from "./press";
 import { byId, held, request, send } from "./shared";
 import { front, viewed, whenFrontMoves } from "./screens";
 import { frontAccount, type Meter, REFRESH_SAYS, shareWords, type UsageBlock, type UsageWindow, usageBlocks, usageMeter } from "./view/usage";
@@ -230,10 +231,10 @@ function openWorkItem(workItemId: number): void {
   openView(workItemId);
 }
 
-/** Wires the meter, the panel and its last item, and has the meter follow the pane and the place in front. `open` opens a work item's view. */
-export function initUsage(open: (workItemId: number) => void): void {
+/** Wires the meter, the panel and its last item, and has the meter follow the pane and the place in front. `open` opens a work item's view. `draws` is the root's hold on the window's draws, through which a move of the pane in front draws the meter and the open panel again: the daemon's `inbox` moves it where it closed the pane in front, and a press held in the open panel then keeps its click (./press). */
+export function initUsage(open: (workItemId: number) => void, draws: Pick<DrawHold, "draw">): void {
   openView = open;
-  whenFrontMoves(drawUsage);
+  whenFrontMoves(() => draws.draw(drawUsage));
   meter.addEventListener("click", () => {
     if (panel.hidden) openPanel();
     else closePanel(true);
