@@ -37,6 +37,7 @@ import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { ROUTE_MODELS_SAY } from "../src/renderer/view/route";
 import { ISSUE_NEEDS_RECORDS } from "../src/renderer/view/issue-field";
 import { slugFor } from "../src/daemon/worktrees";
+import { LIST_ARGS } from "../src/daemon/pull-request-find";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { pause, STATE_MS, within } from "./waits";
@@ -369,7 +370,8 @@ describe("the new work item form in the built app", () => {
     // The field stands above the name, and nothing was listed before it had the focus.
     expect(await app.evaluate<string>(`document.getElementById("work-item-issue").labels[0].firstChild.textContent.trim()`)).toBe("Issue");
     expect(await app.evaluate<boolean>(`Boolean(document.getElementById("work-item-issue").compareDocumentPosition(document.getElementById("work-item-title")) & Node.DOCUMENT_POSITION_FOLLOWING)`)).toBe(true);
-    expect(ghCalls()).toEqual([]);
+    // The earlier cases' work items stand on branches the daemon may look for, so its list of the repository's pull requests is no list of issues.
+    expect(ghCalls().filter((call) => call.startsWith("issue "))).toEqual([]);
     await app.click("#work-item-issue");
     await app.until(`${ROWS}.length === 2 && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project" && ${issueSays} === ${JSON.stringify(ISSUE_NEEDS_RECORDS)}`, "the two open issues under the field, headed by their repository, and the field saying that the repository lacks the records place");
     // The base the creation starts from gains the records place, which the issue's record is written into. The daemon reads it at its next pass, and the field stops
@@ -613,7 +615,7 @@ describe("the new work item form in the built app", () => {
     await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
   });
 
-  it("says under the field that gh is not logged in, with List again, which lists once gh answers, and every call of gh was a list or a read of issues (scenarios: gh cannot list; Owlery writes nothing to the issue)", async () => {
+  it("says under the field that gh is not logged in, with List again, which lists once gh answers, and every call of gh was a list or a read of issues, or the daemon's list of the repository's open pull requests (scenarios: gh cannot list; Owlery writes nothing to the issue)", async () => {
     writeFileSync(join(ghFolder, "list.exit"), "4");
     try {
       await openForm();
@@ -628,7 +630,8 @@ describe("the new work item form in the built app", () => {
     await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
     const calls = ghCalls();
     expect(calls.length).toBeGreaterThan(0);
-    expect(calls.filter((call) => !call.startsWith("issue list ") && !call.startsWith("issue view "))).toEqual([]);
+    // The daemon looks for the pull request of each work item whose branch was pushed (`src/daemon/pull-request-find.ts#LIST_ARGS`), which reads and writes nothing of an issue.
+    expect(calls.filter((call) => !call.startsWith("issue list ") && !call.startsWith("issue view ") && call !== ["pr", "list", ...LIST_ARGS].join(" "))).toEqual([]);
   });
 
   it("is left at rest by the hook after a case that failed with the Issue field's list open: Escape closes the list and then the form, and the next case opens the form", async () => {
