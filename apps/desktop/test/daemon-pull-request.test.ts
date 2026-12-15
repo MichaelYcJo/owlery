@@ -193,6 +193,25 @@ describe("the watch of an open pull request", () => {
     expect(w.gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW]);
   });
 
+  it("stores no pull request the look found for a work item archived while gh read it (P3)", async () => {
+    const w = await watched({}, { pullRequest: null }, null, ({ gh, repo, base, branch, worktree }) => {
+      bareRemote(base, repo);
+      git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
+      gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branch, isCrossRepository: false }]) });
+      // The read of the pull request found is held until the work item is archived.
+      gh.answer("view", { held: true });
+    });
+    await until(() => (w.gh.calls().length === 2 ? true : undefined), "the read of the pull request the look found");
+    const c = await client(w.url);
+    await c.message("ready");
+    c.send({ type: "archiveWorkItem", requestId: 1, id: 1, running: { panes: [], headless: [] } });
+    await c.message("done", (m) => m.requestId === 1);
+    w.gh.release("view");
+    // A wait that measures time on purpose: the read let go would store the pull request within it.
+    await pause(300, "no store once the read is let go");
+    expect(w.inStore()).toBeNull();
+  });
+
   /** The work item's pull request as the inbox just before a client's last message lists it, and that message. */
   const answered = (c: Awaited<ReturnType<typeof client>>) => {
     const [inbox, last] = c.messages.slice(-2);
