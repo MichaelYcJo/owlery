@@ -145,27 +145,48 @@ describe("the update in the built app", () => {
     await done();
   });
 
-  // It puts a handler of its own on the main process's channel of the restart, which the app keeps until it stops and no later case asks.
-  it('offers the restart into the downloaded version, names the live pane as a session that keeps running, takes its press to the main process, says the restart while the main process holds it, and says why the app keeps running where the main process answers that the daemon at work started from inside the app\'s folder (S8, S9)', async () => {
+  // It puts a handler of its own on the main process's channel of the restart, which the app keeps until it stops and no later case asks. The handler tells the restart and answers once the case hands it the answer.
+  it('offers the restart into the downloaded version, names the live pane as a session that keeps running, takes its press to the main process, says the restart while the main process holds it, says why the app keeps running where the main process answers that the daemon at work started from inside the app\'s folder, and draws no answer over a later opening or where nothing was offered (S8, S9)', async () => {
     // The main process's own handler first: in an app that cannot update itself the course holds no downloaded version, so the word installs nothing and answers null.
     expect(await app.evaluate<string>(`window.owlery.restartUpdate().then((answer) => JSON.stringify(answer), (error) => String(error))`)).toBe("null");
     // The app starts in the background, and the page of a window without the system's focus reports none.
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await openReceiverPane(app, repository.repo, join(repository.base, "received"));
-    await app.evaluateMain(`(electron.ipcMain.removeHandler(${JSON.stringify(Channel.restartUpdate)}), electron.ipcMain.handle(${JSON.stringify(Channel.restartUpdate)}, (event) => { globalThis.updateRestarts = (globalThis.updateRestarts ?? 0) + 1; event.sender.send(${JSON.stringify(Channel.updateChanged)}, { kind: "installing", version: "9.9.5" }); return new Promise((answer) => { globalThis.answerRestart = () => answer({ kind: "daemonAtWork", version: "9.9.5" }); }); }), true)`);
-    await tell({ kind: "downloaded", version: "9.9.5" });
-    await app.until(`document.querySelector("#status #update-notice")?.textContent === "Owlery 9.9.5 is downloaded and checked."`, "the notice of 9.9.5 downloaded");
-    await app.click("#update-notice");
-    await app.until(`document.getElementById("update-dialog").open`, "the update's dialog open");
-    expect((await dialog()).head).toBe("Owlery 9.9.5 is downloaded");
+    await app.evaluateMain(`(electron.ipcMain.removeHandler(${JSON.stringify(Channel.restartUpdate)}), electron.ipcMain.handle(${JSON.stringify(Channel.restartUpdate)}, (event) => { globalThis.updateRestarts = (globalThis.updateRestarts ?? 0) + 1; event.sender.send(${JSON.stringify(Channel.updateChanged)}, { kind: "installing", version: "9.9.5" }); return new Promise((answer) => { globalThis.answerRestart = answer; }); }), true)`);
+    /** Opens the dialog from the notice of 9.9.5 downloaded. */
+    const openDownloaded = async (): Promise<void> => {
+      await tell({ kind: "downloaded", version: "9.9.5" });
+      await app.until(`document.querySelector("#status #update-notice")?.textContent === "Owlery 9.9.5 is downloaded and checked."`, "the notice of 9.9.5 downloaded");
+      await app.click("#update-notice");
+      await app.until(`document.getElementById("update-dialog").open && document.getElementById("update-head").textContent === "Owlery 9.9.5 is downloaded"`, "the update's dialog open on 9.9.5 downloaded");
+    };
+    /** Presses the restart, and waits for the dialog to say the restart the handler told. */
+    const pressRestart = async (presses: number): Promise<void> => {
+      await app.click("#update-restart");
+      await app.until(`document.getElementById("update-head").textContent === "Restarting into Owlery 9.9.5"`, "the dialog's sentence of the restart told");
+      expect(await app.evaluateMain<number>(`globalThis.updateRestarts`)).toBe(presses);
+    };
+    await openDownloaded();
     expect(await foot()).toEqual({ download: null, main: ["Restart"] });
     expect(await restart()).toEqual({ restart: "Restart", sessions: [["Running sessions that keep running", "Shell in Korean input"]] });
-    await app.click("#update-restart");
-    await app.until(`document.getElementById("update-head").textContent === "Restarting into Owlery 9.9.5"`, "the dialog's sentence of the restart told");
-    expect(await app.evaluateMain<number>(`globalThis.updateRestarts`)).toBe(1);
+    await pressRestart(1);
     expect(await notice()).toBe("Owlery restarts into 9.9.5.");
     expect(await restart()).toEqual({ restart: null, sessions: [] });
-    await app.evaluateMain(`(globalThis.answerRestart(), true)`);
+    // Closed and opened again before the answer came: the answer draws nothing over that opening, which goes on saying each state told.
+    await done();
+    await openDownloaded();
+    await app.evaluateMain(`(globalThis.answerRestart({ kind: "daemonAtWork", version: "9.9.5" }), true)`);
+    await tell({ kind: "available", version: "9.9.5" });
+    await app.until(`document.getElementById("update-head").textContent === "Owlery 9.9.5 is available"`, "the dialog's sentence of the state told after the earlier answer");
+    await done();
+    await openDownloaded();
+    // An answer that nothing was offered leaves the dialog saying what the main process holds.
+    await pressRestart(2);
+    await app.evaluateMain(`(globalThis.answerRestart(null), true)`);
+    await tell({ kind: "downloaded", version: "9.9.5" });
+    await app.until(`document.getElementById("update-head").textContent === "Owlery 9.9.5 is downloaded"`, "the dialog's sentence of the state told after the answer null");
+    await pressRestart(3);
+    await app.evaluateMain(`(globalThis.answerRestart({ kind: "daemonAtWork", version: "9.9.5" }), true)`);
     await app.until(`document.getElementById("update-head").textContent === "Owlery 9.9.5 waits for the running sessions"`, "the dialog's sentence of the daemon at work");
     expect((await dialog()).says).toBe('The daemon was started from inside this version\'s folder, which the install replaces, so its running sessions could open no new pane after it. Wait until they end, or choose "Restart Daemon…" in the Owlery menu, which ends them, and then choose Restart again.');
     expect(await foot()).toEqual({ download: null, main: ["Done"] });

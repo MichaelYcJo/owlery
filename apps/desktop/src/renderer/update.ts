@@ -71,12 +71,12 @@ function download(): void {
   void window.owlery.downloadUpdate();
 }
 
-/** The person's second word: the app quits into the downloaded release, or the main process answers why it keeps running, which the dialog says where it is still open from the same opening. Until then the dialog says what the main process holds. */
+/** The person's second word: the app quits into the downloaded release, or the main process answers why it keeps running, which the dialog says where no later opening followed. Until then, and where the answer is that nothing was offered, the dialog says what the main process holds. */
 async function restart(): Promise<void> {
   saysHeld = true;
   const mine = opening;
   const answer = await window.owlery.restartUpdate();
-  if (answer === null || mine !== opening || !updateDialogElement.open) return;
+  if (answer === null || mine !== opening) return;
   saysHeld = false;
   show(answer);
 }
