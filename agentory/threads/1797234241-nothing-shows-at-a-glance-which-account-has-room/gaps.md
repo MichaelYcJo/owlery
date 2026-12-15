@@ -9,4 +9,4 @@
 
 ## Not done
 
-Phase 1 writes none of the operations of `frame/design.md` `## Rule changes` into `docs/`. Each `to` states the meter, the panel or the screenshot view, which later phases build, so phase 2's builder writes those of the meter and the panel, and phase 4's builder those of the screenshot view (`trail/phases/phase-1.md`).
+No phase writes the operations of `frame/design.md` `## Rule changes` into `docs/`: in this repository the settle applies them at the release, so each `from:` text stays in `docs/` as the settle and the inspector read it. Phase 2 wrote the operations of the usage meter's and the usage panel's rows and of the row of *The patterns of the nearest products* at `52e219d19`, and took them back at `59388c864` on the orchestrator's correction (`trail/phases/phase-2.md`).
