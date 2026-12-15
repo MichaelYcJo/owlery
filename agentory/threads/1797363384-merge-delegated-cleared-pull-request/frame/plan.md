@@ -72,3 +72,4 @@ Read on 2026-12-16. The branches of #71, #74, #1098, #1324 and #1327 held their 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+|  2026-12-16 | Which frame statement this corrects: `frame/design.md` G12 "neither needs a new wiring in the root", *Scope* item 6 "The root `apps/desktop/src/daemon/daemon.ts` takes no line of this work" and the row of *Overall layout* "the daemon's root takes no line" | The root takes one line, handing the watch's order of merges to the press, and the three statements are rewritten in place to say so. H5's order is one order that the watch and the press share, so one of the two subjects owns it and the root hands it to the other; a module-level map or one keyed by the store would hide that order from a reader of the root (`trail/phases/phase-2.md`). `daemon.ts` stays at 994 lines. | `trail/phases/phase-2.md`; `apps/desktop/src/daemon/daemon.ts`; `docs/architecture.md` *Overall layout*. |
