@@ -6,9 +6,10 @@
 // (./release-gh.ts), and registers the repository through the form. Through
 // Electron's debugging port it opens the dialog from the repository's menu,
 // picks the issues of the milestone it lists, types the version, names the
-// issue that moves it and presses the control that opens the release, whose
-// hand-over stops at an issue it cannot read, then continues the opening from
-// the dialog's list of releases. The repository's `.worktreesetup` notes each
+// issue that moves it and presses the control that opens the release, which
+// stops at a milestone it cannot make, then continues the opening from the
+// dialog's list of releases, once to a stop at an issue it cannot read and
+// once to its end. The repository's `.worktreesetup` notes each
 // worktree whose setup runs. The repository names no broad gate, so the
 // chain of each work item the release hands over stops before any stage, and
 // no agent starts. Nothing reaches a network.
@@ -80,7 +81,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     made?.remove();
   }, STOP_MS);
 
-  it("lists the milestone and its issues, plans the version, and opens the release at the press; where the hand-over stops, Continue shows the plan of the release's version with its setup and runs that setup: the remote holds the branch at main's commit, the issues are moved, each work item's setup ran, and the dialog lists the release open (A1, A9)", async () => {
+  it("lists the milestone and its issues, plans the version, and opens the release at the press; where the opening stops, Continue shows the plan of the release's version read after its last move, with its setup, and runs that setup: the remote holds the branch at main's commit, the issues are moved, each work item's setup ran, and the dialog lists the release open (A1, A9)", async () => {
     await openDialog();
     await app.until(`document.getElementById("release-milestone").options.length === 1 && document.querySelectorAll("#release-issues input").length === 2`, "the milestone and its two issues");
     expect(await value<string>(`document.getElementById("release-milestone").options[0].textContent`)).toBe("Goal: releases · 0 open issues");

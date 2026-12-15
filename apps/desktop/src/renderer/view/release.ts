@@ -60,8 +60,9 @@ const STEP_WORDS: Readonly<Record<OpeningStep, string>> = { fetch: "the fetch of
  * A release of the repository as the dialog lists it: its id, its version,
  * its sentence, whether it offers the control that continues its opening,
  * what the dialog's plan of its version says the continue takes and runs,
- * empty until the person asked that plan, and whether the plan answered, so
- * the control sends the setup command the row shows (`frame/design.md` A9).
+ * empty where the dialog holds another version, and whether the plan
+ * answered, so the control sends the setup command the row shows
+ * (`frame/design.md` A9).
  */
 export interface ReleaseRow {
   id: number;
@@ -77,10 +78,10 @@ export interface ReleaseRow {
  * the daemon's order: an open one; one whose opening runs now; one whose
  * opening stopped, with its step and its sentence, which offers "Continue";
  * and one a later build kept in a state this build does not give, which
- * offers nothing (A14). A stopped one whose version the dialog holds, as the
- * first press of its "Continue" puts it there, says what the dialog's plan
- * of that version says (`planSays`), and sends once that plan answered with
- * no refusal, so the continue runs the setup command the row shows.
+ * offers nothing (A14). A stopped one whose version the dialog holds, typed
+ * or put there by the first press of its "Continue", says what the dialog's
+ * plan of that version says (`planSays`), and sends once that plan answered
+ * with no refusal, so the continue runs the setup command the row shows.
  */
 export function releaseRows(releases: readonly ListedRelease[], repo: string, dialog: ReleaseDialog = OPENED): ReleaseRow[] {
   return releases

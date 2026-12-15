@@ -82,7 +82,7 @@ export function showRelease(): void {
   byId("release-releases").replaceChildren(
     ...rows.map((row) => {
       const item = document.createElement("li");
-      // What the continue takes and runs follows the release's sentence, once the first press of its "Continue" asked the plan of its version.
+      // What the continue takes and runs follows the release's sentence, where the dialog holds the release's version, typed or put there by the first press of its "Continue".
       item.append(Object.assign(document.createElement("span"), { textContent: row.planned === "" ? row.says : `${row.says} ${row.planned}` }));
       if (row.continues) {
         const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: row.sends ? "Continue with this setup" : "Continue" });
