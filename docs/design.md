@@ -646,3 +646,5 @@ check: apps/desktop/test/screenshots.test.ts
 check: apps/desktop/test/screenshots.test.ts
 
 **The scene holds a work item whose pull request's check failed.** The scene writes a file into the daemon's run folder that makes the stand-in for `gh` read the stored pull request of a finished work item with one check failed at its head, refreshes, and removes the file as it leaves; the stand-in answers the read of that failure's output with a text of its own, so no call reaches GitHub. The view `check-failed` opens that work item's view and shows the failed check's output under its row.
+
+**The scene holds a work item whose pull request carries what other people wrote.** The scene writes a file into the daemon's run folder that makes the stand-in for `gh` answer the comments read of a finished work item's stored pull request with a review that requests changes, a comment on two lines of a file, a conversation comment and a bot's comment, refreshes, and removes the file as it leaves, so no call reaches GitHub. The view `pull-request-comments` opens that work item's view with the comments' texts shown.

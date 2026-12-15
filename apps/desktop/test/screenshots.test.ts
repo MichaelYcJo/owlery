@@ -44,8 +44,10 @@
 // inspectors, the dialog of the records place moving the check under
 // such a list, and the finished work item's view once GitHub reads its pull
 // request as conflicting, once a commit after the cleared one lapsed its
-// inspection and once GitHub reads a check of it failed, with the failure's
-// text shown under that check's row (./screenshots-check.ts), each taken
+// inspection, once GitHub reads a check of it failed, with the failure's
+// text shown under that check's row (./screenshots-check.ts), and once other
+// people and a bot wrote on its pull request, with their texts shown
+// (./screenshots-comments.ts), each taken
 // back after its shot, and the summary with the status line's notice of a
 // newer release, the update's dialog at "Check for Updates…", that dialog
 // offering the download, the status line saying how far the download is,
