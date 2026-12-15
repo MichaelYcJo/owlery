@@ -5,13 +5,13 @@
 // its lock, a refusal the repair of its `.git` file answers ends in its
 // removal, and one git refused or a stop cut is tried again at the next start,
 // whatever the store keeps; and what the keeper gives of one whose folder
-// still stands (`leftWorktrees`). Each refusal comes from a folder put in
-// place of the worktree's `.git` file, which git's repair does not answer,
-// and its cause is taken away by removing that folder, after which the repair
-// writes the file back. The keeper's other arms stand in
+// still stands (`leftWorktrees`). A refusal of a removal comes from a folder
+// put in place of the worktree's `.git` file, which git's repair does not
+// answer, and its cause is taken away by removing that folder, after which
+// the repair writes the file back. The keeper's other arms stand in
 // `ready-worktree.test.ts`.
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { READY_PREFIX, READY_REASON, unlistedSays, unreadSays } from "../src/daemon/ready-worktree";
@@ -112,12 +112,14 @@ describe("a ready worktree the keeper removes", () => {
     file.keepings.get(k.repo)!.worktree = { folder: standing, ports: null, setup: null };
     writeKeepings(k.runDir, file.keepings, file.leaving);
     k.repos.length = 0;
-    const gitDir = join(k.repo, ".git");
-    renameSync(gitDir, `${gitDir}-away`);
+    // A repository extension git does not know refuses every listing, in a refusal of two lines, of which the keeper gives the first.
+    const config = join(k.repo, ".git", "config");
+    const before = readFileSync(config, "utf8");
+    writeFileSync(config, `${before.replace("repositoryformatversion = 0", "repositoryformatversion = 1")}[extensions]\n\tnosuchextension = true\n`);
     const unlisted = k.again();
     await unlisted.start();
-    renameSync(`${gitDir}-away`, gitDir);
-    expect([readKeepings(k.runDir), unlisted.leftWorktrees().map(({ folder, why }) => [folder, why.startsWith(unreadSays(k.repo, ""))])]).toEqual([
+    writeFileSync(config, before);
+    expect([readKeepings(k.runDir), unlisted.leftWorktrees().map(({ folder, why }) => [folder, why.startsWith(unreadSays(k.repo, "fatal: ")) && !why.includes("\n")])]).toEqual([
       { keepings: new Map(), leaving: new Map([[standing, k.repo], [ready, k.repo], [cut, k.repo]]) },
       [[standing, true], [cut, true]],
     ]);
@@ -125,6 +127,31 @@ describe("a ready worktree the keeper removes", () => {
     const next = k.again();
     await next.start();
     expect([linked(k.repo), readKeepings(k.runDir), existsSync(cut)]).toEqual([[], NOTHING, false]);
+  });
+
+  it("is listed as leaving before its removal is asked where git refused to make it, and listed no more once that removal ends", async () => {
+    const k = await keeperOf();
+    // A folder that takes no new folder, so git refuses the ready worktree's make.
+    const parent = join(k.root, "project");
+    mkdirSync(parent, { recursive: true });
+    chmodSync(parent, 0o555);
+    cleanups.push(() => chmodSync(parent, 0o755));
+    let first = (): void => {};
+    let second = (): void => {};
+    void k.queueChange(() => new Promise<void>((resolve) => (first = resolve)));
+    cleanups.push(() => first());
+    const steps = k.queue.steps;
+    void k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    await until(() => (k.queue.steps > steps ? true : undefined), "the make, queued behind the change that holds the queue");
+    void k.queueChange(() => new Promise<void>((resolve) => (second = resolve)));
+    cleanups.push(() => second());
+    first();
+    await until(() => (k.queue.steps > steps + 2 ? true : undefined), "the removal of the worktree git did not make, queued behind the second change");
+    const listed = [...readKeepings(k.runDir).leaving];
+    expect(listed.map(([folder, repo]) => [basename(folder).startsWith(READY_PREFIX), folder.startsWith(parent), existsSync(folder), repo])).toEqual([[true, true, false, k.repo]]);
+    second();
+    expect((await reaches(k.keeper, k.repo, "failed")).why).toMatch(/^git did not make the ready worktree: /u);
+    expect(readKeepings(k.runDir).leaving).toEqual(new Map());
   });
 
   it("is listed as leaving and kept locked where git refuses the removal of the switch's turn-off, with its folder and git's line given, and the next start removes it once the refusal's cause is gone", async () => {
