@@ -11,7 +11,7 @@
 // `prerequisite-hold.test.ts`, the turn's rest from values in
 // `chain-turn.test.ts`, and the watch's choice of what it reads in
 // `pull-request-watch.test.ts`.
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
@@ -56,8 +56,8 @@ function issueGh(base: string, rest: string): [string] {
 /** The plan of one phase, with the block that names the issues given, or `none`. */
 const planNaming = (after: string): string => `${planOf([""])}\n## Overlap with the release\n\n\`\`\`iadd\nbuild-after: ${after}\n\`\`\`\n`;
 
-/** A fake adapter whose framer writes a frame of one phase whose plan's block names `#7` for each work item but the first, whose crafter builds each phase, whose orchestrator judges, whose proofer finds nothing and whose inspector clears. `built` is told the worktree of each build as its crafter starts it. */
-function framesAfterFirst(built: (cwd: string) => void = () => {}): RoleAdapter {
+/** A fake adapter whose framer writes a frame of one phase whose plan's block names what `after` gives for the work item's directory, by default `#7` for each work item but the first, whose crafter builds each phase, whose orchestrator judges, whose proofer finds nothing and whose inspector clears. `built` is told the worktree of each build as its crafter starts it. */
+function framesAfterFirst(built: (cwd: string) => void = () => {}, after: (directory: string) => string = (directory) => (directory.endsWith("first-work") ? "none" : "#7")): RoleAdapter {
   const answers = workedAnswers();
   return fakeAdapter({
     pieces: (prompt, role) => {
@@ -75,7 +75,7 @@ function framesAfterFirst(built: (cwd: string) => void = () => {}): RoleAdapter 
       if (role?.role !== "framer") return;
       const directory = /^- The work item's directory: `(.+)`$/mu.exec(prompt)?.[1] ?? "";
       write(cwd, `${directory}/frame/design.md`, "# Design: greeting\n\n## Rule changes\n\n- nothing\n  why: the work changes no rule.\n\nFramed 2026-12-14 by framer, before the build.\n");
-      write(cwd, `${directory}/frame/plan.md`, planNaming(directory.endsWith("first-work") ? "none" : "#7"));
+      write(cwd, `${directory}/frame/plan.md`, planNaming(after(directory)));
       write(cwd, `${directory}/frame/questions.md`, "# Questions for the planner: greeting\n");
     },
   });
@@ -320,9 +320,9 @@ describe("a build waits for the work it is built after, and starts once that wor
     await c().until(() => (kinds(c().workItem(second)?.chain).includes("build") ? true : undefined));
   });
 
-  it("builds the second once the first's pull request merged with a merge commit the base holds, though the first was archived with its folder removed and the daemon started again, by reading the first's records at its branch, and the daemon's close waits for the hold's read of them (H1, P4, P18)", async () => {
+  it("builds the second once the first's pull request merged with a merge commit the base holds, though the first was archived with its folder removed and the daemon started again, by reading the first's records at its branch among other work items' records there; the daemon's close waits for the turn of the hold that reads them, a write while that turn reads asks for no second turn until it ends, and its start waits behind a creation queued while it read (H1, P4, P18)", async () => {
     const { adapter } = noted(framesAfterFirst());
-    const { c, gh, made, daemon, handMany, restart } = await handing(adapter);
+    const { c, gh, made, remote, daemon, handMany, restart } = await handing(adapter);
     const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
     await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
     await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" && c().workItem(first)?.chain?.state !== "running" ? true : undefined));
@@ -331,9 +331,13 @@ describe("a build waits for the work it is built after, and starts once that wor
     const merge = git(made.repo, "commit-tree", "-m", "feat: the first work (#1)", "-p", "landed", "landed^{tree}").trim();
     gh.answer("view", mergedView(merge));
     await restsOn(c, second, `The build waits for the work it is built after: #7 (First work) merged as ${merge.slice(0, 7)}, which the local branch \`main\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again.`);
-    // The person archives the first and removes its folder; its branch stays.
+    // The first's branch also holds the records of another work item, as a branch that merged its base holds them.
     const worktree = c().workItem(first)?.worktree ?? "";
     const branch = c().workItem(first)?.branch ?? "";
+    cpSync(join(c().workItem(second)?.worktree ?? "", SECOND_DIRECTORY), join(worktree, SECOND_DIRECTORY), { recursive: true });
+    git(worktree, "add", "--", SECOND_DIRECTORY);
+    git(worktree, "commit", "--quiet", "-m", "chore: hold the records of another work item");
+    // The person archives the first and removes its folder; its branch stays.
     c().send({ type: "planArchive", requestId: 800, id: first });
     const plan = await c().message("archivePlan", (m) => m.requestId === 800);
     c().send({ type: "archiveWorkItem", requestId: 801, id: first, running: { panes: [], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } });
@@ -356,12 +360,40 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect(await within(() => (closed ? true : undefined), { ms: 1_000 })).toBeUndefined();
     held.release();
     await closing;
-    const next = await restart();
+    // At the next start, while the turn lists the first's records again, a creation from the local base is answered and asks for a turn, which waits for this one, and a creation from a remote's base, whose fetch the remote holds, is queued before the turn's step.
+    git(made.repo, "push", "--quiet", "origin", "main:side");
+    const counted = join(made.base, "listings.txt");
+    let again = { release: () => {}, waiting: () => false };
+    let origin = { begun: () => false, release: () => {} };
+    const next = await restart(() => {
+      again = heldGit(cleanups, made.base, `[ "$1 $2 $3 $4" = "ls-tree -z --name-only ${branch}" ] && echo >> '${counted}'`);
+      origin = heldOrigin(made, remote);
+    });
+    await until(() => (again.waiting() ? true : undefined), "the hold's listing of the first's records at its branch, held again");
+    next.send({ type: "createWorkItem", requestId: 900, repo: made.repo, title: "Another work", cols: 80, rows: 24, base: "main" });
+    await next.until(() => next.messages.find((m) => m.type === "workItemCreated" && m.requestId === 900));
+    next.send({ type: "createWorkItem", requestId: 901, repo: made.repo, title: "Side work", cols: 80, rows: 24, base: "origin/side" });
+    await until(() => (origin.begun() ? true : undefined), "the creation's fetch of `origin/side`, begun");
+    const listings = (): number => (existsSync(counted) ? readFileSync(counted, "utf8").split("\n").length - 1 : 0);
+    expect(await within(() => (listings() > 1 ? true : undefined), { ms: 1_000 })).toBeUndefined();
+    // Once the turn's read ends, its start waits behind the creation queued before it, and the build starts once that creation ends.
+    again.release();
+    expect(await within(() => (next.workItem(second)?.chain?.state === "running" ? true : undefined), { ms: 1_000 })).toBeUndefined();
+    origin.release();
+    await next.until(() => next.messages.find((m) => m.type === "workItemCreated" && m.requestId === 901));
     const read = await next.until(() => {
       const chain = next.workItem(second)?.chain;
       return chain?.says.includes("Owlery holds no work item") === true || kinds(chain).includes("build") ? chain : undefined;
     });
     expect([read?.says.includes("Owlery holds no work item"), kinds(read).includes("build")]).toEqual([false, true]);
+  });
+
+  it("holds each of two work items whose plans name each other with a sentence that names the ring, reading the other's plan at its branch, and builds neither (P8)", async () => {
+    const { adapter, started } = noted(framesAfterFirst(() => {}, (directory) => (directory.endsWith("first-work") ? "#8" : "#7")));
+    const { c, handMany } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
+    await Promise.all([restsOn(c, first, "This work item is built after #8, which is built after this work item's #7, so none of #7 and #8 can start."), restsOn(c, second, "This work item is built after #7, which is built after this work item's #8, so none of #8 and #7 can start.")]);
+    expect(started.filter(({ role }) => role?.role === "crafter").length).toBe(0);
   });
 
   it("builds the second on a branch that took the remote's base, fetched for it, once the first's pull request reads merged with no merge commit, as a store of an earlier build or a merge whose second read failed holds it (P19, P4)", async () => {
