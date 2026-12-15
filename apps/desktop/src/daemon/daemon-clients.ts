@@ -17,6 +17,7 @@ import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol
 import type { WorkItem } from "../shared/protocol-work-item";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountsSubject } from "./daemon-accounts";
+import type { BudgetsSubject } from "./daemon-budgets";
 import type { DraftsSubject } from "./daemon-drafts";
 import type { ReleasesSubject } from "./daemon-releases";
 import { type Handlers, dispatch } from "./daemon-handlers";
@@ -75,6 +76,7 @@ export interface ClientsUses {
   accountsSubject: Pick<AccountsSubject<Session>, "accountsMessage" | "conversationsOf" | "broadcastAccounts">;
   machine: Pick<MachineSubject, "readMachineNow" | "machineNow" | "keepAwakeNow" | "settleHold" | "agentsCounted">;
   route: Pick<RouteSubject, "stageModelsNow">;
+  budgets: Pick<BudgetsSubject, "budgetsNow">;
   repositories: Pick<RepositoriesSubject, "repositoryOf">;
   workItems: Pick<WorkItemsSubject, "workItemOf">;
   reads: Pick<ReadsSubject, "readCommitsNow" | "readingCommits">;
@@ -112,6 +114,7 @@ export class ClientsSubject {
   private readonly accountsSubject: ClientsUses["accountsSubject"];
   private readonly machine: ClientsUses["machine"];
   private readonly route: ClientsUses["route"];
+  private readonly budgets: ClientsUses["budgets"];
   private readonly repositories: ClientsUses["repositories"];
   private readonly workItems: ClientsUses["workItems"];
   private readonly reads: ClientsUses["reads"];
@@ -135,6 +138,7 @@ export class ClientsSubject {
     this.accountsSubject = uses.accountsSubject;
     this.machine = uses.machine;
     this.route = uses.route;
+    this.budgets = uses.budgets;
     this.repositories = uses.repositories;
     this.workItems = uses.workItems;
     this.reads = uses.reads;
@@ -237,7 +241,7 @@ export class ClientsSubject {
     // A client that connects reads the load and the free disk as they are now.
     this.machine.readMachineNow();
     const machine = this.machine.machineNow();
-    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.releases.notice(), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), answersUnknown: true });
+    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.releases.notice(), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), budgets: this.budgets.budgetsNow(), answersUnknown: true });
     for (const message of early) dispatch(this.handlers, socket, message, (socket, message) => this.send(socket, message));
   }
 

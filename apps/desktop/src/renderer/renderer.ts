@@ -453,6 +453,8 @@ const HANDLERS: Handlers = {
     // A daemon of an earlier build sends no models of the stages, and the Settings dialog then draws no row of a stage.
     held.stageModels = message.stageModels ?? null;
     showStageModels();
+    // A daemon of an earlier build sends no budgets, and the window then holds none.
+    held.budgets = message.budgets ?? null;
     // A window that connected again holds terminals made under what the daemon said before.
     showScrollback();
     // A daemon of an earlier build sends no notice of its agent.
@@ -494,6 +496,10 @@ const HANDLERS: Handlers = {
     // A person's default of a stage changed, here or in another client.
     held.stageModels = message.stageModels;
     showStageModels();
+  },
+  budgets(message) {
+    // A budget changed, here or in another client.
+    held.budgets = message.budgets;
   },
   keepAwake(message) {
     // The daemon's choice changed, here or in another client, or its hold began or ended.

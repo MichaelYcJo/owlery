@@ -10,6 +10,7 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { AdoptionsSubject } from "./daemon-adoptions";
 import type { ArchiveSubject } from "./daemon-archive";
+import type { BudgetsSubject } from "./daemon-budgets";
 import type { ChainStartSubject } from "./daemon-chain-start";
 import type { ClientsSubject } from "./daemon-clients";
 import type { ConversationsSubject } from "./daemon-conversations";
@@ -56,6 +57,7 @@ export interface Subjects {
   roleSessions: RoleSessionsSubject;
   word: WordSubject;
   route: RouteSubject;
+  budgets: Pick<BudgetsSubject, "setBudgets">;
   repositories: RepositoriesSubject;
   adoptions: AdoptionsSubject;
   sharedGitHub: SharedGitHubSubject;
@@ -79,7 +81,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, reads, diffs, mergePullRequest, pullRequest, lineComments, handGit, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, reads, diffs, mergePullRequest, pullRequest, lineComments, handGit, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -113,6 +115,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     answerBatch: (socket, message) => word.answerBatchAtRequest(socket, message),
     changeRoute: (socket, message) => route.changeRouteAtRequest(socket, message),
     setStageModel: (socket, message) => route.setStageModel(socket, message),
+    setBudgets: (socket, message) => budgets.setBudgets(socket, message),
     addRepository: (socket, message) => repositories.addRepository(socket, message),
     setRepository: (socket, message) => repositories.setRepository(socket, message),
     removeRepository: (socket, message) => repositories.removeRepository(socket, message),

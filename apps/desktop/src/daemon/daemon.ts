@@ -6,6 +6,7 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-se
 import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
+import { BudgetsSubject } from "./daemon-budgets";
 import { StageModelsStore } from "./stage-models";
 import { StageRangesStore } from "./stage-ranges";
 import { bundleWorkflow, workflowReader } from "./workflow-choice";
@@ -191,6 +192,8 @@ export class Daemon {
   private readonly word: WordSubject;
   // The route: the person's change of a work item's route in its view and its commit, the models a routing names and the person's default and range of each stage, and what the chain command asks and keeps of a route.
   private readonly route: RouteSubject;
+  // The person's budgets of each stage and of each work item: their store, the client's change of them and their send to every client.
+  private readonly budgets: BudgetsSubject;
   // The repositories: adding, setting and removing one, its groups, its records place, and a repository as the lists carry it.
   private readonly repositories: RepositoriesSubject;
   // The shared workflows and inspector modules of a repository: the listing of a source, the repository's own files and its copies with each one's state, and the plan and the commit of an adoption or an update.
@@ -344,6 +347,7 @@ export class Daemon {
     this.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now, fetched: (repo) => void this.ready.refresh(repo) });
     this.stageModels = new StageModelsStore(options.runDir);
     this.stageRanges = new StageRangesStore(options.runDir);
+    this.budgets = new BudgetsSubject(options, { send: (socket, message) => this.clientsSubject.send(socket, message), broadcast: (message) => this.clientsSubject.broadcast(message) });
     this.comments = new LineCommentStore(options.runDir, options.now);
     this.machine = new MachineSubject(options, {
       store: this.store,
@@ -696,7 +700,7 @@ export class Daemon {
       runGate: (held, directory, standing, round, base, check, run) => this.gate.runGate(held, directory, standing, round, base, check, run),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, releases: this.releases, gate: this.gate, openPullRequest: this.openPullRequest, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, mergePullRequest: this.mergePullRequest, pullRequest: { readCheckOutput: (socket, message) => this.clientsSubject.send(socket, this.pullRequest.answerCheckOutput(message)) }, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, budgets: this.budgets, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, releases: this.releases, gate: this.gate, openPullRequest: this.openPullRequest, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, mergePullRequest: this.mergePullRequest, pullRequest: { readCheckOutput: (socket, message) => this.clientsSubject.send(socket, this.pullRequest.answerCheckOutput(message)) }, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,
@@ -713,6 +717,7 @@ export class Daemon {
       accountsSubject: this.accountsSubject,
       machine: this.machine,
       route: this.route,
+      budgets: this.budgets,
       repositories: this.repositories,
       workItems: this.workItems,
       reads: this.reads,
