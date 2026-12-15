@@ -418,7 +418,7 @@ export class PullRequestSubject {
     read = withFailures(read, (read.failedChecks ?? []).map((event) => (event.output === "unread" ? { ...event, output: given(event) } : event)));
     this.store.setWorkItem(item.id, { pullRequest: read });
     this.settleFailures(item.id, read.failedChecks ?? [], owed);
-    return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...current, readAt: 0 });
+    return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...before, readAt: 0 });
   }
 
   /**

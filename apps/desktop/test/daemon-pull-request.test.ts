@@ -466,9 +466,9 @@ describe("the watch of an open pull request", () => {
         gh.answer("checks", { out: '{"total_count":0,"check_runs":[]}', seconds: 1 });
       });
       await until(() => (checksCalls(w.gh).length === 1 ? true : undefined), "the read of the output under way");
-      // The hello's read takes two seconds, so the output's store lands while gh is asked.
+      // The hello's read takes two seconds, so the output's store lands while gh is asked. It gives a draft, or a failure, which only its store shows.
       if (fails) w.gh.answer("view", { err: "HTTP 502", exit: 1, seconds: 2 });
-      else w.answer(failedChecks(1), {}, 2);
+      else w.answer(failedChecks(1), { isDraft: true }, 2);
       const c = await client(w.url);
       await c.message("ready");
       await until(() => (w.inStore()?.failedChecks?.every(({ output }) => output === "none") === true ? true : undefined), "the output read");
@@ -476,7 +476,7 @@ describe("the watch of an open pull request", () => {
       await pause(3000, "the hello's read and any read after it");
       expect(w.gh.calls().filter(([group]) => group === "pr"), String(fails)).toHaveLength(2);
       expect(w.inStore()?.failedChecks?.map(({ output }) => output), String(fails)).toEqual(["none"]);
-      expect(w.inStore()?.failure, String(fails)).toBe(fails ? "gh pr view exited with code 1: HTTP 502" : null);
+      expect(w.inStore(), String(fails)).toMatchObject(fails ? { draft: false, failure: "gh pr view exited with code 1: HTTP 502" } : { draft: true, failure: null });
     }
   });
 
