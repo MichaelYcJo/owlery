@@ -135,6 +135,17 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
     }
     for (const rollup of [[], [run("records", "COMPLETED", "SUCCESS")], [run("inspection", "IN_PROGRESS", null)], [{ __typename: "StatusContext", context: "inspection", state: "PENDING", targetUrl: null }]]) expect(await inspected(rollup), JSON.stringify(rollup)).toBe(false);
   });
+
+  it("reads the newest run of each check GitHub lists, so a run another run of the same check replaced holds neither the checks nor the head's inspection (#918, A3 and A4)", async () => {
+    const made = repository();
+    const run = (name: string, workflowName: string, status: string, conclusion: string | null, startedAt: string) => ({ __typename: "CheckRun", name, workflowName, status, conclusion, startedAt, detailsUrl: null });
+    const view = (rollup: unknown[]) => JSON.stringify({ number: 3, url: "https://github.com/owner/project/pull/3", state: "OPEN", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "release/x", mergedAt: null, statusCheckRollup: rollup });
+    const read = (rollup: unknown[]) => viewPullRequest(calling(made, view(rollup)).cli, "https://github.com/owner/project/pull/3");
+    const replaced = await read([run("records", "inspection", "COMPLETED", "CANCELLED", "2026-12-15T14:16:07Z"), run("records", "inspection", "COMPLETED", "SUCCESS", "2026-12-15T14:21:12Z"), run("inspection", "inspection", "COMPLETED", "CANCELLED", "2026-12-15T14:16:07Z"), run("inspection", "inspection", "COMPLETED", "SUCCESS", "2026-12-15T14:21:23Z")]);
+    expect([replaced.checks, replaced.listCount, replaced.inspected]).toEqual(["passed", 2, true]);
+    const later = await read([run("inspection", "inspection", "COMPLETED", "SUCCESS", "2026-12-15T14:16:07Z"), run("inspection", "inspection", "COMPLETED", "NEUTRAL", "2026-12-15T14:21:23Z")]);
+    expect([later.checks, later.inspected]).toEqual(["passed", false]);
+  });
 });
 
 describe("a call of gh past its time limit", () => {
