@@ -371,7 +371,8 @@ describe("the watch of an open pull request", () => {
     const w = await watched({}, {}, null, ({ gh, answer }) => {
       answer([run("build", "COMPLETED", "FAILURE")]);
       gh.answer("checks", { out: buildRuns("Tests failed") });
-      gh.answer("log", { out: `${"x".repeat(PRINTED_CHARS)}\n${last}` });
+      // A stream keeps the piece that passes the bound whole, so the log passes it by more than a piece.
+      gh.answer("log", { out: `${"x".repeat(PRINTED_CHARS + 1024 * 1024)}\n${last}` });
     });
     await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the event whose output is kept");
     const c = await client(w.url);

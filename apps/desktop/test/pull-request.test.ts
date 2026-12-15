@@ -179,7 +179,8 @@ describe("what a call of gh keeps of what it printed", () => {
   it("keeps each stream's first characters past the bound, and the output's last where the call keeps its end, as the read of a failed step's log does", async () => {
     const made = repository();
     const gh = join(made.base, "gh");
-    const past = String(PRINTED_CHARS + 1000);
+    // A stream keeps the piece that passes the bound whole, so the text passes it by more than a piece.
+    const past = String(PRINTED_CHARS + 1024 * 1024);
     standIn(gh, `printf START; head -c ${past} /dev/zero | tr '\\0' a; echo END; printf START >&2; head -c ${past} /dev/zero | tr '\\0' b >&2`);
     const env = { PATH: process.env.PATH ?? "/usr/bin:/bin" };
     const cli = { gh: [gh] as [string], env, cwd: made.repo, limitMs: 60_000 };
