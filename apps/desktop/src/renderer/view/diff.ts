@@ -1,11 +1,13 @@
 // The Changes tab of a work item's view, apart from the page that draws it:
 // the choices of its source, the sentence of its bar, the head of a file,
 // the words of a file it does not draw, the key whose change reads the tab
-// again, and the place a finding on the inspection sheet opens, with the
-// words of the finding's file and of the fix beside it. Like every module of
-// this folder, it draws nothing.
+// again, the place a finding on the inspection sheet opens, with the words
+// of the finding's file and of the fix beside it, and what the tab says and
+// marks of the place of a comment on the pull request's diff. Like every
+// module of this folder, it draws nothing.
 import type { BackRecords } from "../../shared/protocol-back-records";
 import type { DiffFileEntry, DiffSide, DiffSource, TurnInfo } from "../../shared/protocol-diff";
+import type { CommentPlace } from "../../shared/protocol-github";
 import type { SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { lineCounts } from "./facts";
@@ -205,4 +207,32 @@ export function fixHeadSays(commit: string): string {
 export function fixElsewhereSays(opening: FindingOpening, commit: string, files: readonly DiffFileEntry[]): string {
   const changed = files.length === 0 ? "It changed no file." : `It changed ${files.map((file) => `\`${file.path}\``).join(", ")}.`;
   return `The fix, \`${shortCommit(commit)}\`, did not change \`${opening.path}\`. ${changed}`;
+}
+
+/** The lines of one side of a file that the Changes tab marks and scrolls to: the side, `old` or `new`, and the first and the last line's numbers there. */
+export interface MarkedLines {
+  side: "old" | "new";
+  first: number;
+  last: number;
+}
+
+/**
+ * What the source `branch` shows of the place of a comment on the pull
+ * request's diff (`frame/design.md` C7 of #71), read from the list the
+ * daemon answered: the sentence the tab says above the files, and the lines
+ * it marks and scrolls to, or null where it stands at the file alone. Where
+ * the list holds no change of the comment's file, the tab says so. A comment
+ * on a file with no line says nothing. Where GitHub reads the comment as
+ * outdated, or the branch's head is not the commit the comment was written
+ * at, the tab says which, naming that commit. Otherwise it marks the
+ * comment's lines on its side.
+ */
+export function commentPlaceSays(place: CommentPlace, answer: { files: readonly DiffFileEntry[]; sides: { to: DiffSide } }): { says: string; lines: MarkedLines | null } {
+  const written = `\`${shortCommit(place.commit)}\``;
+  if (!answer.files.some((file) => file.path === place.path)) return { says: `The branch holds no change of \`${place.path}\`.`, lines: null };
+  if (place.lines === null) return { says: "", lines: null };
+  if (place.outdated) return { says: `GitHub reads this comment as outdated. It was written at ${written}.`, lines: null };
+  const head = typeof answer.sides.to === "object" && "commit" in answer.sides.to ? answer.sides.to.commit : null;
+  if (head !== place.commit) return { says: `The branch moved since this comment, which was written at ${written}.`, lines: null };
+  return { says: "", lines: { side: place.side, ...place.lines } };
 }
