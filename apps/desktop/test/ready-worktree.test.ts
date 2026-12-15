@@ -212,9 +212,13 @@ describe("the keeper of ready worktrees", () => {
   it("fails where the command exits with another code, removes the worktree and frees its block, makes no new one while nothing it was made from changes, and makes one again once an included path changes, or once keeping is turned on again", async () => {
     const k = await keeperOf();
     await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
-    (await startOf(k.started, 0)).exit(1);
+    const first = await startOf(k.started, 0);
+    const from = k.lists.length;
+    first.exit(1);
     expect(await reaches(k.keeper, k.repo, "failed")).toMatchObject({ why: "The setup command exited with 1.", commit: null });
     await until(() => (linked(k.repo).length === 0 ? true : undefined), "the failed ready worktree's removal");
+    // The failure is told in the send that says the worktree no longer stands, and no list reads the setup under way with no commit.
+    expect(k.lists.slice(from).map((list) => [list?.state, list?.commit])).toEqual([["failed", null]]);
     expect(k.keeper.readyPorts()).toEqual([]);
     await k.keeper.refresh(k.repo);
     expect([k.started.length, k.keeper.shown(k.repo)?.state]).toEqual([1, "failed"]);
@@ -310,6 +314,8 @@ describe("the keeper of ready worktrees", () => {
     let from = k.lists.length;
     chmodSync(setupFile, 0o000);
     await k.keeper.refresh(k.repo);
+    // A refresh that holds it again with the same sentence sends nothing.
+    await k.keeper.refresh(k.repo);
     chmodSync(setupFile, 0o644);
     expect(k.lists.slice(from).map((list) => [list?.state, list?.commit])).toEqual([["held", null]]);
     void k.keeper.refresh(k.repo);
@@ -324,6 +330,18 @@ describe("the keeper of ready worktrees", () => {
     from = k.lists.length;
     await k.keeper.setKeeping(k.repo, null);
     expect(k.lists.slice(from)).toEqual([null]);
+  });
+
+  it("tells the lists a ready worktree whose setup waits for its turn is gone, as it makes it again after a commit on the default base, though its state stays waiting", async () => {
+    const k = await keeperOf();
+    const held = (await k.turns.ask({ folder: "/work/other", name: "test", place: "build" }).turn)!;
+    await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    await until(() => (k.turns.queue().length === 2 && k.keeper.shown(k.repo)?.state === "waiting" ? true : undefined), "the ready setup waiting for its turn");
+    const from = k.lists.length;
+    const moved = commitFile(k.repo, "next.txt");
+    await k.keeper.refresh(k.repo);
+    expect(k.lists.slice(from, from + 2).map((list) => [list?.state, list?.commit])).toEqual([["waiting", null], ["setting up", moved]]);
+    held.end();
   });
 
   it("fails where an included path cannot be copied, starts no command and removes the worktree", async () => {
