@@ -172,7 +172,7 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
     expect(asked?.slice(0, 8)).toEqual(["api", "graphql", "--hostname", "github.com", "-f", "owner=owner", "-f", "name=project"]);
     expect(asked?.slice(8, 10)).toEqual(["-f", `oid=${"c".repeat(40)}`]);
     expect(asked?.at(-1)).toMatch(/^query=.*checkSuites.*workflowRun\{event\}.*checkRuns.*databaseId/u);
-    // One run of the same event as the other, with the call that fails, or answers what does not read, drops nothing.
+    // Of two runs for one event, the earlier is dropped; a call that fails, or an answer that does not read, drops neither.
     const same = [ran("test", "CI", "COMPLETED", "FAILURE", "2026-12-16T10:00:00Z", 1), ran("test", "CI", "COMPLETED", "SUCCESS", "2026-12-16T10:00:03Z", 2)];
     expect(await viewPullRequest(viewing(made, same, suites(["pull_request", [1, 2]])).cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "passed", listCount: 1 });
     expect(await viewPullRequest(viewing(made, same, suites(["pull_request", [1, 2]]), 1).cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "failed", listCount: 2 });
