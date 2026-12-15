@@ -110,7 +110,7 @@ export const PATH_READERS = {
   "apps/desktop/src/daemon/heavy-runs.ts": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/index.html": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/press.ts": ["apps/desktop/test/tests-reading.test.ts"],
-  "docs/architecture.md": ["apps/desktop/test/tests-reading.test.ts"],
+  "docs/architecture.md": ["apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/usage-hold.test.ts"],
   "pr-check/lib/small_change.py": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],

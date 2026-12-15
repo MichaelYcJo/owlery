@@ -10,11 +10,16 @@
 // the values before each stage of a running daemon's chain, and the rest a
 // hold or a limit end gives the chain, stand in
 // `chain-usage-hold.test.ts`, and the turn that starts such a chain again in
-// `daemon-usage-hold.test.ts`.
+// `daemon-usage-hold.test.ts`. One case reads the rule's section of
+// `docs/architecture.md`, and holds the default and the range it states to
+// the machine's caps.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { type Hold, heldAgain, holds, limitEnd, limitEndFailure, limitEndSays, timeWords, usageHold } from "../src/daemon/usage-hold";
 import type { AccountLimit } from "../src/shared/protocol-accounts";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
+import { USAGE_HOLD_DEFAULT, USAGE_HOLD_MOST } from "../src/shared/machine";
+import { ownPath } from "./own-repository";
 
 /** Noon on 2026-12-16, by the machine's clock. */
 const NOW = new Date(2026, 11, 16, 12, 0).getTime();
@@ -132,5 +137,14 @@ describe("what a chain that rests on the hold owes when the hold is read again",
     const ended = { ...resting([limitEnded]), says: "Review round 1 ended at the usage limit of Work. The chain goes on from its last finished stage once the limit resets, at 14:30." };
     expect(heldAgain(ended, hold())).toBeNull();
     expect(heldAgain(ended, hold({ resumesAt: LATER }))).toEqual({ says: SAYS, resumesAt: LATER });
+  });
+});
+
+describe("the rule in the document", () => {
+  it("states the default and the range of the threshold that the machine's caps give, in the section Reading usage limits of docs/architecture.md (S15)", () => {
+    const text = readFileSync(ownPath("docs/architecture.md", __filename), "utf8");
+    const section = text.split("\n### ").find((part) => part.startsWith("Reading usage limits"));
+    expect(section).toBeDefined();
+    expect(section).toContain(`The threshold is a share of a window: ${String(USAGE_HOLD_DEFAULT)}% unless the person sets another in the Machine dialog, from 1% to ${String(USAGE_HOLD_MOST)}%.`);
   });
 });
