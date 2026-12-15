@@ -15,6 +15,7 @@ import { PULL_REQUEST_URL } from "./chain-run";
 import { NOW, commitAll, write } from "./chain-work-item";
 import { pressing } from "./merge-pull-request-cases";
 import { git } from "./repositories";
+import { pause } from "./waits";
 
 /** What `gh pr view` answers for the pull request at the head given, open into `main` and no draft, with the fields given. */
 const viewed = (at: string, more: Record<string, unknown> = {}) => ({ out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [], ...more }) });
@@ -127,6 +128,29 @@ describe("the press of Merge", () => {
     // A head pushed after the read is refused by GitHub, which names the head it was asked at.
     p.gh.answer("merge", { err: "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)", exit: 1 });
     expect(await p.press(2)).toEqual({ type: "error", requestId: 2, message: "GitHub did not merge pull request #1: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)." });
+  });
+
+  it("keeps what a press read while a read of the watch asked gh, and the watch reads the pull request again no sooner than its wait after that read, which it does not store", async () => {
+    const p = await pressing();
+    const views = (): number => p.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
+    // The watch's read a `readLists` starts is held until the press has stored what it read.
+    p.gh.answer("view", { held: true });
+    p.c.send({ type: "readLists", requestId: 7 });
+    await p.c.until(() => (p.gh.heldBy(p.gh.calls().length) !== null ? true : undefined));
+    // GitHub's head moved, so the press stores it and refuses.
+    p.gh.answer("view", viewed("e".repeat(40)));
+    expect(await p.press(1)).toMatchObject({ type: "error", requestId: 1 });
+    // The watch's read, let go, gives the head as it read it before the press.
+    p.gh.answer("view", viewed(p.at));
+    const after = views();
+    p.gh.release("view");
+    const done = await p.c.message("done", (m) => m.requestId === 7);
+    // The lists the answer carries hold what was stored as the watch's read ended.
+    const lists = p.c.messages.slice(0, p.c.messages.indexOf(done)).filter((m) => m.type === "inbox").at(-1) as Extract<ServerMessage, { type: "inbox" }> | undefined;
+    expect(lists?.workItems.find((item) => item.id === p.a.id)?.pullRequest?.head).toBe("e".repeat(40));
+    // A wait that measures time on purpose: a read that set no next read would be followed at once by another.
+    await pause(500, "no read of the watch at once");
+    expect(views()).toBe(after);
   });
 
   it("refuses a pull request GitHub reads as a draft, closed or merged, storing what it read, and calls no gh pr merge (scenarios 3 and 8)", async () => {

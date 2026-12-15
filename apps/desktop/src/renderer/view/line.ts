@@ -42,17 +42,23 @@ export interface InboxLine {
   commits: string;
 }
 
+/** The words that name a check that failed at a pull request's head, as a line's second row and a notification of its failure say them: "Check failed:" and the check's name. */
+export function checkFailedSays(name: string): string {
+  return `Check failed: ${name}`;
+}
+
 /**
  * The words a pull request gives a line's second row: "Merged" and
  * "Closed"; for an open one "Checks running" while its checks run, "Check
- * failed:" with the first failed check's name where one failed, "Checks
- * passed" where they passed, and "Pull request open" where it has none. The
- * state it gives the line is the rule's (`line-state.ts#pullRequestRow`).
+ * failed:" with the first failed check's name where one failed
+ * (`checkFailedSays`), "Checks passed" where they passed, and "Pull request
+ * open" where it has none. The state it gives the line is the rule's
+ * (`line-state.ts#pullRequestRow`).
  */
 export function pullRequestSays(pullRequest: PullRequest): string {
   if (pullRequest.state !== "open") return pullRequest.state === "merged" ? "Merged" : "Closed";
   if (pullRequest.checks === "pending") return "Checks running";
-  if (pullRequest.checks === "failed") return `Check failed: ${pullRequest.list.find((check) => check.state === "failed")?.name ?? ""}`;
+  if (pullRequest.checks === "failed") return checkFailedSays(pullRequest.list.find((check) => check.state === "failed")?.name ?? "");
   return pullRequest.checks === "passed" ? "Checks passed" : "Pull request open";
 }
 

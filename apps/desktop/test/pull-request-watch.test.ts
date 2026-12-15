@@ -1,7 +1,7 @@
 // layer: logic
 // The watch of a work item's pull request, decided from what the watch's
-// subject reads (`src/daemon/pull-request-watch.ts`): which work items a turn
-// reads, whether a read rewrites the body for the head GitHub holds, what of
+// subject reads (`src/daemon/pull-request-watch.ts`): which work items it
+// follows, whether a read rewrites the body for the head GitHub holds, what of
 // the record the person has still to read or take before a merge, and what a
 // read does with `chain/pull-request.ts#mergeOwed`'s answer and the merge it
 // asked before. Each case gives the functions what the subject reads, notes
@@ -10,29 +10,29 @@
 // cases. The cases that run the watch end to end through a daemon, and the
 // order of its reads of git and `gh`, its merge, its rewrite and its store,
 // stand in `chain-pull-request.test.ts`, `daemon-pull-request.test.ts` and
-// `daemon-open-pull-request.test.ts`.
+// `daemon-open-pull-request.test.ts`, and the look for the pull request of a
+// work item that stores none in `pull-request-find.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { Decision } from "../src/shared/protocol-decisions";
 import type { PullRequestCheck } from "../src/shared/protocol-github";
 import { withStep, withStepTaken } from "../src/daemon/decision-record-text";
-import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteOf, unreadBeforeMerge, watchedNow, watches } from "../src/daemon/pull-request-watch";
+import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteOf, unreadBeforeMerge, watches } from "../src/daemon/pull-request-watch";
 
 const BRANCH = "owlery/login";
 const SENT = "a".repeat(40);
 const PUSHED = "c".repeat(40);
 const DIRECTORY = "/worktrees/login/agentory/threads/1795925900-login";
-const ITEM: WatchedItem = { id: 7, archivedAt: null, branch: BRANCH, route: null, pullRequest: { state: "open" } };
+const ITEM: WatchedItem = { id: 7, archivedAt: null, route: null, pullRequest: { state: "open" } };
 const CLEARED: Inspection = { state: "cleared", commit: "b".repeat(40), why: null };
 
 /** What the watch reads beside the store, as the subject would read it, with each read it asks for noted in `read` as its name and the id. */
-const watchReads = (read: string[], given: { chainRuns?: readonly number[]; merges?: readonly number[]; awaited?: readonly number[] } = {}): WatchReads => ({
+const watchReads = (read: string[], given: { chainRuns?: readonly number[]; merges?: readonly number[] } = {}): WatchReads => ({
   chainRuns: (id) => (read.push(`chainRuns ${String(id)}`), (given.chainRuns ?? []).includes(id)),
   reading: (id) => (read.push(`reading ${String(id)}`), (given.merges ?? []).includes(id) ? { route: { route: "whole", destination: "merge" } } : { route: { route: "whole", destination: "pull-request" } }),
-  awaited: (id) => (read.push(`awaited ${String(id)}`), (given.awaited ?? []).includes(id)),
 });
 
-describe("which work items the watch reads", () => {
+describe("which work items the watch follows", () => {
   it("takes the merge as the person's choice only where the stored route's destination is the merge", () => {
     expect([mergeChosen({ route: { destination: "merge" } }), mergeChosen({ route: { destination: "pull-request" } }), mergeChosen({ route: { destination: null } }), mergeChosen({ route: null })]).toEqual([true, false, false, false]);
   });
@@ -66,28 +66,10 @@ describe("which work items the watch reads", () => {
     for (const state of ["merged", "closed"] as const) expect(watches({ ...ITEM, route: { destination: "merge" }, pullRequest: { state } }, watchReads(read)), state).toBe(false);
   });
 
-  it("looks for the pull request of a work item that stores none only where it has a branch and owes a merge, and asks nothing of the branch where it has none", () => {
+  it("follows no work item that stores no pull request, though it owes a merge, and asks nothing of its branch's reading, since the look takes it (P3)", () => {
     const read: string[] = [];
-    expect(watches({ ...ITEM, pullRequest: null }, watchReads(read, { merges: [7] }))).toBe(true);
-    expect(watches({ ...ITEM, pullRequest: null }, watchReads(read))).toBe(false);
-    expect(read).toEqual(["chainRuns 7", "reading 7", "chainRuns 7", "reading 7"]);
-    read.length = 0;
-    expect(watches({ ...ITEM, branch: null, pullRequest: null }, watchReads(read, { merges: [7] }))).toBe(false);
+    expect(watches({ ...ITEM, pullRequest: null }, watchReads(read, { merges: [7] }))).toBe(false);
     expect(read).toEqual(["chainRuns 7"]);
-  });
-
-  it("reads now every work item it watches while a client is connected, and while none is only those that owe a merge or whose pull request a chain resting on the hold of the work it is built after waits for, in the order given (#917, P4)", () => {
-    const held = [8, 7, 9, 10, 11].map((id) => ({ item: { ...ITEM, id, archivedAt: id === 10 ? 1 : null } }));
-    const reads = watchReads([], { merges: [9, 10], awaited: [7, 10] });
-    expect(watchedNow(held, true, reads).map(({ item }) => item.id)).toEqual([8, 7, 9, 11]);
-    expect(watchedNow(held, false, reads).map(({ item }) => item.id)).toEqual([7, 9]);
-    expect(watchedNow(held, false, watchReads([])).map(({ item }) => item.id)).toEqual([]);
-    // Whether a chain waits for the pull request is asked only of a work item it watches that owes no merge, and of none while a client is connected.
-    const read: string[] = [];
-    watchedNow(held, true, watchReads(read, { merges: [9], awaited: [7] }));
-    expect(read.filter((each) => each.startsWith("awaited"))).toEqual([]);
-    watchedNow(held, false, watchReads(read, { merges: [9], awaited: [7] }));
-    expect(read.filter((each) => each.startsWith("awaited"))).toEqual(["awaited 8", "awaited 7", "awaited 11"]);
   });
 });
 
