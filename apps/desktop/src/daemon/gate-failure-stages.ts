@@ -123,7 +123,8 @@ export function failureCloseOf(answer: string, failure: Pick<Failure, "number">,
  * bundle owes it; the form of the close block it hands back, what a `fixed`
  * and a `rejected` close hold and what each leads to, and what Owlery
  * refuses (`failureCloseOf`); that it edits no line of the record, which
- * Owlery writes and commits; then each path no commit holds that an earlier
+ * Owlery writes and commits with each other record of the work item's
+ * directory the pass corrected and left uncommitted; then each path no commit holds that an earlier
  * stage left (`drafts`), and the heavy runs the pass owes
  * (`prompts.ts#heavyRunsLines`). What the run printed, with the sentence
  * that it is the output's end where the command printed more (`ran.cut`),
@@ -155,7 +156,7 @@ export function failurePrompt(given: { failure: Failure & Pick<FailureStanding, 
     "",
     "A `fixed` close names the commit that made the fix, and holds one `case:` line for each failing case the fix answers, each a text that what the run printed or its notes hold as written, such as the case's name or its file's path, and an `answer:` line where you write one. Where a later run of the check fails alone and what it printed holds one of those texts, the chain stops for the person, so name what failed and nothing every run prints. A `rejected` close holds no `case:` line and an `answer:` line that says why no change of the work answers the failure, such as a case that fails at the base too: the check then runs again, and where it fails alone the chain stops for the person. Owlery refuses a `deferred` close, a `fixed` close with no `case:` line, and a `case:` line that neither text holds.",
     "",
-    "Edit no line of the failure record and commit none of it: Owlery writes your close block under the record's block and commits it after the pass, and a review round then reads your fix against the failure.",
+    "Edit no line of the failure record and commit none of it: Owlery writes your close block under the record's block and commits it after the pass, with each other record of the work item's directory you corrected and left uncommitted, and a review round then reads your fix against the failure.",
     "",
     ...(given.drafts.length === 0 ? [] : ["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
     ...heavyRunsLines(given.runs),
@@ -199,7 +200,9 @@ export async function failureStage(place: Place, standing: Standing, failure: Fa
 /**
  * Commits the failure record with the close the pass's answer hands back
  * (`failureCloseOf`, `gate-failure-record.ts#withFailureClose`) written under
- * `committed`, the record as it was committed before the pass, in the
+ * `committed`, the record as it was committed before the pass, and each
+ * other path of the work item's directory no commit holds, the records the
+ * pass corrected (`stage-commit.ts#commitRecords`, `corrected`), in the
  * worktree's turn, with the subject `chain/record-names.ts#failurePassSubject`
  * and the trailer `IADD-Built-By:` with `builtBy` where that is an id a
  * verdict block can name (`record-blocks.ts#isSessionId`), where each of
@@ -249,7 +252,7 @@ export async function recordFailure(place: Place, standing: Standing, failure: F
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], failurePassSubject(failure.number), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers });
+      await commitRecords(place, [file], failurePassSubject(failure.number), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true });
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       // The worktree's failure record is Owlery's alone to write, so its text the commit did not land is taken back.

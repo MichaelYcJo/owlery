@@ -51,14 +51,16 @@ export const AT_ONCE: InTurn = (act) => act();
  * file only where it changes it, appends one row to `trail/refusals.md` for each call the stage's role's
  * rule refused (`chain/answers.ts#refusalsText`), then commits the files given,
  * each a file of the work item's directory, with the work item's record of
- * decisions and its refusals where each stands, together and nothing else
+ * decisions and its refusals where each stands, and, where the stage gives
+ * `corrected`, each other path of that directory no commit holds, the
+ * records a crafter's pass corrected and left, together and nothing else
  * (`worktree-stands.ts#commitPaths`) under the place's bounds, with the subject given, the trailer
  * `IADD-Routing:` that names the directory, and below it each trailer the
  * stage gives. It throws a `ChainStop` with what a write refused, or with
  * git's first words where the commit failed, a hook's refusal among them:
  * the files then stand written and not committed.
  */
-export function commitRecords(place: Place, files: readonly [string, ...string[]], subject: string, stage: { write?: () => void; refused?: StageRefusals; trailers?: readonly string[] } = {}, inTurn: InTurn = AT_ONCE): Promise<void> {
+export function commitRecords(place: Place, files: readonly [string, ...string[]], subject: string, stage: { write?: () => void; refused?: StageRefusals; trailers?: readonly string[]; corrected?: true } = {}, inTurn: InTurn = AT_ONCE): Promise<void> {
   const { worktree, branch, directory, bounds } = place;
   return inTurn(async () => {
     const record = join(directory, RECORD_FILE);
@@ -73,7 +75,9 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     } catch (error) {
       throw new ChainStop(error instanceof Error ? error.message : String(error));
     }
-    const [first, ...others] = [...new Set([...files, ...[record, refusals].filter((file) => existsSync(file))])].map((file) => relative(worktree, file));
+    const inside = relative(worktree, directory);
+    const corrected = stage.corrected === true ? (await uncommittedPaths(worktree)).filter((path) => inFolder(path, inside)).map((path) => join(worktree, path)) : [];
+    const [first, ...others] = [...new Set([...files, ...[record, refusals].filter((file) => existsSync(file)), ...corrected])].map((file) => relative(worktree, file));
     try {
       await commitPaths(worktree, branch, [first ?? "", ...others], subject, [`${ROUTING_TRAILER}: ${basename(directory)}`, ...(stage.trailers ?? [])], bounds);
     } catch (error) {

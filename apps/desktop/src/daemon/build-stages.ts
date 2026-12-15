@@ -452,7 +452,9 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
 /**
  * Commits the round record of a fix pass: `committed`, the record as it was
  * committed before the pass, with a close block placed for each `closes:`
- * block of the pass's answer (`chain/answers.ts#passedRecord`), written in
+ * block of the pass's answer (`chain/answers.ts#passedRecord`), with each
+ * other path of the work item's directory no commit holds, the records the
+ * pass corrected (`stage-commit.ts#commitRecords`, `corrected`), written in
  * the worktree's turn and committed where the worktree's head descends from
  * the head the order was read at (`standing.head`), so that a pass that
  * amended, rebased or reset a commit of the branch leaves no record committed
@@ -509,7 +511,7 @@ export async function recordFixPass(
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], fixPassSubject(step.round), { write, refused: given.refused, trailers });
+      await commitRecords(place, [file], fixPassSubject(step.round), { write, refused: given.refused, trailers, corrected: true });
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       // The worktree's round record is Owlery's alone to write, so its text the commit did not land is taken back.

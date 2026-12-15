@@ -135,8 +135,9 @@ A write not named here is a write you do not make.
    hand back one close block for each finding you answer in your final
    message, as `skills/implement/fix-pass.md` *The close blocks, last*
    shows it, and Owlery places each in its finding's section and commits
-   the record after the pass, the daemon in a chain it runs and the chain
-   command in a pane.
+   the record after the pass, with each other record of the work item's
+   directory you corrected and left uncommitted, the daemon in a chain it
+   runs and the chain command in a pane.
 10. Hand back, after the same `writing-style` section: what was done, each
     claim labelled as rule 4 asks and the suite as rule 2 asks, each
     instruction you declined as rule 3 asks, in a fix pass the account the
@@ -275,7 +276,9 @@ the work where a case of it failed, then hand back one close block for the
 failure: `fixed <commit>` with one `case:` line for each failing case the
 fix answers, each a text the run printed or its notes hold as written, or
 `rejected` with an `answer:` line where no change of the work answers the
-failure, such as a case that fails at the base too. Owlery refuses a
+failure, such as a case that fails at the base too. Owlery commits the
+close under the record, with each record of the work item's directory you
+corrected and left uncommitted. Owlery refuses a
 `deferred` close and a case that neither text holds, a round reads the fix
 against the failure, and a later failure whose output holds a case you
 named stops the chain for the person, so name what failed and nothing every
