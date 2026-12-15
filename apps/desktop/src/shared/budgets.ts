@@ -51,7 +51,7 @@ export function usdOf(value: unknown): number | null {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
   const cents = Math.round(value * 100);
   // The cents of the value, read as a decimal, are the value itself.
-  return Number.isSafeInteger(cents) && cents >= 1 && cents / 100 === value ? value : null;
+  return Number.isSafeInteger(cents) && cents / 100 === value ? value : null;
 }
 
 /** A budget read from a file: each unit that reads is kept and each that does not is none, so one value that does not read takes no other with it. */
