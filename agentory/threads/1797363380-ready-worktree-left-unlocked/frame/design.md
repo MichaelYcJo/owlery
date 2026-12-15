@@ -113,12 +113,12 @@ Out:
   file: docs/design.md
   section: Components and their states
   from: The row "Scrollback lines" is not drawn where the daemon sends no scrollback, as one of an earlier build does.
-  to: The row "Scrollback lines" is not drawn where the daemon sends no scrollback, as one of an earlier build does. Where a ready worktree the daemon could not remove still stands on the disk, the row "Worktrees" ends with the caption "Ready worktrees not removed", and under it stands a row for each such worktree: its folder in `--ink`, and under the folder in `--ink-muted` why it was not removed and that once the person removes the folder by hand, the daemon's next start stops naming it and, where it can read the repository, removes any record git still keeps of it.
+  to: The row "Scrollback lines" is not drawn where the daemon sends no scrollback, as one of an earlier build does. Where a ready worktree the daemon could not remove still stands on the disk, the row "Worktrees" ends with the caption "Ready worktrees not removed", and under it stands a row for each such worktree: its folder in `--ink`, and under the folder in `--ink-muted` why it was not removed and what the person does about it by hand.
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: 데몬이 스크롤백을 보내지 않으면, 이전 빌드의 데몬처럼, "Scrollback lines" 행은 그리지 않습니다.
-  to: 데몬이 스크롤백을 보내지 않으면, 이전 빌드의 데몬처럼, "Scrollback lines" 행은 그리지 않습니다. 데몬이 지우지 못한 준비해 둔 worktree가 아직 디스크에 남아 있으면 "Worktrees" 행의 끝에 캡션 "Ready worktrees not removed"가 놓이고, 그 아래에 그런 worktree마다 행이 하나씩 놓입니다. 행에는 폴더가 `--ink`로, 폴더 아래에 지우지 못한 까닭과, 사람이 그 폴더를 손으로 지우면 데몬이 다음에 시작할 때 그것을 더는 적지 않고, 저장소를 읽을 수 있으면 git이 아직 가진 기록도 지운다는 것이 `--ink-muted`로 놓입니다.
+  to: 데몬이 스크롤백을 보내지 않으면, 이전 빌드의 데몬처럼, "Scrollback lines" 행은 그리지 않습니다. 데몬이 지우지 못한 준비해 둔 worktree가 아직 디스크에 남아 있으면 "Worktrees" 행의 끝에 캡션 "Ready worktrees not removed"가 놓이고, 그 아래에 그런 worktree마다 행이 하나씩 놓입니다. 행에는 폴더가 `--ink`로, 폴더 아래에 지우지 못한 까닭과 사람이 손으로 할 일이 `--ink-muted`로 놓입니다.
 
 ## Removes
 

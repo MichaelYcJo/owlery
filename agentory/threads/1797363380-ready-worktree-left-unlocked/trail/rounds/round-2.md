@@ -34,6 +34,12 @@ The row of `frame/design.md` *User scenarios & acceptance*, rewritten in place:
 | Removed by hand | Given the dialog names a worktree, when the person removes its folder by hand and the daemon starts, then the dialog shows no row for it. Where that start can list the repository's worktrees, it removes any record git still keeps of the worktree (G4, the folder gone with its lock kept), and the file lists it no more. Where it cannot, the file still lists the worktree, and the first start that can list them ends it. | A `process` case of the keeper. |
 ```
 
+```iadd
+verdict: fixed 22c545cda
+answer: The orchestrator's commit 22c545cda added the correction row and rewrote the row Removed by hand in place, so the row now says a start that can list the repository's worktrees removes git's record and a start that cannot keeps the worktree listed. This pass wrote nothing in frame/ and re-read nothing else for it.
+location: `agentory/threads/1797363380-ready-worktree-left-unlocked/frame/design.md`, `agentory/threads/1797363380-ready-worktree-left-unlocked/frame/plan.md`
+```
+
 ### 2. The sentence of what the next start does after a removal by hand stands in three documents and their Korean editions, so the chain check names the `## Rule changes` texts as copies
 
 ```iadd
@@ -76,6 +82,12 @@ In `README.ko.md:67`, in place of "그 폴더와 git이 지우지 않은 까닭�
 
 ```markdown
 그 폴더와 git이 지우지 않은 까닭, 그리고 손으로 할 일을 적습니다.
+```
+
+```iadd
+verdict: fixed 85193a769
+answer: Applied the four replacement texts as given, after reading each against the code: the sentence now stands in docs/architecture.md, its Korean edition and LEFT_BY_HAND in apps/desktop/src/renderer/view/machine.ts, and the design row and the README name it by what it holds. Ran the check target of the design section (test/view-approval-line.test.ts, test/view-inspection.test.ts, test/approval-line.test.ts) and test/citations.test.ts, 4 files and 71 cases passed, executed. README.md and README.ko.md hold no check line. git grep of "removes any record git still keeps" and of the Korean wording over apps, docs and both READMEs prints only machine.ts, the two cases that pin it, and docs/architecture.md:340 with its Korean edition, all kept as told; that list is a sample by words. The chain check still prints its two notices at frame/design.md:105 and :116, which wait for the orchestrator to rewrite those two to texts. The new design.md and design.ko.md to texts are in the hand-back.
+location: `docs/design.md:494`, `docs/design.ko.md:494`, `README.md:67`, `README.ko.md:67`
 ```
 
 ## Confirmations
