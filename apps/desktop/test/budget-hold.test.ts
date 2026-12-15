@@ -83,7 +83,7 @@ describe("what a budget holds a launch to", () => {
   it("adds up a session's model calls by model, in the order the models first appear, with a count null on both sides staying null, no cost, and the first call's billing (H7)", () => {
     const first = withCall(null, used(true, [1, 2, 3, null], 0.5));
     expect(first).toEqual(used(true, [1, 2, 3, null], null));
-    const both = withCall(withCall(first, used(false, [10, null, 30, null], 0.2, "owl-2")), used(true, [100, 200, 300, null], 0.9));
+    const both = withCall(withCall(first, used(true, [100, 200, 300, null], 0.9)), used(false, [10, null, 30, null], 0.2, "owl-2"));
     expect(both).toEqual({ costUsd: null, converted: true, models: [used(true, [101, 202, 303, null], null).models[0], used(true, [10, null, 30, null], null, "owl-2").models[0]] });
     // The sum before is left as it was.
     expect(first).toEqual(used(true, [1, 2, 3, null], null));
