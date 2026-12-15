@@ -10,7 +10,9 @@
 // and `daemon-pull-request.ts#PullRequestSubject.readPullRequest` store what it gives, and the daemon arranges
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
 // nothing else but the calls that list and read a repository's issues, which
-// are `issues.ts`'s, and the calls of the dialog of a repository's shared
+// are `issues.ts`'s, the call that reads a repository's releases with the
+// person's permission on it, whose drafts the inbox shows, which is
+// `draft-releases.ts`'s, and the calls of the dialog of a repository's shared
 // workflows, which search repositories by their mark, count a source's
 // copies and read or set the mark, and which are `github-search.ts`'s: it
 // writes no review, and it merges a pull request only where

@@ -82,6 +82,10 @@ const ROUTE_WORDS = "#view-detail section.approval h3 .route";
 const MENU = `[role="menu"]`;
 const dialogOpen = (id: string): Promise<void> => app.until(`document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id}`);
 const dialogClosed = (id: string): Promise<void> => app.until(`!document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id} closed`);
+/** The rows of the inbox's group of draft releases as the window draws them, each as its title, its tag and its repository, with bars between the three and commas between the rows. */
+const DRAFT_ROWS = `[...document.querySelectorAll("#inbox-lines .draft")].map((row) => [row.querySelector(".title").textContent, row.querySelector(".tag").textContent, row.querySelector(".repo").textContent].join("|")).join()`;
+/** What the scene's stand-in for gh gives the group (`fixtures/sample-gh/gh`): the three drafts, the newest first, the second with no title, so its tag stands as its title. */
+const DRAFTS_SHOWN = "Release 0.3.0|v0.3.0|project,v0.2.1|v0.2.1|project,Release 0.2.0|v0.2.0|project";
 const QUEUED_LINE = `#repositories button[data-work-item="${QUEUED_ID}"]`;
 /** The count of the panes' tabs the view draws. */
 const TAB_COUNT = `document.querySelectorAll("#tabs .tab").length`;
@@ -255,6 +259,13 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click("#nav-inbox");
     // The request's two lines each wait for answers, and the sidebar's "Questions" counts the request.
     await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll("#inbox-lines button[data-work-item]").length === ${WORK_ITEMS.length} && ${JSON.stringify(HANDED_IDS)}.every((id) => document.querySelector('#inbox-lines button[data-work-item="' + String(id) + '"] .second .says')?.textContent.startsWith("Waiting for answers (")) && document.getElementById("nav-questions-count")?.textContent === "1" && document.querySelector('#inbox-screen [data-part="preview-title"]').textContent === ${JSON.stringify(SHOWN)} && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .says')?.textContent === "Cleared" && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .says')?.textContent === "Inspection lapsed" && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .mark[data-inspection="lapsed"]') && document.querySelector('#inbox-lines button[data-work-item="1"] .account')?.textContent === ${JSON.stringify(HANDED)} && document.querySelector('#inbox-lines button[data-work-item="1"] .second .decided')?.textContent === ${JSON.stringify(PARKED_MARK)} && document.querySelector('#inbox-lines button[data-work-item="${QUEUED_ID}"] .says')?.textContent === "Waiting for the machine" && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .says')?.textContent === ${JSON.stringify(stoppedSays("gate", 1, GATE_FAILURE))} && (() => { const line = document.querySelector('#inbox-lines button[data-work-item="${UPLOADS_ID}"] .second'); return line?.querySelector(".says")?.textContent === ${JSON.stringify(UPLOADS_SAYS)} && line.querySelector(".decided")?.textContent === ${JSON.stringify(UPLOADS_MARK)} && line.querySelector(".setup.failed")?.textContent === "Setup failed" && line.querySelector(".badge")?.textContent === ${JSON.stringify(UPLOADS_BADGE)}; })() && document.querySelector('#inbox-lines button[data-work-item="${REVIEWED_ID}"] .says')?.textContent === ${JSON.stringify(REVIEWED_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${DIRECT_ID}"] .mark[data-inspection="untaken"]')?.getAttribute("aria-label") === ${JSON.stringify(DIRECT_ROUTE_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .state-icon.waiting') && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .says')?.textContent === ${JSON.stringify(tookSays)} && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .issue')?.textContent === "#${String(SHOWN_ISSUE.number)}" && document.querySelector('#inbox-lines button[data-work-item="${BUILDING_ID}"] .second .decided')?.textContent === ${JSON.stringify(BUILDING_MARK)} && document.querySelector('#inbox-preview-detail section.approval .place[data-role="crafter"] .note')?.textContent === "2 commits"`, `the inbox with its lines, the issue's number on the line of ${SHOWN}, the cleared state, over its pull request whose checks passed, and the lit inspection on the line of ${FINISHED}, the lapsed inspection on the line of ${LAPSED}, the account and the word not committed on the line of ${PARKED}, the wait for the machine on the line of ${QUEUED}, the failed gate's sentence on the line of ${SHOWN}, the agent's words, the count of the decisions, the failed setup and the badge on the line of ${UPLOADS}, the line of ${REVIEWED} that says its route took no inspection, the line of ${DIRECT}, whose inspection's place draws nothing and says that its route takes no inspection, the line of ${TOOK} that waits and says the commit its branch took, the heavy decision and the step counted on the line of ${BUILDING}, and the preview of ${SHOWN}, whose crafter's place counts its two commits of code and not the two of its records`);
+  },
+  drafts: async () => {
+    // The scene's stand-in for gh answers the daemon's read of the repository's draft releases with three drafts and one published release, and the inbox draws the drafts in a group after its states' groups, which the list is scrolled to.
+    await show.inbox();
+    await app.until(`${DRAFT_ROWS} === ${JSON.stringify(DRAFTS_SHOWN)}`, `the inbox's group of draft releases with ${DRAFTS_SHOWN}`);
+    await app.evaluate(`document.getElementById("inbox-lines").scrollTop = document.getElementById("inbox-lines").scrollHeight`);
+    await app.until(`document.querySelector("#inbox-lines .draft").getBoundingClientRect().bottom <= document.getElementById("inbox-lines").getBoundingClientRect().bottom`, "the group's first row in sight");
   },
   questions: async () => {
     // The sidebar's "Questions" opens the screen at the request, with every question's default chosen. Each work item's head is its title, then its issue's number.
@@ -785,6 +796,10 @@ export const show: Record<View, () => Promise<void>> = {
 /** Closes what a view opened over the window, so the next view starts from the window alone. */
 export const leave: Partial<Record<View, () => Promise<void>>> = {
   ...edit.leave,
+  drafts: async () => {
+    // The inbox's list is scrolled back to its top, as every other view draws it.
+    await app.evaluate(`document.getElementById("inbox-lines").scrollTop = 0`);
+  },
   "cleared-again": async () => {
     // The sidebar's list is scrolled back to its top, as every other view draws it.
     await app.evaluate(`(() => { let list = document.querySelector('#repositories button[data-work-item]'); while (list !== null && list.scrollHeight <= list.clientHeight) list = list.parentElement; if (list !== null) list.scrollTop = 0; })()`);
