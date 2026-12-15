@@ -69,6 +69,11 @@ For a stage's answer this holds. For a record of `iadd` blocks the check reads, 
 - **A block below a fence in a list item is read in a stage's answer.** A stage's answer may hold a fenced command in a list item, such as `    pnpm test` between two fences under a bullet. Owlery stopped placing fences at the first such fence, so a close block, a judgment or a settlement below it was never read, and a fix pass that handed one back stopped the chain as one that handed back none. Owlery and the pull request check now step over a fence behind spaces alone whose closer stands behind the same spaces, and place the fences below it. A record of `iadd` blocks that holds such a fence is still refused at the fence's lines, so each fence of a record still starts its line.
 ```
 
+```iadd
+verdict: fixed b4df6894e
+answer: The bullet at `changelog.md:10` now says the step-over holds for a stage's answer, and that a record of `iadd` blocks holding such a fence is still refused at the fence's lines, the text the round gave. The change touches the work item's records alone.
+```
+
 ### 3. The frame says the work changes no file under `pr-check/`, and the target changes the pull request check's walk, which connected repositories fetch
 
 ```iadd
@@ -86,6 +91,11 @@ The orchestrator corrects these by a correction row. The text below is what the 
 
 ```markdown
 | 2026-12-15 | Which frame statement this corrects: `frame/design.md` *Grounding*, the sentence "The work changes no file under `pr-check/`.", and `frame/plan.md` *Operational impact*, which names no change to the pull request check. In their place: the work changes `pr-check/lib/blocks.py#walk` and its port `apps/desktop/src/daemon/markdown-walk.ts#walk`, which now step over a fence behind spaces alone whose closer stands below behind the same spaces and pair the fences below it (`2683cc5ad`). Every reader of the pull request check reads its fences through that walk, and a connected repository's workflow fetches the folder from Owlery's repository, so the check of each of their pull requests reads the same way. A record of `iadd` blocks that holds such a fence is refused at its lines as before. | The run on the real path recorded in `gaps.md`, *Done when* 1; round 4, finding 3. | The plugin's `skills/implement/orchestration.md`, on correction rows. |
+```
+
+```iadd
+verdict: fixed b4df6894e
+answer: A correction row of `frame/plan.md` *Judgments of the run* now names the change of `pr-check/lib/blocks.py#walk` and its port, that every reader of the pull request check reads its fences through it, and that connected repositories fetch the folder, in place of `frame/design.md` *Grounding*'s "The work changes no file under `pr-check/`" and *Operational impact*'s silence, the text the round gave. The change touches the work item's records alone.
 ```
 
 ### 4. The pass on a failure corrects the work item's records and leaves them uncommitted, so the round after it reads them stale
