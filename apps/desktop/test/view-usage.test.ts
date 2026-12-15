@@ -109,6 +109,8 @@ describe("the usage meter and its panel", () => {
     const offered = (held: HeldAccounts, sessions = [session(3, { accountId: 1 })], running = [headless(4, { accountId: 2, state: "queued" })]) => usageBlocks(held, 0, NOW, sessions, running, [LOGIN]).map((shown) => shown.offersRefresh);
     expect(offered(HELD)).toEqual([true, false, false]);
     expect(offered(HELD, [], [])).toEqual([true, true, true]);
+    // A pane whose process ended runs under nothing.
+    expect(offered(HELD, [session(3, { accountId: 1, alive: false })], [])).toEqual([true, true, true]);
     expect(offered({ ...HELD, refreshesUsage: false }, [], [])).toEqual([false, false, false]);
     const refreshing = withLimits(0, [], { refresh: { state: "running", startedAt: NOW } });
     expect(offered(refreshing, [], [])).toEqual([false, true, true]);
