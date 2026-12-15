@@ -267,11 +267,17 @@ async function pickedBranch(repo: string, name: string, fetches?: BaseFetches): 
  * `pickedBranch` states, and only a local branch made to track a remote's
  * is Owlery's.
  *
+ * Where no `branch` is sent and `take` is given, it is asked first with the
+ * base's commit after the fetch and the folder, and where it took a
+ * worktree there, as the keeper of ready worktrees moves its own
+ * (`ready-worktree.ts#ReadyKeeper.take`), that worktree is the creation's
+ * and git adds none.
+ *
  * A folder that names no repository, as `worktree-repository.ts#repositoryOf` reads it, a `base`
  * that is none of the repository's, and a `branch` that `pickedBranch`
  * refuses, are refused before anything is created.
  */
-export async function createWorktree(options: Naming & { folder: string; root: string; base?: string; branch?: string; chosenBase?: ChosenBase; fetches?: BaseFetches }): Promise<Worktree> {
+export async function createWorktree(options: Naming & { folder: string; root: string; base?: string; branch?: string; chosenBase?: ChosenBase; fetches?: BaseFetches; take?: (repo: string, commit: string, folder: string) => Promise<boolean> }): Promise<Worktree> {
   const repo = await repositoryOf(options.folder);
   const baseBranch = options.base ?? (await basesOf(repo, options.chosenBase)).defaultBase;
   let start = "HEAD";
@@ -285,6 +291,10 @@ export async function createWorktree(options: Naming & { folder: string; root: s
   const worktree = folderFor(repo, options.root, options);
   mkdirSync(dirname(worktree), { recursive: true });
   if (picked === null) {
+    if (options.take !== undefined) {
+      const commit = (await git(repo, ["rev-parse", "--verify", `${start}^{commit}`])).trim();
+      if (await options.take(repo, commit, worktree)) return { repo, branch: null, ownsBranch: false, worktree, baseCommit: commit, baseBranch };
+    }
     await git(repo, ["worktree", "add", "--quiet", "--detach", worktree, start]);
     const baseCommit = (await git(worktree, ["rev-parse", "--verify", "HEAD"])).trim();
     return { repo, branch: null, ownsBranch: false, worktree, baseCommit, baseBranch };

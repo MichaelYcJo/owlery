@@ -79,7 +79,7 @@ const project = world(() => {
   return { base: made.base, repo: made.repo, root: made.root, runDir: join(made.base, "run") };
 });
 
-/** A keeper of the repository, with what it was given and what it told: the starts of its command, the lines of its runs, the folders it measured, and the room each refresh reads, which a case sets. `held` are the blocks the store's work items hold. */
+/** A keeper of the repository, with what it was given and what it told: the starts of its command, the lines of its runs, the folders it measured, and the room each refresh reads, which a case sets. `held` are the blocks the store's work items hold, and `holders` the folders of the store's work items, which a case adds to. */
 async function keeperOf(held: WorkItemPorts[] = []) {
   const made = await project.copy(cleanups);
   const turns = new MachineTurns({ limit: 1, now: () => AT, load: () => null });
@@ -90,7 +90,8 @@ async function keeperOf(held: WorkItemPorts[] = []) {
   const measured: string[] = [];
   // The repositories the store keeps, which a case empties to read a repository the daemon no longer keeps.
   const repos = [made.repo];
-  const store = { repositories: () => repos.map((folder) => ({ folder })), workItems: () => held.map((ports) => ({ item: { ports } })) } as unknown as ReadyUses["store"];
+  const holders: string[] = [];
+  const store = { repositories: () => repos.map((folder) => ({ folder })), workItems: () => [...held.map((ports) => ({ item: { ports, worktree: "/work/held" } })), ...holders.map((worktree) => ({ item: { ports: null, worktree } }))] } as unknown as ReadyUses["store"];
   const uses: ReadyUses = {
     store,
     turnGiver: () => giver,
@@ -111,7 +112,7 @@ async function keeperOf(held: WorkItemPorts[] = []) {
     cleanups.push(() => keeper.close());
     return keeper;
   };
-  return { ...made, turns, kept, started, room, measured, repos, keeper: keeperNow(), again: keeperNow };
+  return { ...made, turns, kept, started, room, measured, repos, held, holders, keeper: keeperNow(), again: keeperNow };
 }
 
 /** The linked worktrees git lists, each as its folder, its `HEAD`, whether it stands detached and the reason of its lock. */
@@ -341,5 +342,86 @@ describe("the keeper of ready worktrees", () => {
     const next = k.again();
     await next.start();
     expect([next.shown(k.repo), existsSync(own), linked(k.repo).map(({ folder, lock }) => [folder, lock])]).toEqual([null, false, [[other, "kept by hand"], [plain, null]]]);
+  });
+
+  it("takes the ready worktree for a creation at its commit that was shown the command it ran: moves it unlocked to the creation's folder, gives its setup marked taken ready and its block, names the take in its file until the creation is done, and then begins a new one apart from the work item's block", async () => {
+    const k = await readyOne();
+    const head = git(k.repo, "rev-parse", "main").trim();
+    const ready = linked(k.repo)[0]!.folder;
+    const folder = join(k.root, "project", "fix-the-login-bug");
+    const taken = await k.keeper.take(k.repo, head, folder, COMMAND);
+    expect(taken?.setup).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: COMMAND, paneId: null, state: "succeeded", exitCode: 0, failure: null, startedAt: AT, endedAt: AT, takenReady: true });
+    expect(taken?.ports).toEqual({ first: 41000, count: 10 });
+    expect([linked(k.repo), existsSync(ready), readFileSync(join(folder, ".env"), "utf8")]).toEqual([[{ folder, head, detached: true, lock: null }], false, "KEY=main\n"]);
+    expect([k.keeper.shown(k.repo), k.keeper.readyPorts()]).toEqual([{ command: COMMAND, state: "waiting", commit: null, why: null, since: AT }, []]);
+    expect(readKeepings(k.runDir).get(k.repo)).toMatchObject({ worktree: null, taking: { from: ready, to: folder } });
+    // The creation stores its work item with the block, then says it is done.
+    k.holders.push(folder);
+    k.held.push(taken!.ports!);
+    taken!.done();
+    expect(readKeepings(k.runDir).get(k.repo)?.taking).toBeNull();
+    const next = await startOf(k.started, 1);
+    expect(next.env).toMatchObject({ OWLERY_PORT: "41010" });
+    next.exit(0);
+    await reaches(k.keeper, k.repo, "ready");
+    expect(linked(k.repo).map(({ folder: listed, lock }) => `${String(listed === folder)} ${String(lock)}`).sort()).toEqual([`false ${READY_REASON}`, "true null"]);
+  });
+
+  it("takes none where the ready worktree is not ready, the creation starts from another commit or was shown another command, a setup file or an included path changed since it was made, or the keeper closed, and leaves it standing", async () => {
+    const k = await keeperOf();
+    const head = git(k.repo, "rev-parse", "main").trim();
+    const folder = join(k.root, "project", "fix-the-login-bug");
+    await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    const first = await startOf(k.started, 0);
+    expect(await k.keeper.take(k.repo, head, folder, COMMAND)).toBeNull();
+    first.exit(0);
+    await reaches(k.keeper, k.repo, "ready");
+    expect(await k.keeper.take(k.repo, "b".repeat(40), folder, COMMAND)).toBeNull();
+    expect(await k.keeper.take(k.repo, head, folder, "npm ci\n")).toBeNull();
+    expect(await k.keeper.take(k.repo, head, folder, null)).toBeNull();
+    writeFileSync(join(k.repo, ".env"), "KEY=changed, and longer\n");
+    expect(await k.keeper.take(k.repo, head, folder, COMMAND)).toBeNull();
+    writeFileSync(join(k.repo, ".env"), "KEY=main\n");
+    writeFileSync(join(k.repo, ".worktreeinclude"), ".env\n# and nothing else\n");
+    expect(await k.keeper.take(k.repo, head, folder, COMMAND)).toBeNull();
+    expect([k.keeper.shown(k.repo)?.state, linked(k.repo).map(({ lock }) => lock), existsSync(folder)]).toEqual(["ready", [READY_REASON], false]);
+    // A keeper the daemon's close closed takes none of a ready worktree nothing changed.
+    const closed = await readyOne();
+    await closed.keeper.close();
+    expect(await closed.keeper.take(closed.repo, git(closed.repo, "rev-parse", "main").trim(), join(closed.root, "project", "late"), COMMAND)).toBeNull();
+    expect(linked(closed.repo).map(({ lock }) => lock)).toEqual([READY_REASON]);
+  });
+
+  it("removes the ready worktree where git refuses the take's move, as of a folder removed by hand, takes none, and begins a new one", async () => {
+    const k = await readyOne();
+    const head = git(k.repo, "rev-parse", "main").trim();
+    const ready = linked(k.repo)[0]!.folder;
+    rmSync(ready, { recursive: true, force: true });
+    const folder = join(k.root, "project", "fix-the-login-bug");
+    expect(await k.keeper.take(k.repo, head, folder, COMMAND)).toBeNull();
+    expect([linked(k.repo), existsSync(folder), readKeepings(k.runDir).get(k.repo)?.taking]).toEqual([[], false, null]);
+    (await startOf(k.started, 1)).exit(0);
+    await reaches(k.keeper, k.repo, "ready");
+    expect(linked(k.repo)).toEqual([expect.objectContaining({ head, lock: READY_REASON })]);
+  });
+
+  it("removes at its start the folder a take the daemon stopped in had moved the ready worktree to, where no work item holds it, keeps it where one does, and makes a new ready worktree", async () => {
+    const k = await readyOne();
+    const head = git(k.repo, "rev-parse", "main").trim();
+    const cut = join(k.root, "project", "cut-short");
+    expect(await k.keeper.take(k.repo, head, cut, COMMAND)).not.toBeNull();
+    await k.keeper.close();
+    const next = k.again();
+    await next.start();
+    expect([existsSync(cut), readKeepings(k.runDir).get(k.repo)?.taking]).toEqual([false, null]);
+    (await startOf(k.started, 1)).exit(0);
+    await reaches(next, k.repo, "ready");
+    const kept = join(k.root, "project", "stored");
+    expect(await next.take(k.repo, head, kept, COMMAND)).not.toBeNull();
+    k.holders.push(kept);
+    await next.close();
+    const third = k.again();
+    await third.start();
+    expect(linked(k.repo).map(({ folder }) => folder)).toContain(kept);
   });
 });

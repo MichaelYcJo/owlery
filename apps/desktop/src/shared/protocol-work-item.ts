@@ -132,7 +132,8 @@ export interface RestorePlan {
  * What the daemon did to set up a work item's worktree, as the repository's
  * two files named it when the setup began: `.worktreeinclude`, the ignored
  * paths copied from the main checkout, and `.worktreesetup`, the command run
- * in a pane of the work item.
+ * in a pane of the work item, or ahead, with no pane, in a worktree the
+ * daemon kept ready and the work item took (`takenReady`).
  */
 export interface WorktreeSetup {
   /** The ignored paths copied from the main checkout, a folder as one path, such as `node_modules/`, 500 at most. A path that stood in the worktree already is not copied and not listed. */
@@ -153,6 +154,8 @@ export interface WorktreeSetup {
   startedAt: number;
   /** When the setup ended, or null while it runs and where the daemon stopped before it ended. */
   endedAt: number | null;
+  /** True on the setup of a work item whose creation took the worktree its repository kept ready (`protocol-repository.ts#Repository.readyWorktree`): the setup's other fields are that worktree's setup as it ended, with no pane and `succeeded`. Absent from every other setup, and from a daemon of an earlier build; a window of an earlier build shows the setup as one that succeeded. */
+  takenReady?: true;
 }
 
 /** The ports a work item holds: `count` consecutive ports from `first`, which no other work item of the daemon holds (`daemon/worktree-ports.ts`). */

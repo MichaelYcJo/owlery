@@ -421,12 +421,13 @@ export function isWorktreeSetup(value: unknown): value is WorktreeSetup {
     isNumberOrNull(value.exitCode) &&
     isTextOrNull(value.failure) &&
     typeof value.startedAt === "number" &&
-    isNumberOrNull(value.endedAt)
+    isNumberOrNull(value.endedAt) &&
+    (value.takenReady === undefined || value.takenReady === true)
   );
 }
 
 /** A copy of a setup with only the protocol's fields, its lists among them. */
 export function setupOf(setup: WorktreeSetup): WorktreeSetup {
-  const { copied, copiedCount, failedCopies, command, paneId, state, exitCode, failure, startedAt, endedAt } = setup;
-  return { copied: [...copied], copiedCount, failedCopies: failedCopies.map(({ path, why }) => ({ path, why })), command, paneId, state, exitCode, failure, startedAt, endedAt };
+  const { copied, copiedCount, failedCopies, command, paneId, state, exitCode, failure, startedAt, endedAt, takenReady } = setup;
+  return { copied: [...copied], copiedCount, failedCopies: failedCopies.map(({ path, why }) => ({ path, why })), command, paneId, state, exitCode, failure, startedAt, endedAt, ...(takenReady === true ? { takenReady } : {}) };
 }

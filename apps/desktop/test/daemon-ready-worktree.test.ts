@@ -3,11 +3,12 @@
 // as the root wires it): the switch a client's `setRepository` turns, the
 // repository the lists carry with its ready worktree, the Machine dialog's
 // count of the worktrees that stand, a creation's block of ports apart from
-// the ready worktree's, and the turn-off. Each repository holds a
+// the ready worktree's, the take of a creation from the form and a creation
+// that takes none, and the turn-off. Each repository holds a
 // `.worktreeinclude` and no `.worktreesetup`, so no setup command runs and no
 // case starts a pane or a pty: the command's run, its turn and every other
 // arm of the keeper stand in `ready-worktree.test.ts`.
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { MachineReader } from "../src/daemon/machine";
@@ -74,7 +75,9 @@ describe("a ready worktree through the daemon", () => {
     expect(lock).toBe(READY_REASON);
     const counted = await c.message("machine", (m) => m.machine.worktrees.perWorktreeBytes !== null);
     expect([counted.machine.worktrees.standing, counted.machine.worktrees.perWorktreeBytes]).toEqual([1, 2_048 * 1024]);
-    c.send({ type: "createWorkItem", requestId: 3, repo: made.repo, title: "Fix the login bug", cols: 80, rows: 24 });
+    // A creation of a branch the person picked takes no ready worktree.
+    git(made.repo, "branch", "picked");
+    c.send({ type: "createWorkItem", requestId: 3, repo: made.repo, title: "Fix the login bug", branch: "picked", cols: 80, rows: 24 });
     const created = await c.until(() => c.messages.find((m): m is Extract<typeof m, { type: "workItemCreated" }> => m.type === "workItemCreated" && m.requestId === 3));
     // The ready worktree took the first block when it was made, so the work item takes the next.
     expect([created.workItem.ports, FIRST_BLOCK]).toEqual([SECOND_BLOCK, FIRST_BLOCK]);
@@ -98,6 +101,8 @@ describe("a ready worktree through the daemon", () => {
     const created = commitFile(made.repo, "created.txt");
     c.send({ type: "createWorkItem", requestId: 4, repo: made.repo, title: "Fix the login bug", cols: 80, rows: 24 });
     const answer = await c.until(() => c.messages.find((m): m is Extract<typeof m, { type: "workItemCreated" }> => m.type === "workItemCreated" && m.requestId === 4));
+    // The base moved since the ready worktree was made, so the creation took none.
+    expect([answer.workItem.setup?.takenReady, git(answer.workItem.worktree, "rev-parse", "HEAD").trim()]).toEqual([undefined, created]);
     await readyAt(c, created);
     expect(linked(made.repo).map(([, lock]) => String(lock)).sort()).toEqual(["null", READY_REASON]);
     c.send({ type: "removeRepository", requestId: 5, id: 1, workItems: [answer.workItem.id], running: NONE_RUNNING });
@@ -160,5 +165,58 @@ describe("a ready worktree through the daemon", () => {
     c.send({ type: "setRepository", requestId: 3, id: 1, icon: "P" });
     const lists = await c.message("inbox", (m) => m.repositories[0]?.icon === "P");
     expect([lists.repositories[0]?.name, lists.repositories[0]?.readyWorktree]).toEqual(["project", null]);
+  });
+
+  it("gives a creation from the form the ready worktree, moved to the creation's folder with its setup and its block, starts no pane, and keeps a new ready one; the setup reads taken ready at the next daemon's start", async () => {
+    const made = includeOnly();
+    const c = await keptReady(made);
+    const head = git(made.repo, "rev-parse", "HEAD").trim();
+    const [[ready] = []] = linked(made.repo);
+    c.messages.length = 0;
+    c.send({ type: "createWorkItem", requestId: 3, repo: made.repo, title: "Fix the login bug", cols: 80, rows: 24 });
+    const created = await c.until(() => c.messages.find((m): m is Extract<typeof m, { type: "workItemCreated" }> => m.type === "workItemCreated" && m.requestId === 3));
+    const worktree = join(made.root, "project", "fix-the-login-bug");
+    expect(created.workItem).toMatchObject({ worktree, baseCommit: head, baseBranch: "main", branch: null, ports: FIRST_BLOCK });
+    expect(created.workItem.setup).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: null, paneId: null, state: "succeeded", exitCode: null, failure: null, startedAt: expect.any(Number), endedAt: expect.any(Number), takenReady: true });
+    expect([created.session, existsSync(ready!), readFileSync(join(worktree, ".env"), "utf8")]).toEqual([null, false, "KEY=main\n"]);
+    // After the take the keeper keeps a new ready worktree beside the work item's.
+    await readyAt(c, head);
+    expect(linked(made.repo).map(([folder, lock]) => `${String(folder === worktree)} ${String(lock)}`).sort()).toEqual([`false ${READY_REASON}`, "true null"]);
+    expect((await c.message("inbox", (m) => m.workItems.length === 1)).sessions).toEqual([]);
+    await c.d.close();
+    const { url } = await daemon({ runDir: made.runDir, worktreesRoot: made.root });
+    const later = await client(url);
+    expect((await later.message("ready")).workItems[0]?.setup?.takenReady).toBe(true);
+  });
+
+  it("gives the ready worktree to the first of two creations sent together, and the second makes its worktree as before with the next block", async () => {
+    const made = includeOnly();
+    const c = await keptReady(made);
+    c.send({ type: "createWorkItem", requestId: 3, repo: made.repo, title: "First", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 4, repo: made.repo, title: "Second", cols: 80, rows: 24 });
+    const answers = await c.until(() => {
+      const found = c.messages.filter((m): m is Extract<typeof m, { type: "workItemCreated" }> => m.type === "workItemCreated");
+      return found.length === 2 ? found.sort((a, b) => a.requestId - b.requestId) : undefined;
+    });
+    expect(answers.map(({ workItem }) => [workItem.title, workItem.setup?.takenReady, workItem.ports])).toEqual([
+      ["First", true, FIRST_BLOCK],
+      ["Second", undefined, SECOND_BLOCK],
+    ]);
+  });
+
+  it("makes the creation's worktree as before where git refuses the take's move, as of a ready worktree whose folder was removed by hand, and keeps a new ready one", async () => {
+    const made = includeOnly();
+    const c = await keptReady(made);
+    const head = git(made.repo, "rev-parse", "HEAD").trim();
+    const [[ready] = []] = linked(made.repo);
+    rmSync(ready!, { recursive: true, force: true });
+    c.messages.length = 0;
+    c.send({ type: "createWorkItem", requestId: 3, repo: made.repo, title: "Fix the login bug", cols: 80, rows: 24 });
+    const created = await c.until(() => c.messages.find((m): m is Extract<typeof m, { type: "workItemCreated" }> => m.type === "workItemCreated" && m.requestId === 3));
+    const worktree = join(made.root, "project", "fix-the-login-bug");
+    expect([created.workItem.worktree, created.workItem.setup?.takenReady, created.workItem.setup?.copied, git(worktree, "rev-parse", "HEAD").trim()]).toEqual([worktree, undefined, [".env"], head]);
+    await readyAt(c, head);
+    await c.until(() => (linked(made.repo).every(([folder]) => folder !== ready) ? true : undefined));
+    expect(linked(made.repo).map(([folder, lock]) => `${String(folder === worktree)} ${String(lock)}`).sort()).toEqual([`false ${READY_REASON}`, "true null"]);
   });
 });

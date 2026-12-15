@@ -74,13 +74,17 @@ const KEEPING: Keeping = {
   made: MADE,
   worktree: { folder: "/w/project/.owlery-ready-a1b2c3", ports: { first: 41000, count: 10 }, setup: { copied: [".env"], copiedCount: 1, failedCopies: [], command: "pnpm install\n", paneId: null, state: "succeeded", exitCode: 0, failure: null, startedAt: 1, endedAt: 2 } },
   kilobytes: 4_096,
+  taking: null,
 };
+
+/** A keeping whose ready worktree a creation is taking. */
+const TAKING: Keeping = { ...KEEPING, state: "waiting", worktree: null, taking: { from: "/w/project/.owlery-ready-a1b2c3", to: "/w/project/fix-the-login-bug" } };
 
 describe("the keeper's file", () => {
   it("reads back what it wrote, by the main checkout's folder, readable by the user alone", () => {
     const runDir = folder();
-    writeKeepings(runDir, new Map([["/r/project", KEEPING], ["/r/other", { ...KEEPING, state: "held", why: "held", made: null, worktree: null, kilobytes: null }]]));
-    expect(readKeepings(runDir)).toEqual(new Map([["/r/project", KEEPING], ["/r/other", { ...KEEPING, state: "held", why: "held", made: null, worktree: null, kilobytes: null }]]));
+    writeKeepings(runDir, new Map([["/r/project", KEEPING], ["/r/other", { ...KEEPING, state: "held", why: "held", made: null, worktree: null, kilobytes: null }], ["/r/taking", TAKING]]));
+    expect(readKeepings(runDir)).toEqual(new Map([["/r/project", KEEPING], ["/r/other", { ...KEEPING, state: "held", why: "held", made: null, worktree: null, kilobytes: null }], ["/r/taking", TAKING]]));
     expect(statSync(join(runDir, READY_FILE)).mode & 0o777).toBe(0o600);
   });
 
@@ -91,7 +95,7 @@ describe("the keeper's file", () => {
       writeFileSync(join(runDir, READY_FILE), text);
       expect(readKeepings(runDir).size).toBe(0);
     }
-    writeFileSync(join(runDir, READY_FILE), JSON.stringify({ repositories: { "/r/project": KEEPING, "/r/odd": { ...KEEPING, state: "asleep" }, "/r/bare": { ...KEEPING, made: { commit: 1 } } } }));
+    writeFileSync(join(runDir, READY_FILE), JSON.stringify({ repositories: { "/r/project": KEEPING, "/r/odd": { ...KEEPING, state: "asleep" }, "/r/bare": { ...KEEPING, made: { commit: 1 } }, "/r/half": { ...TAKING, taking: { from: "/w/project/.owlery-ready-a1b2c3" } }, "/r/untaken": { ...KEEPING, taking: undefined } } }));
     expect([...readKeepings(runDir).keys()]).toEqual(["/r/project"]);
   });
 });

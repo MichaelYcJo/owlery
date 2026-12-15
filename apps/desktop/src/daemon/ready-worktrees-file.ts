@@ -3,7 +3,7 @@
 // on, by its main checkout's folder, the command kept with the switch, the
 // state the window shows, what the last ready worktree was made from, the
 // ready worktree that stands with its folder, its ports and its setup as it
-// ended, and its measured size. It is written whole, readable by the user
+// ended, its measured size, and the folders of a take under way. It is written whole, readable by the user
 // alone, and read once, at the daemon's start. A file that is absent or does
 // not read is keeping off everywhere, and an entry that does not read is
 // keeping off for its repository; the keeper then removes at its start each
@@ -40,6 +40,8 @@ export interface Keeping {
   worktree: ReadyStanding | null;
   /** The last measured size of the repository's ready worktree, in kilobytes, or null where none was measured. */
   kilobytes: number | null;
+  /** A take under way: the ready worktree's folder and the folder a creation moves it to, which the next daemon's start removes where the daemon stopped before the creation stored its work item (`ready-worktree.ts#ReadyKeeper.start`); null where none is. */
+  taking: { from: string; to: string } | null;
 }
 
 const STATES: readonly ReadyState[] = ["waiting", "setting up", "ready", "failed", "held"];
@@ -56,8 +58,9 @@ function isStanding(value: unknown): value is ReadyStanding {
 /** Whether a value read from the file is a keeping, each of its fields as the keeper writes it. */
 export function isKeeping(value: unknown): value is Keeping {
   if (typeof value !== "object" || value === null) return false;
-  const { command, state, why, since, made, worktree, kilobytes } = value as Record<string, unknown>;
-  return isTextOrNull(command) && STATES.includes(state as ReadyState) && isTextOrNull(why) && typeof since === "number" && (made === null || isMadeFrom(made)) && (worktree === null || isStanding(worktree)) && (kilobytes === null || typeof kilobytes === "number");
+  const { command, state, why, since, made, worktree, kilobytes, taking } = value as Record<string, unknown>;
+  const isTaking = (folders: unknown): boolean => typeof folders === "object" && folders !== null && typeof (folders as { from?: unknown }).from === "string" && typeof (folders as { to?: unknown }).to === "string";
+  return isTextOrNull(command) && STATES.includes(state as ReadyState) && isTextOrNull(why) && typeof since === "number" && (made === null || isMadeFrom(made)) && (worktree === null || isStanding(worktree)) && (kilobytes === null || typeof kilobytes === "number") && (taking === null || isTaking(taking));
 }
 
 /** The keepings the file in `runDir` holds, by the main checkout's folder: none where no run folder is given, the file is absent or does not read, and none for an entry that does not read. */
@@ -77,8 +80,8 @@ export function readKeepings(runDir: string | undefined): Map<string, Keeping> {
 }
 
 /** A copy of a keeping with only the file's fields. */
-function keepingOf({ command, state, why, since, made, worktree, kilobytes }: Keeping): Keeping {
-  return { command, state, why, since, made, worktree: worktree === null ? null : { folder: worktree.folder, ports: worktree.ports, setup: worktree.setup === null ? null : setupOf(worktree.setup) }, kilobytes };
+function keepingOf({ command, state, why, since, made, worktree, kilobytes, taking }: Keeping): Keeping {
+  return { command, state, why, since, made, worktree: worktree === null ? null : { folder: worktree.folder, ports: worktree.ports, setup: worktree.setup === null ? null : setupOf(worktree.setup) }, kilobytes, taking: taking === null ? null : { from: taking.from, to: taking.to } };
 }
 
 /** Writes the keepings whole to the file in `runDir`, and nothing where no run folder is given. A write that fails throws what refused it. */

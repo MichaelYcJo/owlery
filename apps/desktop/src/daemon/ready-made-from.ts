@@ -62,14 +62,15 @@ async function textOf(file: string): Promise<string | null> {
 }
 
 /**
- * What a ready worktree of the repository whose main checkout is `repo`
- * would be made from now: the commit `worktrees.ts#defaultStart` gives,
- * read with no fetch, the two setup files' texts and the digest of each
- * path the include file names (`worktree-setup.ts#includedPaths`). It
- * throws where git cannot read the commit or the included paths.
+ * What the main checkout `repo` holds now of what a ready worktree is made
+ * from, every part but the commit: the two setup files' texts and the
+ * digest of each path the include file names
+ * (`worktree-setup.ts#includedPaths`). A take compares it at the commit the
+ * creation starts from (`ready-worktree.ts#ReadyKeeper.take`). It throws
+ * where git cannot read the included paths.
  */
-export async function madeFromNow(repo: string, chosenBase: (repo: string) => string | null): Promise<MadeFrom> {
-  const [{ commit }, include, setup] = await Promise.all([defaultStart(repo, chosenBase), textOf(join(repo, INCLUDE_FILE)), textOf(join(repo, SETUP_FILE))]);
+export async function filesNow(repo: string): Promise<Omit<MadeFrom, "commit">> {
+  const [include, setup] = await Promise.all([textOf(join(repo, INCLUDE_FILE)), textOf(join(repo, SETUP_FILE))]);
   const paths: Record<string, string> = {};
   if (include !== null) {
     const included = await includedPaths(repo);
@@ -77,7 +78,18 @@ export async function madeFromNow(repo: string, chosenBase: (repo: string) => st
     // A folder is named with a slash at its end, and stands in the checkout without it.
     for (const path of included.paths) paths[path] = await walkDigest(join(repo, path.replace(/\/$/u, "")));
   }
-  return { commit, include, setup, paths };
+  return { include, setup, paths };
+}
+
+/**
+ * What a ready worktree of the repository whose main checkout is `repo`
+ * would be made from now: the commit `worktrees.ts#defaultStart` gives,
+ * read with no fetch, and `filesNow`. It throws where git cannot read the
+ * commit or the included paths.
+ */
+export async function madeFromNow(repo: string, chosenBase: (repo: string) => string | null): Promise<MadeFrom> {
+  const [{ commit }, files] = await Promise.all([defaultStart(repo, chosenBase), filesNow(repo)]);
+  return { commit, ...files };
 }
 
 /** Whether two readings name the same commit, the same texts and the same included paths, each with the same digest. */
