@@ -1,0 +1,210 @@
+// A release of a repository, as the daemon keeps it in `releases.json` of
+// its run folder (`daemon/releases.ts`) and its clients read it, the
+// messages of the dialog "Open a release" (issue #919, `frame/design.md` H1
+// and H3), and the names a version gives the release's branch and its
+// milestone (`docs/roadmap.md` *Releases and the tracker*).
+import type { ListedIssue } from "./protocol-github";
+import type { RouteChoice } from "./protocol-route";
+
+/** The states an opening gives a release: `opening` from the press until its last step held, and `open` after it. */
+export type ReleaseState = "opening" | "open";
+
+/** The states this build gives a release. A release a later build kept in another state is listed with it and offers no control. */
+export const RELEASE_STATES: readonly ReleaseState[] = ["opening", "open"];
+
+/** The steps of an opening, in the order they run: the fetch of the remote's default branch, the push of the release branch, the take or the make of the milestone, the move of the picked issues into it, and the hand-over of the issues. */
+export type OpeningStep = "fetch" | "push" | "milestone" | "issues" | "hand-over";
+
+/** The steps of an opening in the order they run. */
+export const OPENING_STEPS: readonly OpeningStep[] = ["fetch", "push", "milestone", "issues", "hand-over"];
+
+/** A person's answer of the opening: who acts, the person or Owlery, the words of the option the dialog showed, and the daemon's clock at the press in milliseconds. */
+export interface Answer {
+  by: "person" | "owlery";
+  words: string;
+  at: number;
+}
+
+/** The answers of an opening: the route every work item of the hand-over takes, whether Owlery merges each cleared work item into the release branch, which is `owlery` exactly where the route's destination is `merge`, and who merges the release into the default branch and tags it, which grants nothing by itself. */
+export interface ReleaseAnswers {
+  route: RouteChoice;
+  workItemMerges: Answer;
+  releaseMerge: Answer;
+}
+
+/** The milestone a release took or made on GitHub: its number, its title, its address, and whether the daemon made it. */
+export interface ReleaseMilestone {
+  number: number;
+  title: string;
+  url: string;
+  made: boolean;
+}
+
+/** Why an opening stopped: the step that did not hold, and one sentence of why. */
+export interface OpeningStop {
+  step: OpeningStep;
+  says: string;
+}
+
+/**
+ * A release as the daemon keeps it (`frame/design.md` H1 of #919): its id,
+ * which only rises; its repository's id in `repositories.json`; the version
+ * the person typed (`isReleaseVersion`); its branch (`releaseBranch`); the
+ * remote's name; the default branch's name at the opening; the commit the
+ * branch was cut from, or null where the branch already stood or before the
+ * push held; the milestone, or null until that step held; the picked issues'
+ * numbers in the person's order; the one of them whose pull request moves
+ * the version; the order the person gave for the milestone's description;
+ * the answers; the hand-over's request, or null until the hand-over; its
+ * state, one of `RELEASE_STATES` or a state a later build gave it; why its
+ * opening stopped, or null; and the daemon's clock at the press. The work
+ * items of a release are the repository's work items whose base branch,
+ * without a remote's name, is its branch, and no field names them.
+ */
+export interface Release {
+  id: number;
+  repositoryId: number;
+  version: string;
+  branch: string;
+  remote: string;
+  defaultBranch: string;
+  cutFrom: string | null;
+  milestone: ReleaseMilestone | null;
+  issues: number[];
+  versionMove: number;
+  order: string;
+  answers: ReleaseAnswers;
+  request: number | null;
+  state: string;
+  stopped: OpeningStop | null;
+  openedAt: number;
+}
+
+/** A release as the messages `ready` and `inbox` carry it: as the daemon keeps it, with its repository's folder, or null where the daemon keeps no repository of its `repositoryId`, a release that then offers no control. */
+export type ListedRelease = Release & { repo: string | null };
+
+/** A milestone of a repository as the dialog lists it: its number, its title, its description, which is empty where GitHub holds none, its count of open issues, and its address. */
+export interface Milestone {
+  number: number;
+  title: string;
+  description: string;
+  openIssues: number;
+  url: string;
+}
+
+/** A client asks for the open milestones of the repository `repo` is inside. */
+export interface ListMilestones {
+  type: "listMilestones";
+  requestId: number;
+  repo: string;
+}
+
+/** The daemon's answer: the open milestones, and whether the list holds as many as the daemon asked for, so that more may stand on GitHub. */
+export interface Milestones {
+  type: "milestones";
+  requestId: number;
+  milestones: Milestone[];
+  cut: boolean;
+}
+
+/** A client asks for the open issues of the milestone of that number. */
+export interface ListMilestoneIssues {
+  type: "listMilestoneIssues";
+  requestId: number;
+  repo: string;
+  milestone: number;
+}
+
+/** The daemon's answer: the milestone's open issues, each as the "New work item" form's list carries one, and whether the list holds as many as the daemon asked for. */
+export interface MilestoneIssues {
+  type: "milestoneIssues";
+  requestId: number;
+  milestone: number;
+  issues: ListedIssue[];
+  cut: boolean;
+}
+
+/** A client asks what an opening of the version in the repository would take and make. */
+export interface PlanRelease {
+  type: "planRelease";
+  requestId: number;
+  repo: string;
+  version: string;
+}
+
+/** The daemon's answer: the version, the branch and the milestone's title it gives, the remote and the default branch, whether a merge of each work item into the branch is offered, whether the branch and the milestone already stand, and the setup as a creation's plan gives it. */
+export interface ReleasePlan {
+  type: "releasePlan";
+  requestId: number;
+  version: string;
+  branch: string;
+  milestoneTitle: string;
+  remote: string | null;
+  defaultBranch: string | null;
+  mergeOffered: boolean;
+  branchStands: boolean;
+  milestoneStands: boolean;
+  setupCommand: string | null;
+  includes: boolean;
+}
+
+/** A person's press that opens a release: the version, the picked issues in their order, the one whose pull request moves the version, the order for the milestone's description, the route, who merges the release, the words of the two answers as the dialog showed them, and the setup command as the dialog showed it, as a creation names it. */
+export interface OpenRelease {
+  type: "openRelease";
+  requestId: number;
+  repo: string;
+  version: string;
+  issues: number[];
+  versionMove: number;
+  order: string;
+  route: RouteChoice;
+  releaseMerge: "person" | "owlery";
+  words: { workItemMerges: string; releaseMerge: string };
+  setupCommand?: string | null;
+}
+
+/** A person's press that continues the opening of the release of that id, with the setup command as the dialog showed it. */
+export interface ContinueRelease {
+  type: "continueRelease";
+  requestId: number;
+  release: number;
+  setupCommand?: string | null;
+}
+
+/** The daemon's answer to an `openRelease` or a `continueRelease` once the release of that id reads `open`, after the lists that carry it. */
+export interface ReleaseOpened {
+  type: "releaseOpened";
+  requestId: number;
+  release: number;
+}
+
+/**
+ * Whether a text is a version a release can be opened for: it starts with
+ * a digit, holds only ASCII letters, digits, `.` and `-`, holds no `..`, and
+ * ends with neither `.`, `-` nor `.lock`, which git refuses at the end of a
+ * branch's or a tag's name.
+ */
+export function isReleaseVersion(text: string): boolean {
+  return /^[0-9][A-Za-z0-9.-]*$/u.test(text) && !text.includes("..") && !/[.-]$/u.test(text) && !text.endsWith(".lock");
+}
+
+/** The branch a release of the version is built on: `release/v<version>`. */
+export function releaseBranch(version: string): string {
+  return `release/v${version}`;
+}
+
+/** The title of a release's milestone: `release: <version>`. */
+export function releaseMilestoneTitle(version: string): string {
+  return `release: ${version}`;
+}
+
+/**
+ * Whether a work item whose base branch is `baseBranch` is a work item of the
+ * release built on `branch` (`frame/design.md` H2): its base branch, read
+ * without a remote's name, is the release's branch. A base that names the
+ * branch itself, as a local branch, is one too, and a work item with no base
+ * branch is none.
+ */
+export function ofRelease(baseBranch: string | null, branch: string): boolean {
+  return baseBranch !== null && (baseBranch === branch || baseBranch.slice(baseBranch.indexOf("/") + 1) === branch);
+}

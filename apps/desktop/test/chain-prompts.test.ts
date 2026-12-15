@@ -175,6 +175,15 @@ describe("a stage's prompt", () => {
     for (const said of ["- The issue: the work item names none, and was made from its name alone, `Cleared work`\n", "\n\nWhere the design introduces or changes a rule that sorts its inputs into kinds, list every kind that can reach the rule, with what the rule does with each and a scenario for each, as your definition states.\n\n", "\n\nPlace each new subject of the work in a module of its own, and where the frame adds a unit to a class or a file of another subject, say why in that placement's row of *Alternatives considered*, as your definition states.\n\n", "The folder holds no file an earlier frame stage left.\n", `No other work item of this repository has this work item's base branch.\n${TAKES_NO_UNMERGED_WORK}\n`]) expect(bare.shown, said).toContain(said);
   });
 
+  it("gives the frame stage of the work item that moves a release's version the line that says so, after the issue's, and no line where it is given none (#919 H6)", () => {
+    const given = { worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "origin/release/v0.8.0", frame: `${DIRECTORY}/frame`, issue: `${DIRECTORY}/issue.md`, name: "Cleared work", drafts: [], others: [] };
+    const plain = framePrompt(given).shown;
+    const moving = framePrompt({ ...given, versionMove: "This pull request moves the version." }).shown;
+    expect(moving).toBe(plain.replace(`- The issue: \`${DIRECTORY}/issue.md\`\n`, `- The issue: \`${DIRECTORY}/issue.md\`\n- The version: This pull request moves the version.\n`));
+    expect(framePrompt({ ...given, versionMove: null }).shown).toBe(plain);
+    expect(plain).not.toContain("- The version:");
+  });
+
   it("names the frame stage in a chain's sentences without its round, and says where a chain rests once the frame is committed", () => {
     expect(stageName("frame", 0)).toBe("The frame stage");
     expect(stoppedSays("frame", 0, "the frame stage left no frame/plan.md")).toBe("The frame stage failed: the frame stage left no frame/plan.md.");

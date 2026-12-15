@@ -1,0 +1,288 @@
+// The dialog "Open a release" of a repository (issue #919, `frame/design.md`
+// *Scope* items 2 and 3): what it asks the daemon for when it opens, the
+// repository's open milestones, and the open issues of each milestone the
+// person shows; the plan of the version the person types, asked once the
+// typing pauses; the press that opens the release, and the one that continues
+// an opening that stopped, which first asks the plan of the release's version
+// and then sends the setup command that plan shows, each answered by the
+// release's `releaseOpened`, which closes the dialog, or by a refusal it
+// shows. What it says and sends is ./view/release's; this module draws it and
+// sends the requests.
+import type { ServerMessage } from "../shared/protocol";
+import type { DestinationChoice } from "../shared/protocol-route";
+import { byId, held, request, send } from "./shared";
+import { type Asking, ask, answered, opened, PLAN_WAIT_MS, repositoryOf, waiting } from "./dialog";
+import { type ReleaseDialog, type ReleaseMerger, type ReleaseRoute, OPENED, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "./view/release";
+
+export const releaseDialogElement = byId<HTMLDialogElement>("release-dialog");
+const versionField = byId<HTMLInputElement>("release-version");
+const milestoneMenu = byId<HTMLSelectElement>("release-milestone");
+const moveMenu = byId<HTMLSelectElement>("release-version-move");
+const orderField = byId<HTMLTextAreaElement>("release-order");
+const routeMenu = byId<HTMLSelectElement>("release-route");
+const destinationMenu = byId<HTMLSelectElement>("release-destination");
+const mergerMenu = byId<HTMLSelectElement>("release-merger");
+const RELEASE: Asking = { dialog: releaseDialogElement, error: byId("release-error"), button: byId<HTMLButtonElement>("release-submit") };
+
+// The repository the dialog is open on, what it holds, and the request each answer it waits on carries. An answer to an earlier request, or to one of a dialog that closed since, is let go.
+let repositoryId: number | undefined;
+let dialog: ReleaseDialog = OPENED;
+let milestonesRequest: number | undefined;
+const issuesRequests = new Map<number, number>();
+let planRequest: number | undefined;
+let planTimer: ReturnType<typeof setTimeout> | undefined;
+// The presses of "Open the release" and "Continue" the daemon has not answered.
+const presses = new Set<number>();
+
+/** The folder of the repository the dialog is open on, or nothing where the window's lists no longer hold it. */
+const folder = (): string | undefined => repositoryOf(repositoryId)?.folder;
+
+/** Fills a menu with its options, and holds the value given where it offers it. */
+function fill(menu: HTMLSelectElement, options: readonly { value: string; label: string }[], value: string): void {
+  const now = options.map(({ value: of, label }) => `${of}\n${label}`).join("\n");
+  // A menu whose options did not change is left as it is, so an open menu stays open under a redraw.
+  if (menu.dataset.options !== now) {
+    menu.replaceChildren(...options.map(({ value: of, label }) => new Option(label, of)));
+    menu.dataset.options = now;
+  }
+  if (options.some((option) => option.value === value)) menu.value = value;
+}
+
+/** Says a sentence in a place of the dialog, and hides the place where it is empty. */
+function say(id: string, text: string): void {
+  const place = byId(id);
+  place.textContent = text;
+  place.hidden = text === "";
+}
+
+/**
+ * Draws the dialog from what it holds, in the words of ./view/release: the
+ * repository's releases with "Continue" on each that stopped, and its plan
+ * once asked, what the daemon said of a `releases.json` it could not read,
+ * the milestones and the issues of the one shown, the picks in their order,
+ * the plan, and the answers. It closes the dialog where the window's lists
+ * no longer hold the repository.
+ */
+export function showRelease(): void {
+  const repository = repositoryOf(repositoryId);
+  if (!repository) {
+    if (releaseDialogElement.open) releaseDialogElement.close();
+    return;
+  }
+  // A plan says what the release takes as the remote and GitHub stood when the daemon read them. Where a release the daemon keeps appeared or moved since the last draw, by a press of this dialog, by another window's or by a daemon that ended, the plan held is dropped and asked again, and an answer still on its way is let go (`askPlan`), so neither a row's "Continue with this setup" nor the press of the dialog runs a plan read before the move.
+  const releases = JSON.stringify(held.releases);
+  if (releases !== dialog.releases) {
+    dialog = { ...dialog, releases, plan: null };
+    askPlan();
+  }
+  byId("release-head").textContent = `Open a release of ${repository.name}`;
+  say("release-notice", held.releasesNotice ?? "");
+  const rows = releaseRows(held.releases, repository.folder, dialog);
+  byId("release-releases").hidden = rows.length === 0;
+  byId("release-releases").replaceChildren(
+    ...rows.map((row) => {
+      const item = document.createElement("li");
+      // What the continue takes and runs follows the release's sentence, where the dialog holds the release's version, typed or put there by the first press of its "Continue".
+      item.append(Object.assign(document.createElement("span"), { textContent: row.planned === "" ? row.says : `${row.says} ${row.planned}` }));
+      if (row.continues) {
+        const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: row.sends ? "Continue with this setup" : "Continue" });
+        button.disabled = waiting(RELEASE);
+        button.addEventListener("click", () => {
+          const plan = planOf(dialog);
+          if (row.sends && plan !== null && !("error" in plan)) {
+            // The continue runs the setup command the row showed, as the press that opens a release runs the one the plan showed (`daemon-panes.ts#shownCommand`).
+            ask(RELEASE, (requestId) => (presses.add(requestId), { type: "continueRelease", requestId, release: row.id, setupCommand: plan.setupCommand }));
+          } else {
+            // The first press asks the plan of the release's version, where the dialog holds another version's or one the daemon refused, so the row shows the setup before a press runs it.
+            versionField.value = row.version;
+            dialog = { ...dialog, version: row.version };
+            askPlan();
+          }
+          showRelease();
+        });
+        item.append(button);
+      }
+      return item;
+    }),
+  );
+  fill(milestoneMenu, milestoneOptions(dialog.milestones), String(dialog.shown ?? ""));
+  milestoneMenu.disabled = dialog.milestones.state !== "listed" || dialog.milestones.entries.length === 0;
+  say("release-milestones-says", listSays(dialog.milestones, { none: "The repository holds no open milestone.", cut: "The menu holds the first 100 open milestones. More may stand on GitHub." }));
+  const shownIssues = dialog.shown === null ? undefined : dialog.issues.get(dialog.shown);
+  say("release-issues-says", dialog.shown === null ? "" : listSays(shownIssues, { none: "The milestone holds no open issue.", cut: "The list holds the milestone's first 100 open issues. More may stand on GitHub." }));
+  byId("release-issues").replaceChildren(
+    ...issueRows(dialog).map(({ number, title, picked }) => {
+      const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: picked });
+      box.addEventListener("change", () => {
+        dialog = { ...dialog, picks: toggled(dialog.picks, { number, title }) };
+        showRelease();
+      });
+      const label = document.createElement("label");
+      label.className = "check";
+      label.append(box, `#${String(number)} ${title}`);
+      const item = document.createElement("li");
+      item.append(label);
+      return item;
+    }),
+  );
+  byId("release-picks").replaceChildren(
+    ...dialog.picks.map((pick, index) => {
+      const item = document.createElement("li");
+      item.append(Object.assign(document.createElement("span"), { textContent: `#${String(pick.number)} ${pick.title}` }));
+      if (index > 0) {
+        const up = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: "Earlier" });
+        up.addEventListener("click", () => {
+          dialog = { ...dialog, picks: earlier(dialog.picks, index) };
+          showRelease();
+        });
+        item.append(up);
+      }
+      return item;
+    }),
+  );
+  say("release-picks-says", dialog.picks.length === 0 ? "Pick the release's issues in the order they run." : "");
+  const move = versionMoveOf(dialog.picks, dialog.versionMove);
+  fill(moveMenu, dialog.picks.map(({ number, title }) => ({ value: String(number), label: `#${String(number)} ${title}` })), String(move ?? ""));
+  moveMenu.disabled = dialog.picks.length === 0;
+  say("release-plan", planSays(dialog));
+  fill(routeMenu, RELEASE_ROUTES, dialog.route);
+  fill(destinationMenu, destinationOptions(dialog), destinationOf(dialog));
+  fill(mergerMenu, mergerOptions(dialog), dialog.releaseMerge);
+  if (!waiting(RELEASE)) RELEASE.button.disabled = false;
+}
+
+/** Opens the dialog on a repository: it asks the daemon for the repository's open milestones, with every field empty and the answers on their first choices. */
+export function openRelease(id: number): void {
+  const repository = repositoryOf(id);
+  if (!repository || !opened(RELEASE)) return;
+  repositoryId = id;
+  dialog = OPENED;
+  issuesRequests.clear();
+  planRequest = undefined;
+  presses.clear();
+  versionField.value = "";
+  orderField.value = "";
+  milestonesRequest = request();
+  send({ type: "listMilestones", requestId: milestonesRequest, repo: repository.folder });
+  showRelease();
+  versionField.focus();
+}
+
+/** Shows the milestone of that number, and asks for its open issues where the dialog has not asked at this opening. */
+function showMilestone(number: number): void {
+  const repo = folder();
+  dialog = { ...dialog, shown: number };
+  if (repo !== undefined && !dialog.issues.has(number)) {
+    const requestId = request();
+    issuesRequests.set(requestId, number);
+    dialog = { ...dialog, issues: new Map([...dialog.issues, [number, { state: "asked" }]]) };
+    send({ type: "listMilestoneIssues", requestId, repo, milestone: number });
+  }
+  showRelease();
+}
+
+/** Asks the daemon for the plan of the version typed, once the typing pauses. The request's id is taken at the call, so an answer to an earlier request still on its way is let go from then on. */
+function askPlan(): void {
+  clearTimeout(planTimer);
+  const requestId = request();
+  planRequest = requestId;
+  planTimer = setTimeout(() => {
+    const repo = folder();
+    const version = versionField.value.trim();
+    if (repo === undefined || version === "") return;
+    send({ type: "planRelease", requestId, repo, version });
+  }, PLAN_WAIT_MS);
+}
+
+/** Takes the daemon's answer to one of the dialog's lists or its plan, or to a press of it, and answers whether the message was one. */
+export function takeRelease(message: ServerMessage): boolean {
+  if (message.type === "milestones" && message.requestId === milestonesRequest) {
+    dialog = { ...dialog, milestones: { state: "listed", entries: message.milestones, cut: message.cut } };
+    const [first] = message.milestones;
+    if (first !== undefined) showMilestone(first.number);
+    else showRelease();
+    return true;
+  }
+  if (message.type === "milestoneIssues" && issuesRequests.has(message.requestId)) {
+    const number = issuesRequests.get(message.requestId) ?? message.milestone;
+    issuesRequests.delete(message.requestId);
+    dialog = { ...dialog, issues: new Map([...dialog.issues, [number, { state: "listed", entries: message.issues, cut: message.cut }]]) };
+    showRelease();
+    return true;
+  }
+  if (message.type === "releasePlan" && message.requestId === planRequest) {
+    dialog = { ...dialog, plan: { version: message.version, answer: message } };
+    showRelease();
+    return true;
+  }
+  if (message.type === "releaseOpened" && presses.delete(message.requestId)) {
+    // The release reads open, and the inbox lists its work items: the dialog closes.
+    answered(message.requestId, null);
+    return true;
+  }
+  return false;
+}
+
+/** Takes the refusal of one of the dialog's lists or its plan, said in its place, and answers whether it was one. A refused press is the dialog's error's to show (./dialog, `answered`). */
+export function takeReleaseRefusal(refusal: { requestId?: number; message: string; unknown?: true }): boolean {
+  const { requestId } = refusal;
+  if (requestId === undefined) return false;
+  if (requestId === milestonesRequest) {
+    dialog = { ...dialog, milestones: refusedList(refusal) };
+    showRelease();
+    return true;
+  }
+  const number = issuesRequests.get(requestId);
+  if (number !== undefined) {
+    issuesRequests.delete(requestId);
+    dialog = { ...dialog, issues: new Map([...dialog.issues, [number, refusedList(refusal)]]) };
+    showRelease();
+    return true;
+  }
+  if (requestId === planRequest) {
+    dialog = { ...dialog, plan: { version: versionField.value.trim(), answer: { error: refusedList(refusal).says } } };
+    showRelease();
+    return true;
+  }
+  presses.delete(requestId);
+  return false;
+}
+
+/** Wires the dialog's fields and buttons. */
+export function initRelease(): void {
+  byId("release-cancel").addEventListener("click", () => releaseDialogElement.close());
+  milestoneMenu.addEventListener("change", () => showMilestone(Number(milestoneMenu.value)));
+  versionField.addEventListener("input", () => {
+    dialog = { ...dialog, version: versionField.value };
+    showRelease();
+    askPlan();
+  });
+  orderField.addEventListener("input", () => {
+    dialog = { ...dialog, order: orderField.value };
+  });
+  moveMenu.addEventListener("change", () => {
+    dialog = { ...dialog, versionMove: Number(moveMenu.value) };
+  });
+  routeMenu.addEventListener("change", () => {
+    dialog = { ...dialog, route: routeMenu.value as ReleaseRoute };
+    showRelease();
+  });
+  destinationMenu.addEventListener("change", () => {
+    dialog = { ...dialog, destination: destinationMenu.value as DestinationChoice };
+  });
+  mergerMenu.addEventListener("change", () => {
+    dialog = { ...dialog, releaseMerge: mergerMenu.value as ReleaseMerger };
+  });
+  byId<HTMLFormElement>("release-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const repo = folder();
+    if (repo === undefined) return;
+    const opening = openingOf(dialog, repo);
+    if ("refusal" in opening) {
+      RELEASE.error.textContent = opening.refusal;
+      return;
+    }
+    ask(RELEASE, (requestId) => (presses.add(requestId), { type: "openRelease", requestId, ...opening }));
+    showRelease();
+  });
+}
