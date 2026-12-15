@@ -50,6 +50,7 @@ import { inspectionStage, recordVerdict } from "./stage-records";
 import { mergeBase } from "./take-base";
 import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
 import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
+import { UsageHeld } from "./usage-hold";
 
 /** The options of the daemon the chain's run reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ChainRunOptions {
@@ -281,7 +282,10 @@ export class ChainRunSubject {
    * by the orchestrator's judgment on them, which decides each or leaves it
    * to the person as a step, and the chain goes on. Whatever stops a stage, and whatever the reads between
    * two stages throw, leaves the chain `stopped` with a sentence that says
-   * why, and nothing of another work item is stopped or refused. A
+   * why, and nothing of another work item is stopped or refused, but for a
+   * stage the usage limit of its account holds or ended (`usage-hold.ts#UsageHeld`):
+   * the chain then rests `rested` on that hold (`Chain.waits` `usage`) with
+   * its sentence and the time every value of it has reset (`Chain.resumesAt`). A
    * daemon that closes ends the run at its next step and stores nothing, so
    * the chain stays stored `running`, which the next daemon reads as stopped
    * and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
@@ -293,7 +297,7 @@ export class ChainRunSubject {
    * no step of the daemon's chain waits for it.
    */
   async runChain(workItemId: number, byPerson: boolean, routeOnly = false): Promise<void> {
-    const rest = (state: Chain["state"], says: string, marks: Pick<Chain, "atEnd" | "waits"> = {}): void => {
+    const rest = (state: Chain["state"], says: string, marks: Pick<Chain, "atEnd" | "waits" | "resumesAt"> = {}): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       // The chain rests in a state it was not in while it ran, from now on, at the end of its route and on its request's hold only where this rest says so: the run's start stored it with neither mark (`daemon-chain-start.ts#ChainStartSubject.beginChain`).
       if (chain) this.chainStart.chainSet(workItemId, { ...chain, state, says, since: (this.options.now ?? Date.now)(), ...marks });
@@ -417,6 +421,8 @@ export class ChainRunSubject {
       }
     } catch (error) {
       if (this.closed) return;
+      // A stage the usage limit of its account holds, or that ended at it, rests the chain on that hold until every value of it has reset (`usage-hold.ts`).
+      if (error instanceof UsageHeld) return rest("rested", error.message, { waits: "usage", resumesAt: error.resumesAt });
       const said = error instanceof Error ? error.message : String(error);
       rest("stopped", error instanceof StageStopped ? said : chainStoppedSays(said));
     } finally {

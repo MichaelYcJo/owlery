@@ -1,0 +1,138 @@
+// layer: daemon
+// A work item's chain near its account's usage limit, end to end through a
+// daemon on the fake adapter: the read of the values the daemon keeps before
+// each stage that runs a session, and the rest it gives the chain, the gate
+// that runs whatever they hold, the first stage of a later start, an adapter
+// that hands over no values, and a stage whose session the limit ended, told
+// apart from one that failed. Which value holds, the sentences and the read
+// of a limit end are decided in `src/daemon/usage-hold.ts`, whose cases are
+// calls in `usage-hold.test.ts`; the cases here keep what only a running
+// daemon shows: the values a session hands over, the stages listed, the
+// sessions started and the chain's rest. Every session runs on the fake
+// adapter, on a temporary repository, and no case starts an agent or a pane.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { RoleFeature } from "../src/daemon/adapters/adapter";
+import { timeWords } from "../src/daemon/usage-hold";
+import type { RoleStage } from "../src/shared/protocol-roles";
+import { clean, noted, roles } from "./chain-roles";
+import { stageWorld, standing } from "./chain-run";
+import { type Cleanups, NOW, status } from "./chain-work-item";
+import { world } from "./worlds";
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** Two hours after the daemon's clock, when the cases' 5-hour window resets. */
+const RESETS = NOW + 2 * 3_600_000;
+/** A value of the 5-hour window at 95%, which holds under the default threshold of 90%. */
+const NEAR = { status: "ok" as const, used: 0.95, resetsAt: RESETS, window: "five_hour" };
+/** A value of the 5-hour window that names the limit reached, as a turn the usage limit stopped hands it over. */
+const REACHED = { status: "reached" as const, used: 1, resetsAt: RESETS, window: "five_hour" };
+/** The proofer's role, the one each case's round runs as. */
+const isProofer = (role?: RoleStage): boolean => role?.role === "proofer";
+/** The features of the fake adapter but the hand-over of limit values. */
+const NO_LIMITS: readonly RoleFeature[] = ["role-tools", "permission-requests", "accounts", "limit-refresh"];
+
+describe("a chain near its account's usage limit", () => {
+  /** The work item `Held work`, built once for the file. */
+  const heldWork = world(() => stageWorld("built", ["Held work"]));
+
+  it("rests before the inspection once round 1 handed over a value at 95%, after the gate ran, starts no session and lists no stage, and rests so again at the next start with the stages it listed (S1, S2, S3)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }, { limits: (_prompt, role) => (isProofer(role) ? [NEAR] : []) }));
+    const { c, workItems } = await standing(cleanups, ["Held work"], { world: heldWork, roleAdapter: adapter });
+    const { id } = workItems[0]!;
+    const says = `The chain waits for the usage limit of System default: 5-hour limit at 95%. It goes on once it resets, ${timeWords(RESETS, NOW)}.`;
+    expect(await c.startChain(id)).toBe("done");
+    const held = await c.chain(id, "rested");
+    expect({ ...held, stages: held.stages.map(({ kind, state }) => [kind, state]) }).toEqual({ state: "rested", says, since: NOW, waits: "usage", resumesAt: RESETS, stages: [["round", "finished"], ["gate", "finished"]] });
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
+    // A start the person makes reads the hold before its first stage, and the stages listed before it stay.
+    expect(await c.startChain(id)).toBe("done");
+    const again = await c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain?.state === "rested" && c.messages.filter((m) => m.type === "inbox" && m.workItems.some((item) => item.id === id && item.chain?.state === "running")).length >= 2 ? chain : undefined;
+    });
+    expect({ ...again, stages: again.stages.map(({ kind, state }) => [kind, state]) }).toEqual({ state: "rested", says, since: NOW, waits: "usage", resumesAt: RESETS, stages: [["round", "finished"], ["gate", "finished"]] });
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
+  });
+
+  it("runs to its end where the role adapter hands over no limit values, whatever a session says of its account (S5)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Held work"], { world: heldWork, roleAdapter: roles({ proofer: clean }, { features: NO_LIMITS, limits: (_prompt, role) => (isProofer(role) ? [REACHED] : []) }) });
+    const { id } = workItems[0]!;
+    expect(await c.startChain(id)).toBe("done");
+    const ended = await c.chain(id, "rested");
+    expect([ended.waits, ended.atEnd, ended.stages.map(({ kind, state }) => [kind, state])]).toEqual([undefined, true, [["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]]);
+  });
+
+  it("lists a round whose session the usage limit ended as failed at that limit, names the account and its reset, and rests the chain until the reset (S9)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Held work"], { world: heldWork, roleAdapter: roles({}, { limitEnd: (_prompt, role) => (isProofer(role) ? REACHED : null) }) });
+    const { id } = workItems[0]!;
+    expect(await c.startChain(id)).toBe("done");
+    const held = await c.chain(id, "rested");
+    const failure = `the usage limit of System default was reached, and it resets ${timeWords(RESETS, NOW)}`;
+    expect({ ...held, stages: held.stages.map(({ kind, round, state, failure: why, reached }) => ({ kind, round, state, failure: why, reached })) }).toEqual({ state: "rested", says: `Review round 1 ended at the usage limit of System default. The chain goes on from its last finished stage once the limit resets, ${timeWords(RESETS, NOW)}.`, since: NOW, waits: "usage", resumesAt: RESETS, stages: [{ kind: "round", round: 1, state: "failed", failure, reached: "usage" }] });
+  });
+
+  it("stops the chain where the agent named no reset time of the limit that ended its round, and says so (S9)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Held work"], { world: heldWork, roleAdapter: roles({}, { limitEnd: (_prompt, role) => (isProofer(role) ? { ...REACHED, resetsAt: null } : null) }) });
+    const { id } = workItems[0]!;
+    expect(await c.startChain(id)).toBe("done");
+    const stopped = await c.chain(id, "stopped");
+    expect([stopped.says, stopped.waits, stopped.resumesAt, stopped.stages.map(({ state, failure, reached }) => [state, failure, reached])]).toEqual(["Review round 1 ended at the usage limit of System default, and the agent named no reset time, so the chain stopped.", undefined, undefined, [["failed", "the usage limit of System default was reached, and the agent named no reset time", "usage"]]]);
+  });
+
+  it("starts again over the draft of a fix pass the usage limit ended, and rests before the next fix pass while the limit holds (S9, Scope item 4)", async () => {
+    const crafter = (cwd: string): void => writeFileSync(join(cwd, "draft.txt"), "half of the fix\n");
+    const { c, workItems } = await standing(cleanups, ["Held work"], { world: heldWork, roleAdapter: roles({ crafter }, { limitEnd: (_prompt, role) => (role?.role === "crafter" ? REACHED : null) }) });
+    const { id, worktree } = workItems[0]!;
+    expect(await c.startChain(id)).toBe("done");
+    const held = await c.chain(id, "rested");
+    expect(held.stages.map(({ kind, round, state, reached }) => [kind, round, state, reached])).toEqual([["round", 1, "finished", undefined], ["fix-pass", 1, "failed", "usage"]]);
+    expect(status(worktree)).toEqual(["?? draft.txt"]);
+    // The draft refuses no start, and the hold the limit left holds the next fix pass.
+    expect(await c.startChain(id)).toBe("done");
+    const again = await c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain?.state === "rested" && c.messages.filter((m) => m.type === "inbox" && m.workItems.some((item) => item.id === id && item.chain?.state === "running")).length >= 2 ? chain : undefined;
+    });
+    expect([again.says, again.resumesAt, again.stages.length]).toEqual([`The chain waits for the usage limit of System default: 5-hour limit at 100%, reached. It goes on once it resets, ${timeWords(RESETS, NOW)}.`, RESETS, 2]);
+  });
+
+  describe("a share of the usage limit the person set above the value's", () => {
+    /** The work item `Held work`, whose run folder keeps the person's share of 96%. */
+    const higherWork = world(async () => {
+      const built = await stageWorld("built", ["Held work"]);
+      writeFileSync(join(built.runDir, "limits.json"), JSON.stringify({ usageHold: 96 }));
+      return built;
+    });
+
+    it("holds no stage at a value of 95%, and the chain runs to its end (S14, H3)", async () => {
+      const { c, workItems } = await standing(cleanups, ["Held work"], { world: higherWork, roleAdapter: roles({ proofer: clean }, { limits: (_prompt, role) => (isProofer(role) ? [NEAR] : []) }) });
+      const { id } = workItems[0]!;
+      expect(await c.startChain(id)).toBe("done");
+      const ended = await c.chain(id, "rested");
+      expect([ended.waits, ended.stages.map(({ kind }) => kind)]).toEqual([undefined, ["round", "gate", "inspection", "pull-request"]]);
+    });
+  });
+
+  describe("an account whose kept value names the limit reached before the stage started, and reset since", () => {
+    /** The work item `Held work`, whose run folder keeps a value of System default that named the limit reached a minute before the daemon's clock and reset at it. */
+    const staleWork = world(async () => {
+      const built = await stageWorld("built", ["Held work"]);
+      writeFileSync(join(built.runDir, "accounts.json"), JSON.stringify({ nextId: 1, defaultId: 0, accounts: [], adding: [], systemLimits: [{ ...REACHED, resetsAt: NOW, at: NOW - 60_000 }] }));
+      return built;
+    });
+
+    it("holds no stage, and leaves a round whose session failed failed, with the chain stopped as before this work (S4, S10)", async () => {
+      const { c, workItems } = await standing(cleanups, ["Held work"], { world: staleWork, roleAdapter: roles({}, { fail: "result" }) });
+      const { id } = workItems[0]!;
+      expect(await c.startChain(id)).toBe("done");
+      const stopped = await c.chain(id, "stopped");
+      expect([stopped.says, stopped.waits, stopped.stages.map(({ state, failure, reached }) => [state, failure, reached])]).toEqual(["Review round 1 failed: the fake adapter was told to fail.", undefined, [["failed", "the fake adapter was told to fail", undefined]]]);
+    });
+  });
+});

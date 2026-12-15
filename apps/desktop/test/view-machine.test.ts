@@ -181,6 +181,7 @@ describe("capChanges", () => {
     panes: { text: text.panes ?? "8", toDefault: toDefault.includes("panes") },
     heavyCommands: { text: text.heavyCommands ?? "1", toDefault: toDefault.includes("heavyCommands") },
     scrollback: { text: text.scrollback ?? "5000", toDefault: toDefault.includes("scrollback") },
+    usageHold: { text: text.usageHold ?? "90", toDefault: toDefault.includes("usageHold") },
   });
 
   it("sends the value a person typed, and nothing of a row that still shows its proposal untouched (scenario 3)", () => {

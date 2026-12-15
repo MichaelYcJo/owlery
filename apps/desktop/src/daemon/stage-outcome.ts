@@ -77,9 +77,10 @@ export function afterFailure(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
 }
 
-/** The stage `listed` as it ends at `endedAt`: `finished` where it has no failure, and `failed` with it otherwise, with the count of the calls its role's rule refused. */
-export function stageEnded(listed: ChainStage, failure: string | null, endedAt: number, refusals: number): ChainStage {
-  return { ...listed, state: failure === null ? "finished" : "failed", failure, endedAt, refusals };
+/** The stage `listed` as it ends at `endedAt`: `finished` where it has no failure, and `failed` with it otherwise, with the count of the calls its role's rule refused, and the limit its session ended at where `reached` names one (`ChainStage.reached`), which only a failed stage keeps. */
+export function stageEnded(listed: ChainStage, failure: string | null, endedAt: number, refusals: number, reached?: ChainStage["reached"]): ChainStage {
+  const ended: ChainStage = { ...listed, state: failure === null ? "finished" : "failed", failure, endedAt, refusals };
+  return failure !== null && reached !== undefined ? { ...ended, reached } : ended;
 }
 
 /**

@@ -657,6 +657,8 @@ export class Daemon {
       pullRequest: this.pullRequest,
       chainStart: this.chainStart,
       commitBounds: () => this.commitBounds(),
+      accounts: this.accounts,
+      machine: this.machine,
     });
     this.gate = new GateSubject(options, {
       store: this.store,
