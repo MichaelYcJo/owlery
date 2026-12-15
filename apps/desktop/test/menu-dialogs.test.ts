@@ -215,7 +215,8 @@ describe("the menus in the built app", () => {
       await fromMenu(2, "Settings");
       await dialogOpen("settings-dialog");
       await app.until(state(true), "the box ticked and the ready worktree's state again");
-      expect(git(second.repo, "worktree", "list", "--porcelain")).toContain("locked owlery ready worktree");
+      // The settings say "Waiting to be set up" before the daemon's git adds the worktree, so the listing is waited for.
+      await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? true : undefined), "the ready worktree listed");
       await app.click("#settings-ready");
       await app.click("#settings-submit");
       await dialogClosed("settings-dialog");
@@ -231,6 +232,8 @@ describe("the menus in the built app", () => {
       await fromMenu(2, "Settings");
       await dialogOpen("settings-dialog");
       await app.until(state(true), "the dialog opened again ticked, with the ready worktree's state");
+      // The worktree is listed before the turn-off, so the wait for its removal below reads a removal and not a worktree not yet added.
+      await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? true : undefined), "the ready worktree listed again");
       await app.click("#settings-ready");
       await app.click("#settings-submit");
       await dialogClosed("settings-dialog");
