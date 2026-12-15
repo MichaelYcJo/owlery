@@ -125,6 +125,16 @@ describe("the stand-in for gh", () => {
     expect((await run(reads[3] ?? [])).out).toBe("FAIL\n");
     expect((await run(reads[0] ?? [])).code).toBe(1);
     expect(gh.calls()).toEqual([...reads, reads[3], reads[0]]);
-    expect([["api", "graphql"], ["api", "repos/owner/project/pulls"], ["run", "list"], ["pr", "repo"]].map(callKind)).toEqual([null, null, null, null]);
+    expect([["api", "graphql"], ["api", "repos/owner/project/pulls"], ["api", "repos/owner/project/check-runs/21"], ["run", "list"], ["pr", "repo"]].map(callKind)).toEqual([null, null, null, null, null]);
+  });
+
+  it("refuses with exit 97 a gh api of a path that is none of the reads of a failed check's output, and its list of calls then throws", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    // The stand-in's own check of its calls would fail this case's cleanup, so it is kept apart and never run.
+    const gh = ghStandIn([], made.base);
+    const code = await new Promise<number | null>((resolve) => spawn(gh.gh[0], ["api", "repos/owner/project/check-runs/21"], { cwd: made.repo }).on("close", resolve));
+    expect(code).toBe(97);
+    expect(() => gh.calls()).toThrow("gh was called with api repos/owner/project/check-runs/21, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view and the gh api of a commit's check runs or statuses or of a check run's annotations");
   });
 });
