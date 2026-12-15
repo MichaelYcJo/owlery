@@ -563,7 +563,7 @@ export const ISSUE_BLOCK = kind("issue", [
 export const UNCLOSED = "a fence opened here never closes, so every line after it is hidden from the reader";
 export const COMMENT_LINE = "the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment";
 export const UNSURE =
-  "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so no `iadd` block from there on is read; write each fence at the start of its line";
+  "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so it opens no `iadd` block; write each fence at the start of its line";
 const LINE_BREAK = "a value holds a line break, and a block's line holds one field";
 
 /** The words in backticks as a list in prose: `a`, `b` and `c`, with another word than "and" before the last where `last` names one. */
