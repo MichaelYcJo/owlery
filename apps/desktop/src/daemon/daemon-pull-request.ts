@@ -373,11 +373,12 @@ export class PullRequestSubject {
    * That wait counts from this read whether or not the read stores what it
    * gave, since it asked GitHub. Where
    * `daemon-clients.ts#ClientsSubject.readOutside` made every pull request
-   * due while `gh` was asked, or a stage or a press stored the work item's
-   * pull request and set its next read meanwhile, that time stands. A read
-   * of an output that stored meanwhile (`readOutput`) changed the stored
-   * pull request in its events' outputs alone, so the read takes each output
-   * it gave and stores. A work item that left the watch while `gh` was
+   * due while `gh` was asked, or a stage, or the press that opens a pull
+   * request, stored the work item's pull request and set its next read
+   * meanwhile, that time stands. A read of an output that stored meanwhile
+   * (`readOutput`) changed the stored pull request in its events' outputs
+   * alone, so the read takes each output that read gave and stores. A work
+   * item that left the watch while `gh` was
    * asked, or whose pull request a stage or a press replaced, keeps what it
    * holds. It answers whether the stored pull request changed in more than
    * the time of its read.
@@ -408,7 +409,7 @@ export class PullRequestSubject {
       wait = this.options.prRestPollMs ?? PR_REST_POLL_MS;
     }
     if (this.closed) return false;
-    // The read asked GitHub, so its wait counts from it whether or not it stores. A hello or a `readLists` that came while gh was asked made the pull request due after this read began, and a stage or a press that stored a pull request meanwhile set its next read, so either stands.
+    // The read asked GitHub, so its wait counts from it whether or not it stores. A hello or a `readLists` that came while gh was asked made the pull request due after this read began, and a stage, or the press that opens a pull request, set its next read where it stored one meanwhile, so either stands.
     if (asks === this.pullRequestAsks && this.pullRequestDue.get(item.id) === due) this.pullRequestDue.set(item.id, Date.now() + wait);
     // A read of an output stores the pull request with that event's output alone changed (`readOutput`), so the pull request this read began from is still the one stored where the two differ in nothing but their events' outputs. Any other store, a stage's or a press's, replaced it.
     const current = this.watched().find((each) => each.item.id === item.id)?.item.pullRequest;
