@@ -185,7 +185,7 @@ describe("the keeper of ready worktrees", () => {
     expect([k.started, k.kept, linked(k.repo).length]).toEqual([[], [], 1]);
   });
 
-  it("fails where the command exits with another code, removes the worktree and frees its block, makes no new one while nothing it was made from changes, and makes one again once an included path changes", async () => {
+  it("fails where the command exits with another code, removes the worktree and frees its block, makes no new one while nothing it was made from changes, and makes one again once an included path changes, or once keeping is turned on again", async () => {
     const k = await keeperOf();
     await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
     (await startOf(k.started, 0)).exit(1);
@@ -199,6 +199,24 @@ describe("the keeper of ready worktrees", () => {
     (await startOf(k.started, 1)).exit(0);
     await reaches(k.keeper, k.repo, "ready");
     expect(readFileSync(join(linked(k.repo)[0]!.folder, ".env"), "utf8")).toBe("KEY=changed, and longer\n");
+    // A failure again, after which the switch turned on with the same command makes one at once.
+    writeFileSync(join(k.repo, ".env"), "KEY=changed once more\n");
+    void k.keeper.refresh(k.repo);
+    (await startOf(k.started, 2)).exit(1);
+    await reaches(k.keeper, k.repo, "failed");
+    await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    (await startOf(k.started, 3)).exit(0);
+    await reaches(k.keeper, k.repo, "ready");
+  });
+
+  it("makes the ready worktree again at a refresh where its folder was removed by hand", async () => {
+    const k = await readyOne();
+    const [removed] = linked(k.repo);
+    git(k.repo, "worktree", "remove", "--force", "--force", removed!.folder);
+    void k.keeper.refresh(k.repo);
+    (await startOf(k.started, 1)).exit(0);
+    await reaches(k.keeper, k.repo, "ready");
+    expect(linked(k.repo).map(({ folder, lock }) => [folder === removed!.folder, lock])).toEqual([[false, READY_REASON]]);
   });
 
   it("makes the ready worktree again at a refresh after a commit on the default base, ending the setup under way, and removes the one before", async () => {
