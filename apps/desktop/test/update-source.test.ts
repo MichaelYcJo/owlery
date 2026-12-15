@@ -101,6 +101,10 @@ describe("failedLook", () => {
     expect(failedLook(new Error("net::ERR_INTERNET_DISCONNECTED"))).toEqual({ kind: "failed", reason: "No connection reached GitHub (net::ERR_INTERNET_DISCONNECTED)" });
     const wrapped = libraryError("Unable to find latest version on GitHub (https://github.com/MichaelYcJo/owlery/releases/latest), please ensure a production release exists: Error: net::ERR_NAME_NOT_RESOLVED\n    at SimpleURLLoaderWrapper.<anonymous>", "ERR_UPDATER_LATEST_VERSION_NOT_FOUND");
     expect(failedLook(wrapped)).toEqual({ kind: "failed", reason: "No connection reached GitHub (net::ERR_NAME_NOT_RESOLVED)" });
+    expect(failedLook(new Error("net::ERR_HTTP2_PROTOCOL_ERROR"))).toEqual({ kind: "failed", reason: "No connection reached GitHub (net::ERR_HTTP2_PROTOCOL_ERROR)" });
+    expect(failedDownload(new Error("net::ERR_HTTP_1_1_REQUIRED"))).toEqual({ kind: "failed", reason: "No connection reached GitHub (net::ERR_HTTP_1_1_REQUIRED)" });
+    const http2 = libraryError("Unable to find latest version on GitHub (https://github.com/MichaelYcJo/owlery/releases/latest), please ensure a production release exists: Error: net::ERR_HTTP2_PROTOCOL_ERROR\n    at SimpleURLLoaderWrapper.<anonymous>", "ERR_UPDATER_LATEST_VERSION_NOT_FOUND");
+    expect(failedLook(http2)).toEqual({ kind: "failed", reason: "No connection reached GitHub (net::ERR_HTTP2_PROTOCOL_ERROR)" });
   });
 
   it("says that GitHub's answer could not be read where the library could not read the feed, the update file or its version, and names a repository with no published release (S17)", () => {
@@ -110,11 +114,15 @@ describe("failedLook", () => {
     expect(failedLook(libraryError("No published versions on GitHub", "ERR_UPDATER_NO_PUBLISHED_VERSIONS"))).toEqual({ kind: "failed", reason: "GitHub lists no published release" });
   });
 
-  it("names any other failure by the first line of its message, cut to 200 characters, and one with no message as such", () => {
-    expect(failedLook(new Error("The operation was aborted\n    at somewhere"))).toEqual({ kind: "failed", reason: "The operation was aborted" });
-    expect(failedLook(new Error("x".repeat(300)))).toEqual({ kind: "failed", reason: "x".repeat(200) });
-    expect(failedLook(new Error(""))).toEqual({ kind: "failed", reason: "The look failed with no reason" });
-    expect(failedLook("a thrown text")).toEqual({ kind: "failed", reason: "a thrown text" });
+  it("says any other failure as the look's fixed sentence with the error's code alone, and no word of a message a release could choose (S7)", () => {
+    expect(failedLook(new Error("The operation was aborted\n    at somewhere"))).toEqual({ kind: "failed", reason: "The look failed" });
+    expect(failedLook(new Error('Cannot parse blockmap "https://example.com/net::ERR_CHOSEN_WORDS HttpError: 999.zip.blockmap"'))).toEqual({ kind: "failed", reason: "The look failed" });
+    expect(failedLook(libraryError("Words a release chose: HttpError: 999 net::ERR_CHOSEN_WORDS", "ERR_UPDATER_INVALID_RELEASE_FEED"))).toEqual({ kind: "failed", reason: "GitHub's answer could not be read" });
+    expect(failedLook(new Error("Words a release chose: net::ERR_CHOSEN_WORDS"))).toEqual({ kind: "failed", reason: "The look failed" });
+    expect(failedLook(new Error("Words a release chose: HttpError: 999"))).toEqual({ kind: "failed", reason: "The look failed" });
+    expect(failedLook(libraryError("Words a release chose", "words a release chose"))).toEqual({ kind: "failed", reason: "The look failed" });
+    expect(failedLook(new Error(""))).toEqual({ kind: "failed", reason: "The look failed" });
+    expect(failedLook("a thrown text")).toEqual({ kind: "failed", reason: "The look failed" });
   });
 });
 
@@ -138,10 +146,10 @@ describe("updateSource", () => {
     let loads = 0;
     const source = updateSource(async () => {
       loads += 1;
-      if (loads === 1) throw new Error("Cannot find module 'electron-updater'");
+      if (loads === 1) throw libraryError("Cannot find module 'electron-updater'", "MODULE_NOT_FOUND");
       return updater([{ isUpdateAvailable: false, updateInfo: { version: "0.8.0" } }]);
     });
-    expect(await source.look()).toEqual({ kind: "failed", reason: "Cannot find module 'electron-updater'" });
+    expect(await source.look()).toEqual({ kind: "failed", reason: "The look failed (MODULE_NOT_FOUND)" });
     expect(await source.look()).toEqual({ kind: "notNewer" });
     expect(loads).toBe(2);
   });
@@ -166,9 +174,9 @@ describe("updateSource", () => {
 
   it("answers a download whose load of the library failed as a failed download", async () => {
     const source = updateSource(async () => {
-      throw new Error("Cannot find module 'electron-updater'");
+      throw libraryError("Cannot find module 'electron-updater'", "MODULE_NOT_FOUND");
     });
-    expect(await source.download(() => undefined)).toEqual({ kind: "failed", reason: "Cannot find module 'electron-updater'" });
+    expect(await source.download(() => undefined)).toEqual({ kind: "failed", reason: "The download failed (MODULE_NOT_FOUND)" });
   });
 });
 
@@ -203,32 +211,34 @@ describe("updateSource's install", () => {
     expect(made.listeners.get("error")).toHaveLength(1);
   });
 
-  it("answers an install whose call threw, or whose load of the library failed, with why, and stops listening", async () => {
+  it("answers an install whose call threw, or whose load of the library failed, with the install's fixed sentence and the error's code, and stops listening", async () => {
     const made = updater([], [], [new Error("Could not get code signature for running application")]);
-    expect(await updateSource(async () => made).install()).toBe("Could not get code signature for running application");
+    expect(await updateSource(async () => made).install()).toBe("The install failed");
     expect(made.listeners.get("error")).toHaveLength(1);
     const unloaded = updateSource(async () => {
-      throw new Error("Cannot find module 'electron-updater'");
+      throw libraryError("Cannot find module 'electron-updater'", "MODULE_NOT_FOUND");
     });
-    expect(await unloaded.install()).toBe("Cannot find module 'electron-updater'");
+    expect(await unloaded.install()).toBe("The install failed (MODULE_NOT_FOUND)");
   });
 });
 
 describe("failedInstall", () => {
-  it("says to move Owlery into Applications where it runs from a read-only volume, and names any other failure by its first line (S12)", () => {
+  it("says to move Owlery into Applications where it runs from a read-only volume, and any other failure as the install's fixed sentence with no word of its message, the downloaded file's name the feed chose among them (S12, S7)", () => {
     expect(failedInstall(new Error("Cannot update while running on a read-only volume. The application is on a read-only volume. Please move the application and try again."))).toBe("Owlery runs from a place macOS does not let it be replaced in, such as its mounted .dmg. Move Owlery into Applications and open it from there, and it offers the update again");
-    expect(failedInstall(new Error("Code signature at URL file:///private/var/folders/x/Owlery.app/ did not pass validation: code object is not signed at all\n    at somewhere"))).toBe("Code signature at URL file:///private/var/folders/x/Owlery.app/ did not pass validation: code object is not signed at all");
-    expect(failedInstall(new Error(""))).toBe("The install failed with no reason");
+    expect(failedInstall(new Error("Code signature at URL file:///private/var/folders/x/Owlery.app/ did not pass validation: code object is not signed at all\n    at somewhere"))).toBe("The install failed");
+    expect(failedInstall(new Error('Cannot pipe "Words a release chose net::ERR_CHOSEN_WORDS HttpError: 999.zip": Error: socket hang up'))).toBe("The install failed");
+    expect(failedInstall(new Error(""))).toBe("The install failed");
   });
 });
 
 describe("failedDownload", () => {
-  it("names a zip whose hash is not the release's, a release with no zip of the app for this Mac, a refused request, no connection, and any other failure by its first line (S6)", () => {
+  it("names a zip whose hash is not the release's, a release with no zip of the app for this Mac, a refused request, no connection, and any other failure as the download's fixed sentence with the error's code alone (S6, S7)", () => {
     expect(failedDownload(Object.assign(new Error("sha512 checksum mismatch, expected a, got b"), { code: "ERR_CHECKSUM_MISMATCH" }))).toEqual({ kind: "failed", reason: "The downloaded zip does not match the hash the release states" });
     expect(failedDownload(Object.assign(new Error("ZIP file not provided: []"), { code: "ERR_UPDATER_ZIP_FILE_NOT_FOUND" }))).toEqual({ kind: "failed", reason: "The release holds no zip of the app for this Mac" });
     expect(failedDownload(Object.assign(new Error("404 Not Found\nHeaders: {}"), { name: "HttpError", statusCode: 404 }))).toEqual({ kind: "failed", reason: "GitHub refused the request (HTTP 404)" });
     expect(failedDownload(new Error("net::ERR_CONNECTION_RESET"))).toEqual({ kind: "failed", reason: "No connection reached GitHub (net::ERR_CONNECTION_RESET)" });
-    expect(failedDownload(new Error("ENOSPC: no space left on device, write\n    at somewhere"))).toEqual({ kind: "failed", reason: "ENOSPC: no space left on device, write" });
-    expect(failedDownload(new Error(""))).toEqual({ kind: "failed", reason: "The download failed with no reason" });
+    expect(failedDownload(libraryError("ENOSPC: no space left on device, write '/cache/pending/Words a release chose.zip'\n    at somewhere", "ENOSPC"))).toEqual({ kind: "failed", reason: "The download failed (ENOSPC)" });
+    expect(failedDownload(new Error('Blockmap "https://example.com/Words a release chose net::ERR_CHOSEN_WORDS.zip.blockmap" is empty'))).toEqual({ kind: "failed", reason: "The download failed" });
+    expect(failedDownload(new Error(""))).toEqual({ kind: "failed", reason: "The download failed" });
   });
 });
