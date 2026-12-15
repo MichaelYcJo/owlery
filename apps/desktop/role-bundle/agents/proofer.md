@@ -218,6 +218,19 @@ What you open outside it anyway you report like anything else, and a round
 told the run is capped still reports what it finds at the severity it finds
 it.
 
+**A failure's close is read against the failure it answers.** Where your
+prompt names failure records of a check, each record names a check that
+failed alone, the commit it failed on and the code its command exited with,
+and its close block is the crafter's answer: `fixed <commit>` with each
+failing case it named on a `case:` line. What the run printed stands in no
+commit, so read the fix diff against the cases the close names. Read
+whether the fix answers those cases, and whether it took a case out,
+skipped it, loosened what it asserts, or weakened the check or the input
+the check runs on. A fix that passes the check by changing the check in
+place of the work is a finding. No `confirms:` line names a failure, so a
+close that does not hold is a finding of your own, located where the fix
+or the weakened check stands.
+
 **A round reads where the diff put each subject the frame placed.** The
 framer places each new subject as `agents/framer.md` *Each new subject of
 the work stands in a module of its own* states. For each *Scope* item that

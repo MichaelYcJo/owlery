@@ -37,10 +37,10 @@ export function runsNothing(ready: Readonly<Record<string, unknown>>): boolean {
  * The daemon a load of the window attaches to. Where the daemon the run
  * folder's `daemon.json` names answers, is of another build than
  * `daemonScript` (`otherBuild`) and runs nothing (`runsNothing`), it stops
- * that daemon as "Restart Daemon…" does (`stopDaemon`) and starts the
- * script's, without a question, and gives the daemon it started. Every
- * other daemon that answers it gives as it is, and where none answers it
- * starts one (`ensureDaemon`).
+ * that daemon as "Restart Daemon…" does (`stopDaemon`), without a question.
+ * Then it gives what `attach` gives: the daemon that answers, or one
+ * `attach` starts where none does (./daemon-files, `findOrStart`), which
+ * after a stop is a daemon of the app's own build.
  *
  * `replaced` holds the builds this run of the app has replaced a daemon of,
  * with no build standing for every daemon whose `daemon.json` holds none,
@@ -50,12 +50,12 @@ export function runsNothing(ready: Readonly<Record<string, unknown>>): boolean {
  * without end. A build is added as its stop begins, so a daemon that
  * outlived its stop is not signalled again at the next load.
  *
- * Rejects with the stop's sentence where the stop fails, and starts
- * nothing then, and with `ensureDaemon`'s where the start fails.
+ * Rejects with the stop's sentence where the stop fails, and calls no
+ * `attach` then, and with `attach`'s where it rejects.
  */
-export async function daemonForLoad(runDir: string, daemonScript: string, replaced: Set<string | undefined>, { startMs, stopMs }: { startMs?: number; stopMs?: number } = {}): Promise<Discovery> {
+export async function daemonForLoad(runDir: string, daemonScript: string, replaced: Set<string | undefined>, attach: () => Promise<Discovery>, { stopMs }: { stopMs?: number } = {}): Promise<Discovery> {
   const running = readDiscovery(runDir);
-  // Only a daemon of another build that this run has not replaced is asked for its lists: a hello has the daemon read git again and hold its `ready` until that read ends, and `ensureDaemon` says its own.
+  // Only a daemon of another build that this run has not replaced is asked for its lists: a hello has the daemon read git again and hold its `ready` until that read ends, and `attach` says its own.
   if (running && otherBuild(running, daemonScript) && !replaced.has(running.build)) {
     const ready = await readyOf(running);
     if (ready && runsNothing(ready)) {
@@ -63,8 +63,17 @@ export async function daemonForLoad(runDir: string, daemonScript: string, replac
       await stopDaemon(runDir, stopMs);
     }
   }
-  return ensureDaemon(runDir, daemonScript, startMs);
+  return attach();
 }
+
+/** The daemon the run folder's `daemon.json` names, where it answers at the file's address with the file's token, or nothing. */
+export async function answeringDaemon(runDir: string): Promise<Discovery | undefined> {
+  const named = readDiscovery(runDir);
+  return named && (await answers(named)) ? named : undefined;
+}
+
+/** What `ensureDaemon` rejects with where the process it started ended before it answered, which tells such a start from one whose process lives and did not answer in time (./daemon-files, `findOrStart`). */
+export class DaemonEnded extends Error {}
 
 /** The last line that is not empty of what a start wrote to the log, which held `from` bytes before it. */
 function lastLine(logFile: string, from: number): string | undefined {
@@ -81,12 +90,13 @@ function lastLine(logFile: string, from: number): string | undefined {
  * Node, detached, so it keeps the sessions when the app quits.
  *
  * Rejects as soon as the process it started has exited without answering, with
- * the last line that process logged, and after `timeoutMs` where the process
- * lives and does not answer. The window shows the rejection's message as it is.
+ * the last line that process logged, as a `DaemonEnded`, and after `timeoutMs`
+ * where the process lives and does not answer. The window shows the
+ * rejection's message as it is.
  */
 export async function ensureDaemon(runDir: string, daemonScript: string, timeoutMs = 10_000): Promise<Discovery> {
-  const running = readDiscovery(runDir);
-  if (running && (await answers(running))) return running;
+  const running = await answeringDaemon(runDir);
+  if (running) return running;
 
   const logFile = join(runDir, "daemon.log");
   const log = openSync(logFile, "a", 0o600);
@@ -109,7 +119,7 @@ export async function ensureDaemon(runDir: string, daemonScript: string, timeout
     if (found && found.pid === child.pid && (await answers(found))) return found;
     if (ended) {
       const line = lastLine(logFile, logged);
-      throw new Error(`the daemon did not start${line ? `: ${line}` : ""} (${ended}); see ${logFile}`);
+      throw new DaemonEnded(`the daemon did not start${line ? `: ${line}` : ""} (${ended}); see ${logFile}`);
     }
     await new Promise((r) => setTimeout(r, 100));
   }

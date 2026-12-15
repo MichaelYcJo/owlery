@@ -54,6 +54,19 @@ describe("discovery", () => {
     expect(readDiscovery(dir)).toEqual({ port: 4321, token: TOKEN, pid: 99 });
   });
 
+  it("reads back the script a daemon named, and reads a file that holds none, or no text there, as one without a script, as a daemon of a build before the field leaves it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "owlery-discovery-"));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const script = "/Users/person/Library/Application Support/Owlery/run/builds/0a1b/daemon.js";
+    writeDiscovery(dir, { port: 4321, token: TOKEN, pid: 99, build: "0a1b", script });
+    expect(JSON.parse(readFileSync(join(dir, "daemon.json"), "utf8"))).toEqual({ port: 4321, token: TOKEN, pid: 99, build: "0a1b", script });
+    expect(readDiscovery(dir)).toEqual({ port: 4321, token: TOKEN, pid: 99, build: "0a1b", script });
+    writeFileSync(join(dir, "daemon.json"), JSON.stringify({ port: 4321, token: TOKEN, pid: 99, build: "0a1b" }));
+    expect(readDiscovery(dir)).toEqual({ port: 4321, token: TOKEN, pid: 99, build: "0a1b" });
+    writeFileSync(join(dir, "daemon.json"), JSON.stringify({ port: 4321, token: TOKEN, pid: 99, build: "0a1b", script: 7 }));
+    expect(readDiscovery(dir)).toEqual({ port: 4321, token: TOKEN, pid: 99, build: "0a1b" });
+  });
+
   it("names a build by the SHA-256 of the bytes of the daemon's script, and gives nothing where the script cannot be read", () => {
     const dir = mkdtempSync(join(tmpdir(), "owlery-discovery-"));
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
