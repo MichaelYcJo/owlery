@@ -18,6 +18,7 @@ import type { ChainBase } from "../src/daemon/chain/standing";
 import type { FailureStanding, Standing } from "../src/daemon/chain/step";
 import { failureRecordText, readFailureRecord, withFailureClose } from "../src/daemon/gate-failure-record";
 import { type FailedRunText, failureCommitted, failureStage, recordFailure } from "../src/daemon/gate-failure-stages";
+import { commitRecords } from "../src/daemon/stage-commit";
 import { type Cleanups, DIRECTORY, NAME, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 
@@ -127,6 +128,15 @@ describe("the stage of the pass on a failure of a check", () => {
     expect(git(worktree, "show", `HEAD:${RECORD}`)).toBe(withFailureClose(committed, close));
     expect(readFailureRecord(git(worktree, "show", `HEAD:${RECORD}`)).close).toEqual(taken);
     expect(status(worktree)).toEqual([]);
+  });
+
+  it("commits with a pass's record each path of the work item's directory no commit holds, and none outside it, where the stage gives `corrected` (round 4 of #147)", async () => {
+    const { worktree, place } = failed();
+    write(worktree, `${DIRECTORY}/gaps.md`, "# Closing memo\n");
+    write(worktree, "src/outside.ts", "export {};\n");
+    await commitRecords(place, [join(worktree, RECORD)], "chore: a record", { corrected: true });
+    expect(commitsAfterMain(worktree).at(-1)?.paths).toEqual([`${DIRECTORY}/gaps.md`]);
+    expect(status(worktree)).toEqual(["?? src/outside.ts"]);
   });
 
   it("commits a `rejected` close with its answer and the routing's trailer alone where the session named no id a verdict block can name (S6 of #147)", async () => {
