@@ -292,8 +292,11 @@ describe("a release opened from a milestone's issues", () => {
     expect((await c.message("error", (m) => m.requestId === 2)).message).toMatch(/^Issue #8 could not be handed over, so no work item was created: /u);
     expect((await c.message("inbox", (m) => m.releases?.[0]?.stopped?.step === "hand-over")).workItems.map((item) => item.issue?.number)).toEqual([7]);
     gh.write("view-8.json", viewed(8, "Start a work item when a place frees"));
+    const from = c.messages.length;
     c.send({ type: "continueRelease", requestId: 3, release: 1 });
     await c.message("releaseOpened", (m) => m.requestId === 3);
+    // The continue clears the stop as it begins, so no client lists the earlier step's sentence while the steps run again.
+    expect(c.messages.slice(from).some((m) => m.type === "inbox" && m.releases?.[0]?.state === "opening" && m.releases[0].stopped === null)).toBe(true);
     expect(remoteAt(remote, "release/v0.8.0")).toBe(cut);
     expect(gh.calls().filter((call) => call.includes("-X POST"))).toHaveLength(2);
     expect(gh.calls().filter((call) => call.startsWith("issue edit "))).toEqual([`issue edit 7 --milestone ${TITLE}`, `issue edit 8 --milestone ${TITLE}`]);
