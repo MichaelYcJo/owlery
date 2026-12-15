@@ -359,7 +359,7 @@ export function startApp(): void {
         gh: join(__dirname, "fixtures", "sample-gh", "gh"),
         writeRun: (runDir) => {
           writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: STORED.length + 1, nextRepositoryId: 2, nextGroupId: 1, nextRequestId: 2, repositories: [repository] }));
-          // One account handed over by its folder, an empty one of the run's own. The parked work item's shell pane runs under it, so its row offers no refresh, and no refresh starts. Its row says it is signed in, as the CLI last said, so the dialog draws a sign-in, and holds the limit values a session last handed over, so the dialog draws them.
+          // One account handed over by its folder, an empty one of the run's own. The parked work item's shell pane runs under it, so the account's block in the usage panel offers no refresh and counts that pane, and no refresh starts. Its row in the Accounts dialog says it is signed in, as the CLI last said, so the dialog draws a sign-in. It holds the limit values a session last handed over, so the usage meter and the usage panel draw them.
           const limits = [
             { status: "ok", used: 0.42, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 },
             { status: "ok", used: 0.18, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 20 * 60_000 },

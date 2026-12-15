@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { accountChoices, accountName, accountRemoval, accountRows, heldAccounts, type HeldAccounts, lineAccount, newPaneMenu, offersAccounts, paneAccountChange, paneButtonTitle, REFRESH_SAYS, tabAccount, viewAccount } from "../src/renderer/view/accounts";
+import { accountChoices, accountName, accountRemoval, accountRows, heldAccounts, type HeldAccounts, lineAccount, newPaneMenu, offersAccounts, paneAccountChange, paneButtonTitle, tabAccount, viewAccount } from "../src/renderer/view/accounts";
 import { inboxLine } from "../src/renderer/view/line";
 import { paneMenu } from "../src/renderer/view/pane";
 import { runningSessions } from "../src/renderer/view/removal";
@@ -15,8 +15,11 @@ describe("accounts in the window", () => {
   const HOME = { id: 2, name: "Home", made: false, folder: "/Users/person/.claude-home", signedIn: null, loginEndsAt: null, limits: [], refresh: null };
   const HELD = { accounts: [SYSTEM, WORK, HOME], defaultId: 0 };
 
-  it("holds the accounts and the default a daemon sends, and none against a daemon of an earlier build, which sends neither, so the window shows no account control and no account name (scenario 14)", () => {
-    expect(heldAccounts({ accounts: [SYSTEM, WORK], defaultAccountId: 1 })).toEqual({ accounts: [SYSTEM, WORK], defaultId: 1, refreshesUsage: false });
+  it("holds the accounts and the default a daemon sends, and none against a daemon of an earlier build, which sends neither, so the window shows no account control and no account name (scenario 14); reads whether the agent hands over limit values from `handsLimits`, and from `refreshesUsage` where a daemon of an earlier build sends none (#73 S12)", () => {
+    expect(heldAccounts({ accounts: [SYSTEM, WORK], defaultAccountId: 1 })).toEqual({ accounts: [SYSTEM, WORK], defaultId: 1, refreshesUsage: false, handsLimits: false });
+    expect(heldAccounts({ accounts: [SYSTEM], defaultAccountId: 0, refreshesUsage: true })).toMatchObject({ refreshesUsage: true, handsLimits: true });
+    expect(heldAccounts({ accounts: [SYSTEM], defaultAccountId: 0, refreshesUsage: true, handsLimits: false })).toMatchObject({ refreshesUsage: true, handsLimits: false });
+    expect(heldAccounts({ accounts: [SYSTEM], defaultAccountId: 0, refreshesUsage: false, handsLimits: true })).toMatchObject({ refreshesUsage: false, handsLimits: true });
     expect(heldAccounts({})).toBeNull();
     expect(offersAccounts(null)).toBe(false);
     expect(lineAccount({ ...LOGIN, accountId: 1 }, PROJECT, [], [], null)).toBe("");
@@ -68,55 +71,14 @@ describe("accounts in the window", () => {
     expect(tabAccount(session(3), LOGIN, { ...PROJECT, accountId: 1 }, HELD)).toBe("");
   });
 
-  it("lists the rows of the Accounts dialog in the daemon's order, each with its name, its folder, whether it is the default, whether it keeps its name, its sign-in in words and whether it offers one", () => {
-    expect(accountRows({ ...HELD, defaultId: 1 }, NOW)).toEqual([
-      { id: 0, name: "System default", folder: "The folder your login shell gives Claude Code", isDefault: false, fixed: true, signIn: null, offersSignIn: false, usage: [], refreshed: null, offersRefresh: false },
-      { id: 1, name: "Work", folder: "/Users/person/.claude-work", isDefault: true, fixed: false, signIn: "Sign-in not read yet", offersSignIn: true, usage: [], refreshed: null, offersRefresh: false },
-      { id: 2, name: "Home", folder: "/Users/person/.claude-home", isDefault: false, fixed: false, signIn: "Sign-in not read yet", offersSignIn: true, usage: [], refreshed: null, offersRefresh: false },
+  it("lists the rows of the Accounts dialog in the daemon's order, each with its name, its folder, whether it is the default, whether it keeps its name, its sign-in in words and whether it offers one, and nothing of its usage, which the usage panel holds (#73 S13)", () => {
+    // Work holds a limit value and an ended refresh, which its row does not say.
+    const work = { ...WORK, limits: [{ status: "near" as const, used: 0.42, resetsAt: NOW + 60_000, window: "five_hour", at: NOW }], refresh: { state: "ended" as const, at: NOW, handed: 1, usage: null, error: null } };
+    expect(accountRows({ ...HELD, accounts: [SYSTEM, work, HOME], defaultId: 1, refreshesUsage: true }, NOW)).toEqual([
+      { id: 0, name: "System default", folder: "The folder your login shell gives Claude Code", isDefault: false, fixed: true, signIn: null, offersSignIn: false },
+      { id: 1, name: "Work", folder: "/Users/person/.claude-work", isDefault: true, fixed: false, signIn: "Sign-in not read yet", offersSignIn: true },
+      { id: 2, name: "Home", folder: "/Users/person/.claude-home", isDefault: false, fixed: false, signIn: "Sign-in not read yet", offersSignIn: true },
     ]);
-  });
-
-  it("offers \"Refresh usage\" on a row, with what a refresh spends said beside it, only where the daemon refreshes usage, no refresh of the account runs, and no live pane nor working session runs under it (scenario 15's control)", () => {
-    const held = { ...HELD, refreshesUsage: true };
-    const offers = (heldNow: HeldAccounts, sessions: SessionInfo[] = [], running: HeadlessInfo[] = []): boolean[] => accountRows(heldNow, NOW, sessions, running).map((row) => row.offersRefresh);
-    expect(offers(held)).toEqual([true, true, true]);
-    expect(offers(HELD)).toEqual([false, false, false]);
-    expect(offers({ ...held, refreshesUsage: false })).toEqual([false, false, false]);
-    expect(offers(held, [session(3, { accountId: 1 }), session(4, { accountId: 2, alive: false })])).toEqual([true, false, true]);
-    expect(offers(held, [], [headless(5, { accountId: 2 }), headless(6, { accountId: 0, state: "finished" })])).toEqual([true, true, false]);
-    // A session that waits for the machine will hand over its values once it starts, as the daemon reads it.
-    expect(offers(held, [], [headless(5, { accountId: 1, state: "queued" })])).toEqual([true, false, true]);
-    expect(offers({ ...held, accounts: [SYSTEM, { ...WORK, refresh: { state: "running", startedAt: NOW } }, HOME] })).toEqual([true, false, true]);
-    expect(REFRESH_SAYS).toBe("A refresh starts one short Claude Code session under the account, and uses a little of its limit.");
-  });
-
-  it("says each limit value the CLI handed over with its window and its time, and no number it did not hand over; and the last refresh, running or ended, with what it handed over and its cost (scenario 15's row)", () => {
-    const rowOf = (account: Partial<Account>): { usage: string[]; refreshed: string | null } => {
-      const { usage, refreshed } = accountRows({ accounts: [SYSTEM, { ...WORK, ...account }], defaultId: 0 }, NOW)[1]!;
-      return { usage, refreshed };
-    };
-    expect(
-      rowOf({
-        limits: [
-          { status: "near", used: 0.42, resetsAt: NOW + 90 * 60_000, window: "five_hour", at: NOW - 5 * 60_000 },
-          { status: "ok", used: null, resetsAt: null, window: "seven_day", at: NOW - 5 * 60_000 },
-          { status: null, used: null, resetsAt: null, window: null, at: NOW },
-          { status: "reached", used: 1, resetsAt: NOW - 60_000, window: "an_hourly", at: NOW - 3 * 3_600_000 },
-        ],
-      }).usage,
-    ).toEqual([
-      "5-hour limit: near the limit, 42% used, resets in 1 h 30 min, as of 5 min ago",
-      "Weekly limit: within the limit, as of 5 min ago",
-      "Usage limit: Claude Code gave no value, as of less than a minute ago",
-      "an_hourly: the limit is reached, 100% used, its reset time has passed, as of 3 h ago",
-    ]);
-    expect(rowOf({}).usage).toEqual([]);
-    expect(rowOf({}).refreshed).toBeNull();
-    expect(rowOf({ refresh: { state: "running", startedAt: NOW } }).refreshed).toBe("Refreshing the usage\u2026");
-    const converted = { costUsd: 0.003, converted: true, models: [] };
-    expect(rowOf({ refresh: { state: "ended", at: NOW - 2 * 60_000, handed: 1, usage: converted, error: null } }).refreshed).toBe("Refreshed 2 min ago. It cost under $0.01, converted at API prices and not charged.");
-    expect(rowOf({ refresh: { state: "ended", at: NOW, handed: 0, usage: { ...converted, costUsd: 0.02, converted: false }, error: null } }).refreshed).toBe("The refresh less than a minute ago ended, and Claude Code handed over no usage value. It cost $0.02.");
-    expect(rowOf({ refresh: { state: "ended", at: NOW, handed: 0, usage: null, error: "The refresh gave no result within a minute and was stopped." } }).refreshed).toBe("The refresh less than a minute ago failed: The refresh gave no result within a minute and was stopped. It reported no cost.");
   });
 
   it("says each account's sign-in as the agent last gave it: not signed in, signed in with no end named, the time until its login ends, and that it may have ended once that time is past (the sign-in of scenario 11)", () => {

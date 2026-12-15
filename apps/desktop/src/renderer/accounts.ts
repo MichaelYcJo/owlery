@@ -1,12 +1,13 @@
 // The Accounts dialog: each account the daemon keeps, with its folder, its
-// sign-in, its limit values and the buttons that act on it, the two ways to
-// add one, and the sign-in pane drawn under the list (./sign-in-pane), with
-// its entry in the sidebar's foot, hidden against a daemon that keeps no
-// account. What it says is ./view/accounts's.
+// sign-in and the buttons that act on it, the two ways to add one, and the
+// sign-in pane drawn under the list (./sign-in-pane), with its entry in the
+// sidebar's foot, hidden against a daemon that keeps no account. It keeps the
+// logins alone: an account's usage and "Refresh usage" stand in the usage
+// panel (./usage). What it says is ./view/accounts's.
 import { type ClientMessage } from "../shared/protocol";
 import { byId, held, request, send } from "./shared";
 import { askedSignIn, closeSignIn, showSignIn, SIGN_IN_SIZE, signInRefused } from "./sign-in-pane";
-import { accountRemoval, accountRows, REFRESH_SAYS } from "./view/accounts";
+import { accountRemoval, accountRows } from "./view/accounts";
 import { dialogOpen } from "./dialog";
 
 export const accountsDialog = byId<HTMLDialogElement>("accounts-dialog");
@@ -51,8 +52,8 @@ export function showAccountsEntry(): void {
   accountsButton.hidden = held.accounts === null;
 }
 
-/** Opens the Accounts dialog, against a daemon that keeps accounts and where no other dialog is open. */
-function openAccounts(): void {
+/** Opens the Accounts dialog, against a daemon that keeps accounts and where no other dialog is open: from its entry in the sidebar's foot, from the application menu and from the usage panel (./usage). */
+export function openAccounts(): void {
   if (held.accounts === null || dialogOpen()) return;
   renamingAccount = undefined;
   removingAccount = undefined;
@@ -65,17 +66,14 @@ function openAccounts(): void {
  * Draws the Accounts dialog's rows: each account's name, with its folder and
  * its sign-in under it, the default said in words or the button that makes
  * it the default, the buttons that sign it in and read its sign-in again,
- * and the buttons that rename and remove it, its limit values and its last
- * refresh under its sign-in, and "Refresh usage" with what a refresh spends
- * said beside it; while it is renamed, the field
+ * and the buttons that rename and remove it; while it is renamed, the field
  * and its two buttons; and while its removal is asked, what the removal does
  * and clears, and its two buttons. The sign-in pane the dialog draws is
  * shown under the list.
  */
 export function showAccounts(): void {
   byId("accounts-list").replaceChildren(
-    // Whether a session runs under an account is read as the dialog is drawn: a session that starts later is refused its refresh by the daemon, in words.
-    ...accountRows(held.accounts, Date.now(), held.sessions, held.headless).map((row) => {
+    ...accountRows(held.accounts, Date.now()).map((row) => {
       const item = document.createElement("li");
       item.dataset.account = String(row.id);
       const button = (text: string, act: () => void): HTMLButtonElement => {
@@ -151,12 +149,6 @@ export function showAccounts(): void {
         signIn.textContent = row.signIn;
         named.append(signIn);
       }
-      for (const line of [...row.usage, ...(row.refreshed === null ? [] : [row.refreshed]), ...(row.offersRefresh ? [REFRESH_SAYS] : [])]) {
-        const said = document.createElement("span");
-        said.className = "account-usage";
-        said.textContent = line;
-        named.append(said);
-      }
       if (row.isDefault) {
         const said = document.createElement("span");
         said.className = "is-default";
@@ -172,10 +164,6 @@ export function showAccounts(): void {
         // `showSignIn` disables it while a sign-in this window started waits or runs.
         signIn.dataset.signIn = "";
         acts.append(signIn, button("Check sign-in", () => askAccounts((requestId) => ({ type: "readSignIn", requestId, id }))));
-      }
-      if (row.offersRefresh) {
-        const id = row.id;
-        acts.append(button("Refresh usage", () => askAccounts((requestId) => ({ type: "refreshUsage", requestId, id }))));
       }
       if (!row.fixed)
         acts.append(

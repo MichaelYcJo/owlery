@@ -38,8 +38,8 @@ export interface RoleRun {
   answer(id: string, answer: { allow: true } | { allow: false; reason: string }): void;
 }
 
-/** A feature an adapter can declare: it sets a session's tools by its role, it reports permission requests and takes their answers, it launches a session under the account whose config folder it is given, and it starts the short session that refreshes an account's usage (`refresh`). */
-export type RoleFeature = "role-tools" | "permission-requests" | "accounts" | "limit-refresh";
+/** A feature an adapter can declare: it sets a session's tools by its role, it reports permission requests and takes their answers, it launches a session under the account whose config folder it is given, it starts the short session that refreshes an account's usage (`refresh`), and its sessions hand over `limit` events of the account they run under. */
+export type RoleFeature = "role-tools" | "permission-requests" | "accounts" | "limit-refresh" | "limits";
 
 /** What a session is started with (`RoleAdapter.start`). */
 export interface RoleStart {
@@ -56,7 +56,7 @@ export interface RoleStart {
 
 export interface RoleAdapter {
   readonly name: string;
-  /** The features this adapter supports. The daemon starts a role session only through an adapter that declares `role-tools` and `permission-requests`, and starts no session with no role but a refresh; `accounts` decides only whether a session is given its account's folder, and `limit-refresh` whether the daemon starts a refresh through it. */
+  /** The features this adapter supports. The daemon starts a role session only through an adapter that declares `role-tools` and `permission-requests`, and starts no session with no role but a refresh; `accounts` decides only whether a session is given its account's folder, `limit-refresh` whether the daemon starts a refresh through it, and `limits` only what the daemon tells a window of whether usage values come at all (`handsLimits`). */
   readonly features: readonly RoleFeature[];
   /**
    * Starts one session that answers `prompt` in the folder `cwd`, and reports

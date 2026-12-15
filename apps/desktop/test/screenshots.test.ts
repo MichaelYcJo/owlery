@@ -48,8 +48,9 @@
 // appearance of the theme a first run opens in. The daemon keeps one account
 // beside System default, handed over by an empty folder of the run's own, and the parked
 // work item is set to it, so its line names it and the settings show the
-// account's field. The parked work item's shell pane runs under it, so its
-// row in the Accounts dialog offers no refresh. The person's default model of
+// account's field. The parked work item's shell pane runs under it, so the
+// account's block in the usage panel offers no refresh and counts that pane.
+// The person's default model of
 // the review rounds is set to Sonnet, so the Settings dialog shows that stage
 // off its default and the others on the Owl Chain's model. After the view of the
 // Accounts dialog the run presses "Add an account" there. The stand-in for
@@ -213,8 +214,10 @@
 // run's own functions stand in ./screenshot-command.test.ts. The scene
 // stands in ./screenshots-scene.ts, its making in the app in
 // ./screenshots-app.ts, and each view's way to the front in
-// ./screenshots-views.ts. docs/design.md states when a pull request
-// carries the files.
+// ./screenshots-views.ts, but the usage panel's, which stands in
+// ./screenshots-usage.ts and which this file joins to the others, since
+// ./screenshots-views.ts stands near its limit of lines. docs/design.md
+// states when a pull request carries the files.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -222,14 +225,20 @@ import { describe, expect, it } from "vitest";
 import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
 import { MILESTONES_ENDPOINT } from "../src/daemon/milestones";
 import { WINDOW_SIZE } from "../src/main/window-size";
-import { pngSize, runFolder, type Shot, shots, themesAsked } from "./screenshots";
+import { pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
 import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN } from "./screenshots-scene";
 import { app, startApp } from "./screenshots-app";
-import { leave, show } from "./screenshots-views";
+import { usageViews } from "./screenshots-usage";
+import { leave as leaveViews, show as showViews } from "./screenshots-views";
 import { pause } from "./waits";
 
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
   startApp();
+
+  // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view.
+  const usage = usageViews(() => showViews.parked());
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave };
 
   /** The page at rest: the pointer on nothing, and the one motion of the layout over. */
   const rest = async (): Promise<void> => {
