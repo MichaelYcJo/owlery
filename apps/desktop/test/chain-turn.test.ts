@@ -195,7 +195,7 @@ const BUILDING = ["build", "comments", "round", "fix-pass", "gate", "inspection"
 /** The steps whose act is a stage. */
 const STAGED = ["frame", "build", "comments", "round", "fix-pass", "gate", "inspection"] as const;
 
-type ActWith = { accepted?: Error; owed?: boolean; held?: string | null };
+type ActWith = { accepted?: Error; owed?: boolean; held?: string | null; after?: string | null | Error };
 const GIVEN: ActGiven = { routeOnly: false, released: false, request: null };
 
 /** What a step's act reads, with each read noted in `read`. */
@@ -206,7 +206,14 @@ const actReads = (read: string[], given: ActWith = {}): ActReads => ({
   },
   batchOwed: () => (read.push("batchOwed"), given.owed ?? false),
   batchHeld: () => (read.push("batchHeld"), given.held ?? null),
+  builtAfter: () => {
+    read.push("builtAfter");
+    return given.after instanceof Error ? Promise.reject(given.after) : Promise.resolve(given.after ?? null);
+  },
 });
+
+/** The reads a step that builds takes once the request's hold passed: the hold of the work it is built after at the step `build` alone. */
+const passedReads = (step: string): string[] => ["accepted", "batchOwed", "batchHeld", ...(step === "build" ? ["builtAfter"] : [])];
 
 /** The act of the step given, and the reads it took. */
 const acted = async (step: Step, given: Partial<ActGiven> = {}, reads: ActWith = {}): Promise<[Awaited<ReturnType<typeof stepAct>>, string[]]> => {
@@ -261,7 +268,7 @@ describe("what the step a turn read owes", () => {
   it("starts the request's others at the first pass of its hold in the run, and none once the run asked, or for a work item of no request", async () => {
     for (const step of BUILDING) {
       const [first, read] = await acted(STEPS[step], { request: 4 });
-      expect([first.is === "runs" || first.is === "pull request" ? first.starts : "no act", read], step).toEqual([4, ["accepted", "batchOwed", "batchHeld"]]);
+      expect([first.is === "runs" || first.is === "pull request" ? first.starts : "no act", read], step).toEqual([4, passedReads(step)]);
       const [again] = await acted(STEPS[step], { request: 4, released: true });
       const [alone] = await acted(STEPS[step], { request: null });
       expect([again, alone].map((act) => (act.is === "runs" || act.is === "pull request" ? act.starts : "no act")), step).toEqual([null, null]);
@@ -274,8 +281,31 @@ describe("what the step a turn read owes", () => {
 
   it("owes the stage of each other step, the gate's with the module's unchanged guard first, and reads the batch and the hold only at a step that builds", async () => {
     for (const step of STAGED) {
-      expect(await acted(STEPS[step], { request: 4 }), step).toEqual([{ is: "runs", step: STEPS[step], starts: step === "frame" ? null : 4, unchanged: step === "gate" }, step === "frame" ? ["accepted"] : ["accepted", "batchOwed", "batchHeld"]]);
+      expect(await acted(STEPS[step], { request: 4 }), step).toEqual([{ is: "runs", step: STEPS[step], starts: step === "frame" ? null : 4, unchanged: step === "gate" }, step === "frame" ? ["accepted"] : passedReads(step)]);
     }
+  });
+
+  it("rests a build on the hold of the work it is built after with its sentence and the mark of the prerequisites, after the request's hold passed, and owes no start of the request's others, which the run's end asks for (#917, P3)", async () => {
+    const after = "The build waits for the work it is built after: #12 (Login) has not merged into `main`.";
+    for (const request of [4, null]) {
+      expect(await acted(STEPS.build, { request }, { after }), String(request)).toEqual([{ is: "rests", state: "rested", says: after, marks: { waits: "prerequisites" } }, ["accepted", "batchOwed", "batchHeld", "builtAfter"]]);
+    }
+    // The request's hold is read first, so a build its request holds rests on that hold and reads nothing of the work it is built after.
+    expect(await acted(STEPS.build, { request: 4 }, { held: "held", after })).toEqual([{ is: "rests", state: "rested", says: "held", marks: { waits: "request" } }, ["accepted", "batchOwed", "batchHeld"]]);
+  });
+
+  it("reads the hold of the work a build is built after at no step but the build, so a round, a fix pass, the gate, the inspection, `cleared` and the pass of line comments go on whatever it says (#917, P13)", async () => {
+    for (const step of BUILDING.filter((each) => each !== "build")) {
+      const [act, read] = await acted(STEPS[step], { request: 4 }, { after: "waits" });
+      expect([act.is, read], step).toEqual([step === "cleared" ? "pull request" : "runs", ["accepted", "batchOwed", "batchHeld"]]);
+    }
+  });
+
+  it("throws the hold's refusal of the plan's block at the build, so the chain stops before it (#917, P10)", async () => {
+    const refusal = new ChainStop("agentory/threads/1-login/frame/plan.md does not name the work its build waits for: line 9: an issue named twice");
+    const read: string[] = [];
+    await expect(stepAct(STEPS.build, GIVEN, actReads(read, { after: refusal }))).rejects.toBe(refusal);
+    expect(read).toEqual(["accepted", "batchOwed", "batchHeld", "builtAfter"]);
   });
 });
 

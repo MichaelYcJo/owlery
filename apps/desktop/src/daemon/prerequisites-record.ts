@@ -29,6 +29,11 @@ export class PrerequisitesUnread extends Error {
   }
 }
 
+/** The sentence of a plan whose block the reader refuses (`readPrerequisites`), which the frame's commit and the read at the step `build` stop with: the plan's path from the worktree's top, and the line and why. */
+export function planUnreadSays(path: string, unread: PrerequisitesUnread): string {
+  return `${path} does not name the work its build waits for: ${unread.message}`;
+}
+
 /**
  * The issues the plan's block names, in the block's order, and none where the
  * block reads `build-after: none` or the plan holds no such block, as a plan a

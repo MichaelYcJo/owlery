@@ -8,11 +8,13 @@
 // accepted inspectors' guard, the judgment of the route and the rest after
 // it, the batch's write, the rest on the request's hold, the start of the
 // request's others, the pull request stage, the module's guard before the
-// gate, or the stage; and at the step `fix-pass`, which act the turn owes
+// gate, the rest on the hold of the work a build is built after, or the
+// stage; and at the step `fix-pass`, which act the turn owes
 // before the pass, or the pass. `turnOpens`, `waitSays` and `turnStands` take each read
 // of the daemon's close, the store, the sessions and git as a function, and
 // `stepAct` takes the accepted inspectors' guard, the batch's test and the
-// hold's read as functions, each called at the point and in the order the
+// reads of the request's hold and of the work a build is built after as
+// functions, each called at the point and in the order the
 // run took it before the decisions stood here, so a turn ended at a check
 // takes no read that follows that check. `stepAct` takes the step, whether
 // the run is for the judgment alone, whether it already asked the request's
@@ -173,6 +175,8 @@ export interface ActReads {
   batchOwed: () => boolean;
   /** Why the work item waits for its request, or null (`daemon-chain-start.ts#ChainStartSubject.batchHeld`). */
   batchHeld: () => string | null;
+  /** Why the build waits for the work it is built after, or null, read at the head; it throws a `ChainStop` where the plan's block does not read (`daemon-prerequisites.ts#PrerequisitesSubject.waitsAt`). */
+  builtAfter: () => Promise<string | null>;
 }
 
 /** What the run holds when the step is read, as values: whether it runs for the judgment of the route alone, whether it already asked the request's others to start, and the request the work item is in as the turn read it. */
@@ -201,7 +205,11 @@ const BUILDS = new Set<Step["is"]>(["build", "comments", "round", "fix-pass", "g
  * hold, and rest `rested` on it with its sentence and the mark
  * `waits: "request"` where it holds; otherwise the first time in the run
  * that the hold passes for a work item of a request, they owe the start of
- * the request's others before their act. Then `cleared` owes the pull
+ * the request's others before their act. A build then reads the hold of the
+ * work it is built after, whose refusal of the plan's block throws, and rests
+ * `rested` on it with its sentence and the mark `waits: "prerequisites"`
+ * where it holds, owing no start of the request's others, which the run's end
+ * asks for; no other step reads it. Then `cleared` owes the pull
  * request stage and the rest at the end of the route with its sentence or
  * `chain/says.ts#clearedSays`; `reviewed` the rest at the end of the route
  * with `chain/says.ts#reviewedSays`; `framed` and `unplanned` their rests;
@@ -219,6 +227,8 @@ export async function stepAct(step: Step, given: ActGiven, reads: ActReads): Pro
     const waits = reads.batchHeld();
     if (waits !== null) return { is: "rests", state: "rested", says: waits, marks: { waits: "request" } };
     if (!given.released) starts = given.request;
+    const after = step.is === "build" ? await reads.builtAfter() : null;
+    if (after !== null) return { is: "rests", state: "rested", says: after, marks: { waits: "prerequisites" } };
   }
   if (step.is === "cleared") return { is: "pull request", step, says: clearedSays(step.round, step.at), starts };
   if (step.is === "reviewed") return { is: "rests", state: "rested", says: reviewedSays(step.round), marks: { atEnd: true } };

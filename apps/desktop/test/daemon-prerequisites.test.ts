@@ -1,0 +1,199 @@
+// layer: daemon
+// The hold of a build on the work it is built after (#917, `frame/design.md`
+// Scope item 5): issues handed over in one request, where a later issue's
+// frame names the first's issue in the `build-after:` block of its plan. Each
+// case starts a daemon on a copy of a world that holds the records root and
+// one other work item, and hands the issues over to a stand-in for `gh` that
+// reads them; every stage runs on the fake adapter, whose framer writes a
+// frame of one phase and whose crafter builds it, so no case starts an agent
+// or reaches GitHub. The judgment of the hold from values stands in
+// `prerequisite-hold.test.ts`, the turn's rest from values in
+// `chain-turn.test.ts`, and the watch's choice of what it reads in
+// `pull-request-watch.test.ts`.
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { RoleAdapter } from "../src/daemon/adapters/adapter";
+import { fakeAdapter } from "../src/daemon/adapters/fake";
+import type { RouteAnswer } from "../src/daemon/chain/routing";
+import type { Chain } from "../src/shared/protocol-chain";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { answered, builds, clean, givenInspection, judges, noted, planOf, runSection, workedAnswers } from "./chain-roles";
+import { client, standing, standingWorld } from "./chain-run";
+import { type Cleanups, write } from "./chain-work-item";
+import { git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { world } from "./worlds";
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** A world with the records root, a broad gate that passes, and one work item no case runs. */
+const otherWork = world(() => standingWorld(["Other work"]));
+
+/** The issues the cases hand over, as `gh issue view` prints them. Each title names the directory the daemon makes at the cases' clock, `1795388700-first-work` and so on. */
+const issue = (number: number, title: string) => ({ number, title, url: `https://github.com/owner/project/issues/${String(number)}`, state: "OPEN", labels: [], assignees: [], updatedAt: "2026-12-14T00:00:00Z", author: { login: "owner" }, createdAt: "2026-12-14T00:00:00Z", body: "Greet the person.", comments: [] });
+const FIRST = issue(7, "First work");
+const SECOND = issue(8, "Second work");
+const THIRD = issue(9, "Third work");
+
+/** The directory of the second's records, from its worktree's top. */
+const SECOND_DIRECTORY = "agentory/threads/1795388700-second-work";
+
+/** A stand-in for the person's `gh` in a folder under `base`, which answers `issue view` of each issue above from its file and hands every other call to `rest`, the stand-in `standing` made. */
+function issueGh(base: string, rest: string): [string] {
+  const folder = join(base, "gh-prerequisites");
+  mkdirSync(folder);
+  for (const each of [FIRST, SECOND, THIRD]) write(folder, `issue-${String(each.number)}.json`, JSON.stringify(each));
+  standIn(join(folder, "gh"), [`d='${folder}'`, 'if [ "$1 $2" = "issue view" ]; then cat "$d/issue-$3.json"; exit $?; fi', `exec '${rest}' "$@"`].join("\n"));
+  return [join(folder, "gh")];
+}
+
+/** The plan of one phase, with the block that names the issues given, or `none`. */
+const planNaming = (after: string): string => `${planOf([""])}\n## Overlap with the release\n\n\`\`\`iadd\nbuild-after: ${after}\n\`\`\`\n`;
+
+/** A fake adapter whose framer writes a frame of one phase whose plan's block names `#7` for each work item but the first, whose crafter builds each phase, whose orchestrator judges, whose proofer finds nothing and whose inspector clears. */
+function framesAfterFirst(): RoleAdapter {
+  const answers = workedAnswers();
+  return fakeAdapter({
+    pieces: (prompt, role) => {
+      if (role?.role === "framer") return ["The frame is written."];
+      if (role?.role === "proofer") return [clean({ heading: "", target: "" })];
+      if (role?.role === "orchestrator") return [judges(prompt)];
+      if (role?.role === "inspector") return [runSection(givenInspection(prompt))];
+      return [answered("The phase is built.", answers.said(prompt))];
+    },
+    work: async (cwd, prompt, role) => {
+      if (role?.role === "crafter") answers.keep(prompt, builds(cwd, prompt));
+      if (role?.role !== "framer") return;
+      const directory = /^- The work item's directory: `(.+)`$/mu.exec(prompt)?.[1] ?? "";
+      write(cwd, `${directory}/frame/design.md`, "# Design: greeting\n\n## Rule changes\n\n- nothing\n  why: the work changes no rule.\n\nFramed 2026-12-14 by framer, before the build.\n");
+      write(cwd, `${directory}/frame/plan.md`, planNaming(directory.endsWith("first-work") ? "none" : "#7"));
+      write(cwd, `${directory}/frame/questions.md`, "# Questions for the planner: greeting\n");
+    },
+  });
+}
+
+/**
+ * A daemon on a copy of `otherWork` that runs the adapter given, with the
+ * stand-in for `gh` that reads the issues, and the watch's reads 100
+ * milliseconds apart; `handMany`, which hands the issues given over in one
+ * creation on the route given and gives the ids of the work items it made,
+ * in the issues' order; and `restart`, which closes the daemon and starts
+ * another on the same run folder, with a client of its own.
+ */
+async function handing(adapter: RoleAdapter) {
+  const stood = await standing(cleanups, ["Other work"], { world: otherWork, roleAdapter: adapter });
+  await stood.d.close();
+  const more = { roleAdapter: adapter, gh: issueGh(stood.made.base, stood.gh.gh[0]), prPollMs: 100, prRestPollMs: 100 };
+  const connect = async () => {
+    const started = await stood.start(more);
+    const c = await client(started, cleanups);
+    await c.message("ready");
+    return { d: started.d, c };
+  };
+  let at = await connect();
+  let requestId = 100;
+  const handMany = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"], issues: readonly number[]): Promise<number[]> => {
+    const { c } = at;
+    requestId += 1;
+    const id = requestId;
+    const lists = (): WorkItem[] => c.messages.flatMap((m) => (m.type === "inbox" || m.type === "ready" ? [...m.workItems, ...m.archived] : []));
+    c.send({ type: "createWorkItem", requestId: id, repo: stood.made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [...issues], handOver: true, route: { route, destination } });
+    const answer = await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === id));
+    if (answer.type === "error") throw new Error(answer.message);
+    return c.until(() => {
+      const made = issues.map((number) => lists().find((item) => item.issue?.number === number)?.id);
+      return made.every((each) => each !== undefined) ? (made as number[]) : undefined;
+    });
+  };
+  const restart = async (between: () => void = () => {}) => {
+    await at.d.close();
+    between();
+    at = await connect();
+    return at.c;
+  };
+  return { ...stood, c: () => at.c, handMany, restart };
+}
+
+/** The chain of the work item once it rests on the hold of the work it is built after with the sentence given. */
+const restsOn = (c: Awaited<ReturnType<typeof handing>>["c"], id: number, says: string): Promise<Chain> =>
+  c().until(() => {
+    const chain = c().workItem(id)?.chain;
+    return chain?.state === "rested" && chain.waits === "prerequisites" && chain.says === says ? chain : undefined;
+  });
+
+/** The stages of a chain, each by its kind. */
+const kinds = (chain: Chain | null | undefined): string[] => (chain?.stages ?? []).map(({ kind }) => kind);
+
+/** Commits the plan given in the second's worktree, as a person's edit of the block would. */
+const commitPlan = (worktree: string, plan: string): void => {
+  write(worktree, `${SECOND_DIRECTORY}/frame/plan.md`, plan);
+  git(worktree, "commit", "--quiet", "-am", "docs: change the work the build waits for");
+};
+
+describe("a build waits for the work it is built after, and starts once that work has merged (#917, Scope items 5 and 6)", () => {
+  it("rests each of two work items built after the first before its build, with no session, and starts each build with no person's act once the watch reads the first's pull request merged with a merge commit the base holds (P3, P4, P17, H4)", async () => {
+    const { adapter, started } = noted(framesAfterFirst());
+    const { c, gh, made, handMany } = await handing(adapter);
+    const [first = 0, second = 0, third = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number, THIRD.number]);
+    const waits = "The build waits for the work it is built after: #7 (First work) has not merged into `main`.";
+    const [rested, restedThird] = await Promise.all([restsOn(c, second, waits), restsOn(c, third, waits)]);
+    expect([kinds(rested), kinds(restedThird)]).toEqual([["frame"], ["frame"]]);
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
+    const before = started.map(({ role }) => role?.role).sort();
+    expect(before).toEqual(["crafter", "framer", "framer", "framer", "inspector"]);
+    // The first's work lands on the base as a squash merge does, and GitHub then reads its pull request merged with that commit.
+    git(made.repo, "commit", "--quiet", "--allow-empty", "-m", "feat: the first work (#1)");
+    const merge = git(made.repo, "rev-parse", "HEAD").trim();
+    gh.answer("view", { out: JSON.stringify({ number: 1, url: "https://github.com/owner/project/pull/1", state: "MERGED", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: "2026-12-15T00:00:00Z", mergeCommit: { oid: merge }, statusCheckRollup: [] }) });
+    await c().until(() => (kinds(c().workItem(second)?.chain).includes("build") && kinds(c().workItem(third)?.chain).includes("build") ? true : undefined));
+    expect(c().workItem(first)?.pullRequest).toMatchObject({ state: "merged", mergeCommit: merge });
+    // Each starts its build once: a later turn of the hold starts nothing the first turn started.
+    const builtFor = (id: number): number => kinds(c().workItem(id)?.chain).filter((kind) => kind === "build").length;
+    await c().until(() => (c().workItem(second)?.chain?.state !== "running" && c().workItem(third)?.chain?.state !== "running" ? true : undefined));
+    expect([builtFor(second), builtFor(third)]).toEqual([1, 1]);
+  });
+
+  it("writes the second's sentence again when the first rests at the end of a route that opens no pull request, rests it again at a person's start with no build, stops it at a block the reader refuses, and builds at the next start once a commit names none (P5, P10, P11, P12)", async () => {
+    const { adapter, started } = noted(framesAfterFirst());
+    const { c, handMany } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "stop", [FIRST.number, SECOND.number]);
+    const ended = "The build waits for the work it is built after: #7 (First work) rests at the end of a route that opens no pull request.";
+    await c().until(() => (c().workItem(first)?.chain?.atEnd === true ? true : undefined));
+    await restsOn(c, second, ended);
+    const crafters = (): number => started.filter(({ role }) => role?.role === "crafter").length;
+    expect(crafters()).toBe(1);
+    expect(await c().startChain(second)).toBe("done");
+    const again = await restsOn(c, second, ended);
+    expect([kinds(again), crafters()]).toEqual([["frame"], 1]);
+    const worktree = c().workItem(second)?.worktree ?? "";
+    const plan = readFileSync(join(worktree, SECOND_DIRECTORY, "frame/plan.md"), "utf8");
+    commitPlan(worktree, plan.replace("build-after: #7", "build-after: #7 #7"));
+    expect(await c().startChain(second)).toBe("done");
+    const stopped = await c().chain(second, "stopped");
+    expect([stopped.says.startsWith(`The chain stopped: ${SECOND_DIRECTORY}/frame/plan.md does not name the work its build waits for: line `), kinds(stopped), crafters()]).toEqual([true, ["frame"], 1]);
+    commitPlan(worktree, plan.replace("build-after: #7", "build-after: none"));
+    expect(await c().startChain(second)).toBe("done");
+    await c().until(() => (kinds(c().workItem(second)?.chain).includes("build") ? true : undefined));
+  });
+
+  it("says that a local base does not hold a merge commit it has not been brought up to, and starts the build at the next daemon's start once it does (P16, P18)", async () => {
+    const { adapter } = noted(framesAfterFirst());
+    const { c, gh, made, handMany, restart } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
+    // The merge commit stands in the clone on another branch, so `main` does not hold it until it is brought up.
+    git(made.repo, "branch", "--quiet", "landed", "main");
+    const merge = git(made.repo, "commit-tree", "-m", "feat: the first work (#1)", "-p", "landed", "landed^{tree}").trim();
+    gh.answer("view", { out: JSON.stringify({ number: 1, url: "https://github.com/owner/project/pull/1", state: "MERGED", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: "2026-12-15T00:00:00Z", mergeCommit: { oid: merge }, statusCheckRollup: [] }) });
+    const chain = await restsOn(c, second, `The build waits for the work it is built after: #7 (First work) merged as ${merge.slice(0, 7)}, which the local branch \`main\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it.`);
+    expect(kinds(chain)).toEqual(["frame"]);
+    // The daemon ends with the chain at rest, and the person brings `main` up before the next one starts.
+    const next = await restart(() => git(made.repo, "merge", "--quiet", "--ff-only", merge));
+    await next.until(() => (kinds(next.workItem(second)?.chain).includes("build") ? true : undefined));
+  });
+});

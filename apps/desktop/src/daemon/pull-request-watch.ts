@@ -31,6 +31,8 @@ export interface WatchReads {
   chainRuns: (id: number) => boolean;
   /** What the daemon last read of the work item's branch, or undefined where it holds no reading. */
   reading: (id: number) => Pick<BranchReading, "route"> | undefined;
+  /** Whether a chain that rests on the hold of the work it is built after waits for the work item's pull request (`daemon-prerequisites.ts#PrerequisitesSubject.awaited`). */
+  awaited: (id: number) => boolean;
 }
 
 /** Whether the person chose the merge for the work item in Owlery's window: its stored route's destination is the merge (`repositories.ts#StoredWorkItem`'s `route`), which no file of the branch changes. */
@@ -63,10 +65,10 @@ export function watches(item: WatchedItem, reads: WatchReads): boolean {
   return item.archivedAt === null && !reads.chainRuns(item.id) && (item.pullRequest?.state === "open" || (item.pullRequest === null && item.branch !== null && owesMerge(item, reads)));
 }
 
-/** The work items a turn of the watch reads now, of those it watches (`watches`): every one while a client is connected, and only those that owe a merge (`owesMerge`) while none is, since the person delegated the merge in order to walk away. */
+/** The work items a turn of the watch reads now, of those it watches (`watches`): every one while a client is connected, and while none is, only those that owe a merge (`owesMerge`), since the person delegated the merge in order to walk away, and those whose pull request a chain that rests on the hold of the work it is built after waits for (`WatchReads.awaited`), since the person handed that work over in order to walk away too. Whether a work item is awaited is read only where it owes no merge. */
 export function watchedNow<H extends { item: WatchedItem }>(held: readonly H[], connected: boolean, reads: WatchReads): H[] {
   const watched = held.filter(({ item }) => watches(item, reads));
-  return connected ? watched : watched.filter(({ item }) => owesMerge(item, reads));
+  return connected ? watched : watched.filter(({ item }) => owesMerge(item, reads) || reads.awaited(item.id));
 }
 
 /** A rewrite of a pull request's body that failed: the head on GitHub it was for, and the machine's clock when it failed. */

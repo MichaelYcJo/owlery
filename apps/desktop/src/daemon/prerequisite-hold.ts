@@ -1,5 +1,6 @@
 // Whether a work item's build starts or waits for the work it is built after,
-// and what the wait says, decided from values alone: the issues its plan's
+// what the wait says, and what a chain says whose start was refused once the
+// wait ended, decided from values alone: the issues its plan's
 // block names (`prerequisites-record.ts#readPrerequisites`), and what the
 // daemon holds of each issue's work items on the work item's base. A
 // prerequisite has merged where one of its work items holds a pull request
@@ -105,6 +106,11 @@ function ringOf(own: number, named: readonly number[], held: (issue: number) => 
     if (ring !== null) return ring;
   }
   return null;
+}
+
+/** The sentence of a chain that rested on the hold and did not start once the hold passed (`daemon-prerequisites.ts#PrerequisitesSubject`): what refused the start, as a sentence of its own. */
+export function notStartedSays(why: string): string {
+  return `The chain did not start after the work it is built after merged. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
 }
 
 /**

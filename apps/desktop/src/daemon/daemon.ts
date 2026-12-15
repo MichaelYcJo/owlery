@@ -46,6 +46,7 @@ import { OpenPullRequestSubject } from "./daemon-open-pull-request";
 import { ChainStartSubject } from "./daemon-chain-start";
 import { ChainStageSubject } from "./daemon-chain-stage";
 import { ChainRunSubject } from "./daemon-chain-run";
+import { PrerequisitesSubject } from "./daemon-prerequisites";
 import { GateSubject } from "./daemon-gate";
 import { ClientsSubject } from "./daemon-clients";
 import { Ledger } from "./ledger";
@@ -230,6 +231,8 @@ export class Daemon {
   private readonly gate: GateSubject;
   // The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs.
   private readonly chainRun: ChainRunSubject;
+  // The hold of a build on the work it is built after: its read at the step `build`, its turn at each write of the store, and the pull requests the watch reads for it.
+  private readonly prerequisites: PrerequisitesSubject;
   // The handler of each kind of message a client sends after its hello.
   private readonly handlers: Handlers;
   // The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit.
@@ -419,12 +422,7 @@ export class Daemon {
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
       workflowOf,
     });
-    this.record = new RecordSubject(options, {
-      store: this.store,
-      recordsRead: this.recordsRead,
-      times: this.times,
-      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
-    });
+    this.record = new RecordSubject(options, { store: this.store, recordsRead: this.recordsRead, times: this.times, broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.route = new RouteSubject(options, {
       store: this.store,
       stageModels: this.stageModels,
@@ -637,6 +635,7 @@ export class Daemon {
       broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain),
       inspectionOf: (item, head) => this.reads.inspectionOf(item, head),
+      awaited: (workItemId) => this.prerequisites.awaited(workItemId),
     });
     this.mergePullRequest = new MergePullRequestSubject(options, { store: this.store, chains: this.chains, branches: this.branches, workItems: this.workItems, inspectionOf: (item, head) => this.reads.inspectionOf(item, head), commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, worktree, does) => this.pullRequest.githubCli(env, worktree, does), send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.openPullRequest = new OpenPullRequestSubject(options, { store: this.store, ledger: this.ledger, chains: this.chains, branches: this.branches, pullRequestDue: this.pullRequestDue, ending: this.ending, isClosed: () => this.closed, workItems: this.workItems, pullRequest: this.pullRequest, inspectionOf: (item, head) => this.reads.inspectionOf(item, head), send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
@@ -665,6 +664,7 @@ export class Daemon {
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
       turnOf: (item) => this.chainStage.turnOf(item),
     });
+    this.prerequisites = new PrerequisitesSubject(options, { store: this.store, recordsRead: this.recordsRead, chains: this.chains, isClosed: () => this.closed, queueChange: (step) => this.queueChange(step), chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain), startBuiltAfter: (workItemId) => this.chainStart.startBuiltAfter(workItemId), scheduleWatch: () => this.pullRequest.scheduleWatch() });
     this.chainRun = new ChainRunSubject(options, {
       store: this.store,
       ledger: this.ledger,
@@ -686,6 +686,7 @@ export class Daemon {
       commitBounds: () => this.commitBounds(),
       chainStage: this.chainStage,
       releases: this.releases,
+      prerequisites: this.prerequisites,
       runGate: (held, directory, standing, round, base, check, run) => this.gate.runGate(held, directory, standing, round, base, check, run),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.

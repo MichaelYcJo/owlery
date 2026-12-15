@@ -32,7 +32,7 @@ import type { ModelChoice, StageName } from "../shared/stage-models";
 import { type DecisionRecord, readDecisionRecord, withBatchQuestion, withNoBatch, withStep } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText, readIssueRecord } from "./issue-record";
-import { PrerequisitesUnread, readPrerequisites } from "./prerequisites-record";
+import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prerequisites-record";
 import type { Release } from "../shared/protocol-release";
 import { versionMoveSays } from "./release-opening";
 import type { RouteModels } from "./stage-models";
@@ -581,7 +581,7 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
     readPrerequisites(texts[1] ?? "", issue === null ? null : (readIssueRecord(issue)?.number ?? null));
   } catch (error) {
     if (!(error instanceof PrerequisitesUnread)) throw error;
-    throw new ChainStop(`${frame}/${PLAN_FILE} does not name the work its build waits for: ${error.message}`);
+    throw new ChainStop(planUnreadSays(`${frame}/${PLAN_FILE}`, error));
   }
   const loose = await uncommittedPaths(worktree);
   const outside = outsideFrame(loose, place, frame);
