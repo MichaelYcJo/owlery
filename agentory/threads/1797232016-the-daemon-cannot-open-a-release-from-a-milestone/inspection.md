@@ -78,3 +78,42 @@ target: b38ee3293 against 219834f92
 confirms: round-3#1
 Verdict: cleared
 ```
+
+## Run 3, at `9bc96b51b`
+
+The base `release/v0.8.0` now resolves through `origin/release/v0.8.0` to `d4d4e1a75`, the merge of #147. The block above, cleared at `b38ee3293`, lapsed at the merge `fc77529c8`, whose resolution changed `apps/desktop/src/daemon/daemon.ts`.
+
+The listing `git log --ignore-submodules=none --no-merges --name-only b38ee3293..HEAD ^d4d4e1a75` exited 0. It names two commits:
+
+- `df6b476eb`, which adds `inspection.md`;
+- `9bc96b51b`, which adds `trail/rounds/round-4.md`.
+
+Because a round record was written after that block, this run audits as a first run does. It read round 4's record and its one close, the merge's resolution (`git show --remerge-diff fc77529c8`) and the outgoing records again. The commits and runs that run 1 read and that no later commit touched stand as run 1 found them. Each run below ran in `<scratch>`, which was moved to `9bc96b51b` and built with `node build.mjs`.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The merge keeps #919's wiring (`chainStage: this.chainStage`, `releases: this.releases`) and carries #147's new `run` argument into `runGate`. | the coordinator's account of `fc77529c8`; `trail/rounds/round-4.md` *Confirmations* | `git show --remerge-diff --format= fc77529c8`; `daemon.ts:684-690`; `daemon-gate.ts:256`; `daemon-chain-run.ts:91`, `:117`, `:148-157` | holds (read). The resolution keeps both lines of #919's side, drops #147's nine arrows that #919 had folded into `chainStage`, and keeps #147's `runGate` with `run`. #147's arrows named the same nine acts as the `Pick` of `ChainRunUses`, so no act is lost. |
+| #147's `says` reaches the stage through the bound `runStage`. It is a parameter with a default (`daemon-chain-stage.ts:175`), so the typecheck cannot tell its loss. | round 4's Break A | `agentic mutate src/daemon/daemon-chain-run.ts --replace 'this.runStage = uses.chainStage.runStage.bind(uses.chainStage);' 'this.runStage = (a, b, c, d, e, f, g) => uses.chainStage.runStage(a, b, c, d, e, f, g);' --tests "node scripts/test-in-electron.mjs test/chain-gate-failures.test.ts test/chain-gate.test.ts"` | holds (executed). `red: the cases failed against the mutation (exit 1)`: `Tests 2 failed \| 26 passed (28)`, one of them `expected 'The fix pass of round 1 is running.' to be 'The fix pass of failure 1 of the chec…'`. |
+| The frame stage still reads the release after the merge (H6, *Done when* item 2's mechanism). | round 4's Break B; phase 3's mutation | `agentic mutate src/daemon/daemon-chain-run.ts --replace 'this.releases.releaseOf(repository.id, item.baseBranch)' 'null' --tests "node scripts/test-in-electron.mjs test/daemon-releases.test.ts -t A5"` | holds (executed). `red: the cases failed against the mutation (exit 1)`. An earlier attempt of both runs, made while the broad gate held the machine's slots, ended `timed out after 300s: no verdict` and is not read as a result. |
+| Round 4's finding 1, `deferred #1107`: the doc of `DaemonOptions.runDir` omits `releases.json`. | `trail/rounds/round-4.md`, finding 1 | `sed -n 72p apps/desktop/src/daemon/daemon.ts`; `gh issue view 1107 --json comments` | holds (executed). The doc stands as the finding says. #1107 holds a comment of 2026-12-15 that names the file and the fix. The deferral follows the chain cap of the repository's `CLAUDE.md` *Review*, since round 3 reached the chain's third finding. The finding is a doc comment of code, and no outgoing record states it. |
+| The broad run stands at HEAD. | `trail/gate.md` | its last `iadd` block; `git log --ignore-submodules=none --no-merges --name-only 9bc96b51b..9bc96b51b ^d4d4e1a75`; `grep -c "failing in one run of two"` | holds (executed). The record reads `run: 9bc96b51b against d4d4e1a75`: it ran the typecheck and 309 test files and passed. No commit follows it, and no file is named as failing in one run of two. The record is uncommitted in the worktree, where the gate writes it. |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/design.md` `## Rule changes`, every `file:`, `section:` and `from:` | the settle applies each operation | each named file at HEAD, by the same script as run 1; `git diff --stat 219834f92 d4d4e1a75 -- docs` printed nothing | holds (executed). All 14 sections stand, and each of the 12 `from:` texts stands once. #147 changed no document. |
+| The `to:` texts, correction rows, `## Removes`, *Phases* rows, *Operational impact*, `changelog.md`, `frame/questions.md` Q1 to Q4, and the rows of `gaps.md` | as in run 1 | `git diff --stat b38ee3293 HEAD -- <item>/`, which changes `inspection.md` and adds `round-4.md` alone; the merge changed no file of the release's subject but `daemon.ts`, whose release wiring the rows above read | holds: unchanged since runs 1 and 2, and no fact they state moved with the merge |
+| `frame/plan.md` *Judgments of the run*, the prefix row: `feat:`, and the pull request carries `Part of #919` | the pull request's `Part of #919` line; the body quotes the row | `docs/roadmap.md:131`; `frame/questions.md` Q1 and Q4; `gaps.md` A1 and A5; issues #1237 and #1239, open | holds (read), as run 2 read it; unchanged since `b38ee3293`. The pull request body itself is not read here (*Job*): `agentic pr-body --records` is the orchestrator's check before the spawn. |
+| `gaps.md`, open rows A1 and A5 | the settle reads them as the owner's | Q4; `docs/running/the-run.md` *The run* | holds as in run 1 |
+| `routing.md`, the `Review` and `Implementation` rows | the route that read the diff | the merge's resolution, a wiring of `daemon.ts` read by round 4 | holds (read): the route still fits |
+| Round 4 against the work | — | `trail/rounds/round-4.md` | read. The round confirmed `round-3#1` at `fc77529c8` and found one `should`, deferred. No finding of round 4 reads `fixed`, so this block confirms nothing and carries no `confirms:` line. |
+
+Owed outside the tree: issue #919 still names neither #1239 nor the run that it waits on (run 2). This is the orchestrator's write to the tracker.
+
+```iadd
+target: 9bc96b51b against d4d4e1a75
+Verdict: cleared
+```
