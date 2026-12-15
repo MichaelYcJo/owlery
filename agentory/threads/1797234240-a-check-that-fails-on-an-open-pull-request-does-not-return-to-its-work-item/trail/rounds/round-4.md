@@ -37,6 +37,11 @@ The screenshots of the view `check-failed`: the two in Night watch taken again a
 
 The three links under them, lines 23 to 27, stay as they are. After the edit, the probe of row 5 is expected to print nothing.
 
+```iadd
+verdict: fixed 8e7d34fce
+answer: gaps.md links each shot taken again after the merge at 7be4f8cba, the commit that holds it; the Register light shot keeps its link at c4882ab1f, where its object is the one HEAD holds.
+```
+
 ### 2. A row of *Judgments of the run* holds three cells, so `agentic pr-body` refuses the plan and no row under it is read
 
 ```iadd
@@ -50,6 +55,11 @@ Why it matters: the table of *Judgments of the run* has four columns, `Date | Ju
 
 ```markdown
 | 2026-12-15 | How many reads of a failure's output run at once? At most four, in the order each was first owed, an output owed again keeping its place and read only while its event stands unread, each starting the next as it ends; and a job's log keeps its end. | The frame bounded the events kept for each pull request (`CHECKS_KEPT`, 50) and not the reads across a turn, so three pull requests with 34 failed checks each started 102 reads at once, past GitHub's 100 concurrent requests (G9), at 36 to 42 MB each for `gh`. With the bound a turn passes 100 requests only with more than 96 pull requests due at once. The two operations of `## Rule changes` on the line's event are extended in place in the same commit. | fix pass 1's measurements of 2026-12-15 (`trail/rounds/round-1.md`, finding 2's close); `apps/desktop/src/daemon/daemon-pull-request.ts#readOutputs`; G9. |
+```
+
+```iadd
+verdict: fixed 7be4f8cba
+answer: the row on how many output reads run at once is replaced by the round's four-cell row.
 ```
 
 ### 3. The Register and Desk shots of `check-failed` were not taken again after the merge, which changed what that view draws in every theme
@@ -72,6 +82,11 @@ OWLERY_TEST_ALONE=1 OWLERY_SCREENSHOT_THEMES=desk OWLERY_SCREENSHOT_DIR=<scratch
 # Copy register-dark-check-failed.png, register-light-check-failed.png and desk-dark-check-failed.png
 # into the work item's screenshots/, commit them, and move their three links in gaps.md *Not done*
 # to that commit, as finding 1 moves the Night watch two.
+```
+
+```iadd
+verdict: fixed 7be4f8cba
+answer: Register dark and Desk dark are taken again at 927403aa6 and committed at 7be4f8cba with the meter drawn; Register light could not be reached under the run's 300 s bound (#1209), and a plan row states why it stands from c4882ab1f and that the merge changed only the sidebar's foot.
 ```
 
 ## Confirmations
