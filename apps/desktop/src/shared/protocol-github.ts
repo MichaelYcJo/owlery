@@ -41,7 +41,7 @@ export interface PullRequest {
   state: "open" | "merged" | "closed";
   /** The commit GitHub held as the pull request's head at the last read. */
   head: string;
-  /** The commit the pull request stage or a person's press last pushed; for a pull request the watch found open for a work item that owes a merge and the daemon pushed none of, its head when it was found; and for a cleared head the person pushed, whose body the watch rewrote (`daemon-pull-request.ts#PullRequestSubject.followHead`), that head. */
+  /** The commit the pull request stage or a person's press last pushed; for a pull request the look found open for a work item that stored no open one and the daemon pushed none of (`daemon-pull-request.ts#PullRequestSubject.adopt`), its head when it was found; and for a cleared head the person pushed, whose body the watch rewrote (`daemon-pull-request.ts#PullRequestSubject.followHead`), that head. */
   pushed: string;
   /** The result of its checks: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
   checks: "none" | "pending" | "passed" | "failed";
@@ -61,8 +61,30 @@ export interface PullRequest {
   held?: string | null;
   /** What GitHub said of whether the pull request can merge, at the last read that gave it. A daemon of an earlier build, a store it wrote, and a read whose `gh` did not send both fields hold none, which a client reads as nothing said. */
   mergeState?: MergeState;
+  /** One event for each check the last read listed failed at the head, in the order of `list` (`daemon/check-failures.ts#failuresAfter`). It is absent where no check failed at the head, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */
+  failedChecks?: FailedCheck[];
   /** The whole id of the commit GitHub gives as the merge commit of a pull request that reads `merged`, set by a read that found it merged, which the hold of a work item built after this one reads (`daemon/prerequisite-hold.ts`). Absent on any other, and on one a daemon of an earlier build stored. */
   mergeCommit?: string;
+}
+
+/**
+ * A check that failed at a followed pull request's head, as the daemon stores
+ * it: one event while its `name` and its `head` are the same across reads.
+ * `name` is the check's name as the read's list gives it; `link` its address
+ * as GitHub gave it, or null; `head` the whole id of the head commit the same
+ * read gave, at which it failed; `since` the daemon's clock in milliseconds
+ * at the first read that listed it failed at that head. `output` says what
+ * the daemon holds of what GitHub gives of the failure
+ * (`daemon/check-output.ts`): `kept` where it keeps its text, which a client
+ * asks for with `readCheckOutput`, `none` where GitHub gave no text, and
+ * `unread` where no read of its text has succeeded.
+ */
+export interface FailedCheck {
+  name: string;
+  link: string | null;
+  head: string;
+  since: number;
+  output: "kept" | "none" | "unread";
 }
 
 /** What `gh pr view` gives of whether a pull request can merge: its `mergeable` and its `mergeStateStatus`, each value GitHub sends that is none of these read as `UNKNOWN`. The window says it beside the merge button, and no merge reads it. */

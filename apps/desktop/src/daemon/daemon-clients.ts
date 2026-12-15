@@ -330,12 +330,14 @@ export class ClientsSubject {
     };
   }
 
-  /** Sends every client the whole of the lists, after one of them changed. */
+  /** Sends every client the whole of the lists, after one of them changed, and arranges the watch's next turn from the work items they now hold. */
   broadcastInbox(): void {
     this.broadcast({ type: "inbox", ...this.lists() });
     // Every change of a pane's `alive` or `state` ends here.
     this.machine.settleHold();
     this.machine.agentsCounted();
+    // A creation, a hand-over, a restore, a rename and a branch taken up send the lists once the store holds the change, so a work item one of them made followed or looked for is read or looked for from that change, and not at the next hello or `readLists` (`daemon-pull-request.ts#PullRequestSubject.scheduleWatch`).
+    this.pullRequest.scheduleWatch();
     for (const ask of [...this.idleWaits]) ask();
   }
 

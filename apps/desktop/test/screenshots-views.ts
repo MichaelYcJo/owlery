@@ -2,9 +2,8 @@
 // view of ./screenshots.ts's list to the front of the app ./screenshots-app.ts
 // started, as a person does, waits until it is drawn, and closes what it
 // opened over the window.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { afterAll } from "vitest";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { stoppedSays } from "../src/daemon/chain/says";
 import { modelText } from "../src/shared/inspection-sheet";
 import { workflowText } from "../src/daemon/records-place";
@@ -25,11 +24,13 @@ import { paneOffer } from "../src/renderer/view/pane";
 import { spanSays } from "../src/renderer/view/line-comments";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { OFFERED, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
+import { OFFERED, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
 import { editViews } from "./screenshots-edit";
 import { releaseViews } from "./screenshots-release";
 import { keepNoneReady, readySettings } from "./screenshots-ready";
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
+import { checkViews } from "./screenshots-check";
+import { adoptionViews } from "./screenshots-adoptions";
 import type { UsageView } from "./screenshots-usage";
 import { hotfixCountSays } from "../src/renderer/view/open-pull-request";
 
@@ -122,78 +123,6 @@ const writeAccepted = (): void => {
   git(made.repo, "add", CONFIG);
 };
 /**
- * The scene's source repository, made at the first view of the dialog of the
- * shared workflows, which every later one reads. It stands under `/tmp`, not
- * under the scene's folder, because the dialog prints its `file://` address,
- * and the system's temporary folder would put this machine's own folder name
- * into a committed shot. It is removed after the run's last case.
- */
-let shared: ReturnType<typeof sharedSource> | undefined;
-/** The title of the copy's entry in that dialog, and the expression that reads the entry of a title in one of its lists. */
-/** An entry's title as the window shows it, the name drawn as code with no backtick shown. */
-const SHARED_COPY_TITLE = `Inspector module ${SHARED_MODULE}`;
-const sharedEntry = (list: string, title: string): string => `[...document.querySelectorAll("#${list} li")].find((item) => item.querySelector(".name").textContent === ${JSON.stringify(title)})`;
-
-/**
- * Opens the dialog of the scene repository's shared workflows from its
- * menu, once the scene's source repository stands and the repository's
- * branch holds a copy of the source's module adopted at its first commit,
- * which the source has a newer version of. It waits until the dialog has
- * read the copy's source. The leave of the last view of the dialog takes
- * the commit of the copy back.
- */
-const openShared = async (): Promise<void> => {
-  shared ??= sharedSource(sharedFolder(), git, (path, text) => {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-  });
-  if (git(made.repo, "log", "-1", "--format=%s").trim() !== SHARED_COPY_SUBJECT) {
-    for (const [path, text] of Object.entries(shared.copy)) {
-      mkdirSync(dirname(join(made.repo, path)), { recursive: true });
-      writeFileSync(join(made.repo, path), text);
-    }
-    git(made.repo, "add", ...Object.keys(shared.copy));
-    git(made.repo, "commit", "--quiet", "-m", SHARED_COPY_SUBJECT);
-  }
-  await show.inbox();
-  await app.click(`#repositories section[data-repository="1"] .repository-menu`);
-  await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
-  await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
-  await app.until(`document.getElementById("adoptions-dialog").open && ${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}?.querySelector(".why")?.textContent === ${JSON.stringify(`A newer version at ${shared.newer}.`)} && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows with the copy's newer version");
-};
-/** The folder of the scene's source repository, once it is made. */
-let sharedAt: string | undefined;
-/** A new folder under `/tmp` for the scene's source repository. */
-const sharedFolder = (): string => (sharedAt = mkdtempSync("/tmp/team-flows-"));
-afterAll(() => {
-  if (sharedAt !== undefined) rmSync(sharedAt, { recursive: true, force: true });
-});
-/** Closes the dialog of the shared workflows, which commits nothing. */
-const closeShared = async (): Promise<void> => {
-  await app.click("#adoptions-close");
-  await dialogClosed("adoptions-dialog");
-};
-/** Opens the dialog of the scene repository's shared workflows from its menu, as the branch stands, and waits until it has read the repository. */
-const openSharedAsItStands = async (): Promise<void> => {
-  await show.inbox();
-  await app.click(`#repositories section[data-repository="1"] .repository-menu`);
-  await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
-  await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
-  await app.until(`document.getElementById("adoptions-dialog").open && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows");
-};
-/** Whether the scene's source at its GitHub address stands: the view of the count makes it at its first appearance, and every later one reads it. */
-let sharedOnGitHubMade = false;
-/** Commits each file to the scene repository's branch, as one commit the view's leave takes back. */
-const commitToScene = (files: Record<string, string>, subject: string): void => {
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(made.repo, path)), { recursive: true });
-    writeFileSync(join(made.repo, path), text);
-  }
-  git(made.repo, "add", ...Object.keys(files));
-  git(made.repo, "commit", "--quiet", "-m", subject);
-};
-
-/**
  * A press of the right button on the element a selector finds, as a person's press arrives: in its middle, or at the bottom left of
  * its box, 4 pixels from its left edge and 1 from its bottom edge. A press there that the page would give to another element would
  * open that element's menu or none, and the wait for the menu would then fail naming neither. So the press waits until the point is
@@ -252,6 +181,7 @@ async function toChanges(): Promise<void> {
 
 const edit = editViews(() => show.files());
 const release = releaseViews(() => show.inbox());
+const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 
 export const show: Record<Exclude<View, UsageView>, () => Promise<void>> = {
   summary: async () => {
@@ -389,6 +319,8 @@ export const show: Record<Exclude<View, UsageView>, () => Promise<void>> = {
   },
   ...edit.show,
   ...release.show,
+  ...checkViews.show,
+  ...adoptions.show,
   lapsed: async () => {
     await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(LAPSED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Inspection lapsed, cleared at ${lapsedClearedAt.slice(0, 7)}`)} && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(`\`${AFTER_THE_INSPECTION}\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.`)} && [...document.querySelectorAll("#view-inspection button")].filter((button) => button.closest("[hidden]") === null).map((button) => button.textContent).join() === "New inspection" && [...document.querySelectorAll("#back .stage")].length > 0 && [...document.querySelectorAll("#back .stage")].every((line) => line.querySelector(".model")?.textContent === "") && ${CRAFTER_NOTE} === "1 commit" && document.querySelector('${place("inspector")} .note')?.textContent === "Inspection lapsed" && document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .lapsed-by")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${lapsedBy.slice(0, 7)}`)}) && [...document.querySelectorAll("#back .sum")].some((sum) => sum.textContent.includes("ran outside Owlery's daemon")) && !document.getElementById("pull-request-offer").hidden && document.querySelector("[data-pull-request-says]")?.textContent.startsWith(${JSON.stringify(`The inspection cleared at \`${lapsedClearedAt.slice(0, 7)}\` lapsed at \`${lapsedBy.slice(0, 7)}\``)}) && document.querySelector("#pull-request-offer [data-way-back] .new-inspection:not([hidden]) button")?.textContent === "New inspection"`, "the lapsed work item's view with the inspection sheet in front, naming the commit that lapsed it and saying that its stages ran outside the daemon, each line's cell of the model column empty, its crafter's place counting that commit alone, the lapsed inspection and its sentence at its foot, with the control New inspection after them, and its pull request section's refusal with New inspection beside it");
@@ -701,61 +633,6 @@ export const show: Record<Exclude<View, UsageView>, () => Promise<void>> = {
     await app.click(CHECK_BUTTON);
     await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && document.getElementById("records-move").textContent.includes("does not read \`Accepted inspectors\`, so every inspector module clears a pull request there until the move.") && document.getElementById("records-move").textContent.endsWith("does not read \`Hotfix prefix\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move, which says that the older check does not read the list of accepted inspectors");
   },
-  adoptions: openShared,
-  "adoptions-plan": async () => {
-    await openShared();
-    await app.evaluate(`${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}.querySelector("button.offer").click()`);
-    await app.until(`!document.getElementById("adoptions-plan").hidden && !document.getElementById("adoptions-submit").disabled && document.querySelectorAll("#adoptions-plan-files .removed").length > 0`, "the plan of the copy's update with the lines it removes and adds");
-  },
-  "adoptions-listed": async () => {
-    await openShared();
-    await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(shared?.address ?? "")}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-    await app.click("#adoptions-list");
-    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.querySelector("button.offer")?.textContent === "Adopt…"`, "the source's listing");
-    // The listing stands under the copies, so the dialog scrolls until the line of what it read is at its top.
-    await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
-  },
-  "adoptions-search": async () => {
-    // The same words searched twice: the second answer is the one the daemon kept, whichever appearance came before it, so every shot says the time GitHub gave it.
-    await openSharedAsItStands();
-    await app.evaluate(`(() => { const field = document.getElementById("adoptions-words"); field.value = ${JSON.stringify(SHARED_WORDS)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-    for (const _ of [0, 1]) {
-      await app.click("#adoptions-search");
-      await app.until(`document.querySelectorAll("#adoptions-found li").length === 3 && document.getElementById("adoptions-search-says").textContent.startsWith("GitHub's search finds 3 repositories")`, "the repositories GitHub's search found");
-    }
-    await app.until(`document.getElementById("adoptions-search-says").textContent.includes("GitHub gave this answer at")`, "the search answered from the answer the daemon kept");
-    await app.evaluate(`document.getElementById("adoptions-words-label").scrollIntoView({ block: "start" })`);
-  },
-  "adoptions-counted": async () => {
-    // The scene's source at its GitHub address, listed twice under a list of accepted inspectors that leaves its module out: the second count is the one the daemon kept, so the shot says the time GitHub counted the copies.
-    if (!sharedOnGitHubMade) {
-      sharedSource(join(made.base, SHARED_ON_GITHUB_FOLDER), git, (path, text) => {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, text);
-      });
-      sharedOnGitHubMade = true;
-    }
-    writeAccepted();
-    git(made.repo, "commit", "--quiet", "-m", "chore: name the inspector modules the repository accepts");
-    await openSharedAsItStands();
-    await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(SHARED_ON_GITHUB)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-    for (const _ of [0, 1]) {
-      await app.click("#adoptions-list");
-      await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("In ana-dev/web, kim-lab/api.") && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("leaves out the inspector module ${SHARED_MODULE}")`, "the source's listing with each file's count and the note of the module the list leaves out");
-    }
-    await app.until(`document.getElementById("adoptions-read").textContent.includes("GitHub counted these copies at")`, "the listing answered from the count the daemon kept");
-    await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
-  },
-  "adoptions-mark": async () => {
-    // The repository at a GitHub address with a module of its own, whose topics the stand-in for gh reads as none, so the dialog offers the mark; the press shows what the setting does, and nothing is set.
-    git(made.repo, "remote", "add", "origin", OWN_ORIGIN);
-    commitToScene(OWN_MODULE, "feat: an inspector module of our own");
-    await openSharedAsItStands();
-    await app.until(`!document.getElementById("adoptions-mark-offer").hidden`, "the offer of the mark");
-    await app.click("#adoptions-mark-offer");
-    await app.until(`!document.getElementById("adoptions-mark-confirm").hidden`, "what the setting of the mark does");
-    await app.evaluate(`document.getElementById("adoptions-own-head").scrollIntoView({ block: "start" })`);
-  },
   "merge-conflict": async () => {
     // The finished work item's view once GitHub reads its pull request as conflicting: the stand-in for gh answers so while its file stands, and the refresh of the sidebar's head has the daemon read the pull request again. The button stays pressable, with GitHub's sentence after its own.
     writeFileSync(CONFLICT_FILE(), "");
@@ -800,6 +677,8 @@ export const show: Record<Exclude<View, UsageView>, () => Promise<void>> = {
 export const leave: Partial<Record<View, () => Promise<void>>> = {
   ...edit.leave,
   ...release.leave,
+  ...checkViews.leave,
+  ...adoptions.leave,
   drafts: async () => {
     // The inbox's list is scrolled back to its top, as every other view draws it.
     await app.evaluate(`document.getElementById("inbox-lines").scrollTop = 0`);
@@ -954,25 +833,6 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await dialogClosed("records-dialog");
     git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
     await app.until(`document.querySelector('#repositories section[data-repository="1"]') && !document.querySelector('${CHECK_BUTTON}')`, "the repository's row with no button of an older check");
-  },
-  adoptions: closeShared,
-  "adoptions-plan": closeShared,
-  "adoptions-listed": async () => {
-    // The commit of the copy is taken back, so the next appearance's first view of the dialog makes it again and every other view draws the branch as before.
-    await closeShared();
-    if (git(made.repo, "log", "-1", "--format=%s").trim() === SHARED_COPY_SUBJECT) git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
-  },
-  "adoptions-search": closeShared,
-  "adoptions-counted": async () => {
-    // The list of accepted inspectors is taken back with its commit.
-    await closeShared();
-    git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
-  },
-  "adoptions-mark": async () => {
-    // The module of the repository's own is taken back with its commit, and so is its remote `origin`, which no other view draws.
-    await closeShared();
-    git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
-    git(made.repo, "remote", "remove", "origin");
   },
   "merge-conflict": async () => {
     // GitHub reads the pull request clean again, and the view says nothing of GitHub, as every other view draws it.

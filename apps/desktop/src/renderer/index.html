@@ -774,6 +774,10 @@
       #pull-request-checks { color: var(--ink-muted); }
       #pull-request-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
       #pull-request-list .words { flex: none; font-size: var(--size-caption); }
+      #pull-request-list li.failed-check { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+      #pull-request-list li.failed-check > .row { flex: 1; width: auto; min-width: 0; }
+      #pull-request-list .check-says, #pull-request-list .output-note { flex-basis: 100%; padding: 0 var(--space-2); font-size: var(--size-caption); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
+      #pull-request-list .check-output { flex-basis: 100%; box-sizing: border-box; padding: 0 var(--space-2) var(--space-2); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       #pull-request-more { padding: var(--space-2) var(--space-2) 0; }
       #pull-request-failure { padding: var(--space-3) var(--space-2) 0; color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
       #pull-request-held { padding: var(--space-3) var(--space-2) 0; color: var(--ink); overflow-wrap: anywhere; user-select: text; }

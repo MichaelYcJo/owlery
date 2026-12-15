@@ -6,9 +6,10 @@
 // merge commit, after a fetch of a remote's base where it does not
 // (`take-base.ts#baseHoldsRead`); the read a chain's turn takes at the step
 // `build`, which owes a wait or the merge of the base (`builtAfterAt`); the hold's turn, which reads git outside the queue of changes, and in one step of it writes again the sentence of each chain
-// that rests on the hold and starts each one whose hold passes (`turn`); and
-// the work items whose pull request the watch reads while no client is
-// connected because a chain rests on them (`awaited`). The root
+// that rests on the hold and starts each one whose hold passes (`turn`). The
+// pull request of a work item a chain rests on is the watch's to read, as it
+// reads every followed pull request whether or not a client is connected
+// (`pull-request-watch.ts#watches`). The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`PrerequisitesUses`). What it alone reads and writes stands here.
@@ -53,15 +54,11 @@ export interface PrerequisitesUses {
   chainSet: (workItemId: number, chain: Chain) => void;
   /** Starts a chain that rests on the hold, in the step of the queue that asks, and throws the refusal (`daemon-chain-start.ts#ChainStartSubject.startBuiltAfter`). */
   startBuiltAfter: (workItemId: number) => Promise<void>;
-  /** Arranges the watch's next turn (`daemon-pull-request.ts#PullRequestSubject.scheduleWatch`). */
-  scheduleWatch: () => void;
   /** The daemon's keeper of the fetches of bases, through which the hold fetches a remote's base (`take-base.ts#baseHoldsRead`). */
   fetches: Pick<BaseFetches, "fetch">;
 }
 
 export class PrerequisitesSubject {
-  // The work items whose pull request a chain that rests on the hold waits for, as the last turn read them (`awaited`).
-  private awaitedIds: ReadonlySet<number> = new Set();
   // What the store held of what the hold reads, at the last write that queued a turn (`changed`).
   private seen = "";
   // Whether a turn is asked for and has not begun, so a write meanwhile asks for no second one.
@@ -75,7 +72,6 @@ export class PrerequisitesSubject {
   private readonly queueChange: PrerequisitesUses["queueChange"];
   private readonly chainSet: PrerequisitesUses["chainSet"];
   private readonly startBuiltAfter: PrerequisitesUses["startBuiltAfter"];
-  private readonly scheduleWatch: PrerequisitesUses["scheduleWatch"];
   private readonly fetches: PrerequisitesUses["fetches"];
 
   constructor(
@@ -89,16 +85,10 @@ export class PrerequisitesSubject {
     this.queueChange = uses.queueChange;
     this.chainSet = uses.chainSet;
     this.startBuiltAfter = uses.startBuiltAfter;
-    this.scheduleWatch = uses.scheduleWatch;
     this.fetches = uses.fetches;
     uses.store.onWrite(() => this.changed());
     // The daemon's start reads each chain that rested on the hold when the daemon before it ended (`frame/design.md` P18 of #917).
     this.turnSoon();
-  }
-
-  /** Whether the watch reads the work item's open pull request while no client is connected: a chain that rests on the hold waits for it, as the last turn read it (`pull-request-watch.ts#watchedNow`). */
-  awaited(workItemId: number): boolean {
-    return this.awaitedIds.has(workItemId);
   }
 
   /**
@@ -191,13 +181,10 @@ export class PrerequisitesSubject {
    * merge of the base where it does not (`builtAfterAt`). A start refused
    * leaves the chain `stopped` with `prerequisite-hold.ts#notStartedSays`. A
    * work item whose worktree holds no directory that names its branch is
-   * passed over. Once that step ended, the work items the holds looked up
-   * become the ones the watch reads with no client connected (`awaited`), and
-   * the watch's turn is arranged again where they changed. A daemon that
-   * closes ends the turn at its next chain, and its step then starts nothing.
+   * passed over. A daemon that closes ends the turn at its next chain, and its
+   * step then starts nothing.
    */
   private async turn(): Promise<void> {
-    const awaited = new Set<number>();
     const read: { id: number; resting: Chain; hold: Hold | null }[] = [];
     for (const held of this.resting()) {
       if (this.isClosed()) return;
@@ -207,9 +194,7 @@ export class PrerequisitesSubject {
       if (directory === null || resting === null) continue;
       let hold: Hold | null;
       try {
-        const holding = await this.holdOf(held, relative(item.worktree, directory), await worktreeHead(item.worktree));
-        for (const id of holding.awaited) awaited.add(id);
-        hold = holding.hold;
+        hold = (await this.holdOf(held, relative(item.worktree, directory), await worktreeHead(item.worktree))).hold;
       } catch {
         hold = null;
       }
@@ -232,14 +217,10 @@ export class PrerequisitesSubject {
         }
       }
     });
-    if (this.isClosed() || (awaited.size === this.awaitedIds.size && [...awaited].every((id) => this.awaitedIds.has(id)))) return;
-    this.awaitedIds = awaited;
-    this.scheduleWatch();
   }
 
   /**
-   * The hold of the work item at the head given, the ids of the work items it
-   * looked up for the issues the plan names, and the base as its ref stands
+   * The hold of the work item at the head given, and the base as its ref stands
    * after the hold's fetch, or null where it names none. The plan's block is
    * read at the head with the issue of the head's `issue.md` as the work
    * item's own (`prerequisites-record.ts#readPrerequisites`), whose refusal
@@ -260,7 +241,7 @@ export class PrerequisitesSubject {
    * commit is read, and a fetch that fails there leaves the base as the clone
    * holds it and the hold as it passed.
    */
-  private async holdOf({ item, repository }: Held, inside: string, head: string): Promise<{ hold: Hold; awaited: number[]; base: TakenBase | null }> {
+  private async holdOf({ item, repository }: Held, inside: string, head: string): Promise<{ hold: Hold; base: TakenBase | null }> {
     const plan = await fileAt(item.worktree, head, `${inside}/${FRAME_FOLDER}/${PLAN_FILE}`);
     const issue = plan === null ? null : await fileAt(item.worktree, head, `${inside}/${ISSUE_FILE}`);
     const own = issue === null ? null : (readIssueRecord(issue)?.number ?? null);
@@ -271,18 +252,16 @@ export class PrerequisitesSubject {
       if (!(error instanceof PrerequisitesUnread)) throw error;
       throw new ChainStop(planUnreadSays(`${inside}/${FRAME_FOLDER}/${PLAN_FILE}`, error));
     }
-    if (named.length === 0) return { hold: { waits: false, commits: [], unnamed: false }, awaited: [], base: null };
+    if (named.length === 0) return { hold: { waits: false, commits: [], unnamed: false }, base: null };
     const { baseBranch } = item;
     const ref = baseBranch === null ? null : await baseRef(repository.folder, baseBranch);
     const base: HoldBase = { name: baseBranch ?? (item.baseCommit ?? "").slice(0, 7), local: ref?.startsWith("refs/heads/") === true };
     const read = ref === null || baseBranch === null ? null : baseHoldsRead(this.fetches, repository.folder, baseBranch, ref);
     const holds = (commit: string): Promise<boolean> => read?.holds(commit) ?? Promise.resolve(false);
     const found = new Map<number, Prerequisite[]>();
-    const awaited: number[] = [];
     for (const other of besideOn({ item, repository }, this.store.workItems())) {
       const { issue: its, inside: within } = await this.issueOf(other);
       if (its === null || (own === null && !named.includes(its.number))) continue;
-      if (named.includes(its.number)) awaited.push(other.item.id);
       found.set(its.number, [...(found.get(its.number) ?? []), await this.prerequisiteOf(other, its, within, holds)]);
     }
     const failure = read === null ? null : await read.fetchFailed();
@@ -290,7 +269,7 @@ export class PrerequisitesSubject {
     // A pass on a merged pull request that names no merge commit takes the base as its remote holds it.
     if (!hold.waits && hold.unnamed && ref !== null && baseBranch !== null) await fetchForHold(this.fetches, repository.folder, baseBranch, ref);
     const commit = ref === null || baseBranch === null ? null : await commitNamed(repository.folder, ref);
-    return { hold, awaited, base: commit === null || baseBranch === null ? null : { name: baseBranch, commit } };
+    return { hold, base: commit === null || baseBranch === null ? null : { name: baseBranch, commit } };
   }
 
   /**

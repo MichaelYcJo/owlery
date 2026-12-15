@@ -1,14 +1,15 @@
 // The notifications, apart from the window that raises them: the ones for a
 // request whose batch became ready, a work item parked with its questions, a
 // chain that stopped, an inspection that lapsed, a pull request that made a
-// line wait or finish and a session whose agent waits or finished, and what a
-// click on a session's notification opens. Like every module of this folder,
-// it draws nothing.
+// line finish, a check that failed at a pull request's head and a session
+// whose agent waits or finished, and what a click on a session's
+// notification opens. Like every module of this folder, it draws nothing.
+import type { FailedCheck, PullRequest } from "../../shared/protocol-github";
 import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { INSPECTION_LAPSED } from "./inspection-words";
 import { lineStateOf, pullRequestRow } from "../../shared/line-state";
-import { stateHeading } from "./line";
+import { checkFailedSays, stateHeading } from "./line";
 import { readyRequests } from "./questions";
 import { tabLabel } from "./words";
 import { chainOf, parkedWith, pullRequestOf } from "../../shared/work-item-reads";
@@ -80,20 +81,38 @@ export function lapseNotifications(before: readonly WorkItem[], workItems: reado
 /** The rows of the rule of a line's state that a work item's branch gives, after its inspection lapsed: its pull request's and a cleared inspection's (`line-state.ts#lineState`, rows 13 to 18). */
 const BRANCH_ROWS: readonly string[] = ["checks", "check", "merged", "closed", "cleared", "pull-request"];
 
+/** The failed-check events of `pullRequest` that `was`, the work item's pull request as the window held it before, did not hold: an event is the same while its check's name and its head are (`protocol-github.ts#FailedCheck`). */
+function newFailures(pullRequest: PullRequest, was: PullRequest | null): FailedCheck[] {
+  const held = was?.failedChecks ?? [];
+  return (pullRequest.failedChecks ?? []).filter((event) => !held.some((earlier) => earlier.name === event.name && earlier.head === event.head));
+}
+
 /**
- * The notifications for the work items whose pull request made their lines
- * begin to wait or finish since the window's lists were `before`: one for
- * each of `workItems` with a pull request whose line's state, as the daemon
- * sent it or the rule gives it with `sessions` (`line-state.ts#lineStateOf`),
- * comes from one of `BRANCH_ROWS`, where the state the pull request gives
- * (`line-state.ts#pullRequestRow`) is waiting or finished and is not the
- * state the work item's pull request gave in `before`, the work items and
- * the archived ones the window held. A pull request that opens is one that
- * finishes. It is titled with the work item's title and says that state's
- * heading, as a pane's notification says it. None is given while the
- * inspection the branch's head holds lapsed, since the inspection gives the
- * line then and raised its own notification when it lapsed
- * (`lapseNotifications`). None is given for a work item whose notifications are muted, nor for
+ * The notifications for the work items whose pull request changed since the
+ * window's lists were `before`, the work items and the archived ones the
+ * window held, in the order of `workItems`, each titled with the work
+ * item's title:
+ *
+ * - one for each failed-check event the pull request holds that the work
+ *   item's pull request in `before` did not hold (`newFailures`), in the
+ *   order of its events, which says "Check failed:" and the check's name
+ *   (`frame/design.md` P4 of #70). A check that fails while the line
+ *   already waits, and one that fails at a new head, are each told, and
+ *   so is each event of a pull request the window first holds, as at its
+ *   start. A daemon of an earlier build sends no events, so its failed
+ *   checks are told by none;
+ * - then one where the pull request made the line finish: its line's state,
+ *   as the daemon sent it or the rule gives it with `sessions`
+ *   (`line-state.ts#lineStateOf`), comes from one of `BRANCH_ROWS`, and the
+ *   state the pull request gives (`line-state.ts#pullRequestRow`) is
+ *   finished and is not the state the work item's pull request gave in
+ *   `before`. A pull request that opens is one that finishes. It says that
+ *   state's heading, as a pane's notification says it. None is given while
+ *   the inspection the branch's head holds lapsed, since the inspection
+ *   gives the line then and raised its own notification when it lapsed
+ *   (`lapseNotifications`).
+ *
+ * None is given for a work item whose notifications are muted, nor for
  * `inFront`, the work item whose view is in front of a focused window. An
  * archived work item is not among `workItems`, so none is given for one.
  */
@@ -102,13 +121,15 @@ export function pullRequestNotifications(before: readonly WorkItem[], workItems:
     .filter((workItem) => !workItem.muted && workItem.id !== inFront)
     .flatMap((workItem) => {
       const pullRequest = pullRequestOf(workItem);
-      const why = lineStateOf(workItem, workItems, sessions, paneKinds).why;
-      if (pullRequest === null || why === null || !BRANCH_ROWS.includes(why)) return [];
-      const gives = pullRequestRow(pullRequest).is;
-      if (gives === "working") return [];
+      if (pullRequest === null) return [];
+      const told = (body: string) => ({ workItemId: workItem.id, title: workItem.title, body });
       const earlier = before.find((item) => item.id === workItem.id);
       const was = earlier ? pullRequestOf(earlier) : null;
-      return was !== null && pullRequestRow(was).is === gives ? [] : [{ workItemId: workItem.id, title: workItem.title, body: stateHeading(gives) }];
+      const failed = newFailures(pullRequest, was).map((event) => told(checkFailedSays(event.name)));
+      const why = lineStateOf(workItem, workItems, sessions, paneKinds).why;
+      const gives = pullRequestRow(pullRequest).is;
+      if (why === null || !BRANCH_ROWS.includes(why) || gives !== "finished") return failed;
+      return was !== null && pullRequestRow(was).is === gives ? failed : [...failed, told(stateHeading(gives))];
     });
 }
 

@@ -1,11 +1,18 @@
 #!/bin/sh
 # The stand-in for the person's `gh` in the screenshot run, whose login shell
 # (sample-pane.sh) puts this folder first on its PATH. It reaches no GitHub.
-# The daemon reads a stored pull request again while a window is connected,
-# and this answers that read: the pull request open into `main`, with the
-# worktree's head as its head and two checks that passed, which GitHub reads
-# as mergeable and clean, or as conflicting while the file
-# `sample-gh.conflict` stands in the daemon's run folder. It answers the list
+# The daemon reads a stored pull request again, and this answers that read:
+# the pull request open into `main`, with the worktree's head as its head and
+# two checks that passed, which GitHub reads as mergeable and clean, or as
+# conflicting while the file `sample-gh.conflict` stands in the daemon's run
+# folder. While the file `sample-gh.check-failed` stands there, it reads the
+# check `records` failed at the head, and it answers the daemon's reads of
+# what GitHub gives of that failure: the check runs of that name at a commit,
+# with one GitHub's Actions ran, its one annotation at the level `failure`,
+# and the log of its failed steps, which holds a colour code of the terminal.
+# It answers the daemon's look for the pull request of a work item
+# whose branch was pushed, the list of the repository's open pull requests,
+# with none. It answers the list
 # of the repository's open issues with two issues, the list of the ones
 # assigned to the person with the first of them, the search of the open issues
 # for any words with one more open issue that neither list holds, and the read
@@ -36,7 +43,30 @@ case "$1 $2" in
   "pr view")
     merge='"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"'
     [ ! -e "$OWLERY_RUN_DIR/sample-gh.conflict" ] || merge='"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY"'
-    printf '{"number":12,"url":"%s","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"records","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/actions/runs/7/job/21"},{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/runs/22"}]}\n' "$url" "$(git rev-parse HEAD)" "$merge"
+    records='SUCCESS'
+    [ ! -e "$OWLERY_RUN_DIR/sample-gh.check-failed" ] || { records='FAILURE'; merge='"mergeable":"MERGEABLE","mergeStateStatus":"UNSTABLE"'; }
+    printf '{"number":12,"url":"%s","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"records","status":"COMPLETED","conclusion":"%s","detailsUrl":"https://github.com/owner/project/actions/runs/7/job/21"},{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/runs/22"}]}\n' "$url" "$(git rev-parse HEAD)" "$merge" "$records"
+    ;;
+  "api repos/owner/project/commits/"*"/check-runs?check_name=records&"*)
+    printf '{"total_count":1,"check_runs":[{"id":21,"name":"records","details_url":"https://github.com/owner/project/actions/runs/7/job/21","html_url":"https://github.com/owner/project/actions/runs/7/job/21","app":{"slug":"github-actions"},"output":{"title":null,"summary":null,"text":null,"annotations_count":1}}]}\n'
+    ;;
+  "api repos/owner/project/check-runs/21/annotations?"*)
+    printf '[{"path":".github","start_line":1,"annotation_level":"failure","message":"Process completed with exit code 1."}]\n'
+    ;;
+  "run view")
+    case "$*" in
+      *"--job 21 --log-failed "*)
+        step='records\tCheck the records\t2026-12-15T09:12:0'
+        printf "${step}3.4512345Z ##[group]Run node scripts/check-records.mjs\n${step}4.1023456Z agentory/threads/1797300000-export-the-history/gaps.md: the table under \"Not verified\" names no one who must answer its first row\n${step}4.1034567Z \033[31m1 record refused\033[0m\n${step}4.2045678Z ##[error]Process completed with exit code 1.\n"
+        ;;
+      *)
+        echo "the stand-in for gh reads the log of the failed steps of the job 21 alone" >&2
+        exit 97
+        ;;
+    esac
+    ;;
+  "pr list")
+    printf '[]\n'
     ;;
   "issue list")
     # The person the stand-in is logged in as, dana, is assigned the first issue.
@@ -76,7 +106,7 @@ case "$1 $2" in
     printf '{"data":{"repository":{"viewerPermission":"ADMIN","releases":{"nodes":[%s,%s,%s,{"name":"Release 0.1.0","tagName":"v0.1.0","isDraft":false,"url":"https://github.com/owner/project/releases/tag/v0.1.0","createdAt":"2026-10-30T09:00:00Z"}]}}}}\n' "$(draft 'Release 0.3.0' v0.3.0 a3f9c1d20b7e 2026-12-12T10:20:00Z)" "$(draft '' v0.2.1 7c1e5b90d4a2 2026-12-05T08:00:00Z)" "$(draft 'Release 0.2.0' v0.2.0 e82b6a4f13c0 2026-11-24T16:45:00Z)"
     ;;
   *)
-    echo "the stand-in for gh answers pr view, issue list, issue view, search repos, search code, repo view, api graphql and the read of the milestones alone" >&2
+    echo "the stand-in for gh answers pr view, pr list, issue list, issue view, search repos, search code, repo view, api graphql, the read of the milestones and the reads of the failure of the check records alone" >&2
     exit 97
     ;;
 esac

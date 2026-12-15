@@ -16,7 +16,7 @@ import type { Chain, ChainStage, Inspection, TakenWork } from "../src/shared/pro
 import type { CommitInfo, WorkItem } from "../src/shared/protocol-work-item";
 import type { Decision, Question } from "../src/shared/protocol-decisions";
 import type { Machine } from "../src/shared/protocol-machine";
-import type { PullRequest } from "../src/shared/protocol-github";
+import type { FailedCheck, PullRequest } from "../src/shared/protocol-github";
 import { commit, headless, HOUR, KINDS, LOGIN, MACHINE, MINUTE, NOW, RUNNING_SETUP, SEARCH, session, lineAge, secondRow } from "./view-fixtures";
 
 describe("inboxLine", () => {
@@ -673,23 +673,48 @@ describe("a work item's pull request", () => {
     expect(secondRow({ ...PASSED, questions: [asked] }, undefined, false).says).toBe("question");
   });
 
-  it("notifies of a work item whose pull request makes its line begin to wait or finish, once, and of none that is muted, in front, or whose line a pane or a chain gives", () => {
+  it("notifies of a work item whose pull request makes its line finish, once, and of none that is muted, in front, or whose line a pane or a chain gives", () => {
     const toldOf = (workItem: WorkItem, body: string) => ({ workItemId: workItem.id, title: workItem.title, body });
-    expect(pullRequestNotifications([PENDING], [FAILED], [], KINDS, undefined)).toEqual([toldOf(FAILED, "Needs you")]);
     expect(pullRequestNotifications([PENDING], [PASSED], [], KINDS, undefined)).toEqual([toldOf(PASSED, "Finished")]);
     expect(pullRequestNotifications([PASSED], [MERGED], [], KINDS, undefined)).toEqual([]);
     expect(pullRequestNotifications([LOGIN], [OPEN], [], KINDS, undefined)).toEqual([toldOf(OPEN, "Finished")]);
-    // Nothing changed, the line begins to work, or the checks fail again.
-    expect(pullRequestNotifications([FAILED], [FAILED], [], KINDS, undefined)).toEqual([]);
+    // A line that begins to wait on a failed check is told by the check's event alone, and a daemon of an earlier build sends none.
+    expect(pullRequestNotifications([PENDING], [FAILED], [], KINDS, undefined)).toEqual([]);
+    // Nothing changed, or the line begins to work.
+    expect(pullRequestNotifications([PASSED], [PASSED], [], KINDS, undefined)).toEqual([]);
     expect(pullRequestNotifications([PASSED], [PENDING], [], KINDS, undefined)).toEqual([]);
-    expect(pullRequestNotifications([FAILED], [{ ...FAILED, pullRequest: { ...pullRequest({ checks: "failed", list: [{ name: "lint", state: "failed", link: null }], listCount: 1 }) } }], [], KINDS, undefined)).toEqual([]);
-    expect(pullRequestNotifications([PENDING], [{ ...FAILED, muted: true }], [], KINDS, undefined)).toEqual([]);
-    expect(pullRequestNotifications([PENDING], [FAILED], [], KINDS, FAILED.id)).toEqual([]);
-    expect(pullRequestNotifications([PENDING], [FAILED], [session(2, { state: "working" })], KINDS, undefined)).toEqual([]);
-    expect(pullRequestNotifications([PENDING], [{ ...FAILED, chain: { ...RESTS, state: "running" } }], [], KINDS, undefined)).toEqual([]);
+    expect(pullRequestNotifications([PENDING], [{ ...PASSED, muted: true }], [], KINDS, undefined)).toEqual([]);
+    expect(pullRequestNotifications([PENDING], [PASSED], [], KINDS, PASSED.id)).toEqual([]);
+    expect(pullRequestNotifications([PENDING], [PASSED], [session(2, { state: "working" })], KINDS, undefined)).toEqual([]);
+    expect(pullRequestNotifications([PENDING], [{ ...PASSED, chain: { ...RESTS, state: "running" } }], [], KINDS, undefined)).toEqual([]);
     // A park and a stopped chain each raise their own notification, and the pull request none.
     const asked: Question = { id: 1, asks: "Which base?", grounds: "None names it.", by: "inspector", options: [], default: null, answer: null, since: 1 };
-    for (const more of [{ questions: [asked] }, { chain: { ...RESTS, state: "stopped" as const, says: "The pull request stage failed: x." } }]) expect(pullRequestNotifications([PENDING], [{ ...FAILED, ...more }], [], KINDS, undefined), Object.keys(more)[0]).toEqual([]);
+    for (const more of [{ questions: [asked] }, { chain: { ...RESTS, state: "stopped" as const, says: "The pull request stage failed: x." } }]) expect(pullRequestNotifications([PENDING], [{ ...PASSED, ...more }], [], KINDS, undefined), Object.keys(more)[0]).toEqual([]);
+  });
+
+  it("notifies of each check that failed at the pull request's head that the window did not hold, by its name, whatever gives the line, and of none that is muted or in front", () => {
+    const toldOf = (name: string) => ({ workItemId: FAILED.id, title: FAILED.title, body: `Check failed: ${name}` });
+    const event = (name: string, head = HEAD, output: FailedCheck["output"] = "kept"): FailedCheck => ({ name, link: null, head, since: 5, output });
+    const failing = (...events: FailedCheck[]): WorkItem => ({ ...FAILED, pullRequest: pullRequest({ ...FAILED.pullRequest, failedChecks: events }) });
+    const notified = (before: readonly WorkItem[], now: WorkItem, sessions: SessionInfo[] = [], inFront: number | undefined = undefined) => pullRequestNotifications(before, [now], sessions, KINDS, inFront);
+    expect(notified([PENDING], failing(event("build"), event("lint")))).toEqual([toldOf("build"), toldOf("lint")]);
+    // A window that first holds the work item, as at its start, tells each event it holds.
+    expect(notified([], failing(event("build")))).toEqual([toldOf("build")]);
+    // An event the window held is told no more, while a second check that fails at the same head, with the line already waiting, is told alone.
+    expect(notified([failing(event("build"))], failing(event("build")))).toEqual([]);
+    expect(notified([failing(event("build"))], failing(event("build"), event("lint")))).toEqual([toldOf("lint")]);
+    // The same check failed at a new head is a new event, though no read between the two saw the checks run.
+    expect(notified([failing(event("build"))], failing(event("build", "a".repeat(40))))).toEqual([toldOf("build")]);
+    // What the daemon holds of the failure's text is no part of the event.
+    expect(notified([failing(event("build", HEAD, "unread"))], failing(event("build")))).toEqual([]);
+    // A pane at work, a running chain and a lapsed inspection give the line, and the event is told still.
+    expect(notified([PENDING], failing(event("build")), [session(2, { state: "working" })])).toEqual([toldOf("build")]);
+    expect(notified([PENDING], { ...failing(event("build")), chain: { ...RESTS, state: "running" } })).toEqual([toldOf("build")]);
+    expect(notified([PENDING], { ...failing(event("build")), inspection: { state: "lapsed", commit: HEAD, why: "`src/app.ts` changed after the cleared commit `3f2a9c1`." } })).toEqual([toldOf("build")]);
+    expect(notified([PENDING], { ...failing(event("build")), muted: true })).toEqual([]);
+    expect(notified([PENDING], failing(event("build")), [], FAILED.id)).toEqual([]);
+    // An event that cleared tells nothing, and the checks that then pass finish the line.
+    expect(notified([failing(event("build"))], PASSED)).toEqual([{ workItemId: PASSED.id, title: PASSED.title, body: "Finished" }]);
   });
 
   it("gives a lapsed inspection the line ahead of an open or closed pull request's result and behind a merged one, and an inspection that holds the line behind running or failed checks and ahead of checks that passed", () => {
@@ -709,7 +734,7 @@ describe("a work item's pull request", () => {
     const holds: Inspection = { state: "cleared", commit: HEAD, why: null };
     expect(pullRequestNotifications([{ ...PASSED, inspection: lapsed }], [{ ...FAILED, inspection: lapsed }], [], KINDS, undefined)).toEqual([]);
     expect(pullRequestNotifications([{ ...PENDING, inspection: lapsed }], [{ ...PASSED, inspection: lapsed }], [], KINDS, undefined)).toEqual([]);
-    expect(pullRequestNotifications([{ ...PENDING, inspection: holds }], [{ ...FAILED, inspection: holds }], [], KINDS, undefined)).toEqual([{ workItemId: FAILED.id, title: FAILED.title, body: "Needs you" }]);
+    expect(pullRequestNotifications([{ ...PENDING, inspection: holds }], [{ ...PASSED, inspection: holds }], [], KINDS, undefined)).toEqual([{ workItemId: PASSED.id, title: PASSED.title, body: "Finished" }]);
   });
 
   it("takes a merged pull request's decisions off the line's mark, the summary and the filter of the decisions, and the view still lists both", () => {
