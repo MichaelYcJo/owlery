@@ -22,7 +22,7 @@ In: a pass's record commit takes the files under the work item's `screenshots/` 
 | Scenario | Given / When / Then | Verifiable how |
 |---|---|---|
 | S1 | Given a pass that took a view's shot again and copied it over the committed one, when the daemon commits the pass's record, then the shot is in that commit, and a file of a sibling folder such as `screenshots-draft/` is not. | a case per pass: `apps/desktop/test/build-stages.test.ts`, `gate-failure-stages.test.ts`, `comment-stages.test.ts` |
-| S2 | Given a crafter in a pass, when it reads its definition and its prompt, then both say Owlery commits the shots it took again with the pass's record, and *Job* names the copy as its write. | `apps/desktop/test/chain-prompts.test.ts`, `gate-failure-pass.test.ts` for the prompts; the review for *Job* |
+| S2 | Given a crafter in a pass, when it reads its definition and its prompt, then both say Owlery commits the shots it took again with the pass's record, and *Job* names the copy as its write. | `apps/desktop/test/chain-prompts.test.ts`, `gate-failure-pass.test.ts` for the prompts; `apps/desktop/test/role-bundle-review.test.ts`, the case of S2 of #1281, for *Job*, step 9 and the rule on a failed check |
 | S3 | Given the shot committed at the head, when the pull request stage writes the body, then the body links that shot at the head. | `apps/desktop/test/shot-links.test.ts`, `shot-links-stage.test.ts` |
 
 ## Data & interfaces
