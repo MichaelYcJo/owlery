@@ -1,7 +1,8 @@
 // The window's part of the update: what the main process holds of a newer
-// release, which the status line ends in as a notice (./sidebar, `showStatus`),
-// and the update's dialog, which that notice and the menu's "Check for
-// Updates…" open. Opened from the menu, the dialog asks the main process for a
+// release, the notice the status line ends in, which this module draws and
+// the sidebar takes through its actions (./sidebar, `showStatus`), and the
+// update's dialog, which that notice and the menu's "Check for Updates…"
+// open. Opened from the menu, the dialog asks the main process for a
 // look and says its answer once the look ends; opened from the notice, it says
 // what the main process holds, and says each change of it while it stays
 // open. Where it offers the download, its press is the person's word, and the
@@ -18,7 +19,7 @@ import { drawSections } from "./dialog-lists";
 import { byId, held } from "./shared";
 import { showStatus } from "./sidebar";
 import { runningSessions } from "./view/removal";
-import { keptSessions, RELEASES_PAGE_OPENS, RELEASES_PAGE_SAYS, shownOf, updateDialog, type UpdateShown } from "./view/update";
+import { keptSessions, RELEASES_PAGE_OPENS, RELEASES_PAGE_SAYS, shownOf, UPDATE_NOTICE_OPENS, updateDialog, updateNotice, type UpdateShown } from "./view/update";
 
 const updateDialogElement = byId<HTMLDialogElement>("update-dialog");
 const downloadButton = byId<HTMLButtonElement>("update-download");
@@ -44,13 +45,26 @@ function show(shown: UpdateShown | null): void {
 }
 
 /** Opens the dialog from the status line's notice, on what the main process holds. Nothing opens over another dialog. */
-export function openUpdate(): void {
+function openUpdate(): void {
   const shown = shownOf(held.update);
   if (shown === null || dialogOpen()) return;
   opening += 1;
   saysHeld = true;
   show(shown);
   updateDialogElement.showModal();
+}
+
+/** The status line's notice of what the main process holds of a newer release: a button that opens the update's dialog, or null where the line names nothing of it. */
+export function noticeButton(): HTMLButtonElement | null {
+  const says = updateNotice(held.update);
+  if (says === "") return null;
+  const button = document.createElement("button");
+  button.id = "update-notice";
+  button.type = "button";
+  button.textContent = says;
+  button.title = UPDATE_NOTICE_OPENS;
+  button.addEventListener("click", openUpdate);
+  return button;
 }
 
 /** Opens the dialog at the menu's click while the look runs, and says the look's answer where the dialog is still open from that click. Nothing opens over another dialog, and then no look is asked. */

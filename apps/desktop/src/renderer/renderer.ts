@@ -82,7 +82,7 @@ import { initRelease, releaseDialogElement, showRelease, takeRelease, takeReleas
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
 import { drawUsage, initUsage, takeUsageAnswer } from "./usage";
-import { initUpdate, openUpdate } from "./update";
+import { initUpdate, noticeButton } from "./update";
 import { lineOf, rowOf, rowButton, openRepositoryMenu, openWorkItemMenu, initMenus } from "./menus";
 import { initRestore, readRestorePlan, restore, restoreDialogElement, showRestore, takeRestorePlan, takeRestorePlanRefused } from "./restore";
 import { openWorkItemForm, workItemDialog, issues, takeLateRegistration, kindField, formRequest, createdSays, takeCreated, takePlan, takeBase, takeHandedOver, takeRegistered, takeRegistrationRefused, takeFormRefusal, initForm } from "./form";
@@ -810,7 +810,7 @@ initSidebar(
       held.filter = "all";
       showNarrowed();
     },
-    openUpdate,
+    updateNotice: noticeButton,
   },
   MAC,
 );
