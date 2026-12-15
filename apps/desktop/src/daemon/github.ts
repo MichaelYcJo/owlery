@@ -1,6 +1,7 @@
 // The reach to GitHub of the pull request stage and of the watch: the remote
 // the cleared branch is pushed to with the person's git, the calls of the
-// person's `gh` that list, open, edit, read and merge a pull request and read
+// person's `gh` that list, open, edit, read and merge a pull request, the
+// read of the events of its head's workflow runs among them, and read
 // the repository's default branch and the merge methods it allows, the body composed from
 // the records the branch's head commit holds, which opens with the inspection
 // section and the inspection sheet, followed by the section of the
@@ -50,6 +51,7 @@ import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
 import { failedCheckOf, isFailedCheck } from "./check-failures";
+import { repositoryOf } from "./check-output";
 
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
 export const GITHUB_LIMIT_MS = 60_000;
@@ -421,20 +423,50 @@ export function mergeStateOf(value: { mergeable?: unknown; mergeStateStatus?: un
 /** Whether a value is what GitHub says of a merge, as the store writes it. */
 const isMergeState = (value: unknown): value is MergeState => isRecord(value) && MERGEABLE.includes(value.mergeable as MergeState["mergeable"]) && MERGE_STATUSES.includes(value.status as MergeState["status"]);
 
-/** Whether the newest run of the check `INSPECTION_CHECK` in a `statusCheckRollup` completed as `SUCCESS`, or a status context of that name is `SUCCESS` (`newestRuns`). A run that concluded `NEUTRAL`, `SKIPPED` or `FAILURE` after an earlier one concluded `SUCCESS` leaves the head not inspected. */
-export function inspectedIn(rollup: readonly unknown[]): boolean {
-  return newestRuns(rollup).some(({ entry }) => isRecord(entry) && ((entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK && entry.status === "COMPLETED" && entry.conclusion === "SUCCESS") || (entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS")));
+/** Whether the newest run of the check `INSPECTION_CHECK` in a `statusCheckRollup` completed as `SUCCESS`, or a status context of that name is `SUCCESS` (`newestRuns`, with the events of the workflow runs `events` gives). A run that concluded `NEUTRAL`, `SKIPPED` or `FAILURE` after an earlier one concluded `SUCCESS` leaves the head not inspected. */
+export function inspectedIn(rollup: readonly unknown[], events: ReadonlyMap<string, string>): boolean {
+  return newestRuns(rollup, events).some(({ entry }) => isRecord(entry) && ((entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK && entry.status === "COMPLETED" && entry.conclusion === "SUCCESS") || (entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS")));
 }
 
-/** Reads a pull request by its address, through `gh pr view`. It throws where the call fails or its answer does not read, a `statusCheckRollup` that is no list, a `baseRefName` that is no text and an `isDraft` that is no boolean among it. */
+/**
+ * Reads a pull request by its address, through `gh pr view`. It throws where
+ * the call fails or its answer does not read, a `statusCheckRollup` that is
+ * no list, a `baseRefName` that is no text and an `isDraft` that is no
+ * boolean among it. Where two check runs of the `statusCheckRollup` share a
+ * name, the one place an event decides which run counts (`newestRuns`), it
+ * also reads the event of the workflow run of each check run of the head,
+ * by the check run's id, through one `gh api graphql` of the head's check
+ * suites in the pull request's repository; a call that fails, or an answer
+ * that does not read, gives no event, and no run of such a check is dropped.
+ */
 export async function viewPullRequest(cli: GitHubCli, url: string): Promise<Viewed> {
   const value = json(await pr(cli, "view", [url, "--json", VIEW_FIELDS]));
   const state = isRecord(value) && typeof value.state === "string" ? STATES[value.state] : undefined;
   if (!isRecord(value) || typeof value.number !== "number" || typeof value.url !== "string" || typeof value.headRefOid !== "string" || typeof value.baseRefName !== "string" || typeof value.isDraft !== "boolean" || state === undefined || !Array.isArray(value.statusCheckRollup)) throw new Error("gh pr view printed no pull request Owlery reads");
-  const inspected = inspectedIn(value.statusCheckRollup);
+  const rollup: readonly unknown[] = value.statusCheckRollup;
+  const events = new Map<string, string>();
+  const names = rollup.flatMap((entry) => (isRecord(entry) && entry.__typename === "CheckRun" && typeof entry.name === "string" ? [entry.name] : []));
+  if (new Set(names).size < names.length) {
+    /** The value at the path of keys, or undefined where a step of it is no record. */
+    const at = (from: unknown, ...path: string[]): unknown => path.reduce<unknown>((step, key) => (isRecord(step) ? step[key] : undefined), from);
+    try {
+      const { host, owner, name } = repositoryOf(url);
+      const query = "query($owner:String!,$name:String!,$oid:GitObjectID!){repository(owner:$owner,name:$name){object(oid:$oid){...on Commit{checkSuites(first:100){nodes{workflowRun{event} checkRuns(first:100){nodes{databaseId}}}}}}}}";
+      const suites = at(json(await ghCall(cli, "api", "graphql", ["--hostname", host, "-f", `owner=${owner}`, "-f", `name=${name}`, "-f", `oid=${value.headRefOid}`, "-f", `query=${query}`])), "data", "repository", "object", "checkSuites", "nodes");
+      for (const suite of Array.isArray(suites) ? suites : []) {
+        const event = at(suite, "workflowRun", "event");
+        const runs = at(suite, "checkRuns", "nodes");
+        if (typeof event !== "string" || !Array.isArray(runs)) continue;
+        for (const id of runs.map((run) => at(run, "databaseId"))) if (typeof id === "number") events.set(String(id), event);
+      }
+    } catch {
+      // No event is read, and `newestRuns` drops no run of a check whose event it lacks.
+    }
+  }
+  const inspected = inspectedIn(rollup, events);
   const mergeState = mergeStateOf(value);
   const mergeCommit = state === "merged" && isRecord(value.mergeCommit) && typeof value.mergeCommit.oid === "string" ? value.mergeCommit.oid : undefined;
-  return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(value.statusCheckRollup), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
+  return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(rollup, events), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
 }
 
 /** Reads the repository's default branch on GitHub, the merge methods it allows and the person's default method, through one `gh repo view` in the worktree (`merge-method.ts#repositoryMethods`). It throws where the call fails or its answer does not read. */
@@ -500,25 +532,43 @@ function startedAt(entry: Record<string, unknown>): number {
 
 /**
  * The entries of a `statusCheckRollup` that count, each with its place in the
- * list from 1: of the `CheckRun` entries that hold one `name` and one
- * `workflowName`, an empty or absent `workflowName` counting as one value,
- * only the run that began last, the one listed later where two began
- * together (`frame/design.md` H2 of #918). A rerun of a check by a later run
- * of its workflow replaces the run it reran, and the list of a head holds
- * both. Every other entry stays, in the order GitHub lists them.
+ * list from 1: of the `CheckRun` entries that hold one `name`, one
+ * `workflowName` and one event of their workflow run, an empty or absent
+ * `workflowName` counting as one value, only the run that began last, the
+ * one listed later where two began together (`frame/design.md` H2 of #918).
+ * A rerun of a check by a later run of its workflow for the same event
+ * replaces the run it reran, and the list of a head holds both; a run of
+ * that workflow for another event, as a `push` run beside a `pull_request`
+ * run, replaces none. An entry's event is the one `events` gives for the id
+ * of the check run its `detailsUrl` ends in, an Actions job's address or the
+ * check run's own, as `viewPullRequest` reads them. Where `events` gives no
+ * event for one run of a check, no run of that check is dropped. Every other
+ * entry stays, in the order GitHub lists them.
  */
-export function newestRuns(rollup: readonly unknown[]): { entry: unknown; place: number }[] {
-  /** The check a `CheckRun` entry is a run of, or null for an entry that is none. */
+export function newestRuns(rollup: readonly unknown[], events: ReadonlyMap<string, string>): { entry: unknown; place: number }[] {
+  /** The check a `CheckRun` entry is a run of, by its name and its workflow's, or null for an entry that is none. */
   const checkOfRun = (entry: unknown): string | null => (isRecord(entry) && entry.__typename === "CheckRun" && typeof entry.name === "string" ? JSON.stringify([entry.name, typeof entry.workflowName === "string" ? entry.workflowName : ""]) : null);
+  /** The event of the workflow run of a `CheckRun` entry, by the id its address ends in, or undefined where `events` gives none. */
+  const eventOf = (entry: unknown): string | undefined => {
+    const url = isRecord(entry) ? entry.detailsUrl : undefined;
+    const id = typeof url === "string" ? /\/(?:actions\/runs\/\d+\/job|runs)\/(\d+)(?:[/?#]|$)/u.exec(url)?.[1] : undefined;
+    return id === undefined ? undefined : events.get(id);
+  };
+  const unread = new Set(rollup.flatMap((entry) => (eventOf(entry) === undefined ? [checkOfRun(entry)] : [])));
+  /** The key of the runs of one check for one event, or null for an entry that stays whatever stands beside it. */
+  const keyOf = (entry: unknown): string | null => {
+    const check = checkOfRun(entry);
+    return check === null || unread.has(check) ? null : JSON.stringify([check, eventOf(entry)]);
+  };
   const newest = new Map<string, number>();
   rollup.forEach((entry, index) => {
-    const key = checkOfRun(entry);
+    const key = keyOf(entry);
     if (key === null) return;
     const kept = newest.get(key);
     if (kept === undefined || startedAt(entry as Record<string, unknown>) >= startedAt(rollup[kept] as Record<string, unknown>)) newest.set(key, index);
   });
   return rollup.flatMap((entry, index) => {
-    const key = checkOfRun(entry);
+    const key = keyOf(entry);
     return key === null || newest.get(key) === index ? [{ entry, place: index + 1 }] : [];
   });
 }
@@ -528,14 +578,15 @@ const LISTED_FIRST: Record<PullRequestCheck["state"], number> = { failed: 0, pen
 
 /**
  * A pull request's checks, as `gh pr view` gives them in its
- * `statusCheckRollup`: each entry `newestRuns` keeps read by `checkOf`, the
+ * `statusCheckRollup`, with the events of their workflow runs `events` gives
+ * (`newestRuns`): each entry `newestRuns` keeps read by `checkOf`, the
  * result `none` where the list is empty, `failed` where one check failed, `pending` where
  * none failed and one is pending, and `passed` otherwise. `CHECKS_KEPT` of
  * them are kept, the failed ones first and the pending ones next, each kind
  * in the order GitHub lists them, with the count of them all.
  */
-export function checksOf(rollup: readonly unknown[]): Pick<PullRequest, "checks" | "list" | "listCount"> {
-  const all = newestRuns(rollup).map(({ entry, place }) => checkOf(entry, place));
+export function checksOf(rollup: readonly unknown[], events: ReadonlyMap<string, string>): Pick<PullRequest, "checks" | "list" | "listCount"> {
+  const all = newestRuns(rollup, events).map(({ entry, place }) => checkOf(entry, place));
   const has = (state: PullRequestCheck["state"]): boolean => all.some((check) => check.state === state);
   const checks = all.length === 0 ? "none" : has("failed") ? "failed" : has("pending") ? "pending" : "passed";
   const list = all.map((check, index) => ({ check, index })).sort((a, b) => LISTED_FIRST[a.check.state] - LISTED_FIRST[b.check.state] || a.index - b.index);
