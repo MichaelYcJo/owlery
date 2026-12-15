@@ -68,3 +68,29 @@ This run audits what came after `380cae4e8`, as the inspector's rule *The inspec
 target: 122fce20d against 219834f92
 Verdict: withheld reason: `frame/plan.md` *Operational impact* (`frame/plan.md:76`), as the orchestrator rewrote it at `122fce20d`, says that a connected repository's check "reads with the change from the merge on". At HEAD a repository's workflow fetches `pr-check/` at the tag of the release that wrote it, and fetches the release branch only until that tag exists (`apps/desktop/src/daemon/records-place.ts:103`, `docs/architecture.md:347`). So the merge changes the check of this repository and of any repository whose workflow names release 0.8.0, and a repository on an earlier release's workflow reads the change only once it takes the workflow of a release that carries it. The orchestrator rewrites that clause to say when each repository's check reads the change. Run 1's other reason, `## Removes` row 2, is answered at `122fce20d`
 ```
+
+## Run 3: the commit after the second withheld block
+
+This run audits what came after `122fce20d`, as the inspector's rule *The inspection covers HEAD, and a re-run audits what came after* has it, at HEAD `09cb75b7b`. The base resolves again to `219834f92` through `origin/release/v0.8.0`, and HEAD descends from `122fce20d`.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Only the work item's records follow the newest block's target, with no merge of the base and no round record | the newest block, `target: 122fce20d` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 122fce20d..09cb75b7b ^219834f92`; `git -C <root> log --merges --oneline 122fce20d..09cb75b7b` | holds: exit 0. One commit, `09cb75b7b`, changes `frame/plan.md` and `inspection.md`, both under the work item's directory. There is no merge, no path under `trail/rounds/`, and no code change |
+| The committed `inspection.md` is the file run 2 wrote | `09cb75b7b` | `diff` of `git show HEAD:<item>/inspection.md` against run 2's file | holds: the two are equal |
+| The broad run, by the step whose lead is **Read the gate's record.** | `trail/gate.md` at HEAD | read; `git -C <root> log --ignore-submodules=none --no-merges --name-only 380cae4e8..09cb75b7b ^219834f92` | holds: the last `run:` line names `380cae4e8 against 219834f92`, and the run passed. The commits after it, `09a43264b`, `122fce20d` and `09cb75b7b`, touch only paths under `agentory/threads/1797232017-a-failed-broad-gate-stops-the-chain-for-a-person/`. No line names a file `failing in one run of two` |
+| No close is owed to the inspector | the newest block | read | holds: the newest block has no `confirms:` line, and the commit since it closes no finding |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| Run 2's reason: `frame/plan.md` *Operational impact*, the clause on when each repository's check reads the walk's change, rewritten at `09cb75b7b` | `agentic pr-body` copies the section whole for whoever decides the merge and whoever deploys | `.github/workflows/owlery-inspection.yml:32-39`; `apps/desktop/src/daemon/records-place.ts:98-105`; `docs/architecture.md:347` | holds. This repository's workflow clones `--branch v0.8.0`, and `release/v0.8.0` where that tag does not stand, so its check reads the change from the merge into the release branch on. The workflow that `records-place.ts` writes into a connected repository clones `v${version}` of the release whose app wrote it, with that release's branch as the fallback, so a connected repository reads the change only once it takes the workflow of a release that carries this work. The other sentences of the section are as run 2 read them. The reason is answered |
+| `frame/plan.md` *Judgments of the run*, the correction row on `pr-check/lib/blocks.py#walk`, rewritten at `09cb75b7b` | the frame read as corrected | the same files; *Operational impact* at HEAD | holds: it states the same as *Operational impact*, "this repository's from the merge on, a connected repository's from the release whose workflow it takes". So the row and the section a script reads agree |
+| The other outgoing records | as run 1's tables state | the commit since `122fce20d` | holds: the commit changes no other sentence of them and no code, so each row of run 1's tables and run 2's row on `## Removes` stands as written |
+
+```iadd
+target: 09cb75b7b against 219834f92
+Verdict: cleared
+```
