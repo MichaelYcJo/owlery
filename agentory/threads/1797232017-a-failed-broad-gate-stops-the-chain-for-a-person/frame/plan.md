@@ -73,7 +73,7 @@ The spawn names the release's other work items. None of #919, #266, #1228 and #1
 
 ## Operational impact
 
-The work adds no migration, no environment variable and no dependency, and carries no version move. A work item's directory can hold a new folder, `trail/gate-failures/`, which the pull request check does not read and a build before the work ignores. A daemon with the work no longer stops a chain at each failed check: under the whole Owl Chain it starts a crafter's session and a review round for a check that failed alone, which spend usage with nobody watching, up to the ceiling of rounds.
+The work adds no migration, no environment variable and no dependency, and carries no version move. A work item's directory can hold a new folder, `trail/gate-failures/`, which the pull request check does not read and a build before the work ignores. A daemon with the work no longer stops a chain at each failed check: under the whole Owl Chain it starts a crafter's session and a review round for a check that failed alone, which spend usage with nobody watching, up to the ceiling of rounds. The work also changes the pull request check: `pr-check/lib/blocks.py#walk`, which every reader of the check reads its fences through, now steps over a fence behind spaces alone whose closer stands below behind the same spaces and pairs the fences below it, and `pr-check/lib/fields.py` says so in its refusal of such a fence's lines. A connected repository's workflow fetches that folder from Owlery's repository, so the check of each of their pull requests reads with the change from the merge on; a record of `iadd` blocks holding such a fence is refused at its lines as before.
 
 ## Judgments of the run
 
