@@ -50,7 +50,7 @@ function madeWithoutAsking(decided: number): string {
  * the daemon had read no branch for it, as just after it started, or that a
  * build before the look kept the inspection wrote the look, and where the inspection
  * lapsed on a work item whose pull request merged, since the merged pull
- * request says more than a lapsed inspection on the line (`line-state.ts#lineState`, rows 12 and 15).
+ * request says more than a lapsed inspection on the line (`line-state.ts#lineState`, rows 13 and 16).
  */
 export function inspectionSinceLook(before: WorkItem | undefined, workItem: WorkItem): InspectionSince | null {
   const inspection = workItem.inspection;

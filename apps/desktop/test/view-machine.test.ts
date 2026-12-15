@@ -70,6 +70,14 @@ describe("machineDialog", () => {
     ]);
   });
 
+  it("gives the share at which runs are held its row last, \"Hold runs at usage\", with its default's sentence and the share a person set, and draws none against a daemon that sends no `usageHold` (S14, H3, S13)", () => {
+    const rows = machineDialog({ ...MACHINE, usageHold: { proposed: 90, set: null } })?.rows;
+    expect(rows?.map(({ cap }) => cap)).toEqual(["agents", "worktrees", "panes", "scrollback", "heavyCommands", "usageHold"]);
+    expect(rows?.at(-1)).toEqual({ cap: "usageHold", label: "Hold runs at usage", value: 90, proposed: 90, isDefault: true, says: "The default is 90%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets." });
+    expect(machineDialog({ ...MACHINE, usageHold: { proposed: 90, set: 100 } })?.rows.at(-1)).toMatchObject({ cap: "usageHold", value: 100, proposed: 90, isDefault: false });
+    expect(machineDialog(MACHINE)?.rows.map(({ cap }) => cap)).not.toContain("usageHold");
+  });
+
   it("shows nothing against a daemon that sent no `machine`: one of an earlier build, or one given no reader, and the Machine button is then hidden (scenario 10)", () => {
     expect(machineDialog(null)).toBeNull();
   });
@@ -210,5 +218,12 @@ describe("capChanges", () => {
     const typed = (text: string) => ({ ...fields({}), heavyCommands: { text, toDefault: false } });
     expect(capChanges(heavy, typed("2"), 12)).toEqual({ caps: { heavyCommands: 2 } });
     expect(capChanges(heavy, typed("13"), 12)).toEqual({ refusal: "The limit on heavy commands at once is a whole number from 1 to 12." });
+  });
+
+  it("sends the share at which runs are held that a person typed, returns it to its default where they pressed \"Use the default\", and refuses one over 100 or with a percent sign in the daemon's sentence (S14)", () => {
+    const hold = (set: number | null): CapRow[] => [...rows({}), { cap: "usageHold", label: "Hold runs at usage", value: set ?? 90, proposed: 90, isDefault: set === null, says: "" }];
+    expect(capChanges(hold(null), fields({ usageHold: "100" }))).toEqual({ caps: { usageHold: 100 } });
+    expect(capChanges(hold(95), fields({ usageHold: "95" }, ["usageHold"]))).toEqual({ caps: { usageHold: null } });
+    for (const typed of ["101", "95%"]) expect(capChanges(hold(null), fields({ usageHold: typed }))).toEqual({ refusal: "The share of a usage limit at which runs are held is a whole percent from 1 to 100." });
   });
 });

@@ -230,8 +230,10 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * 2 more questions)". Its request ready (`batch`, `request`): "Waiting for
  * answers" with how many questions of its own batch stand open, as in
  * "Waiting for answers (3 questions)", or "Waiting for its request's
- * answers" where none of its own does. Its chain stopped (`stopped`): the
- * chain's sentence, which says the stage and why, as the daemon wrote it.
+ * answers" where none of its own does. Its chain stopped (`stopped`), or
+ * rests on its account's usage limit (`usage`): the chain's sentence, which
+ * says the stage and why, or the account, the window, its share and when it
+ * resets, as the daemon wrote it.
  * Its branch took another work item's unmerged commit (`took`): the
  * sentence the daemon sends of it (`TakenWork.says`). Otherwise, where
  * `ahead` says a headless session or a heavy command of the work item waits
@@ -258,7 +260,7 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
     return { says: "batch", text: own > 0 ? `Waiting for answers (${String(own)} ${own === 1 ? "question" : "questions"})` : "Waiting for its request's answers" };
   }
   const chain = chainOf(workItem);
-  if (why === "stopped" && chain) return { says: "chain", text: chain.says };
+  if ((why === "stopped" || why === "usage") && chain) return { says: "chain", text: chain.says };
   const took = why === "took" ? tookUnmerged(workItem) : null;
   if (took) return { says: "took", text: took.says };
   if (ahead !== null) return { says: "machine", text: machineWaits(ahead) };

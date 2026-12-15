@@ -53,6 +53,7 @@ const ORDER: Row[] = [
   { says: "its newest pane that reports state waits, over a chain that runs a stage, since the pane's state", workItem: { ...LOGIN, chain: chain("running", [STAGE]) }, sessions: [waiting], gives: state("waiting", "pane", NOW - 3 * MINUTE) },
   { says: "its chain runs a stage, over a pane that works, since the stage began", workItem: { ...LOGIN, chain: chain("running", [ENDED, STAGE]) }, sessions: [working], gives: state("working", "stage", NOW - 5 * MINUTE) },
   { says: "its chain runs between two stages, over a pane that finished, since the pane's state", workItem: { ...LOGIN, chain: chain("running", [ENDED]), paneStage: { kind: "round", round: 1, since: NOW } }, sessions: [finished], gives: state("working", "between", NOW - 50 * MINUTE) },
+  { says: "its chain rests on its account's usage limit, over a pane's stage of its chain and a pane that works, since the rest", workItem: { ...LOGIN, chain: { ...chain("rested", [ENDED], NOW - 9 * MINUTE), waits: "usage", resumesAt: NOW + 60 * MINUTE }, paneStage: { kind: "round", round: 2, since: NOW } }, sessions: [working], gives: state("working", "usage", NOW - 9 * MINUTE) },
   { says: "a pane runs a stage of its chain, over a pane that works", workItem: { ...LOGIN, paneStage: { kind: "fix-pass", round: 1, since: NOW - 7 * MINUTE } }, sessions: [working], gives: state("working", "pane-stage", NOW - 40 * MINUTE) },
   { says: "its request is not ready while a work item of it is being framed, over a pane that works", workItem: ASKING, beside: [ASKING, FRAMING], sessions: [working], gives: state("working", "framing", NOW - 40 * MINUTE) },
   { says: "its pane works, over a lapsed inspection", workItem: { ...LOGIN, inspection: LAPSED }, sessions: [working], gives: state("working", "pane", NOW - 40 * MINUTE) },
@@ -84,6 +85,12 @@ describe("lineState", () => {
     expect(lineState(checking, [checking], [], KINDS)).toEqual(state("working", "checks"));
     const merged = { ...LOGIN, inspection: LAPSED, pullRequest: pullRequest("merged") };
     expect(lineState(merged, [merged], [], KINDS)).toEqual(state("finished", "merged"));
+  });
+
+  it("gives the row of the usage limit to a chain that rests on that hold alone: a chain resting on its request's hold, on its prerequisites or on none falls to a later row", () => {
+    const resting = (waits: Chain["waits"]): WorkItem => ({ ...LOGIN, chain: { ...chain("rested", [ENDED]), ...(waits === undefined ? {} : { waits }) } });
+    expect([resting("request"), resting("prerequisites"), resting(undefined)].map((item) => lineState(item, [item], [working], KINDS))).toEqual([0, 1, 2].map(() => state("working", "pane", NOW - 40 * MINUTE)));
+    expect(lineState(resting("usage"), [resting("usage")], [working], KINDS)).toEqual(state("working", "usage", NOW - 4 * MINUTE));
   });
 
   it("never gives a route that takes no inspection, or a direct work item, the state cleared, and gives a stage that waits for the machine the state working", () => {
@@ -123,7 +130,7 @@ describe("lineState", () => {
 
 describe("LineState", () => {
   /** A reader's table of this build's rows, each to the words it says, as a window keeps one. */
-  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", stage: "stage", between: "between", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", checks: "checks", check: "check", merged: "merged", closed: "closed", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
+  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", stage: "stage", between: "between", usage: "usage", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", checks: "checks", check: "check", merged: "merged", closed: "closed", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
 
   it("hands `why` over as any name, so a window that reads a later daemon's row it has no words for names what it does with it, and no lookup gives it undefined in silence", () => {
     // A daemon of a later build may send a row this build's rule does not hold (H1 hands `why` over as a string).
