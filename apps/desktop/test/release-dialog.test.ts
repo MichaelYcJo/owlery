@@ -95,12 +95,12 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.click("#release-submit");
     await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the hand-over of the issues.")`, "the release listed stopped at the hand-over", 60_000);
     gh.write("view-8.json", viewed(8, "Issue 8"));
-    // With no version typed, the first press of Continue asks the plan of the release's version afresh, since the plan the dialog holds read the remote before the press pushed the branch, and the row shows the setup the continue runs.
+    // With the version still typed, the release's stop drops the plan read before the press pushed the branch and made the milestone, and the dialog asks it again: the row and the plan under the version say what the release takes now.
     const planned = `Takes release/v0.8.0, which origin already holds, as it stands. Takes the open milestone "release: 0.8.0" and adds a paragraph to its description. Each work item then runs: basename "$PWD" >> '${setups}'`;
-    await put("release-version", "", "input");
-    await app.click("#release-releases li button");
+    expect(await value<string>(`document.getElementById("release-version").value`)).toBe("0.8.0");
     await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row");
     expect(await text("release-releases")).toContain(planned);
+    expect(await text("release-plan")).toBe(planned);
     // With another version typed and planned, a press of Continue asks the plan of the release's own version again, and sends nothing.
     await put("release-version", "0.9.0", "input");
     await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v0.9.0 on origin from main.")`, "the plan of another version");

@@ -60,14 +60,22 @@ function say(id: string, text: string): void {
  * repository's releases with "Continue" on each that stopped, and its plan
  * once asked, what the daemon said of a `releases.json` it could not read,
  * the milestones and the issues of the one shown, the picks in their order,
- * the plan, and the answers. It closes the dialog where the window's lists no longer hold the
- * repository.
+ * the plan, and the answers. It closes the dialog where the window's lists
+ * no longer hold the repository.
  */
 export function showRelease(): void {
   const repository = repositoryOf(repositoryId);
   if (!repository) {
     if (releaseDialogElement.open) releaseDialogElement.close();
     return;
+  }
+  // A plan says what the release takes as the remote and GitHub stood when the daemon read them. Where the release of the version typed appeared or moved since the last draw, by a press of this dialog, by another window's or by a daemon that ended, the plan held is dropped, an answer still on its way is let go, and the plan is asked again, so neither a row's Continue nor the press of the dialog runs what the release no longer takes.
+  const typed = held.releases.find((release) => release.repo === repository.folder && release.version === dialog.version.trim());
+  const mark = typed === undefined ? "" : JSON.stringify(typed);
+  if (mark !== dialog.release) {
+    dialog = { ...dialog, release: mark, plan: null };
+    planRequest = undefined;
+    askPlan();
   }
   byId("release-head").textContent = `Open a release of ${repository.name}`;
   say("release-notice", held.releasesNotice ?? "");

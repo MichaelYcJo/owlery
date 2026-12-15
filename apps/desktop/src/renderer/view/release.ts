@@ -30,9 +30,9 @@ export type ReleaseMerger = "person" | "owlery";
 /**
  * What the dialog holds: the repository's milestones, the one shown, the
  * issues of each milestone it was shown, the picks in their order, the
- * version typed with the plan the daemon gave for it, the issue whose pull
- * request moves the version, the order for the milestone's description, and
- * the three answers.
+ * version typed with the plan the daemon gave for it, the release of that
+ * version as the dialog last drew it, the issue whose pull request moves the
+ * version, the order for the milestone's description, and the three answers.
  */
 export interface ReleaseDialog {
   milestones: Asked<Milestone>;
@@ -41,6 +41,7 @@ export interface ReleaseDialog {
   picks: readonly Pick[];
   version: string;
   plan: { version: string; answer: ReleasePlan | { error: string } } | null;
+  release: string;
   versionMove: number | null;
   order: string;
   route: ReleaseRoute;
@@ -49,7 +50,7 @@ export interface ReleaseDialog {
 }
 
 /** What the dialog holds when it opens, before the daemon answers anything. */
-export const OPENED: ReleaseDialog = { milestones: { state: "asked" }, shown: null, issues: new Map(), picks: [], version: "", plan: null, versionMove: null, order: "", route: "whole", destination: "pull-request", releaseMerge: "person" };
+export const OPENED: ReleaseDialog = { milestones: { state: "asked" }, shown: null, issues: new Map(), picks: [], version: "", plan: null, release: "", versionMove: null, order: "", route: "whole", destination: "pull-request", releaseMerge: "person" };
 
 /** The words of each step of an opening, as the sentence of where one stopped names it. */
 const STEP_WORDS: Readonly<Record<OpeningStep, string>> = { fetch: "the fetch of the default branch", push: "the push of the release branch", milestone: "the milestone", issues: "the move of the issues into the milestone", "hand-over": "the hand-over of the issues" };
