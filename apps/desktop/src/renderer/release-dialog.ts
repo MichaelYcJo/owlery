@@ -69,12 +69,10 @@ export function showRelease(): void {
     if (releaseDialogElement.open) releaseDialogElement.close();
     return;
   }
-  // A plan says what the release takes as the remote and GitHub stood when the daemon read them. Where the release of the version typed appeared or moved since the last draw, by a press of this dialog, by another window's or by a daemon that ended, the plan held is dropped, an answer still on its way is let go, and the plan is asked again, so neither a row's Continue nor the press of the dialog runs what the release no longer takes.
-  const typed = held.releases.find((release) => release.repo === repository.folder && release.version === dialog.version.trim());
-  const mark = typed === undefined ? "" : JSON.stringify(typed);
-  if (mark !== dialog.release) {
-    dialog = { ...dialog, release: mark, plan: null };
-    planRequest = undefined;
+  // A plan says what the release takes as the remote and GitHub stood when the daemon read them. Where a release the daemon keeps appeared or moved since the last draw, by a press of this dialog, by another window's or by a daemon that ended, the plan held is dropped and asked again, and an answer still on its way is let go (`askPlan`), so neither a row's "Continue with this setup" nor the press of the dialog runs a plan read before the move.
+  const releases = JSON.stringify(held.releases);
+  if (releases !== dialog.releases) {
+    dialog = { ...dialog, releases, plan: null };
     askPlan();
   }
   byId("release-head").textContent = `Open a release of ${repository.name}`;
@@ -95,9 +93,9 @@ export function showRelease(): void {
             // The continue runs the setup command the row showed, as the press that opens a release runs the one the plan showed (`daemon-panes.ts#shownCommand`).
             ask(RELEASE, (requestId) => (presses.add(requestId), { type: "continueRelease", requestId, release: row.id, setupCommand: plan.setupCommand }));
           } else {
-            // The first press asks the plan of the release's version afresh, since an earlier plan read the remote before the opening moved it, so the row shows the setup before a press runs it.
+            // The first press asks the plan of the release's version, where the dialog holds another version's or one the daemon refused, so the row shows the setup before a press runs it.
             versionField.value = row.version;
-            dialog = { ...dialog, version: row.version, plan: null };
+            dialog = { ...dialog, version: row.version };
             askPlan();
           }
           showRelease();
@@ -183,15 +181,16 @@ function showMilestone(number: number): void {
   showRelease();
 }
 
-/** Asks the daemon for the plan of the version typed, once the typing pauses. */
+/** Asks the daemon for the plan of the version typed, once the typing pauses. The request's id is taken at the call, so an answer to an earlier request still on its way is let go from then on. */
 function askPlan(): void {
   clearTimeout(planTimer);
+  const requestId = request();
+  planRequest = requestId;
   planTimer = setTimeout(() => {
     const repo = folder();
     const version = versionField.value.trim();
     if (repo === undefined || version === "") return;
-    planRequest = request();
-    send({ type: "planRelease", requestId: planRequest, repo, version });
+    send({ type: "planRelease", requestId, repo, version });
   }, PLAN_WAIT_MS);
 }
 
