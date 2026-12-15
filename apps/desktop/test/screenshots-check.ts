@@ -7,12 +7,15 @@
 // of what GitHub gives of that failure with a text of its own, so no call
 // reaches GitHub. The view puts the file there, presses the sidebar's
 // refresh, so the daemon reads the pull request again, stores the failure's
-// event and reads its output, and presses the row's "Show output". Its leave
-// takes the file back and presses the refresh again, so every other view
-// draws the pull request whose checks passed, as the scene stores it, and the
-// merge-conflict view's way of changing what GitHub reads is kept.
+// event and reads its output, and presses the row's "Show output", the way
+// the view `merge-conflict` changes what GitHub reads. Its leave removes the
+// text the daemon kept and presses "Show output" again, so the daemon's
+// refusal stands under the row, then takes the file back and presses the
+// refresh again, so every other view draws the pull request whose checks
+// passed, as the scene stores it.
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { CHECK_OUTPUT_FOLDER } from "../src/daemon/check-output";
 import { CHECK_OUTPUT_SHOWS } from "../src/renderer/view/facts";
 import { app } from "./screenshots-app";
 import { FINISHED, WORK_ITEMS } from "./screenshots-scene";
@@ -25,6 +28,8 @@ const FAILED_FILE = (): string => join(app.userData, "run", "sample-gh.check-fai
 const FINISHED_ID = WORK_ITEMS.findIndex(({ title }) => title === FINISHED) + 1;
 /** The row of the failed check in the view's pull request section. */
 const ROW = "#pull-request-list li.failed-check";
+/** The daemon's refusal of a read of the failure's text once the text it kept is gone (`src/daemon/check-output.ts#checkOutputAnswer`). */
+const GONE = 'Owlery no longer keeps the text of the failed check "records".';
 
 /** The text the daemon composes of what the stand-in gives of the failure: the annotation at the level `failure`, then the log of the failed steps with the terminal's colour codes taken out (`src/daemon/check-output.ts#readCheckOutput`). */
 export const CHECK_FAILED_TEXT = [
@@ -59,6 +64,10 @@ export const checkViews: { show: Record<CheckView, () => Promise<void>>; leave: 
   },
   leave: {
     "check-failed": async () => {
+      // Once the text the daemon keeps of the failure is gone, a press of "Show output" is refused, and the refusal stands under the row in the daemon's words.
+      rmSync(join(app.userData, "run", CHECK_OUTPUT_FOLDER, String(FINISHED_ID)), { recursive: true, force: true });
+      await app.evaluate(`[...document.querySelectorAll("${ROW} button")].find((button) => button.textContent === ${JSON.stringify(CHECK_OUTPUT_SHOWS)}).click()`);
+      await app.until(`document.querySelector("${ROW} .check-says")?.textContent === ${JSON.stringify(GONE)} && !document.querySelector("${ROW} .check-output")`, "the daemon's refusal under the failed check's row, in place of the text");
       // GitHub reads the check passed again, so the event clears and the view draws the checks as every other view draws them.
       rmSync(FAILED_FILE());
       await app.click("#refresh-lists");
