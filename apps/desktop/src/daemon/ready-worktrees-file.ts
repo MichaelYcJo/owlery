@@ -3,14 +3,16 @@
 // on, by its main checkout's folder, the command kept with the switch, the
 // state the window shows, what the last ready worktree was made from, the
 // ready worktree that stands with its folder, its ports and its setup as it
-// ended, its measured size, and the folders of a take under way. It also
-// names a repository the daemon no longer keeps until git has removed its
-// ready worktree, so a start visits that repository and removes the worktree
-// where the daemon stopped first. It is written whole, readable by the user
-// alone, and read once, at the daemon's start. A file that is absent or does
-// not read is keeping off everywhere, and an entry that does not read is
-// keeping off for its repository; the keeper then removes at its start each
-// ready worktree no entry names (`ready-worktree.ts#ReadyKeeper.start`).
+// ended, its measured size, and the folders of a take under way. Apart from
+// those, it lists as leaving, by its folder with its repository's main
+// checkout's folder, each ready worktree of a repository the daemon no longer
+// keeps until git has removed it, so a start visits that repository with
+// keeping off and removes the worktree, locked or not, where the daemon
+// stopped first. It is written whole, readable by the user alone, and read
+// once, at the daemon's start. A file that is absent or does not read is
+// keeping off everywhere, and an entry that does not read is keeping off for
+// its repository; the keeper then removes at its start each ready worktree no
+// entry names (`ready-worktree.ts#ReadyKeeper.start`).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ReadyState } from "../shared/protocol-repository";
@@ -30,7 +32,7 @@ export interface ReadyStanding {
   setup: WorktreeSetup | null;
 }
 
-/** What the keeper keeps for one repository whose keeping is on, or for one leaving, which the daemon no longer keeps, until git has removed its ready worktree. */
+/** What the keeper keeps for one repository whose keeping is on. */
 export interface Keeping {
   /** The command kept with the person's switch, whole, or null where the window showed none. */
   command: string | null;
@@ -66,20 +68,22 @@ export function isKeeping(value: unknown): value is Keeping {
   return isTextOrNull(command) && STATES.includes(state as ReadyState) && isTextOrNull(why) && typeof since === "number" && (made === null || isMadeFrom(made)) && (worktree === null || isStanding(worktree)) && (kilobytes === null || typeof kilobytes === "number") && (taking === null || isTaking(taking));
 }
 
-/** The keepings the file in `runDir` holds, by the main checkout's folder: none where no run folder is given, the file is absent or does not read, and none for an entry that does not read. */
-export function readKeepings(runDir: string | undefined): Map<string, Keeping> {
-  const kept = new Map<string, Keeping>();
-  if (runDir === undefined) return kept;
+/** What the file in `runDir` holds: the keepings, by the main checkout's folder, and the ready worktrees leaving, by their folder, each with its repository's main checkout's folder. Both are empty where no run folder is given, or the file is absent or does not read, and an entry that does not read is left out. A file that holds no list of the ready worktrees leaving, as an earlier build of this work wrote, lists none. */
+export function readKeepings(runDir: string | undefined): { keepings: Map<string, Keeping>; leaving: Map<string, string> } {
+  const read = { keepings: new Map<string, Keeping>(), leaving: new Map<string, string>() };
+  if (runDir === undefined) return read;
   let value: unknown;
   try {
     value = JSON.parse(readFileSync(join(runDir, READY_FILE), "utf8"));
   } catch {
-    return kept;
+    return read;
   }
-  const repositories = (value as { repositories?: unknown } | null)?.repositories;
-  if (typeof repositories !== "object" || repositories === null || Array.isArray(repositories)) return kept;
-  for (const [repo, keeping] of Object.entries(repositories)) if (isKeeping(keeping)) kept.set(repo, keeping);
-  return kept;
+  const file = value as { repositories?: unknown; leaving?: unknown } | null;
+  const repositories = file?.repositories;
+  const leaving = file?.leaving;
+  if (typeof repositories === "object" && repositories !== null && !Array.isArray(repositories)) for (const [repo, keeping] of Object.entries(repositories)) if (isKeeping(keeping)) read.keepings.set(repo, keeping);
+  if (typeof leaving === "object" && leaving !== null && !Array.isArray(leaving)) for (const [folder, repo] of Object.entries(leaving)) if (typeof repo === "string") read.leaving.set(folder, repo);
+  return read;
 }
 
 /** A copy of a keeping with only the file's fields. */
@@ -87,9 +91,9 @@ function keepingOf({ command, state, why, since, made, worktree, kilobytes, taki
   return { command, state, why, since, made, worktree: worktree === null ? null : { folder: worktree.folder, ports: worktree.ports, setup: worktree.setup === null ? null : setupOf(worktree.setup) }, kilobytes, taking: taking === null ? null : { from: taking.from, to: taking.to } };
 }
 
-/** Writes the keepings whole to the file in `runDir`, and nothing where no run folder is given. A write that fails throws what refused it. */
-export function writeKeepings(runDir: string | undefined, keepings: ReadonlyMap<string, Keeping>): void {
+/** Writes the keepings and the ready worktrees leaving, each by its folder with its repository's main checkout's folder, whole to the file in `runDir`, and nothing where no run folder is given. A write that fails throws what refused it. */
+export function writeKeepings(runDir: string | undefined, keepings: ReadonlyMap<string, Keeping>, leaving: ReadonlyMap<string, string>): void {
   if (runDir === undefined) return;
   const repositories = Object.fromEntries([...keepings].map(([repo, keeping]) => [repo, keepingOf(keeping)]));
-  writeWholeFile(join(runDir, READY_FILE), JSON.stringify({ repositories }));
+  writeWholeFile(join(runDir, READY_FILE), JSON.stringify({ repositories, leaving: Object.fromEntries(leaving) }));
 }

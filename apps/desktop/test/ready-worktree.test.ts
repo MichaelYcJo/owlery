@@ -18,7 +18,7 @@ import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import type { ReadyStart } from "../src/daemon/ready-setup-run";
 import { COMMAND_CHANGED_READY, NO_SETUP_NOW, READY_REASON, ReadyKeeper, type ReadyUses, noSetupSays } from "../src/daemon/ready-worktree";
-import { READY_FILE, readKeepings } from "../src/daemon/ready-worktrees-file";
+import { READY_FILE, readKeepings, writeKeepings } from "../src/daemon/ready-worktrees-file";
 import { type HeavyRunTaken, turnGiver } from "../src/daemon/turn-socket";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { until } from "./waits";
@@ -177,7 +177,7 @@ describe("the keeper of ready worktrees", () => {
     expect(k.kept).toMatchObject([{ repo: k.repo, folder: ready!.folder, name: "Ready worktree", exitCode: 0 }]);
     expect(k.keeper.readyPorts()).toEqual([{ first: 41010, count: 10 }]);
     expect(k.measured).toEqual([ready!.folder]);
-    const file = readKeepings(k.runDir).get(k.repo);
+    const file = readKeepings(k.runDir).keepings.get(k.repo);
     expect(file).toMatchObject({ command: COMMAND, state: "ready", kilobytes: 1_024, made: { commit: head, include: ".env\n", setup: COMMAND }, worktree: { folder: ready!.folder, ports: { first: 41010, count: 10 }, setup: { copied: [".env"], command: COMMAND, paneId: null, state: "succeeded", exitCode: 0 } } });
     expect(k.keeper.readyWorktrees()).toEqual([{ repo: k.repo, stands: true, kilobytes: 1_024 }]);
   });
@@ -198,7 +198,7 @@ describe("the keeper of ready worktrees", () => {
     chmodSync(join(k.repo, ".worktreesetup"), 0o644);
     rmSync(join(k.repo, ".worktreeinclude"));
     await expect(k.keeper.setKeeping(k.repo, { setupCommand: null })).rejects.toThrow(`${basename(k.repo)} holds a .worktreesetup and no .worktreeinclude at the top of its main checkout, so a worktree kept ready with no setup command would hold no setup. Nothing was changed.`);
-    expect([k.keeper.shown(k.repo), readKeepings(k.runDir).get(k.repo)?.command, linked(k.repo).length]).toEqual([before, COMMAND, 1]);
+    expect([k.keeper.shown(k.repo), readKeepings(k.runDir).keepings.get(k.repo)?.command, linked(k.repo).length]).toEqual([before, COMMAND, 1]);
   });
 
   it("is ready once the copy is whole where keeping keeps no command, and starts none", async () => {
@@ -389,7 +389,7 @@ describe("the keeper of ready worktrees", () => {
     await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
     const first = await startOf(k.started, 0);
     await k.keeper.setKeeping(k.repo, null);
-    expect([first.ended, k.keeper.shown(k.repo), linked(k.repo), k.keeper.readyPorts(), [...readKeepings(k.runDir).keys()]]).toEqual([true, null, [], [], []]);
+    expect([first.ended, k.keeper.shown(k.repo), linked(k.repo), k.keeper.readyPorts(), [...readKeepings(k.runDir).keepings.keys()]]).toEqual([true, null, [], [], []]);
   });
 
   it("forgets in its file at once a repository the daemon keeps whose keeping the switch turned off, before git's removal of its ready worktree ends", async () => {
@@ -401,13 +401,14 @@ describe("the keeper of ready worktrees", () => {
     const steps = k.queue.steps;
     const turnedOff = k.keeper.setKeeping(k.repo, null);
     await until(() => (k.queue.steps > steps ? true : undefined), "the removal, queued behind the change that holds the queue");
-    expect([[...readKeepings(k.runDir).keys()], linked(k.repo).length]).toEqual([[], 1]);
+    expect([readKeepings(k.runDir), linked(k.repo).length]).toEqual([{ keepings: new Map(), leaving: new Map() }, 1]);
     release();
     await turnedOff;
   });
 
-  it("names in its file a repository the daemon no longer keeps until git has removed its ready worktree, while the lists show keeping off from the turn-off's send", async () => {
+  it("lists in its file the ready worktree of a repository the daemon no longer keeps as leaving until git has removed it, while the lists show keeping off from the turn-off's send", async () => {
     const k = await readyOne();
+    const ready = linked(k.repo)[0]!.folder;
     let release = (): void => {};
     void k.queueChange(() => new Promise<void>((resolve) => (release = resolve)));
     // Released at the case's end, before the keeper's close waits for the removal behind it, where an expectation failed first.
@@ -417,9 +418,9 @@ describe("the keeper of ready worktrees", () => {
     k.repos.length = 0;
     k.keeper.turnOff(k.repo);
     await until(() => (k.queue.steps > steps ? true : undefined), "the removal, queued behind the change that holds the queue");
-    expect([k.keeper.shown(k.repo), k.lists.slice(from), [...readKeepings(k.runDir).keys()], linked(k.repo).length]).toEqual([null, [null], [k.repo], 1]);
+    expect([k.keeper.shown(k.repo), k.lists.slice(from), readKeepings(k.runDir), linked(k.repo).length]).toEqual([null, [null], { keepings: new Map(), leaving: new Map([[ready, k.repo]]) }, 1]);
     release();
-    await until(() => (readKeepings(k.runDir).has(k.repo) ? undefined : true), "the file forgetting the repository");
+    await until(() => (readKeepings(k.runDir).leaving.size === 0 ? true : undefined), "the file forgetting the ready worktree leaving");
     expect([linked(k.repo), k.lists.slice(from).every((list) => list === null)]).toEqual([[], true]);
   });
 
@@ -430,12 +431,13 @@ describe("the keeper of ready worktrees", () => {
     await reaches(k.keeper, k.repo, "held");
     k.repos.length = 0;
     k.keeper.turnOff(k.repo);
-    await until(() => (readKeepings(k.runDir).has(k.repo) ? undefined : true), "the file forgetting the repository");
-    expect([k.keeper.shown(k.repo), linked(k.repo)]).toEqual([null, []]);
+    await until(() => (readKeepings(k.runDir).keepings.has(k.repo) ? undefined : true), "the file forgetting the repository");
+    expect([k.keeper.shown(k.repo), linked(k.repo), readKeepings(k.runDir).leaving]).toEqual([null, [], new Map()]);
   });
 
-  it("keeps naming in its file a repository the daemon no longer keeps whose ready worktree's removal the daemon's close kept from running, and the next start removes that worktree", async () => {
+  it("keeps listing in its file as leaving the ready worktree of a repository the daemon no longer keeps whose removal the daemon's close kept from running, and the next start removes that worktree", async () => {
     const k = await readyOne();
+    const ready = linked(k.repo)[0]!.folder;
     let release = (): void => {};
     void k.queueChange(() => new Promise<void>((resolve) => (release = resolve)));
     // Released at the case's end, before the keeper's close waits for the removal behind it, where an expectation failed first.
@@ -448,14 +450,14 @@ describe("the keeper of ready worktrees", () => {
     k.queue.closed = true;
     release();
     await k.keeper.close();
-    expect([[...readKeepings(k.runDir).keys()], linked(k.repo).length]).toEqual([[k.repo], 1]);
+    expect([readKeepings(k.runDir).leaving, linked(k.repo).length]).toEqual([new Map([[ready, k.repo]]), 1]);
     k.queue.closed = false;
     const next = k.again();
     await next.start();
-    expect([next.shown(k.repo), linked(k.repo), [...readKeepings(k.runDir).keys()]]).toEqual([null, [], []]);
+    expect([next.shown(k.repo), linked(k.repo), readKeepings(k.runDir)]).toEqual([null, [], { keepings: new Map(), leaving: new Map() }]);
   });
 
-  it("keeps naming in its file a repository the daemon no longer keeps whose ready worktree git did not remove, until keeping is turned on for it again, after which the switch's turn-off leaves the next start to remove that worktree", async () => {
+  it("keeps listing in its file as leaving the ready worktree of a repository the daemon no longer keeps that git did not remove, while keeping is turned on and off for the repository again, and the next start removes that worktree", async () => {
     const k = await readyOne();
     const stuck = linked(k.repo)[0]!.folder;
     const gitDir = join(k.repo, ".git");
@@ -466,15 +468,76 @@ describe("the keeper of ready worktrees", () => {
     // A refresh asked now is a step behind the turn-off's, so its end is after the turn-off's.
     await k.keeper.refresh(k.repo);
     renameSync(`${gitDir}-away`, gitDir);
-    expect([[...readKeepings(k.runDir).keys()], linked(k.repo).map(({ folder }) => folder)]).toEqual([[k.repo], [stuck]]);
+    expect([readKeepings(k.runDir).leaving, linked(k.repo).map(({ folder }) => folder)]).toEqual([new Map([[stuck, k.repo]]), [stuck]]);
     k.repos.push(k.repo);
     await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
     await startOf(k.started, 1);
     await k.keeper.setKeeping(k.repo, null);
-    expect([...readKeepings(k.runDir).keys()]).toEqual([]);
+    expect(readKeepings(k.runDir)).toEqual({ keepings: new Map(), leaving: new Map([[stuck, k.repo]]) });
     const next = k.again();
     await next.start();
-    expect([next.shown(k.repo), linked(k.repo)]).toEqual([null, []]);
+    expect([next.shown(k.repo), linked(k.repo), readKeepings(k.runDir)]).toEqual([null, [], { keepings: new Map(), leaving: new Map() }]);
+  });
+
+  it("finds keeping off at its next start for a repository added again after git refused to remove its ready worktree, and that start removes the worktree and runs no setup", async () => {
+    const k = await readyOne();
+    const gitDir = join(k.repo, ".git");
+    k.repos.length = 0;
+    // The main checkout's repository is away while the removal runs, so git refuses it.
+    renameSync(gitDir, `${gitDir}-away`);
+    k.keeper.turnOff(k.repo);
+    // A refresh asked now is a step behind the turn-off's, so its end is after the turn-off's.
+    await k.keeper.refresh(k.repo);
+    renameSync(`${gitDir}-away`, gitDir);
+    // The person adds the repository again, and leaves keeping off.
+    k.repos.push(k.repo);
+    await k.keeper.close();
+    const next = k.again();
+    await next.start();
+    expect([next.shown(k.repo), linked(k.repo), readKeepings(k.runDir), k.started.length]).toEqual([null, [], { keepings: new Map(), leaving: new Map() }, 1]);
+  });
+
+  it("removes at its start the ready worktree its file lists as leaving where a stop during git's removal left it unlocked, and keeps listing it after a start whose removal git refused", async () => {
+    const k = await readyOne();
+    const ready = linked(k.repo)[0]!.folder;
+    let release = (): void => {};
+    void k.queueChange(() => new Promise<void>((resolve) => (release = resolve)));
+    // Released at the case's end, before the keeper's close waits for the removal behind it, where an expectation failed first.
+    cleanups.push(() => release());
+    const steps = k.queue.steps;
+    k.repos.length = 0;
+    k.keeper.turnOff(k.repo);
+    await until(() => (k.queue.steps > steps ? true : undefined), "the removal, queued behind the change that holds the queue");
+    // The daemon is killed after its unlock and before git's removal ends: the worktree stands unlocked, and the removal never runs.
+    git(k.repo, "worktree", "unlock", ready);
+    k.queue.closed = true;
+    release();
+    await k.keeper.close();
+    expect(linked(k.repo).map(({ folder, lock }) => [folder, lock])).toEqual([[ready, null]]);
+    k.queue.closed = false;
+    // The stop also took the worktree's `.git` file, so git refuses the next start's removal.
+    renameSync(join(ready, ".git"), join(ready, ".git-away"));
+    const refused = k.again();
+    await refused.start();
+    await refused.close();
+    expect([existsSync(ready), readKeepings(k.runDir).leaving]).toEqual([true, new Map([[ready, k.repo]])]);
+    renameSync(join(ready, ".git-away"), join(ready, ".git"));
+    const next = k.again();
+    await next.start();
+    expect([existsSync(ready), linked(k.repo), readKeepings(k.runDir)]).toEqual([false, [], { keepings: new Map(), leaving: new Map() }]);
+  });
+
+  it("removes at its start each ready worktree its file lists as leaving in the visit of that worktree's own repository", async () => {
+    const k = await keeperOf();
+    const other = temporaryRepository();
+    cleanups.push(other.remove);
+    const leftover = join(other.root, "project", ".owlery-ready-a1b2c3");
+    git(other.repo, "worktree", "add", "--quiet", "--detach", leftover);
+    await k.keeper.close();
+    writeKeepings(k.runDir, new Map(), new Map([[leftover, other.repo]]));
+    const next = k.again();
+    await next.start();
+    expect([linked(other.repo), readKeepings(k.runDir)]).toEqual([[], { keepings: new Map(), leaving: new Map() }]);
   });
 
   it("removes at its start a ready worktree its file names while it was set up, and makes a new one; a ready one it names stays", async () => {
@@ -502,7 +565,7 @@ describe("the keeper of ready worktrees", () => {
     k.repos.length = 0;
     const next = k.again();
     await next.start();
-    expect([next.shown(k.repo), linked(k.repo), [...readKeepings(k.runDir).keys()]]).toEqual([null, [], []]);
+    expect([next.shown(k.repo), linked(k.repo), [...readKeepings(k.runDir).keepings.keys()]]).toEqual([null, [], []]);
   });
 
   it("removes at its start each worktree locked with its reason that no file names, as after the file was lost, and never one locked with another reason or none", async () => {
@@ -529,12 +592,12 @@ describe("the keeper of ready worktrees", () => {
     expect(taken?.ports).toEqual({ first: 41000, count: 10 });
     expect([linked(k.repo), existsSync(ready), readFileSync(join(folder, ".env"), "utf8")]).toEqual([[{ folder, head, detached: true, lock: null }], false, "KEY=main\n"]);
     expect([k.keeper.shown(k.repo), k.keeper.readyPorts()]).toEqual([{ command: COMMAND, state: "waiting", commit: null, why: null, since: AT }, []]);
-    expect(readKeepings(k.runDir).get(k.repo)).toMatchObject({ worktree: null, taking: { from: ready, to: folder } });
+    expect(readKeepings(k.runDir).keepings.get(k.repo)).toMatchObject({ worktree: null, taking: { from: ready, to: folder } });
     // The creation stores its work item with the block, then says it is done.
     k.holders.push(folder);
     k.held.push(taken!.ports!);
     taken!.done();
-    expect(readKeepings(k.runDir).get(k.repo)?.taking).toBeNull();
+    expect(readKeepings(k.runDir).keepings.get(k.repo)?.taking).toBeNull();
     const next = await startOf(k.started, 1);
     expect(next.env).toMatchObject({ OWLERY_PORT: "41010" });
     next.exit(0);
@@ -580,7 +643,7 @@ describe("the keeper of ready worktrees", () => {
     rmSync(ready, { recursive: true, force: true });
     const folder = join(k.root, "project", "fix-the-login-bug");
     expect(await k.keeper.take(k.repo, head, folder, COMMAND)).toBeNull();
-    expect([linked(k.repo), existsSync(folder), readKeepings(k.runDir).get(k.repo)?.taking]).toEqual([[], false, null]);
+    expect([linked(k.repo), existsSync(folder), readKeepings(k.runDir).keepings.get(k.repo)?.taking]).toEqual([[], false, null]);
     (await startOf(k.started, 1)).exit(0);
     await reaches(k.keeper, k.repo, "ready");
     expect(linked(k.repo)).toEqual([expect.objectContaining({ head, lock: READY_REASON })]);
@@ -594,7 +657,7 @@ describe("the keeper of ready worktrees", () => {
     await k.keeper.close();
     const next = k.again();
     await next.start();
-    expect([existsSync(cut), readKeepings(k.runDir).get(k.repo)?.taking]).toEqual([false, null]);
+    expect([existsSync(cut), readKeepings(k.runDir).keepings.get(k.repo)?.taking]).toEqual([false, null]);
     (await startOf(k.started, 1)).exit(0);
     await reaches(next, k.repo, "ready");
     const kept = join(k.root, "project", "stored");

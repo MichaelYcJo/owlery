@@ -148,13 +148,15 @@ export class ReadyKeeper {
   private readonly runs = new Map<string, Running>();
   /** The last step of each repository, which the next waits for, so the steps of one repository run one after another. */
   private readonly steps = new Map<string, Promise<void>>();
-  /** The keepings a turn-off ended of repositories the store no longer keeps, whose ready worktree git has not yet removed: their keeping is off, and the file still names them, since a start visits only the repositories the store keeps or the file names. A turn-on for the repository ends its entry. */
-  private readonly leaving = new Map<string, Keeping>();
+  /** The ready worktrees leaving, by their folder, each with its repository's main checkout's folder: a turn-off of a repository the store no longer keeps ended its keeping while the worktree stood, and git has not yet removed the worktree. The file lists them apart from the keepings, so a start visits each one's repository with keeping off, whether or not the store keeps the repository again by then, and removes the worktree whether or not git still lists it locked. */
+  private readonly leaving: Map<string, string>;
   private runCount = 0;
   private closed = false;
 
   constructor(private readonly options: ReadyOptions, private readonly uses: ReadyUses) {
-    this.keepings = readKeepings(options.runDir);
+    const file = readKeepings(options.runDir);
+    this.keepings = file.keepings;
+    this.leaving = file.leaving;
   }
 
   /** The repository's ready worktree as a client is sent it, or null where keeping is off. */
@@ -203,8 +205,6 @@ export class ReadyKeeper {
       const keeping: Keeping = before ?? { command: value.setupCommand, state: "waiting", why: null, since: now, made: null, worktree: null, kilobytes: null, taking: null };
       if (before !== undefined && (before.command !== value.setupCommand || before.state === "failed" || before.state === "held")) Object.assign(keeping, { command: value.setupCommand, state: "waiting", why: null, since: now });
       this.keepings.set(repo, keeping);
-      // A repository the store keeps again needs no name of the keeping left behind, which a start would read as keeping on once this one is turned off: the start visits the repository and removes a ready worktree git did not remove.
-      this.leaving.delete(repo);
       this.changed();
     });
     void this.refresh(repo);
@@ -282,7 +282,9 @@ export class ReadyKeeper {
    * that the file does not name as the repository's ready one, whose setup
    * succeeded: one of a repository whose keeping is off, one the file does
    * not name, as after the file was lost, and one the daemon before stopped
-   * while it was made or set up. Where the file names a take under way, it
+   * while it was made or set up. It removes each ready worktree the file
+   * lists as leaving, locked or not, and lists it until git has removed it.
+   * Where the file names a take under way, it
    * removes the ready worktree's folder and the folder it was moved to,
    * each where no work item holds it. A repository the store no longer keeps
    * has its keeping turned off. Each repository whose keeping is on is then
@@ -295,7 +297,7 @@ export class ReadyKeeper {
     const kept = new Set(this.uses.store.repositories().map(({ folder }) => folder));
     // The file is written, and the clients told, only where the start changed what it holds.
     let altered = false;
-    for (const repo of new Set([...kept, ...this.keepings.keys()])) {
+    for (const repo of new Set([...kept, ...this.keepings.keys(), ...this.leaving.values()])) {
       await this.step(repo, async () => {
         if (!kept.has(repo)) altered = this.keepings.delete(repo) || altered;
         const keeping = this.keepings.get(repo);
@@ -308,6 +310,13 @@ export class ReadyKeeper {
         }
         for (const { folder } of listedWorktrees(listed).slice(1).filter(({ lockReason }) => lockReason === READY_REASON)) {
           if (placeOf(folder) !== own) await this.removeReady(repo, folder);
+        }
+        for (const [folder, of] of [...this.leaving]) {
+          // A stop during git's removal may have left the worktree unlocked, which the loop above does not remove.
+          if (of === repo && (await this.removeReady(repo, folder))) {
+            this.leaving.delete(folder);
+            altered = true;
+          }
         }
         if (keeping?.worktree !== null && keeping !== undefined && own === null) {
           // A ready worktree the daemon before stopped at, unlocked by hand, is removed too: the file still names it.
@@ -344,10 +353,10 @@ export class ReadyKeeper {
     return next;
   }
 
-  /** Writes the file, which names each repository whose keeping is on and each one leaving, and sends every client the lists. A write that fails is logged, and the keeper holds its state in memory. */
+  /** Writes the file, which holds each repository whose keeping is on and lists each ready worktree leaving, and sends every client the lists. A write that fails is logged, and the keeper holds its state in memory. */
   private changed(): void {
     try {
-      writeKeepings(this.options.runDir, new Map([...this.leaving, ...this.keepings]));
+      writeKeepings(this.options.runDir, this.keepings, this.leaving);
     } catch (error) {
       console.error(`the ready worktrees were not written: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -413,7 +422,7 @@ export class ReadyKeeper {
     await this.drop(repo, keeping, { state: "held", why });
   }
 
-  /** Turns keeping off: forgets the repository, telling it in the send that says no ready worktree stands, and removes the ready worktree where one stood. `kept` says whether the store still keeps the repository; where it does not, the file names the repository until that removal has ended (`drop`). */
+  /** Turns keeping off: forgets the repository, telling it in the send that says no ready worktree stands, and removes the ready worktree where one stood. `kept` says whether the store still keeps the repository; where it does not, the file lists the ready worktree as leaving until that removal has ended (`drop`). */
   private async turnedOff(repo: string, kept: boolean): Promise<void> {
     const keeping = this.keepings.get(repo);
     if (keeping === undefined) return;
@@ -435,9 +444,9 @@ export class ReadyKeeper {
    * no ready worktree stands, so no list reads the state before it, such as
    * ready, beside no commit; then removes the ready worktree where one stood,
    * which frees its block of ports. Nothing is sent where no worktree stood
-   * and the state does not change. A repository forgotten while its ready
-   * worktree stands, where `kept` says the store no longer keeps it, is
-   * leaving: the file names it until git has removed that worktree, and a
+   * and the state does not change. Where `kept` says the store no longer
+   * keeps a repository forgotten while its ready worktree stands, that
+   * worktree is leaving: the file lists it until git has removed it, and a
    * second send then writes the file without it.
    */
   private async drop(repo: string, keeping: Keeping, next: { state: Keeping["state"]; why?: string } | null, kept = true): Promise<void> {
@@ -449,18 +458,18 @@ export class ReadyKeeper {
     }
     const standing = keeping.worktree;
     keeping.worktree = null;
-    // A start visits each repository the store keeps and removes the ready worktree the file does not name, so the file forgets such a repository at once, and its keeping stays off after a stop. One the store no longer keeps a start visits only where the file names it.
-    const leaving = !kept && standing !== null;
+    // A start visits each repository the store keeps and removes the ready worktree the file does not name, so a turn-off of a repository the store keeps lists no worktree as leaving. One the store no longer keeps a start visits only where the file names it, and the file lists its worktree apart from the keepings, so the start finds keeping off even where the store keeps the repository again by then.
+    const leaving = !kept && standing !== null ? standing.folder : null;
     if (next === null) {
       this.keepings.delete(repo);
-      if (leaving) this.leaving.set(repo, keeping);
+      if (leaving !== null) this.leaving.set(leaving, repo);
       this.changed();
     } else if (!this.enter(keeping, next.state, next.why) && standing !== null) this.changed();
     if (standing === null) return;
     const removed = await this.removeReady(repo, standing.folder);
     this.uses.worktreesCounted();
-    if (leaving && removed) {
-      this.leaving.delete(repo);
+    if (leaving !== null && removed) {
+      this.leaving.delete(leaving);
       this.changed();
     }
   }

@@ -82,22 +82,25 @@ const KEEPING: Keeping = {
 const TAKING: Keeping = { ...KEEPING, state: "waiting", worktree: null, taking: { from: "/w/project/.owlery-ready-a1b2c3", to: "/w/project/fix-the-login-bug" } };
 
 describe("the keeper's file", () => {
-  it("reads back what it wrote, by the main checkout's folder, readable by the user alone", () => {
+  it("reads back what it wrote, the keepings by the main checkout's folder and apart from them the ready worktrees leaving, readable by the user alone", () => {
     const runDir = folder();
-    writeKeepings(runDir, new Map([["/r/project", KEEPING], ["/r/other", { ...KEEPING, state: "held", why: "held", made: null, worktree: null, kilobytes: null }], ["/r/taking", TAKING]]));
-    expect(readKeepings(runDir)).toEqual(new Map([["/r/project", KEEPING], ["/r/other", { ...KEEPING, state: "held", why: "held", made: null, worktree: null, kilobytes: null }], ["/r/taking", TAKING]]));
+    writeKeepings(runDir, new Map([["/r/project", KEEPING], ["/r/other", { ...KEEPING, state: "held", why: "held", made: null, worktree: null, kilobytes: null }], ["/r/taking", TAKING]]), new Map([["/w/leaving/.owlery-ready-d4e5f6", "/r/leaving"]]));
+    expect(readKeepings(runDir)).toEqual({ keepings: new Map([["/r/project", KEEPING], ["/r/other", { ...KEEPING, state: "held", why: "held", made: null, worktree: null, kilobytes: null }], ["/r/taking", TAKING]]), leaving: new Map([["/w/leaving/.owlery-ready-d4e5f6", "/r/leaving"]]) });
     expect(statSync(join(runDir, READY_FILE)).mode & 0o777).toBe(0o600);
   });
 
-  it("reads keeping off everywhere where no run folder is given, the file is absent, as an earlier build's run folder holds none, or does not read; and keeping off for an entry that does not read", () => {
+  it("reads keeping off and no ready worktree leaving everywhere where no run folder is given, the file is absent, as an earlier build's run folder holds none, or does not read; keeping off for an entry that does not read; and no ready worktree leaving from a file an earlier build of this work wrote, which holds no list of them, or for an entry of the list that does not read", () => {
     const runDir = folder();
-    expect([readKeepings(undefined).size, readKeepings(runDir).size]).toEqual([0, 0]);
-    for (const text of ["{ not json", "null", JSON.stringify({ repositories: null })]) {
+    const none = { keepings: new Map(), leaving: new Map() };
+    expect([readKeepings(undefined), readKeepings(runDir)]).toEqual([none, none]);
+    for (const text of ["{ not json", "null", JSON.stringify({ repositories: null, leaving: null }), JSON.stringify({ repositories: [], leaving: ["/r/leaving"] })]) {
       writeFileSync(join(runDir, READY_FILE), text);
-      expect(readKeepings(runDir).size).toBe(0);
+      expect(readKeepings(runDir)).toEqual(none);
     }
     writeFileSync(join(runDir, READY_FILE), JSON.stringify({ repositories: { "/r/project": KEEPING, "/r/odd": { ...KEEPING, state: "asleep" }, "/r/bare": { ...KEEPING, made: { commit: 1 } }, "/r/half": { ...TAKING, taking: { from: "/w/project/.owlery-ready-a1b2c3" } }, "/r/untaken": { ...KEEPING, taking: undefined } } }));
-    expect([...readKeepings(runDir).keys()]).toEqual(["/r/project"]);
+    expect(readKeepings(runDir)).toEqual({ keepings: new Map([["/r/project", KEEPING]]), leaving: new Map() });
+    writeFileSync(join(runDir, READY_FILE), JSON.stringify({ repositories: {}, leaving: { "/w/leaving/.owlery-ready-d4e5f6": "/r/leaving", "/w/odd/.owlery-ready-a1b2c3": 1, "/w/none/.owlery-ready-b2c3d4": null } }));
+    expect(readKeepings(runDir)).toEqual({ keepings: new Map(), leaving: new Map([["/w/leaving/.owlery-ready-d4e5f6", "/r/leaving"]]) });
   });
 });
 

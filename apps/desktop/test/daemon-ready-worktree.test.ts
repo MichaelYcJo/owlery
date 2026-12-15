@@ -181,7 +181,7 @@ describe("a ready worktree through the daemon", () => {
     expect(created.workItem.setup).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: null, paneId: null, state: "succeeded", exitCode: null, failure: null, startedAt: expect.any(Number), endedAt: expect.any(Number), takenReady: true });
     expect([created.session, existsSync(ready!), readFileSync(join(worktree, ".env"), "utf8")]).toEqual([null, false, "KEY=main\n"]);
     // The creation said the take was done before it answered, so the keeper's file names none.
-    expect(readKeepings(made.runDir).get(made.repo)?.taking).toBeNull();
+    expect(readKeepings(made.runDir).keepings.get(made.repo)?.taking).toBeNull();
     // After the take the keeper keeps a new ready worktree beside the work item's.
     await readyAt(c, head);
     expect(linked(made.repo).map(([folder, lock]) => `${String(folder === worktree)} ${String(lock)}`).sort()).toEqual([`false ${READY_REASON}`, "true null"]);
