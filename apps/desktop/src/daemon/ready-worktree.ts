@@ -54,7 +54,7 @@ export const NO_SETUP_NOW = "The main checkout holds neither .worktreeinclude no
 export function keepReadySetting(value: unknown): { setupCommand: string | null } | null | undefined {
   if (value === undefined || value === null) return value;
   const command = (value as { setupCommand?: unknown }).setupCommand;
-  if (typeof value !== "object" || Array.isArray(value) || !(command === null || typeof command === "string")) throw new Error("keeping a worktree ready is turned on with the setup command the window showed, a text or null, and off with null");
+  if (typeof value !== "object" || !(command === null || typeof command === "string")) throw new Error("keeping a worktree ready is turned on with the setup command the window showed, a text or null, and off with null");
   return { setupCommand: command };
 }
 
