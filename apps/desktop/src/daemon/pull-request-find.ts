@@ -48,15 +48,23 @@ export interface BranchRefs {
 /**
  * The name the remote holds a work item's branch under, or null where the
  * branch was not pushed: the name of the branch's upstream on its remote,
- * where it has one on a remote of the clone, and otherwise the branch's own
- * name, where a remote of the clone holds a remote-tracking branch of that
- * name, as a push of the branch by a commit's id leaves it. A branch whose
- * upstream is another local branch has no upstream on a remote.
+ * where it has one on a remote of the clone and that upstream is not the work
+ * item's base, given as `repositories.ts#StoredWorkItem.baseBranch` holds it,
+ * a local branch's name or `<remote>/<branch>`; and otherwise the branch's
+ * own name, where a remote of the clone holds a remote-tracking branch of
+ * that name, as a push of the branch by a commit's id leaves it. A branch
+ * whose upstream is another local branch has no upstream on a remote. A
+ * branch cut from its base's remote-tracking branch, which git's defaults
+ * have track the base, was not pushed by that alone, and a branch pushed
+ * without setting its upstream keeps the base as its upstream and is read by
+ * its remote-tracking branch.
  */
-export function pushedAs(branch: string, refs: BranchRefs): string | null {
+export function pushedAs(branch: string, refs: BranchRefs, base: string | null): string | null {
   const fields = refs.lines.map((line) => line.split("\t"));
   const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
-  if (remote !== "" && remote !== "." && ref.startsWith("refs/heads/")) return ref.slice("refs/heads/".length);
+  const upstream = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : "";
+  const isBase = base !== null && (upstream === base || `${remote}/${upstream}` === base);
+  if (remote !== "" && remote !== "." && upstream !== "" && !isBase) return upstream;
   return refs.remotes.some((each) => fields.some(([name]) => name === `refs/remotes/${each}/${branch}`)) ? branch : null;
 }
 
@@ -164,7 +172,7 @@ export class PullRequestFind {
     try {
       const refs = await this.uses.refs(folder, held.map(({ item }) => item.branch ?? ""));
       const pushed = held.flatMap((each) => {
-        const as = pushedAs(each.item.branch ?? "", refs);
+        const as = pushedAs(each.item.branch ?? "", refs, each.item.baseBranch);
         return as === null ? [] : [{ each, as }];
       });
       // A branch that never left the Mac has no pull request, so no call of gh is made for it.
