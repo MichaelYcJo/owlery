@@ -137,8 +137,8 @@ export interface WorkItemsUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Reads one work item's branch again, and sends every client the lists once the read has ended. */
   readBranchNow: (workItemId: number) => void;
-  /** Removes what is kept of a work item's broad gate. */
-  dropGateOutput: (workItemId: number) => void;
+  /** Removes what the daemon keeps of a work item in its run folder: what its broad gate printed, and the texts of its failed checks. */
+  dropKept: (workItemId: number) => void;
   /** The store of the pending line comments, which a delete drops a work item's comments from and the lists count. */
   comments: Pick<LineCommentStore, "count" | "drop">;
   /** Ends the command of a work item's broad gate, where one runs, and gives the promise of its end. */
@@ -186,7 +186,7 @@ export class WorkItemsSubject {
   private readonly checkIdle: WorkItemsUses["checkIdle"];
   private readonly queueChange: WorkItemsUses["queueChange"];
   private readonly readBranchNow: WorkItemsUses["readBranchNow"];
-  private readonly dropGateOutput: WorkItemsUses["dropGateOutput"];
+  private readonly dropKept: WorkItemsUses["dropKept"];
   private readonly comments: WorkItemsUses["comments"];
   private readonly stopGate: WorkItemsUses["stopGate"];
   private readonly commitBounds: WorkItemsUses["commitBounds"];
@@ -222,7 +222,7 @@ export class WorkItemsSubject {
     this.checkIdle = uses.checkIdle;
     this.queueChange = uses.queueChange;
     this.readBranchNow = uses.readBranchNow;
-    this.dropGateOutput = uses.dropGateOutput;
+    this.dropKept = uses.dropKept;
     this.comments = uses.comments;
     this.stopGate = uses.stopGate;
     this.commitBounds = uses.commitBounds;
@@ -399,7 +399,7 @@ export class WorkItemsSubject {
       this.aheadCounts.delete(id);
       this.branches.delete(id);
       this.recordsRead.delete(id);
-      this.dropGateOutput(id);
+      this.dropKept(id);
     }
     this.times.drop(ids);
     this.record.flushTimes();

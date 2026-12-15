@@ -1,19 +1,23 @@
 // layer: daemon
 // The daemon's watch of a work item's open pull request
-// (`src/daemon/daemon-pull-request.ts`). Every daemon runs on the fake
-// adapter, on a temporary repository, and no case starts an agent.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+// (`src/daemon/daemon-pull-request.ts`), and its look for the pull request of
+// a work item that stores none (`src/daemon/pull-request-find.ts`). Every
+// daemon runs on the fake adapter, on a temporary repository, and no case
+// starts an agent. The daemon reads each followed pull request from its start,
+// so a case whose fact a client's hello would read again reads the store.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { branchedWorktree, git, runs, temporaryRepository } from "./repositories";
-import { ghStandIn, PULL_REQUEST_URL } from "./chain-run";
-import { VIEW_FIELDS } from "../src/daemon/github";
+import { type GhStandIn, bareRemote, ghStandIn, PULL_REQUEST_URL } from "./chain-run";
+import { PRINTED_CHARS, VIEW_FIELDS } from "../src/daemon/github";
+import { LIST_ARGS } from "../src/daemon/pull-request-find";
 import { cleanups, daemon, client } from "./daemon-run";
 import { leastSpan } from "./timer-bounds";
-import { pause } from "./waits";
+import { pause, until } from "./waits";
 
 // Each case's daemon reads a stored pull request through a stand-in for gh, so no case reaches GitHub.
 describe("the watch of an open pull request", () => {
@@ -21,13 +25,23 @@ describe("the watch of an open pull request", () => {
   const SECOND_URL = "https://github.com/owner/project/pull/2";
   const run = (name: string, status: string, conclusion: string | null = null) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "inspection" });
 
+  /** The pull request the store in the run folder holds for the work item of the id, read from its file with no client, whose hello would read it again. */
+  const storedIn = (runDir: string, id: number): PullRequest | null | undefined => {
+    const value = JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { workItems: { id: number; pullRequest: PullRequest | null }[] }[] | { repositories: { workItems: { id: number; pullRequest: PullRequest | null }[] }[] };
+    return (Array.isArray(value) ? value : value.repositories)[0]?.workItems.find((each) => each.id === id)?.pullRequest;
+  };
+
+  /** What gh pr view answers for the first work item's pull request at the head given, with its checks and anything else given, after `seconds` where given. */
+  type Answer = (rollup: unknown[], more?: Record<string, unknown>, seconds?: number) => void;
+
   /**
    * A daemon whose store holds one work item with an open pull request
    * the stage pushed at the branch's head, a stand-in for gh, a counting
    * holder of the Mac, a read every 100 milliseconds while the checks run
-   * and every minute otherwise, and no client.
+   * and every minute otherwise, and no client. `before` is called before the
+   * daemon starts, so the read at its start takes the answers it sets.
    */
-  async function watched(options: Partial<DaemonOptions> = {}, item: Record<string, unknown> = {}, other: Record<string, unknown> | null = null) {
+  async function watched(options: Partial<DaemonOptions> = {}, item: Record<string, unknown> = {}, other: Record<string, unknown> | null = null, before: (given: { gh: GhStandIn; answer: Answer; repo: string; base: string; branch: string; worktree: string }) => void = () => undefined) {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const runDir = join(made.base, "run");
@@ -45,10 +59,17 @@ describe("the watch of an open pull request", () => {
     writeFileSync(join(runDir, "repositories.json"), JSON.stringify([{ id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems }]));
     const gh = ghStandIn(cleanups, made.base);
     const seen = { held: 0 };
-    const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, prPollMs: 100, prRestPollMs: 60_000, now: () => 7, holdAwake: () => (seen.held++, { release: () => undefined }), ...options });
-    /** What gh pr view answers for this pull request, with its checks and anything else given, after `seconds` where given. */
-    const answer = (rollup: unknown[], more: Record<string, unknown> = {}, seconds?: number) => gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: rollup, ...more }), seconds });
-    return { d, url, gh, seen, at, stored, answer };
+    const answer: Answer = (rollup, more = {}, seconds) => gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: rollup, ...more }), seconds });
+    before({ gh, answer, repo: made.repo, base: made.base, branch: place.branch, worktree: place.worktree });
+    const given: Partial<DaemonOptions> = { runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, prPollMs: 100, prRestPollMs: 60_000, now: () => 7, holdAwake: () => (seen.held++, { release: () => undefined }), ...options };
+    const { daemon: d, url } = await daemon(given);
+    const inStore = (id = 1): PullRequest | null | undefined => storedIn(runDir, id);
+    /** Closes the daemon and starts a new one on the same folders and options, as a restart of the daemon does. */
+    const restart = async () => {
+      await d.close();
+      return daemon(given);
+    };
+    return { d, url, gh, seen, at, stored, answer, inStore, restart, branch: place.branch, runDir };
   }
 
   /** The work item's pull request as the newest `ready` or `inbox` a client got lists it. */
@@ -58,8 +79,7 @@ describe("the watch of an open pull request", () => {
   };
 
   it("reads the pull request at a client's hello and again while its checks run, with one call of gh and no agent, and holds neither the Mac nor a session for it", async () => {
-    const w = await watched();
-    w.answer([run("inspection", "IN_PROGRESS")]);
+    const w = await watched({}, {}, null, ({ answer }) => answer([run("inspection", "IN_PROGRESS")]));
     const c = await client(w.url);
     const pending = await c.until(() => (pullRequestIn(c)?.checks === "pending" ? pullRequestIn(c) : undefined));
     expect(pending).toEqual({ ...w.stored, checks: "pending", list: [{ name: "inspection", state: "pending", link: "https://github.com/owner/project/runs/inspection" }], listCount: 1, readAt: 7 });
@@ -84,16 +104,14 @@ describe("the watch of an open pull request", () => {
   });
 
   it("reads again soon while GitHub's head is not the commit the stage pushed, though the checks passed", async () => {
-    const w = await watched();
-    w.answer([run("inspection", "COMPLETED", "SUCCESS")], { headRefOid: "e".repeat(40) });
+    const w = await watched({}, {}, null, ({ answer }) => answer([run("inspection", "COMPLETED", "SUCCESS")], { headRefOid: "e".repeat(40) }));
     const c = await client(w.url);
     await c.until(() => (w.gh.calls().length >= 3 ? true : undefined));
     expect(pullRequestIn(c)).toMatchObject({ head: "e".repeat(40), pushed: w.at, checks: "passed" });
   });
 
   it("lists a failed check with its address, and gives the pull request the failed result", async () => {
-    const w = await watched();
-    w.answer([run("inspection", "COMPLETED", "SUCCESS"), run("build", "COMPLETED", "FAILURE")]);
+    const w = await watched({}, {}, null, ({ answer }) => answer([run("inspection", "COMPLETED", "SUCCESS"), run("build", "COMPLETED", "FAILURE")]));
     const c = await client(w.url);
     const failed = await c.until(() => (pullRequestIn(c)?.checks === "failed" ? pullRequestIn(c) : undefined));
     expect(failed?.list).toEqual([
@@ -104,8 +122,7 @@ describe("the watch of an open pull request", () => {
 
   it("reads a merged and a closed pull request no more", async () => {
     for (const [state, as] of [["MERGED", "merged"], ["CLOSED", "closed"]] as const) {
-      const w = await watched();
-      w.answer([run("inspection", "IN_PROGRESS")], { state, mergedAt: state === "MERGED" ? "2026-11-23T10:00:00Z" : null });
+      const w = await watched({}, {}, null, ({ answer }) => answer([run("inspection", "IN_PROGRESS")], { state, mergedAt: state === "MERGED" ? "2026-11-23T10:00:00Z" : null }));
       const c = await client(w.url);
       await c.until(() => (pullRequestIn(c)?.state === as ? true : undefined));
       // A wait that measures time on purpose: a second read of a pull request in that state would have called gh within it.
@@ -115,26 +132,24 @@ describe("the watch of an open pull request", () => {
   });
 
   it("keeps what the last read gave where gh fails, with one sentence that holds gh's first line, reads again after the longer wait, and clears the sentence at a read that succeeds", async () => {
-    const w = await watched({ prRestPollMs: 700 });
-    w.gh.answer("view", { err: "\nHTTP 502: Bad Gateway (https://api.github.com/graphql)\nmore\n", exit: 1 });
-    const c = await client(w.url);
-    const failed = await c.until(() => (pullRequestIn(c)?.failure ? pullRequestIn(c) : undefined));
+    const w = await watched({ prRestPollMs: 700 }, {}, null, ({ gh }) => gh.answer("view", { err: "\nHTTP 502: Bad Gateway (https://api.github.com/graphql)\nmore\n", exit: 1 }));
+    const failed = await until(() => (w.inStore()?.failure ? w.inStore() : undefined), "the failed read at the daemon's start");
     expect(failed).toEqual({ ...w.stored, failure: "gh pr view exited with code 1: HTTP 502: Bad Gateway (https://api.github.com/graphql)" });
     // A wait that measures time on purpose: gh is not called again within it, not after 100 milliseconds as while checks run.
     await pause(300, "no read before the longer wait");
     expect(w.gh.calls()).toHaveLength(1);
     w.answer([run("inspection", "IN_PROGRESS")]);
-    const read = await c.until(() => (pullRequestIn(c)?.failure === null ? pullRequestIn(c) : undefined));
+    const read = await until(() => (w.inStore()?.failure === null ? w.inStore() : undefined), "the read after the longer wait");
     expect(read).toMatchObject({ checks: "pending", failure: null, readAt: 7 });
     expect(w.gh.calls()).toHaveLength(2);
     // An answer that does not read is a failed read too.
     w.gh.answer("view", { out: "not json\n" });
-    expect(await c.until(() => pullRequestIn(c)?.failure ?? undefined)).toBe("gh pr view printed no pull request Owlery reads");
+    expect(await until(() => w.inStore()?.failure ?? undefined, "the read of a text that is no pull request")).toBe("gh pr view printed no pull request Owlery reads");
     // So is an answer whose checks are no list.
     w.answer([run("inspection", "IN_PROGRESS")]);
-    await c.until(() => (pullRequestIn(c)?.failure === null ? true : undefined));
+    await until(() => (w.inStore()?.failure === null ? true : undefined), "the read that clears the sentence");
     w.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: w.at, baseRefName: "main", mergedAt: null, statusCheckRollup: null }) });
-    expect(await c.until(() => pullRequestIn(c)?.failure ?? undefined)).toBe("gh pr view printed no pull request Owlery reads");
+    expect(await until(() => w.inStore()?.failure ?? undefined, "the read of checks that are no list")).toBe("gh pr view printed no pull request Owlery reads");
   });
 
   it("says where no gh stands on the PATH of the login shell, and keeps the pull request as the last read gave it", async () => {
@@ -144,52 +159,419 @@ describe("the watch of an open pull request", () => {
     expect(failed).toEqual({ ...w.stored, failure: "no gh stands on the PATH of the login shell, so Owlery cannot read the pull request; GitHub's CLI is at https://cli.github.com" });
   });
 
-  it("calls gh for no work item while no client is connected, nor once its client left, nor for an archived work item", async () => {
-    const w = await watched();
-    w.answer([run("inspection", "IN_PROGRESS")]);
-    // A wait that measures time on purpose: a read with no client connected would have called gh within it.
-    await pause(400, "no read with no client");
-    expect(w.gh.calls()).toHaveLength(0);
-    const c = await client(w.url);
-    await c.until(() => (w.gh.calls().length >= 2 ? true : undefined));
-    c.socket.close();
-    // A wait that measures time on purpose: a read under way when the client left ends within it.
-    await pause(300, "the end of the read under way");
-    const calls = w.gh.calls().length;
-    // A wait that measures time on purpose: a read once the client left would have called gh within it.
-    await pause(400, "no read once the client left");
-    expect(w.gh.calls()).toHaveLength(calls);
-    // Of two work items, the archived one's pull request is not read, and the other's is, in the same turn.
-    const archived = await watched({}, { archivedAt: 5 }, {});
-    archived.answer([run("inspection", "IN_PROGRESS")], { number: 2, url: SECOND_URL });
-    const other = await client(archived.url);
-    await other.until(() => (archived.gh.calls().length >= 2 ? true : undefined));
-    expect(new Set(archived.gh.calls().map((call) => call[2]))).toEqual(new Set([SECOND_URL]));
+  it("reads the pull request from the daemon's start and again while its checks run with no client connected, and a new daemon on the same folders reads it from its start too (P1, P2)", async () => {
+    const w = await watched({}, {}, null, ({ answer }) => answer([run("inspection", "IN_PROGRESS")]));
+    await until(() => (w.gh.calls().length >= 2 && w.inStore()?.checks === "pending" ? true : undefined), "two reads with no client");
+    expect(w.inStore()).toEqual({ ...w.stored, checks: "pending", list: [{ name: "inspection", state: "pending", link: "https://github.com/owner/project/runs/inspection" }], listCount: 1, readAt: 7 });
+    // The checks pass, so the next read waits a minute and no call is under way when the daemon closes: the close would end such a call inside the stand-in's lock.
+    w.answer([run("inspection", "COMPLETED", "SUCCESS")]);
+    await until(() => (w.inStore()?.checks === "passed" ? true : undefined), "the read of the checks passed");
+    const before = w.gh.calls().length;
+    await w.restart();
+    await until(() => (w.gh.calls().length > before ? true : undefined), "the read at the new daemon's start");
+    for (const call of w.gh.calls()) expect(call).toEqual(VIEW);
+    expect(w.seen.held).toBe(0);
   });
 
-  /** The work item's pull request as the inbox just before a client's last message lists it, and that message. */
+  it("calls gh for no archived work item, and reads the other's pull request in the same turns, with no client connected", async () => {
+    const w = await watched({}, { archivedAt: 5 }, {}, ({ answer }) => answer([run("inspection", "IN_PROGRESS")], { number: 2, url: SECOND_URL }));
+    await until(() => (w.gh.calls().length >= 2 ? true : undefined), "two reads of the other work item");
+    expect(new Set(w.gh.calls().map((call) => call[2]))).toEqual(new Set([SECOND_URL]));
+  });
+
+  it("follows a pull request a person opened outside Owlery for a work item whose branch was pushed, found with one gh pr list of its repository that a fork's pull request of the same branch name does not answer, and lists nothing for a work item whose branch never left the Mac (P3, P8)", async () => {
+    const w = await watched({}, { pullRequest: null }, { pullRequest: null }, ({ gh, repo, base, branch, worktree }) => {
+      bareRemote(base, repo);
+      // A person pushed the branch with no upstream, as a push by a commit's id leaves it, and opened its pull request on GitHub.
+      git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
+      const listed = (number: number, fork: boolean) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefName: branch, isCrossRepository: fork });
+      gh.answer("list", { out: JSON.stringify([listed(3, true), { ...listed(1, false), url: PULL_REQUEST_URL }]) });
+    });
+    const found = await until(() => w.inStore() ?? undefined, "the pull request the look found");
+    expect(found).toMatchObject({ number: 1, url: PULL_REQUEST_URL, state: "open", head: w.at, pushed: w.at, checks: "none", failure: null });
+    expect(w.inStore(2)).toBeNull();
+    // A wait that measures time on purpose: a second list of the repository, or a list for the branch never pushed, would have called gh within it.
+    await pause(300, "no second list within the rest wait");
+    expect(w.gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW]);
+  });
+
+  it("stores no pull request the look found for a work item archived while gh read it (P3)", async () => {
+    const w = await watched({}, { pullRequest: null }, null, ({ gh, repo, base, branch, worktree }) => {
+      bareRemote(base, repo);
+      git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
+      gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branch, isCrossRepository: false }]) });
+      // The read of the pull request found is held until the work item is archived.
+      gh.answer("view", { held: true });
+    });
+    await until(() => (w.gh.calls().length === 2 ? true : undefined), "the read of the pull request the look found");
+    const c = await client(w.url);
+    await c.message("ready");
+    c.send({ type: "archiveWorkItem", requestId: 1, id: 1, running: { panes: [], headless: [] } });
+    await c.message("done", (m) => m.requestId === 1);
+    w.gh.release("view");
+    // A wait that measures time on purpose: the read let go would store the pull request within it.
+    await pause(300, "no store once the read is let go");
+    expect(w.inStore()).toBeNull();
+  });
+
+  it("looks at once for the pull request of a work item created while the daemon runs and follows nothing, and stores it before the rest wait with no hello or readLists after the creation (P3)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const runDir = join(made.base, "run");
+    mkdirSync(runDir);
+    bareRemote(made.base, made.repo);
+    // A person pushed the branch and opened its pull request on GitHub, outside Owlery.
+    git(made.repo, "push", "--quiet", "origin", "HEAD:refs/heads/opened-outside");
+    const gh = ghStandIn(cleanups, made.base);
+    gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: "opened-outside", isCrossRepository: false }]) });
+    // The rest wait is longer than the wait below, so only a look made at the creation stores the pull request within it.
+    const { url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, prPollMs: 100, prRestPollMs: 60_000, now: () => 7 });
+    const c = await client(url);
+    // The hello comes while the daemon holds no work item, so it arranges no turn of the watch.
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Opened outside", branch: "origin/opened-outside", cols: 80, rows: 24 });
+    const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
+    const found = await until(() => storedIn(runDir, workItem.id) ?? undefined, "the pull request the look found for the work item created");
+    expect(found).toMatchObject({ number: 1, url: PULL_REQUEST_URL, state: "open", failure: null });
+    expect(gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW]);
+  });
+
+  /** The `gh api` of the check runs of the check's name at the head given, as the read of a failed check's output asks it (`src/daemon/check-output.ts#readCheckOutput`). */
+  const checksCall = (head: string, name: string) => ["api", `repos/owner/project/commits/${head}/check-runs?check_name=${name}&per_page=100`, "--hostname", "github.com"];
+  /** The check runs GitHub lists of the check `build`, which the `run` above links to: one GitHub's Actions ran, or another app where `app` is null, with the output's title given. */
+  const buildRuns = (title: string, app: string | null = "github-actions") => JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: "https://github.com/owner/project/runs/build", html_url: null, app: app === null ? null : { slug: app }, output: { title, summary: null, text: null, annotations_count: 0 } }] });
+  /** The event of the check `build` failed at the head given, with its time and its output. */
+  const buildEvent = (head: string, since: number, output: string) => ({ name: "build", link: "https://github.com/owner/project/runs/build", head, since, output });
+
+  it("stores a check failed at the head as an event at the time of the read that found it, reads its output once and answers a readCheckOutput with it, makes a second check's failure a second event, and lets both go with their texts once the checks pass, starting no session (P4, P5, P7, P8)", async () => {
+    const clock = { at: 7 };
+    const w = await watched({ now: () => clock.at }, {}, null, ({ gh, answer }) => {
+      answer([run("inspection", "COMPLETED", "SUCCESS"), run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { out: buildRuns("Tests failed") });
+      gh.answer("log", { out: "FAIL test/a.test.ts\n" });
+    });
+    const kept = await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the event whose output is kept");
+    expect(kept?.failedChecks).toEqual([buildEvent(w.at, 7, "kept")]);
+    expect(w.gh.calls()).toEqual([VIEW, checksCall(w.at, "build"), ["run", "view", "--job", "21", "--log-failed", "--repo", "github.com/owner/project"]]);
+    const c = await client(w.url);
+    await c.message("ready");
+    c.send({ type: "readCheckOutput", requestId: 1, workItemId: 1, name: "build" });
+    expect(await c.message("checkOutput", (m) => m.requestId === 1)).toEqual({ type: "checkOutput", requestId: 1, workItemId: 1, name: "build", head: w.at, text: "Tests failed\n\nFAIL test/a.test.ts\n", cut: false });
+    // A second check fails at the same head, a check GitHub gives no text of: a second event, beside the first, which keeps its time and its text.
+    clock.at = 8;
+    w.answer([run("inspection", "COMPLETED", "SUCCESS"), run("build", "COMPLETED", "FAILURE"), run("lint", "COMPLETED", "FAILURE")]);
+    c.send({ type: "readLists", requestId: 2 });
+    // The read of the output sends the lists again, which carry what it gave.
+    const both = await c.until(() => (pullRequestIn(c)?.failedChecks?.[1]?.output === "none" ? pullRequestIn(c) : undefined));
+    expect(both?.failedChecks).toEqual([buildEvent(w.at, 7, "kept"), { name: "lint", link: "https://github.com/owner/project/runs/lint", head: w.at, since: 8, output: "none" }]);
+    // The checks pass: both events go, and the text with them.
+    w.answer([run("inspection", "COMPLETED", "SUCCESS"), run("build", "COMPLETED", "SUCCESS"), run("lint", "COMPLETED", "SUCCESS")]);
+    c.send({ type: "readLists", requestId: 3 });
+    await until(() => (w.inStore()?.checks === "passed" ? true : undefined), "the read of the checks passed");
+    expect(w.inStore()).not.toHaveProperty("failedChecks");
+    expect(readdirSync(join(w.runDir, "check-output", "1"))).toEqual([]);
+    c.send({ type: "readCheckOutput", requestId: 4, workItemId: 1, name: "build" });
+    expect((await c.message("error", (m) => m.requestId === 4)).message).toBe('The pull request of work item 1 holds no failed check named "build".');
+    // The same check fails again: a new event, whose output is read again.
+    clock.at = 9;
+    w.answer([run("build", "COMPLETED", "FAILURE")]);
+    c.send({ type: "readLists", requestId: 5 });
+    const again = await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the new event whose output is kept");
+    expect(again?.failedChecks).toEqual([buildEvent(w.at, 9, "kept")]);
+    // Each new event's output was read once: twice for build, once for lint, whose check runs named no check run of it, so its statuses were read.
+    const reads = w.gh.calls().filter(([group]) => group !== "pr");
+    expect(reads.map(([group, call = ""]) => (group === "run" ? "log" : call.split("/").at(-1)?.split("&")[0]))).toEqual(["check-runs?check_name=build", "log", "check-runs?check_name=lint", "status?per_page=100", "check-runs?check_name=build", "log"]);
+    // No session started, no chain ran and the Mac was not held for any of it.
+    expect(c.messages.some((m) => m.type === "headless")).toBe(false);
+    expect((await c.message("ready")).headless).toEqual([]);
+    expect(c.messages.filter((m) => m.type === "ready" || m.type === "inbox").every((m) => (m as Extract<ServerMessage, { type: "inbox" }>).workItems.every((item) => item.chain === null))).toBe(true);
+    expect(w.seen.held).toBe(0);
+  });
+
+  it("keeps an event's time and its text across a restart where the new daemon's read lists the same check failed at the same head, reads its output no more, and removes the text with the work item (P2)", async () => {
+    const clock = { at: 7 };
+    const w = await watched({ now: () => clock.at }, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { out: buildRuns("Tests failed", null) });
+    });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the event whose output is kept");
+    const before = w.gh.calls().length;
+    clock.at = 50;
+    const { url } = await w.restart();
+    const read = await until(() => (w.inStore()?.readAt === 50 ? w.inStore() : undefined), "the read at the new daemon's start");
+    expect(read?.failedChecks).toEqual([buildEvent(w.at, 7, "kept")]);
+    expect(w.gh.calls().slice(before)).toEqual([VIEW]);
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "readCheckOutput", requestId: 1, workItemId: 1, name: "build" });
+    expect(await c.message("checkOutput", (m) => m.requestId === 1)).toMatchObject({ name: "build", head: w.at, text: "Tests failed", cut: false });
+    // The text goes with the work item.
+    c.send({ type: "readLoss", requestId: 2, id: 1 });
+    const loss = await c.message("workItemLoss", (m) => m.requestId === 2);
+    c.send({ type: "deleteWorkItem", requestId: 3, id: 1, stamp: loss.loss.stamp, force: true, running: { panes: [], headless: [] } });
+    await c.message("done", (m) => m.requestId === 3);
+    expect(existsSync(join(w.runDir, "check-output", "1"))).toBe(false);
+  });
+
+  /** The calls of `gh api` the reads of the outputs made. */
+  const apiCalls = (gh: GhStandIn) => gh.calls().filter(([group]) => group === "api");
+
+  it("leaves an event unread with no text where the read of its output fails, reads it no more at a read within the rest wait, and again at the first read of the pull request a rest wait later (P6, P8)", async () => {
+    const w = await watched({ prRestPollMs: 1500 }, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
+    });
+    await until(() => (apiCalls(w.gh).length === 1 ? true : undefined), "the first read of the output");
+    expect(w.inStore()?.failedChecks).toEqual([buildEvent(w.at, 7, "unread")]);
+    // The hello reads the pull request again within the rest wait.
+    const c = await client(w.url);
+    await c.message("ready");
+    c.send({ type: "readCheckOutput", requestId: 1, workItemId: 1, name: "build" });
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe('Owlery has not read the text of the failed check "build" yet.');
+    // A wait that measures time on purpose: a read of the output the hello's read owed would call gh within it.
+    await pause(300, "no read of the output within the rest wait");
+    expect(apiCalls(w.gh)).toHaveLength(1);
+    expect(existsSync(join(w.runDir, "check-output", "1"))).toBe(false);
+    w.gh.answer("checks", { out: buildRuns("Tests failed", null) });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the event whose output is kept");
+    const calls = w.gh.calls();
+    const second = calls.findIndex((call, index) => index > 1 && call[0] === "api");
+    expect(calls.slice(0, 2)).toEqual([VIEW, checksCall(w.at, "build")]);
+    expect(calls.slice(2, second)).toEqual([VIEW, VIEW]);
+    expect(calls.slice(second)).toEqual([checksCall(w.at, "build")]);
+  });
+
+  it("starts no second read of an output under way at a later read that owes it, and keeps nothing where the event cleared while gh was asked (P5, P6)", async () => {
+    const w = await watched({ prRestPollMs: 300 }, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      // The read of the output is held until the case lets it go.
+      gh.answer("checks", { held: true });
+    });
+    await until(() => (w.gh.heldBy(2) !== null ? true : undefined), "the read of the output, held");
+    // Two reads of the pull request, each a rest wait after the one before, owe the output again while its read is held.
+    await until(() => (w.gh.calls().filter(([group]) => group === "pr").length >= 3 ? true : undefined), "two reads of the pull request after the first");
+    expect(apiCalls(w.gh)).toHaveLength(1);
+    // The check passes while gh is asked: the event clears, and the answer let go keeps nothing.
+    w.answer([run("build", "COMPLETED", "SUCCESS")]);
+    await until(() => (w.inStore()?.checks === "passed" ? true : undefined), "the read of the check passed");
+    w.gh.answer("checks", { out: buildRuns("Tests failed", null) });
+    w.gh.release("checks");
+    // A wait that measures time on purpose: the read let go would keep its text within it.
+    await pause(300, "nothing kept once the read is let go");
+    expect(w.inStore()).toMatchObject({ number: 1, state: "open", checks: "passed" });
+    expect(w.inStore()).not.toHaveProperty("failedChecks");
+    expect(existsSync(join(w.runDir, "check-output", "1"))).toBe(false);
+    expect(apiCalls(w.gh)).toHaveLength(1);
+  });
+
+  it("stores an event for each check failed at the head of a pull request the look found, and reads its output (P3, P4)", async () => {
+    const w = await watched({}, { pullRequest: null }, null, ({ gh, answer, repo, base, branch, worktree }) => {
+      bareRemote(base, repo);
+      git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
+      gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branch, isCrossRepository: false }]) });
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { out: buildRuns("Tests failed", null) });
+    });
+    const found = await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the found pull request's event whose output is kept");
+    expect(found).toMatchObject({ number: 1, head: w.at, pushed: w.at, checks: "failed", failedChecks: [buildEvent(w.at, 7, "kept")] });
+    expect(w.gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW, checksCall(w.at, "build")]);
+  });
+
+  it("ends at its close a read of an output under way, and leaves the event unread with no text (P6)", async () => {
+    const w = await watched({}, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { held: true });
+    });
+    await until(() => (w.gh.heldBy(2) !== null ? true : undefined), "the read of the output, held");
+    const pid = w.gh.heldBy(2);
+    await w.d.close();
+    expect(runs(pid!)).toBe(false);
+    expect(w.inStore()?.failedChecks).toEqual([buildEvent(w.at, 7, "unread")]);
+    expect(existsSync(join(w.runDir, "check-output", "1"))).toBe(false);
+  });
+
+  it("keeps the end of a failed step's log that passes what one call of gh keeps, where the failure stands (H3)", async () => {
+    const last = "FAIL test/a.test.ts\n";
+    const w = await watched({}, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { out: buildRuns("Tests failed") });
+      // A stream keeps the piece that passes the bound whole, so the log passes it by more than a piece.
+      gh.answer("log", { out: `${"x".repeat(PRINTED_CHARS + 1024 * 1024)}\n${last}` });
+    });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the event whose output is kept");
+    const c = await client(w.url);
+    await c.message("ready");
+    c.send({ type: "readCheckOutput", requestId: 1, workItemId: 1, name: "build" });
+    const kept = await c.message("checkOutput", (m) => m.requestId === 1);
+    expect(kept.text.slice(-last.length)).toBe(last);
+    expect(kept.cut).toBe(true);
+  });
+
+  /** The checks named `check1` and on, as many as given, each failed at the head. */
+  const failedChecks = (count: number) => Array.from({ length: count }, (_, index) => run(`check${String(index + 1)}`, "COMPLETED", "FAILURE"));
+  /** The calls of the check runs the reads of the outputs made, one at each read's start. */
+  const checksCalls = (gh: GhStandIn) => apiCalls(gh).filter(([, call = ""]) => call.includes("/check-runs?"));
+
+  it("reads at most 4 outputs at once, and starts none of those left once the daemon closed (P6, P8)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const w = await watched({}, {}, null, ({ gh, answer }) => {
+        answer(failedChecks(5));
+        gh.answer("checks", { hangs: true });
+      });
+      await until(() => (checksCalls(w.gh).length === 4 ? true : undefined), "four reads of outputs under way");
+      // A wait that measures time on purpose: a fifth read would start within it.
+      await pause(300, "no fifth read while four run");
+      expect(checksCalls(w.gh)).toHaveLength(4);
+      await w.d.close();
+      // A wait that measures time on purpose: a read started at the close would end within it, its call refused, and log so.
+      await pause(200, "no read started at the close");
+      expect(checksCalls(w.gh)).toHaveLength(4);
+      expect(error.mock.calls.filter(([line]) => String(line).includes('"check5"'))).toEqual([]);
+      expect(w.inStore()?.failedChecks?.map(({ output }) => output)).toEqual(["unread", "unread", "unread", "unread", "unread"]);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("reads every output a read owes, the ones past 4 as earlier reads end, and each once (P4, P8)", async () => {
+    const w = await watched({}, {}, null, ({ answer }) => answer(failedChecks(6)));
+    const read = await until(() => (w.inStore()?.failedChecks?.every(({ output }) => output === "none") === true ? w.inStore() : undefined), "every event's output read");
+    expect(read?.failedChecks).toHaveLength(6);
+    expect(checksCalls(w.gh)).toHaveLength(6);
+  });
+
+  /** How many reads of outputs the log says failed, of the lines a case's spy on `console.error` took. */
+  const failedReads = (lines: readonly unknown[][]) => lines.filter(([line]) => String(line).includes("was not read")).length;
+
+  it("reads each output once where hellos read the pull request again while outputs wait behind the bound, and tries none that failed again within the rest wait (P6, P8)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const w = await watched({}, {}, null, ({ gh, answer }) => {
+        answer(failedChecks(8));
+        // Each read of an output fails after a second, so the last four wait while the first four run.
+        gh.answer("checks", { err: "HTTP 502", exit: 1, seconds: 1 });
+      });
+      await until(() => (checksCalls(w.gh).length === 4 ? true : undefined), "four reads of outputs under way");
+      // Each hello reads the pull request at once, which owes again every output whose read has not started.
+      for (const reads of [2, 3]) {
+        const c = await client(w.url);
+        await c.message("ready");
+        await until(() => (w.gh.calls().filter(([group]) => group === "pr").length >= reads ? true : undefined), "the hello's read of the pull request");
+      }
+      await until(() => (failedReads(error.mock.calls) >= 8 ? true : undefined), "every output's read failed");
+      // A wait that measures time on purpose: a second read of an output owed twice would start within it, as the read before it ends.
+      await pause(500, "no second read of an output");
+      expect(checksCalls(w.gh)).toHaveLength(8);
+      expect(w.inStore()?.failedChecks?.every(({ output }) => output === "unread")).toBe(true);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("reads no output again that its read gave while a later read owed it behind the bound (P6, P8)", async () => {
+    const w = await watched({ prRestPollMs: 300 }, {}, null, ({ gh, answer }) => {
+      answer(failedChecks(4));
+      // Each read of an output takes two seconds, so the reads of the pull request each rest wait owe the four outputs again while their reads fill the four places.
+      gh.answer("checks", { out: '{"total_count":0,"check_runs":[]}', seconds: 2 });
+    });
+    await until(() => (checksCalls(w.gh).length === 4 ? true : undefined), "four reads of outputs under way");
+    await until(() => (w.gh.calls().filter(([group]) => group === "pr").length >= 2 ? true : undefined), "a read of the pull request a rest wait later");
+    await until(() => (w.inStore()?.failedChecks?.every(({ output }) => output === "none") === true ? true : undefined), "every event's output read");
+    // A wait that measures time on purpose: a read of an output owed again would start within it, as the reads before it end.
+    await pause(300, "no second read of an output");
+    expect(checksCalls(w.gh)).toHaveLength(4);
+  });
+
+  it("stores a read of the pull request whose call of gh spans the store of an output's read, with the output that read gave, and reads the pull request no sooner again, where the call succeeds and where it fails (P8)", async () => {
+    for (const fails of [false, true]) {
+      const w = await watched({}, {}, null, ({ gh, answer }) => {
+        answer(failedChecks(1));
+        gh.answer("checks", { out: '{"total_count":0,"check_runs":[]}', seconds: 1 });
+      });
+      await until(() => (checksCalls(w.gh).length === 1 ? true : undefined), "the read of the output under way");
+      // The hello's read takes two seconds, so the output's store lands while gh is asked. It gives a draft, or a failure, which only its store shows.
+      if (fails) w.gh.answer("view", { err: "HTTP 502", exit: 1, seconds: 2 });
+      else w.answer(failedChecks(1), { isDraft: true }, 2);
+      const c = await client(w.url);
+      await c.message("ready");
+      await until(() => (w.inStore()?.failedChecks?.every(({ output }) => output === "none") === true ? true : undefined), "the output read");
+      // A wait that measures time on purpose: the hello's read ends within it, and a read that set no next read would be followed at once by another.
+      await pause(3000, "the hello's read and any read after it");
+      expect(w.gh.calls().filter(([group]) => group === "pr"), String(fails)).toHaveLength(2);
+      expect(w.inStore()?.failedChecks?.map(({ output }) => output), String(fails)).toEqual(["none"]);
+      expect(w.inStore(), String(fails)).toMatchObject(fails ? { draft: false, failure: "gh pr view exited with code 1: HTTP 502" } : { draft: true, failure: null });
+    }
+  });
+
+  it("stores nothing of a read under way for a work item archived while gh read it, and keeps the pull request it stored", async () => {
+    const w = await watched({}, {}, null, ({ gh }) => gh.answer("view", { held: true }));
+    await until(() => (w.gh.heldBy(1) !== null ? true : undefined), "the read at the daemon's start, held");
+    const c = await client(w.url);
+    await c.message("ready");
+    c.send({ type: "archiveWorkItem", requestId: 1, id: 1, running: { panes: [], headless: [] } });
+    await c.message("done", (m) => m.requestId === 1);
+    // The read let go lists a check failed, which a store would show.
+    w.answer([run("build", "COMPLETED", "FAILURE")]);
+    w.gh.release("view");
+    // A wait that measures time on purpose: the read let go would store the pull request within it.
+    await pause(300, "no store once the read is let go");
+    expect(w.inStore()).toEqual(w.stored);
+  });
+
+  it("reads no output whose event a later read cleared while it waited behind the bound (P5, P8)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const w = await watched({}, {}, null, ({ gh, answer }) => {
+        answer(failedChecks(5));
+        // Each read of an output fails after two seconds, so the fifth waits while the first four run, and the hello below reads the pull request within them.
+        gh.answer("checks", { err: "HTTP 502", exit: 1, seconds: 2 });
+      });
+      await until(() => (checksCalls(w.gh).length === 4 ? true : undefined), "four reads of outputs under way");
+      // Every check passes, so the hello's read clears every event, the fifth's among them.
+      w.answer(failedChecks(5).map(({ name }) => run(name, "COMPLETED", "SUCCESS")));
+      const c = await client(w.url);
+      await c.message("ready");
+      await until(() => (w.inStore()?.checks === "passed" ? true : undefined), "the read of the checks passed");
+      await until(() => (failedReads(error.mock.calls) >= 4 ? true : undefined), "the end of the first four reads");
+      // A wait that measures time on purpose: the fifth output's read would start within it, as the reads before it end.
+      await pause(300, "no read of the cleared event's output");
+      expect(checksCalls(w.gh)).toHaveLength(4);
+      expect(w.inStore()).not.toHaveProperty("failedChecks");
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  /** The work item's pull request as the inbox just before the client's answer to its request 1 lists it, and that answer: a read of a failed check's output can send the lists again after it. */
   const answered = (c: Awaited<ReturnType<typeof client>>) => {
-    const [inbox, last] = c.messages.slice(-2);
+    const at = c.messages.findIndex((m) => "requestId" in m && m.requestId === 1);
+    const [inbox, last] = c.messages.slice(at - 1, at + 1);
     return { before: inbox?.type === "inbox" ? inbox.workItems[0]?.pullRequest : inbox?.type, last };
   };
 
   it("reads the pull request again at a `readLists` with one call of gh, though its next read is a minute off, and answers with what that call gave once it ended", async () => {
     // An answer that waited for the bound and not for the call's end would come after the case's wait for `done`.
     const w = await watched({ listsWaitMs: 60_000 });
+    // The read at the daemon's start takes the stand-in's answer where none is set, the pull request open with no check, so the hello's read of the check passed changes the lists, whose inbox says that read ended.
+    await until(() => (w.inStore()?.readAt === 7 ? true : undefined), "the read at the daemon's start");
     w.answer([run("inspection", "COMPLETED", "SUCCESS")]);
     const c = await client(w.url);
     await c.until(() => (pullRequestIn(c)?.checks === "passed" ? true : undefined));
-    expect(w.gh.calls()).toHaveLength(1);
+    expect(w.gh.calls()).toHaveLength(2);
     // The call ends after git has been read, so the answer holds what it gave only where it waited for it.
     w.answer([run("inspection", "COMPLETED", "SUCCESS"), run("build", "COMPLETED", "FAILURE")], {}, 1);
     c.send({ type: "readLists", requestId: 1 });
     await c.message("done", (m) => m.requestId === 1);
-    expect(w.gh.calls()).toEqual([VIEW, VIEW]);
+    // The read of the failed check's output follows the answer, and is no read of the pull request.
+    expect(w.gh.calls().filter(([group]) => group === "pr")).toEqual([VIEW, VIEW, VIEW]);
     expect(answered(c)).toMatchObject({ before: { checks: "failed", failure: null }, last: { type: "done", requestId: 1 } });
   });
 
   it("answers a `readLists` once `listsWaitMs` has passed where gh has not answered, with the pull request as the last read gave it", async () => {
     const w = await watched({ listsWaitMs: 300, githubLimitMs: 10_000 });
+    // The read at the daemon's start takes the stand-in's answer where none is set, so the hello's read of the check passed changes the lists, whose inbox says that read ended.
+    await until(() => (w.inStore()?.readAt === 7 ? true : undefined), "the read at the daemon's start");
     w.answer([run("inspection", "COMPLETED", "SUCCESS")]);
     const c = await client(w.url);
     const passed = await c.until(() => (pullRequestIn(c)?.checks === "passed" ? pullRequestIn(c) : undefined));
@@ -199,14 +581,13 @@ describe("the watch of an open pull request", () => {
     await c.message("done", (m) => m.requestId === 1);
     // The one timer of `listsWaitMs`.
     expect(Date.now() - sent).toBeGreaterThanOrEqual(leastSpan(300));
-    expect(w.gh.calls()).toHaveLength(2);
+    expect(w.gh.calls()).toHaveLength(3);
     expect(answered(c)).toEqual({ before: passed, last: { type: "done", requestId: 1 } });
   });
 
   it("reads the pull request again after the read under way where a `readLists` arrives while gh is asked, since that read began before it", async () => {
-    const w = await watched({ listsWaitMs: 3000 });
-    // Each call is held until the case lets it go, so no limit of the daemon counts the time its stand-in takes to start. The first answers as the stand-in does where no answer is set, the pull request open with no check, and the second with the check passed.
-    w.gh.answer("view", { held: true });
+    // Each call is held until the case lets it go, so no limit of the daemon counts the time its stand-in takes to start. The first, the read at the daemon's start, is under way when the client's hello comes, and answers as the stand-in does where no answer is set, the pull request open with no check, and the second with the check passed.
+    const w = await watched({ listsWaitMs: 3000 }, {}, null, ({ gh }) => gh.answer("view", { held: true }));
     const c = await client(w.url);
     await c.message("ready");
     await c.until(() => (w.gh.calls().length === 1 ? true : undefined));
@@ -223,10 +604,9 @@ describe("the watch of an open pull request", () => {
     expect(answered(c)).toMatchObject({ before: { checks: "passed", failure: null }, last: { type: "done", requestId: 1 } });
   });
 
-  it("ends at its close the watch's call of gh under way and waits for it: the close resolves once the call's process is gone, and nothing comes into the stand-in's folder after it", async () => {
-    const w = await watched();
-    // The call is held until the case lets it go, which it never does, so only the close can end it.
-    w.gh.answer("view", { held: true });
+  it("ends at its close the watch's call of gh under way and waits for it: the close resolves once the call's process is gone, nothing comes into the stand-in's folder after it, and the read it ended stores nothing", async () => {
+    // The call, the read at the daemon's start, is held until the case lets it go, which it never does, so only the close can end it.
+    const w = await watched({}, {}, null, ({ gh }) => gh.answer("view", { held: true }));
     const c = await client(w.url);
     await c.message("ready");
     await c.until(() => (w.gh.calls().length === 1 ? true : undefined));
@@ -234,6 +614,8 @@ describe("the watch of an open pull request", () => {
     expect(pid === null ? null : runs(pid)).toBe(true);
     await w.d.close();
     expect(runs(pid!)).toBe(false);
+    // The read whose call the close ended keeps no sentence of why it failed.
+    expect(w.inStore()).toEqual(w.stored);
     // A call that outlived the close would take its release, removing the file the release writes, and answer.
     w.gh.release("view");
     // A wait that measures time on purpose: such a call polls for its release every 20 ms, and would take it within it.

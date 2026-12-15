@@ -62,6 +62,7 @@ import { detachUnshown, dropClosed, onStage, showScrollback, write } from "./sta
 import { findable, finding, openFind, stepFind } from "./find-bar";
 import { closeFront, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
+import { takeCheckOutput, takeCheckOutputRefusal } from "./check-output";
 import { takeMerged, takeMergeRefusal } from "./merge-pull-request";
 import { takeOpened, takeOpenRefused } from "./open-pull-request";
 import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
@@ -375,7 +376,7 @@ function drawLists(): void {
   if (workItemDialog.open) issues.redraw();
 }
 
-/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed and of each pull request whose checks made its work item's line wait or finish, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
+/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed, of each pull request that made its work item's line finish and of each check that failed at a pull request's head, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
 function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repositories?: Repository[]; archived?: WorkItem[] }): void {
   const before = new Map<number, AgentState | null>(held.sessions.map((session) => [session.id, session.state]));
   const heldBefore = [...held.workItems, ...held.archived];
@@ -611,6 +612,10 @@ const HANDLERS: Handlers = {
     // What a broad gate's command printed, for the line whose "Show output" asked.
     takeGateOutput(message.requestId, { text: message.text, cut: message.cut });
   },
+  checkOutput(message) {
+    // The text of a failed check's output, for the row whose "Show output" asked. An answer to a press a later one replaced is let go.
+    takeCheckOutput(message);
+  },
   backRecords(message) {
     // The records of the inspection of the view's work item, which its back asked for. An answer to an earlier ask is let go.
     takeBackRecords(message.requestId, message.records);
@@ -679,6 +684,8 @@ const HANDLERS: Handlers = {
     if (takeBackRefusal(message.requestId, said)) return;
     // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.
     if (takeRecordFile(message.requestId, { refusal: said })) return;
+    // So is the refusal of a failed check's output, under the row whose "Show output" asked for it.
+    if (takeCheckOutputRefusal(message.requestId, said)) return;
     // The refusal of a read of the Changes tab is said in its place, or in the place of the file that asked.
     if (takeChangesRefusal(message.requestId, said)) return;
     // So is the refusal of a read of the Files tab, in the place of the folder or the file, with the tab's own sentence for a daemon that reads no worktree's files, and the refusal of a save, in the file's head, with its own sentence for a daemon that saves none.
