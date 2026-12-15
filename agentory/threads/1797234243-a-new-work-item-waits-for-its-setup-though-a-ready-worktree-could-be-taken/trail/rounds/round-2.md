@@ -45,6 +45,11 @@ The command takes its turn after every other heavy command, gives the turn up wh
 
 The `## Rule changes` text is the frame's. The orchestrator writes it by a correction row or in place, as it wrote H4 at `9f574166d`. The changelog line is the builder's, and the README lines are the code's. `node scripts/documents-check.mjs` reads the README's twin.
 
+```iadd
+verdict: fixed 11571c7c3
+answer: the five places take the round's text: both editions of the first `add`, `changelog.md` and both READMEs say a ready setup gives its turn up to, and takes no turn while, a heavy command other than a ready worktree's setup asks or holds one; the nit on plan row 120 is taken too.
+```
+
 ## Confirmations
 
 ```iadd
