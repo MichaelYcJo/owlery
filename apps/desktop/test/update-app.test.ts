@@ -77,6 +77,12 @@ describe("the update in the built app", () => {
     await app.click("#update-page");
     await until(() => (opened().length > 0 ? true : undefined), "the opener's note of the releases page");
     expect(opened()).toEqual([RELEASES_PAGE]);
+    // A state told while the dialog says the answer to the ask leaves the answer standing, and reaches the status line alone.
+    await tell({ kind: "available", version: "9.9.6" });
+    await app.until(`document.querySelector("#status #update-notice")?.textContent === "Owlery 9.9.6 is available."`, "the notice of 9.9.6 in the status line");
+    expect((await dialog()).head).toBe("This build does not update itself");
+    await tell({ kind: "none" });
+    await app.until(`document.querySelector("#status #update-notice") === null`, "the notice of 9.9.6 taken back");
     await done();
     expect(await app.evaluate(`document.getElementById("status").textContent`)).toBe("Daemon running, no agent");
   });
@@ -96,6 +102,8 @@ describe("the update in the built app", () => {
 
   // It puts a handler of its own on the main process's channel of the download, which the app keeps until it stops and no later case asks.
   it("offers the download of the version the notice names, takes its press to the main process, says each state the main process then tells while the dialog stays open, and offers the download again after a failure (S6, S7)", async () => {
+    // The main process's own handler first: in an app that cannot update itself the course offers no version, so the word downloads nothing and answers nothing.
+    expect(await app.evaluate<string>(`window.owlery.downloadUpdate().then((answer) => JSON.stringify(answer ?? null), (error) => String(error))`)).toBe("null");
     await app.evaluateMain(`(electron.ipcMain.removeHandler(${JSON.stringify(Channel.downloadUpdate)}), electron.ipcMain.handle(${JSON.stringify(Channel.downloadUpdate)}, (event) => { globalThis.updateDownloads = (globalThis.updateDownloads ?? 0) + 1; event.sender.send(${JSON.stringify(Channel.updateChanged)}, { kind: "downloading", version: "9.9.7", percent: 37 }); }), true)`);
     await tell({ kind: "available", version: "9.9.7" });
     await app.until(`document.querySelector("#status #update-notice")?.textContent === "Owlery 9.9.7 is available."`, "the notice of 9.9.7 in the status line");
@@ -114,8 +122,18 @@ describe("the update in the built app", () => {
     expect(await foot()).toEqual({ download: "Download again", main: ["Download again"] });
     expect(await notice()).toBe("The update to Owlery 9.9.7 failed.");
     await done();
+    // Opened again from the notice, the dialog says the download the main process holds and each change of it, and keeps its words where the line names nothing.
+    await tell({ kind: "downloading", version: "9.9.7", percent: 52 });
+    await app.until(`document.querySelector("#status #update-notice")?.textContent === "Owlery 9.9.7 is downloading, 52% so far."`, "the notice of the second download");
+    await app.click("#update-notice");
+    await app.until(`document.getElementById("update-dialog").open`, "the update's dialog open again");
+    expect((await dialog()).head).toBe("Downloading Owlery 9.9.7");
+    await tell({ kind: "downloaded", version: "9.9.7" });
+    await app.until(`document.getElementById("update-head").textContent === "Owlery 9.9.7 is downloaded"`, "the dialog's sentence of the check passed");
     await tell({ kind: "none" });
     await app.until(`document.querySelector("#status #update-notice") === null`, "the notice taken back");
+    expect((await dialog()).head).toBe("Owlery 9.9.7 is downloaded");
+    await done();
   });
 
   // The last case of the file: it puts a handler of its own on the main process's channel, which the app keeps until it stops.

@@ -73,6 +73,10 @@ describe("updateTrust on the Mac's own tools", () => {
     return { trust, requirements };
   };
 
+  it("hands on what a tool wrote to its error output, where codesign writes what it displays of a signature", async () => {
+    expect(await systemTrust(app).run(CODESIGN, ["--display", "--verbose=2", app])).toEqual({ code: 0, out: expect.stringContaining("\nTeamIdentifier=not set\n") as string });
+  });
+
   it("unpacks the zip of an app signed ad hoc, whose signature holds, and finds no team in a running app signed ad hoc (S7)", async () => {
     expect(await judge(app).trust(zips.adHoc)).toEqual({ kind: "untrusted", reason: "The running app's signature names no team to compare the downloaded app's with" });
   });

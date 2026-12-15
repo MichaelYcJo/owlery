@@ -57,17 +57,16 @@ async function checkForUpdates(): Promise<void> {
 
 /** The person's word to download: from here on the dialog says what the main process holds, which it tells at each step of the download and its check. */
 function download(): void {
-  opening += 1;
   saysHeld = true;
-  downloadButton.hidden = true;
   void window.owlery.downloadUpdate();
 }
 
+/** Takes what the main process tells, and says it in the dialog where the dialog says what the main process holds. A state the status line names nothing of leaves the dialog's words as they stand. */
 function takeState(state: UpdateState): void {
   held.update = state;
   showStatus();
   const shown = shownOf(state);
-  if (saysHeld && updateDialogElement.open && shown !== null) show(shown);
+  if (saysHeld && shown !== null) show(shown);
 }
 
 /** Asks the main process what it holds, takes each change it tells, and wires the menu's entry, the releases page's link and the dialog's buttons. */
