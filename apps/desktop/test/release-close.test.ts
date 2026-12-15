@@ -35,6 +35,7 @@ describe("whether a release's close is owed", () => {
   it("waits for each pull request open into the release's branch, the settle's among them, and names it, before it waits for the settle (A4)", () => {
     const got = closeOwed({ ...SETTLED, openPullRequests: [{ number: 12, title: "chore: settle the release" }, { number: 13, title: "docs: a note" }], unsettled: [{ directory: "agentory/threads/1-a", why: null }] });
     expect(got).toEqual({ owed: false, says: "Waits for the pull requests open into `release/v0.9.0` to merge or close: #12 (chore: settle the release) and #13 (docs: a note)." });
+    expect(closeOwed({ ...SETTLED, openPullRequests: [{ number: 12, title: "chore: settle the release" }] })).toEqual({ owed: false, says: "Waits for the pull requests open into `release/v0.9.0` to merge or close: #12 (chore: settle the release)." });
   });
 
   it("waits for the settle where a directory stands that it removes, names each with the reader's reason where it has one, and says each stands (A3)", () => {
@@ -49,6 +50,7 @@ describe("the issues a description closes", () => {
   it("reads each keyword GitHub names, in any case and with a colon, before #<number>, and each issue once, ascending", () => {
     const text = ["Close #1", "closes #2", "CLOSED #3", "Fix #4", "fixes: #5", "Fixed #6", "RESOLVE #7", "Resolves #8", "resolved:  #9", "Closes #2", "closes #1"].join("\n");
     expect(closingIssues(text, "owner/project")).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(closingIssues("Closes #30\nFixes #4\ncloses #200", "owner/project")).toEqual([4, 30, 200]);
   });
 
   it("reads an issue of another repository as none, and one of this repository named in full, whatever its case", () => {
