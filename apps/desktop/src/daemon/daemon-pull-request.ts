@@ -647,7 +647,7 @@ export class PullRequestSubject {
     let text: string;
     try {
       const cli = this.watchCli(await this.commandEnvironment(), worktree);
-      text = await readCheckOutput((group, call, args) => ghCall(cli, group, call, args), url, event);
+      text = await readCheckOutput((group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd), url, event);
     } catch (error) {
       console.error(`the output of the failed check "${event.name}" of work item ${String(workItemId)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return false;

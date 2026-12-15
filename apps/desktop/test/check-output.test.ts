@@ -24,16 +24,18 @@ const HOST = ["--hostname", "github.com"];
 /** A check run as GitHub's REST answer gives it, with what is given. */
 const checkRun = (more: Record<string, unknown> = {}, output: Record<string, unknown> = {}) => ({ id: 21, name: "app", details_url: LINK, html_url: LINK, app: { slug: "github-actions" }, output: { title: null, summary: null, text: null, annotations_count: 0, ...output }, ...more });
 
-/** A `gh` that answers each call by its group and its call from `answers`, notes each call's arguments, and throws for a call it holds no answer for. */
-function gh(answers: Record<string, unknown>): GhRead & { calls: string[][] } {
+/** A `gh` that answers each call by its group and its call from `answers`, notes each call's arguments and whether it asked to keep the end of what gh printed, and throws for a call it holds no answer for. */
+function gh(answers: Record<string, unknown>): GhRead & { calls: string[][]; ends: boolean[] } {
   const calls: string[][] = [];
-  const read = async (group: string, call: string, args: readonly string[]): Promise<string> => {
+  const ends: boolean[] = [];
+  const read = async (group: string, call: string, args: readonly string[], keepEnd?: boolean): Promise<string> => {
     calls.push([group, call, ...args]);
+    ends.push(keepEnd === true);
     const answer = answers[`${group} ${call}`];
     if (answer === undefined) throw new Error(`gh ${group} ${call} exited with code 1`);
     return typeof answer === "string" ? answer : JSON.stringify(answer);
   };
-  return Object.assign(read, { calls });
+  return Object.assign(read, { calls, ends });
 }
 
 describe("the reads of a failure's output (H3)", () => {
@@ -50,6 +52,12 @@ describe("the reads of a failure's output (H3)", () => {
       ["api", "repos/owner/project/check-runs/21/annotations?per_page=100", ...HOST],
       ["run", "view", "--job", "21", "--log-failed", "--repo", "github.com/owner/project"],
     ]);
+  });
+
+  it("keeps the log of the failed steps from its end, where the failure stands, and every answer of GitHub's REST API from its start", async () => {
+    const read = gh({ [`api ${CHECKS}`]: { check_runs: [checkRun({}, { annotations_count: 1 })] }, "api repos/owner/project/check-runs/21/annotations?per_page=100": [], "run view": "FAIL test/a.test.ts\n" });
+    await readCheckOutput(read, URL, EVENT);
+    expect(read.ends).toEqual([false, false, true]);
   });
 
   it("asks no annotations of a check run that counts none and no log of one another app ran, and gives an empty text where its output holds nothing", async () => {

@@ -1,7 +1,7 @@
 // layer: process
 // The pull request stage's parts that read no daemon and start a process:
 // the calls of gh the merge makes, against a stand-in gh, a call of gh past
-// its time limit, the remote the branch is pushed to, the title the pull
+// its time limit, what a call keeps of what it printed, the remote the branch is pushed to, the title the pull
 // request is opened with, and the body composed from the records the head
 // commit holds and the back of the inspection. Each case runs on a temporary
 // repository, and none reaches a remote. What the stage owes, the sections
@@ -11,7 +11,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, SECTION_CLOSE, SECTION_OPEN, backSection, bodyRecords, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, viewPullRequest, withInspectionSection } from "../src/daemon/github";
+import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection } from "../src/daemon/github";
 import { GATE_KILL_AFTER_MS } from "../src/daemon/gate";
 import { SHOTS_CLOSE, SHOTS_OPEN } from "../src/daemon/shot-links";
 import { bareRemote } from "./chain-run";
@@ -172,6 +172,27 @@ describe("a call of gh past its time limit", () => {
     expect(runs(pid!)).toBe(false);
     expect(await refusal(openPullRequests(cli, "feature"))).toBe("gh pr list did not start: it was ended before it started");
     expect(readFileSync(started, "utf8").trim().split("\n")).toHaveLength(1);
+  });
+});
+
+describe("what a call of gh keeps of what it printed", () => {
+  it("keeps each stream's first characters past the bound, and the output's last where the call keeps its end, as the read of a failed step's log does", async () => {
+    const made = repository();
+    const gh = join(made.base, "gh");
+    const past = String(PRINTED_CHARS + 1000);
+    standIn(gh, `printf START; head -c ${past} /dev/zero | tr '\\0' a; echo END; printf START >&2; head -c ${past} /dev/zero | tr '\\0' b >&2`);
+    const env = { PATH: process.env.PATH ?? "/usr/bin:/bin" };
+    const cli = { gh: [gh] as [string], env, cwd: made.repo, limitMs: 60_000 };
+    const end = await ghCall(cli, "run", "view", [], true);
+    expect(end.length).toBe(PRINTED_CHARS);
+    expect(end.slice(-6)).toBe("aaEND\n");
+    const start = await ghCall(cli, "run", "view", []);
+    expect(start.slice(0, 8)).toBe("STARTaaa");
+    expect(start.slice(-3)).toBe("aaa");
+    // The error stream keeps its start, which names why a call failed, whether or not the output keeps its end.
+    const both = await runProcess(gh, [], { cwd: made.repo, env, limitMs: 60_000, keepEnd: true });
+    expect(both.out.slice(-6)).toBe("aaEND\n");
+    expect(both.err.slice(0, 8)).toBe("STARTbbb");
   });
 });
 

@@ -13,7 +13,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { branchedWorktree, git, runs, temporaryRepository } from "./repositories";
 import { type GhStandIn, bareRemote, ghStandIn, PULL_REQUEST_URL } from "./chain-run";
-import { VIEW_FIELDS } from "../src/daemon/github";
+import { PRINTED_CHARS, VIEW_FIELDS } from "../src/daemon/github";
 import { LIST_ARGS } from "../src/daemon/pull-request-find";
 import { cleanups, daemon, client } from "./daemon-run";
 import { leastSpan } from "./timer-bounds";
@@ -364,6 +364,22 @@ describe("the watch of an open pull request", () => {
     expect(runs(pid!)).toBe(false);
     expect(w.inStore()?.failedChecks).toEqual([buildEvent(w.at, 7, "unread")]);
     expect(existsSync(join(w.runDir, "check-output", "1"))).toBe(false);
+  });
+
+  it("keeps the end of a failed step's log that passes what one call of gh keeps, where the failure stands (H3)", async () => {
+    const last = "FAIL test/a.test.ts\n";
+    const w = await watched({}, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { out: buildRuns("Tests failed") });
+      gh.answer("log", { out: `${"x".repeat(PRINTED_CHARS)}\n${last}` });
+    });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the event whose output is kept");
+    const c = await client(w.url);
+    await c.message("ready");
+    c.send({ type: "readCheckOutput", requestId: 1, workItemId: 1, name: "build" });
+    const kept = await c.message("checkOutput", (m) => m.requestId === 1);
+    expect(kept.text.slice(-last.length)).toBe(last);
+    expect(kept.cut).toBe(true);
   });
 
   /** The work item's pull request as the inbox just before the client's answer to its request 1 lists it, and that answer: a read of a failed check's output can send the lists again after it. */

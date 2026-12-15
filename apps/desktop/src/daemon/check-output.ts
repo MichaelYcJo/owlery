@@ -27,8 +27,8 @@ const PAGE = 100;
 /** The name GitHub's REST answers give the app of a check run its own Actions ran. */
 const ACTIONS_APP = "github-actions";
 
-/** A call of the person's `gh`: its group, as `api` or `run`, the call, and the arguments after it, giving what it printed. It throws where the call did not end well (`github.ts#ghCall`). */
-export type GhRead = (group: "api" | "run", call: string, args: readonly string[]) => Promise<string>;
+/** A call of the person's `gh`: its group, as `api` or `run`, the call, the arguments after it, and whether what it printed is kept from its end, giving what it printed. It throws where the call did not end well (`github.ts#ghCall`). */
+export type GhRead = (group: "api" | "run", call: string, args: readonly string[], keepEnd?: boolean) => Promise<string>;
 
 /** The host, the owner and the name of the repository of a pull request's address, as `https://github.com/owner/project/pull/12` names them. It throws where the address names none. */
 export function repositoryOf(url: string): { host: string; owner: string; name: string } {
@@ -120,8 +120,8 @@ export function composed(parts: readonly (string | null)[]): string {
  * (`matched`), gives its output's title, summary and text, each of its
  * annotations at the level `failure` where it counts any, and, where GitHub's
  * Actions ran it, the log of its failed steps as `gh run view --job <id>
- * --log-failed` prints it, its control sequences taken out (`plainText`).
- * Where no check run matches, it reads the commit's statuses, and the one
+ * --log-failed` prints it, kept from its end, its control sequences taken out
+ * (`plainText`). Where no check run matches, it reads the commit's statuses, and the one
  * matched gives its description. It throws where a call fails or an answer
  * does not read.
  */
@@ -135,7 +135,8 @@ export async function readCheckOutput(gh: GhRead, url: string, event: Pick<Faile
     return composed([matched(statuses, event, (each) => (each.link === null ? [] : [each.link]), (each) => each.context)?.description ?? null]);
   }
   const annotations = run.annotations > 0 ? parsed(await gh("api", `${repository}/check-runs/${String(run.id)}/annotations?per_page=${String(PAGE)}`, ["--hostname", host]), "annotations", failureAnnotationsOf) : [];
-  const log = run.app === ACTIONS_APP ? plainText(await gh("run", "view", ["--job", String(run.id), "--log-failed", "--repo", `${host}/${owner}/${name}`])) : null;
+  // The failure stands at the log's end, so the log is kept from its end where it passes what one call keeps.
+  const log = run.app === ACTIONS_APP ? plainText(await gh("run", "view", ["--job", String(run.id), "--log-failed", "--repo", `${host}/${owner}/${name}`], true)) : null;
   return composed([run.title, run.summary, run.text, ...annotations, log]);
 }
 

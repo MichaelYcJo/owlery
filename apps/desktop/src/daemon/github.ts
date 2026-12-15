@@ -97,8 +97,8 @@ export function markerOf(line: string): string | null {
 /** The fields a read of a pull request asks `gh pr view` for. */
 export const VIEW_FIELDS = "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,statusCheckRollup,mergeable,mergeStateStatus";
 
-/** How much of what one process prints on each stream is kept. A list of open pull requests carries their bodies. */
-const PRINTED_CHARS = 16 * 1024 * 1024;
+/** How much of what one process prints on each stream is kept: its first characters, or its last for a stream read from its end (`runProcess`'s `keepEnd`). A list of open pull requests carries their bodies. */
+export const PRINTED_CHARS = 16 * 1024 * 1024;
 
 /** How long after a process's exit its end waits for its streams to close, which a process it started can hold open. */
 const STREAMS_GRACE_MS = 300;
@@ -133,9 +133,11 @@ export interface Ended {
  * after `ended` fired is not started, and its end says so in `error`. It
  * never rejects. The calls of `gh issue` run through it too (`issues.ts`), and
  * so do the calls of the dialog of a repository's shared workflows and of a
- * release's milestones (`github-search.ts#callGh`).
+ * release's milestones (`github-search.ts#callGh`). Each stream keeps its first
+ * `PRINTED_CHARS` characters, and with `keepEnd` the output stream keeps its
+ * last, for a text read from its end, as a failed step's log is.
  */
-export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal }): Promise<Ended> {
+export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean }): Promise<Ended> {
   return new Promise((resolve) => {
     const { ended } = options;
     if (ended?.aborted) {
@@ -144,13 +146,20 @@ export function runProcess(command: string, args: readonly string[], options: { 
     }
     const child = spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     const printed = { out: "", err: "" };
+    // The output's last pieces, where it keeps its end: a piece leaves once the pieces after it hold the bound, so no more than the bound and one piece is held.
+    const tail: string[] = [];
+    let tailLength = 0;
     for (const [stream, key] of [
       [child.stdout, "out"],
       [child.stderr, "err"],
     ] as const) {
       stream.setEncoding("utf8");
       stream.on("data", (text: string) => {
-        if (printed[key].length < PRINTED_CHARS) printed[key] += text;
+        if (key === "out" && options.keepEnd === true) {
+          tail.push(text);
+          tailLength += text.length;
+          while (tailLength - (tail[0]?.length ?? 0) >= PRINTED_CHARS) tailLength -= tail.shift()?.length ?? 0;
+        } else if (printed[key].length < PRINTED_CHARS) printed[key] += text;
       });
     }
     let exited = false;
@@ -187,6 +196,7 @@ export function runProcess(command: string, args: readonly string[], options: { 
       clearTimeout(grace);
       child.stdout.destroy();
       child.stderr.destroy();
+      if (options.keepEnd === true) printed.out = tail.join("").slice(-PRINTED_CHARS);
       resolve({ ...end, ...printed, stopped });
     };
     child.once("error", (error) => {
@@ -319,10 +329,10 @@ export async function pushBranch(cli: GitHubCli, remote: string, branch: string,
 // ---------------------------------------------------------------------------
 // The calls of `gh`.
 
-/** Runs `gh <group> <call>` with the arguments, and gives what it printed. It throws, with the second half of a sentence, where the call did not end well. */
-export async function ghCall(cli: GitHubCli, group: "pr" | "repo" | "api" | "run", call: string, args: readonly string[]): Promise<string> {
+/** Runs `gh <group> <call>` with the arguments, and gives what it printed, its end where `keepEnd` is true (`runProcess`). It throws, with the second half of a sentence, where the call did not end well. */
+export async function ghCall(cli: GitHubCli, group: "pr" | "repo" | "api" | "run", call: string, args: readonly string[], keepEnd = false): Promise<string> {
   const [command, ...first] = cli.gh;
-  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended });
+  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended, keepEnd });
   const why = whyFailed(`gh ${group} ${call}`, ended, cli.limitMs);
   if (why !== null) throw new Error(why);
   return ended.out;
