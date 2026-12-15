@@ -60,8 +60,8 @@ export function heavyRanRows(ran: readonly HeavyRan[]): { title: string; detail:
   return ran.map((row) => ({ title: `${row.repoName} · ${row.name}`, detail: heavyRanSays(row, ageOf(0, row.longestMs)) }));
 }
 
-/** What a person does about a ready worktree the daemon could not remove, as the Machine dialog says it under why the worktree was not removed. */
-const LEFT_BY_HAND = "Once you remove this folder by hand, the daemon's next start removes git's record of it.";
+/** What a person does about a ready worktree the daemon could not remove, as the Machine dialog says it under why the worktree was not removed. It holds for each why the keeper gives: git's refusal, a worktree git no longer lists, and a repository git could not list. */
+const LEFT_BY_HAND = "Once you remove this folder by hand, the daemon's next start stops naming it and, where it can read the repository, removes any record git still keeps of it.";
 
 /**
  * The ready worktrees the daemon could not remove, as the Machine dialog lists

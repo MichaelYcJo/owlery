@@ -76,10 +76,10 @@ describe("machineDialog", () => {
 });
 
 describe("the ready worktrees the daemon could not remove", () => {
-  const BY_HAND = "Once you remove this folder by hand, the daemon's next start removes git's record of it.";
+  const BY_HAND = "Once you remove this folder by hand, the daemon's next start stops naming it and, where it can read the repository, removes any record git still keeps of it.";
   const left = (entries: { folder: string; why: string }[]): Machine => ({ ...MACHINE, worktrees: { ...MACHINE.worktrees, left: entries } });
 
-  it("lists each by its folder and, on the line under it, why it was not removed and that the daemon's next start removes git's record once the person removes the folder by hand, in the order the daemon sent them (scenario Said in the Machine dialog)", () => {
+  it("lists each by its folder and, on the line under it, why it was not removed and that once the person removes the folder by hand the daemon's next start stops naming it and removes any record git still keeps where it can read the repository, in the order the daemon sent them (scenario Said in the Machine dialog)", () => {
     expect(
       leftWorktreeRows(
         left([

@@ -446,7 +446,7 @@ describe.skipIf(process.platform !== "darwin")("the ready worktree the daemon co
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let folder = "";
-  const BY_HAND = "Once you remove this folder by hand, the daemon's next start removes git's record of it.";
+  const BY_HAND = "Once you remove this folder by hand, the daemon's next start stops naming it and, where it can read the repository, removes any record git still keeps of it.";
   const listed = (): string[] => git(made.repo, "worktree", "list", "--porcelain").split("\n");
   /** The dialog's part of the row "Worktrees" that names such worktrees: the caption where it is shown, and each entry's two lines, whether its second line is cut. */
   const left = (): Promise<{ inRow: boolean; caption: string | null; entries: { name: string; detail: string; muted: boolean; cut: boolean }[] }> =>
