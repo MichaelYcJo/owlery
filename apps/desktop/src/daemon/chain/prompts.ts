@@ -29,7 +29,7 @@ export const TAKES_NO_UNMERGED_WORK = `Merge no other work item's branch before 
 /** A stage's prompt: what a window shows of it, and what the agent is given after that. */
 export interface StagePrompt {
   shown: string;
-  /** The reviewed commits' diff, which follows `shown` in what the agent is given. Empty where the stage is given none. */
+  /** What follows `shown` in what the agent is given: the reviewed commits' diff, or what a failed run of a check printed and the notes it left (`gate-failure-stages.ts#failurePrompt`). Empty where the stage is given none. */
   diff: string;
 }
 
@@ -109,6 +109,13 @@ function batchesLine(unread: string, batches: readonly string[], how: string): s
   return `- The person's line comments ${unread} read, in ${batches.map((path) => `\`${path}\``).join(", ")}: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment${how}.`;
 }
 
+/** What opens a round prompt's line of the failure records of the work item's checks whose `fixed` close no round has read, which the line then names, each between backticks. */
+export const FAILURES_LINE = "The failures of a check that a crafter's pass closed `fixed`, which no round has read:";
+
+/** What a round prompt's line of the failure records says after it names them: what each record and its close hold, and what the round reads each fix for. */
+export const FAILURES_READ =
+  "Each record names the check, the commit it failed alone on and the code its command exited with, and its close block is the crafter's answer, with each failing case it named on a `case:` line. What the run printed stands in no commit. Read each fix against its failure: whether it answers the cases its close names, and whether it took a case out, skipped it, or weakened the check or its input. No `confirms:` line names a failure, so raise a finding of your own where a close does not hold.";
+
 /**
  * A round's prompt: the round's number, the work item's worktree, the work
  * item's directory, the heading and the `target:` line its record carries,
@@ -138,10 +145,19 @@ function batchesLine(unread: string, batches: readonly string[], how: string): s
  * finding and each close the crafter's answer, which the round reads as it
  * reads the closes of a round record (`batchesLine`). Absent or empty gives
  * no line.
+ *
+ * `failures` is the failure records of the work item's checks closed
+ * `fixed` that the round reads, those whose close the last round record's
+ * target does not hold (`step.ts#Standing.failuresAfter`). The prompt names
+ * them after the batches, and says that each close is the crafter's answer
+ * to a failed check, which the round reads for whether the fix answers the
+ * cases the close names and whether it took a case out or weakened the
+ * check (`FAILURES_LINE`). Absent or empty gives no line.
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; changed?: WorkflowChanged | null; lapsed?: LapsedRun | null; batches?: readonly string[] }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; changed?: WorkflowChanged | null; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[] }): StagePrompt {
   const lapsed = given.lapsed ?? null;
   const batches = given.batches ?? [];
+  const failures = given.failures ?? [];
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const rounds = `${given.directory}/trail/rounds`;
   const shown = [
@@ -154,6 +170,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     ...(lapsed === null ? [] : [`- The inspection this round follows: run ${String(lapsed.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${lapsed.commit}\`, and these commits after it changed more than the work item's closing records, which lapsed that inspection:`, ...lapsed.commits.map(({ commit, subject }) => `  - \`${commit}\` ${subject}`)]),
     ...(batches.length === 0 ? [] : [batchesLine("no round has", batches, " as you read the closes of a round record, and raise a finding of your own where one does not hold")]),
+    ...(failures.length === 0 ? [] : [`- ${FAILURES_LINE} ${failures.map((path) => `\`${path}\``).join(", ")}. ${FAILURES_READ}`]),
     "",
     `Your answer is the round record, whole, from its heading to its end. Owlery writes it unchanged to \`${rounds}/${roundFile(given.round)}\` and commits it. Write no file of that worktree: read its files.`,
     "",
@@ -241,7 +258,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     "",
     ...closesForm("finding", "`fixed <commit>`, `rejected` or `deferred <home>`"),
     "",
-    `Edit no line of the round record and commit none of it: Owlery places the lines of each block below its \`closes:\` line as one close block at the end of its finding's section, and commits the record after the pass. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.`,
+    `Edit no line of the round record and commit none of it: Owlery places the lines of each block below its \`closes:\` line as one close block at the end of its finding's section, and commits the record after the pass, with each other record of the work item's directory you corrected and left uncommitted. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.`,
     "",
     ...(given.drafts.length === 0 ? [] : ["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
     ...heavyRunsLines(given.runs),
@@ -276,7 +293,7 @@ export function stoppedLine(stopped: string | null): string[] {
 export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
 
 /** What opens the inspection prompt's line of the gate's record that holds text the newest run of a check of the inspector module wrote above that run's block, which the line ends by naming the paragraph of the definition that reads it. */
-export const NOTES_ABOVE_LINE = "The gate's record holds text that the newest run of a check of the work item's inspector module wrote above that run's block, the sentence of an earlier run or the notes the run's command left. Read it by the paragraph of your definition that opens";
+export const NOTES_ABOVE_LINE = "The gate's record holds text that the newest run of a check of the work item's inspector module wrote above that run's block, the note of a failure its pass rejected, the sentence of an earlier run or the notes the run's command left. Read it by the paragraph of your definition that opens";
 
 /** What opens the inspection prompt's line of the findings of the last round record closed `fixed` by a fix of the work item's records alone, which no round read and no confirmation is owed. */
 export const RECORDS_ONLY_LINE = "Findings of the last round record closed `fixed` by a fix that changed the work item's records alone, which no round read:";
@@ -565,7 +582,7 @@ export const HEAVY_RUNS_NAMED = 20;
  */
 export interface HeavyRuns {
   directory: string;
-  since: { commit: string; stage: { phase: number } | { round: number } | { batch: number } | null };
+  since: { commit: string; stage: { phase: number } | { round: number } | { batch: number } | { failure: number } | null };
   runs: readonly { name: string; command: string; input: readonly string[]; changed: readonly string[]; refused: string | null; files: readonly string[] }[];
   unread: readonly string[];
   tests: { command: string; asked: number; files: readonly string[] | null; failed: string | null } | { unread: string } | null;
@@ -599,7 +616,16 @@ function namedCut(items: readonly string[]): string {
 export function heavyRunsLines(given: HeavyRuns): string[] {
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const { stage } = given.since;
-  const where = stage === null ? "where the branch left its base" : "phase" in stage ? `where the build of phase ${String(stage.phase)} was recorded` : "batch" in stage ? `where the fix pass of line comments, batch ${String(stage.batch)}, was recorded` : `where the fix pass of round ${String(stage.round)} was recorded`;
+  const where =
+    stage === null
+      ? "where the branch left its base"
+      : "phase" in stage
+        ? `where the build of phase ${String(stage.phase)} was recorded`
+        : "batch" in stage
+          ? `where the fix pass of line comments, batch ${String(stage.batch)}, was recorded`
+          : "failure" in stage
+            ? `where the fix pass of failure ${String(stage.failure)} of a check was recorded`
+            : `where the fix pass of round ${String(stage.round)} was recorded`;
   const runs = given.runs.map(({ name, command, input, changed, refused, files }) => {
     const reads = refused === null ? namedCut(input) : `every path outside the work item's directory, since ${refused}`;
     const moved = changed.length === 0 ? "no path of its input changed." : `its input changed in ${namedCut(changed)}.`;

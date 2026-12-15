@@ -4,12 +4,13 @@
 // stage and the sentence of a gate that waits for its turn, whether the head
 // is read again and whether the command starts once the ask ends, the stop
 // kept where two arrive, the stage as it ends with what its ledger entry
-// names, and the chain's sentence after one run or two. Each case calls the
+// names, and the chain's sentence after one run or two, with what stops the
+// hand-over of a failure, and the note of a rejected failure. Each case calls the
 // decision with the values it is given. The subject that reads those values
 // and runs the command, the turn, the ledger and the record in their order
 // stands in `chain-gate.test.ts` and `daemon-gate.test.ts`.
 import { describe, expect, it } from "vitest";
-import { gateAfterFirst, gateAfterSecond, gateEnded, gateInputUnread, gateRereadOwed, gateRereadRefused, gateUnstarted, gateUnstartedStage, gateWaiting, stopKept } from "../src/daemon/gate-stage";
+import { gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, stopKept } from "../src/daemon/gate-stage";
 import { BROAD_GATE, type ChainStage } from "../src/shared/protocol-chain";
 
 const UNREAD = "`agentory/config.json` holds no `Check inputs`";
@@ -57,13 +58,24 @@ describe("what the gate's stage decides", () => {
     expect(gateEnded(working, run, "the command reached its time limit and was stopped", 9, null, false, { by: "limit", why: "the command reached its time limit and was stopped" })).toEqual({ stage: { ...working, state: "failed", failure: "the command reached its time limit and was stopped", endedAt: 9, gate: { ...run, exitCode: null, output: false } }, state: "failed", stopped: "limit" });
   });
 
-  it("stops the chain after a first run that failed and is owed no second, with its failure, runs a second given the first's sentence where one is owed, and names both runs where the second failed too", () => {
-    expect(gateAfterFirst(BROAD_GATE, { failure: "the command exited with code 3", again: null })).toEqual({ stops: "The broad gate failed: the command exited with code 3." });
-    expect(gateAfterFirst("lint", { failure: "the command exited with code 3", again: null })).toEqual({ stops: "The check lint failed: the command exited with code 3." });
+  it("names how the run read last failed, the first run's alone or both runs' where a second ran, and stops the chain as before with that sentence alone, naming the check", () => {
     const first = { failure: "the command exited with code 3", again: "The first run failed while the machine was over its load." };
-    expect(gateAfterFirst("lint", first)).toEqual({ again: "The first run failed while the machine was over its load." });
-    expect(gateAfterSecond("lint", first, null)).toBeNull();
-    expect(gateAfterSecond("lint", first, { failure: "the command exited with code 4", again: null })).toMatch(/^The check lint failed: /u);
-    expect(gateAfterSecond(BROAD_GATE, first, { failure: "the command exited with code 4", again: null })).toBe("The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load, and the command exited with code 4 on its second, which ran alone.");
+    expect(lastFailedWhy({ ...first, again: null }, null)).toBe("the command exited with code 3");
+    expect(lastFailedWhy(first, { failure: "the command exited with code 4", again: null })).toBe("the command exited with code 3 on its first run, while the machine was over its load, and the command exited with code 4 on its second, which ran alone");
+    expect(gateFailedSays(BROAD_GATE, "the command exited with code 3", { is: "as before" })).toBe("The broad gate failed: the command exited with code 3.");
+    expect(gateFailedSays("lint", "the command exited with code 3.", { is: "as before" })).toBe("The check lint failed: the command exited with code 3.");
+  });
+
+  it("stops the chain where the hand-over of a failure stops, naming the check, the failure record by its path from the work item's directory and why: each case that repeats, a rejection, an open record that moved, and the ceiling of rounds (S3 and S5 of #147)", () => {
+    const failure = { number: 2, check: "lint", head: "a".repeat(40), exit: 3, path: "agentory/threads/1-x/trail/gate-failures/failure-2.md", close: null, holds: true, passedSince: false };
+    const failed = "the command exited with code 3";
+    expect(gateFailedSays("lint", failed, { is: "repeat", failure, cases: ["test/a.test.ts", "b > c"] })).toBe("The check lint failed: the command exited with code 3, and what it printed or the notes it left hold again `test/a.test.ts` and `b > c`, which the fix pass of failure 2 named when it closed that failure fixed, at `trail/gate-failures/failure-2.md`.");
+    expect(gateFailedSays(BROAD_GATE, failed, { is: "rejected", failure })).toBe("The broad gate failed: the command exited with code 3, and the fix pass of failure 2 rejected that failure, at `trail/gate-failures/failure-2.md`.");
+    expect(gateFailedSays(BROAD_GATE, failed, { is: "moved", failure })).toBe("The broad gate failed: the command exited with code 3, and failure 2, which no fix pass has closed, no longer holds at the head, at `trail/gate-failures/failure-2.md`.");
+    expect(gateFailedSays(BROAD_GATE, failed, { is: "ceiling", round: 6, ceiling: 6 })).toBe("The broad gate failed: the command exited with code 3, and round 6 is at the ceiling of rounds, 6, or past it, so no fix pass is handed the failure.");
+  });
+
+  it("notes a passed run under the failure record its check's pass rejected, by its path from the work item's directory (H4 of #147)", () => {
+    expect(rejectedNoteSays({ number: 3 })).toBe("The fix pass of failure 3 of this check, `trail/gate-failures/failure-3.md`, rejected that failure: it made no change of the work for it. The run below passed on a tree that record still holds.");
   });
 });
