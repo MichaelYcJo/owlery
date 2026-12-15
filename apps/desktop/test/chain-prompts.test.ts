@@ -327,7 +327,7 @@ describe("a stage's prompt", () => {
       "location: <each place a fix changed beyond the finding's own, as a `location:` line of the record names places>",
       "```",
       "",
-      "Edit no line of the round record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its finding's section, and commits the record after the pass, with each other record of the work item's directory you corrected and left uncommitted. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.",
+      "Edit no line of the round record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its finding's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.",
       "",
       ...NO_RUNS_LINES,
     ]);
@@ -367,7 +367,7 @@ describe("a stage's prompt", () => {
       "location: <each place a fix changed beyond the comment's own, as a `location:` line of the record names places>",
       "```",
       "",
-      "Edit no line of the batch's record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its comment's section, and commits the record after the pass, with each other record of the work item's directory you corrected and left uncommitted, only once every comment holds a close block. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one comment, and where a block closes a comment the record does not hold open.",
+      "Edit no line of the batch's record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its comment's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, only once every comment holds a close block. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one comment, and where a block closes a comment the record does not hold open.",
       "",
     ]);
     expect(commentsPrompt(given).shown).not.toMatch(/append/u);

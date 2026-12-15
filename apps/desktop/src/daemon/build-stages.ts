@@ -453,8 +453,8 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * Commits the round record of a fix pass: `committed`, the record as it was
  * committed before the pass, with a close block placed for each `closes:`
  * block of the pass's answer (`chain/answers.ts#passedRecord`), with each
- * record of the work item's directory a pass writes that no commit holds, `gaps.md`, `changelog.md` and the files of
- * `frame/`, the records the pass corrected (`stage-commit.ts#commitRecords`, `corrected`), written in
+ * record of the work item's directory a pass writes that no commit holds, `gaps.md`, `changelog.md`, the files of
+ * `frame/` and the shots of `screenshots/`, the records and shots the pass corrected or took again (`stage-commit.ts#commitRecords`, `corrected`), written in
  * the worktree's turn and committed where the worktree's head descends from
  * the head the order was read at (`standing.head`), so that a pass that
  * amended, rebased or reset a commit of the branch leaves no record committed
