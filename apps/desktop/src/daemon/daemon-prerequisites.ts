@@ -219,7 +219,7 @@ export class PrerequisitesSubject {
       for (const { id, resting, hold } of read) {
         const now = this.store.workItem(id)?.item;
         // A start, a write of the chain, an archive or a delete while git was read leaves it to what moved it.
-        if (now === undefined || now.archivedAt !== null || now.chain !== resting || this.chains.has(id) || this.isClosed()) continue;
+        if (now?.archivedAt !== null || now.chain !== resting || this.chains.has(id) || this.isClosed()) continue;
         if (hold?.waits === true) {
           if (hold.says !== resting.says) this.chainSet(id, { ...resting, says: hold.says });
           continue;

@@ -20,11 +20,11 @@ import type { RouteAnswer } from "../src/daemon/chain/routing";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { answered, builds, clean, givenInspection, judges, noted, planOf, runSection, workedAnswers } from "./chain-roles";
-import { client, standing, standingWorld } from "./chain-run";
+import { client, heldGit, standing, standingWorld } from "./chain-run";
 import { type Cleanups, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { until } from "./waits";
+import { until, within } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -123,7 +123,7 @@ async function handing(adapter: RoleAdapter) {
     at = await connect(connected);
     return at.c;
   };
-  return { ...stood, c: () => at.c, handMany, restart };
+  return { ...stood, c: () => at.c, daemon: () => at.d, handMany, restart };
 }
 
 /** The chain of the work item once it rests on the hold of the work it is built after with the sentence given. */
@@ -320,9 +320,9 @@ describe("a build waits for the work it is built after, and starts once that wor
     await c().until(() => (kinds(c().workItem(second)?.chain).includes("build") ? true : undefined));
   });
 
-  it("builds the second once the first's pull request merged with a merge commit the base holds, though the first was archived with its folder removed and the daemon started again, by reading the first's records at its branch (H1, P4, P18)", async () => {
+  it("builds the second once the first's pull request merged with a merge commit the base holds, though the first was archived with its folder removed and the daemon started again, by reading the first's records at its branch, and the daemon's close waits for the hold's read of them (H1, P4, P18)", async () => {
     const { adapter } = noted(framesAfterFirst());
-    const { c, gh, made, handMany, restart } = await handing(adapter);
+    const { c, gh, made, daemon, handMany, restart } = await handing(adapter);
     const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
     await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
     await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" && c().workItem(first)?.chain?.state !== "running" ? true : undefined));
@@ -333,13 +333,30 @@ describe("a build waits for the work it is built after, and starts once that wor
     await restsOn(c, second, `The build waits for the work it is built after: #7 (First work) merged as ${merge.slice(0, 7)}, which the local branch \`main\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again.`);
     // The person archives the first and removes its folder; its branch stays.
     const worktree = c().workItem(first)?.worktree ?? "";
+    const branch = c().workItem(first)?.branch ?? "";
     c().send({ type: "planArchive", requestId: 800, id: first });
     const plan = await c().message("archivePlan", (m) => m.requestId === 800);
     c().send({ type: "archiveWorkItem", requestId: 801, id: first, running: { panes: [], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } });
     const archived = await c().until(() => c().messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 801));
     expect([archived.type, existsSync(worktree)]).toEqual(["done", false]);
-    // The daemon starts again once the person brought `main` up, with no record of the first read since.
-    const next = await restart(() => git(made.repo, "merge", "--quiet", "--ff-only", merge));
+    // The daemon starts again once the person brought `main` up, with no record of the first read since, and its turn of the hold lists the first's records at its branch, which git holds until the case releases it.
+    let held = { release: () => {}, waiting: () => false };
+    await restart(() => {
+      git(made.repo, "merge", "--quiet", "--ff-only", merge);
+      held = heldGit(cleanups, made.base, `[ "$1 $2 $3 $4" = "ls-tree -z --name-only ${branch}" ]`);
+    });
+    await until(() => (held.waiting() ? true : undefined), "the hold's listing of the first's records at its branch, held");
+    // A close while the turn reads git outside the queue of changes waits for that read.
+    let closed = false;
+    const closing = daemon()
+      .close()
+      .then(() => {
+        closed = true;
+      });
+    expect(await within(() => (closed ? true : undefined), { ms: 1_000 })).toBeUndefined();
+    held.release();
+    await closing;
+    const next = await restart();
     const read = await next.until(() => {
       const chain = next.workItem(second)?.chain;
       return chain?.says.includes("Owlery holds no work item") === true || kinds(chain).includes("build") ? chain : undefined;
