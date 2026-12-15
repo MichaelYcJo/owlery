@@ -124,7 +124,7 @@ export function failedInstall(error: unknown): string {
  * - for the library's `ERR_UPDATER_LATEST_VERSION_NOT_FOUND` alone, whose
  *   message holds the address the app's own update configuration names and
  *   the first request's error, the status of `HttpError: <three digits>` or
- *   the network's `net::ERR_<capitals>` inside that message;
+ *   the network's `net::ERR_<capitals, digits and underscores>` inside that message;
  * - no connection to GitHub, by a message that is the network's error whole;
  * - an answer the library could not read, and no published release, by the
  *   error's code.
@@ -138,7 +138,7 @@ function reasonOf(error: unknown, failed: string): string {
   const wrapped = code === "ERR_UPDATER_LATEST_VERSION_NOT_FOUND";
   const status = typeof statusCode === "number" ? statusCode : wrapped ? Number(/\bHttpError: (\d{3})\b/u.exec(said)?.[1] ?? Number.NaN) : Number.NaN;
   if (!Number.isNaN(status)) return `GitHub refused the request (HTTP ${String(status)})`;
-  const network = (wrapped ? /\bnet::(ERR_[A-Z_]+)/u : /^net::(ERR_[A-Z_]+)$/u).exec(said)?.[1];
+  const network = (wrapped ? /\bnet::(ERR_[A-Z0-9_]+)/u : /^net::(ERR_[A-Z0-9_]+)$/u).exec(said)?.[1];
   if (network !== undefined) return `No connection reached GitHub (net::${network})`;
   if (code !== null && UNREADABLE.has(code)) return "GitHub's answer could not be read";
   if (code === "ERR_UPDATER_NO_PUBLISHED_VERSIONS") return "GitHub lists no published release";
