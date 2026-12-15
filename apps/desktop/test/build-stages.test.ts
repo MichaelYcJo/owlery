@@ -388,8 +388,10 @@ describe("the fix pass's record (#54)", () => {
       const committed = await fixPassCommitted(place, standing, step);
       // A record of the work item's directory the pass corrected and left, as its definition gives it to, is committed with the round record (round 4 of #147).
       write(repo, `${DIRECTORY}/gaps.md`, "# Closing memo\n\nCorrected by the pass.\n");
+      // A shot of the work item's `screenshots/` folder the pass took again is committed with it (#1281).
+      write(repo, `${DIRECTORY}/screenshots/view-dark.png`, "a shot taken again\n");
       await recordFixPass(place, standing, step, { committed, answer: closesBlock(1, `fixed ${fix}`), builtBy: by });
-      expect(commitsAfterMain(repo).at(-1), by).toEqual({ subject: "chore: record the fix pass of round 1", body, paths: [`${DIRECTORY}/gaps.md`, `${DIRECTORY}/trail/rounds/round-1.md`] });
+      expect(commitsAfterMain(repo).at(-1), by).toEqual({ subject: "chore: record the fix pass of round 1", body, paths: [`${DIRECTORY}/gaps.md`, `${DIRECTORY}/screenshots/view-dark.png`, `${DIRECTORY}/trail/rounds/round-1.md`] });
       expect(status(repo), by).toEqual([]);
     }
   });
