@@ -18,8 +18,10 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { MachineReader } from "../src/daemon/machine";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { Machine } from "../src/shared/protocol-machine";
+import { readKeepings, READY_FILE } from "../src/daemon/ready-worktrees-file";
+import { READY_REASON } from "../src/daemon/ready-worktree";
 import { removeFolder } from "./remove-folder";
-import { branchedWorktree, temporaryRepository } from "./repositories";
+import { branchedWorktree, git, temporaryRepository } from "./repositories";
 import { cleanups, daemon, client, runFolderWithWorkItem, PROOFER } from "./daemon-run";
 import { pause, until } from "./waits";
 import { MEASURED_KB, READING, reader, machined, newest, noting, storedAt, storedIn } from "./daemon-machine-cases";
@@ -29,7 +31,7 @@ describe("the caps on the machine", () => {
   const PROPOSED: Machine = {
     reading: READING,
     agents: { proposed: 6, byCores: 6, byMemory: 27, set: null, running: 0, perAgentBytes: 679 * 1024 ** 2, measured: 0, queue: [] },
-    worktrees: { proposed: null, set: null, standing: 1, perWorktreeBytes: null, keepFreeBytes: 10_000_000_000 },
+    worktrees: { proposed: null, set: null, standing: 1, perWorktreeBytes: null, keepFreeBytes: 10_000_000_000, left: [] },
     panes: { proposed: 8, set: null },
     heavy: { proposed: 1, byCores: 1, byMemory: 2, set: null, queue: [] },
     scrollback: { proposed: 5000, set: null },
@@ -335,6 +337,35 @@ describe("the caps on the machine", () => {
     await d.close();
     expect(asked[0]!.ended?.aborted).toBe(true);
     expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize)).toEqual([null]);
+  });
+
+  it("lists in `worktrees.left` each ready worktree its file lists as leaving and git refuses to remove, with its folder and git's line, tells every client once the keeper's try ends, and lists none at the start after the person removed the folder by hand (scenarios Said in the Machine dialog and Removed by hand)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const { runDir } = await runFolderWithWorkItem(made, "Pane work");
+    // A ready worktree under git's lock whose `.git` file is a folder: git refuses its removal, and its repair does not answer the refusal.
+    const folder = join(made.root, "project", ".owlery-ready-a1b2c3");
+    git(made.repo, "worktree", "add", "--detach", "--lock", "--reason", READY_REASON, folder);
+    rmSync(join(folder, ".git"));
+    mkdirSync(join(folder, ".git"));
+    writeFileSync(join(runDir, READY_FILE), JSON.stringify({ repositories: {}, leaving: { [folder]: made.repo } }));
+    const { machine } = reader();
+    const { daemon: first, url } = await daemon({ runDir, worktreesRoot: made.root, machine });
+    const c = await client(url);
+    const bystander = await client(url);
+    const lastLeft = (each: { messages: ServerMessage[] }) => each.messages.flatMap((m) => (m.type === "ready" || m.type === "machine" ? [m.machine] : [])).at(-1)?.worktrees.left;
+    const REFUSED = [{ folder, why: expect.stringMatching(/^fatal: validation failed, cannot remove working tree: /u) as unknown as string }];
+    for (const each of [c, bystander]) await until(() => (lastLeft(each)?.length === 1 ? true : undefined), "the worktree the keeper could not remove, in the machine", { read: () => lastLeft(each) });
+    expect([lastLeft(c), lastLeft(bystander)]).toEqual([REFUSED, REFUSED]);
+    expect(readKeepings(runDir).leaving).toEqual(new Map([[folder, made.repo]]));
+    await first.close();
+
+    removeFolder(folder);
+    const { url: again } = await daemon({ runDir, worktreesRoot: made.root, machine });
+    const next = await client(again);
+    await until(() => (readKeepings(runDir).leaving.size === 0 ? true : undefined), "the file listing nothing", { read: () => readKeepings(runDir).leaving });
+    await next.message("ready");
+    expect(lastLeft(next)).toEqual([]);
   });
 
   it("answers a plan with the free disk it reads then, the 10 GB kept free, the largest worktree measured in the plan's repository, the worktrees that stand and the cap (scenario 11)", async () => {

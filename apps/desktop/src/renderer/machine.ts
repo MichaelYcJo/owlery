@@ -7,7 +7,7 @@
 // `MACHINE` (./dialog).
 import type { Cap } from "../shared/protocol-machine";
 import { byId, held, send } from "./shared";
-import { capChanges, type CapRow, heavyQueue, heavyRanRows, machineDialog, machineQueue } from "./view/machine";
+import { capChanges, type CapRow, heavyQueue, heavyRanRows, leftWorktreeRows, machineDialog, machineQueue } from "./view/machine";
 import { type Asking } from "./dialog";
 
 const button = byId<HTMLButtonElement>("machine-button");
@@ -87,7 +87,11 @@ function capPart(cap: Cap): HTMLElement {
  * limit on heavy commands stand, in the same form, the heavy commands that
  * run and wait under "Running and waiting", and what each command of each
  * repository took under "What ran", as the daemon last answered a
- * `readHeavyRuns`.
+ * `readHeavyRuns`. At the end of the row "Worktrees" stand, in the same form
+ * and under "Ready worktrees not removed", the ready worktrees the daemon
+ * could not remove, each by its folder and, on the line under it, why and what
+ * the person does by hand; where none stands, neither the label nor any entry
+ * does.
  */
 export function showMachine(): void {
   const shown = machineDialog(held.machine);
@@ -128,6 +132,8 @@ export function showMachine(): void {
       return entry;
     }),
   );
+  const worktrees = capsPlace.querySelector<HTMLElement>('[data-cap="worktrees"]');
+  if (worktrees) listUnder(worktrees, "worktrees-left", "machine-left-head", "Ready worktrees not removed", leftWorktreeRows(held.machine), true);
   const heavy = capsPlace.querySelector<HTMLElement>('[data-cap="heavyCommands"]');
   if (heavy) {
     listUnder(heavy, "heavy-queue", "machine-heavy-head", "Running and waiting", heavyQueue(held.machine, held.workItems, Date.now()));
@@ -139,11 +145,12 @@ export function showMachine(): void {
  * Draws a list of records at the end of a cap's row under its label, both
  * made once and filled in place: each entry its name and, on the line under
  * it, its detail. Where the list holds none, neither the label nor any entry
- * stands there.
+ * stands there. Where `whole` is true, a long entry takes the lines it needs
+ * and is not cut to one line, as a folder's path and a sentence of git's are read whole.
  */
-function listUnder(part: HTMLElement, kind: string, headId: string, label: string, entries: readonly { title: string; detail: string }[]): void {
+function listUnder(part: HTMLElement, kind: string, headId: string, label: string, entries: readonly { title: string; detail: string }[], whole = false): void {
   const head = document.getElementById(headId) ?? part.appendChild(Object.assign(document.createElement("p"), { id: headId, className: "cap-queue-head caption", textContent: label }));
-  const list = part.querySelector<HTMLUListElement>(`.${kind}`) ?? part.appendChild(Object.assign(document.createElement("ul"), { className: `${kind} named` }));
+  const list = part.querySelector<HTMLUListElement>(`.${kind}`) ?? part.appendChild(Object.assign(document.createElement("ul"), { className: whole ? `${kind} named whole` : `${kind} named` }));
   list.setAttribute("aria-labelledby", headId);
   head.hidden = entries.length === 0;
   list.replaceChildren(
