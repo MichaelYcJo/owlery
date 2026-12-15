@@ -84,6 +84,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-accounts.png",
       "night-watch-dark-accounts-adding.png",
       "night-watch-dark-accounts-added.png",
+      "night-watch-dark-usage.png",
       "night-watch-dark-machine.png",
       "night-watch-dark-app-settings.png",
       "night-watch-dark-delete.png",
@@ -154,6 +155,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-accounts.png",
       "night-watch-light-accounts-adding.png",
       "night-watch-light-accounts-added.png",
+      "night-watch-light-usage.png",
       "night-watch-light-machine.png",
       "night-watch-light-app-settings.png",
       "night-watch-light-delete.png",
@@ -175,9 +177,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-release.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(420);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(420);
-    expect(all[419]).toEqual({ theme: "desk", appearance: "light", view: "release", file: "desk-light-release.png" });
+    expect(all).toHaveLength(426);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(426);
+    expect(all[425]).toEqual({ theme: "desk", appearance: "light", view: "release", file: "desk-light-release.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
