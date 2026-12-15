@@ -218,7 +218,7 @@ describe("the watch's merge of a delegated pull request", () => {
   it("asks the merge of the work item made first first where both are owed in one turn, though the other's read reached its turn first, and reads the other's tip after that merge ended (A9)", async () => {
     // The first work item's read of its pull request is held, so the second's read reaches the merge first.
     const w = await watching((gh) => gh.set("view-held-1"));
-    await w.c.until(() => (w.callsIn(w.second).includes(REPO_VIEW) ? true : undefined));
+    await w.c.until(() => (w.callsIn(w.second).some((call) => call.startsWith("repo view")) ? true : undefined));
     // A wait that measures time on purpose: the second's read waits for the first's turn, so it asks GitHub nothing more in this time.
     await pause(500, "the second's read waits for the first's turn");
     expect(w.callsIn(w.second).filter((call) => call.startsWith("api ") || call.startsWith("pr merge"))).toEqual([]);
