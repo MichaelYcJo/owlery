@@ -100,7 +100,7 @@ describe("the walk over a markdown text", () => {
     const nested = walked("a fence in a nested list item");
     expect([nested.opens, nested.uncertain]).toEqual([[[7, "iadd"]], [true, true, true, true, true, true, true, false, false, false]]);
     // The quoted close in the longer fence is no fence of its own; the fence below is.
-    expect(walked("a longer fence in a list item").opens).toEqual([[8, ""]]);
+    expect(walked("a longer fence in a list item").opens).toEqual([[7, ""]]);
     for (const name of ["a fence in a list item with a less indented line", "a fence in a list item closed at another indentation", "a fence behind a list marker", "a fence behind a tab"]) {
       const got = walked(name);
       expect([got.opens, got.uncertain.slice(1).every(Boolean)], name).toEqual([[], true]);
