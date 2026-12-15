@@ -5,10 +5,13 @@
 // ready worktree that stands with its folder, its ports and its setup as it
 // ended, its measured size, and the folders of a take under way. Apart from
 // those, it lists as leaving, by its folder with its repository's main
-// checkout's folder, each ready worktree of a repository the daemon no longer
-// keeps until git has removed it, so a start visits that repository with
-// keeping off and removes the worktree, locked or not, where the daemon
-// stopped first. It is written whole, readable by the user alone, and read
+// checkout's folder, each ready worktree the keeper is about to remove, by any
+// path and whatever the store keeps, from before git is asked until git lists
+// no worktree at the folder and no folder stands there, so a start visits
+// that repository with keeping as it stands and tries the worktree again,
+// locked or not, where git refused or the daemon stopped first. A daemon of
+// release 0.8.0 reads the same list, and removes each worktree it names. It
+// is written whole, readable by the user alone, and read
 // once, at the daemon's start. A file that is absent or does not read is
 // keeping off everywhere, and an entry that does not read is keeping off for
 // its repository; the keeper then removes at its start each ready worktree no
@@ -68,7 +71,7 @@ export function isKeeping(value: unknown): value is Keeping {
   return isTextOrNull(command) && STATES.includes(state as ReadyState) && isTextOrNull(why) && typeof since === "number" && (made === null || isMadeFrom(made)) && (worktree === null || isStanding(worktree)) && (kilobytes === null || typeof kilobytes === "number") && (taking === null || isTaking(taking));
 }
 
-/** What the file in `runDir` holds: the keepings, by the main checkout's folder, and the ready worktrees leaving, by their folder, each with its repository's main checkout's folder. Both are empty where no run folder is given, or the file is absent or does not read, and an entry that does not read is left out. A file that holds no list of the ready worktrees leaving, as an earlier build of this work wrote, lists none. */
+/** What the file in `runDir` holds: the keepings, by the main checkout's folder, and the ready worktrees leaving, by their folder, each with its repository's main checkout's folder, which are those the keeper listed before it asked git to remove them and that no try has ended. Both are empty where no run folder is given, or the file is absent or does not read, and an entry that does not read is left out. A file that holds no list of the ready worktrees leaving, as an earlier build of this work wrote, lists none. */
 export function readKeepings(runDir: string | undefined): { keepings: Map<string, Keeping>; leaving: Map<string, string> } {
   const read = { keepings: new Map<string, Keeping>(), leaving: new Map<string, string>() };
   if (runDir === undefined) return read;

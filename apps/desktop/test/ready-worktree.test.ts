@@ -6,154 +6,21 @@
 // was made from moved, the limits, the turn-off, and what it finds again at
 // its start. Each case gives the keeper the keeper of turns and a start that
 // runs no process, whose command the case ends, and runs git in a copy of
-// the file's world. The decisions it makes from values stand in
-// `ready-worktree-decisions.test.ts`, and the switch through a running
-// daemon in `daemon-ready-worktree.test.ts`.
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+// the file's world (`ready-keeper.ts`). A removal git refuses or a stop cuts,
+// and what the keeper says of it, stand in `ready-worktree-removal.test.ts`,
+// the decisions it makes from values in `ready-worktree-decisions.test.ts`,
+// and the switch through a running daemon in `daemon-ready-worktree.test.ts`.
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { PlanDisk } from "../src/shared/protocol-machine";
-import type { ReadyWorktree } from "../src/shared/protocol-repository";
-import type { WorkItemPorts } from "../src/shared/protocol-work-item";
-import { MachineTurns } from "../src/daemon/machine-turns";
-import type { ReadyStart } from "../src/daemon/ready-setup-run";
-import { COMMAND_CHANGED_READY, NO_SETUP_NOW, READY_REASON, ReadyKeeper, type ReadyUses, noSetupSays } from "../src/daemon/ready-worktree";
+import { COMMAND_CHANGED_READY, NO_SETUP_NOW, READY_REASON, noSetupSays } from "../src/daemon/ready-worktree";
 import { READY_FILE, readKeepings, writeKeepings } from "../src/daemon/ready-worktrees-file";
-import { type HeavyRunTaken, turnGiver } from "../src/daemon/turn-socket";
+import { AT, COMMAND, keeperCases, linked, reaches, startOf } from "./ready-keeper";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { until } from "./waits";
-import { world } from "./worlds";
 
-type Cleanups = (() => Promise<void> | void)[];
-const cleanups: Cleanups = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
-const AT = 1_795_388_700_000;
-const COMMAND = "pnpm install\n";
-
-/** One start of the command as the fake start saw it: its words, its folder and its environment, whether the keeper ended it, and the exit the case gives it. */
-interface Started {
-  args: string[];
-  cwd: string;
-  env: Record<string, string>;
-  ended: boolean;
-  exit(exitCode: number): void;
-}
-
-/** A start that runs no process: each start is listed, exits when the case says, and ends with the signal SIGKILL, 9, when the keeper ends it. */
-function fakeStart(): { start: ReadyStart; started: Started[] } {
-  const started: Started[] = [];
-  const start: ReadyStart = (command, cwd) => {
-    let resolve: (exit: { exitCode: number; signal: number }) => void = () => {};
-    const exited = new Promise<{ exitCode: number; signal: number }>((settle) => (resolve = settle));
-    const run: Started = { args: command.args, cwd, env: command.env, ended: false, exit: (exitCode) => resolve({ exitCode, signal: 0 }) };
-    started.push(run);
-    return {
-      exited,
-      end: async () => {
-        run.ended = true;
-        resolve({ exitCode: 0, signal: 9 });
-        await exited;
-      },
-      stopMemory: () => null,
-    };
-  };
-  return { start, started };
-}
-
-/**
- * A repository whose `.gitignore` ignores `.env`, holding the ignored `.env`,
- * and a `.worktreeinclude` that names it and a `.worktreesetup` that holds
- * `COMMAND`, neither of which git tracks, with an empty run folder beside it.
- */
-const project = world(() => {
-  const made = temporaryRepository();
-  writeFileSync(join(made.repo, ".gitignore"), ".env\n");
-  git(made.repo, "add", ".gitignore");
-  git(made.repo, "commit", "--quiet", "-m", "ignore");
-  writeFileSync(join(made.repo, ".env"), "KEY=main\n");
-  writeFileSync(join(made.repo, ".worktreeinclude"), ".env\n");
-  writeFileSync(join(made.repo, ".worktreesetup"), COMMAND);
-  mkdirSync(join(made.base, "run"));
-  return { base: made.base, repo: made.repo, root: made.root, runDir: join(made.base, "run") };
-});
-
-/** A keeper of the repository, with what it was given and what it told: the starts of its command, the lines of its runs, the folders it measured, what each send of the lists carried of the repository's ready worktree, and the room each refresh reads, which a case sets. `held` are the blocks the store's work items hold, and `holders` the folders of the store's work items, which a case adds to. */
-async function keeperOf(held: WorkItemPorts[] = []) {
-  const made = await project.copy(cleanups);
-  const turns = new MachineTurns({ limit: 1, now: () => AT, load: () => null });
-  const kept: HeavyRunTaken[] = [];
-  const giver = turnGiver(turns, { cores: 4, now: () => AT, kept: (run) => kept.push(run) });
-  const { start, started } = fakeStart();
-  const room: { disk: PlanDisk | undefined } = { disk: undefined };
-  const measured: string[] = [];
-  // The repositories the store keeps, which a case empties to read a repository the daemon no longer keeps.
-  const repos = [made.repo];
-  const holders: string[] = [];
-  // The daemon's queue of changes, one step after another, with the count of the steps queued, which a case reads where it holds the queue; a step whose turn comes once a case has closed it starts nothing, as after the daemon's close.
-  const queue = { steps: 0, tail: Promise.resolve(), closed: false };
-  const store = { repositories: () => repos.map((folder) => ({ folder })), workItems: () => [...held.map((ports) => ({ item: { ports, worktree: "/work/held" } })), ...holders.map((worktree) => ({ item: { ports: null, worktree } }))] } as unknown as ReadyUses["store"];
-  // What each send of the lists carried of the repository's ready worktree, from the keeper made last.
-  const lists: (ReadyWorktree | null)[] = [];
-  let latest: ReadyKeeper | undefined;
-  const uses: ReadyUses = {
-    store,
-    turnGiver: () => giver,
-    planDisk: () => room.disk,
-    measureFolder: (folder, keep) => {
-      measured.push(folder);
-      keep(1_024);
-    },
-    worktreesCounted: () => {},
-    chosenBase: () => null,
-    queueChange: (step) => {
-      queue.steps += 1;
-      const run = queue.tail.then(() => (queue.closed ? undefined : step()));
-      queue.tail = run.catch(() => undefined);
-      return run;
-    },
-    broadcastInbox: () => lists.push(latest?.shown(made.repo) ?? null),
-  };
-  const options = { runDir: made.runDir, worktreesRoot: made.root, ports: { refused: () => Promise.resolve(false) }, now: () => AT, readyStart: start };
-  /** A keeper on the run folder, as a daemon's, which the case's end closes. */
-  const keeperNow = (): ReadyKeeper => {
-    const keeper = new ReadyKeeper(options, uses);
-    latest = keeper;
-    cleanups.push(() => keeper.close());
-    return keeper;
-  };
-  return { ...made, turns, kept, started, room, measured, repos, held, holders, queue, lists, queueChange: uses.queueChange, keeper: keeperNow(), again: keeperNow };
-}
-
-/** The linked worktrees git lists, each as its folder, its `HEAD`, whether it stands detached and the reason of its lock. */
-function linked(repo: string): { folder: string; head: string; detached: boolean; lock: string | null }[] {
-  return git(repo, "worktree", "list", "--porcelain")
-    .trim()
-    .split("\n\n")
-    .slice(1)
-    .map((block) => {
-      const lines = block.split("\n");
-      const value = (key: string): string | null => lines.find((line) => line.startsWith(`${key} `))?.slice(key.length + 1) ?? null;
-      return { folder: value("worktree") ?? "", head: value("HEAD") ?? "", detached: lines.includes("detached"), lock: value("locked") };
-    });
-}
-
-/** What the keeper shows for the repository, once its state is `state`. */
-const reaches = (keeper: ReadyKeeper, repo: string, state: string) => until(() => (keeper.shown(repo)?.state === state ? keeper.shown(repo)! : undefined), `the ready worktree ${state}`);
-
-/** The `n`th start of the command, once it has started. */
-const startOf = (started: Started[], n: number) => until(() => started[n], `start ${String(n + 1)} of the ready setup's command`);
-
-/** A ready worktree of the repository, made with keeping turned on and its command exited with 0. */
-async function readyOne(held: WorkItemPorts[] = []) {
-  const k = await keeperOf(held);
-  await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
-  (await startOf(k.started, 0)).exit(0);
-  await reaches(k.keeper, k.repo, "ready");
-  return k;
-}
+const { cleanups, keeperOf, readyOne } = keeperCases();
 
 describe("the keeper of ready worktrees", () => {
   it("makes the ready worktree once keeping is turned on: locked with its reason and detached at the default base, with the included paths copied; its command waits for its turn at `ready`, runs in the worktree with a block apart from every work item's, and the worktree is ready at that commit once it exits with 0, and is measured", async () => {
@@ -392,8 +259,9 @@ describe("the keeper of ready worktrees", () => {
     expect([first.ended, k.keeper.shown(k.repo), linked(k.repo), k.keeper.readyPorts(), [...readKeepings(k.runDir).keepings.keys()]]).toEqual([true, null, [], [], []]);
   });
 
-  it("forgets in its file at once a repository the daemon keeps whose keeping the switch turned off, before git's removal of its ready worktree ends", async () => {
+  it("forgets in its file at once a repository the daemon keeps whose keeping the switch turned off, and lists its ready worktree as leaving, before git's removal of that worktree ends", async () => {
     const k = await readyOne();
+    const ready = linked(k.repo)[0]!.folder;
     let release = (): void => {};
     void k.queueChange(() => new Promise<void>((resolve) => (release = resolve)));
     // Released at the case's end, before the keeper's close waits for the removal behind it, where an expectation failed first.
@@ -401,9 +269,10 @@ describe("the keeper of ready worktrees", () => {
     const steps = k.queue.steps;
     const turnedOff = k.keeper.setKeeping(k.repo, null);
     await until(() => (k.queue.steps > steps ? true : undefined), "the removal, queued behind the change that holds the queue");
-    expect([readKeepings(k.runDir), linked(k.repo).length]).toEqual([{ keepings: new Map(), leaving: new Map() }, 1]);
+    expect([readKeepings(k.runDir), linked(k.repo).map(({ lock }) => lock)]).toEqual([{ keepings: new Map(), leaving: new Map([[ready, k.repo]]) }, [READY_REASON]]);
     release();
     await turnedOff;
+    expect([readKeepings(k.runDir).leaving, linked(k.repo)]).toEqual([new Map(), []]);
   });
 
   it("lists in its file the ready worktree of a repository the daemon no longer keeps as leaving until git has removed it, while the lists show keeping off from the turn-off's send", async () => {
@@ -497,7 +366,7 @@ describe("the keeper of ready worktrees", () => {
     expect([next.shown(k.repo), linked(k.repo), readKeepings(k.runDir), k.started.length]).toEqual([null, [], { keepings: new Map(), leaving: new Map() }, 1]);
   });
 
-  it("removes at its start the ready worktree its file lists as leaving where a stop during git's removal left it unlocked, and keeps listing it after a start whose removal git refused", async () => {
+  it("removes at its start the ready worktree its file lists as leaving where a stop during git's removal left it unlocked, as a daemon of release 0.8.0 unlocked it first", async () => {
     const k = await readyOne();
     const ready = linked(k.repo)[0]!.folder;
     let release = (): void => {};
@@ -508,20 +377,13 @@ describe("the keeper of ready worktrees", () => {
     k.repos.length = 0;
     k.keeper.turnOff(k.repo);
     await until(() => (k.queue.steps > steps ? true : undefined), "the removal, queued behind the change that holds the queue");
-    // The daemon is killed after its unlock and before git's removal ends: the worktree stands unlocked, and the removal never runs.
+    // A daemon of release 0.8.0 is killed after its unlock and before git's removal ends: the worktree stands unlocked, and the removal never runs.
     git(k.repo, "worktree", "unlock", ready);
     k.queue.closed = true;
     release();
     await k.keeper.close();
     expect(linked(k.repo).map(({ folder, lock }) => [folder, lock])).toEqual([[ready, null]]);
     k.queue.closed = false;
-    // The stop also took the worktree's `.git` file, so git refuses the next start's removal.
-    renameSync(join(ready, ".git"), join(ready, ".git-away"));
-    const refused = k.again();
-    await refused.start();
-    await refused.close();
-    expect([existsSync(ready), readKeepings(k.runDir).leaving]).toEqual([true, new Map([[ready, k.repo]])]);
-    renameSync(join(ready, ".git-away"), join(ready, ".git"));
     const next = k.again();
     await next.start();
     expect([existsSync(ready), linked(k.repo), readKeepings(k.runDir)]).toEqual([false, [], { keepings: new Map(), leaving: new Map() }]);
