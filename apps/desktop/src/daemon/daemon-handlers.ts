@@ -21,6 +21,7 @@ import type { HandGitSubject } from "./daemon-hand-git";
 import type { MachineSubject } from "./daemon-machine";
 import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
 import type { OpenPullRequestSubject } from "./daemon-open-pull-request";
+import type { PullRequestSubject } from "./daemon-pull-request";
 import type { PanesSubject } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
@@ -69,6 +70,8 @@ export interface Subjects {
   reads: ReadsSubject;
   diffs: DiffsSubject;
   mergePullRequest: Pick<MergePullRequestSubject, "mergePullRequest">;
+  /** The watch's handler: the read of a failed check's output, which the root sends the subject's answer to. */
+  pullRequest: { readCheckOutput: Handler<"readCheckOutput"> };
   lineComments: LineCommentsSubject;
   handGit: HandGitSubject;
   /** The clients' connection's handlers, which the root builds after the table. */
@@ -76,7 +79,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, reads, diffs, mergePullRequest, lineComments, handGit, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, reads, diffs, mergePullRequest, pullRequest, lineComments, handGit, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -148,6 +151,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     stopGate: (socket, message) => gate.stopAtRequest(socket, message),
     openPullRequest: (socket, message) => openPullRequest.openAtRequest(socket, message),
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
+    readCheckOutput: (socket, message) => pullRequest.readCheckOutput(socket, message),
     startInspection: (socket, message) => chainStart.startInspection(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
     readRecordFile: (socket, message) => reads.readRecordFile(socket, message),

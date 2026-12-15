@@ -1,0 +1,183 @@
+// layer: logic
+// What GitHub gives of a check that failed at a pull request's head
+// (`src/daemon/check-output.ts`): the reads of it through `gh`, given here as
+// a function that answers each call and notes it, so no case starts a
+// command; the text they compose and its bound; its keeping in a run folder
+// and in memory; and the answer to a client's `readCheckOutput`. The reads
+// run through a daemon with a stand-in for `gh` stand in
+// `daemon-pull-request.test.ts`.
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { CHECK_OUTPUT_CHARS, CHECK_OUTPUT_FOLDER, type GhRead, KeptOutputs, checkOutputAnswer, composed, lastChars, outputFileName, plainText, readCheckOutput, repositoryOf } from "../src/daemon/check-output";
+import type { FailedCheck, PullRequest } from "../src/shared/protocol-github";
+
+const HEAD = "a".repeat(40);
+const URL = "https://github.com/owner/project/pull/12";
+const LINK = "https://github.com/owner/project/actions/runs/7/job/21";
+const EVENT = { name: "app", link: LINK, head: HEAD };
+const CHECKS = `repos/owner/project/commits/${HEAD}/check-runs?check_name=app&per_page=100`;
+const STATUS = `repos/owner/project/commits/${HEAD}/status?per_page=100`;
+const HOST = ["--hostname", "github.com"];
+
+/** A check run as GitHub's REST answer gives it, with what is given. */
+const checkRun = (more: Record<string, unknown> = {}, output: Record<string, unknown> = {}) => ({ id: 21, name: "app", details_url: LINK, html_url: LINK, app: { slug: "github-actions" }, output: { title: null, summary: null, text: null, annotations_count: 0, ...output }, ...more });
+
+/** A `gh` that answers each call by its group and its call from `answers`, notes each call's arguments, and throws for a call it holds no answer for. */
+function gh(answers: Record<string, unknown>): GhRead & { calls: string[][] } {
+  const calls: string[][] = [];
+  const read = async (group: string, call: string, args: readonly string[]): Promise<string> => {
+    calls.push([group, call, ...args]);
+    const answer = answers[`${group} ${call}`];
+    if (answer === undefined) throw new Error(`gh ${group} ${call} exited with code 1`);
+    return typeof answer === "string" ? answer : JSON.stringify(answer);
+  };
+  return Object.assign(read, { calls });
+}
+
+describe("the reads of a failure's output (H3)", () => {
+  it("reads a check run GitHub's Actions ran at the head's whole id: its output's parts, its annotations at the level failure and the log of its failed steps, in that order with a blank line between two parts, its colour codes taken out", async () => {
+    const annotations = [
+      { path: "src/a.ts", start_line: 4, annotation_level: "failure", message: "Expected 2, got 3" },
+      { path: "src/b.ts", start_line: 9, annotation_level: "warning", message: "unused" },
+      { path: ".github", start_line: null, annotation_level: "failure", message: "Process completed with exit code 1." },
+    ];
+    const read = gh({ [`api ${CHECKS}`]: { total_count: 1, check_runs: [checkRun({}, { title: "Tests failed", summary: "2 of 9", text: "", annotations_count: 3 })] }, "api repos/owner/project/check-runs/21/annotations?per_page=100": annotations, "run view": "app\ttest\t2026-12-12T10:00:00Z \u001b[31mFAIL\u001b[0m test/a.test.ts\n" });
+    expect(await readCheckOutput(read, URL, EVENT)).toBe("Tests failed\n\n2 of 9\n\nsrc/a.ts:4: Expected 2, got 3\n\n.github: Process completed with exit code 1.\n\napp\ttest\t2026-12-12T10:00:00Z FAIL test/a.test.ts\n");
+    expect(read.calls).toEqual([
+      ["api", CHECKS, ...HOST],
+      ["api", "repos/owner/project/check-runs/21/annotations?per_page=100", ...HOST],
+      ["run", "view", "--job", "21", "--log-failed", "--repo", "github.com/owner/project"],
+    ]);
+  });
+
+  it("asks no annotations of a check run that counts none and no log of one another app ran, and gives an empty text where its output holds nothing", async () => {
+    const read = gh({ [`api ${CHECKS}`]: { check_runs: [checkRun({ app: { slug: "another-app" } }, { summary: "   " })] } });
+    expect(await readCheckOutput(read, URL, EVENT)).toBe("");
+    expect(read.calls).toEqual([["api", CHECKS, ...HOST]]);
+  });
+
+  it("takes the check run of the event's address among those of its name, and the first of its name where no address matches or the event has none", async () => {
+    const runs = { check_runs: [checkRun({ id: 1, details_url: "https://elsewhere/1", html_url: null, app: null }, { text: "first" }), checkRun({ id: 2, details_url: null, html_url: LINK, app: null }, { text: "second" })] };
+    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, EVENT)).toBe("second");
+    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, { ...EVENT, link: "https://another" })).toBe("first");
+    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, { ...EVENT, link: null })).toBe("first");
+  });
+
+  it("reads a commit status's description where no check run is the event's, the status of its address first and of its name otherwise, and gives an empty text where none is", async () => {
+    const statuses = { statuses: [{ context: "app", description: "by name", target_url: "https://ci.example/1" }, { context: "other", description: "by address", target_url: LINK }, { context: "app", description: null, target_url: null }] };
+    const read = gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: statuses });
+    expect(await readCheckOutput(read, URL, EVENT)).toBe("by address");
+    expect(read.calls).toEqual([
+      ["api", CHECKS, ...HOST],
+      ["api", STATUS, ...HOST],
+    ]);
+    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: statuses }), URL, { ...EVENT, link: null })).toBe("by name");
+    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: { statuses: [] } }), URL, EVENT)).toBe("");
+  });
+
+  it("asks for the check name as a query's value, and for the host, the owner and the repository of the pull request's address", async () => {
+    const read = gh({ "api repos/team/tool/commits/c/check-runs?check_name=ci%2Flint%20%26%20more&per_page=100": { check_runs: [checkRun({ name: "ci/lint & more", app: null }, { title: "t" })] } });
+    expect(await readCheckOutput(read, "https://git.example.com/team/tool/pull/3", { name: "ci/lint & more", link: null, head: "c" })).toBe("t");
+    expect(read.calls[0]?.slice(2)).toEqual(["--hostname", "git.example.com"]);
+    expect(repositoryOf("https://github.com/owner/project/pull/12/")).toEqual({ host: "github.com", owner: "owner", name: "project" });
+    expect(() => repositoryOf("https://github.com/owner/project/issues/12")).toThrow("the address https://github.com/owner/project/issues/12 names no pull request of a repository");
+  });
+
+  it("throws where a call fails, and where an answer of the check runs, the annotations or the statuses does not read (P6)", async () => {
+    await expect(readCheckOutput(gh({}), URL, EVENT)).rejects.toThrow(`gh api ${CHECKS} exited with code 1`);
+    await expect(readCheckOutput(gh({ [`api ${CHECKS}`]: "not json" }), URL, EVENT)).rejects.toThrow("gh api printed no check runs Owlery reads");
+    await expect(readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [checkRun({}, { annotations_count: 1 })] }, "api repos/owner/project/check-runs/21/annotations?per_page=100": {} }), URL, EVENT)).rejects.toThrow("gh api printed no annotations Owlery reads");
+    await expect(readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: [] }), URL, EVENT)).rejects.toThrow("gh api printed no statuses Owlery reads");
+    await expect(readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [checkRun()] } }), URL, EVENT)).rejects.toThrow("gh run view exited with code 1");
+  });
+});
+
+describe("the text of a failure", () => {
+  it("joins the parts that hold more than white space with a blank line, and takes out each control sequence that opens with an escape", () => {
+    expect(composed(["a", null, "", " \n", "b"])).toBe("a\n\nb");
+    expect(plainText("\u001b[1;31mred\u001b[0m and \u001b[?25lplain")).toBe("red and plain");
+  });
+
+  it("keeps the last characters up to the bound, less the second half of a character the cut leaves at its start", () => {
+    expect(lastChars("abcdef", 3)).toBe("def");
+    expect(lastChars("abc", 3)).toBe("abc");
+    expect(lastChars("a\u{1F600}bc", 4)).toBe("\u{1F600}bc");
+    expect(lastChars("a\u{1F600}bc", 3)).toBe("bc");
+  });
+});
+
+describe("the texts the daemon keeps", () => {
+  const folders: string[] = [];
+  afterEach(() => {
+    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+  });
+  const runDir = (): string => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-check-output-"));
+    folders.push(folder);
+    return folder;
+  };
+  const build = { name: "build", head: HEAD };
+  const lint = { name: "lint", head: HEAD };
+
+  it("keeps an event's text in a file of its work item's folder of the run folder, readable by the user alone, which a second keeper reads, and keeps nothing of an empty text", () => {
+    const dir = runDir();
+    const kept = new KeptOutputs(dir);
+    expect(kept.keep(3, build, "x".repeat(CHECK_OUTPUT_CHARS + 2))).toBe("kept");
+    const file = join(dir, CHECK_OUTPUT_FOLDER, "3", outputFileName(build));
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(new KeptOutputs(dir).read(3, build)).toBe("x".repeat(CHECK_OUTPUT_CHARS));
+    expect(kept.keep(3, lint, "")).toBe("none");
+    expect(readdirSync(join(dir, CHECK_OUTPUT_FOLDER, "3"))).toEqual([outputFileName(build)]);
+    expect(kept.read(3, lint)).toBeNull();
+    expect(kept.read(4, build)).toBeNull();
+  });
+
+  it("names an event's file by its name and its head together, so neither alone tells two events apart", () => {
+    expect(new Set([outputFileName(build), outputFileName(lint), outputFileName({ name: "build", head: "b".repeat(40) })]).size).toBe(3);
+  });
+
+  it("removes the texts of a work item whose events no longer stand, and every text of a work item it drops, in the run folder and in memory (P5)", () => {
+    for (const dir of [runDir(), undefined]) {
+      const kept = new KeptOutputs(dir);
+      kept.keep(3, build, "b");
+      kept.keep(3, lint, "l");
+      kept.keep(4, build, "other");
+      kept.keepOnly(3, [lint]);
+      expect([kept.read(3, build), kept.read(3, lint), kept.read(4, build)], String(dir)).toEqual([null, "l", "other"]);
+      kept.drop(3);
+      expect([kept.read(3, lint), kept.read(4, build)], String(dir)).toEqual([null, "other"]);
+      // A work item that keeps nothing is no failure.
+      kept.keepOnly(9, []);
+      kept.drop(9);
+    }
+  });
+
+  it("gives null and logs where the write fails, as where a file stands in place of the work item's folder", () => {
+    const dir = runDir();
+    writeFileSync(join(dir, CHECK_OUTPUT_FOLDER), "");
+    expect(new KeptOutputs(dir).keep(3, build, "text")).toBeNull();
+    expect(existsSync(join(dir, CHECK_OUTPUT_FOLDER, "3"))).toBe(false);
+  });
+});
+
+describe("the answer to a readCheckOutput (H2)", () => {
+  const message = { type: "readCheckOutput" as const, requestId: 4, workItemId: 3, name: "build" };
+  const event = (output: FailedCheck["output"]): FailedCheck => ({ name: "build", link: null, head: HEAD, since: 5, output });
+  const pullRequest = (events?: FailedCheck[]): PullRequest => ({ number: 1, url: URL, state: "open", head: HEAD, pushed: HEAD, checks: "failed", list: [], listCount: 0, readAt: 5, failure: null, ...(events === undefined ? {} : { failedChecks: events }) });
+
+  it("answers with the event's name and head and the text kept, cut where it is as long as the bound", () => {
+    expect(checkOutputAnswer(message, pullRequest([event("kept")]), () => "text")).toEqual({ type: "checkOutput", requestId: 4, workItemId: 3, name: "build", head: HEAD, text: "text", cut: false });
+    expect(checkOutputAnswer(message, pullRequest([event("kept")]), () => "x".repeat(CHECK_OUTPUT_CHARS))).toMatchObject({ cut: true });
+  });
+
+  it("refuses with its sentence an id it lists no work item under, a pull request that holds no event of the name, an event GitHub gave no text of or not read yet, and a text gone", () => {
+    const refused = (said: string) => ({ type: "error", requestId: 4, message: said });
+    expect(checkOutputAnswer(message, undefined, () => "text")).toEqual(refused("Owlery lists no work item 3."));
+    for (const stored of [null, pullRequest(), pullRequest([{ ...event("kept"), name: "lint" }])]) expect(checkOutputAnswer(message, stored, () => "text")).toEqual(refused('The pull request of work item 3 holds no failed check named "build".'));
+    expect(checkOutputAnswer(message, pullRequest([event("none")]), () => "text")).toEqual(refused('GitHub gave no text of the failed check "build".'));
+    expect(checkOutputAnswer(message, pullRequest([event("unread")]), () => "text")).toEqual(refused('Owlery has not read the text of the failed check "build" yet.'));
+    expect(checkOutputAnswer(message, pullRequest([event("kept")]), () => null)).toEqual(refused('Owlery no longer keeps the text of the failed check "build".'));
+  });
+});

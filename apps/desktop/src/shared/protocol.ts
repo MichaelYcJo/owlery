@@ -177,6 +177,8 @@ export type ClientMessage =
   | ContinueRelease
   // Asks for what the command of the work item's newest gate, the run of one check of its inspector module, printed, of a run that ended. The daemon answers with a `gateOutput`, and with an `error` for an id it lists no work item under and for a work item with no kept output: one no gate ran for, one whose newest gate still runs or was running when its daemon ended, and one whose newest gate's command printed nothing.
   | { type: "readGateOutput"; requestId: number; workItemId: number }
+  // Asks for the text the daemon keeps of what GitHub gave of a check that failed at the head of a work item's pull request, by the check's name as the work item's pull request lists it among its `failedChecks` (`protocol-github.ts#FailedCheck`). The daemon answers with a `checkOutput`, and with an `error` that holds its sentence for an id it lists no work item under, for a work item whose stored pull request holds no failed check of that name, and for a failed check whose `output` is not `kept` or whose text is gone. A daemon of an earlier build answers with an `error` that carries `unknown`.
+  | { type: "readCheckOutput"; requestId: number; workItemId: number; name: string }
   // Stops a headless session that is working: its run is stopped, and it is `failed`, with `stopped` set to `request`. A session that is not working is left as it is. The daemon answers with `done`, and with an `error` for an id it does not list.
   | { type: "stopHeadless"; requestId: number; id: number }
   // Asks for the cost ledger of one work item, archived or not: the entries of the stages that ended in it since its `createdAt`. The daemon answers with a `ledger`, and with an `error` for an id it lists no work item under, as a deleted work item's.
@@ -300,6 +302,8 @@ export type ServerMessage =
   | ({ type: "worktreeFileSaved"; requestId: number; workItemId: number; path: string } & FileSaved)
   // Answers a `readGateOutput`: the last characters of what the command of the work item's newest gate printed on its two streams, in the order they arrived, as many as the daemon keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`). `cut` says that the text is as long as that bound, so the command printed that many characters or more and the text may open after the output's start. The daemon keeps the text in its run folder, so a daemon started later answers the same. A daemon of an earlier build answers a `readGateOutput` with nothing.
   | { type: "gateOutput"; requestId: number; workItemId: number; text: string; cut: boolean }
+  // Answers a `readCheckOutput`: the failed check's name and the whole id of the head it failed at, as its event holds them, and the text the daemon keeps of what GitHub gave of the failure, its last characters as many as the daemon keeps at most (`CHECK_OUTPUT_CHARS` of `src/daemon/check-output.ts`). `cut` says that the text is as long as that bound, so it may open after the start of what GitHub gave. The daemon keeps the text in its run folder, so a daemon started later answers the same.
+  | { type: "checkOutput"; requestId: number; workItemId: number; name: string; head: string; text: string; cut: boolean }
   // Answers a `planRecords` with what a setup of the repository `id` would do.
   | { type: "recordsPlan"; requestId: number; id: number; plan: RecordsPlan }
   // Answers a `listSource` with what the source holds at the commit its `HEAD` names.

@@ -1,16 +1,17 @@
 // layer: process
 // The stand-in for `gh` the chain's cases make (`test/chain-run.ts#ghStandIn`).
 // A call waits at its lock while another call holds it, and a case can end and
-// remove its folder while a call of its daemon still waits there. Each case
-// runs the stand-in as the daemon runs `gh pr view`, with a `sleep` first on
-// its `PATH` that notes its first run: before it holds the lock, the stand-in
-// runs `sleep` only in the lock's wait, so the note says the call waits there.
+// remove its folder while a call of its daemon still waits there. The cases of
+// the lock run the stand-in as the daemon runs `gh pr view`, with a `sleep`
+// first on its `PATH` that notes its first run: before it holds the lock, the
+// stand-in runs `sleep` only in the lock's wait, so the note says the call
+// waits there. A last case runs it as the daemon reads a failed check's output.
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { VIEW_FIELDS } from "../src/daemon/github";
-import { ghStandIn, PULL_REQUEST_URL } from "./chain-run";
+import { callKind, ghStandIn, PULL_REQUEST_URL } from "./chain-run";
 import { type Cleanups } from "./chain-work-item";
 import { pause, until } from "./waits";
 import { removeFolder } from "./remove-folder";
@@ -90,5 +91,40 @@ describe("the stand-in for gh", () => {
       err: "",
     });
     expect(gh.calls()).toEqual([["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS]]);
+  });
+
+  it("answers the reads of a failed check's output where the case set no answer, with no check run, no annotation, no status and an empty log, keys each by its kind, and lists each among the calls", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const head = "a".repeat(40);
+    const reads = [
+      ["api", `repos/owner/project/commits/${head}/check-runs?check_name=app&per_page=100`, "--hostname", "github.com"],
+      ["api", "repos/owner/project/check-runs/21/annotations?per_page=100", "--hostname", "github.com"],
+      ["api", `repos/owner/project/commits/${head}/status?per_page=100`, "--hostname", "github.com"],
+      ["run", "view", "--job", "21", "--log-failed", "--repo", "github.com/owner/project"],
+    ];
+    expect(reads.map(callKind)).toEqual(["checks", "annotations", "status", "log"]);
+    const run = (args: string[]): Promise<Ended> =>
+      new Promise((resolve) => {
+        const call = spawn(gh.gh[0], args, { cwd: made.repo });
+        let out = "";
+        call.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+        call.on("close", (code) => resolve({ code, out, err: "" }));
+      });
+    const answers = [];
+    for (const args of reads) answers.push(await run(args));
+    expect(answers.map(({ code, out }) => [code, out])).toEqual([
+      [0, '{"total_count":0,"check_runs":[]}\n'],
+      [0, "[]\n"],
+      [0, '{"state":"pending","statuses":[]}\n'],
+      [0, ""],
+    ]);
+    gh.answer("log", { out: "FAIL\n" });
+    gh.answer("checks", { exit: 1 });
+    expect((await run(reads[3] ?? [])).out).toBe("FAIL\n");
+    expect((await run(reads[0] ?? [])).code).toBe(1);
+    expect(gh.calls()).toEqual([...reads, reads[3], reads[0]]);
+    expect([["api", "graphql"], ["api", "repos/owner/project/pulls"], ["run", "list"], ["pr", "repo"]].map(callKind)).toEqual([null, null, null, null]);
   });
 });

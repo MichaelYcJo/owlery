@@ -6,16 +6,23 @@
 // whether it rewrites a body and what a merge does around
 // `chain/pull-request.ts#mergeOwed`, stand in `pull-request-watch.ts`, and
 // the look for a work item's pull request among its repository's in
-// `pull-request-find.ts`, which this subject makes; this subject keeps each
-// read of a pull request, each store and log, and their order. The root
+// `pull-request-find.ts`, which this subject makes; which checks that failed
+// at a pull request's head stand as events, and which owe a read of their
+// output, in `check-failures.ts`, and the reads of what GitHub gives of a
+// failure, their text and its keeping in the run folder, in
+// `check-output.ts`. This subject keeps each read of a pull request and of a
+// failure's output, each store and log, and their order. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`PullRequestUses`). What it alone reads and writes stands here.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
-import type { PullRequest } from "../shared/protocol-github";
+import type { FailedCheck, PullRequest } from "../shared/protocol-github";
+import { failuresAfter, withFailures, withOutput } from "./check-failures";
+import { KeptOutputs, checkOutputAnswer, outputFileName, readCheckOutput } from "./check-output";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop, StageStopped, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
@@ -32,7 +39,7 @@ import { routeRows } from "./routing-declaration";
 import type { ReleasesDoes } from "./daemon-releases";
 import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
-import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghEnvironment, mergePullRequest, pushTarget, repositoryFacts, viewPullRequest } from "./github";
+import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, mergePullRequest, pushTarget, repositoryFacts, viewPullRequest } from "./github";
 import { PullRequestFind, branchRefs, listOpen, lookedFor } from "./pull-request-find";
 import { clearedBody, followCleared, sendHead } from "./pull-request-send";
 import { type FailedRewrite, type MergeAsk, type WatchReads, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteOf, unreadBeforeMerge, watches } from "./pull-request-watch";
@@ -89,6 +96,12 @@ export interface PullRequestUses {
   inspectionOf: ReadsSubject["inspectionOf"];
 }
 
+/** The failed-check events a read owes a read of the output of, and the machine's clock they were judged at. */
+interface OwedOutputs {
+  events: readonly FailedCheck[];
+  clock: number;
+}
+
 export class PullRequestSubject {
   // The `PATH` of the person's interactive login shell, asked of that shell once in the daemon's life, at the first broad gate: null where the shell printed none.
   private gatePath: Promise<string | null> | undefined;
@@ -97,8 +110,8 @@ export class PullRequestSubject {
   private readonly mergeAsks = new Map<number, MergeAsk>();
   // The head on GitHub whose body's rewrite failed, by the work item's id, with the machine's clock when it failed, so the watch asks gh again at that head only once `prRestPollMs` has passed (`followHead`).
   private readonly follows = new Map<number, FailedRewrite>();
-  // The watch's reads under way: one turn of reads runs at a time, and the close waits for it.
-  watching: Promise<void> | undefined;
+  // The watch's reads under way: one turn of reads runs at a time.
+  private turn: Promise<void> | undefined;
   private readonly store: PullRequestUses["store"];
   private readonly ledger: PullRequestUses["ledger"];
   private readonly lastLook: PullRequestUses["lastLook"];
@@ -120,6 +133,14 @@ export class PullRequestSubject {
   private readonly watchReads: WatchReads;
   // The look for the open pull request of each work item that stores none, among its repository's open pull requests.
   private readonly find: PullRequestFind;
+  // The texts of the failed-check events, in the run folder, or in memory for a daemon given none.
+  private readonly outputs: KeptOutputs;
+  // When this daemon last began a read of each event's output, on the machine's clock, by the work item's id and the event's file name (`check-output.ts#outputFileName`), so a read that did not succeed is tried again only once `prRestPollMs` has passed.
+  private readonly outputTries = new Map<number, Map<string, number>>();
+  // The outputs the reads of the turn under way owe, with the machine's clock each was judged owed at, which are read once those reads have ended (`readOutputs`).
+  private readonly owedOutputs: { workItemId: number; event: FailedCheck; clock: number }[] = [];
+  // The reads of outputs under way, by the work item's id and the event's file name, which no turn waits for and the close does (`watching`).
+  private readonly outputReads = new Map<string, Promise<void>>();
 
   constructor(private readonly options: PullRequestOptions, uses: PullRequestUses) {
     this.store = uses.store;
@@ -141,6 +162,7 @@ export class PullRequestSubject {
     this.inspectionOf = uses.inspectionOf;
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
     this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => this.adopt(held, url) });
+    this.outputs = new KeptOutputs(options.runDir);
   }
 
   /** Whether the daemon closed (`PullRequestUses.isClosed`). */
@@ -295,10 +317,12 @@ export class PullRequestSubject {
    * connects. A daemon that closed arranges none, and nothing the watch does
    * holds the daemon or the Mac. What waits for the next turn (`turnWaits`)
    * is settled once that turn has ended, and at once where no pull request is
-   * followed, since only the followed ones are read again at once.
+   * followed, since only the followed ones are read again at once. The
+   * outputs of the failed checks a turn's reads owe are read once the turn
+   * has ended (`readOutputs`), and no turn and no wait waits for them.
    */
   scheduleWatch(): void {
-    if (this.closed || this.watching) return;
+    if (this.closed || this.turn) return;
     clearTimeout(this.watchTimer);
     this.watchTimer = undefined;
     const watched = this.watched();
@@ -313,9 +337,10 @@ export class PullRequestSubject {
       const due = this.watched().filter(({ item }) => (this.pullRequestDue.get(item.id) ?? 0) <= Date.now());
       const turn = Promise.all([this.find.look(), ...due.map((held) => this.readPullRequest(held))]).then((changed) => {
         if (changed.includes(true)) this.broadcastInbox();
+        this.readOutputs();
       });
-      this.watching = turn.finally(() => {
-        this.watching = undefined;
+      this.turn = turn.finally(() => {
+        this.turn = undefined;
         for (const end of waits) end();
         this.scheduleWatch();
       });
@@ -335,7 +360,11 @@ export class PullRequestSubject {
    * (`followHead`). Where the work item owes a merge
    * (`pull-request-watch.ts#owesMerge`), the read then merges it where
    * `chain/pull-request.ts#mergeOwed` owes the merge (`mergeRead`), and stores
-   * why it did not where it did not. The next read is due after
+   * why it did not where it did not. It stores with it the events of the
+   * checks that failed at the head (`check-failures.ts#failuresAfter`),
+   * removes the text of each event that no longer stands
+   * (`settleFailures`), and notes the outputs owed for the turn's end. The
+   * next read is due after
    * `prPollMs` while the checks are pending or GitHub's head is not the
    * pushed commit, and after `prRestPollMs` otherwise. Where the call fails
    * or its answer does not read, the stored pull request keeps what the
@@ -354,6 +383,7 @@ export class PullRequestSubject {
     const now = this.options.now ?? Date.now;
     let read: PullRequest;
     let wait: number;
+    let owed: OwedOutputs = { events: [], clock: 0 };
     try {
       const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
       const viewed = await viewPullRequest(cli, before.url);
@@ -363,6 +393,7 @@ export class PullRequestSubject {
       read = { ...kept, ...shown, readAt: now(), failure: null };
       read = await this.followHead(held, read, cli);
       if (owesMerge(item, this.watchReads)) read = await this.mergeRead(held, read, viewed, cli);
+      ({ read, owed } = this.judgeFailures(item.id, before.failedChecks, read));
       wait = read.checks === "pending" || read.head !== read.pushed ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
     } catch (error) {
       read = { ...before, failure: (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "") };
@@ -372,6 +403,7 @@ export class PullRequestSubject {
     // A hello or a `readLists` that came while gh was asked made the pull request due after this read began, so it stays due.
     if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
     this.store.setWorkItem(item.id, { pullRequest: read });
+    this.settleFailures(item.id, read.failedChecks ?? [], owed);
     return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...before, readAt: 0 });
   }
 
@@ -504,8 +536,9 @@ export class PullRequestSubject {
    * person opened outside Owlery or a pane's session opened: the watch reads
    * it (`github.ts#viewPullRequest`), merges it where the work item owes a
    * merge (`pull-request-watch.ts#owesMerge`) and `mergeRead` merges it, and
-   * stores it with its head as the commit pushed, in place of a closed one
-   * the work item stored. The watch then follows it, and its next read is
+   * stores it with its head as the commit pushed and an event for each check
+   * failed at that head, in place of a closed one the work item stored,
+   * whose texts it removes (`settleFailures`). The watch then follows it, and its next read is
    * due after `prPollMs` while its checks are pending, and after
    * `prRestPollMs` otherwise. Where a call fails, which the log says, nothing
    * is stored. A work item that left the look while `gh` was asked
@@ -518,12 +551,15 @@ export class PullRequestSubject {
     const asks = this.pullRequestAsks;
     const now = this.options.now ?? Date.now;
     let found: PullRequest;
+    let owed: OwedOutputs;
     try {
       const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
       const viewed = await viewPullRequest(cli, url);
       const { inspected: _, ...shown } = viewed;
       found = { ...shown, pushed: viewed.head, readAt: now(), failure: null };
       if (owesMerge(item, this.watchReads)) found = await this.mergeRead(held, found, viewed, cli);
+      // A pull request found is another than any the work item stored, so every check failed at its head is a new event.
+      ({ read: found, owed } = this.judgeFailures(item.id, undefined, found));
     } catch (error) {
       console.error(`the pull request of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return false;
@@ -534,6 +570,101 @@ export class PullRequestSubject {
     // A hello or a `readLists` that came while gh was asked made every followed pull request due, so this one stays due.
     if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
     this.store.setWorkItem(item.id, { pullRequest: found });
+    this.settleFailures(item.id, found.failedChecks ?? [], owed);
     return true;
+  }
+
+  /** The read with the failed-check events that stand after it, given those the work item stored, and those of them that owe a read of their output (`check-failures.ts#failuresAfter`) with the machine's clock they were judged at, a new event's `since` being the read's time. */
+  private judgeFailures(workItemId: number, stored: readonly FailedCheck[] | undefined, read: PullRequest): { read: PullRequest; owed: OwedOutputs } {
+    const tries = this.outputTries.get(workItemId);
+    const clock = Date.now();
+    const { events, owed } = failuresAfter(read, stored, { at: read.readAt, clock, restMs: this.options.prRestPollMs ?? PR_REST_POLL_MS, tried: (event) => tries?.get(outputFileName(event)) });
+    return { read: withFailures(read, events), owed: { events: owed, clock } };
+  }
+
+  /**
+   * After the store of a read: removes the text kept of each event of the
+   * work item that does not stand (`check-output.ts#KeptOutputs.keepOnly`),
+   * as one that cleared and one of a pull request a stage or a press
+   * replaced, and forgets its tries; and notes each output owed, with the
+   * clock it was judged owed at, for the turn's end (`readOutputs`).
+   */
+  private settleFailures(workItemId: number, standing: readonly FailedCheck[], owed: OwedOutputs): void {
+    this.outputs.keepOnly(workItemId, standing);
+    const kept = new Set(standing.map(outputFileName));
+    const tries = this.outputTries.get(workItemId);
+    for (const file of tries?.keys() ?? []) if (!kept.has(file)) tries?.delete(file);
+    if (tries?.size === 0) this.outputTries.delete(workItemId);
+    for (const event of owed.events) this.owedOutputs.push({ workItemId, event, clock: owed.clock });
+  }
+
+  /**
+   * Starts a read of each output the turn's reads owe (`readOutput`), all at
+   * once, and notes for each a try at the clock it was judged owed at, which
+   * comes before the next read of its pull request is due, so a read that does
+   * not succeed is owed again at the first read `prRestPollMs` after it. An
+   * output whose read is under way already is not read twice. Each read that
+   * changed the stored pull request sends every client the lists.
+   */
+  private readOutputs(): void {
+    for (const { workItemId, event, clock } of this.owedOutputs.splice(0)) {
+      const key = JSON.stringify([workItemId, outputFileName(event)]);
+      if (this.outputReads.has(key)) continue;
+      const tries = this.outputTries.get(workItemId) ?? new Map<string, number>();
+      tries.set(outputFileName(event), clock);
+      this.outputTries.set(workItemId, tries);
+      const reading = this.readOutput(workItemId, event).then((changed) => {
+        if (changed) this.broadcastInbox();
+      });
+      this.outputReads.set(key, reading.finally(() => this.outputReads.delete(key)));
+    }
+  }
+
+  /** What the daemon's close waits for (`daemon.ts#Daemon.close`): the watch's turn under way and each read of an output under way, whose calls of `gh` the close ends, or nothing where neither is. */
+  get watching(): Promise<unknown> | undefined {
+    const under = [this.turn, ...this.outputReads.values()].filter((read) => read !== undefined);
+    return under.length === 0 ? undefined : Promise.all(under);
+  }
+
+  /**
+   * Reads what GitHub gives of an event's failure through the person's `gh`
+   * (`check-output.ts#readCheckOutput`), with calls the daemon's close ends,
+   * keeps its text in the run folder, and stores the event's output as `kept`,
+   * or as `none` where GitHub gave no text. Where a call fails, passes its time
+   * limit or is ended by the close, or the text's write fails, which the log
+   * says, the event stays `unread` and nothing is kept, and a later read of the
+   * pull request owes the output again once `prRestPollMs` has passed since
+   * the read that owed this one (`settleFailures`). Where the event no longer stands unread once `gh` has
+   * answered, as after a later read cleared it, nothing is kept. It answers
+   * whether the stored pull request changed.
+   */
+  private async readOutput(workItemId: number, event: FailedCheck): Promise<boolean> {
+    const url = this.store.workItem(workItemId)?.item.pullRequest?.url;
+    const worktree = this.store.workItem(workItemId)?.item.worktree;
+    if (url === undefined || worktree === undefined) return false;
+    let text: string;
+    try {
+      const cli = this.watchCli(await this.commandEnvironment(), worktree);
+      text = await readCheckOutput((group, call, args) => ghCall(cli, group, call, args), url, event);
+    } catch (error) {
+      console.error(`the output of the failed check "${event.name}" of work item ${String(workItemId)} was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+    if (this.closed) return false;
+    const pullRequest = withOutput(this.store.workItem(workItemId)?.item.pullRequest, event, text === "" ? "none" : "kept");
+    if (pullRequest === null || this.outputs.keep(workItemId, event, text) === null) return false;
+    return this.store.setWorkItem(workItemId, { pullRequest }) === true;
+  }
+
+  /** The answer to a client's `readCheckOutput` (`check-output.ts#checkOutputAnswer`), from the work item's stored pull request and the text kept of its event. */
+  answerCheckOutput(message: Extract<ClientMessage, { type: "readCheckOutput" }>): ServerMessage {
+    const held = this.store.workItem(message.workItemId);
+    return checkOutputAnswer(message, held === undefined ? undefined : held.item.pullRequest, (event) => this.outputs.read(message.workItemId, event));
+  }
+
+  /** Removes every text kept of a work item's failed checks, and its tries: where it leaves the lists, or its id is given to a new one. */
+  dropCheckOutputs(workItemId: number): void {
+    this.outputs.drop(workItemId);
+    this.outputTries.delete(workItemId);
   }
 }

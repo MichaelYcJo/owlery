@@ -601,6 +601,8 @@ const HANDLERS: Handlers = {
     // What a broad gate's command printed, for the line whose "Show output" asked.
     takeGateOutput(message.requestId, { text: message.text, cut: message.cut });
   },
+  // The text of a failed check's output, which no view of this build asks for, so an answer is let go.
+  checkOutput() {},
   backRecords(message) {
     // The records of the inspection of the view's work item, which its back asked for. An answer to an earlier ask is let go.
     takeBackRecords(message.requestId, message.records);

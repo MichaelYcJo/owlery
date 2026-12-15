@@ -61,6 +61,28 @@ export interface PullRequest {
   held?: string | null;
   /** What GitHub said of whether the pull request can merge, at the last read that gave it. A daemon of an earlier build, a store it wrote, and a read whose `gh` did not send both fields hold none, which a client reads as nothing said. */
   mergeState?: MergeState;
+  /** One event for each check the last read listed failed at the head, in the order of `list` (`daemon/check-failures.ts#failuresAfter`). It is absent where no check failed at the head, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */
+  failedChecks?: FailedCheck[];
+}
+
+/**
+ * A check that failed at a followed pull request's head, as the daemon stores
+ * it: one event while its `name` and its `head` are the same across reads.
+ * `name` is the check's name as the read's list gives it; `link` its address
+ * as GitHub gave it, or null; `head` the whole id of the head commit the same
+ * read gave, at which it failed; `since` the daemon's clock in milliseconds
+ * at the first read that listed it failed at that head. `output` says what
+ * the daemon holds of what GitHub gives of the failure
+ * (`daemon/check-output.ts`): `kept` where it keeps its text, which a client
+ * asks for with `readCheckOutput`, `none` where GitHub gave no text, and
+ * `unread` where no read of its text has succeeded.
+ */
+export interface FailedCheck {
+  name: string;
+  link: string | null;
+  head: string;
+  since: number;
+  output: "kept" | "none" | "unread";
 }
 
 /** What `gh pr view` gives of whether a pull request can merge: its `mergeable` and its `mergeStateStatus`, each value GitHub sends that is none of these read as `UNKNOWN`. The window says it beside the merge button, and no merge reads it. */

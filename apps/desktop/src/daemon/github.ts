@@ -17,8 +17,9 @@
 // copies and read or set the mark, and which are `github-search.ts`'s, and
 // the calls of a release's opening that read a repository's milestones and
 // a milestone's issues, make the release's milestone or change its
-// description, and set it on an issue, which are `milestones.ts`'s: it
-// writes no review, and it merges a pull request only where
+// description, and set it on an issue, which are `milestones.ts`'s, and the
+// calls that read what GitHub gives of a check that failed at a pull
+// request's head, which are `check-output.ts`'s: it writes no review, and it merges a pull request only where
 // `chain/pull-request.ts#mergeOwed` owes Owlery's own merge, or at a person's
 // press of "Merge" in a work item's view, the person's own merge, where
 // `../shared/merge-offer.ts#mergeOffer` offers it at the head the daemon read
@@ -44,6 +45,7 @@ import { GATE_KILL_AFTER_MS } from "./gate";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
+import { failedCheckOf, isFailedCheck } from "./check-failures";
 
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
 export const GITHUB_LIMIT_MS = 60_000;
@@ -318,7 +320,7 @@ export async function pushBranch(cli: GitHubCli, remote: string, branch: string,
 // The calls of `gh`.
 
 /** Runs `gh <group> <call>` with the arguments, and gives what it printed. It throws, with the second half of a sentence, where the call did not end well. */
-export async function ghCall(cli: GitHubCli, group: "pr" | "repo", call: string, args: readonly string[]): Promise<string> {
+export async function ghCall(cli: GitHubCli, group: "pr" | "repo" | "api" | "run", call: string, args: readonly string[]): Promise<string> {
   const [command, ...first] = cli.gh;
   const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended });
   const why = whyFailed(`gh ${group} ${call}`, ended, cli.limitMs);
@@ -796,12 +798,13 @@ export function isPullRequest(value: unknown): value is PullRequest {
     (value.base === undefined || typeof value.base === "string") &&
     (value.draft === undefined || typeof value.draft === "boolean") &&
     (value.held === undefined || value.held === null || typeof value.held === "string") &&
-    (value.mergeState === undefined || isMergeState(value.mergeState))
+    (value.mergeState === undefined || isMergeState(value.mergeState)) &&
+    (value.failedChecks === undefined || (Array.isArray(value.failedChecks) && value.failedChecks.every(isFailedCheck)))
   );
 }
 
-/** Only the fields of a pull request, each check a copy, and the base, the draft, why Owlery holds its merge and what GitHub says of the merge only where they stand, as a store of an earlier build holds none of them. */
+/** Only the fields of a pull request, each check and each failed-check event a copy, and the base, the draft, why Owlery holds its merge, what GitHub says of the merge and the events only where they stand, as a store of an earlier build holds none of them. */
 export function pullRequestOf(value: PullRequest): PullRequest {
-  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, base, draft, held, mergeState } = value;
-  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link }) => ({ name, state: checked, link })), listCount, readAt, failure, ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }) };
+  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, base, draft, held, mergeState, failedChecks } = value;
+  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link }) => ({ name, state: checked, link })), listCount, readAt, failure, ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }) };
 }
