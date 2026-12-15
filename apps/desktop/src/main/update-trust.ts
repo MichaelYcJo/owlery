@@ -43,7 +43,7 @@ export interface TrustActs {
   names(folder: string): Promise<string[]>;
   /** Whether `path` is a folder itself, read without following a symbolic link at `path`: a link named as an app names an app outside the unpacked folder. */
   isFolder(path: string): Promise<boolean>;
-  /** Removes a folder with what it holds. */
+  /** Removes a folder with what it holds, whatever modes the zip set on it and on the folders in it. */
   remove(folder: string): Promise<void>;
 }
 
@@ -51,6 +51,21 @@ export interface TrustActs {
 export const DITTO = "/usr/bin/ditto";
 export const CODESIGN = "/usr/bin/codesign";
 export const SPCTL = "/usr/sbin/spctl";
+export const CHMOD = "/bin/chmod";
+
+/**
+ * The code an error carries, where its producer set one apart from its
+ * message: the `code` field, where it is a string of capitals, digits and
+ * underscores that opens with a capital, as the system's `EACCES` and the
+ * library's `ERR_UPDATER_ZIP_FILE_NOT_FOUND` are. Null for any other error.
+ * A code is never read from a message, which can name a path or a word a
+ * release chose. The update's source says its reasons' codes by it too
+ * (./update-source).
+ */
+export function codeOf(error: unknown): string | null {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^[A-Z][A-Z0-9_]*$/u.test(code) ? code : null;
+}
 
 /** The team a signature names, from what `codesign --display --verbose=2` wrote, or null where it names none, as an app signed ad hoc names none. */
 export function teamOf(display: string): string | null {
@@ -66,7 +81,11 @@ const untrusted = (reason: string): Trust => ({ kind: "untrusted", reason });
  * team, the app is signed by that team with a certificate Apple issued,
  * macOS accepts it as notarized, and the app is that version. The first
  * that fails is the answer, and the folder the zip was unpacked into is
- * removed whatever the answer.
+ * removed whatever the answer. An act that throws before that folder exists
+ * is named by the first line of its message, which names no file of the zip.
+ * One that throws once the folder exists is named by its code alone
+ * (`codeOf`), since its message can name an entry of the zip, whose name the
+ * release chose.
  */
 export function updateTrust(acts: TrustActs): (zip: string, version: string) => Promise<Trust> {
   return async (zip, version) => {
@@ -93,8 +112,8 @@ export function updateTrust(acts: TrustActs): (zip: string, version: string) => 
       if (named !== version) return untrusted(`The downloaded app is Owlery ${named}, not the ${version} the release offers`);
       return { kind: "trusted" };
     } catch (error) {
-      const said = (error instanceof Error ? error.message : String(error)).split("\n")[0]?.trim() ?? "";
-      return untrusted(`The downloaded app could not be checked${said === "" ? "" : ` (${said.slice(0, 200)})`}`);
+      const said = folder === null ? ((error instanceof Error ? error.message : String(error)).split("\n")[0]?.trim() ?? "").slice(0, 200) : (codeOf(error) ?? "");
+      return untrusted(`The downloaded app could not be checked${said === "" ? "" : ` (${said})`}`);
     } finally {
       if (folder !== null) await acts.remove(folder).catch(() => undefined);
     }
@@ -104,19 +123,31 @@ export function updateTrust(acts: TrustActs): (zip: string, version: string) => 
 /** How long one tool may run before the judgment takes it as failed: an assessment that waits on a network that never answers ends here. */
 export const TOOL_MS = 5 * 60 * 1000;
 
-/** The acts of the Mac itself: each tool run with no shell, the zip unpacked into a new folder of the system's temporary folder. */
+/**
+ * The acts of the Mac itself: each tool run with no shell, the zip unpacked
+ * into a new folder of the system's temporary folder. `ditto` gives the
+ * folder it unpacks into, and each folder in it, the mode the zip names for
+ * it, so a zip can take away the owner's right to list, enter or write them.
+ * The removal gives those rights back first with `chmod -R`, which follows
+ * no symbolic link the zip holds, so no mode outside the folder changes. Its
+ * exit is not read: it fails where the folder went already.
+ */
 export function systemTrust(runningApp: string): TrustActs {
+  const run: TrustActs["run"] = (command, args) =>
+    new Promise((resolve) => {
+      execFile(command, args, { timeout: TOOL_MS }, (error, stdout, stderr) => {
+        resolve({ code: error === null ? 0 : typeof error.code === "number" ? error.code : 1, out: `${stdout}${stderr}` });
+      });
+    });
   return {
-    run: (command, args) =>
-      new Promise((resolve) => {
-        execFile(command, args, { timeout: TOOL_MS }, (error, stdout, stderr) => {
-          resolve({ code: error === null ? 0 : typeof error.code === "number" ? error.code : 1, out: `${stdout}${stderr}` });
-        });
-      }),
+    run,
     runningApp,
     folder: () => mkdtemp(join(tmpdir(), "owlery-update-")),
     names: (folder) => readdir(folder),
     isFolder: async (path) => (await lstat(path)).isDirectory(),
-    remove: (folder) => rm(folder, { recursive: true, force: true }),
+    remove: async (folder) => {
+      await run(CHMOD, ["-R", "u+rwx", folder]);
+      await rm(folder, { recursive: true, force: true });
+    },
   };
 }
