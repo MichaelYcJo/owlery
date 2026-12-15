@@ -3,13 +3,14 @@
 // questions of its batch, the list of the daemon's chain with the line of
 // the check its chain ran last, the inspection's place with the sentence of the work
 // item's chain and the control of the way back to a cleared inspection
-// (./new-inspection), and its pull request with its merge button. What each says is a function of a
+// (./new-inspection), and its pull request with a failed check's output (./check-output) and its merge button. What each says is a function of a
 // module of ./view/. The column's facts and its detail above them are drawn
 // by ./work-item-view, `showView`.
 import type { HeadlessInfo } from "../shared/protocol-sessions";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { byId, drawMark, headlessIcon, held, part, request, row, markPlace, send } from "./shared";
-import { chainList, chainSays, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
+import { chainList, chainSays, CHECK_OUTPUT_SHOWS, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, type PullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
+import { askCheckOutput, checkOutputRead, initCheckOutput } from "./check-output";
 import { initMerge, showMerge } from "./merge-pull-request";
 import { untakenSays } from "./view/inspection";
 import { showOpenPullRequest } from "./open-pull-request";
@@ -27,6 +28,8 @@ let chainDrawn: string | undefined;
 let answersRequest: number | undefined;
 // The address of the pull request the view shows, which a press of its row opens.
 let pullRequestUrl: string | undefined;
+// The key of the rows of the pull request section's checks as they are drawn: the work item and the rows' facts. They are drawn again only where the key differs.
+let checksDrawn: string | undefined;
 // What the window last read of a gate's output (./view/facts, `GateOutput`), which stands under the line of the run it was read of.
 let gateRead: GateOutput | null = null;
 // The request a press of "Show output" is waiting on, with the work item and the run whose line was pressed.
@@ -308,11 +311,53 @@ export function showInspection(workItem: WorkItem): void {
 }
 
 /**
+ * A check's row of the view's pull request section: its mark, its name and
+ * its state's word, on a button that opens the check where GitHub gave it an
+ * address. A failed check's row ends with "Show output" where the daemon
+ * keeps text of the failure, which asks the daemon for it
+ * (./check-output, `askCheckOutput`), and under it stand the sentence of
+ * its output (./view/facts, `CheckRowOutput`) and the text the window read,
+ * whole and wrapped, with the note of a cut start above it.
+ */
+function checkItem(workItemId: number, { name, mark, words, link, output }: PullRequestFacts["rows"][number]): HTMLLIElement {
+  const item = document.createElement("li");
+  const check = document.createElement(link === null ? "div" : "button");
+  check.className = "row check";
+  // A check's name is plain text, never markup.
+  check.append(headlessIcon(mark, words), part("name", name), part(`words state ${mark}`, words));
+  if (link !== null) {
+    (check as HTMLButtonElement).type = "button";
+    check.title = `Open the check ${name} on GitHub`;
+    check.addEventListener("click", () => void window.owlery.openLink(link));
+  }
+  item.append(check);
+  if (output === undefined) return item;
+  item.classList.add("failed-check");
+  if (output.offer) {
+    const show = document.createElement("button");
+    show.type = "button";
+    show.className = "quiet";
+    show.textContent = CHECK_OUTPUT_SHOWS;
+    show.title = `Show what GitHub gave of the failure of ${name}`;
+    show.addEventListener("click", () => askCheckOutput(workItemId, name, output.head));
+    item.append(show);
+  }
+  // The daemon's sentence, the note and the text are plain text, never markup, and the text's line breaks are kept by the style.
+  if (output.says !== "") item.append(part("check-says", output.says));
+  if (output.shown !== null) {
+    if (output.shown.note !== "") item.append(part("output-note", output.shown.note));
+    item.append(part("check-output", output.shown.text));
+  }
+  return item;
+}
+
+/**
  * Draws the view's work item's pull request under the inspection's place (./view/facts,
  * `pullRequestFacts`), and the control that opens one where the press offers
  * it (`./open-pull-request.ts`), or hides the section where it has neither: its number
  * and its state on a row that opens it, the result of its checks, a row for
- * each check, which opens the check where GitHub gave it an address, how
+ * each check (`checkItem`), which opens the check where GitHub gave it an
+ * address and shows a failed check's output, how
  * many more checks GitHub listed, why Owlery holds a merge it was delegated,
  * why the last read failed, and after them, in the elements the two share,
  * the control or the merge button (./merge-pull-request, `showMerge`). Each address
@@ -324,35 +369,26 @@ export function showPullRequest(workItem: WorkItem): void {
   const offered = showOpenPullRequest(workItem);
   const merging = showMerge(workItem);
   byId("pull-request-offer").hidden = !offered && !merging;
-  const facts = pullRequestFacts(workItem);
+  const facts = pullRequestFacts(workItem, checkOutputRead());
   pullRequestSection.hidden = facts === null && !offered && !merging;
   pullRequestUrl = facts?.url;
   for (const part of [byId("pull-request-open"), byId("pull-request-checks")]) part.hidden = facts === null;
   if (facts === null) {
     for (const id of ["pull-request-more", "pull-request-held", "pull-request-failure"]) byId(id).textContent = "";
     pullRequestList.replaceChildren();
+    checksDrawn = undefined;
     return;
   }
   byId("pull-request-number").textContent = facts.head;
   byId("pull-request-state").textContent = facts.state;
   byId("pull-request-open").title = `Open ${facts.head} on GitHub`;
   byId("pull-request-checks").textContent = facts.checks;
-  pullRequestList.replaceChildren(
-    ...facts.rows.map(({ name, mark, words, link }) => {
-      const item = document.createElement("li");
-      const check = document.createElement(link === null ? "div" : "button");
-      check.className = "row check";
-      // A check's name is plain text, never markup.
-      check.append(headlessIcon(mark, words), part("name", name), part(`words state ${mark}`, words));
-      if (link !== null) {
-        (check as HTMLButtonElement).type = "button";
-        check.title = `Open the check ${name} on GitHub`;
-        check.addEventListener("click", () => void window.owlery.openLink(link));
-      }
-      item.append(check);
-      return item;
-    }),
-  );
+  const key = JSON.stringify([workItem.id, facts.rows]);
+  // The rows are drawn again only where they differ, so a selection in a failed check's output and the keyboard on its button stay through every `inbox` that changes none of them.
+  if (key !== checksDrawn) {
+    checksDrawn = key;
+    pullRequestList.replaceChildren(...facts.rows.map((row) => checkItem(workItem.id, row)));
+  }
   byId("pull-request-more").textContent = facts.foot;
   byId("pull-request-held").textContent = facts.held;
   byId("pull-request-failure").textContent = facts.failure;
@@ -400,6 +436,11 @@ export function initColumn(answerBatch: (batch: number) => void): void {
     if (pullRequestUrl !== undefined) void window.owlery.openLink(pullRequestUrl);
   });
   initMerge();
+  // An answer to a press of a failed check's "Show output" draws the section of the work item in view again, which places the text under the row of the event it was read of.
+  initCheckOutput(() => {
+    const workItem = viewed();
+    if (workItem) showPullRequest(workItem);
+  });
   byId<HTMLFormElement>("questions-form").addEventListener("submit", (event) => {
     event.preventDefault();
     sendAnswers();
