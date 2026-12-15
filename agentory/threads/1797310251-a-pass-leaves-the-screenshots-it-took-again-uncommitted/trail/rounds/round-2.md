@@ -50,6 +50,11 @@ record.
 A write not named here is a write you do not make.
 ```
 
+```iadd
+verdict: fixed 1cff5c50e
+answer: `crafter.md` *Job* now reads "yours to write where a screenshot run you owe draws a view the work item's change touches: copy that view's new file ... into the work item's `screenshots/`, over its committed file where the work item commits one, and copy in no other view", so a first shot of a touched view is the crafter's write, in a build and in a pass. The sentence needed no unit the frame does not name. Frame lines and changelog row already stated this reading and are unchanged; step 9 and the failure rule stay as the finding says. Sample: `git grep -n -F "whose shot the work item" -- apps docs agentory/threads/<item>` prints none outside the round records. Nit: `frame/design.md:9` now cites *A pull request that changes the window carries its screenshots*; `gaps.md` *Scope confirmation* and *Not done* no longer say no frame was drawn. `frame/plan.md:35`'s correction row is left to the orchestrator, unchanged.
+```
+
 ### 2. No case holds the crafter's sentences that *Scope* S2 promises, so an edit that takes them back passes
 
 ```iadd
@@ -82,6 +87,11 @@ The class is every `crafter.md` sentence S2 promises: *Job* at `:35-40`, step 9 
     ])
       expect(crafter, said).toContain(said);
   });
+```
+
+```iadd
+verdict: fixed 1cff5c50e
+answer: Case "tells the crafter that the shot of each view ... (S2 of #1281)" added to `apps/desktop/test/role-bundle-review.test.ts` beside the S4 of #1179 case, holding the four sentences (Job at the finding's new text, step 9, the failure rule). Shown red with `agentic red --from da5fdb347 --tests "node apps/desktop/scripts/test-in-electron.mjs test/role-bundle-review.test.ts" apps/desktop/role-bundle/agents/crafter.md`: 1 failed, 28 passed at the old definition, failing on the Job sentence's `toContain` at line 424; green at HEAD. Not shown red separately for the three other sentences: the red run took the whole definition back, and each sentence is one `toContain` of exact text.
 ```
 
 ## Confirmations
