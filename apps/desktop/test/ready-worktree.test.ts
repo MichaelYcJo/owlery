@@ -367,7 +367,7 @@ describe("the keeper of ready worktrees", () => {
     expect(linked(k.repo).map(({ folder: listed, lock }) => `${String(listed === folder)} ${String(lock)}`).sort()).toEqual([`false ${READY_REASON}`, "true null"]);
   });
 
-  it("takes none where the ready worktree is not ready, the creation starts from another commit or was shown another command, a setup file or an included path changed since it was made, or the keeper closed, and leaves it standing", async () => {
+  it("takes none where the ready worktree is not ready, the creation starts from another commit or was shown another command, a setup file or an included path changed since it was made, the included paths cannot be listed, or the keeper closed, and leaves it standing", async () => {
     const k = await keeperOf();
     const head = git(k.repo, "rev-parse", "main").trim();
     const folder = join(k.root, "project", "fix-the-login-bug");
@@ -384,6 +384,12 @@ describe("the keeper of ready worktrees", () => {
     writeFileSync(join(k.repo, ".env"), "KEY=main\n");
     writeFileSync(join(k.repo, ".worktreeinclude"), ".env\n# and nothing else\n");
     expect(await k.keeper.take(k.repo, head, folder, COMMAND)).toBeNull();
+    // An index git cannot read leaves the included paths unlisted, and the take is refused, not thrown.
+    writeFileSync(join(k.repo, ".worktreeinclude"), ".env\n");
+    const index = readFileSync(join(k.repo, ".git", "index"));
+    writeFileSync(join(k.repo, ".git", "index"), "not an index");
+    expect(await k.keeper.take(k.repo, head, folder, COMMAND)).toBeNull();
+    writeFileSync(join(k.repo, ".git", "index"), index);
     expect([k.keeper.shown(k.repo)?.state, linked(k.repo).map(({ lock }) => lock), existsSync(folder)]).toEqual(["ready", [READY_REASON], false]);
     // A keeper the daemon's close closed takes none of a ready worktree nothing changed.
     const closed = await readyOne();

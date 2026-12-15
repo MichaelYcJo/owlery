@@ -238,13 +238,13 @@ export class ReadyKeeper {
    */
   async take(repo: string, commit: string, folder: string, shown: string | null): Promise<ReadyTaken | null> {
     const keeping = this.keepings.get(repo);
-    const standing = keeping?.worktree ?? null;
-    const setup = standing?.setup ?? null;
-    if (this.closed || keeping === undefined || standing === null || setup?.state !== "succeeded" || keeping.state !== "ready" || keeping.made?.commit !== commit || keeping.command !== shown) return null;
-    const made = keeping.made;
+    if (keeping === undefined) return null;
+    // The files are read first, and every check after them at once, so no step of the keeper's acts between the checks and the claim: a step that removes the ready worktree empties `worktree`, and one that makes another takes the state off `ready`.
     const now = await filesNow(repo).catch(() => null);
-    // A step of the keeper's may have removed or replaced the ready worktree while the files were read.
-    if (now === null || !sameMadeFrom(made, { commit, ...now }) || keeping.worktree !== standing || keeping.state !== "ready") return null;
+    const standing = keeping.worktree;
+    const setup = standing?.setup ?? null;
+    const made = keeping.made;
+    if (this.closed || now === null || standing === null || setup?.state !== "succeeded" || keeping.state !== "ready" || made === null || !sameMadeFrom(made, { commit, ...now }) || keeping.command !== shown) return null;
     keeping.worktree = null;
     keeping.taking = { from: standing.folder, to: folder };
     this.enter(keeping, "waiting");
