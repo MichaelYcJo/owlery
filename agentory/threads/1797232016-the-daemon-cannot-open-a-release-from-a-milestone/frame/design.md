@@ -121,12 +121,12 @@ The daemon outlives the window and holds every work item, record, cost and check
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: The daemon calls `gh` to list, create, edit, read and merge a pull request, to read the repository's default branch and merge method, and to list a repository's open issues and read one where a person picks a work item's issue, and for nothing else: it writes no review and writes nothing to an issue.
-  to: The daemon calls `gh` to list, create, edit, read and merge a pull request, to read the repository's default branch and merge method, to list a repository's open issues and read one where a person picks a work item's issue, and, at a person's press that opens a release, to list the repository's milestones and a milestone's issues, to make the release's milestone or add to its description, and to set that milestone on each picked issue. Its other calls of `gh` are those of the dialog of a repository's shared workflows. It writes no review, and it writes to an issue only its milestone, at that press.
+  to: The daemon calls `gh` to list, create, edit, read and merge a pull request, to read the repository's default branch and merge method, to list a repository's open issues and read one where a person picks a work item's issue, and, at a person's press that opens a release, to list the repository's milestones and a milestone's issues, to read the milestone each picked issue stands in, to make the release's milestone or add to its description, and to set that milestone on each picked issue. It writes no review, and it writes to an issue only its milestone, at that press.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: `gh`는 PR을 찾고, 만들고, 고치고, 읽고, 머지하는 데와, 저장소의 기본 브랜치와 머지 방식을 읽는 데와, 사람이 작업의 이슈를 고를 때 저장소의 열린 이슈를 찾고 이슈 하나를 읽는 데에만 부르며, 리뷰를 쓰지 않고 이슈에 아무것도 쓰지 않습니다.
-  to: `gh`는 PR을 찾고, 만들고, 고치고, 읽고, 머지하는 데와, 저장소의 기본 브랜치와 머지 방식을 읽는 데와, 사람이 작업의 이슈를 고를 때 저장소의 열린 이슈를 찾고 이슈 하나를 읽는 데에 부릅니다. 사람이 릴리스를 여는 버튼을 누른 때에는 저장소의 마일스톤과 마일스톤의 이슈를 찾고, 릴리스의 마일스톤을 만들거나 그 설명에 덧붙이고, 고른 이슈마다 그 마일스톤을 다는 데에도 부릅니다. 그 밖의 `gh` 호출은 저장소의 공유 워크플로 대화 상자의 것입니다. 리뷰는 쓰지 않고, 이슈에는 그 누름에서 마일스톤만 씁니다.
+  to: `gh`는 PR을 찾고, 만들고, 고치고, 읽고, 머지하는 데와, 저장소의 기본 브랜치와 머지 방식을 읽는 데와, 사람이 작업의 이슈를 고를 때 저장소의 열린 이슈를 찾고 이슈 하나를 읽는 데에 부릅니다. 사람이 릴리스를 여는 버튼을 누른 때에는 저장소의 마일스톤과 마일스톤의 이슈를 찾고, 릴리스의 마일스톤을 만들거나 그 설명에 덧붙이고, 고른 이슈마다 그 이슈가 든 마일스톤을 읽고, 고른 이슈마다 그 마일스톤을 다는 데에도 부릅니다. 리뷰는 쓰지 않고, 이슈에는 그 누름에서 마일스톤만 씁니다.
 - change
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
@@ -141,12 +141,12 @@ The daemon outlives the window and holds every work item, record, cost and check
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
   from: only where the person's answer in Owlery's window, in the form or in the view, is "Merge into <base>"
-  to: only where the person's answer in Owlery's window, in the form, in the dialog that opens a release or in the view, is "Merge into <base>"
+  to: only where the person's own answer in Owlery's window grants the merge ([docs/iadd.md *A work item's route*](iadd.md#a-work-items-route))
 - change
   file: docs/product.ko.md
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: Owlery 창에서, 양식에서든 작업 화면에서든, 사람의 답이 "Merge into <base>"인 작업의 것뿐입니다
-  to: Owlery 창에서, 양식에서든 릴리스를 여는 대화 상자에서든 작업 화면에서든, 사람의 답이 "Merge into <base>"인 작업의 것뿐입니다
+  to: Owlery 창에서 사람이 직접 한 답이 머지를 맡긴 작업의 것뿐입니다([docs/iadd.ko.md *작업의 경로*](iadd.ko.md#작업의-경로))
 - change
   file: docs/iadd.md
   section: A work item's route
