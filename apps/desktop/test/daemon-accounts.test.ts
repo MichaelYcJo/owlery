@@ -14,6 +14,7 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { AccountStore } from "../src/daemon/accounts";
 import { REFRESH_PROMPT } from "../src/daemon/daemon-accounts";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
+import type { Usage } from "../src/shared/protocol-ledger";
 import { accountsAfter, authStandIn, cleanups, client, contents, daemon, ended, firstListing, folder, handedFolder, loginsOf, noted, ownFolder, PROOFER, SYSTEM_DEFAULT, workItemIn } from "./accounts-cases";
 
 afterEach(async () => {
@@ -82,10 +83,10 @@ describe("the daemon's accounts", () => {
     const work = handedFolder("Work");
     await c.request({ type: "addAccount", folder: work });
     // The daemon sends with each account where it keeps its conversations, and neither folder holds any.
-    const listed = [{ ...SYSTEM_DEFAULT, conversations: null }, { id: 1, name: "Work", made: false, folder: work, signedIn: null, loginEndsAt: null, limits: [], refresh: null, conversations: null }];
-    expect(await c.message("accounts")).toEqual({ type: "accounts", accounts: listed, defaultAccountId: SYSTEM_DEFAULT_ID, refreshesUsage: true });
+    const listed = [{ ...SYSTEM_DEFAULT, conversations: null }, { id: 1, name: "Work", made: false, folder: work, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null, conversations: null }];
+    expect(await c.message("accounts")).toEqual({ type: "accounts", accounts: listed, defaultAccountId: SYSTEM_DEFAULT_ID, refreshesUsage: true, handsLimits: true });
     await c.request({ type: "setDefaultAccount", id: 1 });
-    expect(await c.message("accounts", (m) => m.defaultAccountId === 1)).toEqual({ type: "accounts", accounts: listed, defaultAccountId: 1, refreshesUsage: true });
+    expect(await c.message("accounts", (m) => m.defaultAccountId === 1)).toEqual({ type: "accounts", accounts: listed, defaultAccountId: 1, refreshesUsage: true, handsLimits: true });
     const order = c.messages.flatMap((m) => (m.type === "done" || m.type === "accounts" ? [m.type] : []));
     expect(order).toEqual(["done", "accounts", "done", "accounts"]);
     const { workItemId, repositoryId } = await workItemIn(c);
@@ -123,9 +124,9 @@ describe("the daemon's accounts", () => {
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
   });
 
-  it("gives the folder only to an adapter that declares accounts: one that does not launches the session under none, whatever the nearest setting names, so it carries no account, its ledger entry names none, and its limit values are kept as System default's (scope item 8)", async () => {
+  it("gives the folder only to an adapter that declares accounts: one that does not launches the session under none, whatever the nearest setting names, so it carries no account, its ledger entry names none, and its limit values and its word on a cost billed to the login are kept as System default's (scope item 8)", async () => {
     const limit = { status: "ok", used: 0.1, resetsAt: null, window: "five_hour" } as const;
-    const { adapter, started } = noted(fakeAdapter({ features: ["role-tools", "permission-requests"], limits: () => [limit] }));
+    const { adapter, started } = noted(fakeAdapter({ features: ["role-tools", "permission-requests"], limits: () => [limit], usage: () => ({ costUsd: 0.01, converted: false, models: [] }) }));
     const { d, c, runDir } = await daemon({ roleAdapter: adapter, now: () => 1_000_000 });
     await c.request({ type: "addAccount", folder: handedFolder("Work") });
     const { workItemId } = await workItemIn(c);
@@ -137,6 +138,8 @@ describe("the daemon's accounts", () => {
     c.send({ type: "readLedger", requestId: 78, workItemId });
     expect((await c.message("ledger", (m) => m.workItemId === workItemId)).entries.map((entry) => entry.account)).toEqual([null]);
     expect(new AccountStore(runDir).listed().map((account) => account.limits)).toEqual([[{ ...limit, at: 1_000_000 }], []]);
+    // So is its word on a cost billed to the login.
+    expect(new AccountStore(runDir).listed().map((account) => account.keyed)).toEqual([true, null]);
   });
 
   it("sends with each account the real path of the folder its agent keeps its conversations in, as the adapter reads it each time the accounts are sent, and null where the folder holds none and for System default while the adapter has found no folder (scenario 9)", async () => {
@@ -240,7 +243,7 @@ describe("the daemon's accounts", () => {
     const bare = handedFolder("Bare");
     const before = [contents(signed), contents(bare), contents(unsaid)];
     for (const at of [signed, bare, unsaid]) expect(await c.request({ type: "addAccount", folder: at })).toMatchObject({ type: "done" });
-    expect(firstListing(c, 1)?.accounts[1]).toEqual({ id: 1, name: "stand-in@example.com", made: false, folder: signed, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, conversations: null });
+    expect(firstListing(c, 1)?.accounts[1]).toEqual({ id: 1, name: "stand-in@example.com", made: false, folder: signed, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, keyed: null, conversations: null });
     expect(firstListing(c, 2)?.accounts[2]).toMatchObject({ id: 2, name: "Bare", made: false, signedIn: false, loginEndsAt: null });
     expect(firstListing(c, 3)?.accounts[3]).toMatchObject({ id: 3, name: "Unsaid", made: false, signedIn: null, loginEndsAt: null });
     expect([contents(signed), contents(bare), contents(unsaid)]).toEqual(before);
@@ -271,7 +274,8 @@ describe("a refresh of an account's usage", () => {
     expect(await c.request({ type: "refreshUsage", id: 1 })).toMatchObject({ type: "done" });
     expect((await accountsAfter(c, from, 1, (account) => account.refresh !== null)).accounts[1]?.refresh).toEqual({ state: "running", startedAt: 1_500_000 });
     const ended = (await accountsAfter(c, from, 1, (account) => account.refresh?.state === "ended")).accounts[1];
-    expect(ended).toMatchObject({ limits: [{ ...limits[0], at: 1_500_000 }], refresh: { state: "ended", at: 1_500_000, handed: 1, usage: { costUsd: 0.003, converted: true, models: [] }, error: null } });
+    // The refresh's turn reported a converted cost, so the account is kept as no key's.
+    expect(ended).toMatchObject({ limits: [{ ...limits[0], at: 1_500_000 }], refresh: { state: "ended", at: 1_500_000, handed: 1, usage: { costUsd: 0.003, converted: true, models: [] }, error: null }, keyed: false });
     expect(started).toEqual([{ prompt: REFRESH_PROMPT, cwd: join(runDir, "accounts", "refresh"), refresh: true, accountDir: work }]);
     expect(readdirSync(join(runDir, "accounts", "refresh"))).toEqual([]);
     expect(new AccountStore(runDir).listed()[1]?.limits).toEqual([{ ...limits[0], at: 1_500_000 }]);
@@ -316,5 +320,35 @@ describe("a refresh of an account's usage", () => {
     await ended(d, c, workItemId, 1);
     expect((await accountsAfter(c, from, 1, (account) => account.limits.length > 0)).accounts.map((account) => account.limits)).toEqual([[], [{ status: "ok", used: 0.25, resetsAt: null, window: "seven_day", at: 9_000 }]]);
     expect(c.messages.slice(from).some((m) => m.type === "accounts" && m.accounts.some((account) => account.refresh !== null))).toBe(false);
+  });
+});
+
+describe("how an account's login is billed, and whether the agent hands over values", () => {
+  it("keeps under the session's account whether its turn reported a cost billed to the login, sends it to every client and writes it in accounts.json, turns it at a later converted cost, and changes nothing at a turn that reported no usage (H2, H3, the daemon's part of scenario 5)", async () => {
+    let usage: Usage | null = { costUsd: 0.02, converted: false, models: [] };
+    const { d, c, runDir } = await daemon({ roleAdapter: fakeAdapter({ usage: () => usage }) });
+    await c.request({ type: "addAccount", folder: handedFolder("Work") });
+    const { workItemId } = await workItemIn(c);
+    const from = c.messages.length;
+    await ended(d, c, workItemId, 1);
+    expect((await accountsAfter(c, from, 1, (account) => account.keyed !== null)).accounts.map((account) => account.keyed)).toEqual([null, true]);
+    expect(new AccountStore(runDir).listed().map((account) => account.keyed)).toEqual([null, true]);
+    usage = null;
+    await ended(d, c, workItemId, 1);
+    expect(new AccountStore(runDir).listed().map((account) => account.keyed)).toEqual([null, true]);
+    usage = { costUsd: 0.02, converted: true, models: [] };
+    const later = c.messages.length;
+    await ended(d, c, workItemId, 1);
+    expect((await accountsAfter(c, later, 1, (account) => account.keyed === false)).accounts.map((account) => account.keyed)).toEqual([null, false]);
+    expect(new AccountStore(runDir).listed().map((account) => account.keyed)).toEqual([null, false]);
+  });
+
+  it("tells every client whether the role adapter's sessions hand over limit values, in `ready` and in each `accounts`, and false for an adapter that does not declare `limits` (H4, the daemon's part of scenario 6)", async () => {
+    const handing = await daemon();
+    expect(handing.ready).toMatchObject({ refreshesUsage: true, handsLimits: true });
+    const { c, ready } = await daemon({ roleAdapter: fakeAdapter({ features: ["role-tools", "permission-requests", "accounts", "limit-refresh"] }) });
+    expect(ready).toMatchObject({ refreshesUsage: true, handsLimits: false });
+    await c.request({ type: "addAccount", folder: handedFolder("Work") });
+    expect(await c.message("accounts")).toMatchObject({ refreshesUsage: true, handsLimits: false });
   });
 });

@@ -14,6 +14,7 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { PARKED_SAYS, chainStoppedSays, framedSays, stoppedSays } from "../src/daemon/chain/says";
 import { routingText } from "../src/daemon/chain/routing";
 import { TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
+import { issueRecordText } from "../src/daemon/issue-record";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { noted } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
@@ -139,7 +140,7 @@ describe("a work item's chain", () => {
       expect(ledger.type === "ledger" ? ledger.entries : ledger).toEqual([]);
     });
 
-    it("names in the frame stage's prompt the other work items of the repository with the work item's base branch: the branch, and the directory with whether its head holds a frame, where the branch's head holds that directory's routing (scenario 2, under Q1's default)", async () => {
+    it("names in the frame stage's prompt the other work items of the repository with the work item's base branch: the branch, and the directory with the issue its record names and whether its head holds a frame, where the branch's head holds that directory's routing (scenario 2, under Q1's default; P2 of #917)", async () => {
       const { adapter, started } = framer(FRAME);
       const { c, workItems } = await standing(cleanups, ["Cleared work", "Other work"], { world: pairWork, roleAdapter: adapter });
       const [a, other] = [workItems[0]!, workItems[1]!];
@@ -147,10 +148,11 @@ describe("a work item's chain", () => {
       const otherDirectory = "agentory/threads/1795388800-other-work";
       write(other.worktree, `${otherDirectory}/routing.md`, routingText("1795388800-other-work", branchOf(other), TODAY));
       write(other.worktree, `${otherDirectory}/frame/design.md`, design());
+      write(other.worktree, `${otherDirectory}/issue.md`, issueRecordText({ number: 12, url: "https://github.com/owner/repo/issues/12", title: "Read the plan", state: "open", labels: [], assignees: [], updatedAt: "", body: "", author: null, createdAt: "2026-12-14T10:00:00Z", comments: [] }, NOW));
       commitAll(other.worktree, "chore: frame the other work item");
       expect(await c.startChain(a.id)).toBe("done");
       await c.chain(a.id, "rested");
-      expect(started[0]?.prompt).toContain(`The other work items of this repository whose base branch is this work item's:\n- \`${branchOf(other)}\`: its directory \`${otherDirectory}\`, with \`frame/design.md\`\n${TAKES_NO_UNMERGED_WORK}\n`);
+      expect(started[0]?.prompt).toContain(`The other work items of this repository whose base branch is this work item's:\n- \`${branchOf(other)}\`: issue #12, its directory \`${otherDirectory}\`, with \`frame/design.md\`\n${TAKES_NO_UNMERGED_WORK}\n`);
     });
   });
 });

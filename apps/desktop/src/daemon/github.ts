@@ -93,7 +93,7 @@ export function markerOf(line: string): string | null {
 }
 
 /** The fields a read of a pull request asks `gh pr view` for. */
-export const VIEW_FIELDS = "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,statusCheckRollup,mergeable,mergeStateStatus";
+export const VIEW_FIELDS = "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,mergeCommit,statusCheckRollup,mergeable,mergeStateStatus";
 
 /** How much of what one process prints on each stream is kept. A list of open pull requests carries their bodies. */
 const PRINTED_CHARS = 16 * 1024 * 1024;
@@ -376,15 +376,16 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
 /**
  * What `gh pr view` gives of a pull request: what the stage and the watch
  * store, its number, its address, its state, its head, its base, whether it
- * is a draft, its checks, and what GitHub says of its merge where `gh` sent
- * it (`mergeStateOf`); and `inspected`, which they do not store:
+ * is a draft, its checks, what GitHub says of its merge where `gh` sent
+ * it (`mergeStateOf`), and the id of its merge commit where it reads
+ * `merged` and `gh` sent one; and `inspected`, which they do not store:
  * whether a check `INSPECTION_CHECK` that GitHub lists on the head, among
  * all it lists and not only the kept ones, concluded `SUCCESS`, which
  * `chain/pull-request.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED`
  * one, such as the check's "Draft: judged when it is ready", passes the line's
  * mark and judged nothing.
  */
-export type Viewed = Pick<PullRequest, "number" | "url" | "state" | "head" | "checks" | "list" | "listCount" | "mergeState"> & Required<Pick<PullRequest, "base" | "draft">> & { inspected: boolean };
+export type Viewed = Pick<PullRequest, "number" | "url" | "state" | "head" | "checks" | "list" | "listCount" | "mergeState" | "mergeCommit"> & Required<Pick<PullRequest, "base" | "draft">> & { inspected: boolean };
 
 const STATES: Record<string, PullRequest["state"]> = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
 
@@ -410,7 +411,8 @@ export async function viewPullRequest(cli: GitHubCli, url: string): Promise<View
   if (!isRecord(value) || typeof value.number !== "number" || typeof value.url !== "string" || typeof value.headRefOid !== "string" || typeof value.baseRefName !== "string" || typeof value.isDraft !== "boolean" || state === undefined || !Array.isArray(value.statusCheckRollup)) throw new Error("gh pr view printed no pull request Owlery reads");
   const inspected = value.statusCheckRollup.some((entry) => isRecord(entry) && ((entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK && entry.status === "COMPLETED" && entry.conclusion === "SUCCESS") || (entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS")));
   const mergeState = mergeStateOf(value);
-  return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(value.statusCheckRollup), ...(mergeState === undefined ? {} : { mergeState }), inspected };
+  const mergeCommit = state === "merged" && isRecord(value.mergeCommit) && typeof value.mergeCommit.oid === "string" ? value.mergeCommit.oid : undefined;
+  return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(value.statusCheckRollup), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
 }
 
 /** The merge methods as `gh repo view` names the one GitHub's merge button offers the person first. */
@@ -796,12 +798,13 @@ export function isPullRequest(value: unknown): value is PullRequest {
     (value.base === undefined || typeof value.base === "string") &&
     (value.draft === undefined || typeof value.draft === "boolean") &&
     (value.held === undefined || value.held === null || typeof value.held === "string") &&
-    (value.mergeState === undefined || isMergeState(value.mergeState))
+    (value.mergeState === undefined || isMergeState(value.mergeState)) &&
+    (value.mergeCommit === undefined || typeof value.mergeCommit === "string")
   );
 }
 
-/** Only the fields of a pull request, each check a copy, and the base, the draft, why Owlery holds its merge and what GitHub says of the merge only where they stand, as a store of an earlier build holds none of them. */
+/** Only the fields of a pull request, each check a copy, and the base, the draft, why Owlery holds its merge, what GitHub says of the merge and the merge commit only where they stand, as a store of an earlier build holds none of them. */
 export function pullRequestOf(value: PullRequest): PullRequest {
-  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, base, draft, held, mergeState } = value;
-  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link }) => ({ name, state: checked, link })), listCount, readAt, failure, ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }) };
+  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, base, draft, held, mergeState, mergeCommit } = value;
+  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link }) => ({ name, state: checked, link })), listCount, readAt, failure, ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(mergeCommit === undefined ? {} : { mergeCommit }) };
 }

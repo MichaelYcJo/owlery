@@ -175,11 +175,11 @@ describe("the work items the frame stage's prompt names beside a work item", () 
   /** The directory of a work item's records, as the store's worktree holds it. */
   const directoryOf = (id: number): string => `/worktrees/${String(id)}/agentory/threads/179538880${String(id)}-other`;
 
-  /** What the choice reads, with each read noted in `read`: the store gives `held`, `directories` the directory of each worktree, and `files` the paths each branch holds. */
-  const besideReads = (read: string[], held: ReturnType<typeof other>[], directories: Record<string, string>, files: Record<string, string[]>): BesideReads => ({
+  /** What the choice reads, with each read noted in `read`: the store gives `held`, `directories` the directory of each worktree, `files` the paths each branch holds, and `texts` the text of a path at a branch, as `<branch>:<path>`, where it is not `text`. */
+  const besideReads = (read: string[], held: ReturnType<typeof other>[], directories: Record<string, string>, files: Record<string, string[]>, texts: Record<string, string> = {}): BesideReads => ({
     workItems: () => (read.push("workItems"), held),
     directory: (worktree, branch) => (read.push(`directory ${worktree} ${branch}`), directories[worktree] ?? null),
-    fileAt: (worktree, commit, path) => (read.push(`fileAt ${worktree} ${commit} ${path}`), Promise.resolve(files[commit]?.includes(path) === true ? "text" : null)),
+    fileAt: (worktree, commit, path) => (read.push(`fileAt ${worktree} ${commit} ${path}`), Promise.resolve(files[commit]?.includes(path) === true ? (texts[`${commit}:${path}`] ?? "text") : null)),
   });
 
   it("names none for a work item with no base branch, before it reads the store", async () => {
@@ -195,33 +195,42 @@ describe("the work items the frame stage's prompt names beside a work item", () 
     expect(read).toEqual(["workItems"]);
   });
 
-  it("names each other work item of the repository and base branch in the store's order, with its directory from its worktree's top where its branch holds the routing, and whether its branch holds the design, read in the framed work item's worktree", async () => {
+  it("names each other work item of the repository and base branch in the store's order, with its directory from its worktree's top where its branch holds the routing, whether its branch holds the design, and the issue its branch's issue record names where the reader reads one, read in the framed work item's worktree (P2 of #917)", async () => {
     const read: string[] = [];
     const folder = (id: number): string => `agentory/threads/179538880${String(id)}-other`;
-    const held = [other(7), other(2), other(8)];
-    const directories = { "/worktrees/2": directoryOf(2), "/worktrees/7": directoryOf(7), "/worktrees/8": directoryOf(8) };
-    const files = { "owlery/7": [`${folder(7)}/routing.md`, `${folder(7)}/frame/design.md`], "owlery/2": [`${folder(2)}/routing.md`], "owlery/8": [`${folder(8)}/frame/design.md`] };
-    expect(await workItemsBeside(ITEM, REPO, besideReads(read, held, directories, files))).toEqual([
-      { branch: "owlery/7", directory: folder(7), framed: true },
-      { branch: "owlery/2", directory: folder(2), framed: false },
-      { branch: "owlery/8", directory: null, framed: false },
+    const held = [other(7), other(2), other(8), other(9)];
+    const directories = { "/worktrees/2": directoryOf(2), "/worktrees/7": directoryOf(7), "/worktrees/8": directoryOf(8), "/worktrees/9": directoryOf(9) };
+    const files = { "owlery/7": [`${folder(7)}/routing.md`, `${folder(7)}/frame/design.md`, `${folder(7)}/issue.md`], "owlery/2": [`${folder(2)}/routing.md`], "owlery/8": [`${folder(8)}/frame/design.md`, `${folder(8)}/issue.md`], "owlery/9": [`${folder(9)}/routing.md`, `${folder(9)}/issue.md`] };
+    const record = ["# Issue #12: Read the plan", "", "```iadd", "issue: 12", "url: https://github.com/owner/repo/issues/12", "title: Read the plan", "state: open", "picked: 2026-12-14T10:00:00Z", "```", ""].join("\n");
+    // The record of #9's branch holds no block the reader reads, so it names no issue.
+    expect(await workItemsBeside(ITEM, REPO, besideReads(read, held, directories, files, { [`owlery/7:${folder(7)}/issue.md`]: record }))).toEqual([
+      { branch: "owlery/7", directory: folder(7), framed: true, issue: 12 },
+      { branch: "owlery/2", directory: folder(2), framed: false, issue: null },
+      { branch: "owlery/8", directory: null, framed: false, issue: null },
+      { branch: "owlery/9", directory: folder(9), framed: false, issue: null },
     ]);
     expect(read).toEqual([
       "workItems",
       `directory /worktrees/7 owlery/7`,
       `fileAt ${OWN} owlery/7 ${folder(7)}/routing.md`,
       `fileAt ${OWN} owlery/7 ${folder(7)}/frame/design.md`,
+      `fileAt ${OWN} owlery/7 ${folder(7)}/issue.md`,
       `directory /worktrees/2 owlery/2`,
       `fileAt ${OWN} owlery/2 ${folder(2)}/routing.md`,
       `fileAt ${OWN} owlery/2 ${folder(2)}/frame/design.md`,
+      `fileAt ${OWN} owlery/2 ${folder(2)}/issue.md`,
       `directory /worktrees/8 owlery/8`,
       `fileAt ${OWN} owlery/8 ${folder(8)}/routing.md`,
+      `directory /worktrees/9 owlery/9`,
+      `fileAt ${OWN} owlery/9 ${folder(9)}/routing.md`,
+      `fileAt ${OWN} owlery/9 ${folder(9)}/frame/design.md`,
+      `fileAt ${OWN} owlery/9 ${folder(9)}/issue.md`,
     ]);
   });
 
   it("names a work item whose worktree's records name its branch in no one directory with no directory, and reads no file at its branch", async () => {
     const read: string[] = [];
-    expect(await workItemsBeside(ITEM, REPO, besideReads(read, [other(2)], {}, { "owlery/2": [`agentory/threads/1795388802-other/frame/design.md`] }))).toEqual([{ branch: "owlery/2", directory: null, framed: false }]);
+    expect(await workItemsBeside(ITEM, REPO, besideReads(read, [other(2)], {}, { "owlery/2": [`agentory/threads/1795388802-other/frame/design.md`] }))).toEqual([{ branch: "owlery/2", directory: null, framed: false, issue: null }]);
     expect(read).toEqual(["workItems", "directory /worktrees/2 owlery/2"]);
   });
 });

@@ -30,6 +30,8 @@ describe("a chain as the store reads it", () => {
     // A chain that rests on its request's hold keeps that through a restart, so the batch's answer starts it then too, and a value no build writes reads as none (#55, Scope item 4).
     expect(chainRead(chain({ waits: "request" }), 9)).toEqual(chain({ waits: "request", stages: [stage({ headlessId: null })] }));
     expect(chainRead({ ...chain(), waits: true } as unknown as Chain, 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
+    // A chain that rests on the hold of the work it is built after keeps that through a restart, so the next daemon's turn of the hold starts it (#917, P18 and P19).
+    expect(chainRead(chain({ waits: "prerequisites" }), 9)).toEqual(chain({ waits: "prerequisites", stages: [stage({ headlessId: null })] }));
   });
 
   it("reads a chain written before a chain kept the time of its state as in that state since its newest stage ended, since that stage started where it did not end, and since 0 where it holds no stage", () => {

@@ -142,9 +142,9 @@ describe("a stage's prompt", () => {
     expect(roundPrompt(given).shown).not.toContain("failure");
   });
 
-  it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, the ask for every kind a sorting rule sorts, the ask that each new subject stands in a module of its own, each draft an earlier stage left, and each other work item with the work item's base branch, then the rule that no other work item's branch is merged before its squash merge, where it names none too, and no diff (scenario 2 of #52, scenario 7 of #457, scenario S5 of #499, scenario S16 of #532)", () => {
+  it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, the ask for every kind a sorting rule sorts, the ask that each new subject stands in a module of its own, each draft an earlier stage left, and each other work item with the work item's base branch and its issue's number where its record names one, then the rule that no other work item's branch is merged before its squash merge, where it names none too, then the ask for the block of the plan's prerequisites, and no diff (scenario 2 of #52, scenario 7 of #457, scenario S5 of #499, scenario S16 of #532, P2 of #917)", () => {
     const frame = `${DIRECTORY}/frame`;
-    const prompt = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: `${DIRECTORY}/issue.md`, name: "Cleared work", drafts: [`${frame}/design.md`], others: [{ branch: "owlery/other", directory: "agentory/threads/1795388800-other", framed: true }, { branch: "owlery/plain", directory: "agentory/threads/1795388900-plain", framed: false }, { branch: "owlery/bare", directory: null, framed: false }] });
+    const prompt = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: `${DIRECTORY}/issue.md`, name: "Cleared work", drafts: [`${frame}/design.md`], others: [{ branch: "owlery/other", directory: "agentory/threads/1795388800-other", framed: true, issue: 12 }, { branch: "owlery/plain", directory: "agentory/threads/1795388900-plain", framed: false, issue: null }, { branch: "owlery/bare", directory: null, framed: false, issue: null }] });
     expect(prompt.shown.split("\n")).toEqual([
       `The frame of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
       "",
@@ -164,15 +164,17 @@ describe("a stage's prompt", () => {
       `- \`${frame}/design.md\``,
       "",
       "The other work items of this repository whose base branch is this work item's:",
-      "- `owlery/other`: its directory `agentory/threads/1795388800-other`, with `frame/design.md`",
+      "- `owlery/other`: issue #12, its directory `agentory/threads/1795388800-other`, with `frame/design.md`",
       "- `owlery/plain`: its directory `agentory/threads/1795388900-plain`, with no `frame/design.md`",
       "- `owlery/bare`: its branch's head holds no directory of its own",
       "Merge no other work item's branch before it has squash-merged into the base: its commits carry that work item's `IADD-Routing:` trailers, which the pull request check refuses, and they stay on the branch after its squash merge. Read that work with `git show <branch>:<path>`, and once it has squash-merged, merge the base.",
       "",
+      `Name in the \`build-after:\` block of \`${frame}/plan.md\` the issue of each work item whose pull request has to merge into the base before this work item's build can start, or write \`build-after: none\`, as your definition states. Owlery starts no build of this work item before each issue it names has merged, and refuses the frame where the block does not read.`,
+      "",
     ]);
     expect(promptText(prompt)).toBe(prompt.shown);
     const bare = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: null, name: "Cleared work", drafts: [], others: [] });
-    for (const said of ["- The issue: the work item names none, and was made from its name alone, `Cleared work`\n", "\n\nWhere the design introduces or changes a rule that sorts its inputs into kinds, list every kind that can reach the rule, with what the rule does with each and a scenario for each, as your definition states.\n\n", "\n\nPlace each new subject of the work in a module of its own, and where the frame adds a unit to a class or a file of another subject, say why in that placement's row of *Alternatives considered*, as your definition states.\n\n", "The folder holds no file an earlier frame stage left.\n", `No other work item of this repository has this work item's base branch.\n${TAKES_NO_UNMERGED_WORK}\n`]) expect(bare.shown, said).toContain(said);
+    for (const said of ["- The issue: the work item names none, and was made from its name alone, `Cleared work`\n", "\n\nWhere the design introduces or changes a rule that sorts its inputs into kinds, list every kind that can reach the rule, with what the rule does with each and a scenario for each, as your definition states.\n\n", "\n\nPlace each new subject of the work in a module of its own, and where the frame adds a unit to a class or a file of another subject, say why in that placement's row of *Alternatives considered*, as your definition states.\n\n", "The folder holds no file an earlier frame stage left.\n", `No other work item of this repository has this work item's base branch.\n${TAKES_NO_UNMERGED_WORK}\n\nName in the \`build-after:\` block of \`${frame}/plan.md\``]) expect(bare.shown, said).toContain(said);
   });
 
   it("gives the frame stage of the work item that moves a release's version the line that says so, after the issue's, and no line where it is given none (#919 H6)", () => {

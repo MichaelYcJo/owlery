@@ -1,0 +1,364 @@
+// The hold of a work item's build on the work it is built after, one subject
+// of the daemon: what the hold's judgment (`prerequisite-hold.ts`) takes, read
+// from the plan and the issue record at a head, from the store's work items of
+// the same repository and base, their issue records, plans and routings, their
+// stored pull requests, and from git's answer of whether the base holds each
+// merge commit, after a fetch of a remote's base where it does not
+// (`take-base.ts#baseHoldsRead`); the read a chain's turn takes at the step
+// `build`, which owes a wait or the merge of the base (`builtAfterAt`); the hold's turn, which reads git outside the queue of changes, and in one step of it writes again the sentence of each chain
+// that rests on the hold and starts each one whose hold passes (`turn`); and
+// the work items whose pull request the watch reads while no client is
+// connected because a chain rests on them (`awaited`). The root
+// (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
+// reads that other subjects share and the acts of other subjects it calls
+// (`PrerequisitesUses`). What it alone reads and writes stands here.
+import { join, relative } from "node:path";
+import type { Chain } from "../shared/protocol-chain";
+import type { WorkItemIssue } from "../shared/protocol-github";
+import { ROOT } from "../shared/protocol-repository";
+import { OPEN_PULL_REQUEST } from "./chain/pull-request";
+import { FRAME_FOLDER, PLAN_FILE } from "./chain/record-names";
+import { ChainStop } from "./chain/says";
+import type { BuiltAfter } from "./chain-turn";
+import { commitNamed, fileAt, filesAt, holdsCommit, worktreeHead } from "./commit-reads";
+import type { RecordRead } from "./daemon-record";
+import { ROUTING_FILE, workItemDirectory } from "./decision-record";
+import { ISSUE_FILE, readIssueRecord } from "./issue-record";
+import { type Hold, type HoldBase, type Prerequisite, besideOn, notStartedSays, prerequisiteHold } from "./prerequisite-hold";
+import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prerequisites-record";
+import type { Held, RepositoryStore } from "./repositories";
+import { repositoryFileText } from "./repository-file";
+import { declaredBranch, routeRows } from "./routing-declaration";
+import { type TakenBase, baseHoldsRead, fetchForHold } from "./take-base";
+import { type BaseFetches, baseRef } from "./worktree-bases";
+
+/** The options of the daemon the hold reads, each as `daemon.ts#DaemonOptions` states it. */
+export interface PrerequisitesOptions {
+  now?: () => number;
+}
+
+/** The state of the daemon the hold reads that other subjects share, and the acts of other subjects it calls, each by name. */
+export interface PrerequisitesUses {
+  /** The repositories and their work items, whose every write the hold is told of (`RepositoryStore#onWrite`). */
+  store: RepositoryStore;
+  /** What was last read of each work item's record, whose issue stands, until the daemon ends, for a work item whose records neither its worktree nor its branch holds. */
+  recordsRead: ReadonlyMap<number, RecordRead>;
+  /** The work items whose chain is running, by their ids. */
+  chains: ReadonlyMap<number, unknown>;
+  /** Whether the daemon closed. */
+  isClosed: () => boolean;
+  /** Queues a step behind every step that takes a folder or a branch, a chain's start among them. */
+  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Stores a work item's chain and sends every client the lists that carry it (`daemon-chain-start.ts#ChainStartSubject.chainSet`). */
+  chainSet: (workItemId: number, chain: Chain) => void;
+  /** Starts a chain that rests on the hold, in the step of the queue that asks, and throws the refusal (`daemon-chain-start.ts#ChainStartSubject.startBuiltAfter`). */
+  startBuiltAfter: (workItemId: number) => Promise<void>;
+  /** Arranges the watch's next turn (`daemon-pull-request.ts#PullRequestSubject.scheduleWatch`). */
+  scheduleWatch: () => void;
+  /** The daemon's keeper of the fetches of bases, through which the hold fetches a remote's base (`take-base.ts#baseHoldsRead`). */
+  fetches: Pick<BaseFetches, "fetch">;
+}
+
+export class PrerequisitesSubject {
+  // The work items whose pull request a chain that rests on the hold waits for, as the last turn read them (`awaited`).
+  private awaitedIds: ReadonlySet<number> = new Set();
+  // What the store held of what the hold reads, at the last write that queued a turn (`changed`).
+  private seen = "";
+  // Whether a turn is asked for and has not begun, so a write meanwhile asks for no second one.
+  private queued = false;
+  /** The hold's turns, one after another, each ending once its step of the queue of changes has: the daemon's close waits for the last (`daemon.ts#Daemon.close`). */
+  turning: Promise<void> = Promise.resolve();
+  private readonly store: PrerequisitesUses["store"];
+  private readonly recordsRead: PrerequisitesUses["recordsRead"];
+  private readonly chains: PrerequisitesUses["chains"];
+  private readonly isClosed: PrerequisitesUses["isClosed"];
+  private readonly queueChange: PrerequisitesUses["queueChange"];
+  private readonly chainSet: PrerequisitesUses["chainSet"];
+  private readonly startBuiltAfter: PrerequisitesUses["startBuiltAfter"];
+  private readonly scheduleWatch: PrerequisitesUses["scheduleWatch"];
+  private readonly fetches: PrerequisitesUses["fetches"];
+
+  constructor(
+    private readonly options: PrerequisitesOptions,
+    uses: PrerequisitesUses,
+  ) {
+    this.store = uses.store;
+    this.recordsRead = uses.recordsRead;
+    this.chains = uses.chains;
+    this.isClosed = uses.isClosed;
+    this.queueChange = uses.queueChange;
+    this.chainSet = uses.chainSet;
+    this.startBuiltAfter = uses.startBuiltAfter;
+    this.scheduleWatch = uses.scheduleWatch;
+    this.fetches = uses.fetches;
+    uses.store.onWrite(() => this.changed());
+    // The daemon's start reads each chain that rested on the hold when the daemon before it ended (`frame/design.md` P18 of #917).
+    this.turnSoon();
+  }
+
+  /** Whether the watch reads the work item's open pull request while no client is connected: a chain that rests on the hold waits for it, as the last turn read it (`pull-request-watch.ts#watchedNow`). */
+  awaited(workItemId: number): boolean {
+    return this.awaitedIds.has(workItemId);
+  }
+
+  /**
+   * What the hold of the work the work item's build is built after owes at
+   * the head given (`chain-turn.ts#BuiltAfter`), read as `holdOf` reads it: a
+   * wait, with the sentence of `prerequisite-hold.ts#prerequisiteHold`; the
+   * merge of the base, at the commit its ref held after the hold's fetch, where
+   * the hold passes and the head does not hold each merge commit it passed on,
+   * or, where a prerequisite it passed on names no merge commit, where the
+   * head does not hold that commit of the base; and nothing where the hold
+   * passes and the head holds them, as after that merge, or where the plan
+   * names no work. `inside` is the work item's
+   * directory from the worktree's top. It throws a `ChainStop` that names the
+   * plan and the line where the plan's block does not read (`frame/design.md`
+   * P10 of #917).
+   */
+  async builtAfterAt(held: Held, inside: string, head: string): Promise<BuiltAfter> {
+    const { hold, base } = await this.holdOf(held, inside, head);
+    if (hold.waits) return { is: "waits", says: hold.says };
+    const { item } = held;
+    for (const commit of hold.commits) {
+      if (base !== null && !(await holdsCommit(item.worktree, head, commit).catch(() => false))) return { is: "takes", base };
+    }
+    // A prerequisite whose pull request names no merge commit leaves the base's own commit as what the branch has to hold (`frame/design.md` P19 of #917).
+    if (base !== null && hold.unnamed && !(await holdsCommit(item.worktree, head, base.commit).catch(() => false))) return { is: "takes", base };
+    return null;
+  }
+
+  /** The work items that are not archived and whose chain rests on the hold and does not run, in the store's order. */
+  private resting(): Held[] {
+    return this.store.workItems().filter(({ item }) => item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "prerequisites" && !this.chains.has(item.id));
+  }
+
+  /**
+   * What a write of the store owes the hold: nothing where no chain rests on
+   * it, and otherwise a turn (`turnSoon`) where the store now holds another
+   * value of what the hold reads of it, each work item's repository, base,
+   * branch, archive, chain's state, marks and sentence of a stop, and its pull
+   * request's number, state and merge commit. So a creation, an archive, a
+   * restore, a removal, a chain that rests or stops, and a pull request that
+   * the watch stores in another state each owe one, and a sentence the turn
+   * writes again owes none.
+   */
+  private changed(): void {
+    if (this.resting().length === 0) return;
+    const now = JSON.stringify(
+      this.store.workItems().map(({ item, repository }) => {
+        const { chain, pullRequest } = item;
+        return [item.id, repository.id, item.baseBranch, item.branch, item.archivedAt !== null, chain?.state, chain?.atEnd, chain?.waits, chain?.state === "stopped" ? chain.says : null, pullRequest?.number, pullRequest?.state, pullRequest?.mergeCommit];
+      }),
+    );
+    if (now === this.seen) return;
+    this.seen = now;
+    this.turnSoon();
+  }
+
+  /**
+   * Asks for the hold's turn (`turn`), where none is asked for that has not
+   * begun. The turn begins in a step of the queue of changes, so it reads the
+   * store after each change queued before it, and after the turn before it
+   * ended (`turning`); the step itself waits for nothing, so the turn's reads
+   * of git and its fetches hold back no change queued after it.
+   */
+  private turnSoon(): void {
+    if (this.queued) return;
+    this.queued = true;
+    void this.queueChange(async () => {
+      this.turning = this.turning
+        .then(async () => {
+          this.queued = false;
+          await this.turn();
+        })
+        .catch(() => undefined);
+    });
+  }
+
+  /**
+   * The hold's turn: for each chain that rests on the hold (`resting`), it
+   * reads the hold at the worktree's head (`holdOf`) outside the queue of
+   * changes, and then, in one step of that queue, for each chain read that
+   * still rests as it did before the read, is not archived, runs no run and
+   * stands in the store, writes it again with the sentence where the hold
+   * holds and the sentence is another, and starts it where the hold passes,
+   * one start after another, since `ChainStartSubject.startBuiltAfter` takes
+   * no step of the queue of its own. A read that throws, a plan whose block
+   * does not read among it, starts the chain too, whose run reads the hold
+   * again and stops with the sentence (`frame/design.md` P10 of #917). A hold
+   * that passes starts the chain whether or not its branch holds the work it
+   * waited for, since the run's read of the hold at the step `build` owes the
+   * merge of the base where it does not (`builtAfterAt`). A start refused
+   * leaves the chain `stopped` with `prerequisite-hold.ts#notStartedSays`. A
+   * work item whose worktree holds no directory that names its branch is
+   * passed over. Once that step ended, the work items the holds looked up
+   * become the ones the watch reads with no client connected (`awaited`), and
+   * the watch's turn is arranged again where they changed. A daemon that
+   * closes ends the turn at its next chain, and its step then starts nothing.
+   */
+  private async turn(): Promise<void> {
+    const awaited = new Set<number>();
+    const read: { id: number; resting: Chain; hold: Hold | null }[] = [];
+    for (const held of this.resting()) {
+      if (this.isClosed()) return;
+      const { item } = held;
+      const resting = item.chain;
+      const directory = item.branch === null ? null : workItemDirectory(item.worktree, item.branch);
+      if (directory === null || resting === null) continue;
+      let hold: Hold | null;
+      try {
+        const holding = await this.holdOf(held, relative(item.worktree, directory), await worktreeHead(item.worktree));
+        for (const id of holding.awaited) awaited.add(id);
+        hold = holding.hold;
+      } catch {
+        hold = null;
+      }
+      read.push({ id: item.id, resting, hold });
+    }
+    await this.queueChange(async () => {
+      for (const { id, resting, hold } of read) {
+        const now = this.store.workItem(id)?.item;
+        // A start, a write of the chain, an archive or a delete while git was read leaves it to what moved it.
+        if (now?.archivedAt !== null || now.chain !== resting || this.chains.has(id) || this.isClosed()) continue;
+        if (hold?.waits === true) {
+          if (hold.says !== resting.says) this.chainSet(id, { ...resting, says: hold.says });
+          continue;
+        }
+        try {
+          await this.startBuiltAfter(id);
+        } catch (error) {
+          const chain = this.store.workItem(id)?.item.chain;
+          if (chain) this.chainSet(id, { ...chain, state: "stopped", says: notStartedSays(error instanceof Error ? error.message : String(error)), since: (this.options.now ?? Date.now)() });
+        }
+      }
+    });
+    if (this.isClosed() || (awaited.size === this.awaitedIds.size && [...awaited].every((id) => this.awaitedIds.has(id)))) return;
+    this.awaitedIds = awaited;
+    this.scheduleWatch();
+  }
+
+  /**
+   * The hold of the work item at the head given, the ids of the work items it
+   * looked up for the issues the plan names, and the base as its ref stands
+   * after the hold's fetch, or null where it names none. The plan's block is
+   * read at the head with the issue of the head's `issue.md` as the work
+   * item's own (`prerequisites-record.ts#readPrerequisites`), whose refusal
+   * throws a `ChainStop` with `planUnreadSays`; a head that holds no plan, and
+   * a plan that names none, hold nothing. Otherwise each issue is looked up
+   * among the work items `prerequisite-hold.ts#besideOn` gives, by the issue its record names
+   * (`issueOf`), and each is read as `prerequisiteOf` reads it. Where the work
+   * item holds no issue of its own, no ring can hold it, and only the work
+   * items of the named issues are read. The base is the work item's stored
+   * base branch, local where git reads that name as a local branch
+   * (`worktree-bases.ts#baseRef`), and one whose name git reads as no branch
+   * holds no merge commit. Whether the base holds a merge commit is asked
+   * through one `take-base.ts#baseHoldsRead` for the read, which fetches a
+   * remote's base once where it does not, and a fetch that failed gives its
+   * reason to the sentence (`HoldBase.fetchFailed`). Where the hold passes on
+   * a merged pull request that names no merge commit (`Hold.unnamed`), a
+   * remote's base is fetched for it (`take-base.ts#fetchForHold`) before its
+   * commit is read, and a fetch that fails there leaves the base as the clone
+   * holds it and the hold as it passed.
+   */
+  private async holdOf({ item, repository }: Held, inside: string, head: string): Promise<{ hold: Hold; awaited: number[]; base: TakenBase | null }> {
+    const plan = await fileAt(item.worktree, head, `${inside}/${FRAME_FOLDER}/${PLAN_FILE}`);
+    const issue = plan === null ? null : await fileAt(item.worktree, head, `${inside}/${ISSUE_FILE}`);
+    const own = issue === null ? null : (readIssueRecord(issue)?.number ?? null);
+    let named: number[];
+    try {
+      named = plan === null ? [] : readPrerequisites(plan, own);
+    } catch (error) {
+      if (!(error instanceof PrerequisitesUnread)) throw error;
+      throw new ChainStop(planUnreadSays(`${inside}/${FRAME_FOLDER}/${PLAN_FILE}`, error));
+    }
+    if (named.length === 0) return { hold: { waits: false, commits: [], unnamed: false }, awaited: [], base: null };
+    const { baseBranch } = item;
+    const ref = baseBranch === null ? null : await baseRef(repository.folder, baseBranch);
+    const base: HoldBase = { name: baseBranch ?? (item.baseCommit ?? "").slice(0, 7), local: ref?.startsWith("refs/heads/") === true };
+    const read = ref === null || baseBranch === null ? null : baseHoldsRead(this.fetches, repository.folder, baseBranch, ref);
+    const holds = (commit: string): Promise<boolean> => read?.holds(commit) ?? Promise.resolve(false);
+    const found = new Map<number, Prerequisite[]>();
+    const awaited: number[] = [];
+    for (const other of besideOn({ item, repository }, this.store.workItems())) {
+      const { issue: its, inside: within } = await this.issueOf(other);
+      if (its === null || (own === null && !named.includes(its.number))) continue;
+      if (named.includes(its.number)) awaited.push(other.item.id);
+      found.set(its.number, [...(found.get(its.number) ?? []), await this.prerequisiteOf(other, its, within, holds)]);
+    }
+    const failure = read === null ? null : await read.fetchFailed();
+    const hold = prerequisiteHold(named, own, failure === null ? base : { ...base, fetchFailed: failure }, (number) => found.get(number) ?? []);
+    // A pass on a merged pull request that names no merge commit takes the base as its remote holds it.
+    if (!hold.waits && hold.unnamed && ref !== null && baseBranch !== null) await fetchForHold(this.fetches, repository.folder, baseBranch, ref);
+    const commit = ref === null || baseBranch === null ? null : await commitNamed(repository.folder, ref);
+    return { hold, awaited, base: commit === null || baseBranch === null ? null : { name: baseBranch, commit } };
+  }
+
+  /**
+   * The issue a work item was picked from, and the directory of its records
+   * from the top of its tree (`inside`), or null where none is found. Where
+   * its worktree holds the directory that names its branch, the issue is its
+   * `issue.md` there. Where it holds none, as after an archive that removed
+   * the folder, the directory is the one under the records root's `threads/`
+   * at the branch, read through the clone's git, whose `routing.md` names the
+   * branch, where exactly one does, as `decision-record.ts#workItemDirectory`
+   * finds one on disk, and the issue is its `issue.md` at the branch. Where
+   * neither gives an issue, it is the one the work item's record last read
+   * named, and null where that names none.
+   */
+  private async issueOf({ item, repository }: Held): Promise<{ issue: WorkItemIssue | null; inside: string | null }> {
+    const { branch } = item;
+    const directory = branch === null ? null : workItemDirectory(item.worktree, branch);
+    let inside = directory === null ? null : relative(item.worktree, directory);
+    let issue: WorkItemIssue | null = null;
+    if (directory !== null) {
+      try {
+        const text = repositoryFileText(join(directory, ISSUE_FILE));
+        issue = text === null ? null : readIssueRecord(text);
+      } catch {
+        // The record last read stands for a file that cannot be read.
+      }
+    } else if (branch !== null) {
+      const naming: string[] = [];
+      for (const path of await filesAt(repository.folder, branch, `${ROOT}/threads`).catch(() => [])) {
+        const routing = await fileAt(repository.folder, branch, `${path}/${ROUTING_FILE}`);
+        if (routing !== null && declaredBranch(routing) === branch) naming.push(path);
+      }
+      inside = naming.length === 1 ? (naming[0] ?? null) : null;
+      const text = inside === null ? null : await fileAt(repository.folder, branch, `${inside}/${ISSUE_FILE}`);
+      issue = text === null ? null : readIssueRecord(text);
+    }
+    return { issue: issue ?? this.recordsRead.get(item.id)?.issue ?? null, inside };
+  }
+
+  /**
+   * A work item of a named issue as the hold reads it (`Prerequisite`): its
+   * issue's title, whether it is archived, its chain and its stored pull
+   * request as the store holds them; whether the base holds the pull
+   * request's merge commit, asked through `holds` only for one that reads
+   * `merged` and names one; the issues its own plan
+   * names, read only where its pull request has not merged, and none where
+   * the plan names none or does not read; and whether its route opens a pull
+   * request, read from its routing's `Destination` row only where its chain
+   * rests at the end of its route, the one state that reads it. Its records
+   * are read at its branch through the clone's git, whether or not its
+   * worktree stands, in `inside`, the directory `issueOf` found, and none
+   * are read where it found none.
+   */
+  private async prerequisiteOf({ item, repository }: Held, issue: WorkItemIssue, inside: string | null, holds: (commit: string) => Promise<boolean>): Promise<Prerequisite> {
+    const { chain, pullRequest, branch } = item;
+    const at = async (file: string): Promise<string | null> => (inside === null || branch === null ? null : fileAt(repository.folder, branch, `${inside}/${file}`));
+    const merged = pullRequest?.state === "merged";
+    let after: number[] = [];
+    try {
+      const plan = merged ? null : await at(`${FRAME_FOLDER}/${PLAN_FILE}`);
+      after = plan === null ? [] : readPrerequisites(plan, issue.number);
+    } catch {
+      after = [];
+    }
+    const ended = chain?.state === "rested" && chain.atEnd === true;
+    const routing = ended ? await at(ROUTING_FILE) : null;
+    const commit = merged ? pullRequest.mergeCommit : undefined;
+    const baseHolds = commit !== undefined && (await holds(commit));
+    return { title: issue.title, archived: item.archivedAt !== null, chain, opensPullRequest: routeRows(routing ?? "")?.destination === OPEN_PULL_REQUEST, pullRequest, baseHolds, after };
+  }
+}

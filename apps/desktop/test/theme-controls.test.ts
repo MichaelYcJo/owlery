@@ -7,7 +7,9 @@
 // process is the receiver, so no shell of the person's and no agent starts,
 // and the CLI the daemon's lookup finds is the stand-in for `claude auth`,
 // made from its fixture (`stand-ins.ts#standInFrom`), so a press of "Add an
-// account" opens no browser and reads no login of the person's. The last case
+// account" opens no browser and reads no login of the person's. The run
+// folder's `accounts.json` gives System default the limit values a session
+// last handed over, which the dialog does not say. The last case
 // presses an account's Rename button
 // and holds it while a second client of the daemon adds an account and the
 // window loses the focus, and then releases on the same point.
@@ -15,7 +17,6 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { GROUNDS } from "../src/main/appearance";
-import { REFRESH_SAYS } from "../src/renderer/view/accounts";
 import { atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS } from "./built-app";
 import { within } from "./waits";
 import { RECEIVER } from "./korean-pane";
@@ -73,7 +74,12 @@ describe("the theme and the appearance in the built app", () => {
     standIn = join(made.base, "claude-stand-in");
     mkdirSync(standIn);
     standInFrom(join(standIn, "claude"), join(__dirname, "fixtures", "claude-auth-stand-in", "claude"));
-    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_RECEIVER_CLI: join(standIn, "claude"), OWLERY_WORKTREES: made.root, OWLERY_RECEIVER_FILE: join(made.base, "received") }, { inspectMain: true });
+    const at = Date.now();
+    const systemLimits = [{ status: "near", used: 0.82, resetsAt: at + 2 * 60 * 60_000, window: "five_hour", at: at - 5 * 60_000 }];
+    app = await BuiltApp.start(
+      { SHELL: RECEIVER, OWLERY_RECEIVER_CLI: join(standIn, "claude"), OWLERY_WORKTREES: made.root, OWLERY_RECEIVER_FILE: join(made.base, "received") },
+      { inspectMain: true, writeRun: (runDir) => writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: 1, defaultId: 0, accounts: [], adding: [], systemLimits }), { mode: 0o600 }) },
+    );
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
     await app.click("#new-work-item");
     await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
@@ -323,7 +329,7 @@ describe("the theme and the appearance in the built app", () => {
     expect(seen["night-watch"]?.waiting?.fillColour).toBe(rgb("#e9b61a"));
   });
 
-  it("adds an account at one press of Add an account, with no field to fill: the dialog opens the sign-in pane of a new account under the list at once and disables the press while it runs, and once the login ends the list holds the row the login named, signed in, its folder in the run folder, offering to sign it in, check its sign-in, refresh its usage with what a refresh spends said beside it, rename it and remove it (scenario K, and scenario 15's control drawn and not pressed)", async () => {
+  it("adds an account at one press of Add an account, with no field to fill: the dialog opens the sign-in pane of a new account under the list at once and disables the press while it runs, and once the login ends the list holds the row the login named, signed in, its folder in the run folder, offering to sign it in, check its sign-in, rename it and remove it; no row says a limit value, a refresh or what a refresh spends, nor offers \"Refresh usage\", which the usage panel holds, though System default holds a value and the daemon refreshes usage (scenario K, and #73 S13)", async () => {
     writeFileSync(join(standIn, "hold-login"), "");
     await app.click("#accounts-button");
     await app.until(`document.getElementById("accounts-dialog").open`, "the Accounts dialog");
@@ -334,14 +340,15 @@ describe("the theme and the appearance in the built app", () => {
     rmSync(join(standIn, "hold-login"));
     await app.until(`document.querySelector('#accounts-list li[data-account="1"]') !== null && document.getElementById("accounts-sign-in").hidden`, "the row the login named, with the sign-in closed");
     const folder = join(app.userData, "run", "accounts", "1");
-    expect(await app.evaluate<(string | null)[]>(`[...document.querySelectorAll('#accounts-list li[data-account="1"] .account-name > span, #accounts-list li[data-account="1"] button')].map((part) => part.textContent)`)).toEqual(["stand-in@example.com", folder, expect.stringMatching(/^Signed in, the login ends in /), REFRESH_SAYS, "Make the default", "Sign in", "Check sign-in", "Refresh usage", "Rename", "Remove…"]);
+    expect(await app.evaluate<(string | null)[]>(`[...document.querySelectorAll('#accounts-list li[data-account="1"] .account-name > span, #accounts-list li[data-account="1"] button')].map((part) => part.textContent)`)).toEqual(["stand-in@example.com", folder, expect.stringMatching(/^Signed in, the login ends in /), "Make the default", "Sign in", "Check sign-in", "Rename", "Remove…"]);
+    expect(await app.evaluate<(string | null)[]>(`[...document.querySelectorAll('#accounts-list li[data-account="0"] .account-name > span, #accounts-list li[data-account="0"] button')].map((part) => part.textContent)`)).toEqual(["System default", "The folder your login shell gives Claude Code"]);
     expect(existsSync(folder)).toBe(true);
     expect(await app.evaluate<[boolean, string]>(`[document.getElementById("accounts-add").disabled, document.getElementById("accounts-error").textContent]`)).toEqual([false, ""]);
     await app.click("#accounts-close");
     await app.until(`!document.getElementById("accounts-dialog").open`, "the Accounts dialog closed");
   });
 
-  it("gives the record of an account's row the row's whole width, so the email the login named stands on one line, and stands the row's six buttons on a line of their own under the record, wrapped inside the row where the dialog is too narrow for them (Scope item 14)", async () => {
+  it("gives the record of an account's row the row's whole width, so the email the login named stands on one line, and stands the row's five buttons on a line of their own under the record, wrapped inside the row where the dialog is too narrow for them (Scope item 14)", async () => {
     await app.click("#accounts-button");
     await app.until(`document.getElementById("accounts-dialog").open && document.querySelector('#accounts-list li[data-account="1"]') !== null`, "the Accounts dialog with the account the login named");
     interface Laid {
@@ -381,9 +388,9 @@ describe("the theme and the appearance in the built app", () => {
     expect(wide.name).toBe("stand-in@example.com");
     expect(wide.nameLines).toBe(1);
     expect(wide.recordWidth).toBeCloseTo(wide.rowWidth, 0);
-    expect(wide.buttons.map((button) => button.text)).toEqual(["Make the default", "Sign in", "Check sign-in", "Refresh usage", "Rename", "Remove…"]);
+    expect(wide.buttons.map((button) => button.text)).toEqual(["Make the default", "Sign in", "Check sign-in", "Rename", "Remove…"]);
     for (const button of wide.buttons) expect(button.top).toBeGreaterThanOrEqual(wide.recordBottom);
-    // At 360px the six buttons do not fit on one line, so they take a second one and none stands past the row's edge.
+    // At 360px the five buttons do not fit on one line, so they take a second one and none stands past the row's edge.
     const narrow = await laid("360px");
     expect(new Set(narrow.buttons.map((button) => Math.round(button.top))).size).toBeGreaterThan(1);
     for (const button of narrow.buttons) expect(button.right).toBeLessThanOrEqual(narrow.rowRight + 0.5);

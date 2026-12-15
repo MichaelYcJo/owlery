@@ -24,7 +24,7 @@ export interface FakeAdapterOptions {
   asks?: (prompt: string, role?: RoleStage) => FakeAsk[];
   /** What a session does in its folder before the first piece of its answer, after its requests were answered: it is called with the folder, the prompt and the role the session was started with, if any, and awaited. A case's crafter commits a fix through it, and hands back the fix's close in its answer (`pieces`). */
   work?: (cwd: string, prompt: string, role?: RoleStage) => void | Promise<void>;
-  /** The features the adapter declares, in place of all four. */
+  /** The features the adapter declares, in place of each one `RoleFeature` names. */
   features?: readonly RoleFeature[];
   /** `start`: no session starts. `result`: the turn ends with an error, and exit 1. `exit`: the process exits 1 without a result. */
   fail?: "start" | "result" | "exit";
@@ -57,7 +57,7 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
   return {
     name: "fake",
     starts,
-    features: options.features ?? ["role-tools", "permission-requests", "accounts", "limit-refresh"],
+    features: options.features ?? ["role-tools", "permission-requests", "accounts", "limit-refresh", "limits"],
     notice: () => Promise.resolve(options.notice ?? null),
     defaultLoginFolder: () => options.defaultLoginFolder ?? null,
     // The fake keeps a folder's conversations where Claude Code does, in its `projects`, so a case links two folders' `projects` to share them.
