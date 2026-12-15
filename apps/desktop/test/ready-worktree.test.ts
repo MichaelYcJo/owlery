@@ -331,7 +331,9 @@ describe("the keeper of ready worktrees", () => {
     chmodSync(join(k.repo, ".env"), 0o000);
     await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
     expect((await reaches(k.keeper, k.repo, "failed")).why).toMatch(/^1 included path could not be copied; \.env: .*[^.]\.$/u);
-    expect([k.started, linked(k.repo)]).toEqual([[], []]);
+    // The failure is told with the worktree gone from the state, before git's removal of its folder ends.
+    await until(() => (linked(k.repo).length === 0 ? true : undefined), "the failed ready worktree's removal");
+    expect(k.started).toEqual([]);
   });
 
   it("gives a second repository's ready worktree a block apart from the first one's", async () => {
