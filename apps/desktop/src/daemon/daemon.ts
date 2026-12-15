@@ -421,6 +421,7 @@ export class Daemon {
       ledger: this.ledger,
       stageModels: this.stageModels,
       stageRanges: this.stageRanges,
+      budgets: this.budgets.store,
       idleWaits: this.idleWaits,
       accountsSubject: this.accountsSubject,
       machine: this.machine,
@@ -896,11 +897,9 @@ export class Daemon {
     return queued;
   }
 
-  /** What the line of the daemon's stop counts (./stop-record): the panes alive, and the agents working, a pane alive whose state is `working` and a headless session that is. A stop reads it before it closes the daemon, which ends the panes. */
+  /** What the line of the daemon's stop counts (`daemon-clients.ts#ClientsSubject.stopCounts`). */
   stopCounts(): StopCounts {
-    const panes = [...this.sessions.values()].filter((session) => session.info.alive);
-    const headless = [...this.headless.values()].filter((session) => session.info.state === "working");
-    return { panesAlive: panes.length, agentsWorking: panes.filter((session) => session.info.state === "working").length + headless.length };
+    return this.clientsSubject.stopCounts();
   }
 
   /** What gives turns to the commands that ask on the turn socket, to the daemon's own broad gate and to a ready worktree's setup (`daemon-machine.ts#MachineSubject.turnGiver`). */
@@ -965,7 +964,7 @@ export class Daemon {
    * work item whose `Models` row does not read, with the row's sentence
    * (`routing-declaration.ts#ModelsRowRefusal`), and a work item whose
    * workflow is refused, with the refusal's sentence
-   * (`workflow-choice.ts#workItemWorkflow`). `accountId` is the session's own account, as
+   * (`workflow-choice.ts#workItemWorkflow`), and a work item with nothing left of its budget, with the clause that names it (`budget-hold.ts#launchHold`). `accountId` is the session's own account, as
    * `daemon-accounts.ts#AccountsSubject.accountSetting` reads it; without it the session takes the account
    * `accountFor` gives. Where the cap on agents is reached the session waits
    * at the queue's last rank, behind every stage of a chain that runs.

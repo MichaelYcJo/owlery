@@ -1,5 +1,5 @@
 // The role sessions, one subject of the daemon: a headless session's start,
-// its time limit and its stop, its scratch folder and the folder its file
+// its time limit, its budget and its stop, its scratch folder and the folder its file
 // tools may write in, the queue for a place under the cap on agents, and the
 // session's entry of the ledger. The root (`daemon.ts#Daemon`) builds it
 // once, and passes it by name the state it reads that other subjects share
@@ -14,11 +14,13 @@ import type { ModelChoice } from "../shared/stage-models";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import { accountFor, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
 import type { HeadlessInfo } from "../shared/protocol-sessions";
-import type { LedgerEntry } from "../shared/protocol-ledger";
+import type { LedgerEntry, Usage } from "../shared/protocol-ledger";
 import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { placesFree, type QueueRank, queueOrder } from "./agent-queue";
 import type { AccountStore } from "./accounts";
+import { BudgetReached, type LaunchCap, capReached, launchHold, launchUnit, reachedSays, usageTokens, withCall, workItemSpend } from "./budget-hold";
+import type { BudgetsStore } from "./budgets";
 import type { RefusedCall } from "./chain/answers";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
@@ -88,6 +90,8 @@ export interface RoleSessionsUses {
   stageModels: Pick<StageModelsStore, "get">;
   /** The person's range of each stage. */
   stageRanges: Pick<StageRangesStore, "get">;
+  /** The person's budgets of each stage and of each work item. */
+  budgets: Pick<BudgetsStore, "get">;
   /** What each chain that waits for its sessions to end asks again at each change of a session. */
   idleWaits: ReadonlySet<() => void>;
   /** The acts of the accounts the role sessions call. */
@@ -155,6 +159,12 @@ export interface HeadlessSession {
   launchedOn: { model: string | null; from: Rung };
   /** The folder a write of the session's file tools may land in, which its role's rule reads (`role-grants.ts#verdictOn`), resolved as the session began (`writableOf`). */
   writable: string;
+  /** The cap the budgets held the session to as it began (`budget-hold.ts#launchHold`), or null where none held it. A cap in dollars is the agent's to hold, and one in tokens the daemon's, which counts `calls`. */
+  hold: LaunchCap | null;
+  /** What the session's model calls used, added up as each call ended (`budget-hold.ts#withCall`), or null until one ended. */
+  calls: Usage | null;
+  /** Whether the session's turn reached its `result`, whose usage then stands in its entry of the ledger in place of `calls`. */
+  resulted: boolean;
 }
 
 /** A headless session that waits for a place under the cap on agents: what it waits as, the order it joined in, and what starts it. */
@@ -181,6 +191,7 @@ export class RoleSessionsSubject {
   private readonly ledger: Ledger;
   private readonly stageModels: Pick<StageModelsStore, "get">;
   private readonly stageRanges: Pick<StageRangesStore, "get">;
+  private readonly budgets: Pick<BudgetsStore, "get">;
   private readonly idleWaits: ReadonlySet<() => void>;
   private readonly accountsSubject: RoleSessionsUses["accountsSubject"];
   private readonly machine: RoleSessionsUses["machine"];
@@ -198,6 +209,7 @@ export class RoleSessionsSubject {
     this.ledger = uses.ledger;
     this.stageModels = uses.stageModels;
     this.stageRanges = uses.stageRanges;
+    this.budgets = uses.budgets;
     this.idleWaits = uses.idleWaits;
     this.accountsSubject = uses.accountsSubject;
     this.machine = uses.machine;
@@ -293,6 +305,19 @@ export class RoleSessionsSubject {
    */
   writableOf(role: RoleStage, worktree: string, branch: string | null): string | null {
     return writableFolder(role, worktree, () => workItemDirectory(worktree, branch));
+  }
+
+  /**
+   * What the person's budgets hold a session of `role` in the work item to,
+   * as it is launched under the account `accountId`, System default's where
+   * it is none (`budget-hold.ts#launchHold`): in dollars where that
+   * account's latest turn reported a cost billed for each token, and in
+   * tokens otherwise, with the work item's spend read from its entries of
+   * the ledger since its creation, as a `readLedger` reads them.
+   */
+  private holdOf(item: Held["item"], role: RoleStage, accountId: number | null): ReturnType<typeof launchHold> {
+    const keyed = this.accounts.listed().find(({ id }) => id === (accountId ?? SYSTEM_DEFAULT_ID))?.keyed ?? null;
+    return launchHold(this.budgets.get(), role.stage, launchUnit(keyed), () => workItemSpend(this.ledger.read(item.id, item.createdAt).entries));
   }
 
   /**
@@ -403,14 +428,26 @@ export class RoleSessionsSubject {
       }
       // Each request was answered by the grant as it arrived, so its withdrawal leaves nothing to take back.
       if (event.type === "permission-withdrawn") return;
-      // What each model call used is no part of the session's state yet: the turn's `result` carries what it used.
-      if (event.type === "used") return;
+      // What each model call used is added up, for the session's entry where it ends with no result, and a session held to a cap in tokens is stopped once the calls reach it.
+      if (event.type === "used") {
+        session.calls = withCall(session.calls, event.usage);
+        const used = usageTokens(session.calls);
+        if (session.hold?.unit === "tokens" && capReached(session.hold, used)) void this.stopHeadless(session, reachedSays(session.hold, used), "limit");
+        return;
+      }
       if (event.type === "text") {
         info.answer += event.text;
         this.headlessChanged(session);
         return;
       }
       info.usage = event.usage;
+      session.resulted = true;
+      // A turn the agent ended at the cap in dollars it was given stopped at its limit, and says which budget gave the cap.
+      if (event.isError && event.budget === true && session.hold?.unit === "usd") {
+        info.stopped = "limit";
+        failed(reachedSays(session.hold, event.usage?.costUsd ?? null));
+        return;
+      }
       if (event.isError) {
         failed(event.text || "the session ended with an error");
         return;
@@ -425,7 +462,7 @@ export class RoleSessionsSubject {
       // The head the run starts on, read once the session's wait for the machine is over, which its entry of the ledger names.
       session.head = await worktreeHead(cwd).catch(() => null);
       if (this.closed) throw new Error("the daemon closed");
-      return this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }), ...(session.stage === null ? {} : { stage: session.stage }) }, onEvent);
+      return this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }), ...(session.stage === null ? {} : { stage: session.stage }), ...(session.hold?.unit === "usd" ? { budgetUsd: session.hold.amount } : {}) }, onEvent);
     });
     session.started = given.then(
       (adapted) => {
@@ -483,7 +520,13 @@ export class RoleSessionsSubject {
    * of the last three brought into the person's range of the stage, and its
    * entry names that model and what the stage gave the launch. The choice and
    * the workflow were read at the worktree's head before the session began
-   * (`daemon-chain-stage.ts#ChainStageSubject.launchReads`).
+   * (`daemon-chain-stage.ts#ChainStageSubject.launchReads`). The person's
+   * budgets hold it to the cap `holdOf` reads as it begins, a session that
+   * waits for the machine among them: a cap in dollars is given to the
+   * adapter, and a session held to one in tokens is stopped at its limit once
+   * the counts of its model calls reach it. Where the work item has nothing
+   * left of its budget, it throws a `budget-hold.ts#BudgetReached` with the
+   * clause that says so, and nothing of the session is made.
    */
   beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, read: LaunchReads, started?: (info: HeadlessInfo) => void): HeadlessSession {
     let end = (): void => {};
@@ -492,6 +535,9 @@ export class RoleSessionsSubject {
     });
     // Through an adapter that declares no accounts a session runs under the agent's default login whatever setting is nearest, so it is launched under none.
     const accountId = this.options.roleAdapter.features.includes("accounts") ? accountFor(own, item, repository, this.accounts.defaultId()) : null;
+    // The budgets are read before anything of the session is made, so a work item with nothing left of its budget begins none.
+    const hold = this.holdOf(item, role, accountId);
+    if ("refused" in hold) throw new BudgetReached(hold.refused);
     // Undefined for System default, which has no folder, and for none.
     const account = accountId === null ? undefined : this.accounts.account(accountId);
     const accountDir = account?.folder;
@@ -521,6 +567,9 @@ export class RoleSessionsSubject {
       scratch: null,
       launchedOn,
       writable,
+      hold: hold.cap,
+      calls: null,
+      resulted: false,
     };
     const start = (): void => {
       session.limit = setTimeout(() => void this.stopHeadless(session, "the session reached its time limit and was stopped", "limit"), this.options.headlessLimitMs ?? HEADLESS_LIMIT_MS);
@@ -590,8 +639,9 @@ export class RoleSessionsSubject {
 
   /**
    * Adds a session's entry to the ledger, once: how it ended, what stopped it,
-   * the daemon's clock now, the usage its result reported, which is null
-   * for a session that ended with no result, the model it was launched
+   * the daemon's clock now, the usage its result reported, or for a session
+   * that ended with no result what its model calls used, added up with no
+   * cost, and null where none reported any, the model it was launched
    * on, which is null for the CLI's own default, the head its run started
    * on, its own id as its agent named it, and what its stage of the
    * workflow gave its launch.
@@ -600,7 +650,7 @@ export class RoleSessionsSubject {
     if (session.entered) return;
     session.entered = true;
     const { info } = session;
-    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: info.usage, account: session.account, model: session.launchedOn.model, head: session.head, session: session.named?.id ?? null, given: session.given });
+    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: session.resulted ? info.usage : session.calls, account: session.account, model: session.launchedOn.model, head: session.head, session: session.named?.id ?? null, given: session.given });
   }
 
   /** The ids of the sessions that wait for the machine, in the order they start (`agent-queue.ts#queueOrder`). */

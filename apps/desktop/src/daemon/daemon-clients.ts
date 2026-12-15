@@ -2,7 +2,7 @@
 // its token, the greeting and the lists it sends, the read again of what the
 // daemon holds from outside at a hello and at a `readLists`, the person's
 // last look, the adapter's notice, the send to one client and to every
-// client, and the idle exit. The root (`daemon.ts#Daemon`) builds it once,
+// client, the idle exit, and what the line of the daemon's stop counts. The root (`daemon.ts#Daemon`) builds it once,
 // and passes it by name the state it reads that other subjects share and the
 // acts of other subjects it calls (`ClientsUses`). What it alone reads and
 // writes stands here.
@@ -33,6 +33,7 @@ import type { WorkItemsSubject } from "./daemon-work-items";
 import type { HoldAwake } from "./keep-awake";
 import type { LastLook } from "./last-look";
 import { type RepositoryStore, setAsideNotice } from "./repositories";
+import type { StopCounts } from "./stop-record";
 
 /** The options of the daemon the clients' connection reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ClientsOptions {
@@ -386,5 +387,12 @@ export class ClientsSubject {
     const busy = this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working") || this.chains.size > 0;
     if (busy || !this.options.onIdle) return;
     this.idleTimer = setTimeout(() => this.options.onIdle?.(), this.options.idleExitMs ?? 60_000);
+  }
+
+  /** What the line of the daemon's stop counts (./stop-record): the panes alive, and the agents working, a pane alive whose state is `working` and a headless session that is. A stop reads it before it closes the daemon, which ends the panes. */
+  stopCounts(): StopCounts {
+    const panes = [...this.sessions.values()].filter((session) => session.info.alive);
+    const headless = [...this.headless.values()].filter((session) => session.info.state === "working");
+    return { panesAlive: panes.length, agentsWorking: panes.filter((session) => session.info.state === "working").length + headless.length };
   }
 }

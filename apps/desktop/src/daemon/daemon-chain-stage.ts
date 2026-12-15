@@ -34,6 +34,7 @@ import { type Workflow, WorkflowRefusal } from "./workflow";
 import { type WorkflowReader, inspectorChoiceAt } from "./workflow-choice";
 import { moduleChanged, moduleChangedSays } from "./inspector-repository";
 import { acceptedRefusal } from "./accepted-inspectors";
+import { BudgetReached } from "./budget-hold";
 import type { ChainBase } from "./chain/standing";
 import { type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
 import type { Lists } from "./build-stages";
@@ -170,7 +171,12 @@ export class ChainStageSubject {
    * with `NO_FRAME_FOLDER`, and the chain lists no stage. Where the work
    * item's `Models` row or its workflow does not read, it starts no session
    * and throws a `StageStopped` with the refusal's sentence (`launchReads`),
-   * so the chain stops on it.
+   * so the chain stops on it. Where the work item has nothing left of its
+   * budget, it starts no session and lists no stage, and throws a
+   * `StageStopped` whose sentence names the stage, the work item's budget and
+   * what the work item spent (`budget-hold.ts#launchHold`); a stage that
+   * reaches its cap fails as any stopped session does, with the clause the
+   * session ended with (`daemon-role-sessions.ts#RoleSessionsSubject.beginHeadless`).
    */
   async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null) => Promise<T>, says: string = runningSays(kind, round)): Promise<T> {
     const directory = workItemDirectory(worktree, this.store.workItem(workItemId)?.item.branch ?? null);
@@ -195,13 +201,20 @@ export class ChainStageSubject {
       working = { ...was, pid: run.pid };
       this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
     };
-    const session = this.roleSessions.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, read, (info) => {
-      const chain = this.store.workItem(workItemId)?.item.chain;
-      const was = working;
-      working = { ...was, startedAt: info.startedAt };
-      if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
-      void session.started.then(holdsPid);
-    });
+    let session: HeadlessSession;
+    try {
+      session = this.roleSessions.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, read, (info) => {
+        const chain = this.store.workItem(workItemId)?.item.chain;
+        const was = working;
+        working = { ...was, startedAt: info.startedAt };
+        if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
+        void session.started.then(holdsPid);
+      });
+    } catch (error) {
+      // A work item with nothing left of its budget begins no session, and the chain stops with the clause that names the budget, listing no stage.
+      if (error instanceof BudgetReached) throw new StageStopped(stoppedSays(kind, round, error.message));
+      throw error;
+    }
     working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null };
     this.chainStart.chainSet(workItemId, { ...before, says, stages: withNewestStage(before.stages, working) });
     void session.started.then(holdsPid);
