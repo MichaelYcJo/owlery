@@ -557,7 +557,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
 
   return {
     name: "claude",
-    features: ["role-tools", "permission-requests", "accounts", "limit-refresh"],
+    features: ["role-tools", "permission-requests", "accounts", "limit-refresh", "limits"],
     async start({ prompt, cwd, role, accountDir, refresh, commands, scratch, model, stage }, listener) {
       // The daemon launches a role's session or a refresh. A session that is neither would hold Claude Code's default tools with no grant to answer its calls, so none is launched.
       if (!role && refresh !== true) throw new Error("the Claude adapter launches a role or a refresh of an account's usage, and was given neither");
