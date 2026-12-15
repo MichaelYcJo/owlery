@@ -39,6 +39,9 @@ const TEXTS: { name: string; text: string }[] = [
   { name: "a longer fence in a list item that holds a shorter one", text: `- quoted:\n  ${F}\`\n  ${F}iadd\n  verdict: x\n  ${F}\n  ${F}\`\n\n${F}\nbelow\n${F}\n` },
   { name: "a fence in a list item with a less indented line before its closer, which the walk cannot place", text: `- item\n  ${F}\n code\n  ${F}\n${F}\nbelow\n${F}\n` },
   { name: "a fence in a list item closed at another indentation, which the walk cannot place", text: `- item\n  ${F}\n  code\n   ${F}\n${F}\nbelow\n${F}\n` },
+  { name: "a blank line inside a fence in a list item, which the walk steps over", text: `- item\n  ${F}\n  a\n\n  b\n  ${F}\n\n${F}\nbelow\n${F}\n` },
+  { name: "a closer in a list item followed by a vertical tab, which the walk cannot place", text: `- item\n  ${F}\n  a\n  ${F}\u000b\n\n${F}\nbelow\n${F}\n` },
+  { name: "a fence behind a list marker whose lines below stand at the left edge, which the walk cannot place", text: `- ${F}\nx\n${F}\nbelow\n${F}\n` },
   { name: "a fence behind a list marker, which the walk cannot place", text: `- ${F}\n  x\n  ${F}\n\n${F}\nbelow\n${F}\n` },
   { name: "a fence behind a tab, which the walk cannot place", text: `- item\n\t${F}\n\tx\n\t${F}\n\n${F}\nbelow\n${F}\n` },
   { name: "a fence inside a block quote", text: `> ${F}\n> inside\n> ${F}\n` },
@@ -100,8 +103,10 @@ describe("the walk over a markdown text", () => {
     const nested = walked("a fence in a nested list item");
     expect([nested.opens, nested.uncertain]).toEqual([[[7, "iadd"]], [true, true, true, true, true, true, true, false, false, false]]);
     // The quoted close in the longer fence is no fence of its own; the fence below is.
-    expect(walked("a longer fence in a list item").opens).toEqual([[7, ""]]);
-    for (const name of ["a fence in a list item with a less indented line", "a fence in a list item closed at another indentation", "a fence behind a list marker", "a fence behind a tab"]) {
+    const longer = walked("a longer fence in a list item");
+    expect([longer.opens, longer.uncertain]).toEqual([[[7, ""]], [true, true, true, true, true, true, false, false, false, false]]);
+    expect(walked("a blank line inside a fence in a list item").opens).toEqual([[7, ""]]);
+    for (const name of ["a fence in a list item with a less indented line", "a fence in a list item closed at another indentation", "a closer in a list item followed by a vertical tab", "a fence behind a list marker whose lines", "a fence behind a list marker, which", "a fence behind a tab"]) {
       const got = walked(name);
       expect([got.opens, got.uncertain.slice(1).every(Boolean)], name).toEqual([[], true]);
     }
