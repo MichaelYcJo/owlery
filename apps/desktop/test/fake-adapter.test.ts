@@ -46,9 +46,9 @@ describe("the fake adapter", () => {
     expect((await runWhole(fakeAdapter({ fail: "exit" }), "Q")).map((event) => event.type)).toEqual(["session", "exit"]);
   });
 
-  it("declares its name and the four features, or the list it was told to declare in their place", () => {
+  it("declares its name and every feature, the hand-over of limit values among them, or the list it was told to declare in their place (H1)", () => {
     expect(fakeAdapter().name).toBe("fake");
-    expect(fakeAdapter().features).toEqual(["role-tools", "permission-requests", "accounts", "limit-refresh"]);
+    expect(fakeAdapter().features).toEqual(["role-tools", "permission-requests", "accounts", "limit-refresh", "limits"]);
     expect(fakeAdapter({ features: ["role-tools"] }).features).toEqual(["role-tools"]);
     expect(fakeAdapter({ features: [] }).features).toEqual([]);
   });

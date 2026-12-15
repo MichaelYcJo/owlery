@@ -63,6 +63,8 @@ export interface PullRequest {
   mergeState?: MergeState;
   /** One event for each check the last read listed failed at the head, in the order of `list` (`daemon/check-failures.ts#failuresAfter`). It is absent where no check failed at the head, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */
   failedChecks?: FailedCheck[];
+  /** The whole id of the commit GitHub gives as the merge commit of a pull request that reads `merged`, set by a read that found it merged, which the hold of a work item built after this one reads (`daemon/prerequisite-hold.ts`). Absent on any other, and on one a daemon of an earlier build stored. */
+  mergeCommit?: string;
 }
 
 /**

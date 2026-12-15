@@ -392,6 +392,22 @@ describe("RepositoryStore", () => {
     }
   });
 
+  it("keeps the merge commit of a merged pull request, reads a store of an earlier build as holding none, and refuses a file where it is no text (#917, H4)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "merged", head: "c".repeat(40), pushed: "c".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, base: "main", draft: false, mergeCommit: "e".repeat(40) };
+    expect(store.setWorkItem(item.id, { pullRequest })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
+    const { mergeCommit: _merged, ...older } = pullRequest;
+    const { pullRequest: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
+    const file = (workItem: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [workItem] }] });
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: older }));
+    expect(new RepositoryStore(dir).workItem(1)?.item.pullRequest).toEqual(older);
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: { ...pullRequest, mergeCommit: 7 } }));
+    expect(new RepositoryStore(dir).repositories()).toEqual([]);
+  });
+
   it("adds a group to a repository under an id no group bears, after the groups it has, writes the store, and gives a group's id to no group made after, though its repository was removed", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);

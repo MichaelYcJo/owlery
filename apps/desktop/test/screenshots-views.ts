@@ -29,6 +29,7 @@ import { OFFERED, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RES
 import { editViews } from "./screenshots-edit";
 import { releaseViews } from "./screenshots-release";
 import { checkViews } from "./screenshots-check";
+import type { UsageView } from "./screenshots-usage";
 import { hotfixCountSays } from "../src/renderer/view/open-pull-request";
 
 /** The finished work item's agent stages and the cell of the sheet's model column each holds, which the broad gate's line leaves empty: the bundle's workflow gives a round and the inspection their models, and the pane that ran the fix pass was handed `PANE_MODEL`. */
@@ -251,7 +252,7 @@ async function toChanges(): Promise<void> {
 const edit = editViews(() => show.files());
 const release = releaseViews(() => show.inbox());
 
-export const show: Record<View, () => Promise<void>> = {
+export const show: Record<Exclude<View, UsageView>, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
     await app.until(`!document.getElementById("summary-screen").hidden && document.getElementById("summary-sentence").textContent.startsWith("1 cleared, 1 inspection lapsed") && ${SUMMARY_LINES}.slice(0, 2).map((line) => line.dataset.workItem + " " + line.querySelector(".mark").dataset.inspection).join() === "${FINISHED_ID} cleared,${LAPSED_ID} lapsed"`, `the summary, leading with the inspection given on ${FINISHED} and the inspection lapsed on ${LAPSED}`);

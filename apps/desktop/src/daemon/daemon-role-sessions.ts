@@ -372,6 +372,8 @@ export class RoleSessionsSubject {
         if (this.accounts.setLimit(session.account?.id ?? SYSTEM_DEFAULT_ID, event, (this.options.now ?? Date.now)())) this.accountsSubject.broadcastAccounts();
         return;
       }
+      // What a turn's cost says of how the account's login is billed is kept the same way, under the same account, whatever became of the session.
+      if (event.type === "result" && event.usage !== null && this.accounts.setKeyed(session.account?.id ?? SYSTEM_DEFAULT_ID, !event.usage.converted)) this.accountsSubject.broadcastAccounts();
       if (event.type === "exit") {
         // The process has ended, so nothing writes in the scratch folder any more.
         void this.dropScratch(session);

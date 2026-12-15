@@ -362,15 +362,13 @@
       /* On the archived screen, the line of a work item whose folder an archive removed ends in "Folder removed", a fact. */
       .line .folder-removed { flex: none; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-faint); white-space: nowrap; }
       .line.selected .account { color: var(--ink-muted); }
-      /* A row of the Accounts dialog: its record, the name with its folder, its sign-in and its usage under it, takes the row's whole width, so a name breaks only where it is longer than the row. Under the record the default said in words and the row's buttons stand on a line of their own, and wrap where they do not fit. A row being renamed or asked to be removed stands the same way: its field or its question, then its two buttons. */
+      /* A row of the Accounts dialog: its record, the name with its folder and its sign-in under it, takes the row's whole width, so a name breaks only where it is longer than the row. Under the record the default said in words and the row's buttons stand on a line of their own, and wrap where they do not fit. A row being renamed or asked to be removed stands the same way: its field or its question, then its two buttons. */
       #accounts-list li { flex-direction: column; align-items: stretch; gap: var(--space-2); padding: var(--space-3) 0; }
       #accounts-list li .account-name { display: flex; flex-direction: column; min-width: 0; }
       #accounts-list li .account-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-faint); }
       #accounts-list li .account-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
       #accounts-list li .is-default { color: var(--ink-muted); }
       #accounts-list li .account-sign-in { font-size: var(--size-caption); color: var(--ink-muted); }
-      /* A limit value, the last refresh and what a refresh spends are sentences, so they wrap where a folder is cut. */
-      #accounts-list li .account-usage { font-size: var(--size-caption); color: var(--ink-muted); }
       /* The sign-in pane takes the width of eighty columns, so the dialog that holds it is wider than the others. */
       #accounts-dialog { width: min(760px, 92vw); }
       #accounts-terminal { padding: var(--space-3); border-radius: var(--radius-card); background: var(--terminal-ground); overflow: hidden; }
@@ -943,6 +941,34 @@
       #link-card button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-7); box-sizing: border-box; width: 100%; height: var(--control-height); padding: 0 var(--space-4); border-radius: var(--radius-control); font-size: var(--size-second); white-space: nowrap; text-align: left; }
       #link-card button:hover { background: var(--hover); transition: background-color var(--motion); }
       #link-card .keys { color: var(--ink-faint); }
+      /* The usage meter: an icon's button that holds a short track on the sunken ground, filled from its left by the share of the fullest window of the account in front, in the muted ink, in the colour of a wait where its status is near and of a failure where it is reached, and the share after it as a fact. With no share the track stands empty and no figure follows. A window's row of the usage panel draws the same track. */
+      .usage-track { position: relative; flex: none; box-sizing: border-box; width: 32px; height: 6px; border-radius: var(--radius-chip); background: var(--ground-sunken); overflow: hidden; }
+      .usage-track .usage-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--ink-muted); }
+      .usage-track[data-status="near"] .usage-fill { background: var(--state-waiting); }
+      .usage-track[data-status="reached"] .usage-fill { background: var(--state-failed); }
+      .usage-share { flex: none; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+      .usage-share:empty { display: none; }
+      #usage-meter[aria-expanded="true"] { color: var(--ink-strong); box-shadow: var(--on-edge); }
+      /* The usage panel: the form of a menu, above the meter. Each account is a block: a button with its name, "In front" on the account in front and how old its values are, then a row for each window, the sentence that stands where it shows no number, what runs under it with each work item a button, its last refresh and "Refresh usage" with what a refresh spends. After a rule, "Accounts…". */
+      #usage-panel { position: fixed; z-index: 1; display: flex; flex-direction: column; box-sizing: border-box; width: var(--menu-width-most); max-height: calc(100vh - 2 * var(--space-6)); padding: var(--space-2); overflow-y: auto; border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); outline: 0; }
+      #usage-panel .usage-block { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) 0; }
+      #usage-panel .usage-head { display: flex; align-items: baseline; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: var(--sidebar-line); padding: 0 var(--space-5); border-radius: var(--radius-line); text-align: left; color: var(--ink); }
+      #usage-panel .usage-head .usage-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #usage-panel .usage-head .in-front { flex: none; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-faint); }
+      #usage-panel .usage-head .age { margin-left: auto; }
+      #usage-panel button:hover { background: var(--hover); transition: background-color var(--motion); }
+      #usage-panel button:active { background: var(--pressed); }
+      #usage-panel .usage-window { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-5); font-size: var(--size-second); }
+      #usage-panel .usage-window .window-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #usage-panel .usage-window .window-says { flex: 1 1 auto; min-width: 0; font-size: var(--size-caption); color: var(--ink-muted); }
+      #usage-panel .usage-says { padding: 0 var(--space-5); font-size: var(--size-caption); color: var(--ink-muted); overflow-wrap: anywhere; }
+      #usage-panel .usage-runs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 0 var(--space-5); font-size: var(--size-caption); color: var(--ink-muted); }
+      #usage-panel .usage-runs button { padding: 0 var(--space-2); border-radius: var(--radius-line); color: var(--ink); }
+      #usage-panel .usage-refresh { align-self: flex-start; margin: var(--space-2) var(--space-5) 0; }
+      #usage-panel .refusal { padding: 0 var(--space-5); font-size: var(--size-second); color: var(--state-failed); overflow-wrap: anywhere; }
+      #usage-panel .refusal:empty { display: none; }
+      #usage-panel [role="separator"] { flex: none; height: 1px; margin: var(--space-2) var(--space-4); background: var(--rule); }
+      #usage-accounts { flex: none; box-sizing: border-box; height: var(--sidebar-line); padding: 0 var(--space-5); border-radius: var(--radius-line); text-align: left; }
       #pane-menu { position: fixed; z-index: 11; box-sizing: border-box; padding: var(--space-3); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); outline: 0; }
       #pane-menu button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-7); box-sizing: border-box; width: 100%; height: var(--control-height); padding: 0 var(--space-4); border-radius: var(--radius-control); font-size: var(--size-second); white-space: nowrap; text-align: left; }
       #pane-menu button:not(:disabled):hover, #pane-menu button:focus { background: var(--hover); outline: 0; transition: background-color var(--motion); }
@@ -1052,6 +1078,11 @@
       <div id="repositories"></div>
       <div id="sidebar-foot">
         <p id="status" role="status"></p>
+        <!-- Hidden until the daemon's `ready` carries its accounts, and against a daemon that sends none. Its track, its share and its name are ./usage.ts's. -->
+        <button id="usage-meter" class="icon-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="usage-panel" hidden>
+          <span class="usage-track"><span class="usage-fill"></span></span>
+          <span class="usage-share"></span>
+        </button>
         <!-- Hidden until the daemon's `ready` carries its accounts, and against a daemon that sends none. -->
         <button id="accounts-button" class="icon-button" type="button" aria-label="Accounts" title="Accounts…" hidden>
           <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.8" /><path d="M2.8 13.5a5.2 5.2 0 0 1 10.4 0" /></svg>
@@ -1075,6 +1106,13 @@
         </label>
       </div>
     </nav>
+    <!-- The usage panel, opened above the usage meter by its press: each account's block, then "Accounts…". Its blocks are ./usage.ts's. -->
+    <div id="usage-panel" role="dialog" aria-label="Usage of each account" tabindex="-1" hidden>
+      <div id="usage-blocks"></div>
+      <p id="usage-error" class="refusal" role="alert"></p>
+      <div role="separator"></div>
+      <button id="usage-accounts" type="button">Accounts…</button>
+    </div>
     <!-- No screen is in front until the daemon's `ready` says which one opens. -->
     <main id="summary-screen" class="screen" hidden>
       <div id="summary-head">
@@ -1398,7 +1436,7 @@
     <dialog id="account-dialog">
       <form id="account-form">
         <h2 class="head">Choose the account of this work item</h2>
-        <p class="says">The work item's new sessions run under it. A session that runs keeps the account it started under.</p>
+        <p class="says">The work item's next stage and each new pane run under it. Its running panes keep their account, and its running stage ends under the account it began with.</p>
         <label>
           Sessions run under
           <span class="row">

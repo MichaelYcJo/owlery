@@ -130,15 +130,15 @@ export function takeRenameRefusal(message: { requestId: number }, said: string):
 /** The work item whose account the account dialog sets, while it is open. */
 let accountOf: number | undefined;
 
-/** Opens the dialog that sets a work item's account, with the one set on it chosen, and its first choice, which leaves it to its repository's, named with the account that gives. */
-export function openAccount(workItemId: number): void {
+/** Opens the dialog that sets a work item's account, with `chosen` chosen where it is given, as a press on an account of the usage panel gives it (./usage), and the one set on it otherwise, and its first choice, which leaves it to its repository's, named with the account that gives. Nothing is set until the person saves. */
+export function openAccount(workItemId: number, chosen?: number): void {
   const workItem = held.workItems.find((listed) => listed.id === workItemId);
   const accounts = held.accounts;
   if (!workItem || !accounts || !opened(ACCOUNT)) return;
   accountOf = workItemId;
   const gives = repositoryOf(workItem.repoId)?.accountId ?? accounts.defaultId;
   accountMenu.replaceChildren(...accountChoices(accounts, "The repository's", gives).map(({ value, label }) => new Option(label, value)));
-  accountMenu.value = String(workItem.accountId ?? "");
+  accountMenu.value = String(chosen ?? workItem.accountId ?? "");
   accountMenu.focus();
 }
 

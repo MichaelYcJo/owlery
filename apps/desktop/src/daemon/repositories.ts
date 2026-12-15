@@ -372,6 +372,8 @@ export class RepositoryStore {
   private setAsideFile: SetAside | null = null;
   // The work items whose chain the file held `running`, which the load read as stopped (`chain/store.ts#chainRead`), in the file's order.
   private readonly cut: number[] = [];
+  // What is told of each change the store writes (`onWrite`), in the order given.
+  private readonly told: (() => void)[] = [];
 
   constructor(
     runDir: string | undefined,
@@ -702,7 +704,13 @@ export class RepositoryStore {
     }
   }
 
+  /** Tells `listener` after each change the store writes, its file or none, once the change stands in memory: an added or removed repository or work item, and each field set to another value. It is called inside the write, so it writes nothing into the store there, and what it owes from the change it takes later. */
+  onWrite(listener: () => void): void {
+    this.told.push(listener);
+  }
+
   private write(): void {
+    for (const tell of this.told) tell();
     if (this.file === undefined) return;
     // A daemon that starts meanwhile never reads a half-written file, and a write that fails removes its partial file.
     writeWholeFile(this.file, JSON.stringify({ ...this.counts, repositories: this.held } satisfies Stored));

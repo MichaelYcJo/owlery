@@ -46,6 +46,7 @@ import { OpenPullRequestSubject } from "./daemon-open-pull-request";
 import { ChainStartSubject } from "./daemon-chain-start";
 import { ChainStageSubject } from "./daemon-chain-stage";
 import { ChainRunSubject } from "./daemon-chain-run";
+import { PrerequisitesSubject } from "./daemon-prerequisites";
 import { GateSubject } from "./daemon-gate";
 import { ClientsSubject } from "./daemon-clients";
 import { Ledger } from "./ledger";
@@ -230,6 +231,8 @@ export class Daemon {
   private readonly gate: GateSubject;
   // The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs.
   private readonly chainRun: ChainRunSubject;
+  // The hold of a build on the work it is built after: its read at the step `build`, its turn at each write of the store, and the pull requests the watch reads for it.
+  private readonly prerequisites: PrerequisitesSubject;
   // The handler of each kind of message a client sends after its hello.
   private readonly handlers: Handlers;
   // The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit.
@@ -419,12 +422,7 @@ export class Daemon {
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
       workflowOf,
     });
-    this.record = new RecordSubject(options, {
-      store: this.store,
-      recordsRead: this.recordsRead,
-      times: this.times,
-      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
-    });
+    this.record = new RecordSubject(options, { store: this.store, recordsRead: this.recordsRead, times: this.times, broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.route = new RouteSubject(options, {
       store: this.store,
       stageModels: this.stageModels,
@@ -664,6 +662,7 @@ export class Daemon {
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
       turnOf: (item) => this.chainStage.turnOf(item),
     });
+    this.prerequisites = new PrerequisitesSubject(options, { store: this.store, recordsRead: this.recordsRead, chains: this.chains, isClosed: () => this.closed, queueChange: (step) => this.queueChange(step), chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain), startBuiltAfter: (workItemId) => this.chainStart.startBuiltAfter(workItemId), fetches: this.fetches });
     this.chainRun = new ChainRunSubject(options, {
       store: this.store,
       ledger: this.ledger,
@@ -685,6 +684,7 @@ export class Daemon {
       commitBounds: () => this.commitBounds(),
       chainStage: this.chainStage,
       releases: this.releases,
+      prerequisites: this.prerequisites,
       runGate: (held, directory, standing, round, base, check, run) => this.gate.runGate(held, directory, standing, round, base, check, run),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
@@ -859,8 +859,8 @@ export class Daemon {
     clearTimeout(waitTimer);
     this.ending.abort();
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
-    // A read of git under way, of the commits or of one branch, the watch's turn and a person's press of a pull request, whose calls of gh and push the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
-    const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching, ...this.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
+    // A read of git under way, of the commits or of one branch, the watch's turn, the turn of the hold of a build on the work it is built after and a person's press of a pull request, whose calls of gh and push the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
+    const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching, this.prerequisites.turning, ...this.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
     await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, diffsRead, commentsSent, snapshotsWritten]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;
