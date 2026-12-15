@@ -153,7 +153,7 @@ export class RepositoriesSubject {
         if (changed === undefined) throw new Error(`no repository ${String(message.id)}`);
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the change.
         this.send(socket, { type: "done", requestId: message.requestId });
-        if (changed || keepReady !== undefined) this.broadcastInbox();
+        if (changed) this.broadcastInbox();
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }

@@ -202,9 +202,9 @@ export class ReadyKeeper {
    * still what a creation would make now, and makes it again where it is not
    * (`settle`), and gives the promise of that step's end, which no caller in
    * the daemon waits for. Nothing is read for a repository whose keeping is
-   * off. The daemon calls it at a plan of a work item, after a fetch of a
-   * base, after a creation and at the switch's turn-on, and the keeper at its
-   * start.
+   * off. The daemon calls it at a plan of a work item and after each fetch
+   * of a base, a creation's and a hand-over's among them, the switch calls it
+   * at its turn-on, and the keeper at its start.
    */
   refresh(repo: string): Promise<void> {
     if (!this.keepings.has(repo)) return Promise.resolve();

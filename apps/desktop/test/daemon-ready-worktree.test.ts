@@ -78,9 +78,13 @@ describe("a ready worktree through the daemon", () => {
     const created = await c.until(() => c.messages.find((m): m is Extract<typeof m, { type: "workItemCreated" }> => m.type === "workItemCreated" && m.requestId === 3));
     // The ready worktree took the first block when it was made, so the work item takes the next.
     expect([created.workItem.ports, FIRST_BLOCK]).toEqual([SECOND_BLOCK, FIRST_BLOCK]);
+    // The work item's measure has landed once the machine counts both, so the count after the removal is the keeper's own.
+    await c.message("machine", (m) => m.machine.worktrees.standing === 2);
+    c.messages.length = 0;
     c.send({ type: "setRepository", requestId: 4, id: 1, keepReady: null });
     await c.message("done", (m) => m.requestId === 4);
     await c.message("inbox", (m) => m.repositories[0]?.readyWorktree === null);
+    await c.message("machine", (m) => m.machine.worktrees.standing === 1);
     await c.until(() => (linked(made.repo).every(([folder]) => folder !== ready) ? true : undefined));
     expect(linked(made.repo)).toEqual([[created.workItem.worktree, null]]);
   });

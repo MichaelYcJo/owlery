@@ -94,7 +94,7 @@ export interface CreationUses {
   machine: Pick<MachineSubject, "measureWorktree" | "planDisk">;
   panes: Pick<PanesSubject, "startSetup" | "startSession">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
-  /** The keeper of ready worktrees: the blocks of ports its worktrees hold, which no work item's block takes, and its refresh after a plan and after a creation. */
+  /** The keeper of ready worktrees: the blocks of ports its worktrees hold, which no work item's block takes, and its refresh after a plan. A creation's fetch of its base refreshes it through the listener of `worktree-bases.ts#BaseFetches`. */
   ready: Pick<ReadyKeeper, "readyPorts" | "refresh">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
@@ -248,8 +248,6 @@ export class CreationSubject {
         this.broadcastInbox();
         // The route the person left to the orchestrator is judged from the issue once its records stand (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`).
         if (picked !== null && route?.route === "left") this.judgeRoute(stored.item.id);
-        // A creation may have moved what the repository's ready worktree was made from, as a fetch of its base does.
-        void this.ready.refresh(place.repo);
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -529,8 +527,6 @@ export class CreationSubject {
     }
     this.record.flushTimes();
     this.broadcastInbox();
-    // The repository is read by its main checkout, as the keeper keeps it.
-    for (const repo of new Set(places.map(({ place }) => place.repo))) void this.ready.refresh(repo);
     return stored;
   }
 }
