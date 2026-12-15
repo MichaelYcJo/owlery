@@ -497,6 +497,22 @@ describe("a release's branch read as settled at a commit", () => {
     expect(readSettledAt(rooted, "HEAD")).toMatchObject({ root: "agentory", since: null, unsettled: [] });
   });
 
+  it("reads the newest release tag reachable from the commit and not the one HEAD reaches, and reads a README that is a folder as no records root and not an error", () => {
+    const { repo, head } = unsettled();
+    git(repo, "rm", "--quiet", "-r", "agentory/threads/3-b");
+    commit(repo, "chore: one of the two leaves");
+    write(repo, "agentory/threads/3-b/routing.md", "# Routing: 3-b\n");
+    commit(repo, "feat: it comes back");
+    git(repo, "tag", "v0.0.2");
+    expect(readSettledAt(repo, head)).toMatchObject({ since: "v0.0.1", unsettled: [{ directory: "agentory/threads/2-a" }, { directory: "agentory/threads/3-b" }] });
+    expect(readSettledAt(repo, "HEAD")).toMatchObject({ since: "v0.0.2", unsettled: [] });
+    const folder = temporaryRepository();
+    cleanups.push(folder.remove);
+    write(folder.repo, "agentory/README.md/inside.md", `${MARKER}\n`);
+    commit(folder.repo, "chore: a folder where the README stands");
+    expect(readSettledAt(folder.repo, "HEAD")).toMatchObject({ root: null, unsettled: [] });
+  });
+
   it("throws with what git said where git cannot read the commit", () => {
     const { repo } = unsettled();
     expect(() => readSettledAt(repo, "no-such-commit")).toThrow(/^git rev-parse --verify no-such-commit\^\{commit\} failed: /);
