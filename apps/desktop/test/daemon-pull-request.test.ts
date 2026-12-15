@@ -445,6 +445,20 @@ describe("the watch of an open pull request", () => {
     }
   });
 
+  it("reads no output again that its read gave while a later read owed it behind the bound (P6, P8)", async () => {
+    const w = await watched({ prRestPollMs: 300 }, {}, null, ({ gh, answer }) => {
+      answer(failedChecks(4));
+      // Each read of an output takes two seconds, so the reads of the pull request each rest wait owe the four outputs again while their reads fill the four places.
+      gh.answer("checks", { out: '{"total_count":0,"check_runs":[]}', seconds: 2 });
+    });
+    await until(() => (checksCalls(w.gh).length === 4 ? true : undefined), "four reads of outputs under way");
+    await until(() => (w.gh.calls().filter(([group]) => group === "pr").length >= 2 ? true : undefined), "a read of the pull request a rest wait later");
+    await until(() => (w.inStore()?.failedChecks?.every(({ output }) => output === "none") === true ? true : undefined), "every event's output read");
+    // A wait that measures time on purpose: a read of an output owed again would start within it, as the reads before it end.
+    await pause(300, "no second read of an output");
+    expect(checksCalls(w.gh)).toHaveLength(4);
+  });
+
   it("reads no output whose event a later read cleared while it waited behind the bound (P5, P8)", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
