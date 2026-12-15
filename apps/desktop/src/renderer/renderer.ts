@@ -16,7 +16,8 @@
 // with the dialog that names the sessions it ends, its delete with the
 // dialog that names what would be lost, and the dialog that asks before the
 // daemon ends, for a restart or for a complete quit, at a choice of the
-// application menu, are ./removal; and the Accounts dialog is ./accounts.
+// application menu, are ./removal; and the Accounts dialog is ./accounts,
+// and the usage meter with its panel ./usage.
 // What a dialog's wait on the daemon's answer needs is ./dialog, and the
 // lists several dialogs draw are ./dialog-lists. How a menu is drawn is ./menu. The theme, the appearance
 // and their two controls are ./theme, and the choice of when the Mac is kept awake
@@ -30,6 +31,7 @@ import type { OwleryApi } from "../shared/ipc";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AgentState, HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
+import type { ListedRelease } from "../shared/protocol-release";
 import type { Repository } from "../shared/protocol-repository";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { listScreen, type ListScreen } from "./list";
@@ -75,8 +77,10 @@ import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryD
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
+import { initRelease, releaseDialogElement, showRelease, takeRelease, takeReleaseRefusal } from "./release-dialog";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
+import { drawUsage, initUsage, takeUsageAnswer } from "./usage";
 import { lineOf, rowOf, rowButton, openRepositoryMenu, openWorkItemMenu, initMenus } from "./menus";
 import { initRestore, readRestorePlan, restore, restoreDialogElement, showRestore, takeRestorePlan, takeRestorePlanRefused } from "./restore";
 import { openWorkItemForm, workItemDialog, issues, takeLateRegistration, kindField, formRequest, createdSays, takeCreated, takePlan, takeBase, takeHandedOver, takeRegistered, takeRegistrationRefused, takeFormRefusal, initForm } from "./form";
@@ -301,6 +305,8 @@ function readAgain(): void {
 /** Takes a headless session the daemon sent, and names it in the removal's dialog, in the dialog before an archive, in the delete dialog and in the dialog that asks before the daemon ends, where one is open: a session that started or ended is one the dialog has to say. */
 function takeHeadlessSession(headless: HeadlessInfo): void {
   takeHeadless(headless);
+  // The usage panel counts the sessions that run under each account. Its blocks are buttons a draw replaces, so it is drawn through the hold, as `drawLists` is, and a press held in the open panel keeps its click.
+  draws.draw(drawUsage);
   if (removeDialog.open) showRemove();
   if (sessionsDialog.open) showArchive();
   if (deleteDialog.open) showDelete();
@@ -308,10 +314,11 @@ function takeHeadlessSession(headless: HeadlessInfo): void {
 }
 
 /** Takes the repositories and the archived work items of a `ready` or an `inbox`. */
-function takeRepositories(message: { repositories?: Repository[]; archived?: WorkItem[] }): void {
+function takeRepositories(message: { repositories?: Repository[]; archived?: WorkItem[]; releases?: ListedRelease[] }): void {
   const lists = daemonLists(message);
   held.repositories = lists.repositories;
   held.archived = lists.archived;
+  held.releases = message.releases ?? [];
 }
 
 /**
@@ -339,6 +346,8 @@ function onNotificationClick(session: Pick<SessionInfo, "id" | "workItemId">): v
  */
 function drawLists(): void {
   showSidebar();
+  // The meter and the open usage panel read the accounts, the panes and the work items.
+  drawUsage();
   // The archived screen lists the archived work items of a repository the daemon keeps.
   if (front === "archived" && !repositoryOf(held.archivedOf)) openList("inbox");
   else listInFront()?.show();
@@ -357,6 +366,7 @@ function drawLists(): void {
   if (recordsPlaceDialog.open) showRecords();
   if (conversationsDialog.open) showConversations();
   if (adoptionsDialogElement.open) showAdoptions();
+  if (releaseDialogElement.open) showRelease();
   // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
   // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
   // form drawn without it moved Create away from the press before its release, so no click came (issue #440).
@@ -445,9 +455,11 @@ const HANDLERS: Handlers = {
     held.agentNotice = message.agentNotice ?? null;
     // A daemon that read its `repositories.json` or found none, and a daemon of an earlier build, send no notice of the store.
     held.storeNotice = message.storeNotice ?? null;
+    held.releasesNotice = message.releasesNotice ?? null;
     // A daemon of an earlier build sends no accounts, and the window then shows no control of them.
     held.accounts = heldAccounts(message);
     showAccountsEntry();
+    drawUsage();
     // The counts of this `ready` were read from git at this window's hello, so the work items the summary lists are chosen here, and held until the next load. What each line says is worked out again at each drawing.
     held.changed = held.lastLook ? changedSet(held.lastLook, held.workItems, held.sessions, held.paneKinds) : { ids: [], unread: [] };
     showPaneButtons();
@@ -579,6 +591,7 @@ const HANDLERS: Handlers = {
     if (answered(message.requestId, null)) return;
     if (takeStageModelAnswer(message.requestId, null)) return;
     if (takeAccountsAnswer(message.requestId, null)) return;
+    if (takeUsageAnswer(message.requestId, null)) return;
     // The answers a person sent to a parked work item's questions, or to a request's batch, were taken.
     if (takeAnswers(message.requestId, null) || takeBatchAnswers(message.requestId, null) || takeAccountChange(message.requestId, null) || takePaneName(message.requestId, null)) return;
     takeRenamed(message);
@@ -676,8 +689,12 @@ const HANDLERS: Handlers = {
     if (takeRecordsPlan(message.requestId, { error: said })) return;
     if (takeConversationsRefusal(message.requestId, said)) return;
     if (takeAdoptionsRefusal(message.requestId, said)) return;
+    // The refusal of a list or of the plan of the dialog "Open a release" is said in its place.
+    if (takeReleaseRefusal(message)) return;
     // A refused request of the Accounts dialog is said in it.
     if (takeAccountsAnswer(message.requestId, said)) return;
+    // A refused refresh of the usage panel is said in it, which stays open.
+    if (takeUsageAnswer(message.requestId, said)) return;
     // A refused default of a stage is the Settings dialog's to show.
     if (takeStageModelAnswer(message.requestId, said)) return;
     takeRegistrationRefused(message);
@@ -718,6 +735,11 @@ const HANDLERS: Handlers = {
   publishMark(message) {
     takePublishMark(message.requestId, { mark: message.mark });
   },
+  // The answers of the dialog "Open a release" (#919), each its own to take: an answer to a request of a dialog that closed since is let go.
+  milestones: takeRelease,
+  milestoneIssues: takeRelease,
+  releasePlan: takeRelease,
+  releaseOpened: takeRelease,
 };
 
 function onMessage(message: ServerMessage): void {
@@ -821,6 +843,7 @@ initForm();
 initWorkItemDialogs();
 initRepositoryDialogs();
 initAccounts();
+initUsage(openView, draws);
 initSettings();
 // A link's card names the editor the person chose, read once the page loads and again at each Save (./app-settings).
 void readEditorState();
@@ -836,5 +859,6 @@ initRestore();
 initRecords();
 initConversations();
 initAdoptions();
+initRelease();
 
 void connect();

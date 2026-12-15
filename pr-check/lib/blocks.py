@@ -54,7 +54,13 @@ uncertain, and why it cannot be exact there:
     HTML block (`<` and a letter, `/`, `?` or `!`), to the end of the file:
     a list item's end can end a construct before its delimiter, and inside
     another HTML block a fence line opens nothing, so every later pairing may
-    have shifted;
+    have shifted. The one such line the walk steps over is a fence opener
+    behind spaces alone whose closer stands below behind the same spaces,
+    with no line between less indented and none that closes it at another
+    indentation, as a fence in a list item stands: in any container, nothing
+    from it to that closer opens a block at the top level or reaches past
+    the closer, so those lines alone are uncertain and the pairings below
+    hold;
   - from a construct that never closes, to the end of the file, for its live
     answers (above);
   - the paragraph lines after inline raw HTML a line leaves open -- a
@@ -297,13 +303,44 @@ def walk(lines):
     # looked for below -- a tag's `>` needs its quoted values followed across
     # lines -- so only a blank line or a block the walk follows ends it.
     pending, sticky, indented = False, False, False
+    # The last line of a fence behind indentation alone that the walk steps
+    # over, uncertain, and does not pair.
+    nested_end = -1
     index = 0
     while index < count:
         line = text[index]
         prefix = CONTAINER.match(line).group(0)
         rest = line[len(prefix) :]
-        if (prefix and BLOCK_LOOKING.match(rest)) or (
-            not prefix and OTHER_HTML.match(rest) and not rest.startswith(OPENER)
+        if index > nested_end and prefix and re.match(r"`{3,}|~{3,}", rest):
+            # A fence opener behind spaces alone, such as one in a list item,
+            # whose closer stands below behind the same spaces, with no line
+            # between less indented and none that closes it at another
+            # indentation: whatever container holds it, nothing between it
+            # and that closer opens a block at the top level or reaches past
+            # the closer, so the walk steps over them, uncertain, and pairs
+            # the fences below as it pairs any.
+            width = len(line) - len(line.lstrip(" "))
+            opener = fence_opener(rest) if width == len(prefix) else None
+            end = None
+            for below in range(index + 1, count if opener is not None else index + 1):
+                other = text[below]
+                if not other.strip(" \t"):
+                    continue
+                if not other.startswith(" " * width):
+                    break
+                bare = other.lstrip(" \t")
+                if not fence_closes(bare, opener):
+                    continue
+                if other[width:] == bare and not not_spaces_after_the_run(bare):
+                    end = below
+                break
+            if end is None:
+                all_from = index
+                break
+            nested_end = end
+        if index > nested_end and (
+            (prefix and BLOCK_LOOKING.match(rest))
+            or (not prefix and OTHER_HTML.match(rest) and not rest.startswith(OPENER))
         ):
             all_from = index
             break
@@ -368,6 +405,8 @@ def walk(lines):
             indented = bool(prefix.strip(" \t")) or columns(line) >= 4
             if indented:
                 uncertain[index] = True
+        if index <= nested_end:
+            uncertain[index] = True
         index += 1
 
     if all_from is not None:

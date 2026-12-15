@@ -24,9 +24,11 @@ export interface StoredAccount {
   loginEndsAt: number | null;
   /** The last limit value its sessions handed over, one for each window (`Account.limits`). */
   limits: AccountLimit[];
+  /** Whether the latest turn under it reported a cost billed to its login, and null where none reported a usage (`Account.keyed`). */
+  keyed: boolean | null;
 }
 
-/** What `accounts.json` holds: the id the next account takes, the default account's id, the accounts, the ids of the folders the store made whose first sign-in has not ended, and System default's limit values, since System default is no entry of the accounts. */
+/** What `accounts.json` holds: the id the next account takes, the default account's id, the accounts, the ids of the folders the store made whose first sign-in has not ended, and System default's limit values and its word on a billed cost, since System default is no entry of the accounts. */
 interface Stored {
   nextId: number;
   defaultId: number;
@@ -34,6 +36,7 @@ interface Stored {
   /** Each id's folder is `accounts/<id>` of the run folder, and no id of it is an account's. */
   adding: number[];
   systemLimits: AccountLimit[];
+  systemKeyed: boolean | null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -54,7 +57,10 @@ function limitsOf(value: unknown): AccountLimit[] {
   return Array.isArray(value) ? value.filter(isLimit).map(({ status, used, resetsAt, window, at }) => ({ status, used, resetsAt, window, at })) : [];
 }
 
-function isStored(value: unknown): value is Omit<Stored, "systemLimits" | "adding"> & { systemLimits?: unknown; adding?: unknown } {
+/** A word on a billed cost a file holds, and null for a file of a build before it and for a value that is no boolean. */
+const keyedOf = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
+
+function isStored(value: unknown): value is Omit<Stored, "systemLimits" | "adding" | "systemKeyed"> & { systemLimits?: unknown; adding?: unknown; systemKeyed?: unknown } {
   return isRecord(value) && Number.isInteger(value.nextId) && Number.isInteger(value.defaultId) && Array.isArray(value.accounts) && value.accounts.every(isStoredAccount);
 }
 
@@ -103,7 +109,7 @@ function realOf(folder: string): string {
  */
 export class AccountStore {
   private readonly file: string | undefined;
-  private stored: Stored = { nextId: SYSTEM_DEFAULT_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [], adding: [], systemLimits: [] };
+  private stored: Stored = { nextId: SYSTEM_DEFAULT_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [], adding: [], systemLimits: [], systemKeyed: null };
 
   constructor(runDir: string | undefined) {
     this.file = runDir === undefined ? undefined : join(runDir, FILE);
@@ -117,9 +123,10 @@ export class AccountStore {
     if (!isStored(value)) return;
     // A file of a build before sign-in holds no word on a login, and reads as one the agent has said nothing of.
     // A file of a build before usage holds no limit value, and reads as one no session handed any over to.
+    // A file of a build before the word on a billed cost holds none, and reads as one no turn reported a usage to.
     // A folder is read as made only where it is the one `makeFolder` makes for its id, so an edited file never has a removal sign out
     // and delete a folder Owlery did not make. A run folder moved elsewhere reads its made folders as handed over, which are never removed.
-    const accounts = value.accounts.map(({ id, name, adapter, folder, made, signedIn, loginEndsAt, limits }) => ({ id, name, adapter, folder, made: made && folder === this.madeAt(id), signedIn: typeof signedIn === "boolean" ? signedIn : null, loginEndsAt: typeof loginEndsAt === "number" && Number.isFinite(loginEndsAt) ? loginEndsAt : null, limits: limitsOf(limits) }));
+    const accounts = value.accounts.map(({ id, name, adapter, folder, made, signedIn, loginEndsAt, limits, keyed }) => ({ id, name, adapter, folder, made: made && folder === this.madeAt(id), signedIn: typeof signedIn === "boolean" ? signedIn : null, loginEndsAt: typeof loginEndsAt === "number" && Number.isFinite(loginEndsAt) ? loginEndsAt : null, limits: limitsOf(limits), keyed: keyedOf(keyed) }));
     // A file of a build before this list notes no folder. An entry that is no whole number above System default's names a folder
     // the store never made for a sign-in, as "../x" and "refresh" do, and an account's id names that account's folder: the store removes neither.
     const noted = Array.isArray(value.adding) ? value.adding.filter((id): id is number => Number.isInteger(id) && (id as number) > SYSTEM_DEFAULT_ID && !accounts.some((account) => account.id === id)) : [];
@@ -131,6 +138,7 @@ export class AccountStore {
       accounts,
       adding,
       systemLimits: limitsOf(value.systemLimits),
+      systemKeyed: keyedOf(value.systemKeyed),
     };
   }
 
@@ -162,9 +170,30 @@ export class AccountStore {
   listed(refreshOf: (id: number) => AccountRefresh | null = () => null): Account[] {
     const limits = (kept: readonly AccountLimit[]): AccountLimit[] => kept.map((limit) => ({ ...limit }));
     return [
-      { id: SYSTEM_DEFAULT_ID, name: SYSTEM_DEFAULT_NAME, made: false, folder: null, signedIn: null, loginEndsAt: null, limits: limits(this.stored.systemLimits), refresh: refreshOf(SYSTEM_DEFAULT_ID) },
-      ...this.stored.accounts.map(({ id, name, made, folder, signedIn, loginEndsAt, limits: kept }) => ({ id, name, made, folder, signedIn, loginEndsAt, limits: limits(kept), refresh: refreshOf(id) })),
+      { id: SYSTEM_DEFAULT_ID, name: SYSTEM_DEFAULT_NAME, made: false, folder: null, signedIn: null, loginEndsAt: null, limits: limits(this.stored.systemLimits), refresh: refreshOf(SYSTEM_DEFAULT_ID), keyed: this.stored.systemKeyed },
+      ...this.stored.accounts.map(({ id, name, made, folder, signedIn, loginEndsAt, limits: kept, keyed }) => ({ id, name, made, folder, signedIn, loginEndsAt, limits: limits(kept), refresh: refreshOf(id), keyed })),
     ];
+  }
+
+  /**
+   * Keeps whether a turn under the account `id`, System default among them,
+   * reported a cost billed to its login (`Account.keyed`), in place of the
+   * word of the turn before it, and answers whether the word is another than
+   * the store held. It keeps nothing, and answers false, for an id the store
+   * keeps no account under, as one removed while its session ran. The limit
+   * values stay as they are.
+   */
+  setKeyed(id: number, keyed: boolean): boolean {
+    if (id === SYSTEM_DEFAULT_ID) {
+      if (this.stored.systemKeyed === keyed) return false;
+      this.stored.systemKeyed = keyed;
+    } else {
+      const account = this.account(id);
+      if (account === undefined || account.keyed === keyed) return false;
+      account.keyed = keyed;
+    }
+    this.write();
+    return true;
   }
 
   /**
@@ -237,7 +266,7 @@ export class AccountStore {
    */
   addHanded(name: string, folder: string, adapter: string, login: { signedIn: boolean | null; loginEndsAt: number | null } = { signedIn: null, loginEndsAt: null }): StoredAccount {
     const path = this.handedPath(folder);
-    const account: StoredAccount = { id: this.stored.nextId++, name: this.unheld(name.trim()), adapter, folder: path, made: false, signedIn: login.signedIn, loginEndsAt: login.loginEndsAt, limits: [] };
+    const account: StoredAccount = { id: this.stored.nextId++, name: this.unheld(name.trim()), adapter, folder: path, made: false, signedIn: login.signedIn, loginEndsAt: login.loginEndsAt, limits: [], keyed: null };
     this.stored.accounts.push(account);
     this.write();
     return account;
@@ -267,7 +296,7 @@ export class AccountStore {
    */
   keepMade(id: number, name: string, adapter: string, login: { signedIn: boolean | null; loginEndsAt: number | null }): StoredAccount {
     this.noted(id);
-    const account: StoredAccount = { id, name: this.unheld(name.trim()), adapter, folder: this.madeAt(id), made: true, signedIn: login.signedIn, loginEndsAt: login.loginEndsAt, limits: [] };
+    const account: StoredAccount = { id, name: this.unheld(name.trim()), adapter, folder: this.madeAt(id), made: true, signedIn: login.signedIn, loginEndsAt: login.loginEndsAt, limits: [], keyed: null };
     this.stored.adding = this.stored.adding.filter((kept) => kept !== id);
     this.stored.accounts.push(account);
     this.write();

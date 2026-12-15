@@ -1,12 +1,14 @@
-// One call of the person's `gh` for the dialog of a repository's shared
+// One call of the person's `gh`, for the dialog of a repository's shared
 // workflows and inspector modules (docs/iadd.md, *Where a workflow is stored,
 // and how one is shared*): the search of repositories by their mark
 // (`shared-search.ts`), the count of a source's copies (`shared-users.ts`),
-// and the read and the setting of the mark (`publish-mark.ts`). Each runs as
+// and the read and the setting of the mark (`publish-mark.ts`); and for the
+// dialog "Open a release" and its opening, the calls of a repository's
+// milestones (`milestones.ts`). Each runs as
 // the pull request's calls run (`github.ts#runProcess`), with no prompt and
 // no colour, as a process group ended at its time limit and at the signal
-// its caller gives, which the daemon's close fires
-// (`daemon-shared-github.ts#SharedGitHubSubject.close`).
+// its caller gives, which the daemon's close fires for the dialog of shared
+// workflows (`daemon-shared-github.ts#SharedGitHubSubject.close`).
 //
 // A failure is one sentence the person can act on, told apart by an exit code
 // or an exact output and never by `gh`'s words, as `issues.ts` tells one

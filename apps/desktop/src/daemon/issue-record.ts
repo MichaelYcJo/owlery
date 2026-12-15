@@ -33,13 +33,13 @@ function oneLine(text: string): string {
   return text.replace(/\r\n|\r|\n/gu, " ").trim();
 }
 
-/** The text in a fence of backticks with the info string `markdown`, one backtick longer than its longest run of backticks and three at least, ended by a line feed. */
-export function fenced(text: string): string {
+/** The text in a fence of backticks with the info string `info`, `markdown` where none is given, one backtick longer than its longest run of backticks and three at least, ended by a line feed. */
+export function fenced(text: string, info = "markdown"): string {
   const body = lineFed(text);
   const longest = Math.max(0, ...[...body.matchAll(/`+/gu)].map(([run]) => run.length));
   const fence = "`".repeat(Math.max(3, longest + 1));
   const inside = body === "" || body.endsWith("\n") ? body : `${body}\n`;
-  return `${fence}markdown\n${inside}${fence}\n`;
+  return `${fence}${info}\n${inside}${fence}\n`;
 }
 
 /** A time as GitHub writes one, to the second: `2026-11-29T10:00:00Z`. */

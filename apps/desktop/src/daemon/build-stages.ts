@@ -1,8 +1,9 @@
 // The stages that build a work item and read the build: a build stage of a
 // phase, a review round and a fix pass, each with the prompt it is handed and
 // the commit of the record it leaves, and the heavy runs a crafter's prompt
-// names (`heavyRunsOf`), which the pass of a batch of line comments names
-// too (`comment-stages.ts`). The daemon's chain (`daemon-chain-run.ts#ChainRunSubject.runChain`) and the chain
+// names (`heavyRunsOf`), which the pass of a batch of line comments and the
+// pass on a failure of a check name too (`comment-stages.ts`,
+// `gate-failure-stages.ts`). The daemon's chain (`daemon-chain-run.ts#ChainRunSubject.runChain`) and the chain
 // command (`chain-command.ts`) share them, and each record is committed
 // through `stage-commit.ts#commitRecords`.
 //
@@ -14,7 +15,7 @@
 import { existsSync, lstatSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
 import { type Ask, type StageRefusals, ROUND_PASS, asksOf, firstDifference, fixedCommitsHeld, passedRecord, roundRecordOf } from "./chain/answers";
-import { BUILT_BY_TRAILER, CLOSING_RECORDS, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, commentsPassSubject, fixPassSubject, roundFile } from "./chain/record-names";
+import { BUILT_BY_TRAILER, CLOSING_RECORDS, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, commentsPassSubject, failurePassSubject, fixPassSubject, roundFile } from "./chain/record-names";
 import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, type LapsedRun, roundPrompt } from "./chain/prompts";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop } from "./chain/says";
@@ -46,7 +47,7 @@ import { gitIn } from "./worktree-git";
  */
 export type Lists = (command: string, paths: readonly string[], worktree: string) => Promise<{ exitCode: number | null; output: string }>;
 
-/** The stage a subject of Owlery's names where it is the subject of the commit that records a phase (`chain/record-names.ts#buildSubject`), a fix pass (`chain/record-names.ts#fixPassSubject`) or the pass of a batch of line comments (`chain/record-names.ts#commentsPassSubject`), and null for any other subject. */
+/** The stage a subject of Owlery's names where it is the subject of the commit that records a phase (`chain/record-names.ts#buildSubject`), a fix pass (`chain/record-names.ts#fixPassSubject`), the pass of a batch of line comments (`chain/record-names.ts#commentsPassSubject`) or the pass on a failure of a check (`chain/record-names.ts#failurePassSubject`), and null for any other subject. */
 function stageRecorded(subject: string): HeavyRuns["since"]["stage"] {
   const [, phase] = /^chore: record phase (\d+) of the build$/u.exec(subject) ?? [];
   if (phase !== undefined && buildSubject(Number(phase)) === subject) return { phase: Number(phase) };
@@ -54,14 +55,17 @@ function stageRecorded(subject: string): HeavyRuns["since"]["stage"] {
   if (round !== undefined && fixPassSubject(Number(round)) === subject) return { round: Number(round) };
   const [, batch] = /^chore: record the fix pass of line comments, batch (\d+)$/u.exec(subject) ?? [];
   if (batch !== undefined && commentsPassSubject(Number(batch)) === subject) return { batch: Number(batch) };
+  const [, failure] = /^chore: record the fix pass of failure (\d+) of a check$/u.exec(subject) ?? [];
+  if (failure !== undefined && failurePassSubject(Number(failure)) === subject) return { failure: Number(failure) };
   return null;
 }
 
 /**
  * The newest building stage's end on the branch: the newest commit on the
  * head's own line after the commit it last shared with the base whose
- * subject is one Owlery writes for the record of a phase, of a fix pass or
- * of the pass of a batch of line comments, with the stage it records. Where no such commit stands, as on a branch
+ * subject is one Owlery writes for the record of a phase, of a fix pass,
+ * of the pass of a batch of line comments or of the pass on a failure of a
+ * check, with the stage it records. Where no such commit stands, as on a branch
  * built in a pane, it gives with no stage the commit where the branch left
  * its base: the first parent of the oldest commit on that line, or the
  * shared commit where the line holds none. Once the branch has merged its
@@ -332,8 +336,10 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
  * file of the work item's workflow that the head changed since the commit it
  * last shared with the base (`workflow-choice.ts#workflowChanged`), the
  * cleared inspection a later commit lapsed, where the head holds one
- * (`lapseOf`), and the batches of the person's line comments the last round
- * record's target does not hold (`Standing.batchesAfter`).
+ * (`lapseOf`), the batches of the person's line comments the last round
+ * record's target does not hold (`Standing.batchesAfter`), and the failure
+ * records of the work item's checks whose `fixed` close that target does not
+ * hold (`Standing.failuresAfter`).
  */
 export async function roundStage(place: Place, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<StagePrompt> {
   const { worktree } = place;
@@ -341,7 +347,7 @@ export async function roundStage(place: Place, standing: Standing, step: Extract
   const shared = step.from === null ? null : await sharedCommit(worktree, standing.head, standing.base);
   const merges = step.from === null ? [] : await mergesAfter(worktree, step.from, standing.head, shared);
   const { paths, text } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : await roundChanges(worktree, step.from, standing.head, shared, merges);
-  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, changed, lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter });
+  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, changed, lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter, failures: standing.failuresAfter });
 }
 
 /**
@@ -446,7 +452,9 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
 /**
  * Commits the round record of a fix pass: `committed`, the record as it was
  * committed before the pass, with a close block placed for each `closes:`
- * block of the pass's answer (`chain/answers.ts#passedRecord`), written in
+ * block of the pass's answer (`chain/answers.ts#passedRecord`), with each
+ * record of the work item's directory a pass writes that no commit holds, `gaps.md`, `changelog.md`, the files of
+ * `frame/` and the shots of `screenshots/`, the records and shots the pass corrected or took again (`stage-commit.ts#commitRecords`, `corrected`), written in
  * the worktree's turn and committed where the worktree's head descends from
  * the head the order was read at (`standing.head`), so that a pass that
  * amended, rebased or reset a commit of the branch leaves no record committed
@@ -503,7 +511,7 @@ export async function recordFixPass(
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], fixPassSubject(step.round), { write, refused: given.refused, trailers });
+      await commitRecords(place, [file], fixPassSubject(step.round), { write, refused: given.refused, trailers, corrected: true });
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       // The worktree's round record is Owlery's alone to write, so its text the commit did not land is taken back.

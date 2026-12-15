@@ -2,9 +2,11 @@
 // inbox screen, the history screen over the work items whose agent
 // finished, and the archived screen over the archived work items of one
 // repository. Each is a copy of the page's `list-screen` template.
+import { draftsPart } from "./drafts";
 import { byId, changedSince, detail, drawMark, entries, filterOptions, held, lineMarkIcons, marked, part, markPlace, showState, stateIcon, titleClass } from "./shared";
 import { lineAccount } from "./view/accounts";
 import { decisionMark } from "./view/decisions";
+import { draftGroup } from "./view/drafts";
 import { ahead } from "./view/facts";
 import { untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
@@ -207,6 +209,8 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     if (name === "inbox") {
       // A pinned work item stands first in its state's group.
       const groups = inboxGroups(pinnedFirst(shown));
+      // The draft releases stand after the states' groups, outside the lines' keys, and only where nothing narrows the inbox.
+      const drafts = draftGroup(held.repositories, held.query, held.filter, Date.now());
       lines.replaceChildren(
         ...groups.flatMap((group) => {
           const heading = document.createElement("h2");
@@ -214,6 +218,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
           heading.append(part("word", group.heading), part("count", String(group.entries.length)));
           return [heading, listOf(group.entries)];
         }),
+        ...(drafts === null ? [] : draftsPart(drafts)),
       );
       displayedGroups = groups.map((group) => group.entries.map(({ workItem }) => workItem.id));
       displayed = displayedGroups.flat();

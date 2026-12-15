@@ -91,6 +91,7 @@ const FIXTURES: { name: string; text: string; blocks: number; refusals: number[]
   { name: "the opener with a dotless i, which Python's case fold keeps and an upper case and back would turn into an i", text: `${F}\u0131add\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 0, refusals: [], notices: [] },
   { name: "a block whose fence is seal, the earlier form, which is no block and no fence like one", text: `${F}seal\ntarget: 0123abc against main\nVerdict: sealed\n${F}\n`, blocks: 0, refusals: [], notices: [] },
   { name: "a fence in a list item", text: `- ${F}iadd\n  run: 0123abc against 89abcde\n  ${F}\n`, blocks: 0, refusals: [1, 3], notices: [] },
+  { name: "a run block below a command fenced in a list item, which the reader reads", text: `- Ran:\n  ${F}\n  pnpm test\n  ${F}\n\n${RUN}`, blocks: 1, refusals: [2, 4], notices: [] },
   { name: "a fence after a list number of another script", text: `١. ${F}iadd\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 0, refusals: [1, 3], notices: [] },
   { name: "a block below an HTML block", text: `<div>\n\n${RUN}`, blocks: 0, refusals: [3, 5], notices: [] },
   { name: "a comment line inside another fence", text: `${F}\n<!-- quoted -->\n${F}\n\n${RUN}`, blocks: 1, refusals: [], notices: [] },
@@ -296,6 +297,13 @@ describe("the reader of an iadd block", () => {
         notices: fixture.notices,
       });
     }
+  });
+
+  it("refuses a fence line the walk cannot place with a sentence that says that line opens no block, and reads the block below a list item's fence, as the pull request check's reader does (round 4 of #147)", () => {
+    const text = FIXTURES.find(({ name }) => name.startsWith("a run block below a command fenced"))?.text ?? "";
+    const own = read(text, [VERDICT_BLOCK, RUN_BLOCK]);
+    const sentence = "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so it opens no `iadd` block; write each fence at the start of its line";
+    expect([own.blocks.map(({ line }) => line), own.refusals.map(({ line, why }) => [line, why])]).toEqual([[6], [[2, sentence], [4, sentence]]]);
   });
 
   it("reads a verdict block's confirms lines in their place, each finding once, and refuses a line out of its place, a finding named twice and a value that names no finding, as the pull request check's reader does", () => {

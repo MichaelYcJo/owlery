@@ -4,13 +4,19 @@ import { join } from "node:path";
 import WebSocket from "ws";
 import { writeWholeFile } from "./whole-file";
 
-/** Where a client finds the running daemon: its port, the token it asks for, its process, and the build of the script it runs. */
+/** Where a client finds the running daemon: its port, the token it asks for, its process, the build of the script it runs, and that script's path. */
 export interface Discovery {
   port: number;
   token: string;
   pid: number;
   /** The daemon's build, as `buildOf` names it. A daemon that could not read its own script wrote none, and neither did a daemon of a build before this field. */
   build?: string;
+  /**
+   * The absolute path of the script the daemon runs. A daemon that could not name its script wrote none, and neither did a
+   * daemon of a build before this field, which ran from inside the app's folder: a reader takes a file without it as such a
+   * daemon. The app keeps the copy of a build's files that holds this script (`src/main/daemon-files.ts`).
+   */
+  script?: string;
 }
 
 const FILE = "daemon.json";
@@ -26,7 +32,7 @@ export function readDiscovery(dir: string): Discovery | undefined {
   try {
     const value = JSON.parse(readFileSync(join(dir, FILE), "utf8")) as Partial<Discovery>;
     if (typeof value.port === "number" && typeof value.token === "string" && typeof value.pid === "number") {
-      return { port: value.port, token: value.token, pid: value.pid, ...(typeof value.build === "string" ? { build: value.build } : {}) };
+      return { port: value.port, token: value.token, pid: value.pid, ...(typeof value.build === "string" ? { build: value.build } : {}), ...(typeof value.script === "string" ? { script: value.script } : {}) };
     }
   } catch {
     // No daemon has written here, or the file is not ours.

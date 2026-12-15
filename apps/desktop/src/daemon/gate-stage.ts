@@ -3,15 +3,21 @@
 // read, the stage listed while the gate waits for its turn on the machine and
 // the chain's sentence with it, whether the head is read again once a waited
 // turn comes and what the gate does once its ask ends, the stop kept where two
-// arrive, the stage as it ends with what its ledger entry names, and whether
-// a second run is owed and the sentence the chain stops with. The subject
+// arrive, the stage as it ends with what its ledger entry names, the
+// sentence the chain stops with after a failed run, with what stops the
+// hand-over of a failure (`chain/failed-gate.ts#afterFailure`), and the note
+// of a rejected failure above a passed run. The subject
 // keeps every read, the turn, the command, each listing, ledger entry,
 // output, record and removal of the notes file, the gate's place in its map
 // from its ask on, and their order, and calls each of these where it decided
 // inline before. One run's outcome is `gate-outcome.ts#gateOutcome`'s.
+import { posix } from "node:path";
 import { BROAD_GATE, type ChainStage, type GateRun } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
-import { GATE_STOPPED_BEFORE_START, gateAgainSays, gateNotRunSays, gateStoppedSays, gateWaitsSays, twiceFailedWhy, withGateInput } from "./chain/says";
+import type { FailedStop } from "./chain/failed-gate";
+import { GATE_FAILURES_FOLDER, failureFile } from "./chain/record-names";
+import { GATE_STOPPED_BEFORE_START, gateAgainSays, gateNotRunSays, gateStoppedSays, gateWaitsSays, listedWords, twiceFailedWhy, withGateInput } from "./chain/says";
+import type { FailureStanding } from "./chain/step";
 import { cutText } from "./daemon-text";
 
 /** What stopped a run of a check before it ended by itself: its time limit, a client's request or the daemon's close, with the second half of the sentence that says so. */
@@ -80,12 +86,35 @@ export function gateEnded(working: ChainStage, run: GateRun, failure: string | n
   return { stage: { ...working, state, failure, endedAt, gate: { ...run, exitCode, output } }, state, stopped: stopped?.by ?? null };
 }
 
-/** What the gate does after a first run that failed (`first`): a second run, given the first run's sentence, where the first is owed one, and otherwise the sentence the chain stops with. */
-export function gateAfterFirst(check: string, first: GateFailed): { again: string } | { stops: string } {
-  return first.again === null ? { stops: gateStoppedSays(check, first.failure) } : { again: first.again };
+/** The failure of the run the gate's stage read last, as the second half of the sentence the chain stops with: the first run's, or both runs' where a second ran after a first that failed while the machine was over its load (`second`). */
+export function lastFailedWhy(first: GateFailed, second: GateFailed | null): string {
+  return second === null ? first.failure : twiceFailedWhy(first.failure, second.failure);
 }
 
-/** The sentence the chain stops with after a second run (`second`, none where it passed), which names how both runs failed; none where the second passed. */
-export function gateAfterSecond(check: string, first: GateFailed, second: GateFailed | null): string | null {
-  return second === null ? null : gateStoppedSays(check, twiceFailedWhy(first.failure, second.failure));
+/** A failure record by its path from the work item's directory, as a sentence names it. */
+function failurePath(failure: Pick<FailureStanding, "number">): string {
+  return `\`${posix.join(GATE_FAILURES_FOLDER.split("\\").join("/"), failureFile(failure.number))}\``;
+}
+
+/**
+ * The sentence the chain stops with after the check `check` failed, `failed`
+ * being how (`lastFailedWhy`), for the reason `chain/failed-gate.ts#afterFailure`
+ * gives: as before failure records stood, the sentence alone; and otherwise
+ * with what stops the hand-over after it: the cases the pass on a failure
+ * closed `fixed` that what the run printed holds again, with the record; a
+ * pass that rejected the newest failure, with the record; an open record that
+ * no longer holds at the head; and the last round at the ceiling of rounds or
+ * past it.
+ */
+export function gateFailedSays(check: string, failed: string, why: FailedStop): string {
+  if (why.is === "as before") return gateStoppedSays(check, failed);
+  if (why.is === "repeat") return gateStoppedSays(check, `${failed}, and what it printed or the notes it left hold again ${listedWords(why.cases.map((name) => `\`${name}\``))}, which the fix pass of failure ${String(why.failure.number)} named when it closed that failure fixed, at ${failurePath(why.failure)}`);
+  if (why.is === "rejected") return gateStoppedSays(check, `${failed}, and the fix pass of failure ${String(why.failure.number)} rejected that failure, at ${failurePath(why.failure)}`);
+  if (why.is === "moved") return gateStoppedSays(check, `${failed}, and failure ${String(why.failure.number)}, which no fix pass has closed, no longer holds at the head, at ${failurePath(why.failure)}`);
+  return gateStoppedSays(check, `${failed}, and round ${String(why.round)} is at the ceiling of rounds, ${String(why.ceiling)}, or past it, so no fix pass is handed the failure`);
+}
+
+/** The note a passed run's record carries above its block where the newest failure record of its check was closed `rejected` and still holds (`chain/failed-gate.ts#rejectedAt`, H4 of #147): the record by its path from the work item's directory, and that its pass rejected the failure. */
+export function rejectedNoteSays(failure: Pick<FailureStanding, "number">): string {
+  return `The fix pass of failure ${String(failure.number)} of this check, ${failurePath(failure)}, rejected that failure: it made no change of the work for it. The run below passed on a tree that record still holds.`;
 }

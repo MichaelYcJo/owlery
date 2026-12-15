@@ -2,7 +2,8 @@
 // before it runs (`gateOwed`, `inspectionStage`), and what turns the run of a
 // check of the inspector module and the inspector's answer into a committed
 // record
-// (`recordGate`, `recordVerdict`). The daemon's chain
+// (`recordGate`, `recordVerdict`), with the record of a check's failure that
+// the daemon's chain hands to a crafter's pass (`recordFailed`). The daemon's chain
 // (`daemon-chain-run.ts#ChainRunSubject.runChain`), whose stages are headless
 // sessions, and the chain command (`chain-command.ts`), which a pane's session
 // calls with each role's answer, share it, as they share
@@ -28,7 +29,7 @@
 // function says otherwise.
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import { BUILT_BY_TRAILER, EARLIER_BUILT_BY_TRAILER, GATE_SUBJECT, VERDICT_SUBJECT } from "./chain/record-names";
+import { BUILT_BY_TRAILER, EARLIER_BUILT_BY_TRAILER, GATE_FAILURES_FOLDER, GATE_SUBJECT, VERDICT_SUBJECT, failureFile, failureSubject } from "./chain/record-names";
 import { type ChainBase, batchesSince } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { type StagePrompt, inspectionPrompt } from "./chain/prompts";
@@ -46,6 +47,7 @@ import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChange
 import { commitNamed, commitsOutside, diffBetween, fileAt, holdsCommit, sharedCommit, trailerValues, worktreeHead } from "./commit-reads";
 import { BROAD_GATE_CHECK, type Check, WorkflowRefusal } from "./workflow";
 import { inspectorChoiceAt, workflowChanged } from "./workflow-choice";
+import { type Failure, failureRecordText } from "./gate-failure-record";
 
 // ---------------------------------------------------------------------------
 // The gate: the checks of the inspector module.
@@ -84,7 +86,9 @@ export async function gateOwed(place: Place, standing: Standing, base: ChainBase
  * with 0: where the head and the tree stand as they stood before the run, it
  * appends one run block, `run: <head> against <base commit>`, with a line
  * `check: <name>` where the check is not the broad gate, to `trail/gate.md`
- * as the head holds the file (`inspection-records.ts#gateText`), below the sentence of an earlier
+ * as the head holds the file (`inspection-records.ts#gateText`), below the
+ * note of a failure its check's pass rejected where `note` gives one
+ * (`gate-stage.ts#rejectedNoteSays`), below the sentence of an earlier
  * run that failed while the machine was over its load where `earlier` gives
  * one, and below the notes the run's command left where `notes` gives them
  * (`gate.ts#gateNotes`), and commits it. It throws a
@@ -92,16 +96,42 @@ export async function gateOwed(place: Place, standing: Standing, base: ChainBase
  * where the command left a change outside the work item's directory, and
  * where the reader refuses a line of the notes, with the reader's sentence.
  */
-export async function recordGate(place: Place, run: { head: string; base: string; check: string; earlier?: string | null; notes?: string | null }, inTurn: InTurn = AT_ONCE): Promise<void> {
+export async function recordGate(place: Place, run: { head: string; base: string; check: string; note?: string | null; earlier?: string | null; notes?: string | null }, inTurn: InTurn = AT_ONCE): Promise<void> {
   const { worktree, directory } = place;
   const file = join(directory, GATE_FILE);
-  const after = await worktreeHead(worktree);
-  if (after !== run.head) throw new ChainStop(`the worktree's head moved during the run, from ${run.head.slice(0, 7)} to ${after.slice(0, 7)}, so the command did not run on one commit`);
+  await headStood(worktree, run.head);
   const left = await looseOutside(worktree, directory);
   if (left !== null) throw new ChainStop(`after the run ${left}`);
   // The record's text is built on the file as the head holds it, so no line the worktree alone holds is committed with the run.
   const stood = await fileAt(worktree, run.head, relative(worktree, file));
-  await commitRecords(place, [file], GATE_SUBJECT, { write: () => writeRecordFile(worktree, file, gateText(stood, basename(directory), { head: run.head, base: run.base, check: run.check === BROAD_GATE_CHECK.name ? null : run.check }, run.earlier ?? null, run.notes ?? null)) }, inTurn);
+  const above = [run.note ?? null, run.earlier ?? null].filter((text): text is string => text !== null).join("\n\n");
+  await commitRecords(place, [file], GATE_SUBJECT, { write: () => writeRecordFile(worktree, file, gateText(stood, basename(directory), { head: run.head, base: run.base, check: run.check === BROAD_GATE_CHECK.name ? null : run.check }, above === "" ? null : above, run.notes ?? null)) }, inTurn);
+}
+
+/** Throws a `ChainStop` where the worktree's head is no longer `head`, the commit a run of a check ran on. */
+async function headStood(worktree: string, head: string): Promise<void> {
+  const after = await worktreeHead(worktree);
+  if (after !== head) throw new ChainStop(`the worktree's head moved during the run, from ${head.slice(0, 7)} to ${after.slice(0, 7)}, so the command did not run on one commit`);
+}
+
+/**
+ * Records a failure of a check that the gate's stage hands to a crafter's
+ * pass (`chain/failed-gate.ts#afterFailure`): where the head stands as it
+ * stood before the run, it writes the open failure record
+ * `trail/gate-failures/failure-<N>.md` of the work item's directory
+ * (`gate-failure-record.ts#failureRecordText`), with nothing the command
+ * printed, and commits it with the subject
+ * `chain/record-names.ts#failureSubject`. A change the command left outside
+ * the work item's directory is no part of the commit, and the pass's prompt
+ * names it as a draft (`gate-failure-stages.ts#failurePrompt`). It throws a
+ * `ChainStop`, with nothing committed, where the head moved during the run
+ * and where the record would not read, as for an exit code of 0.
+ */
+export async function recordFailed(place: Place, failure: Failure, inTurn: InTurn = AT_ONCE): Promise<void> {
+  const { worktree, directory } = place;
+  await headStood(worktree, failure.head);
+  const file = join(directory, GATE_FAILURES_FOLDER, failureFile(failure.number));
+  await commitRecords(place, [file], failureSubject(failure.number), { write: () => writeRecordFile(worktree, file, failureRecordText({ workItem: basename(directory), ...failure })) }, inTurn);
 }
 
 // ---------------------------------------------------------------------------
