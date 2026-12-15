@@ -92,9 +92,11 @@ const delegatedWork = world(delegatedCleared);
  * A stand-in for the person's `gh`, in a folder of its own under `base`, that
  * notes each call as the name of the folder it runs in and its arguments, and
  * answers from files the case writes there. `pr view` gives the pull request
- * of the address's number, open into `release/x` until a `pr merge` of it
+ * of the address's number, open into `release/x`, or into the base
+ * `base-<number>` holds, until a `pr merge` of it
  * went through, at the head of the worktree it runs in, its check
- * `inspection` passed, and holds while `view-held-<number>` stands until
+ * `inspection` passed, or running where `running-<number>` stands, and
+ * holds while `view-held-<number>` stands until
  * `view-released-<number>` does. `pr merge` holds while `merge-held` stands,
  * the first call taking it, until `merge-released` does, then notes
  * `merged <number>`. `repo view` gives every method allowed and merge as the
@@ -117,7 +119,9 @@ function mergeGh(base: string) {
       '  "pr view") n=${3##*/}',
       '    if [ -e "$d/view-held-$n" ]; then while [ ! -e "$d/view-released-$n" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED',
-      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"${BASE}","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$(git rev-parse HEAD)" ;;`,
+      `    b=${BASE}; [ ! -e "$d/base-$n" ] || b=$(cat "$d/base-$n")`,
+      `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
+      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$(git rev-parse HEAD)" "$b" "$r" ;;`,
       '  "pr merge") n=${3##*/}',
       '    if mkdir "$d/merge-taken" 2>/dev/null && [ -e "$d/merge-held" ]; then while [ ! -e "$d/merge-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    touch "$d/merged-$n"; printf \'merged %s\\n\' "$n" >> "$d/calls" ;;',
@@ -254,6 +258,20 @@ describe("the watch's merge of a delegated pull request", () => {
     // The press reads no tip of the base, so it merges where the watch holds.
     expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id })).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.first.id });
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([`${basename(w.second.worktree)} pr merge ${urlOf(2)} --squash --match-head-commit ${head(w.second.worktree)}`, `${basename(w.first.worktree)} pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`]);
+  });
+
+  it("ends the turn of the base the store named once the read takes the base GitHub names, so a press into the stored base does not wait for that read's merge", async () => {
+    // The first pull request is stored into release/old and GitHub names release/x, and its merge is held. The second merges into release/old on GitHub, and its check runs, so the watch owes it no merge and the person presses Merge on it.
+    const w = await watching((gh) => {
+      gh.set("merge-held");
+      gh.set("base-2", "release/old");
+      gh.set("running-2");
+    }, { 1: "release/old" });
+    await w.c.until(() => (w.callsIn(w.first).some((call) => call.startsWith("pr merge")) ? true : undefined));
+    // The press into release/old merges while the watch's merge into release/x is still held.
+    expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.second.id })).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.second.id });
+    expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([`${basename(w.first.worktree)} pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`, `${basename(w.second.worktree)} pr merge ${urlOf(2)} --squash --match-head-commit ${head(w.second.worktree)}`]);
+    w.gh.set("merge-released");
   });
 
   it("asks a person's press of Merge and the watch's merge into one base one after the other: the press merges with the base's method, and the watch reads the base's tip after the press's merge ended (A1, A10)", async () => {
