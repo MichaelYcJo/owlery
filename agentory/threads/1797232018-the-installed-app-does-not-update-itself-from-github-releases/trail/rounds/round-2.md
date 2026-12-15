@@ -113,6 +113,11 @@ The fix rewrites the row with a run that can fail:
 | What `spctl --assess --type execute` answers, on a Mac whose Privacy & Security pane allows apps from anywhere, for an app signed with the team's Developer ID certificate and not notarized, where the trust module reads an exit of 0 as notarized (`apps/desktop/src/main/update-trust.ts`, its `spctl` check). `man spctl` of the build's machine (macOS 27.3) states, for `--global-enable`, that with the assessment subsystem enabled "Operations that are denied by system policy will fail; assessment APIs report the truth". It states no answer of `--assess` where the subsystem is disabled, and from macOS 15.0 `--global-disable` only reveals the setting that allows apps from anywhere in the Privacy & Security pane. Read. `spctl --status` printed "assessments enabled" on the build's machine, and the fix pass changed no setting. Executed. The run: on a Mac where `spctl --status` prints "assessments disabled", sign a copy of a built Owlery with `codesign --force --deep --sign "Developer ID Application: <the team's name>" <the copy>`, send it to no notarization, and run `spctl --assess --type execute <the copy>` with its exit code. An exit that is not 0 closes the row. An exit of 0 says the check accepts an app that is not notarized on such a Mac, and is filed as an issue against the trust module. A release of Q1 cannot answer it, since it is notarized and passes under either setting. | the owner, by the run this row states |
 ```
 
+```iadd
+verdict: fixed b165ac249
+answer: the row takes the round's text: an app signed with the team's Developer ID and not notarized, assessed on a Mac where assessments are disabled, which a release of Q1 cannot answer.
+```
+
 ## Confirmations
 
 ```iadd
