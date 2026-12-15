@@ -148,7 +148,7 @@ export class ReadyKeeper {
   private readonly runs = new Map<string, Running>();
   /** The last step of each repository, which the next waits for, so the steps of one repository run one after another. */
   private readonly steps = new Map<string, Promise<void>>();
-  /** The keepings a turn-off ended of repositories the store no longer keeps, whose ready worktree git has not yet removed: their keeping is off, and the file still names them, since a start visits only the repositories the store keeps or the file names. */
+  /** The keepings a turn-off ended of repositories the store no longer keeps, whose ready worktree git has not yet removed: their keeping is off, and the file still names them, since a start visits only the repositories the store keeps or the file names. A turn-on for the repository ends its entry. */
   private readonly leaving = new Map<string, Keeping>();
   private runCount = 0;
   private closed = false;
@@ -203,6 +203,8 @@ export class ReadyKeeper {
       const keeping: Keeping = before ?? { command: value.setupCommand, state: "waiting", why: null, since: now, made: null, worktree: null, kilobytes: null, taking: null };
       if (before !== undefined && (before.command !== value.setupCommand || before.state === "failed" || before.state === "held")) Object.assign(keeping, { command: value.setupCommand, state: "waiting", why: null, since: now });
       this.keepings.set(repo, keeping);
+      // A repository the store keeps again needs no name of the keeping left behind, which a start would read as keeping on once this one is turned off: the start visits the repository and removes a ready worktree git did not remove.
+      this.leaving.delete(repo);
       this.changed();
     });
     void this.refresh(repo);

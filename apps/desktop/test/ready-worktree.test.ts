@@ -9,7 +9,7 @@
 // the file's world. The decisions it makes from values stand in
 // `ready-worktree-decisions.test.ts`, and the switch through a running
 // daemon in `daemon-ready-worktree.test.ts`.
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { PlanDisk } from "../src/shared/protocol-machine";
@@ -453,6 +453,28 @@ describe("the keeper of ready worktrees", () => {
     const next = k.again();
     await next.start();
     expect([next.shown(k.repo), linked(k.repo), [...readKeepings(k.runDir).keys()]]).toEqual([null, [], []]);
+  });
+
+  it("keeps naming in its file a repository the daemon no longer keeps whose ready worktree git did not remove, until keeping is turned on for it again, after which the switch's turn-off leaves the next start to remove that worktree", async () => {
+    const k = await readyOne();
+    const stuck = linked(k.repo)[0]!.folder;
+    const gitDir = join(k.repo, ".git");
+    k.repos.length = 0;
+    // The main checkout's repository is away while the removal runs, so git refuses it.
+    renameSync(gitDir, `${gitDir}-away`);
+    k.keeper.turnOff(k.repo);
+    // A refresh asked now is a step behind the turn-off's, so its end is after the turn-off's.
+    await k.keeper.refresh(k.repo);
+    renameSync(`${gitDir}-away`, gitDir);
+    expect([[...readKeepings(k.runDir).keys()], linked(k.repo).map(({ folder }) => folder)]).toEqual([[k.repo], [stuck]]);
+    k.repos.push(k.repo);
+    await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    await startOf(k.started, 1);
+    await k.keeper.setKeeping(k.repo, null);
+    expect([...readKeepings(k.runDir).keys()]).toEqual([]);
+    const next = k.again();
+    await next.start();
+    expect([next.shown(k.repo), linked(k.repo)]).toEqual([null, []]);
   });
 
   it("removes at its start a ready worktree its file names while it was set up, and makes a new one; a ready one it names stays", async () => {
