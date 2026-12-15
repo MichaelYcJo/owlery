@@ -67,6 +67,11 @@ The class is every text of the zip that the module can say before `spctl` holds.
 
 `update-trust-system.test.ts` owes a case on the Mac's own tools: a zip that holds an entry `./` of mode 0444 and one folder named as an app with words in its name. The case expects "The downloaded app could not be checked (EACCES)", a reason that holds none of the entry's name. The file's zips are written by `ditto` and `zip`, and neither writes an entry `./` with a chosen mode. The probe wrote it with Python's `zipfile`. The case can write the zip the same way, or write the zip's bytes itself. That choice is the fix pass's. Against the target, the case fails on a reason that names the entry.
 
+```iadd
+verdict: deferred #1324
+answer: the third finding of the chain round-1#1 → round-2#1; CLAUDE.md *Review* defers a should at that point to a follow-up issue, which holds the fix the round wrote.
+```
+
 ### 2. A zip that takes the write right from the folder it unpacks into leaves that folder behind, where the trust module says it is removed whatever the answer
 
 ```iadd
@@ -93,6 +98,11 @@ Why it matters: `rm(folder, { recursive: true, force: true })` cannot empty a fo
 ```
 
 `update-trust-system.test.ts` owes a case for the same zip as finding 1's case. It notes the folder `systemTrust`'s `folder` made and expects it gone after the judgment. Against the target, the case fails on the folder that is left.
+
+```iadd
+verdict: deferred #1324
+answer: the third finding of the same chain; deferred to the same issue.
+```
 
 ## Confirmations
 
