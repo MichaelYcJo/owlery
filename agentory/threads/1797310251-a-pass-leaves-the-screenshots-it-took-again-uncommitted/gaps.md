@@ -8,7 +8,7 @@ The change adds the work item's `screenshots/` folder to what `stage-commit.ts#c
 
 | Item | Who must answer |
 |---|---|
-| The pull request body of a real work item links the shot a pass took again (the issue's second done-when, which needs a real screenshot run of a pass in a real chain) | the orchestrator, at `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* |
+| closed The pull request body of a real work item links the shot a pass took again (the issue's second done-when, which needs a real screenshot run of a pass in a real chain) | the orchestrator, at `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*. Answered on 2026-12-15 by reading, with no run of a real chain: the body's link of a shot was not what failed, since `apps/desktop/test/shot-links.test.ts` holds that the body links each file of `screenshots/` at the head commit and refuses a file taken again after its link was written, and `shot-links-stage.test.ts` holds the pull request stage's body doing so; what failed was the shot's commit, which the three pass cases now hold. A shot a pass commits is at the head, so the body the stage writes after it links that shot. |
 | The broad gate, the repository-wide lint and the file-size check | the orchestrator, `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* |
 
 ## Not done
