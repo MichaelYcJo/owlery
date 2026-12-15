@@ -5,7 +5,7 @@
 // tooltip.
 import type { WorkItemLoss } from "../shared/protocol-work-item";
 import { byId } from "./shared";
-import { lossSections, sameValues, sessionSections, type LossRow, type SessionsNamed } from "./view/removal";
+import { lossSections, sameValues, sessionSections, type LossRow, type SessionSection, type SessionsNamed } from "./view/removal";
 
 /** The lines a dialog names, each whole on a line of a list. */
 export function namedLines(lines: readonly string[], whole = false): HTMLUListElement {
@@ -77,9 +77,13 @@ export function lossParts(loss: WorkItemLoss): HTMLElement[] {
   });
 }
 
-/** Draws into a session dialog's container the sections ./view/removal's `sessionSections` gives: the sessions that run, then those that wait for the machine, each section with its heading and a list of its lines. The container is hidden where no section stands. The sections are drawn anew only where a heading or a line changed: the lines are new arrays at each draw, so they are compared by their words. */
+/** Draws into a session dialog's container the sections ./view/removal's `sessionSections` gives: the sessions that run, then those that wait for the machine (`drawSections`). */
 export function drawSessions(id: string, named: SessionsNamed): void {
-  const sections = sessionSections(named);
+  drawSections(id, sessionSections(named));
+}
+
+/** Draws into a dialog's container the sections of sessions it is given, each with its heading and a list of its lines. The container is hidden where no section stands. The sections are drawn anew only where a heading or a line changed: the lines are new arrays at each draw, so they are compared by their words. */
+export function drawSections(id: string, sections: readonly SessionSection[]): void {
   const container = byId(id);
   container.hidden = sections.length === 0;
   drawWhereChanged(

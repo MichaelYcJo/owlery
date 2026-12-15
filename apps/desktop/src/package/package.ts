@@ -1,6 +1,8 @@
 // The package command and the check of a packaged `.dmg`. The decisions are
 // functions the cases read: the way of signing the variables give, the
-// configuration the packager is handed, and the images of the icon file.
+// configuration the packager is handed, the files the release carries, the
+// check of a packaged app's update configuration, and the images of the icon
+// file.
 // `packageApp` and `verifyPackage` run them against the machine, and
 // `scripts/package.mjs` and `scripts/verify-package.mjs` run those two. The
 // module imports nothing of Electron or of the packager: the command hands
@@ -12,12 +14,35 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Configuration } from "electron-builder";
+import { RELEASES, UPDATE_CONFIG_NAME } from "../shared/releases";
 
 /** The app's bundle identifier, which the owner named on 2026-11-27 (issue #318), under the name the owner's products share. */
 export const BUNDLE_ID = "com.akmaios.owlery";
 
 /** The name of the `.dmg`, which carries no version, so one link can serve the newest release's. */
 export const ARTIFACT = "Owlery-arm64.dmg";
+
+/**
+ * The releases a signed app updates from: the GitHub publish configuration
+ * the packager writes into the app's update configuration on the Developer ID
+ * way. The packager publishes nothing to it; the package workflow attaches
+ * the files to the release of its tag. The repository is `RELEASES` of
+ * src/shared/releases.ts, whose releases page the window names.
+ */
+export const PUBLISH = { provider: "github", ...RELEASES } as const;
+
+/**
+ * The name of the zip of the app on the Developer ID way, as a pattern of the
+ * packager: `${version}` is the app's version and `${ext}` the target's
+ * extension. The `.dmg` keeps its own name.
+ */
+const ZIP_PATTERN = "Owlery-${version}-arm64-mac.${ext}";
+
+/** The update configuration of a packaged app, from the app's folder. The packager writes it where its configuration names a publish configuration, and its presence is the one mark of a build that can update itself. */
+export const UPDATE_CONFIG = `Contents/Resources/${UPDATE_CONFIG_NAME}`;
+
+/** The file under `out/` in which the package command lists the files the release of its tag carries, one name a line, for the workflow's upload step. */
+export const RELEASE_LIST = "release-files.txt";
 
 /** The variables the installed packager reads the certificate and the notarization key from. */
 export const SIGNING_VARIABLES = ["CSC_LINK", "CSC_KEY_PASSWORD", "APPLE_API_KEY", "APPLE_API_KEY_ID", "APPLE_API_ISSUER"] as const;
@@ -73,9 +98,18 @@ type MacConfig = NonNullable<Configuration["mac"]>;
  * app by it, and so its user data folder, which an app started from a
  * checkout keeps under the package's `name`. The configuration's own
  * `productName` names the bundle alone.
+ *
+ * Only the Developer ID way names the update's files: a zip of the app for
+ * arm64 beside the `.dmg`, and the publish configuration of `PUBLISH`, from
+ * which the packager writes `latest-mac.yml` and the zip's block map under
+ * `out/` and the update configuration into the app, while the command still
+ * tells it to publish nothing. So an app signed ad hoc holds no update
+ * configuration and asks GitHub for no update it could not install.
  */
 export function packagerConfig(way: SigningWay, icns: string): Configuration & { mac: MacConfig } {
   const signing = way === "ad-hoc" ? { identity: "-", notarize: false } : { notarize: true, forceCodeSigning: true };
+  const dmg = { target: "dmg", arch: ["arm64" as const] };
+  const update = way === "ad-hoc" ? {} : { publish: { ...PUBLISH } };
   return {
     appId: BUNDLE_ID,
     productName: "Owlery",
@@ -87,12 +121,37 @@ export function packagerConfig(way: SigningWay, icns: string): Configuration & {
     mac: {
       category: "public.app-category.developer-tools",
       icon: icns,
-      target: [{ target: "dmg", arch: ["arm64"] }],
+      target: way === "ad-hoc" ? [dmg] : [dmg, { target: "zip", arch: ["arm64"] }],
       hardenedRuntime: true,
       ...signing,
+      ...(way === "ad-hoc" ? {} : { artifactName: ZIP_PATTERN }),
     },
     dmg: { artifactName: ARTIFACT },
+    ...update,
   };
+}
+
+/**
+ * The files under `out/` that the release of the tag carries, by name: the
+ * `.dmg` alone where the app was signed ad hoc, and beside it, where it was
+ * signed with the Developer ID certificate, the update's files an installed
+ * app reads: `latest-mac.yml`, the zip it names, and the zip's block map.
+ */
+export function releaseFiles(way: SigningWay, version: string): string[] {
+  if (way === "ad-hoc") return [ARTIFACT];
+  const zip = ZIP_PATTERN.replace("${version}", version).replace("${ext}", "zip");
+  return [ARTIFACT, "latest-mac.yml", zip, `${zip}.blockmap`];
+}
+
+/**
+ * What the check of a packaged app finds of its update configuration, or
+ * `undefined` where it holds: an app signed with a Developer ID certificate
+ * holds the configuration, and any other app holds none.
+ */
+export function updateConfigFinding(developerId: boolean, present: boolean): string | undefined {
+  if (developerId && !present) return `the app is signed with a Developer ID certificate and holds no ${UPDATE_CONFIG}, so it cannot update itself`;
+  if (!developerId && present) return `the app is not signed with a Developer ID certificate and holds ${UPDATE_CONFIG}, so it would ask GitHub for an update it cannot install`;
+  return undefined;
 }
 
 /** One image of the icon set: its name in the `.iconset` folder, its pixels, and the drawing it is made from, under the app's folder. */
@@ -156,12 +215,15 @@ export type Build = (options: { projectDir: string; config: Configuration; mac: 
 /**
  * Packages the app in `appDir`: checks the release's tag where one is
  * given and decides the way of signing, both before anything is built, then
- * builds `dist/`, draws the icon file, and runs the packager. It answers with
- * the way and the path of the `.dmg` under `out/`. `env` is the environment
+ * builds `dist/`, draws the icon file, and runs the packager. It checks that
+ * the packager wrote each file the release carries (`releaseFiles`), lists
+ * them in `out/` under `RELEASE_LIST`, and answers with the way, the path of
+ * the `.dmg` under `out/` and those files' names. `env` is the environment
  * the packager reads, `process.env` where the command runs it.
  */
-export async function packageApp(appDir: string, env: Record<string, string | undefined>, build: Build, log: (line: string) => void, tag?: string): Promise<{ way: SigningWay; dmg: string }> {
-  if (tag !== undefined) checkTag(tag, (JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")) as { version: string }).version);
+export async function packageApp(appDir: string, env: Record<string, string | undefined>, build: Build, log: (line: string) => void, tag?: string): Promise<{ way: SigningWay; dmg: string; files: string[] }> {
+  const { version } = JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")) as { version: string };
+  if (tag !== undefined) checkTag(tag, version);
   const way = signingWay(env);
   // The packager reads CSC_LINK and CSC_KEY_PASSWORD as set wherever they are defined, so an empty CSC_LINK makes it
   // import the project's folder as the certificate and fail ("… not a file"); it reads the three notarization
@@ -170,19 +232,23 @@ export async function packageApp(appDir: string, env: Record<string, string | un
   for (const name of SIGNING_VARIABLES) if (env[name] === "") delete env[name];
   const built = run(process.execPath, ["build.mjs"], { cwd: appDir });
   if (built.status !== 0) throw new Error(`The build of dist/ failed: node build.mjs ${outcome(built)}`);
-  const dmg = join(appDir, "out", ARTIFACT);
-  // A `.dmg` of an earlier run would stand after a packager that wrote none.
-  rmSync(dmg, { force: true });
+  const out = join(appDir, "out");
+  const dmg = join(out, ARTIFACT);
+  const files = releaseFiles(way, version);
+  // A file of an earlier run would stand after a packager that wrote none, and an earlier list would name it.
+  for (const name of [...files, RELEASE_LIST]) rmSync(join(out, name), { force: true });
   const work = mkdtempSync(join(tmpdir(), "owlery-icon-"));
   try {
     await build({ projectDir: appDir, config: packagerConfig(way, drawIcon(appDir, work)), mac: [], publish: "never" });
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
-  if (!existsSync(dmg)) throw new Error(`The packager ended without writing ${dmg}.`);
+  for (const name of files) if (!existsSync(join(out, name))) throw new Error(`The packager ended without writing ${join(out, name)}.`);
+  writeFileSync(join(out, RELEASE_LIST), `${files.join("\n")}\n`);
   log(WAY_SENTENCE[way]);
   log(`The package: ${dmg}`);
-  return { way, dmg };
+  log(`The release's files, listed in ${join(out, RELEASE_LIST)}: ${files.join(", ")}`);
+  return { way, dmg, files };
 }
 
 /** Throws the check's name with what was found, where `holds` is false. */
@@ -262,8 +328,9 @@ const READY = "Daemon running, no agent";
  * build whose `daemon.js` has other bytes. After it, it checks that the
  * daemon runs from a whole copy of the package's daemon files in `builds/`
  * and not from inside the app, that the planted folders are gone, and that
- * a pane opens through the copy's `node-pty`. Each check that holds is
- * logged; the first that does not throws with its name. The app and its
+ * a pane opens through the copy's `node-pty`. Last it checks the update
+ * configuration against the signature (`updateConfigFinding`). Each check
+ * that holds is logged; the first that does not throws with its name. The app and its
  * daemon are stopped by the process ids recorded at the start, and the
  * image is unmounted.
  */
@@ -386,7 +453,8 @@ export async function verifyPackage(dmg: string, log: (line: string) => void): P
     started.length = 0;
 
     const signer = run("codesign", ["-dv", "--verbose=2", app]);
-    if (/^Authority=Developer ID Application:/m.test(signer.stderr)) {
+    const developerId = /^Authority=Developer ID Application:/m.test(signer.stderr);
+    if (developerId) {
       const assessed = run("spctl", ["--assess", "--type", "execute", app]);
       check(assessed.status === 0, "Gatekeeper's assessment", `spctl --assess --type execute ${outcome(assessed)}`);
       const stapled = run("xcrun", ["stapler", "validate", app]);
@@ -395,6 +463,10 @@ export async function verifyPackage(dmg: string, log: (line: string) => void): P
     } else {
       log("--   not signed with a Developer ID certificate, so Gatekeeper's assessment and the notarization ticket are not checked");
     }
+    const updateConfig = existsSync(join(app, UPDATE_CONFIG));
+    const finding = updateConfigFinding(developerId, updateConfig);
+    check(finding === undefined, "the update configuration", finding ?? "");
+    log(updateConfig ? `ok   the app holds ${UPDATE_CONFIG}, so it can update itself` : `ok   the app holds no ${UPDATE_CONFIG}, so it asks GitHub for no update`);
 
     const onDisk = run("du", ["-sk", app]);
     log(`size ${dmg}: ${statSync(dmg).size} bytes; the app copied out of it: ${onDisk.stdout.split("\t")[0]} KiB on disk (du -sk)`);

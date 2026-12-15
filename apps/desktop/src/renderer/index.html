@@ -319,6 +319,11 @@
       /* What the window has to tell: that it is reconnecting, or a request the daemon refused. */
       #status.notice { color: var(--state-failed); }
       #status:empty::before { content: "\00a0"; }
+      /* The notice of a newer release, which the status line ends in on a line of its own, in the ink of what the line says and never in a failure's colour: a button with no ground that opens the update's dialog. */
+      #update-notice { display: block; margin-top: var(--space-2); padding: 0; text-align: left; color: var(--ink-strong); }
+      #update-notice:hover, #update-page:hover { text-decoration: underline; }
+      /* The releases page in the update's dialog: its address, as a link on no ground. */
+      #update-page { padding: 0; text-align: left; overflow-wrap: anywhere; color: var(--ink-strong); }
 
       #summary-screen { display: flex; flex-direction: column; box-sizing: border-box; overflow: auto; padding: var(--space-11) var(--space-10) 0; }
       #summary-head { display: flex; flex-direction: column-reverse; gap: var(--space-4); }
@@ -1550,6 +1555,18 @@
           <button type="submit" id="machine-submit" class="primary">Save</button>
         </div>
       </form>
+    </dialog>
+    <!-- The update's dialog: what the look for a newer release found, or how far its download or the restart into it is, the sessions the restart keeps running where it is offered, under them the releases page as a link, and at its foot the download or the restart where one is offered, as the main button (./update.ts). -->
+    <dialog id="update-dialog" aria-labelledby="update-head">
+      <h2 id="update-head" class="head"></h2>
+      <p id="update-says" class="says"></p>
+      <div id="update-sessions" hidden></div>
+      <p class="says"><button type="button" id="update-page"></button></p>
+      <div class="row end">
+        <button type="button" id="update-close" class="primary">Done</button>
+        <button type="button" id="update-download" class="primary" hidden></button>
+        <button type="button" id="update-restart" class="primary" hidden></button>
+      </div>
     </dialog>
     <dialog id="hidden-dialog">
       <h2 class="head">Hidden repositories</h2>

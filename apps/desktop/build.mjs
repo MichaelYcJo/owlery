@@ -20,8 +20,8 @@ await Promise.all([
     outfile: join(out, "main.js"),
     platform: "node",
     format: "cjs",
-    // Native and Electron modules load at run time, never bundled.
-    external: ["electron", "node-pty", "ws", "bufferutil", "utf-8-validate"],
+    // Native and Electron modules load at run time, never bundled. So does electron-updater, from the package's `node_modules`, and only in a build that can update itself (src/main/update-source.ts).
+    external: ["electron", "node-pty", "ws", "bufferutil", "utf-8-validate", "electron-updater"],
   }),
   // The chain command, which a pane's session runs with Electron's Node through the launcher the daemon writes: it is built from the daemon's modules and stands beside the daemon's script, so it finds the role bundle where the daemon does.
   esbuild.build({

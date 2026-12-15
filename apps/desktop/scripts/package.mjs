@@ -1,4 +1,6 @@
-// Packages the app into out/Owlery-arm64.dmg: `packageApp` of
+// Packages the app into out/Owlery-arm64.dmg, with the update's files where
+// it signs with the Developer ID certificate, and lists the release's files
+// in out/release-files.txt: `packageApp` of
 // `src/package/package.ts`, run on the Node that runs this script, with the
 // packager's `build` handed in. esbuild bundles the module and the bundle runs
 // in this process from memory, as `scripts/settle.mjs` runs the settle.

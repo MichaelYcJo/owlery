@@ -2,7 +2,7 @@
 // the window's own state, the connection to the daemon, and the pieces every
 // part draws with. Each part, a module of its own, draws what the functions
 // of the modules of ./view/ return.
-import type { InstalledApp } from "../shared/ipc";
+import type { InstalledApp, UpdateState } from "../shared/ipc";
 import type { ClientMessage, Look, ServerMessage } from "../shared/protocol";
 import type { AgentState, AskedQuestion, HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
 import type { HeavyRan, KeepAwake, Machine } from "../shared/protocol-machine";
@@ -40,6 +40,8 @@ export const held = {
   archived: [] as WorkItem[],
   /** The editors and the terminals the main process found installed, asked for once at load. A menu offers to open a folder in each. */
   apps: [] as InstalledApp[],
+  /** What the main process holds of a newer release, asked at load and told at each change since: the status line names an available version after what it says (./update). */
+  update: { kind: "none" } as UpdateState,
   /** What the status line says of the daemon in place of its state, or nothing: that the daemon is of another build, as the main process answered when this page asked for the daemon (./view/connection, `daemonNotice`). A notice of the window's own stands before it. */
   daemonNotice: "",
   /** What the daemon said, in the last `ready`, of a `repositories.json` it could not read at its start and where it kept the file, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view/connection, `statusNotice`). */
