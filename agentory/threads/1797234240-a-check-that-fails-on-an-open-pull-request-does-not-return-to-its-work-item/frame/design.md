@@ -134,12 +134,12 @@ The daemon outlives the window while a session lives, and holds each work item's
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: Where the daemon stores no pull request for it, as for one a pane's session opened, it looks for the branch's open pull request with `gh pr list`.
-  to: A work item whose branch was pushed, so that it has an upstream or a remote-tracking branch of its name, and that stores no open pull request, as one whose pull request a person opened outside Owlery or a pane's session opened, is looked for among its repository's open pull requests, with one `gh pr list` of the repository at most once each 5 minutes. A pull request of the same repository whose head is that branch is followed from then on, and where two are, none is.
+  to: A work item whose branch was pushed, so that its upstream is a remote's branch and not the work item's base, or a remote holds a remote-tracking branch of its name, and that stores no open pull request, as one whose pull request a person opened outside Owlery or a pane's session opened, is looked for among its repository's open pull requests, with one `gh pr list` of the repository at most once each 5 minutes. A pull request of the same repository whose head is that branch is followed from then on, and where two are, none is.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 데몬이 그 작업의 PR을 저장하지 않았으면, pane의 세션이 연 PR처럼, `gh pr list`로 브랜치의 열린 PR을 찾습니다.
-  to: 브랜치를 올려서 upstream이나 같은 이름의 원격 추적 브랜치가 있고 열린 PR을 저장하지 않은 작업은, 사람이 Owlery 밖에서 연 PR이나 pane의 세션이 연 PR처럼, 저장소의 열린 PR 가운데서 찾습니다. 저장소마다 많아야 5분에 한 번 `gh pr list`를 한 번 부릅니다. 같은 저장소에서 그 브랜치를 head로 둔 PR이 하나면 그때부터 지켜보고, 둘이면 어느 것도 지켜보지 않습니다.
+  to: 브랜치를 올려서 upstream이 작업의 base가 아닌 리모트의 브랜치이거나 리모트에 같은 이름의 원격 추적 브랜치가 있고, 열린 PR을 저장하지 않은 작업은, 사람이 Owlery 밖에서 연 PR이나 pane의 세션이 연 PR처럼, 저장소의 열린 PR 가운데서 찾습니다. 저장소마다 많아야 5분에 한 번 `gh pr list`를 한 번 부릅니다. 같은 저장소에서 그 브랜치를 head로 둔 PR이 하나면 그때부터 지켜보고, 둘이면 어느 것도 지켜보지 않습니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -154,12 +154,12 @@ The daemon outlives the window while a session lives, and holds each work item's
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: The work item's line shows whether the checks run, passed or failed, and names the first that failed.
-  to: The work item's line shows whether the checks run, passed or failed, and names the first that failed. A check that failed at the pull request's head is an event of the work item, which the daemon stores with the pull request: the check's name, its address, the head and when the daemon first read it failed, in fields that name no CI vendor. The daemon reads once what GitHub gives of the failure, at the head's commit id: a check run's output and its annotations at the level `failure`, the log of the failed steps of a check run GitHub's Actions ran, and a commit status's description. It keeps the last 262,144 characters of that text in its run folder and sends it to a window that asks, so the lists carry none of it. The window raises one notification for each event, which names the check. A read that no longer lists the check failed at the head, because it passed, runs again or the head moved, clears the event and removes its text. No event starts an agent or a chain.
+  to: The work item's line shows whether the checks run, passed or failed, and names the first that failed. A check that failed at the pull request's head is an event of the work item, which the daemon stores with the pull request: the check's name, its address, the head and when the daemon first read it failed, in fields that name no CI vendor. The daemon reads once what GitHub gives of the failure, at the head's commit id: a check run's output and its annotations at the level `failure`, the log of the failed steps of a check run GitHub's Actions ran, and a commit status's description. It keeps the last 262,144 characters of that text in its run folder and sends it to a window that asks, so the lists carry none of it. The window raises one notification for each event, which names the check. A read that no longer lists the check failed at the head, because it passed, runs again or the head moved, clears the event and removes its text. The daemon reads the failures of at most four events at once, and keeps the end of a job's log. No event starts an agent or a chain.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 작업의 줄은 검사가 도는지, 통과했는지, 실패했는지를 보이고 처음 실패한 검사의 이름을 말합니다.
-  to: 작업의 줄은 검사가 도는지, 통과했는지, 실패했는지를 보이고 처음 실패한 검사의 이름을 말합니다. PR의 head에서 실패한 검사는 작업의 사건이고, 데몬은 그것을 PR과 함께 저장합니다. 사건은 검사의 이름, 주소, head, 데몬이 처음 실패로 읽은 때를 담고, 어느 필드도 CI 업체의 이름을 쓰지 않습니다. 데몬은 실패에 대해 GitHub가 주는 것을 head의 커밋 ID에서 한 번 읽습니다. 체크 런의 출력과 `failure` 수준의 주석, GitHub의 Actions가 돌린 체크 런이면 실패한 단계의 로그, 커밋 상태이면 그 설명입니다. 그 글의 마지막 262,144자를 실행 폴더에 두고 요청한 창에 보내므로, 목록에는 그 글이 실리지 않습니다. 창은 사건마다 검사의 이름을 말하는 알림을 하나 띄웁니다. 그 검사가 통과했거나 다시 돌거나 head가 움직여서 읽기가 더는 head에서 그 검사를 실패로 보이지 않으면, 사건은 사라지고 그 글도 지워집니다. 어떤 사건도 에이전트나 체인을 시작하지 않습니다.
+  to: 작업의 줄은 검사가 도는지, 통과했는지, 실패했는지를 보이고 처음 실패한 검사의 이름을 말합니다. PR의 head에서 실패한 검사는 작업의 사건이고, 데몬은 그것을 PR과 함께 저장합니다. 사건은 검사의 이름, 주소, head, 데몬이 처음 실패로 읽은 때를 담고, 어느 필드도 CI 업체의 이름을 쓰지 않습니다. 데몬은 실패에 대해 GitHub가 주는 것을 head의 커밋 ID에서 한 번 읽습니다. 체크 런의 출력과 `failure` 수준의 주석, GitHub의 Actions가 돌린 체크 런이면 실패한 단계의 로그, 커밋 상태이면 그 설명입니다. 그 글의 마지막 262,144자를 실행 폴더에 두고 요청한 창에 보내므로, 목록에는 그 글이 실리지 않습니다. 창은 사건마다 검사의 이름을 말하는 알림을 하나 띄웁니다. 그 검사가 통과했거나 다시 돌거나 head가 움직여서 읽기가 더는 head에서 그 검사를 실패로 보이지 않으면, 사건은 사라지고 그 글도 지워집니다. 데몬은 한 번에 많아야 네 사건의 실패를 읽고, 작업 로그는 그 끝을 남깁니다. 어떤 사건도 에이전트나 체인을 시작하지 않습니다.
 - change
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
