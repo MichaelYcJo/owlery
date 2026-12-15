@@ -274,7 +274,7 @@ describe("a release opened from a milestone's issues", () => {
     await c.message("done", (m) => m.requestId === 6);
     // The second issue's read fails at the hand-over, which undoes the work items it made. A second press of the version continues the opening it holds.
     gh.write("view-8.json", "{ not json");
-    c.send(press(repo, 2, { issues: [8], versionMove: 8 }));
+    c.send(press(repo, 2));
     expect((await c.message("error", (m) => m.requestId === 2)).message).toMatch(/^Issue #8 could not be handed over, so no work item was created: /u);
     expect((await c.message("inbox", (m) => m.releases?.[0]?.stopped?.step === "hand-over")).workItems.map((item) => item.issue?.number)).toEqual([7]);
     gh.write("view-8.json", viewed(8, "Start a work item when a place frees"));
@@ -295,11 +295,36 @@ describe("a release opened from a milestone's issues", () => {
     expect((await c.message("error", (m) => m.requestId === 4)).message).toBe("Release 0.8.0 is open already, so it has nothing left to continue");
   });
 
+  it("refuses a second press of a version whose opening stopped where it names other issues or answers than the opening holds, and moves, makes and hands over nothing for it (A10)", async () => {
+    const { repo, gh, c } = await releasing();
+    gh.fail("make", 1, "gh: Validation Failed (HTTP 422)");
+    c.send(press(repo, 1));
+    await c.message("error", (m) => m.requestId === 1);
+    const kept = `Release 0.8.0 of this repository stopped while it opened, and it opens with the issues #7, #8 and the answers its first press gave: continue it from the list of releases, or type another version`;
+    for (const [requestId, other] of [
+      [2, { issues: [7], versionMove: 7 }],
+      [3, { versionMove: 7 }],
+      [4, { order: "Track 1: #8, #7." }],
+      [5, { route: { route: "inspection", destination: "pull-request" } }],
+      [6, { route: { route: "whole", destination: "stop" } }],
+      [7, { releaseMerge: "owlery" }],
+    ] as const) {
+      c.send(press(repo, requestId, other));
+      expect((await c.message("error", (m) => m.requestId === requestId)).message, JSON.stringify(other)).toBe(kept);
+    }
+    expect(gh.calls().filter((call) => call.includes("-X POST") || call.startsWith("issue "))).toHaveLength(1);
+    // The last lists the daemon sent still hold the one release, stopped where its first press stopped, with what that press named.
+    const last = c.messages.filter((m) => m.type === "inbox").at(-1) as Extract<(typeof c.messages)[number], { type: "inbox" }> | undefined;
+    expect(last?.releases).toEqual([expect.objectContaining({ issues: [7, 8], versionMove: 8, stopped: expect.objectContaining({ step: "milestone" }) })]);
+  });
+
   it("runs two presses of one version one after the other: the second, from another client, is refused as open, and nothing is made twice (A10)", async () => {
     const { repo, gh, c, url } = await releasing();
     const other = await client(url);
     await other.message("ready");
     c.send(press(repo, 1));
+    // The second press is sent once the daemon lists the first one's release, so the daemon has taken the first press before the second arrives.
+    await other.message("inbox", (m) => m.releases?.[0]?.version === "0.8.0");
     other.send(press(repo, 2));
     await c.message("releaseOpened", (m) => m.requestId === 1);
     expect((await other.message("error", (m) => m.requestId === 2)).message).toBe("Release 0.8.0 of this repository is already open in Owlery");

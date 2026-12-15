@@ -194,7 +194,10 @@ export class ReleasesSubject {
    * daemon keeps, a repository with no remote to push to, a `gh` that is
    * missing or not logged in, a remote whose default branch cannot be read,
    * and what `release-opening.ts#standingRefusal` refuses. A press for a
-   * version whose opening the daemon holds stopped continues that opening.
+   * version whose opening the daemon holds stopped continues that opening,
+   * where it names the issues, the issue that moves the version, the order,
+   * the route and who merges the release as that opening holds them, and is
+   * refused with a sentence otherwise.
    * Otherwise it keeps the release `opening` and runs its steps (`run`).
    */
   openRelease(socket: WebSocket, message: Extract<ClientMessage, { type: "openRelease" }>): void {
@@ -205,7 +208,14 @@ export class ReleasesSubject {
       if (typeof version !== "string" || !isReleaseVersion(version)) throw new Error(inputRefusal(message, [], null) ?? "no version");
       const held = this.releases.releases().find((release) => release.repositoryId === repository.id && release.version === version && (release.state === "open" || release.state === "opening"));
       if (held?.state === "open") throw new Error(standingRefusal(version, { tagStands: false, milestoneClosed: false, heldOpen: true }) ?? "");
-      if (held !== undefined) return this.run(socket, held.id, message);
+      if (held !== undefined) {
+        // A press that names other issues or answers than the stopped opening holds would be dropped by a continue, which runs the steps on what the release holds, so it is refused and says so.
+        const route = message.route as { route?: unknown; destination?: unknown } | undefined;
+        const asked = JSON.stringify([message.issues, message.versionMove, message.order, route?.route, route?.destination, message.releaseMerge]);
+        const kept = JSON.stringify([held.issues, held.versionMove, held.order, held.answers.route.route, held.answers.route.destination, held.answers.releaseMerge.by]);
+        if (asked !== kept) throw new Error(`Release ${version} of this repository stopped while it opened, and it opens with the issues ${held.issues.map((number) => `#${String(number)}`).join(", ")} and the answers its first press gave: continue it from the list of releases, or type another version`);
+        return this.run(socket, held.id, message);
+      }
       const remote = releaseRemoteOf(await this.remotes(folder));
       const cli = await this.cli(folder, "open the release");
       const read = remoteReadOf(await this.gitOf(folder, cli)(["ls-remote", "--symref", remote, "HEAD", `refs/heads/${releaseBranch(version)}`, `refs/tags/${releaseTag(version)}`]), releaseBranch(version), releaseTag(version));
