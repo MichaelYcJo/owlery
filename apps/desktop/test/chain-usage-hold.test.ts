@@ -10,7 +10,7 @@
 // daemon shows: the values a session hands over, the stages listed, the
 // sessions started and the chain's rest. Every session runs on the fake
 // adapter, on a temporary repository, and no case starts an agent or a pane.
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleFeature } from "../src/daemon/adapters/adapter";
@@ -100,6 +100,38 @@ describe("a chain near its account's usage limit", () => {
       return chain?.state === "rested" && c.messages.filter((m) => m.type === "inbox" && m.workItems.some((item) => item.id === id && item.chain?.state === "running")).length >= 2 ? chain : undefined;
     });
     expect([again.says, again.resumesAt, again.stages.length]).toEqual([`The chain waits for the usage limit of System default: 5-hour limit at 100%, reached. It goes on once it resets, ${timeWords(RESETS, NOW)}.`, RESETS, 2]);
+  });
+
+  describe("a default account other than System default", () => {
+    /** The work item `Held work`, whose run folder keeps the account `Work` as the default with the limit values given, and System default with none. */
+    const accountWorld = (limits: object[]) =>
+      world(async () => {
+        const built = await stageWorld("built", ["Held work"]);
+        const folder = join(built.base, "work-account");
+        mkdirSync(folder);
+        writeFileSync(join(built.runDir, "accounts.json"), JSON.stringify({ nextId: 2, defaultId: 1, accounts: [{ id: 1, name: "Work", adapter: "fake", folder, made: false, limits }], adding: [], systemLimits: [] }));
+        return built;
+      });
+    /** `Work` at 95% of its 5-hour window, and `Work` with no value. */
+    const nearWork = accountWorld([{ ...NEAR, at: NOW - 60_000 }]);
+    const freshWork = accountWorld([]);
+
+    it("holds the first stage of a start by the values of the account its session would run under, and names that account (S1, S2)", async () => {
+      const { adapter, started } = noted(roles({ proofer: clean }));
+      const { c, workItems } = await standing(cleanups, ["Held work"], { world: nearWork, roleAdapter: adapter });
+      const { id } = workItems[0]!;
+      expect(await c.startChain(id)).toBe("done");
+      const held = await c.chain(id, "rested");
+      expect([held.says, held.resumesAt, held.stages, started]).toEqual([`The chain waits for the usage limit of Work: 5-hour limit at 95%. It goes on once it resets, ${timeWords(RESETS, NOW)}.`, RESETS, [], []]);
+    });
+
+    it("reads a round's end at the usage limit from the values of the account its session ran under, and names that account (S9)", async () => {
+      const { c, workItems } = await standing(cleanups, ["Held work"], { world: freshWork, roleAdapter: roles({}, { limitEnd: (_prompt, role) => (isProofer(role) ? REACHED : null) }) });
+      const { id } = workItems[0]!;
+      expect(await c.startChain(id)).toBe("done");
+      const held = await c.chain(id, "rested");
+      expect([held.says, held.stages.map(({ failure, reached }) => [failure, reached])]).toEqual([`Review round 1 ended at the usage limit of Work. The chain goes on from its last finished stage once the limit resets, ${timeWords(RESETS, NOW)}.`, [[`the usage limit of Work was reached, and it resets ${timeWords(RESETS, NOW)}`, "usage"]]]);
+    });
   });
 
   describe("a share of the usage limit the person set above the value's", () => {
