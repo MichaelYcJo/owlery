@@ -121,9 +121,9 @@ export function composed(parts: readonly (string | null)[]): string {
  * annotations at the level `failure` where it counts any, and, where GitHub's
  * Actions ran it, the log of its failed steps as `gh run view --job <id>
  * --log-failed` prints it, kept from its end, its control sequences taken out
- * (`plainText`). Where no check run matches, it reads the commit's statuses, and the one
- * matched gives its description. It throws where a call fails or an answer
- * does not read.
+ * (`plainText`). Where no check run matches, it reads the commit's statuses,
+ * and the one matched gives its description. It throws where a call fails or
+ * an answer does not read.
  */
 export async function readCheckOutput(gh: GhRead, url: string, event: Pick<FailedCheck, "name" | "link" | "head">): Promise<string> {
   const { host, owner, name } = repositoryOf(url);
