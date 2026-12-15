@@ -15,7 +15,11 @@
 # https://github.com/team-flows/review-kit first, the search of code for that
 # source's address with two copies of its workflow and one of its module in
 # other repositories beside a hit of the source's own file, and the read of a
-# repository's topics with none. Each call's arguments are noted on one line
+# repository's topics with none. It answers the daemon's read of a
+# repository's draft releases (`api graphql`, the person's permission and the
+# newest releases) with the permission ADMIN, three drafts, one of them with
+# no title, and one published release, which the inbox's group of drafts does
+# not show. Each call's arguments are noted on one line
 # of `sample-gh.calls` in the daemon's run folder, so the run reads that every
 # call came here and was a read. A call that is none of these exits 97: the
 # run starts no chain, so nothing opens or edits a pull request, nothing
@@ -61,8 +65,12 @@ case "$1 $2" in
   "repo view")
     printf '{"repositoryTopics":null}\n'
     ;;
+  "api graphql")
+    draft() { printf '{"name":"%s","tagName":"%s","isDraft":true,"url":"https://github.com/owner/project/releases/tag/untagged-%s","createdAt":"%s"}' "$1" "$2" "$3" "$4"; }
+    printf '{"data":{"repository":{"viewerPermission":"ADMIN","releases":{"nodes":[%s,%s,%s,{"name":"Release 0.1.0","tagName":"v0.1.0","isDraft":false,"url":"https://github.com/owner/project/releases/tag/v0.1.0","createdAt":"2026-10-30T09:00:00Z"}]}}}}\n' "$(draft 'Release 0.3.0' v0.3.0 a3f9c1d20b7e 2026-12-12T10:20:00Z)" "$(draft '' v0.2.1 7c1e5b90d4a2 2026-12-05T08:00:00Z)" "$(draft 'Release 0.2.0' v0.2.0 e82b6a4f13c0 2026-11-24T16:45:00Z)"
+    ;;
   *)
-    echo "the stand-in for gh answers pr view, issue list, issue view, search repos, search code and repo view alone" >&2
+    echo "the stand-in for gh answers pr view, issue list, issue view, search repos, search code, repo view and api graphql alone" >&2
     exit 97
     ;;
 esac

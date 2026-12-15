@@ -23,7 +23,7 @@
 // questions wait for the person's answers, beside one more made through
 // the form and archived with its folder removed before the look,
 // and writes one PNG file for each view (the summary,
-// the inbox, the question screen at the request, a work item's view, the find bar over that view's pane, the
+// the inbox, the inbox scrolled to its group of draft releases, the question screen at the request, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, that view with its
 // proofer's place pressed and round 1's record shown, the view of the lapsed one, that work item's commits in the inbox's preview, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose build of phase 2 failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the route dialog of the one made on "Review only", the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
@@ -219,6 +219,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { pngSize, runFolder, type Shot, shots, themesAsked } from "./screenshots";
 import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN } from "./screenshots-scene";
@@ -274,12 +275,14 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(written.map(pngSize)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
     expect(new Set(written.map((bytes) => createHash("sha256").update(bytes).digest("hex"))).size).toBe(wanted.length);
-    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, and the dialog of the shared workflows' search by the mark, its count of a source's copies and its read of the repository's topics. No call wrote to an issue or set a topic, and none reached GitHub.
+    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, and the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`. No call wrote to an issue or set a topic, and none reached GitHub.
+    const DRAFTS_CALL = DRAFTS_ARGS.join(" ");
     const calls = readFileSync(join(app.userData, "run", "sample-gh.calls"), "utf8").split("\n").filter((line) => line !== "");
     expect(calls.filter((call) => call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("issue list ")).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith(`issue list --state open --search ${FOUND_WORD} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("search repos ") || call.startsWith("search code ") || call.startsWith("repo view ")).length).toBeGreaterThan(0);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view "))).toEqual([]);
+    expect(calls.filter((call) => call === DRAFTS_CALL).length).toBeGreaterThan(0);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL)).toEqual([]);
   }, 300_000);
 });
