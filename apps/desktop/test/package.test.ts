@@ -6,12 +6,12 @@
 // Dock's image of a packaged app. No case runs the packager: a run downloads Electron's
 // archive and takes many seconds, so `package` and `package:verify` are
 // recorded runs of the phase that built them.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { dockImage } from "../src/main/dock-image";
-import { BUNDLE_ID, checkTag, iconImages, packageApp, packagerConfig, releaseFiles, SIGNING_VARIABLES, signingWay, updateConfigFinding } from "../src/package/package";
+import { BUNDLE_ID, type Build, checkTag, iconImages, packageApp, packagerConfig, releaseFiles, SIGNING_VARIABLES, signingWay, updateConfigFinding } from "../src/package/package";
 
 /** Each of the five variables, set to text. */
 const ALL = Object.fromEntries(SIGNING_VARIABLES.map((name) => [name, `${name}-value`]));
@@ -88,6 +88,53 @@ describe("packageApp", () => {
     try {
       await expect(packageApp(dir, env, packager, () => {}, "v0.1.0")).rejects.toThrow("The build of dist/ failed");
       expect(env).toEqual({ PATH: "/usr/bin" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * A folder the command packages through to the packager: the app's
+   * package.json, a `build.mjs` that builds nothing, and the two drawings of
+   * the icon, each a black square.
+   */
+  const buildable = (): string => {
+    const dir = bare();
+    writeFileSync(join(dir, "build.mjs"), "");
+    mkdirSync(join(dir, "assets", "icon"), { recursive: true });
+    const square = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#000"/></svg>`;
+    for (const drawing of ["app-icon.svg", "app-icon-small.svg"]) writeFileSync(join(dir, "assets", "icon", drawing), square);
+    return dir;
+  };
+  /** A packager that writes each of `names` under `out/` of the folder it is handed, as the packager writes its files. */
+  const writing =
+    (names: string[]): Build =>
+    async ({ projectDir }) => {
+      mkdirSync(join(projectDir, "out"), { recursive: true });
+      for (const name of names) writeFileSync(join(projectDir, "out", name), name);
+      return names;
+    };
+
+  it("lists the files the release carries in out/release-files.txt once the packager wrote each, the .dmg alone where it signs ad hoc", async () => {
+    const dir = buildable();
+    try {
+      const packaged = await packageApp(dir, {}, writing(["Owlery-arm64.dmg"]), () => {}, "v0.1.0");
+      expect(packaged.files).toEqual(["Owlery-arm64.dmg"]);
+      expect(readFileSync(join(dir, "out", "release-files.txt"), "utf8")).toBe("Owlery-arm64.dmg\n");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses where the packager wrote no file the release carries, though an earlier run's file of that name stood, and lists none", async () => {
+    const dir = buildable();
+    const blockmap = join(dir, "out", "Owlery-0.1.0-arm64-mac.zip.blockmap");
+    mkdirSync(join(dir, "out"));
+    writeFileSync(blockmap, "an earlier run's");
+    writeFileSync(join(dir, "out", "release-files.txt"), "an earlier run's\n");
+    try {
+      await expect(packageApp(dir, { ...ALL }, writing(["Owlery-arm64.dmg", "latest-mac.yml", "Owlery-0.1.0-arm64-mac.zip"]), () => {}, "v0.1.0")).rejects.toThrow(`The packager ended without writing ${blockmap}.`);
+      expect(existsSync(join(dir, "out", "release-files.txt"))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
