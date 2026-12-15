@@ -76,3 +76,33 @@ The audited commit is `5eb0d3d29`, against the base `origin/release/v0.8.0` at `
 target: 5eb0d3d29bae7c457671b9cc0dae77eca780e524 against 0423514ee462eb1b9c055a3147272658938bf6dc
 Verdict: withheld reason: `frame/plan.md` *Phases*, phase 1, whose Status cell holds `built fd8fc6af8, fixed de4760825`, has no `trail/phases/phase-1.md` while `routing.md`'s `Implementation` row reads `crafter`, so the declared party left no record of the phase, which the plugin's `agents/inspector.md` step 4 withholds on (the crafter's build, and the orchestrator's frame drawn after it; `gaps.md` *Not done* says no phase record was written). The earlier block's three reasons are settled: the broad run at `5eb0d3d29` passed, the frame stands, and the S2 of #1281 case fails with the *Job* sentence taken out
 ```
+
+## The run at `5eb2f2c29`
+
+The audited commit is `5eb2f2c29`, against the base `origin/release/v0.8.0` at `0423514ee`. The newest verdict block names `5eb0d3d29`, which HEAD descends from (`git merge-base --is-ancestor`, exit 0). The commits since it, as `git -C <root> log --ignore-submodules=none --no-merges --name-only 5eb0d3d29..HEAD ^0423514ee` lists them, are `e32d0eab6` (`inspection.md`, `trail/gate.md`) and `5eb2f2c29` (`gaps.md`, `trail/phases/phase-1.md`). None touches `trail/rounds/` or a path outside the work item's directory, and no merge of the base follows the block. So this run reads the block's reason, the gate's record, and the sentences those commits add, as the rule *The inspection covers HEAD, and a re-run audits what came after* gives. No suite ran in this run, as the spawn asked. The code is unchanged since `5eb0d3d29` (`git -C <root> diff --stat 5eb0d3d29 HEAD -- . ':!agentory'` prints nothing), so each run of the run at `5eb0d3d29` stands for HEAD's code.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| `agentic red --from 1918ab856` turned 4 cases red against the code before the change | `trail/phases/phase-1.md`, *Runs of the build*, third item | none run again: the run at `5eb0d3d29` above, with `stage-commit.ts` written from `0423514ee`; `git -C <root> rev-parse fd8fc6af8^` prints `1918ab856`, and `git -C <root> diff --stat 1918ab856 0423514ee -- apps/desktop/src/daemon/stage-commit.ts` prints nothing | holds, executed at `5eb0d3d29`: 4 failed and 21 passed, each on the missing shot. `1918ab856` holds the same `stage-commit.ts` as the base the run took |
+| `agentic mutate src/daemon/stage-commit.ts` gave 2 of 2 red | `trail/phases/phase-1.md`, fourth item | none run again: the record names neither mutant. The run at `5eb0d3d29` broke the shots clause of `passWrites` two ways at the same code: taken out (the base's `stage-commit.ts`) and widened past the folder's boundary (`startsWith`) | holds for both breaks of the clause, executed at `5eb0d3d29`: the first turned 4 cases red, and the second turned the sibling-folder case red at `gate-failure-stages.test.ts:139`. Whether the crafter's two mutants were these two the record does not say, so this row answers the unit and not the crafter's run |
+| `agentic red --from da5fdb347 ...` gave 1 failed and 28 passed at the old definition | `trail/phases/phase-1.md`, fifth item | none run again: the run at `5eb0d3d29` above, with `crafter.md` written from `0423514ee` | holds, executed at `5eb0d3d29`: 1 failed and 28 passed, the S2 of #1281 case at `role-bundle-review.test.ts:424` |
+| The typecheck exits 0, and the narrow files pass | `trail/phases/phase-1.md`, first and second items | none run: the broad run of `trail/gate.md` at `5eb0d3d29` ran the typecheck and the test files the change reaches | holds: answered by the broad run of `trail/gate.md` at `5eb0d3d29`, which only the work item's records follow |
+
+## The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/plan.md` *Phases*, phase 1, with `routing.md` `Implementation` `crafter` (the newest block's reason) | the inspector and a script read each phase whose Status cell holds a commit for its record | `git -C <root> ls-files agentory/threads/<item>/trail/phases`: `trail/phases/phase-1.md`, with its heading `## What this phase found` | holds: the record stands. It says it was written after the build, against the frame drawn later, and it holds the build's `seen red` and mutation claims (rows above). The newest block's reason is settled |
+| `gaps.md` `## Not verified`, row 2, now closed (the broad gate, the lint and the file-size check) | the settle reads it as closed by the gate | `trail/gate.md`, the block `run: 5eb0d3d29 against 0423514ee` and its sentence "passed"; `scripts/gate.mjs:1-15`; the repository's two `package.json` files | holds: the cell names the gate at `5eb0d3d29`, which passed, and says the repository has no lint command, which the manifests bear out (no `lint` script). `gate.mjs` runs the file-size notice with the typecheck and the test files. The notice decides nothing |
+| `gaps.md` `## Not verified`, row 1, closed by reading | the settle reads it as closed by reading | unchanged since `5eb0d3d29`; the row of the run at `5eb0d3d29` | holds, read |
+| `gaps.md` `## Not done`, as `5eb2f2c29` rewrote it | a person reads it in the pull request body | `trail/phases/phase-1.md` at HEAD; `frame/plan.md` *Operational impact* | holds: the record was written after the build, and no version move stands |
+| The frame, `changelog.md`, `routing.md` | — | `git -C <root> diff 5eb0d3d29..HEAD -- agentory/threads/<item>/` | unchanged since the run at `5eb0d3d29`, whose rows stand |
+| `trail/gate.md` | the gate's record of a broad run at the audited commit | `git -C <root> log --ignore-submodules=none --no-merges --name-only 5eb0d3d29..5eb2f2c29 ^0423514ee` | holds, executed: the newest `iadd` block names `5eb0d3d29`, an ancestor of HEAD, and only paths under `agentory/threads/<item>/` follow it. No `on-base:` line and no line naming a file `failing in one run of two` stands. No gate ran beside this spawn, so the record was read at once |
+| The check's account of closes owed | `skills/code-review/scripts/chain_check.py`, the plugin's | `python3 <plugin>/skills/code-review/scripts/chain_check.py --baseline 0423514ee --root <root> --inspecting` | executed, exit 0: it names no confirmation owed, and the newest block holds no `confirms:` line |
+
+```iadd
+target: 5eb2f2c298b103f96d7d52d1e1eac2ff41ece368 against 0423514ee462eb1b9c055a3147272658938bf6dc
+Verdict: cleared
+```
