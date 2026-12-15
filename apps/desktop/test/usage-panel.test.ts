@@ -261,6 +261,8 @@ describe("the usage meter and its panel in the built app", () => {
       return lists.sessions.filter((session) => session.workItemId === alpha?.id).map((session) => session.id);
     };
     const before = await panesOfAlpha();
+    await app.click(`#repositories button[data-work-item]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "Alpha" && document.querySelectorAll("#tabs .tab").length === 2`, "the view of Alpha with its two panes");
     // A third pane of Alpha, a shell under Home, comes in front.
     await app.click(`#pane-buttons button[data-kind="shell"]`);
     await app.until(`document.querySelectorAll("#tabs .tab").length === 3 && document.querySelector("#tabs .tab:last-child").classList.contains("active")`, "Alpha's third pane in front");
