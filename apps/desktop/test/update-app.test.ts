@@ -100,6 +100,8 @@ describe("the update in the built app", () => {
     await tell({ kind: "available", version: "9.9.9" });
     await app.until(`document.querySelector("#status #update-notice")?.textContent === "Owlery 9.9.9 is available."`, "the notice of 9.9.9 in the status line");
     expect(await app.evaluate(`document.getElementById("status").textContent`)).toBe("Daemon running, no agentOwlery 9.9.9 is available.");
+    // What a pointer that rests on the notice is told its press opens.
+    expect(await app.evaluate(`document.querySelector("#status #update-notice").title`)).toBe("Show the newer release");
     await app.click("#update-notice");
     await app.until(`document.getElementById("update-dialog").open`, "the update's dialog open");
     expect(await dialog()).toEqual({ open: true, head: "Owlery 9.9.9 is available", says: "It is the newest published release. The releases page says what it changes. Nothing is downloaded until it is asked for.", page: "github.com/MichaelYcJo/owlery/releases/latest" });
