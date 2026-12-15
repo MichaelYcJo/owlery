@@ -5,7 +5,7 @@
 // no version, of a folder that holds no app, of a symbolic link named as an
 // app, of an app with a folder beside it, and a file that is no zip. No app
 // signed with a Developer ID certificate stands on the machine, so the
-// accepted arm is the owner's run of Q1 of the work item's questions. Where a case stands in for one tool, it
+// accepted arm is the owner's run of Q1 of the work item's questions. Where a case stands in for a tool, it
 // says which, and the others run. The order of the checks and their words
 // stand in ./update-trust.test.ts.
 import { execFileSync } from "node:child_process";
@@ -13,7 +13,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeF
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { CODESIGN, DITTO, type Ran, systemTrust, updateTrust } from "../src/main/update-trust";
+import { CODESIGN, DITTO, type Ran, SPCTL, systemTrust, updateTrust } from "../src/main/update-trust";
 import { removeFolder } from "./remove-folder";
 
 describe("updateTrust on the Mac's own tools", () => {
@@ -68,8 +68,8 @@ describe("updateTrust on the Mac's own tools", () => {
     if (folder) removeFolder(folder);
   });
 
-  /** The Mac's acts, with the running app's signature read from `running`, and the runs of `codesign` with a requirement noted with their codes. */
-  const judge = (running: string, standIns: { display?: Ran; requirement?: Ran } = {}) => {
+  /** The Mac's acts, with the running app's signature read from `running`, and the runs of `codesign` with a requirement noted with their codes. `display`, `requirement` and `assessment` stand in for `codesign --display`, `codesign` with a requirement and `spctl`. */
+  const judge = (running: string, standIns: { display?: Ran; requirement?: Ran; assessment?: Ran } = {}) => {
     const system = systemTrust(running);
     const requirements: number[] = [];
     const trust = updateTrust({
@@ -81,6 +81,7 @@ describe("updateTrust on the Mac's own tools", () => {
           requirements.push(ran.code);
           return ran;
         }
+        if (command === SPCTL && standIns.assessment) return standIns.assessment;
         return system.run(command, args);
       },
     });
@@ -125,8 +126,8 @@ describe("updateTrust on the Mac's own tools", () => {
     expect(requirements).toEqual([]);
   });
 
-  it("reads the version from the signed app's Info.plist, and refuses an app of another version than the release offers or of none (S7)", async () => {
-    const { trust } = judge(app);
+  it("reads the version from the Info.plist of an app the team's checks stand in for, and refuses an app of another version than the release offers or of none (S7)", async () => {
+    const { trust } = judge(app, { display: { code: 0, out: "TeamIdentifier=ABCDE12345\n" }, requirement: { code: 0, out: "" }, assessment: { code: 0, out: "" } });
     expect(await trust(zips.adHoc, "1.0.0")).toEqual({ kind: "untrusted", reason: "The downloaded app is Owlery 0.9.0, not the 1.0.0 the release offers" });
     expect(await trust(zips.noVersion, "0.9.0")).toEqual({ kind: "untrusted", reason: "The downloaded app names no version to compare with the 0.9.0 the release offers" });
   });

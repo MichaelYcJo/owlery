@@ -5,12 +5,13 @@
 // itself and not a symbolic link: at a link the tools below would judge the
 // app the link names, outside the zip, and Electron's updater looks for the
 // app to install through every folder the zip holds. The app in it is then
-// judged by the system's own tools: its signature holds, deep and strict; the
-// version its sealed `Info.plist` names is the version the release offers, so
-// an older app of the same team is not taken for the newer release; it is
-// signed by a certificate Apple issued to the running app's team, the team
-// the running app's own signature names; and macOS's assessment accepts it,
-// which for a Developer ID app means its notarization holds. The library's
+// judged by the system's own tools: its signature holds, deep and strict; it
+// is signed by a certificate Apple issued to the running app's team, the team
+// the running app's own signature names; macOS's assessment accepts it, which
+// for a Developer ID app means its notarization holds; and the version its
+// sealed `Info.plist` names is the version the release offers, read last so
+// that only the team's own words reach the person, and so an older app of the
+// same team is not taken for the newer release. The library's
 // hash only shows that the zip is the file the release names, and Electron's
 // updater reads no notarization and no version. The first check that fails
 // names what failed. The tools are run through acts passed in, so the cases
@@ -61,9 +62,9 @@ const untrusted = (reason: string): Trust => ({ kind: "untrusted", reason });
 /**
  * The judgment on the zip at `zip` of the release that offers `version`, in
  * this order: the zip unpacks, it holds one entry alone, that entry is an
- * app's folder itself, the app's signature holds, the app is that version,
- * the running app names a team, the app is signed by that team with a
- * certificate Apple issued, and macOS accepts it as notarized. The first
+ * app's folder itself, the app's signature holds, the running app names a
+ * team, the app is signed by that team with a certificate Apple issued,
+ * macOS accepts it as notarized, and the app is that version. The first
  * that fails is the answer, and the folder the zip was unpacked into is
  * removed whatever the answer.
  */
@@ -80,16 +81,16 @@ export function updateTrust(acts: TrustActs): (zip: string, version: string) => 
       const app = join(folder, name);
       if (!(await acts.isFolder(app))) return untrusted("The downloaded zip holds no app");
       if ((await acts.run(CODESIGN, ["--verify", "--deep", "--strict", app])).code !== 0) return untrusted("The downloaded app's signature does not hold");
-      // Read once the signature holds, which seals the Info.plist, by the system's own tool at its path.
-      const read = await acts.run("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleShortVersionString", join(app, "Contents", "Info.plist")]);
-      const named = read.code === 0 ? read.out.trim() : "";
-      if (named === "") return untrusted(`The downloaded app names no version to compare with the ${version} the release offers`);
-      if (named !== version) return untrusted(`The downloaded app is Owlery ${named}, not the ${version} the release offers`);
       const own = await acts.run(CODESIGN, ["--display", "--verbose=2", acts.runningApp]);
       const team = own.code === 0 ? teamOf(own.out) : null;
       if (team === null) return untrusted("The running app's signature names no team to compare the downloaded app's with");
       if ((await acts.run(CODESIGN, ["--verify", `-R=anchor apple generic and certificate leaf[subject.OU] = "${team}"`, app])).code !== 0) return untrusted("The downloaded app is not signed by the running app's team");
       if ((await acts.run(SPCTL, ["--assess", "--type", "execute", app])).code !== 0) return untrusted("macOS does not accept the downloaded app as notarized");
+      // Read last, by the system's own tool at its path: an ad hoc signature seals words anyone wrote, so only the Info.plist of an app of the running app's team that macOS accepts is read and named to the person.
+      const read = await acts.run("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleShortVersionString", join(app, "Contents", "Info.plist")]);
+      const named = read.code === 0 ? read.out.trim() : "";
+      if (named === "") return untrusted(`The downloaded app names no version to compare with the ${version} the release offers`);
+      if (named !== version) return untrusted(`The downloaded app is Owlery ${named}, not the ${version} the release offers`);
       return { kind: "trusted" };
     } catch (error) {
       const said = (error instanceof Error ? error.message : String(error)).split("\n")[0]?.trim() ?? "";

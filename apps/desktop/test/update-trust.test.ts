@@ -42,17 +42,17 @@ function judge(codes: Partial<Record<"ditto" | "verify" | "version" | "display" 
 }
 
 describe("updateTrust", () => {
-  it("trusts the app of a zip that unpacks into that app's folder alone, whose signature holds, that is the version the release offers, that is signed by the running app's team with a certificate Apple issued, and that macOS accepts, each by the system's own tool, and removes the unpacked folder", async () => {
+  it("trusts the app of a zip that unpacks into that app's folder alone, whose signature holds, that is signed by the running app's team with a certificate Apple issued, that macOS accepts, and that is the version the release offers, each by the system's own tool in that order, and removes the unpacked folder", async () => {
     const { trust, runs, asked, removed } = judge({});
     expect(await trust("/cache/pending/Owlery-0.9.0-arm64-mac.zip", "0.9.0")).toEqual({ kind: "trusted" });
     expect(asked).toEqual(["/tmp/owlery-update-1/Owlery.app"]);
     expect(runs).toEqual([
       ["/usr/bin/ditto", "-x", "-k", "/cache/pending/Owlery-0.9.0-arm64-mac.zip", "/tmp/owlery-update-1"],
       ["/usr/bin/codesign", "--verify", "--deep", "--strict", "/tmp/owlery-update-1/Owlery.app"],
-      ["/usr/libexec/PlistBuddy", "-c", "Print :CFBundleShortVersionString", "/tmp/owlery-update-1/Owlery.app/Contents/Info.plist"],
       ["/usr/bin/codesign", "--display", "--verbose=2", "/Applications/Owlery.app"],
       ["/usr/bin/codesign", "--verify", '-R=anchor apple generic and certificate leaf[subject.OU] = "ABCDE12345"', "/tmp/owlery-update-1/Owlery.app"],
       ["/usr/sbin/spctl", "--assess", "--type", "execute", "/tmp/owlery-update-1/Owlery.app"],
+      ["/usr/libexec/PlistBuddy", "-c", "Print :CFBundleShortVersionString", "/tmp/owlery-update-1/Owlery.app/Contents/Info.plist"],
     ]);
     expect(removed).toEqual(["/tmp/owlery-update-1"]);
   });
@@ -66,13 +66,15 @@ describe("updateTrust", () => {
       [[{}, ["Owlery.app", "notes"]], "The downloaded zip holds more than one entry, where an update holds its app alone", 1],
       [[{}, ["Owlery.app"], false], "The downloaded zip holds no app", 1],
       [[{ verify: 1 }], "The downloaded app's signature does not hold", 2],
-      [[{ version: { code: 0, out: "0.8.0\n" } }], "The downloaded app is Owlery 0.8.0, not the 0.9.0 the release offers", 3],
-      [[{ version: { code: 1, out: 'Print: Entry, ":CFBundleShortVersionString", Does Not Exist\n' } }], "The downloaded app names no version to compare with the 0.9.0 the release offers", 3],
-      [[{ version: { code: 0, out: "\n" } }], "The downloaded app names no version to compare with the 0.9.0 the release offers", 3],
-      [[{ display: { code: 0, out: "Identifier=com.owlery.app\nSignature=adhoc\nTeamIdentifier=not set\n" } }], "The running app's signature names no team to compare the downloaded app's with", 4],
-      [[{ display: { code: 1, out: SIGNED } }], "The running app's signature names no team to compare the downloaded app's with", 4],
-      [[{ team: 3 }], "The downloaded app is not signed by the running app's team", 5],
-      [[{ spctl: 3 }], "macOS does not accept the downloaded app as notarized", 6],
+      [[{ display: { code: 0, out: "Identifier=com.owlery.app\nSignature=adhoc\nTeamIdentifier=not set\n" } }], "The running app's signature names no team to compare the downloaded app's with", 3],
+      [[{ display: { code: 1, out: SIGNED } }], "The running app's signature names no team to compare the downloaded app's with", 3],
+      [[{ team: 3 }], "The downloaded app is not signed by the running app's team", 4],
+      // An app the team's check refuses has no word of its Info.plist read or shown.
+      [[{ team: 3, version: { code: 0, out: "words of no team\n" } }], "The downloaded app is not signed by the running app's team", 4],
+      [[{ spctl: 3 }], "macOS does not accept the downloaded app as notarized", 5],
+      [[{ version: { code: 0, out: "0.8.0\n" } }], "The downloaded app is Owlery 0.8.0, not the 0.9.0 the release offers", 6],
+      [[{ version: { code: 1, out: 'Print: Entry, ":CFBundleShortVersionString", Does Not Exist\n' } }], "The downloaded app names no version to compare with the 0.9.0 the release offers", 6],
+      [[{ version: { code: 0, out: "\n" } }], "The downloaded app names no version to compare with the 0.9.0 the release offers", 6],
     ];
     for (const [given, reason, ran] of cases) {
       const { trust, runs, removed } = judge(...given);
@@ -96,6 +98,36 @@ describe("updateTrust", () => {
     });
     expect(await trust("/cache/a.zip", "0.9.0")).toEqual({ kind: "untrusted", reason: "The downloaded app could not be checked (ENOSPC: no space left on device, mkdtemp)" });
     expect(removed).toEqual([]);
+  });
+
+  it("answers an act that threw once the folder was made as an app that could not be checked, and removes that folder", async () => {
+    const removed: string[] = [];
+    const trust = updateTrust({
+      run: async () => ({ code: 0, out: "" }),
+      runningApp: "/Applications/Owlery.app",
+      folder: async () => "/tmp/owlery-update-1",
+      names: async () => {
+        throw new Error("EACCES: permission denied, scandir '/tmp/owlery-update-1'\n    at somewhere");
+      },
+      isFolder: async () => true,
+      remove: async (folder) => void removed.push(folder),
+    });
+    expect(await trust("/cache/a.zip", "0.9.0")).toEqual({ kind: "untrusted", reason: "The downloaded app could not be checked (EACCES: permission denied, scandir '/tmp/owlery-update-1')" });
+    expect(removed).toEqual(["/tmp/owlery-update-1"]);
+  });
+
+  it("keeps its answer where the unpacked folder could not be removed", async () => {
+    const trust = updateTrust({
+      run: async (_command, args) => ({ code: 0, out: args[0] === "--display" ? SIGNED : "0.9.0\n" }),
+      runningApp: "/Applications/Owlery.app",
+      folder: async () => "/tmp/owlery-update-1",
+      names: async () => ["Owlery.app"],
+      isFolder: async () => true,
+      remove: async () => {
+        throw new Error("EBUSY: resource busy or locked, rmdir");
+      },
+    });
+    expect(await trust("/cache/a.zip", "0.9.0")).toEqual({ kind: "trusted" });
   });
 });
 
