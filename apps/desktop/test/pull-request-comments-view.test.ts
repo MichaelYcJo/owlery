@@ -16,7 +16,7 @@
 // the login shell answers with (`built-app.ts#BuiltApp.start`), so nothing
 // reaches GitHub; the login shell is a stand-in, so no shell of the person's
 // or agent starts.
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -39,8 +39,8 @@ describe("what others wrote on a work item's pull request, in the built app", ()
   const SAYS = '#inbox-lines button[data-work-item="1"] .says';
   const PART = "#pull-request-comments";
 
-  /** The answer of the comments read: the viewer `person`, a review of lee's that requests changes, kim's comment on the first two lines of the routing at the head, and a bot's comment in the conversation. */
-  const written = (): string => {
+  /** The answer of the comments read, at the pull request's `updatedAt`: the viewer `person`, a review of lee's that requests changes, kim's comment on the lines `first` to `last` of the file at `path` at the head, and a bot's comment in the conversation. */
+  const written = (updatedAt: string, path: string, first: number, last: number): string => {
     const who = (type: string, login: string) => ({ __typename: type, login });
     const line = { databaseId: 501, url: `${PULL_REQUEST_URL}#discussion_r501`, body: "Name the reviewer here.", createdAt: "2026-12-15T09:25:00Z", diffHunk: "@@ -0,0 +1,2 @@", commit: { oid: at }, originalCommit: { oid: at }, author: who("User", "kim") };
     return JSON.stringify({
@@ -48,15 +48,18 @@ describe("what others wrote on a work item's pull request, in the built app", ()
         viewer: { login: "person" },
         repository: {
           pullRequest: {
-            updatedAt: "2026-12-16T10:00:00Z",
+            updatedAt,
             comments: { nodes: [{ databaseId: 302, url: `${PULL_REQUEST_URL}#issuecomment-302`, body: "Coverage: 91%.", createdAt: "2026-12-15T09:31:00Z", author: who("Bot", "coverage-report") }] },
             reviews: { nodes: [{ databaseId: 401, url: `${PULL_REQUEST_URL}#pullrequestreview-401`, body: "Please keep the rows of the last day.", state: "CHANGES_REQUESTED", submittedAt: "2026-12-15T09:20:00Z", author: who("User", "lee") }] },
-            reviewThreads: { nodes: [{ isResolved: false, isOutdated: false, path: routing, line: 2, startLine: 1, originalLine: 2, originalStartLine: 1, diffSide: "RIGHT", subjectType: "LINE", comments: { nodes: [line] } }] },
+            reviewThreads: { nodes: [{ isResolved: false, isOutdated: false, path, line: last, startLine: first, originalLine: last, originalStartLine: first, diffSide: "RIGHT", subjectType: "LINE", comments: { nodes: [line] } }] },
           },
         },
       },
     });
   };
+
+  /** The answer of `gh pr view`: the pull request open at the head, with the `updatedAt` given. */
+  const viewed = (updatedAt: string): string => JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [], updatedAt });
 
   beforeAll(async () => {
     built = await stageWorld("cleared", ["Cleared work"]);
@@ -95,8 +98,8 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.until(`document.querySelector('${SAYS}')?.textContent === "Cleared" && document.querySelector("#refresh-lists")`, "the cleared line, with nothing written on its pull request");
     await until(() => (gh.commentReads().length > 0 ? true : undefined), "the daemon's first comments read", { read: () => gh.commentReads() });
     // GitHub moves the pull request's `updatedAt` as people write on it, and the refresh has the daemon read the pull request and then its comments again.
-    gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [], updatedAt: "2026-12-16T10:00:00Z" }) });
-    gh.answer(COMMENTS_CALL, { out: written() });
+    gh.answer("view", { out: viewed("2026-12-16T10:00:00Z") });
+    gh.answer(COMMENTS_CALL, { out: written("2026-12-16T10:00:00Z", routing, 1, 2) });
     await app.click("#refresh-lists");
     await app.until(`document.querySelector('${SAYS}')?.textContent === "lee wrote on the pull request (and 1 more person)"`, "the line naming who wrote on the pull request");
     await app.until(`window.__notifications.some((told) => told.title === "Cleared work" && told.body === "lee wrote on the pull request (2 new)")`, "the notification of the new writing");
@@ -131,5 +134,25 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     // No call of gh the daemon made wrote to GitHub.
     expect(gh.calls().filter(([group, call]) => group === "pr" && call !== "view" && call !== "list")).toEqual([]);
     expect(gh.commentReads().length).toBeGreaterThan(0);
+  });
+
+  it("scrolls the Changes tab to the first line of a comment on a file longer than the tab, its lines marked (C7)", async () => {
+    // A file of 300 lines committed at the head, and a comment on its lines 250 and 251 there, which the tab scrolls past the file's head to show.
+    const [a] = built.workItems;
+    const long = "notes/long.txt";
+    mkdirSync(join(a!.worktree, "notes"), { recursive: true });
+    writeFileSync(join(a!.worktree, long), `${Array.from({ length: 300 }, (_, index) => `line ${String(index + 1)}`).join("\n")}\n`);
+    git(a!.worktree, "add", long);
+    git(a!.worktree, "commit", "--quiet", "-m", "docs: add a long file");
+    at = head(a!.worktree);
+    gh.answer("view", { out: viewed("2026-12-16T11:00:00Z") });
+    gh.answer(COMMENTS_CALL, { out: written("2026-12-16T11:00:00Z", long, 250, 251) });
+    await app.click(LINE);
+    await app.click("#refresh-lists");
+    await app.until(`document.querySelector("${PART} .comment-place")?.textContent === "notes/long.txt:250-251"`, "the comment's place on the long file");
+    await app.evaluate(`document.querySelector("${PART} .comment-place").scrollIntoView({ block: "nearest" })`);
+    await app.click(`${PART} .comment-place`);
+    const markedInSight = `(() => { const marked = [...document.querySelectorAll('#changes .diff-file[data-path="${long}"] .cm-line.diff-marked')]; const tab = document.getElementById("changes").getBoundingClientRect(); return marked.length === 2 && marked.map((line) => line.textContent).join() === "line 250,line 251" && marked.every((line) => { const box = line.getBoundingClientRect(); return box.top >= tab.top && box.bottom <= tab.bottom; }); })()`;
+    await app.until(markedInSight, "the long file's lines 250 and 251 marked and in sight in the Changes tab");
   });
 });
