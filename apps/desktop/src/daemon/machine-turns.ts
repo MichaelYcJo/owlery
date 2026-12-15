@@ -3,7 +3,8 @@
 // theirs. A heavy command is one that loads the whole machine, each check
 // of a gate's step always. The keeper starts no process and imports nothing of the daemon: it
 // is given its limit, its clock and its reading of the load. The daemon asks
-// it in process for each check of its own chain's gate, and for each command
+// it in process for each check of its own chain's gate and for each ready
+// worktree's setup (`ready-setup-run.ts`), and for each command
 // that asks on the turn socket (`turn-socket.ts`). It is no turn of
 // `stage-commit.ts#InTurn`, which puts the commits of one worktree in order.
 // The queue lives in memory alone: a daemon that starts again holds none, and
@@ -14,13 +15,15 @@ import type { MachineWait } from "../shared/protocol-work-item";
  * Where an ask stands in the order of those that wait, by what the person
  * waits on first: a check of a work item's gate, which is one step from its
  * inspection; a command of a work item whose branch holds a review round's record;
- * one of a work item whose branch holds none, still being built; and one run
- * in a folder no work item's records name.
+ * one of a work item whose branch holds none, still being built; one run
+ * in a folder no work item's records name; and a ready worktree's setup,
+ * which nobody waits on until they press "New work item", and whose turn
+ * gives way to any other ask (`Turn.wanted`).
  */
-export type TurnPlace = "gate" | "review" | "build" | "outside";
+export type TurnPlace = "gate" | "review" | "build" | "outside" | "ready";
 
 /** The places, the first served first. */
-export const TURN_PLACES: readonly TurnPlace[] = ["gate", "review", "build", "outside"];
+export const TURN_PLACES: readonly TurnPlace[] = ["gate", "review", "build", "outside", "ready"];
 
 /** The name the broad gate takes in the queue: a repository names its other heavy commands itself. */
 export const BROAD_GATE_NAME = "Broad gate";
@@ -43,6 +46,9 @@ export function loadTimerMove(asked: boolean, running: boolean, loadGiven: boole
  * top, its name, its place, and whether it must run alone, as the second
  * run of a check that failed while the machine was over its load does.
  * `gone` aborts once the asker is gone, which ends the ask or the turn.
+ * `repo` is the repository's main checkout where the folder is no work
+ * item's worktree and the asker knows its repository, as a ready worktree's
+ * setup does, and the run's line names it (`turn-socket.ts#HeavyRunTaken`).
  */
 export interface TurnAsk {
   folder: string;
@@ -50,19 +56,25 @@ export interface TurnAsk {
   place: TurnPlace;
   alone?: boolean;
   gone?: AbortSignal;
+  repo?: string;
 }
 
 /**
  * A turn that was given: the load the keeper read as it was given, the
  * highest load it read while the turn was held, how many other commands
  * held a turn during any part of it, what ends it, once however often it is
- * called. The two counts stop at the turn's end.
+ * called. The two counts stop at the turn's end. `wanted` aborts, on a turn
+ * at the place `ready`, at the first ask at another place that comes while
+ * the turn is held, whether that ask would wait or not, and the asker then
+ * ends its command and the turn at once; on a turn at any other place it
+ * never aborts. The keeper itself takes no turn back.
  */
 export interface Turn {
   load: number | null;
   highest(): number | null;
   beside(): number;
   end(): void;
+  wanted: AbortSignal;
 }
 
 /** One ask as the queue lists it: what it asked with, when it asked, and whether it holds a turn. */
@@ -93,9 +105,11 @@ export interface Asked {
 interface Entry {
   ask: TurnAsk;
   since: number;
-  /** The other asks that held a turn during any part of this one's. */
+  /** The other asks that held a turn during any part of this one's, but none at `ready`. */
   beside: Set<Entry>;
   highest: number | null;
+  /** Aborted where this ask holds its turn at `ready` and an ask at another place comes. */
+  wanted: AbortController;
   /** Gives the asker the turn, or null where the ask ended before its turn came. */
   settle: (turn: Turn | null) => void;
   /** Stops listening for the asker's going. */
@@ -109,7 +123,11 @@ interface Entry {
  * place, to the one that asked first. An ask that must run alone is given
  * its turn once no other holds one, and while it waits first or holds its
  * turn no other is given one, whatever the limit. A turn is never taken
- * back for an ask that waits. A turn ends at its `end` and where its asker is gone; a lower
+ * back for an ask that waits: a turn at `ready` has its asker told, through
+ * `Turn.wanted`, that another ask came, and a turn at `ready` counts in no
+ * other turn's `beside`. An ask at `ready` tells no turn at `ready`, so two
+ * ready worktrees' setups do not end each other in turn and neither
+ * finishes. A turn ends at its `end` and where its asker is gone; a lower
  * limit stops nothing and holds for the next turn, and a higher one gives
  * the next turns at once. Each ask and each grant is one synchronous step,
  * so the daemon's one thread needs no lock.
@@ -137,12 +155,15 @@ export class MachineTurns {
     const turn = new Promise<Turn | null>((resolve) => {
       settle = resolve;
     });
-    const entry: Entry = { ask, since: (this.options.now ?? Date.now)(), beside: new Set(), highest: null, settle, forget: () => {} };
+    const entry: Entry = { ask, since: (this.options.now ?? Date.now)(), beside: new Set(), highest: null, wanted: new AbortController(), settle, forget: () => {} };
     const leave = (): void => this.leave(entry);
     ask.gone?.addEventListener("abort", leave, { once: true });
     entry.forget = () => ask.gone?.removeEventListener("abort", leave);
+    // The turns held at `ready` as this ask comes, read before the grant below, which may give a waiting ask at `ready` a turn that this ask came before.
+    const told = ask.place === "ready" ? [] : this.running.filter((held) => held.ask.place === "ready");
     this.waiting.push(entry);
     this.give();
+    for (const held of told) held.wanted.abort();
     this.tell();
     return {
       waits: this.waiting.includes(entry),
@@ -202,13 +223,13 @@ export class MachineTurns {
       if (next === undefined || (next.ask.alone === true && this.running.length > 0)) return;
       this.waiting.splice(this.waiting.indexOf(next), 1);
       for (const other of this.running) {
-        other.beside.add(next);
-        next.beside.add(other);
+        if (other.ask.place !== "ready") next.beside.add(other);
+        if (next.ask.place !== "ready") other.beside.add(next);
       }
       this.running.push(next);
       const load = this.options.load?.() ?? null;
       next.highest = load;
-      next.settle({ load, highest: () => next.highest, beside: () => next.beside.size, end: () => this.leave(next) });
+      next.settle({ load, highest: () => next.highest, beside: () => next.beside.size, end: () => this.leave(next), wanted: next.wanted.signal });
     }
   }
 

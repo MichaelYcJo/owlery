@@ -308,10 +308,10 @@ export class MachineSubject {
     }
   }
 
-  /** Keeps a run's line in the runs' file of the run folder, with the repository and the work item whose worktree the folder is. */
-  private keepHeavyRun(run: HeavyRunTaken): void {
+  /** Keeps a run's line in the runs' file of the run folder, with the repository and the work item whose worktree the folder is, or with the repository the ask named and no work item, as a ready worktree's setup names its main checkout. */
+  private keepHeavyRun({ repo, ...run }: HeavyRunTaken): void {
     const held = this.store.workItems().find(({ item }) => item.worktree === run.folder);
-    addHeavyRun(this.options.runDir, { repo: held?.repository.folder ?? null, workItemId: held?.item.id ?? null, ...run });
+    addHeavyRun(this.options.runDir, { repo: held?.repository.folder ?? repo ?? null, workItemId: held?.item.id ?? null, ...run });
   }
 
   keepAwakeNow(): KeepAwake {

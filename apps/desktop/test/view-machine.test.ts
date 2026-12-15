@@ -115,6 +115,7 @@ describe("the heavy commands in the Machine dialog", () => {
         { workItemId: 1, folder: LOGIN.worktree, name: "test", place: "review", state: "waiting", since: AT - 30_000 },
         { workItemId: 9, folder: "/w/project/gone", name: "test", place: "build", state: "waiting", since: AT - 6 * 60_000 },
         { workItemId: null, folder: outside, name: "install", place: "outside", state: "waiting", since: AT - 60 * 60_000 },
+        { workItemId: null, folder: "/w/project/.owlery-ready-1", name: "Ready worktree", place: "ready", state: "waiting", since: AT - 10 * 60_000 },
       ],
     },
   };
@@ -126,6 +127,7 @@ describe("the heavy commands in the Machine dialog", () => {
       { title: "Fix the login bug", detail: "Waiting · test · under review · less than a minute" },
       { title: "gone", detail: "Waiting · test · still being built · 6 min" },
       { title: "scratch", detail: "Waiting · install · in no work item · 1 h" },
+      { title: ".owlery-ready-1", detail: "Waiting · Ready worktree · set up ahead, after every other · 10 min" },
     ]);
     expect(heavyQueue(MACHINE, [LOGIN], AT)).toEqual([]);
     expect(heavyQueue(null, [LOGIN], AT)).toEqual([]);

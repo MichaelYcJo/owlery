@@ -36,7 +36,7 @@ export function machineAhead(workItem: WorkItem, headless: readonly HeadlessInfo
 }
 
 /** Why a heavy command that waits stands where it does in the queue, in the words of the Machine dialog. */
-const HEAVY_PLACE_SAYS: Record<HeavyPlace, string> = { gate: "one step from its inspection", review: "under review", build: "still being built", outside: "in no work item" };
+const HEAVY_PLACE_SAYS: Record<HeavyPlace, string> = { gate: "one step from its inspection", review: "under review", build: "still being built", outside: "in no work item", ready: "set up ahead, after every other" };
 
 /**
  * The heavy commands that run and wait, as the Machine dialog lists them

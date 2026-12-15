@@ -67,8 +67,8 @@ export interface Machine {
   scrollback?: { proposed: number; set: number | null };
 }
 
-/** Where a heavy command stands in the order of those that wait: a work item's broad gate, a command of a work item under review, one of a work item still being built, and one in a folder no work item's records name. */
-export type HeavyPlace = "gate" | "review" | "build" | "outside";
+/** Where a heavy command stands in the order of those that wait: a work item's broad gate, a command of a work item under review, one of a work item still being built, one in a folder no work item's records name, and a ready worktree's setup, which gives its turn up to any other. */
+export type HeavyPlace = "gate" | "review" | "build" | "outside" | "ready";
 
 /** A heavy command that holds a turn on the machine or waits for one: the work item whose worktree it runs in, or null for none, the folder, its name, its place, whether it runs or waits, and since when, by the daemon's clock. */
 export interface HeavyQueued {
