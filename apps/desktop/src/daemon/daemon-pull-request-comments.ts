@@ -94,11 +94,12 @@ export class PullRequestCommentsSubject {
   /**
    * After a read of the watch stored the work item's pull request, or the
    * look stored one it found: notes a comments read of it owed where
-   * `commentsDue` owes one, at most one for each read, and none while one is
-   * under way. A read owed while one waits keeps its place.
+   * `commentsDue` owes one, at most one for each read. A comments read under
+   * way counts as one that failed until it ends (`read`), so no second is
+   * owed while it runs. A read owed while one waits keeps its place.
    */
   readStored(workItemId: number, pullRequest: Pick<PullRequest, "url" | "number">, worktree: string, updatedAt: string | null): void {
-    if (this.underWay.has(workItemId) || !commentsDue(this.reads.get(workItemId), pullRequest.url, updatedAt, Date.now(), this.uses.restMs())) return;
+    if (!commentsDue(this.reads.get(workItemId), pullRequest.url, updatedAt, Date.now(), this.uses.restMs())) return;
     this.owed.set(workItemId, { url: pullRequest.url, number: pullRequest.number, worktree, stores: this.stores.get(workItemId) ?? 0 });
   }
 

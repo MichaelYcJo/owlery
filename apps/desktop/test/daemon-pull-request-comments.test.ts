@@ -333,8 +333,8 @@ describe("the comments reads at once", () => {
     }
     comments.readOwed();
     await until(() => (gh.commentReads().length === COMMENTS_READS_AT_ONCE ? true : undefined), "the reads under the bound");
-    // The first reads run while a later read of the watch owes another of the first pull request, which the read under way answers.
-    comments.readStored(1, items.get(1)!.pullRequest!, made.base, null);
+    // The first reads run while a later read of the watch gives the first pull request a newer updatedAt, which owes no second read while its read is under way.
+    comments.readStored(1, items.get(1)!.pullRequest!, made.base, "2026-12-16T09:30:00Z");
     // The chain's stage stores the pull request of the second work item again while its read is under way.
     comments.replaced(2);
     expect(gh.commentReads()).toHaveLength(COMMENTS_READS_AT_ONCE);
