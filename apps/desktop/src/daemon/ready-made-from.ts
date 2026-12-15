@@ -33,8 +33,7 @@ function kindOf(stats: Stats): string {
  * The digest of the entry at `path` and of every entry under it, read
  * without following a link: one line for each entry, its path below `path`,
  * its kind, its size and its modification time, the entries of a folder in
- * the order of their names. An entry that does not stand gives the line of
- * none. A change of any entry's kind, size or modification time, an entry
+ * the order of their names. An entry that does not stand gives no line. A change of any entry's kind, size or modification time, an entry
  * added and an entry removed each change the digest; a change that keeps all
  * three of every entry does not.
  */
@@ -45,7 +44,7 @@ export async function walkDigest(path: string): Promise<string> {
     try {
       stats = await lstat(entry);
     } catch {
-      hash.update(`${below}\tnone\n`);
+      // An entry that does not stand adds no line, which tells it from any entry that does.
       return;
     }
     hash.update(`${below}\t${kindOf(stats)}\t${String(stats.size)}\t${String(stats.mtimeMs)}\n`);

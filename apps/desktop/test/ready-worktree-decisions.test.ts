@@ -87,8 +87,10 @@ describe("the keeper's file", () => {
   it("reads keeping off everywhere where no run folder is given, the file is absent, as an earlier build's run folder holds none, or does not read; and keeping off for an entry that does not read", () => {
     const runDir = folder();
     expect([readKeepings(undefined).size, readKeepings(runDir).size]).toEqual([0, 0]);
-    writeFileSync(join(runDir, READY_FILE), "{ not json");
-    expect(readKeepings(runDir).size).toBe(0);
+    for (const text of ["{ not json", "null", JSON.stringify({ repositories: null })]) {
+      writeFileSync(join(runDir, READY_FILE), text);
+      expect(readKeepings(runDir).size).toBe(0);
+    }
     writeFileSync(join(runDir, READY_FILE), JSON.stringify({ repositories: { "/r/project": KEEPING, "/r/odd": { ...KEEPING, state: "asleep" }, "/r/bare": { ...KEEPING, made: { commit: 1 } } } }));
     expect([...readKeepings(runDir).keys()]).toEqual(["/r/project"]);
   });
