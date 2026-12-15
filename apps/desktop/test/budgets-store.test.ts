@@ -57,9 +57,11 @@ describe("the budgets a store keeps", () => {
     expect(JSON.parse(readFileSync(join(folder, BUDGETS_FILE), "utf8"))).toEqual({ stages: { build: { tokens: 7, usd: null } }, workItem: { tokens: null, usd: null } });
   });
 
-  it("gives a copy, so a change to what it gave changes no budget", () => {
+  it("gives a copy, so a change to what it gave or to what it was given changes no budget", () => {
     const store = new BudgetsStore(undefined);
-    store.set(with_({ round: { tokens: 5, usd: null } }));
+    const given = with_({ round: { tokens: 5, usd: null } });
+    store.set(given);
+    given.stages.round.tokens = 7;
     store.get().stages.round.tokens = 99;
     store.get().workItem.usd = 99;
     expect(store.get()).toEqual(with_({ round: { tokens: 5, usd: null } }));

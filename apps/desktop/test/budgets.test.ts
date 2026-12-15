@@ -39,7 +39,7 @@ describe("the budgets a file holds", () => {
     expect(read.workItem).toEqual({ tokens: null, usd: 20 });
     expect(Object.keys(read.stages)).toEqual(ROLE_STAGES.map(({ stage }) => stage));
     expect(Object.values(read.stages).filter(holdsBudget)).toHaveLength(2);
-    for (const value of [null, undefined, "x", 5, [], { stages: "x", workItem: 3 }]) expect(budgetsOf(value), JSON.stringify(value)).toEqual(noBudgets());
+    for (const value of [null, undefined, "x", 5, [], { stages: "x", workItem: 3 }, { stages: null, workItem: null }]) expect(budgetsOf(value), JSON.stringify(value)).toEqual(noBudgets());
   });
 });
 
@@ -69,7 +69,7 @@ describe("the budgets a client sends", () => {
     expect(askedBudgets(whole({ stages: { gate: { tokens: 5 } } }))).toEqual({ refused: 'There is no stage "gate" to hold a budget: the stages are frame, build, round, fix-pass, inspection and judgment.' });
     expect(askedBudgets(whole({ stages: { round: 5 } }))).toEqual({ refused: 'The budget of "Review rounds" is an object of tokens and usd, and 5 is not one.' });
     for (const value of [null, undefined, "x", 5]) expect(askedBudgets(value), String(value)).toEqual({ refused: "The budgets are an object of stages and workItem." });
-    for (const value of [{}, { stages: {} }, { workItem: {} }, { stages: null, workItem: {} }]) expect(askedBudgets(value), JSON.stringify(value)).toEqual({ refused: "The budgets are an object of stages and workItem, each an object." });
+    for (const value of [{}, { stages: {} }, { workItem: {} }, { stages: null, workItem: {} }, { stages: {}, workItem: null }]) expect(askedBudgets(value), JSON.stringify(value)).toEqual({ refused: "The budgets are an object of stages and workItem, each an object." });
     expect(askedBudgets({ stages: { round: { tokens: 5 } }, workItem: { usd: 0 } })).toHaveProperty("refused");
   });
 });
