@@ -1,0 +1,99 @@
+// The comment events of a followed pull request across reads, judged from
+// values alone (`frame/design.md` *Scope* item 2 of #71): from the events a
+// comments read gives (`pull-request-comments.ts#commentsOf`) and those the
+// daemon stores, which events stand after the read, each keeping its `since`
+// and its `taken`, and which are new; the pull request with its events; the
+// person's set aside of events; and how the store reads an event. The
+// comments reads' subject (`daemon-pull-request-comments.ts`) calls these,
+// stores, and removes the text of each event that no longer stands
+// (`comment-texts.ts`). Nothing here calls git or `gh`, stores, logs or sends
+// a message.
+import type { CommentEvent, CommentPlace, PullRequest } from "../shared/protocol-github";
+import type { ReadEvent } from "./pull-request-comments";
+
+/** An event as a client names it: its kind and its whole id. */
+export type CommentRef = Pick<CommentEvent, "kind" | "id">;
+
+/** Whether two events are one: the same kind and the same id. */
+export function sameComment(a: CommentRef, b: CommentRef): boolean {
+  return a.kind === b.kind && a.id === b.id;
+}
+
+/**
+ * The events that stand after a comments read, given those the daemon stored
+ * (`stored`): one for each event the read gives, in its order, with what the
+ * read gives of it. A stored event that is the same one keeps its `since` and
+ * its `taken`, so a text GitHub changed, or a thread resolved since, is no
+ * new event; any other is new, with `at`, the daemon's clock at the read, as
+ * its `since` and no `taken`. A stored event the read no longer gives, as one
+ * deleted, one of a review dismissed since or one past the newest the read
+ * asks for, stands no more.
+ */
+export function commentsAfter(read: readonly ReadEvent[], stored: readonly CommentEvent[] | undefined, at: number): CommentEvent[] {
+  return read.map((event) => {
+    const kept = stored?.find((each) => sameComment(each, event));
+    return { ...event, since: kept?.since ?? at, taken: kept === undefined ? null : kept.taken };
+  });
+}
+
+/** The pull request with the events given, and with no field where the list is empty, as a store of an earlier build holds none. */
+export function withComments(pullRequest: PullRequest, events: readonly CommentEvent[]): PullRequest {
+  const { comments: _, ...rest } = pullRequest;
+  return events.length === 0 ? rest : { ...rest, comments: [...events] };
+}
+
+/** The events of a pull request a store replaces, to carry into the one it stores where both are the same pull request, by its address, so the person's set aside and hand stand; none where the addresses differ or nothing was stored. */
+export function commentsCarried(stored: PullRequest | null | undefined, url: string): Pick<PullRequest, "comments"> {
+  return stored?.url === url && stored.comments !== undefined ? { comments: stored.comments } : {};
+}
+
+/** The words that name an event to a person: what it is, by its kind, and its id. */
+function named({ kind, id }: CommentRef): string {
+  return `${kind === "review" ? "review" : kind === "line" ? "comment on the diff" : "comment of the conversation"} ${String(id)}`;
+}
+
+/**
+ * The stored pull request with each event named set aside
+ * (`frame/design.md` H3 of #71), or the sentence that refuses it, with nothing
+ * set aside: where the list names no event, where the pull request holds no
+ * event named, and where it holds one handed to the crafter. An event already
+ * set aside stays so.
+ */
+export function setAside(pullRequest: PullRequest | null, workItemId: number, events: readonly CommentRef[]): PullRequest | string {
+  if (events.length === 0) return "Name at least one comment to set aside.";
+  const stored = pullRequest?.comments ?? [];
+  for (const ref of events) {
+    // A client of another build may send what this one does not: an entry that is no object names no event.
+    if (!isRecord(ref)) return "Name each comment to set aside by its kind and its id.";
+    const event = stored.find((each) => sameComment(each, ref));
+    if (event === undefined) return `The pull request of work item ${String(workItemId)} holds no ${named(ref)}.`;
+    if (typeof event.taken === "number") return `The ${named(ref)} was handed to the crafter in batch ${String(event.taken)}, so it is not set aside.`;
+  }
+  return { ...(pullRequest as PullRequest), comments: stored.map((each) => (events.some((ref) => sameComment(each, ref)) ? { ...each, taken: "set aside" } : each)) };
+}
+
+const KINDS: readonly unknown[] = ["review", "line", "conversation"];
+const REVIEWS: readonly unknown[] = ["approved", "changes-requested", "commented", null];
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value);
+
+/** Whether a value is an event's place as the store writes one. */
+function isPlace(value: unknown): value is CommentPlace {
+  if (!isRecord(value)) return false;
+  const { lines } = value;
+  return typeof value.path === "string" && (lines === null || (isRecord(lines) && isWhole(lines.first) && isWhole(lines.last))) && (value.side === "old" || value.side === "new") && typeof value.commit === "string" && typeof value.outdated === "boolean" && typeof value.resolved === "boolean";
+}
+
+/** Whether a value is an event as the store writes one. */
+export function isCommentEvent(value: unknown): value is CommentEvent {
+  if (!isRecord(value)) return false;
+  const { taken } = value;
+  return KINDS.includes(value.kind) && isWhole(value.id) && (value.author === null || typeof value.author === "string") && typeof value.bot === "boolean" && REVIEWS.includes(value.review) && (value.place === null || isPlace(value.place)) && typeof value.url === "string" && typeof value.written === "string" && typeof value.since === "number" && typeof value.words === "boolean" && (taken === null || taken === "set aside" || isWhole(taken));
+}
+
+/** Only the fields of an event, its place and its lines copies, as the store keeps it. */
+export function commentEventOf({ kind, id, author, bot, review, place, url, written, since, words, taken }: CommentEvent): CommentEvent {
+  const copied = place === null ? null : { path: place.path, lines: place.lines === null ? null : { first: place.lines.first, last: place.lines.last }, side: place.side, commit: place.commit, outdated: place.outdated, resolved: place.resolved };
+  return { kind, id, author, bot, review, place: copied, url, written, since, words, taken };
+}

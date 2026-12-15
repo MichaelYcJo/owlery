@@ -617,6 +617,9 @@ const HANDLERS: Handlers = {
     // The text of a failed check's output, for the row whose "Show output" asked. An answer to a press a later one replaced is let go.
     takeCheckOutput(message);
   },
+  pullRequestComments() {
+    // No part of this window asks for the texts of what others wrote on a pull request, so an answer is let go.
+  },
   backRecords(message) {
     // The records of the inspection of the view's work item, which its back asked for. An answer to an earlier ask is let go.
     takeBackRecords(message.requestId, message.records);
