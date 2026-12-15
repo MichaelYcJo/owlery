@@ -62,6 +62,11 @@ describe("the reads of the method through the person's gh (H1)", () => {
     expect(await readMergeMethod(gh({ "repo view": view(), [RULES("dev")]: [rule(["squash"]), rule(["rebase"])] }), "dev")).toMatchObject({ method: null });
   });
 
+  it("reads the list of methods of a pull request rule alone, and no list another type of rule holds", async () => {
+    const other = { type: "merge_queue", parameters: { allowed_merge_methods: ["rebase"] } };
+    expect(await readMergeMethod(gh({ "repo view": view(), [RULES("dev")]: [other] }), "dev")).toEqual({ method: "merge", why: null });
+  });
+
   it("limits the methods to those the repository allows, and takes the first of them where the person's default is none of the three", async () => {
     const read = gh({ "repo view": view({ squashMergeAllowed: false, mergeCommitAllowed: false, viewerDefaultMergeMethod: "SOMETHING_NEW" }), [RULES("dev")]: [] });
     expect(await readMergeMethod(read, "dev")).toEqual({ method: "rebase", why: null });
