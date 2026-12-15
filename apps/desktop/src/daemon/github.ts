@@ -391,8 +391,9 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
  * is a draft, its checks, what GitHub says of its merge where `gh` sent
  * it (`mergeStateOf`), and the id of its merge commit where it reads
  * `merged` and `gh` sent one; and `inspected`, which they do not store:
- * whether a check `INSPECTION_CHECK` that GitHub lists on the head, among
- * all it lists and not only the kept ones, concluded `SUCCESS`, which
+ * whether the newest run of the check `INSPECTION_CHECK` that GitHub lists on
+ * the head (`newestRuns`), among all it lists and not only the kept ones,
+ * concluded `SUCCESS`, which
  * `chain/pull-request.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED`
  * one, such as the check's "Draft: judged when it is ready", passes the line's
  * mark and judged nothing.
@@ -416,12 +417,17 @@ export function mergeStateOf(value: { mergeable?: unknown; mergeStateStatus?: un
 /** Whether a value is what GitHub says of a merge, as the store writes it. */
 const isMergeState = (value: unknown): value is MergeState => isRecord(value) && MERGEABLE.includes(value.mergeable as MergeState["mergeable"]) && MERGE_STATUSES.includes(value.status as MergeState["status"]);
 
+/** Whether the newest run of the check `INSPECTION_CHECK` in a `statusCheckRollup` completed as `SUCCESS`, or a status context of that name is `SUCCESS` (`newestRuns`). A run that concluded `NEUTRAL`, `SKIPPED` or `FAILURE` after an earlier one concluded `SUCCESS` leaves the head not inspected. */
+export function inspectedIn(rollup: readonly unknown[]): boolean {
+  return newestRuns(rollup).some(({ entry }) => isRecord(entry) && ((entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK && entry.status === "COMPLETED" && entry.conclusion === "SUCCESS") || (entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS")));
+}
+
 /** Reads a pull request by its address, through `gh pr view`. It throws where the call fails or its answer does not read, a `statusCheckRollup` that is no list, a `baseRefName` that is no text and an `isDraft` that is no boolean among it. */
 export async function viewPullRequest(cli: GitHubCli, url: string): Promise<Viewed> {
   const value = json(await pr(cli, "view", [url, "--json", VIEW_FIELDS]));
   const state = isRecord(value) && typeof value.state === "string" ? STATES[value.state] : undefined;
   if (!isRecord(value) || typeof value.number !== "number" || typeof value.url !== "string" || typeof value.headRefOid !== "string" || typeof value.baseRefName !== "string" || typeof value.isDraft !== "boolean" || state === undefined || !Array.isArray(value.statusCheckRollup)) throw new Error("gh pr view printed no pull request Owlery reads");
-  const inspected = value.statusCheckRollup.some((entry) => isRecord(entry) && ((entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK && entry.status === "COMPLETED" && entry.conclusion === "SUCCESS") || (entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS")));
+  const inspected = inspectedIn(value.statusCheckRollup);
   const mergeState = mergeStateOf(value);
   const mergeCommit = state === "merged" && isRecord(value.mergeCommit) && typeof value.mergeCommit.oid === "string" ? value.mergeCommit.oid : undefined;
   return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(value.statusCheckRollup), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
@@ -480,19 +486,55 @@ function checkOf(entry: unknown, place: number): PullRequestCheck {
   return { name: `Check ${String(place)}`, state: "failed", link: null };
 }
 
+/**
+ * When a check run began, as milliseconds, or `Infinity` where it has not
+ * begun: `gh` prints no `startedAt`, or the zero date of a run that waits for
+ * a runner, until the run starts, and such a run is newer than every run
+ * that began.
+ */
+function startedAt(entry: Record<string, unknown>): number {
+  const at = typeof entry.startedAt === "string" ? Date.parse(entry.startedAt) : Number.NaN;
+  return Number.isNaN(at) || at < Date.parse("2000-01-01T00:00:00Z") ? Number.POSITIVE_INFINITY : at;
+}
+
+/**
+ * The entries of a `statusCheckRollup` that count, each with its place in the
+ * list from 1: of the `CheckRun` entries that hold one `name` and one
+ * `workflowName`, an empty or absent `workflowName` counting as one value,
+ * only the run that began last, the one listed later where two began
+ * together (`frame/design.md` H2 of #918). A rerun of a check by a later run
+ * of its workflow replaces the run it reran, and the list of a head holds
+ * both. Every other entry stays, in the order GitHub lists them.
+ */
+export function newestRuns(rollup: readonly unknown[]): { entry: unknown; place: number }[] {
+  /** The check a `CheckRun` entry is a run of, or null for an entry that is none. */
+  const checkOfRun = (entry: unknown): string | null => (isRecord(entry) && entry.__typename === "CheckRun" && typeof entry.name === "string" ? JSON.stringify([entry.name, typeof entry.workflowName === "string" ? entry.workflowName : ""]) : null);
+  const newest = new Map<string, number>();
+  rollup.forEach((entry, index) => {
+    const key = checkOfRun(entry);
+    if (key === null) return;
+    const kept = newest.get(key);
+    if (kept === undefined || startedAt(entry as Record<string, unknown>) >= startedAt(rollup[kept] as Record<string, unknown>)) newest.set(key, index);
+  });
+  return rollup.flatMap((entry, index) => {
+    const key = checkOfRun(entry);
+    return key === null || newest.get(key) === index ? [{ entry, place: index + 1 }] : [];
+  });
+}
+
 /** The order the kept checks are listed in: the failed ones first, so the first the line names is among the kept, then the pending ones. */
 const LISTED_FIRST: Record<PullRequestCheck["state"], number> = { failed: 0, pending: 1, passed: 2 };
 
 /**
  * A pull request's checks, as `gh pr view` gives them in its
- * `statusCheckRollup`: each entry read by `checkOf`, the result `none`
- * where the list is empty, `failed` where one check failed, `pending` where
+ * `statusCheckRollup`: each entry `newestRuns` keeps read by `checkOf`, the
+ * result `none` where the list is empty, `failed` where one check failed, `pending` where
  * none failed and one is pending, and `passed` otherwise. `CHECKS_KEPT` of
  * them are kept, the failed ones first and the pending ones next, each kind
  * in the order GitHub lists them, with the count of them all.
  */
 export function checksOf(rollup: readonly unknown[]): Pick<PullRequest, "checks" | "list" | "listCount"> {
-  const all = rollup.map((entry, index) => checkOf(entry, index + 1));
+  const all = newestRuns(rollup).map(({ entry, place }) => checkOf(entry, place));
   const has = (state: PullRequestCheck["state"]): boolean => all.some((check) => check.state === state);
   const checks = all.length === 0 ? "none" : has("failed") ? "failed" : has("pending") ? "pending" : "passed";
   const list = all.map((check, index) => ({ check, index })).sort((a, b) => LISTED_FIRST[a.check.state] - LISTED_FIRST[b.check.state] || a.index - b.index);
