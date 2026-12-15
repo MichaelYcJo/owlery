@@ -46,6 +46,19 @@ describe("the turns of the merges into one base (H5)", () => {
     expect(await readied([second, third])).toEqual([true, true]);
   });
 
+  it("keeps a turn taken while an earlier one held the base behind every turn not yet ended, after that earlier one ended", async () => {
+    const turns = new MergeTurns();
+    const first = turns.take("/repo", "main");
+    const second = turns.take("/repo", "main");
+    first.end();
+    expect(await readied([second])).toEqual([true]);
+    // The second still holds the base, so a turn taken now waits for it.
+    const third = turns.take("/repo", "main");
+    expect(await readied([third])).toEqual([false]);
+    second.end();
+    expect(await readied([third])).toEqual([true]);
+  });
+
   it("readies a turn taken after every turn of its base ended at once", async () => {
     const turns = new MergeTurns();
     const first = turns.take("/repo", "main");
