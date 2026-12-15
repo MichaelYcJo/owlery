@@ -22,8 +22,9 @@
 // "Settings…", which the main process tells the window, and
 // the end of the daemon the window then asks for, since the main process is
 // the one that stops it (src/main/daemon-client.ts), and what the main
-// process found of a newer release, the person's ask for one and the click of
-// the menu's "Check for Updates…", since only the main process asks GitHub
+// process found of a newer release, the person's ask for one, the click of
+// the menu's "Check for Updates…" and the person's word to download the
+// release, since only the main process asks GitHub and downloads
 // (src/main/update.ts). Everything else goes
 // between the window and the daemon, over the protocol in ./protocol.
 import type { LookChoice } from "./appearance";
@@ -66,22 +67,43 @@ export const Channel = {
   checkForUpdates: "owlery:check-for-updates",
   /** Sent by the main process without being asked, at a click on the menu's "Check for Updates…". */
   updateMenu: "owlery:update-menu",
+  /** The person's word to download the newer release the main process holds, answered once the download and its check have ended. */
+  downloadUpdate: "owlery:download-update",
 } as const;
 
 /**
  * What the main process holds of a newer release, which the status line
  * says (src/main/update.ts): this build cannot update itself, nothing is to
- * be said, or a newer published release is available, by its version.
+ * be said, a newer published release is available, by its version, its
+ * download runs, with the whole percent of it that has arrived, the
+ * downloaded app's signature and notarization are checked, the downloaded
+ * app passed that check, or the download or the check failed and why, which
+ * offers the version again.
  */
-export type UpdateState = { kind: "cannot" } | { kind: "none" } | { kind: "available"; version: string };
+export type UpdateState =
+  | { kind: "cannot" }
+  | { kind: "none" }
+  | { kind: "available"; version: string }
+  | { kind: "downloading"; version: string; percent: number }
+  | { kind: "checking"; version: string }
+  | { kind: "downloaded"; version: string }
+  | { kind: "downloadFailed"; version: string; reason: string };
 
 /**
  * The answer to the person's ask, which the update's dialog says: this build
  * cannot update itself, the running version is the newest published one, a
  * newer version is available, the newest published release holds no file an
- * app updates from, or GitHub could not be asked and why.
+ * app updates from, or GitHub could not be asked and why. While a download
+ * runs, while its check runs and once the downloaded app passed it, the
+ * answer is what the main process holds, and no look runs for the first two.
  */
-export type UpdateAnswer = { kind: "cannot" } | { kind: "upToDate"; version: string } | { kind: "available"; version: string } | { kind: "notInstallable" } | { kind: "failed"; reason: string };
+export type UpdateAnswer =
+  | { kind: "cannot" }
+  | { kind: "upToDate"; version: string }
+  | { kind: "available"; version: string }
+  | { kind: "notInstallable" }
+  | { kind: "failed"; reason: string }
+  | Extract<UpdateState, { kind: "downloading" | "checking" | "downloaded" }>;
 
 /** What follows the daemon's end: the daemon of the running build is started again, or the app quits and starts none. */
 export type DaemonEnd = "restart" | "quit";
@@ -177,4 +199,6 @@ export interface OwleryApi {
   checkForUpdates(): Promise<UpdateAnswer>;
   /** Has `listener` called whenever a person chooses "Check for Updates…" in the application menu. */
   onUpdateMenu(listener: () => void): void;
+  /** The person's word to download the newer release the main process holds. It answers once the download and the check of the downloaded app have ended, and the main process tells each state on the way. */
+  downloadUpdate(): Promise<void>;
 }

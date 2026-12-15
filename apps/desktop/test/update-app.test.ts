@@ -1,9 +1,11 @@
 // layer: app
 // The update's part of the window in the built app (#266): the menu's "Check
 // for Updates…" in an app started in the background, which cannot update
-// itself, and the status line's notice of a newer release with the dialog it
-// opens, told on the channel the main process tells it on. The course that
-// decides what is told stands in ./update.test.ts. The program `OWLERY_OPENER`
+// itself, the status line's notice of a newer release with the dialog it
+// opens, told on the channel the main process tells it on, and the dialog's
+// download, whose press reaches the main process and whose states the dialog
+// and the status line say as they are told. The course that decides what is
+// told stands in ./update.test.ts. The program `OWLERY_OPENER`
 // names notes each address the window opens, as the system's browser would
 // open it.
 import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
@@ -33,6 +35,9 @@ describe("the update in the built app", () => {
   /** What the update's dialog shows: whether it is open, its heading, its sentence and the releases page's link. */
   const dialog = (): Promise<{ open: boolean; head: string; says: string; page: string }> =>
     app.evaluate(`(() => ({ open: document.getElementById("update-dialog").open, head: document.getElementById("update-head").textContent, says: document.getElementById("update-says").textContent, page: document.getElementById("update-page").textContent }))()`);
+  /** The dialog's foot: the download it offers, by its label, or null where it is hidden, and which of its buttons is the main one. */
+  const foot = (): Promise<{ download: string | null; main: string[] }> =>
+    app.evaluate(`(() => { const download = document.getElementById("update-download"); return { download: download.hidden ? null : download.textContent, main: [...document.querySelectorAll("#update-dialog .row.end button.primary:not([hidden])")].map((button) => button.textContent) }; })()`);
   /** The status line's notice of a newer release, or null where the line holds none. */
   const notice = (): Promise<string | null> => app.evaluate(`document.querySelector("#status #update-notice")?.textContent ?? null`);
   /** Tells the window a state on the main process's channel, as the course tells it. */
@@ -82,11 +87,35 @@ describe("the update in the built app", () => {
     expect(await app.evaluate(`document.getElementById("status").textContent`)).toBe("Daemon running, no agentOwlery 9.9.9 is available.");
     await app.click("#update-notice");
     await app.until(`document.getElementById("update-dialog").open`, "the update's dialog open");
-    expect(await dialog()).toEqual({ open: true, head: "Owlery 9.9.9 is available", says: "It is the newest published release. The releases page says what it changes.", page: "github.com/MichaelYcJo/owlery/releases/latest" });
+    expect(await dialog()).toEqual({ open: true, head: "Owlery 9.9.9 is available", says: "It is the newest published release. The releases page says what it changes. Nothing is downloaded until it is asked for.", page: "github.com/MichaelYcJo/owlery/releases/latest" });
     await done();
     await tell({ kind: "none" });
     await app.until(`document.querySelector("#status #update-notice") === null`, "the notice taken back");
     expect(await app.evaluate(`document.getElementById("status").textContent`)).toBe("Daemon running, no agent");
+  });
+
+  // It puts a handler of its own on the main process's channel of the download, which the app keeps until it stops and no later case asks.
+  it("offers the download of the version the notice names, takes its press to the main process, says each state the main process then tells while the dialog stays open, and offers the download again after a failure (S6, S7)", async () => {
+    await app.evaluateMain(`(electron.ipcMain.removeHandler(${JSON.stringify(Channel.downloadUpdate)}), electron.ipcMain.handle(${JSON.stringify(Channel.downloadUpdate)}, (event) => { globalThis.updateDownloads = (globalThis.updateDownloads ?? 0) + 1; event.sender.send(${JSON.stringify(Channel.updateChanged)}, { kind: "downloading", version: "9.9.7", percent: 37 }); }), true)`);
+    await tell({ kind: "available", version: "9.9.7" });
+    await app.until(`document.querySelector("#status #update-notice")?.textContent === "Owlery 9.9.7 is available."`, "the notice of 9.9.7 in the status line");
+    await app.click("#update-notice");
+    await app.until(`document.getElementById("update-dialog").open`, "the update's dialog open");
+    expect(await foot()).toEqual({ download: "Download", main: ["Download"] });
+    await app.click("#update-download");
+    await app.until(`document.getElementById("update-head").textContent === "Downloading Owlery 9.9.7"`, "the dialog's sentence of the download told");
+    expect(await app.evaluateMain<number>(`globalThis.updateDownloads`)).toBe(1);
+    expect(await dialog()).toEqual({ open: true, head: "Downloading Owlery 9.9.7", says: "37% of it has arrived. Nothing is installed while it downloads, and a quit stops the download.", page: "github.com/MichaelYcJo/owlery/releases/latest" });
+    expect(await foot()).toEqual({ download: null, main: ["Done"] });
+    expect(await notice()).toBe("Owlery 9.9.7 is downloading, 37% so far.");
+    await tell({ kind: "downloadFailed", version: "9.9.7", reason: "macOS does not accept the downloaded app as notarized" });
+    await app.until(`document.getElementById("update-head").textContent === "The update to Owlery 9.9.7 failed"`, "the dialog's sentence of the failure told");
+    expect((await dialog()).says).toBe("macOS does not accept the downloaded app as notarized. Nothing was installed, and this version keeps running. Its .dmg on the releases page installs it by hand.");
+    expect(await foot()).toEqual({ download: "Download again", main: ["Download again"] });
+    expect(await notice()).toBe("The update to Owlery 9.9.7 failed.");
+    await done();
+    await tell({ kind: "none" });
+    await app.until(`document.querySelector("#status #update-notice") === null`, "the notice taken back");
   });
 
   // The last case of the file: it puts a handler of its own on the main process's channel, which the app keeps until it stops.

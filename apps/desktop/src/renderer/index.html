@@ -1552,13 +1552,14 @@
         </div>
       </form>
     </dialog>
-    <!-- The update's dialog: what the look for a newer release found, and under it the releases page as a link (./update.ts). -->
+    <!-- The update's dialog: what the look for a newer release found, or how far its download is, under it the releases page as a link, and at its foot the download where it is offered, as the main button (./update.ts). -->
     <dialog id="update-dialog" aria-labelledby="update-head">
       <h2 id="update-head" class="head"></h2>
       <p id="update-says" class="says"></p>
       <p class="says"><button type="button" id="update-page"></button></p>
       <div class="row end">
         <button type="button" id="update-close" class="primary">Done</button>
+        <button type="button" id="update-download" class="primary" hidden></button>
       </div>
     </dialog>
     <dialog id="hidden-dialog">

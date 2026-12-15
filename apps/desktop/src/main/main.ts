@@ -24,6 +24,7 @@ import { comeForward } from "./forward";
 import { chooseFolderDialog, pickFolder } from "./pick-folder";
 import { updateCourse } from "./update";
 import { updateSource, updatesItself } from "./update-source";
+import { systemTrust, updateTrust } from "./update-trust";
 import { leastWidth, WINDOW_SIZE } from "./window-size";
 
 // The daemon owns the terminals and outlives the app; the window reaches it
@@ -49,7 +50,9 @@ import { leastWidth, WINDOW_SIZE } from "./window-size";
 // hides the window at its close, so its page keeps raising the
 // notifications. In a build that can update itself it looks for a newer
 // published release at its start, every six hours and when a person chooses
-// "Check for Updates…", and tells the window what it found.
+// "Check for Updates…", tells the window what it found, and on the person's
+// word downloads it and checks the downloaded app's signature and
+// notarization.
 const userData = app.getPath("userData");
 const runDir = join(userData, "run");
 // A start a test or an agent makes: the app takes neither the system's focus nor the person's keyboard, its window lets the person's pointer through and draws nothing on the screen, and its page raises no notification of the system's.
@@ -127,10 +130,12 @@ const control = daemonControl({
   stop: () => stopDaemon(runDir),
   quit: () => app.quit(),
 });
-// The look for a newer release (./update), through electron-updater (./update-source). A build that holds no update configuration beside Electron's binary, as one signed ad hoc and one started from a checkout, and an app started in the background ask GitHub nothing, and never load the library. The library stands outside the bundle, in the package's `node_modules`, and loads at the first look. It is required and not imported: an import of the CommonJS package names no `autoUpdater`, which the package defines through a getter.
+// The look for a newer release and its download (./update), through electron-updater (./update-source), with the downloaded app judged against the running app's signature (./update-trust). A build that holds no update configuration beside Electron's binary, as one signed ad hoc and one started from a checkout, and an app started in the background ask GitHub nothing, and never load the library. The library stands outside the bundle, in the package's `node_modules`, and loads at the first look. It is required and not imported: an import of the CommonJS package names no `autoUpdater`, which the package defines through a getter.
 const update = updateCourse({
   updates: updatesItself(background, existsSync(join(process.resourcesPath, UPDATE_CONFIG_NAME))),
   source: updateSource(async () => (require("electron-updater") as typeof import("electron-updater")).autoUpdater),
+  // The running app's bundle stands three folders above its binary, `Owlery.app/Contents/MacOS/Owlery`.
+  trust: updateTrust(systemTrust(join(process.execPath, "..", "..", ".."))),
   version: app.getVersion(),
   every: (ms, run) => void setInterval(run, ms),
   tell: (state: UpdateState) => {
@@ -296,6 +301,8 @@ app.whenReady().then(() => {
   // What the look for a newer release holds, asked at each load, and the person's ask, answered once the look ends (./update).
   ipcMain.handle(Channel.updateState, (): UpdateState => update.state());
   ipcMain.handle(Channel.checkForUpdates, (): Promise<UpdateAnswer> => update.ask());
+  // The person's word to download the newer release, which the course takes only where it offers one.
+  ipcMain.handle(Channel.downloadUpdate, (): Promise<void> => update.download());
   // A packaged app is given no image, and the Dock shows its bundle's icon file (./dock-image).
   const dockIcon = dockImage(app.isPackaged, __dirname);
   if (process.platform === "darwin" && dockIcon !== null) {

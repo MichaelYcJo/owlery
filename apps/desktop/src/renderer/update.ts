@@ -3,31 +3,43 @@
 // and the update's dialog, which that notice and the menu's "Check for
 // Updates…" open. Opened from the menu, the dialog asks the main process for a
 // look and says its answer once the look ends; opened from the notice, it says
-// the version the main process holds. Under its sentence it names the
-// releases page, whose press opens it outside Owlery. What the notice and the
-// dialog say is ./view/update's.
-import type { UpdateAnswer, UpdateState } from "../shared/ipc";
+// what the main process holds, and says each change of it while it stays
+// open. Where it offers the download, its press is the person's word, and the
+// dialog then says the download's states as the main process tells them.
+// Under its sentence it names the releases page, whose press opens it outside
+// Owlery. What the notice and the dialog say is ./view/update's.
+import type { UpdateState } from "../shared/ipc";
 import { RELEASES_PAGE } from "../shared/releases";
 import { dialogOpen } from "./dialog";
 import { byId, held } from "./shared";
 import { showStatus } from "./sidebar";
-import { RELEASES_PAGE_OPENS, RELEASES_PAGE_SAYS, updateDialog } from "./view/update";
+import { RELEASES_PAGE_OPENS, RELEASES_PAGE_SAYS, shownOf, updateDialog, type UpdateShown } from "./view/update";
 
 const updateDialogElement = byId<HTMLDialogElement>("update-dialog");
+const downloadButton = byId<HTMLButtonElement>("update-download");
+const closeButton = byId<HTMLButtonElement>("update-close");
 // The number of the dialog's last opening, so the answer to a look an earlier opening asked for draws nothing in a later one.
 let opening = 0;
+// Whether the open dialog says what the main process holds, and so each change it tells, rather than the answer to an ask.
+let saysHeld = false;
 
-function showAnswer(answer: UpdateAnswer | null): void {
-  const { head, says } = updateDialog(answer);
+function show(shown: UpdateShown | null): void {
+  const { head, says, download } = updateDialog(shown);
   byId("update-head").textContent = head;
   byId("update-says").textContent = says;
+  downloadButton.hidden = download === null;
+  downloadButton.textContent = download ?? "";
+  // A dialog holds one main button at most: the download where it is offered, and "Done" otherwise.
+  closeButton.className = download === null ? "primary" : "quiet";
 }
 
-/** Opens the dialog from the status line's notice, on the version the main process holds. Nothing opens over another dialog. */
+/** Opens the dialog from the status line's notice, on what the main process holds. Nothing opens over another dialog. */
 export function openUpdate(): void {
-  if (held.update.kind !== "available" || dialogOpen()) return;
+  const shown = shownOf(held.update);
+  if (shown === null || dialogOpen()) return;
   opening += 1;
-  showAnswer({ kind: "available", version: held.update.version });
+  saysHeld = true;
+  show(shown);
   updateDialogElement.showModal();
 }
 
@@ -35,19 +47,30 @@ export function openUpdate(): void {
 async function checkForUpdates(): Promise<void> {
   if (dialogOpen()) return;
   opening += 1;
+  saysHeld = false;
   const mine = opening;
-  showAnswer(null);
+  show(null);
   updateDialogElement.showModal();
   const answer = await window.owlery.checkForUpdates();
-  if (mine === opening && updateDialogElement.open) showAnswer(answer);
+  if (mine === opening && updateDialogElement.open) show(answer);
+}
+
+/** The person's word to download: from here on the dialog says what the main process holds, which it tells at each step of the download and its check. */
+function download(): void {
+  opening += 1;
+  saysHeld = true;
+  downloadButton.hidden = true;
+  void window.owlery.downloadUpdate();
 }
 
 function takeState(state: UpdateState): void {
   held.update = state;
   showStatus();
+  const shown = shownOf(state);
+  if (saysHeld && updateDialogElement.open && shown !== null) show(shown);
 }
 
-/** Asks the main process what it holds, takes each change it tells, and wires the menu's entry, the releases page's link and the dialog's button. */
+/** Asks the main process what it holds, takes each change it tells, and wires the menu's entry, the releases page's link and the dialog's buttons. */
 export function initUpdate(): void {
   window.owlery.onUpdateState(takeState);
   void window.owlery.updateState().then(takeState);
@@ -57,5 +80,6 @@ export function initUpdate(): void {
   page.title = RELEASES_PAGE_OPENS;
   // The main process opens an `http` or `https` address alone, and none in an app started in the background.
   page.addEventListener("click", () => void window.owlery.openLink(RELEASES_PAGE));
-  byId("update-close").addEventListener("click", () => updateDialogElement.close());
+  downloadButton.addEventListener("click", download);
+  closeButton.addEventListener("click", () => updateDialogElement.close());
 }

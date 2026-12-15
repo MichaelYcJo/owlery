@@ -45,8 +45,10 @@
 // such a list, and the finished work item's view once GitHub reads its pull
 // request as conflicting and once a commit after the cleared one lapsed its
 // inspection, each taken back after its shot, and the summary with the
-// status line's notice of a newer release and the update's dialog at
-// "Check for Updates…") in each
+// status line's notice of a newer release, the update's dialog at
+// "Check for Updates…", that dialog offering the download, the status line
+// saying how far the download is, and that dialog saying the update's
+// failure) in each
 // appearance of the theme a first run opens in. The daemon keeps one account
 // beside System default, handed over by an empty folder of the run's own, and the parked
 // work item is set to it, so its line names it and the settings show the
@@ -217,7 +219,7 @@
 // stands in ./screenshots-scene.ts, its making in the app in
 // ./screenshots-app.ts, and each view's way to the front in
 // ./screenshots-views.ts, but the usage panel's, which stands in
-// ./screenshots-usage.ts, and the update's two, which stand in
+// ./screenshots-usage.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
 // ./screenshots-views.ts stands near its limit of lines. docs/design.md
 // states when a pull request carries the files.
@@ -239,7 +241,7 @@ import { pause } from "./waits";
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
   startApp();
 
-  // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view, and the update's two, which stand over the summary.
+  // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view, and the update's, which stand over the summary.
   const usage = usageViews(() => showViews.parked());
   const update = updateViews(() => showViews.summary());
   const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show };

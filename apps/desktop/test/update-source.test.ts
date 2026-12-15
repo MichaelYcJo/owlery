@@ -1,25 +1,44 @@
 // layer: logic
 // The update's source (src/main/update-source.ts) without the library: which
-// build asks GitHub at all, how the updater is set, and what a look makes of
-// the library's answer and of its failures, each failure in the shape the
-// library gives it (builder-util-runtime's `newError` and `HttpError`, as
-// electron-updater 6.8.11 throws them).
+// build asks GitHub at all, how the updater is set, what a look makes of the
+// library's answer and of its failures, and what a download passes on and
+// ends in, each failure in the shape the library gives it
+// (builder-util-runtime's `newError` and `HttpError`, as electron-updater
+// 6.8.11 throws them).
 import { describe, expect, it } from "vitest";
-import { configured, failedLook, lookOf, type Updater, updateSource, updatesItself } from "../src/main/update-source";
+import { configured, failedDownload, failedLook, lookOf, type Updater, updateSource, updatesItself } from "../src/main/update-source";
 
-/** An updater as the library makes it for a running prerelease, with the defaults it then sets, that answers each check with the next of `answers`, a result or an error it throws, and notes at each check whether it was set as `configured` sets it. */
-function updater(answers: (Awaited<ReturnType<Updater["checkForUpdates"]>> | Error)[]): Updater & { checkedSet: boolean[] } {
+/** What a stand-in download does: the percents it emits in order, then the files it answers or the error it throws. */
+type Downloaded = { percents: number[]; ends: string[] | Error };
+
+/** An updater as the library makes it for a running prerelease, with the defaults it then sets, that answers each check with the next of `answers`, a result or an error it throws, and each download with the next of `downloads`, emitting its percents to the listeners of `download-progress` as the library does. It notes at each check whether it was set as `configured` sets it, and keeps its listeners by event. */
+function updater(answers: (Awaited<ReturnType<Updater["checkForUpdates"]>> | Error)[], downloads: Downloaded[] = []): Updater & { checkedSet: boolean[]; listeners: Map<string, ((value: never) => void)[]> } {
+  const listeners = new Map<string, ((value: never) => void)[]>();
   return {
     autoDownload: true,
     autoInstallOnAppQuit: true,
     allowPrerelease: true,
     allowDowngrade: true,
     checkedSet: [],
+    listeners,
     async checkForUpdates() {
       this.checkedSet.push(!this.autoDownload && !this.autoInstallOnAppQuit && !this.allowPrerelease && !this.allowDowngrade);
       const next = answers.shift();
       if (next instanceof Error) throw next;
       return next ?? null;
+    },
+    async downloadUpdate() {
+      const next = downloads.shift();
+      if (next === undefined) throw new Error("Please check update first");
+      for (const percent of next.percents) for (const listener of listeners.get("download-progress") ?? []) (listener as (info: { percent: number }) => void)({ percent });
+      if (next.ends instanceof Error) throw next.ends;
+      return next.ends;
+    },
+    on(event: string, listener: (value: never) => void) {
+      listeners.set(event, [...(listeners.get(event) ?? []), listener]);
+    },
+    off(event: string, listener: (value: never) => void) {
+      listeners.set(event, (listeners.get(event) ?? []).filter((held) => held !== listener));
     },
   };
 }
@@ -39,6 +58,11 @@ describe("configured", () => {
   it("downloads nothing until the person asks, installs nothing at a quit, and takes no prerelease and no older version (S3, S13)", () => {
     const set = configured(updater([]));
     expect({ autoDownload: set.autoDownload, autoInstallOnAppQuit: set.autoInstallOnAppQuit, allowPrerelease: set.allowPrerelease, allowDowngrade: set.allowDowngrade }).toEqual({ autoDownload: false, autoInstallOnAppQuit: false, allowPrerelease: false, allowDowngrade: false });
+  });
+
+  it("listens to the library's error event, so an error it emits outside a call is no exception nobody catches", () => {
+    const set = configured(updater([]));
+    expect(set.listeners.get("error")).toHaveLength(1);
   });
 });
 
@@ -109,5 +133,41 @@ describe("updateSource", () => {
     expect(await source.look()).toEqual({ kind: "failed", reason: "Cannot find module 'electron-updater'" });
     expect(await source.look()).toEqual({ kind: "notNewer" });
     expect(loads).toBe(2);
+  });
+
+  it("downloads the release its last look found, passes on how far the download is while it runs and stops listening once it ended, and answers the zip among the files it wrote (S6)", async () => {
+    const made = updater([{ isUpdateAvailable: true, updateInfo: { version: "0.9.0" } }], [{ percents: [0, 41.5, 100], ends: ["/cache/pending/Owlery-0.9.0-arm64-mac.zip"] }]);
+    const source = updateSource(async () => made);
+    await source.look();
+    const percents: number[] = [];
+    expect(await source.download((percent) => percents.push(percent))).toEqual({ kind: "downloaded", file: "/cache/pending/Owlery-0.9.0-arm64-mac.zip" });
+    expect(percents).toEqual([0, 41.5, 100]);
+    expect(made.listeners.get("download-progress")).toEqual([]);
+  });
+
+  it("answers a download that failed with why, and one that wrote no zip of the app, and stops listening after each (S6)", async () => {
+    const made = updater([], [{ percents: [10], ends: Object.assign(new Error("sha512 checksum mismatch, expected a, got b"), { code: "ERR_CHECKSUM_MISMATCH" }) }, { percents: [], ends: ["/cache/pending/Owlery-arm64.dmg"] }]);
+    const source = updateSource(async () => made);
+    expect(await source.download(() => undefined)).toEqual({ kind: "failed", reason: "The downloaded zip does not match the hash the release states" });
+    expect(await source.download(() => undefined)).toEqual({ kind: "failed", reason: "The download wrote no zip of the app" });
+    expect(made.listeners.get("download-progress")).toEqual([]);
+  });
+
+  it("answers a download whose load of the library failed as a failed download", async () => {
+    const source = updateSource(async () => {
+      throw new Error("Cannot find module 'electron-updater'");
+    });
+    expect(await source.download(() => undefined)).toEqual({ kind: "failed", reason: "Cannot find module 'electron-updater'" });
+  });
+});
+
+describe("failedDownload", () => {
+  it("names a zip whose hash is not the release's, a release with no zip of the app for this Mac, a refused request, no connection, and any other failure by its first line (S6)", () => {
+    expect(failedDownload(Object.assign(new Error("sha512 checksum mismatch, expected a, got b"), { code: "ERR_CHECKSUM_MISMATCH" }))).toEqual({ kind: "failed", reason: "The downloaded zip does not match the hash the release states" });
+    expect(failedDownload(Object.assign(new Error("ZIP file not provided: []"), { code: "ERR_UPDATER_ZIP_FILE_NOT_FOUND" }))).toEqual({ kind: "failed", reason: "The release holds no zip of the app for this Mac" });
+    expect(failedDownload(Object.assign(new Error("404 Not Found\nHeaders: {}"), { name: "HttpError", statusCode: 404 }))).toEqual({ kind: "failed", reason: "GitHub refused the request (HTTP 404)" });
+    expect(failedDownload(new Error("net::ERR_CONNECTION_RESET"))).toEqual({ kind: "failed", reason: "No connection reached GitHub (net::ERR_CONNECTION_RESET)" });
+    expect(failedDownload(new Error("ENOSPC: no space left on device, write\n    at somewhere"))).toEqual({ kind: "failed", reason: "ENOSPC: no space left on device, write" });
+    expect(failedDownload(new Error(""))).toEqual({ kind: "failed", reason: "The download failed with no reason" });
   });
 });
