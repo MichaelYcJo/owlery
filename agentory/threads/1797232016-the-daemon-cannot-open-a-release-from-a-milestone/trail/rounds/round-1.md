@@ -63,6 +63,12 @@ ask(RELEASE, (requestId) => (presses.add(requestId), { type: "continueRelease", 
 
 A daemon case that writes a `.worktreesetup` into the repository of `releasing()`, stops an opening, and continues it with the command shown should see each handed-over work item's setup run, and `COMMAND_CHANGED` on none.
 
+```iadd
+verdict: fixed a4a57d877
+answer: "Continue" now asks the plan first. `view/release.ts#releaseRows` takes the dialog and gives each row its `version`, `planned` and `sends`. A stopped release whose version the dialog holds says `planSays` of that plan in its row, and sends only once the plan answered with no refusal; `planOf` is exported for the dialog. In `release-dialog.ts`, a press of "Continue" whose row does not send puts the release's version into the field, drops the plan held (922106099: a plan read before the press pushed the branch said "Cuts" and was offered at once) and asks the plan. The row then shows what the continue takes and the command each work item runs, and its control reads "Continue with this setup". That press sends `continueRelease` with `setupCommand` the plan showed. The fix went to the built-app case and the view's cases, which the finding's `location:` does not name, and to `gaps.md` and `changelog.md`. The built-app case now commits a `.worktreesetup` that notes each worktree whose setup runs, and stops the opening at the hand-over. It presses "Continue" once with no version typed and once with 0.9.0 typed and planned, and then presses "Continue with this setup". It sees each of the two work items' setup run (110a834c9, 486e50323). The case ran red against 486eeb1dc's dialog and view through `agentic red`. `agentic mutate` turned 7 of 7 mutants of the dialog red, the null `setupCommand` among them, after two survivors were closed by those two commits; and 7 of 7 of the view's rows, after ce8546655 closed one survivor (a version typed between spaces). The round's suggested daemon case was not added: the daemon's path of a `setupCommand` was there before, and the built-app case runs it with a real `.worktreesetup`. The `gaps.md` *Not done* bullet that named this gap now reads "Nothing.", and `changelog.md` says what the first press of Continue shows. `git grep -n -F "setupCommand: null" -- apps/desktop/src` at a8f1dfdb3 prints `view/restore.ts:39` alone, the restore's own plan, which this work does not touch. `git grep -n -F "sends no setup command" -- agentory apps` prints `trail/phases/phase-4.md:22` and `round-1.md`. That phase-4.md sentence, and the next lines through `:25`, state what phase 4 found at `33fce6c98` and stay as they read; HEAD sends the command the row showed.
+location: `apps/desktop/test/release-dialog.test.ts`, `apps/desktop/test/view-release.test.ts`, `agentory/threads/1797232016-the-daemon-cannot-open-a-release-from-a-milestone/gaps.md`, `agentory/threads/1797232016-the-daemon-cannot-open-a-release-from-a-milestone/changelog.md`
+```
+
 ### 2. A second press of "Open the release" for a version whose opening stopped drops the person's new picks and answers without a word
 
 ```iadd
@@ -91,6 +97,11 @@ if (held !== undefined) {
 
 The case at `daemon-releases.test.ts:278` then presses the release's own input, `press(repo, 2)`, to continue by a second press. A case that presses other issues for the held version should see this refusal, and no `issue edit` call for those issues.
 
+```iadd
+verdict: fixed 808b56928
+answer: `openRelease` now compares a press for a version whose opening stopped with what the release holds: its issues in their order, the issue that moves the version, the order, the route, the destination and who merges the release. Where they differ it refuses with "Release <version> of this repository stopped while it opened, and it opens with the issues #7, #8 and the answers its first press gave: continue it from the list of releases, or type another version". The comment on `openRelease` says so. The A9 case presses the release's own input, `press(repo, 2)`, to continue by a second press. A new case presses each field changed once (issues alone, in another order, the version's issue, the order, the route, the destination, the release's merger) and sees the refusal for each. It sees no `issue` call and no second `-X POST`, and the lists still holding the one release stopped at the milestone with `[7, 8]`. The case ran red before the fix: the press continued the stored opening and its wait for `error` timed out. `agentic mutate` turned 8 of 8 mutants of the comparison red, after 486eeb1dc added the issues-only presses that closed one survivor.
+```
+
 ### 3. The case of two presses from two clients holds only where the first client's press reaches the daemon first
 
 ```iadd
@@ -107,6 +118,11 @@ c.send(press(repo, 1));
 // The second press is sent once the daemon lists the first one's release, so the daemon has taken the first press before the second arrives.
 await c.message("inbox", (m) => m.releases?.[0]?.version === "0.8.0");
 other.send(press(repo, 2));
+```
+
+```iadd
+verdict: fixed 808b56928
+answer: The two-presses case now sends the second press after `other` receives the `inbox` that lists the first press's release, so the daemon has taken the first press before the second arrives. It waits on the second client's own messages, the socket that sends next. `agentic mutate` of the `open` refusal, `if (held?.state === "open") throw` to `if (false) throw`, ran red under this case alone.
 ```
 
 ### 4. The policy sentence the settle writes into `docs/architecture.md` lists the daemon's calls of `gh` as closed, and leaves out the read of each picked issue's milestone
@@ -129,6 +145,11 @@ The first search printed `:124` alone, since the Korean sentence words it otherw
 ```
 
 The Korean `to:` at `:129` takes the same two changes. It gains the read of each picked issue's milestone, "고른 이슈마다 그 이슈가 든 마일스톤을 읽고", and loses the sentence that closes the list, "그 밖의 `gh` 호출은 저장소의 공유 워크플로 대화 상자의 것입니다."
+
+```iadd
+verdict: fixed 3cc87ab5a
+answer: The `to` of both operations on `docs/architecture.md` and `docs/architecture.ko.md` now holds the round's text: the read of the milestone each picked issue stands in joins the list, and the sentence that closed the list on the shared workflows' dialog is gone. A correction row of `frame/plan.md` names the change. The change touches the work item's records alone.
+```
 
 ### 5. The settle writes the list of places that grant a merge into both `docs/product.md` and `docs/iadd.md`, so the rule keeps two homes
 
@@ -159,6 +180,11 @@ The fix rewrites the `to:` of `docs/product.md` and of `docs/product.ko.md` (`:1
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: Owlery 창에서, 양식에서든 작업 화면에서든, 사람의 답이 "Merge into <base>"인 작업의 것뿐입니다
   to: Owlery 창에서 사람이 직접 한 답이 머지를 맡긴 작업의 것뿐입니다([docs/iadd.ko.md *작업의 경로*](iadd.ko.md#작업의-경로))
+```
+
+```iadd
+verdict: fixed 3cc87ab5a
+answer: The `to` of the operations on `docs/product.md` and `docs/product.ko.md` now links to `docs/iadd.md` *A work item's route* and its Korean edition in place of listing the window's places, the round's text, so the list of places granting a merge keeps one home. The operations on `docs/iadd.md` stay. The change touches the work item's records alone.
 ```
 
 ## Confirmations
