@@ -3,7 +3,8 @@
 // pane is on, the pane in front and the panes that were, the place that
 // stands in the stage's place, the work item whose view it is, the page's look a terminal takes, whether the keyboard
 // is a Mac's, and the root's drawing of the view, which ./work-item-view
-// hands this module. How a screen is made, taken and given back is
+// hands this module, and the drawing of the usage meter, which follows the
+// pane in front. How a screen is made, taken and given back is
 // ./stage.
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
@@ -76,12 +77,22 @@ export function initScreens(isMac: boolean, draw: () => void): void {
   showView = draw;
 }
 
+// What draws again what follows the pane in front, which ./usage hands this module (`whenFrontMoves`): the usage meter, drawn at once, and its open panel, drawn through the root's hold on the window's draws.
+let frontMoved: () => void = () => {};
+
+/** Takes what draws again what follows the pane in front and the place in front, which each change of either calls, the view's entry and its leave among them. */
+export function whenFrontMoves(draw: () => void): void {
+  frontMoved = draw;
+}
+
 /** Makes a pane the one in front of the view on screen, or none. */
 export function setFront(pane: number | undefined): void {
   front = pane;
+  frontMoved();
 }
 
 /** Puts a place in front of the view on screen, in place of the panes, or none, so the panes stand on the stage. */
 export function putInFront(place: Place | null): void {
   placeInFront = place;
+  frontMoved();
 }

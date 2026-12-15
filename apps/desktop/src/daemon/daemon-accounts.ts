@@ -386,9 +386,10 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
     return configDir === null ? null : (this.options.roleAdapter.conversationsOf?.(configDir) ?? null);
   }
 
-  /** The accounts as a message carries them: each with its refresh and where it keeps its conversations, read now, the default one, and whether the adapter refreshes usage. */
-  accountsMessage(): { accounts: Account[]; defaultAccountId: number; refreshesUsage: boolean } {
-    return { accounts: this.accounts.listed((id) => this.refreshes.get(id) ?? null).map((account) => ({ ...account, conversations: this.conversationsOf(account.id) })), defaultAccountId: this.accounts.defaultId(), refreshesUsage: this.options.roleAdapter.features.includes("limit-refresh") };
+  /** The accounts as a message carries them: each with its refresh and where it keeps its conversations, read now, the default one, whether the adapter refreshes usage, and whether its sessions hand over limit values. */
+  accountsMessage(): { accounts: Account[]; defaultAccountId: number; refreshesUsage: boolean; handsLimits: boolean } {
+    const { features } = this.options.roleAdapter;
+    return { accounts: this.accounts.listed((id) => this.refreshes.get(id) ?? null).map((account) => ({ ...account, conversations: this.conversationsOf(account.id) })), defaultAccountId: this.accounts.defaultId(), refreshesUsage: features.includes("limit-refresh"), handsLimits: features.includes("limits") };
   }
 
   /**
@@ -398,7 +399,8 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
    * session through the adapter under the account, as a headless session of
    * it would be launched but with no role and as a refresh, in the empty
    * folder of its run folder, so no repository's file is read. It keeps the
-   * limit values the session hands over, and ends the session at its result
+   * limit values the session hands over, and whether its turn reported a
+   * cost billed to the account (`Account.keyed`), and ends the session at its result
    * or after `REFRESH_LIMIT_MS`. The refresh is no headless session of a
    * work item, so it is listed with its account and gets no entry in the
    * ledger.
@@ -461,6 +463,8 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
       } else if (event.type === "permission") run?.answer(event.id, { allow: false, reason: "A refresh of usage holds no tool." });
       else if (event.type === "result") {
         usage = event.usage;
+        // The refresh's turn ran under the account as its sessions do, so its cost says how the login is billed; `end` sends the accounts.
+        if (usage !== null) this.accounts.setKeyed(id, !usage.converted);
         end(event.isError ? event.text || "The refresh's session ended with an error." : null);
       } else if (event.type === "exit") end(`The refresh's session exited with code ${String(event.exitCode)} and gave no result.`);
     };

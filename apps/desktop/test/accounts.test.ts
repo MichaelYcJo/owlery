@@ -42,9 +42,9 @@ describe("AccountStore", () => {
     const store = new AccountStore(folder());
     const work = handedFolder("Work");
     const home = handedFolder("Home");
-    expect(store.addHanded(" Work ", work, "claude")).toEqual({ id: 1, name: "Work", adapter: "claude", folder: work, made: false, signedIn: null, loginEndsAt: null, limits: [] });
-    expect(store.addHanded("Home", `${home}/`, "claude")).toEqual({ id: 2, name: "Home", adapter: "claude", folder: home, made: false, signedIn: null, loginEndsAt: null, limits: [] });
-    expect(store.listed()).toEqual([SYSTEM_DEFAULT, { id: 1, name: "Work", made: false, folder: work, signedIn: null, loginEndsAt: null, limits: [], refresh: null }, { id: 2, name: "Home", made: false, folder: home, signedIn: null, loginEndsAt: null, limits: [], refresh: null }]);
+    expect(store.addHanded(" Work ", work, "claude")).toEqual({ id: 1, name: "Work", adapter: "claude", folder: work, made: false, signedIn: null, loginEndsAt: null, limits: [], keyed: null });
+    expect(store.addHanded("Home", `${home}/`, "claude")).toEqual({ id: 2, name: "Home", adapter: "claude", folder: home, made: false, signedIn: null, loginEndsAt: null, limits: [], keyed: null });
+    expect(store.listed()).toEqual([SYSTEM_DEFAULT, { id: 1, name: "Work", made: false, folder: work, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null }, { id: 2, name: "Home", made: false, folder: home, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null }]);
     expect(store.account(2)?.folder).toBe(home);
     expect(store.account(SYSTEM_DEFAULT_ID)).toBeUndefined();
     expect(store.account(3)).toBeUndefined();
@@ -127,7 +127,7 @@ describe("AccountStore", () => {
     store.addHanded("Work", handed, "claude");
     expect(store.rename(1, "  Office  ")).toBe(true);
     expect(store.rename(1, "Office")).toBe(false);
-    expect(store.listed()[1]).toEqual({ id: 1, name: "Office", made: false, folder: handed, signedIn: null, loginEndsAt: null, limits: [], refresh: null });
+    expect(store.listed()[1]).toEqual({ id: 1, name: "Office", made: false, folder: handed, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null });
     expect(new AccountStore(runDir).account(1)?.name).toBe("Office");
     expect(() => store.rename(1, " ")).toThrow("An account needs a name.");
     expect(() => store.rename(SYSTEM_DEFAULT_ID, "Mine")).toThrow("System default keeps its name.");
@@ -142,7 +142,7 @@ describe("AccountStore", () => {
     store.addHanded("Work", handed, "claude");
     store.setDefault(1);
     expect(statSync(join(runDir, "accounts.json")).mode & 0o777).toBe(0o600);
-    expect(JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8"))).toEqual({ nextId: 2, defaultId: 1, accounts: [{ id: 1, name: "Work", adapter: "claude", folder: handed, made: false, signedIn: null, loginEndsAt: null, limits: [] }], adding: [], systemLimits: [] });
+    expect(JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8"))).toEqual({ nextId: 2, defaultId: 1, accounts: [{ id: 1, name: "Work", adapter: "claude", folder: handed, made: false, signedIn: null, loginEndsAt: null, limits: [], keyed: null }], adding: [], systemLimits: [], systemKeyed: null });
     const again = new AccountStore(runDir);
     expect(again.listed()).toEqual(store.listed());
     expect(again.defaultId()).toBe(1);
@@ -230,7 +230,7 @@ describe("AccountStore", () => {
     symlinkSync(join(own, "settings.json"), join(dropped, "settings.json"));
     writeFileSync(join(dropped, ".claude.json"), "{}\n");
     const before = contents(own);
-    expect(store.keepMade(1, " person@example.com ", "claude", { signedIn: true, loginEndsAt: 1_800_000_000_000 })).toEqual({ id: 1, name: "person@example.com", adapter: "claude", folder: join(runDir, "accounts", "1"), made: true, signedIn: true, loginEndsAt: 1_800_000_000_000, limits: [] });
+    expect(store.keepMade(1, " person@example.com ", "claude", { signedIn: true, loginEndsAt: 1_800_000_000_000 })).toEqual({ id: 1, name: "person@example.com", adapter: "claude", folder: join(runDir, "accounts", "1"), made: true, signedIn: true, loginEndsAt: 1_800_000_000_000, limits: [], keyed: null });
     const read = new AccountStore(runDir);
     expect([read.account(1), read.adding().map((noted) => noted.id)]).toEqual([store.account(1), [2]]);
     store.dropMade(2);
@@ -287,7 +287,7 @@ describe("AccountStore", () => {
     store.addHanded("Work", handed, "claude");
     expect(store.setLogin(1, { signedIn: true, loginEndsAt: 1_800_000_000_000 })).toBe(true);
     expect(store.setLogin(1, { signedIn: true, loginEndsAt: 1_800_000_000_000 })).toBe(false);
-    expect(new AccountStore(runDir).listed()[1]).toEqual({ id: 1, name: "Work", made: false, folder: handed, signedIn: true, loginEndsAt: 1_800_000_000_000, limits: [], refresh: null });
+    expect(new AccountStore(runDir).listed()[1]).toEqual({ id: 1, name: "Work", made: false, folder: handed, signedIn: true, loginEndsAt: 1_800_000_000_000, limits: [], refresh: null, keyed: null });
     expect(store.setLogin(1, { signedIn: false, loginEndsAt: null })).toBe(true);
     expect(new AccountStore(runDir).account(1)).toMatchObject({ signedIn: false, loginEndsAt: null });
     expect(() => store.setLogin(SYSTEM_DEFAULT_ID, { signedIn: true, loginEndsAt: null })).toThrow("No account 0 is kept.");
@@ -327,6 +327,33 @@ describe("AccountStore", () => {
     expect(new AccountStore(runDir).listed().map((account) => account.limits)).toEqual([[], [{ ...week, at: 3 }]]);
     writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: 2, defaultId: 0, accounts: [work] }));
     expect(new AccountStore(runDir).listed().map((account) => account.limits)).toEqual([[], []]);
+  });
+
+  it("keeps whether the latest turn under an account reported a cost billed to it, System default's among them, writes it as keyed and systemKeyed, says whether it changed, keeps none for an id it keeps no account under, leaves the limit values, and reads a file of a build before it, or a value in it that is no boolean, as no word (H2, H3, scenario 15)", () => {
+    const runDir = folder();
+    const store = new AccountStore(runDir);
+    const handed = handedFolder();
+    store.addHanded("Work", handed, "claude");
+    const week = { status: "ok", used: 0.4, resetsAt: null, window: "seven_day" } as const;
+    store.setLimit(1, week, 10);
+    expect(store.listed().map((account) => account.keyed)).toEqual([null, null]);
+    expect(store.setKeyed(1, true)).toBe(true);
+    expect(store.setKeyed(1, true)).toBe(false);
+    expect(store.setKeyed(SYSTEM_DEFAULT_ID, false)).toBe(true);
+    expect(store.setKeyed(SYSTEM_DEFAULT_ID, false)).toBe(false);
+    expect(store.setKeyed(7, true)).toBe(false);
+    const written = JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8")) as { accounts: { keyed: unknown }[]; systemKeyed: unknown };
+    expect([written.systemKeyed, written.accounts[0]?.keyed]).toEqual([false, true]);
+    const read = new AccountStore(runDir).listed();
+    expect(read.map((account) => account.keyed)).toEqual([false, true]);
+    // A login moved from a key to a subscription: a later converted cost turns the word, and the values kept under the key stand as they were.
+    expect(store.setKeyed(1, false)).toBe(true);
+    expect(new AccountStore(runDir).listed()[1]).toMatchObject({ keyed: false, limits: [{ ...week, at: 10 }] });
+    const work = { id: 1, name: "Work", adapter: "claude", folder: handed, made: false, signedIn: null, loginEndsAt: null, limits: [] };
+    writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: 2, defaultId: 0, accounts: [{ ...work, keyed: "yes" }], systemKeyed: 1 }));
+    expect(new AccountStore(runDir).listed().map((account) => account.keyed)).toEqual([null, null]);
+    writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: 2, defaultId: 0, accounts: [work] }));
+    expect(new AccountStore(runDir).listed().map((account) => account.keyed)).toEqual([null, null]);
   });
 
   it("gives a refresh the folder accounts/refresh of the run folder, empty and readable by the user alone, which no account's folder is, and refuses with a sentence where it keeps no run folder", () => {
