@@ -11,13 +11,14 @@
 // case reaches GitHub. The decisions these cases see the daemon act on are
 // calls in `release-opening.test.ts`, the store's in `releases.test.ts`, and
 // the reach to milestones in `milestones.test.ts`.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { remoteReadOf, releaseRemoteOf } from "../src/daemon/daemon-releases";
-import { routingSays, versionMoveSays } from "../src/daemon/release-opening";
+import { ReleasesSubject, type ReleasesUses, remoteReadOf, releaseRemoteOf } from "../src/daemon/daemon-releases";
+import { answersOf, routingSays, versionMoveSays } from "../src/daemon/release-opening";
 import { DAEMON_ENDED, RELEASES_FILE } from "../src/daemon/releases";
 import type { Release } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -166,6 +167,19 @@ describe("what git says of a release's remote", () => {
     expect(releaseRemoteOf(["fork", "origin"])).toBe("origin");
     expect(() => releaseRemoteOf([])).toThrow("The repository has no remote, so Owlery has nowhere to push the release branch: add the remote on GitHub to the clone first");
     expect(() => releaseRemoteOf(["fork", "upstream"])).toThrow("The repository has the remotes fork, upstream, and none of them is named origin, so Owlery cannot tell which one to push the release branch to");
+  });
+});
+
+describe("the release a work item belongs to", () => {
+  it("is the release of the work item's repository whose branch its base branch, without a remote's name, is, and none for another base or another repository (H2, H6)", () => {
+    const runDir = mkdtempSync(join(tmpdir(), "owlery-releases-"));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    const subject = new ReleasesSubject({ runDir, now: () => NOW }, {} as ReleasesUses);
+    const answers = answersOf({ route: { route: "whole", destination: "pull-request" }, releaseMerge: "person", words: { workItemMerges: "Open each pull request", releaseMerge: "I merge it and tag it" } }, NOW);
+    const of = (repositoryId: number, version: string) => subject.releases.add({ repositoryId, version, remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers });
+    const [first, other, later] = [of(1, "0.8.0"), of(2, "0.8.0"), of(1, "0.9.0")];
+    expect([subject.releaseOf(1, "origin/release/v0.8.0"), subject.releaseOf(2, "upstream/release/v0.8.0"), subject.releaseOf(1, "release/v0.9.0")]).toEqual([first, other, later]);
+    expect([subject.releaseOf(1, "main"), subject.releaseOf(1, null), subject.releaseOf(3, "origin/release/v0.8.0")]).toEqual([null, null, null]);
   });
 });
 
