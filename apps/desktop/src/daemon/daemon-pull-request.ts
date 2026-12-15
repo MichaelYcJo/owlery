@@ -21,7 +21,7 @@ import { join, relative } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 import type { FailedCheck, PullRequest } from "../shared/protocol-github";
-import { failuresAfter, withFailures, withOutput } from "./check-failures";
+import { failuresAfter, sameEvent, withFailures, withOutput } from "./check-failures";
 import { KeptOutputs, checkOutputAnswer, outputFileName, readCheckOutput } from "./check-output";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
 import type { ChainBase } from "./chain/standing";
@@ -137,8 +137,8 @@ export class PullRequestSubject {
   private readonly outputs: KeptOutputs;
   // When this daemon last began a read of each event's output, on the machine's clock, by the work item's id and the event's file name (`check-output.ts#outputFileName`), so a read that did not succeed is tried again only once `prRestPollMs` has passed.
   private readonly outputTries = new Map<number, Map<string, number>>();
-  // The outputs the turns' reads owe whose read has not started, with the machine's clock each was judged owed at, which are read a few at once (`readOutputs`).
-  private readonly owedOutputs: { workItemId: number; event: FailedCheck; clock: number }[] = [];
+  // The outputs the turns' reads owe whose read has not started, keyed as `outputReads` is, in the order each was first owed, with the machine's clock it was judged owed at, which are read a few at once (`readOutputs`). An output owed again while it waits keeps its place and takes the newer event and clock, so it is read once.
+  private readonly owedOutputs = new Map<string, { workItemId: number; event: FailedCheck; clock: number }>();
   // The reads of outputs under way, by the work item's id and the event's file name, which no turn waits for and the close does (`watching`).
   private readonly outputReads = new Map<string, Promise<void>>();
 
@@ -588,7 +588,8 @@ export class PullRequestSubject {
    * work item that does not stand (`check-output.ts#KeptOutputs.keepOnly`),
    * as one that cleared and one of a pull request a stage or a press
    * replaced, and forgets its tries; and notes each output owed, with the
-   * clock it was judged owed at, for its read (`readOutputs`).
+   * clock it was judged owed at, for its read (`readOutputs`), once: an
+   * output that already waits for its read keeps its place.
    */
   private settleFailures(workItemId: number, standing: readonly FailedCheck[], owed: OwedOutputs): void {
     this.outputs.keepOnly(workItemId, standing);
@@ -596,28 +597,31 @@ export class PullRequestSubject {
     const tries = this.outputTries.get(workItemId);
     for (const file of tries?.keys() ?? []) if (!kept.has(file)) tries?.delete(file);
     if (tries?.size === 0) this.outputTries.delete(workItemId);
-    for (const event of owed.events) this.owedOutputs.push({ workItemId, event, clock: owed.clock });
+    for (const event of owed.events) this.owedOutputs.set(JSON.stringify([workItemId, outputFileName(event)]), { workItemId, event, clock: owed.clock });
   }
 
   /**
    * Starts a read of each output the turns' reads owe (`readOutput`), in the
-   * order they were owed, while fewer than 4 reads run, and notes for each a
-   * try at the clock it was judged owed at, which comes before the next read
-   * of its pull request is due, so a read that does not succeed is owed again
-   * at the first read `prRestPollMs` after it. An output whose read is under
-   * way already is not read twice. The outputs left wait for a read to end,
-   * which starts the next. A daemon that closed starts none. Each read that
-   * changed the stored pull request sends every client the lists.
+   * order each was first owed, while fewer than 4 reads run, and notes for
+   * each a try at the clock it was last judged owed at, which comes before
+   * the next read of its pull request is due, so a read that does not succeed
+   * is owed again at the first read `prRestPollMs` after it. An output whose
+   * read is under way already is not read twice, and an output whose event no
+   * longer stands unread in the stored pull request is not read: one a later
+   * read cleared, one a store replaced with its pull request, one whose
+   * output a read already gave, and one of a work item removed. The outputs
+   * left wait for a read to end, which starts the next. A daemon that closed
+   * starts none. Each read that changed the stored pull request sends every
+   * client the lists.
    */
   private readOutputs(): void {
     // A read makes up to three calls of gh in a row, and a turn's reads owe up to `github.ts#CHECKS_KEPT` outputs of each pull request they read. Unbounded, they could ask GitHub more than the 100 requests at once its secondary limit allows, beside the watch's own reads, each through a process of gh that holds tens of megabytes.
     const atOnce = 4;
-    while (!this.closed && this.outputReads.size < atOnce) {
-      const owed = this.owedOutputs.shift();
-      if (owed === undefined) return;
-      const { workItemId, event, clock } = owed;
-      const key = JSON.stringify([workItemId, outputFileName(event)]);
-      if (this.outputReads.has(key)) continue;
+    for (const [key, { workItemId, event, clock }] of this.owedOutputs) {
+      if (this.closed || this.outputReads.size >= atOnce) return;
+      this.owedOutputs.delete(key);
+      const stands = this.store.workItem(workItemId)?.item.pullRequest?.failedChecks?.some((each) => sameEvent(each, event) && each.output === "unread") === true;
+      if (!stands || this.outputReads.has(key)) continue;
       const tries = this.outputTries.get(workItemId) ?? new Map<string, number>();
       tries.set(outputFileName(event), clock);
       this.outputTries.set(workItemId, tries);

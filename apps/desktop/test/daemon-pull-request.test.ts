@@ -417,6 +417,58 @@ describe("the watch of an open pull request", () => {
     expect(checksCalls(w.gh)).toHaveLength(6);
   });
 
+  /** How many reads of outputs the log says failed, of the lines a case's spy on `console.error` took. */
+  const failedReads = (lines: readonly unknown[][]) => lines.filter(([line]) => String(line).includes("was not read")).length;
+
+  it("reads each output once where hellos read the pull request again while outputs wait behind the bound, and tries none that failed again within the rest wait (P6, P8)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const w = await watched({}, {}, null, ({ gh, answer }) => {
+        answer(failedChecks(8));
+        // Each read of an output fails after a second, so the last four wait while the first four run.
+        gh.answer("checks", { err: "HTTP 502", exit: 1, seconds: 1 });
+      });
+      await until(() => (checksCalls(w.gh).length === 4 ? true : undefined), "four reads of outputs under way");
+      // Each hello reads the pull request at once, which owes again every output whose read has not started.
+      for (const reads of [2, 3]) {
+        const c = await client(w.url);
+        await c.message("ready");
+        await until(() => (w.gh.calls().filter(([group]) => group === "pr").length >= reads ? true : undefined), "the hello's read of the pull request");
+      }
+      await until(() => (failedReads(error.mock.calls) >= 8 ? true : undefined), "every output's read failed");
+      // A wait that measures time on purpose: a second read of an output owed twice would start within it, as the read before it ends.
+      await pause(500, "no second read of an output");
+      expect(checksCalls(w.gh)).toHaveLength(8);
+      expect(w.inStore()?.failedChecks?.every(({ output }) => output === "unread")).toBe(true);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("reads no output whose event a later read cleared while it waited behind the bound (P5, P8)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const w = await watched({}, {}, null, ({ gh, answer }) => {
+        answer(failedChecks(5));
+        // Each read of an output fails after two seconds, so the fifth waits while the first four run, and the hello below reads the pull request within them.
+        gh.answer("checks", { err: "HTTP 502", exit: 1, seconds: 2 });
+      });
+      await until(() => (checksCalls(w.gh).length === 4 ? true : undefined), "four reads of outputs under way");
+      // Every check passes, so the hello's read clears every event, the fifth's among them.
+      w.answer(failedChecks(5).map(({ name }) => run(name, "COMPLETED", "SUCCESS")));
+      const c = await client(w.url);
+      await c.message("ready");
+      await until(() => (w.inStore()?.checks === "passed" ? true : undefined), "the read of the checks passed");
+      await until(() => (failedReads(error.mock.calls) >= 4 ? true : undefined), "the end of the first four reads");
+      // A wait that measures time on purpose: the fifth output's read would start within it, as the reads before it end.
+      await pause(300, "no read of the cleared event's output");
+      expect(checksCalls(w.gh)).toHaveLength(4);
+      expect(w.inStore()).not.toHaveProperty("failedChecks");
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   /** The work item's pull request as the inbox just before the client's answer to its request 1 lists it, and that answer: a read of a failed check's output can send the lists again after it. */
   const answered = (c: Awaited<ReturnType<typeof client>>) => {
     const at = c.messages.findIndex((m) => "requestId" in m && m.requestId === 1);
