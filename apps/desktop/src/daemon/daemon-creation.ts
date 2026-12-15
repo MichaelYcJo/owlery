@@ -1,6 +1,6 @@
 // The creation of a work item, a part of the work items' subject of the
 // daemon: a creation from the form, from issues and by hand-over among it,
-// its plan, the fetch of the base it starts from, and the lists, the
+// the hand-over a release's opening asks for (`handOverFrom`), its plan, the fetch of the base it starts from, and the lists, the
 // searches and the reads of the issues it picks from. The rest of the work
 // items stands in `daemon-work-items.ts`. The root (`daemon.ts#Daemon`)
 // builds it once, and passes it by name the state it reads that other
@@ -49,6 +49,17 @@ async function undoCreation(place: Worktree, owned: string | null, number: numbe
   } catch (undo) {
     console.error(`the creation from issue #${String(number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
   }
+}
+
+/** What a hand-over is given: the repository's folder, the base its work items start from, as `createWorkItem` names one, the issues' numbers in order, the route, the setup command as the person was shown it, and the size of each setup pane. */
+export interface HandOverGiven {
+  repo: string;
+  base: string | undefined;
+  numbers: readonly number[];
+  route: RouteChoice | null;
+  setupCommand: string | null;
+  cols: number;
+  rows: number;
 }
 
 /** The options of the daemon a creation reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -428,6 +439,42 @@ export class CreationSubject {
    * (`daemon-chain-start.ts#ChainStartSubject.startHandedOver`).
    */
   private async handOver(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>, numbers: readonly number[], route: RouteChoice | null): Promise<void> {
+    const stored = await this.handIssuesOver(socket, { repo: message.repo, base: message.base, numbers, route, setupCommand: shownCommand(message), cols: message.cols, rows: message.rows });
+    this.send(socket, { type: "done", requestId: message.requestId });
+    // Nobody drives the work from a pane, so the daemon starts each chain, a judgment of a route left to the orchestrator among its stages.
+    for (const held of stored) this.startHandedOver(held.item.id);
+  }
+
+  /**
+   * A hand-over another subject of the daemon asks for, with no client's
+   * message: a release's opening hands its picked issues over from the
+   * release branch (`daemon-releases.ts#ReleasesSubject`). It runs in the
+   * queue of changes as a creation does, hands the issues over as `handOver`
+   * does, the setup pane of each work item sized as `given` names it, starts
+   * each chain, and gives the request the work items share. It throws the
+   * sentence of the issue it failed at, and keeps no work item then.
+   */
+  async handOverFrom(socket: WebSocket, given: HandOverGiven): Promise<number> {
+    let request: number | null = null;
+    let failure: unknown = null;
+    await this.queueChange(async () => {
+      try {
+        const stored = await this.handIssuesOver(socket, given);
+        request = stored[0]?.item.request ?? null;
+        for (const held of stored) this.startHandedOver(held.item.id);
+      } catch (error) {
+        failure = error;
+      }
+    });
+    if (failure !== null) throw failure;
+    if (request === null) throw new Error("the hand-over made no work item");
+    return request;
+  }
+
+  /** The hand-over of `handOver` and `handOverFrom`: it reads the issues, makes and stores the work items, runs their setups and sends every client the lists, and gives the work items it stored. */
+  private async handIssuesOver(socket: WebSocket, given: HandOverGiven): Promise<Held[]> {
+    const { numbers, route } = given;
+    const message = { repo: given.repo, base: given.base, setupCommand: given.setupCommand, cols: given.cols, rows: given.rows };
     const failedAt = async <T>(number: number, step: () => Promise<T>): Promise<T> => {
       try {
         return await step();
@@ -469,8 +516,6 @@ export class CreationSubject {
     }
     this.record.flushTimes();
     this.broadcastInbox();
-    this.send(socket, { type: "done", requestId: message.requestId });
-    // Nobody drives the work from a pane, so the daemon starts each chain, a judgment of a route left to the orchestrator among its stages.
-    for (const held of stored) this.startHandedOver(held.item.id);
+    return stored;
   }
 }

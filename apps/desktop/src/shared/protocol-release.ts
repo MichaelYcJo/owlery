@@ -80,8 +80,8 @@ export interface Release {
   openedAt: number;
 }
 
-/** A release as the messages `ready` and `inbox` carry it: as the daemon keeps it, with its repository's folder. */
-export type ListedRelease = Release & { repo: string };
+/** A release as the messages `ready` and `inbox` carry it: as the daemon keeps it, with its repository's folder, or null where the daemon keeps no repository of its `repositoryId`, a release that then offers no control. */
+export type ListedRelease = Release & { repo: string | null };
 
 /** A milestone of a repository as the dialog lists it: its number, its title, its description, which is empty where GitHub holds none, its count of open issues, and its address. */
 export interface Milestone {

@@ -10,7 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ISSUES_LISTED, LIST_FIELDS, issuesOf } from "../src/daemon/issues";
-import { MILESTONES_ENDPOINT, MILESTONES_PAGE, describeMilestone, listMilestoneIssues, listMilestones, makeMilestone, milestoneOf, milestoneTitled, milestonesOf, setIssueMilestone } from "../src/daemon/milestones";
+import { MILESTONES_ENDPOINT, MILESTONES_PAGE, describeMilestone, issueMilestone, issueMilestoneOf, listMilestoneIssues, listMilestones, makeMilestone, milestoneOf, milestoneTitled, milestonesOf, setIssueMilestone } from "../src/daemon/milestones";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -109,6 +109,15 @@ describe("the calls of gh for milestones", () => {
     // The stand-in notes each call's arguments joined by spaces, so the description's blank line splits its note into lines.
     expect(calls()).toEqual([`api ${MILESTONES_ENDPOINT} -X POST -f title=release: 0.8.0 -f description=Track 1: #919.`, "Owlery opened release 0.8.0 from these issues.", `api ${MILESTONES_ENDPOINT}/33 -X PATCH -f description=Track 1: #919.`, "Owlery opened release 0.8.0 from these issues."]);
     expect(await refusal(makeMilestone(calling({ out: "[]" }).cli, "release: 0.8.0", ""))).toBe("gh api printed no milestone Owlery reads");
+  });
+
+  it("reads the number of the milestone an issue stands in through gh issue view, and none where it stands in none, and throws a sentence for an answer it cannot read (A7)", async () => {
+    const { cli, calls } = calling({ out: JSON.stringify({ milestone: { number: 33, title: "release: 0.8.0", description: "", dueOn: null } }) });
+    expect(await issueMilestone(cli, 919)).toBe(33);
+    expect(calls()).toEqual(["issue view 919 --json milestone"]);
+    expect(issueMilestoneOf(JSON.stringify({ milestone: null }))).toBeNull();
+    expect(() => issueMilestoneOf(JSON.stringify({ number: 919 }))).toThrow("gh issue view printed no milestone Owlery reads");
+    expect(() => issueMilestoneOf(JSON.stringify({ milestone: { title: "release: 0.8.0" } }))).toThrow("gh issue view printed a milestone with no number");
   });
 
   it("sets a milestone on an issue by the milestone's title through gh issue edit, and on nothing else (H4)", async () => {

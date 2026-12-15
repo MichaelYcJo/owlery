@@ -1,7 +1,8 @@
 // The reach to a repository's milestones on GitHub, for the dialog "Open a
 // release" and the opening it presses (issue #919, `frame/design.md` H3 and
 // H4): the list of the open milestones, the read of one by its title, open
-// or closed, the list of a milestone's open issues, the make of the
+// or closed, the list of a milestone's open issues, the read of the milestone
+// an issue stands in, the make of the
 // release's milestone, the change of its description, and the setting of a
 // milestone on an issue, which is the one write Owlery makes to an issue.
 // Each runs through the person's `gh` in the repository's main checkout,
@@ -103,6 +104,21 @@ export async function makeMilestone(cli: GitHubCli, title: string, description: 
 /** Sets the description of the milestone of that number, and gives the milestone as GitHub answered. */
 export async function describeMilestone(cli: GitHubCli, milestone: number, description: string): Promise<ReadMilestone> {
   return oneOf(await callGh(cli, ["api", `${MILESTONES_ENDPOINT}/${String(milestone)}`, "-X", "PATCH", "-f", `description=${description}`], ask("add to the milestone's description", "continue the release")));
+}
+
+/** The number of the milestone `gh issue view --json milestone` printed for an issue, or null where the issue stands in none. It throws, with a sentence, where the text is no such answer. */
+export function issueMilestoneOf(text: string): number | null {
+  const value = json(text);
+  if (!isRecord(value) || !("milestone" in value)) throw new Error("gh issue view printed no milestone Owlery reads");
+  const { milestone } = value;
+  if (milestone === null) return null;
+  if (!isRecord(milestone) || typeof milestone.number !== "number") throw new Error("gh issue view printed a milestone with no number");
+  return milestone.number;
+}
+
+/** The number of the milestone the issue of that number stands in, or null where it stands in none. */
+export async function issueMilestone(cli: GitHubCli, issue: number): Promise<number | null> {
+  return issueMilestoneOf(await callGh(cli, ["issue", "view", String(issue), "--json", "milestone"], ask("read the issue's milestone", "continue the release")));
 }
 
 /** Sets the milestone of the title on the issue of that number, through `gh issue edit --milestone`, which writes nothing else to the issue. */

@@ -718,6 +718,11 @@ const HANDLERS: Handlers = {
   publishMark(message) {
     takePublishMark(message.requestId, { mark: message.mark });
   },
+  // The answers of the dialog "Open a release" (#919): this window sends none of the dialog's requests, so it reads none of their answers.
+  milestones() {},
+  milestoneIssues() {},
+  releasePlan() {},
+  releaseOpened() {},
 };
 
 function onMessage(message: ServerMessage): void {
