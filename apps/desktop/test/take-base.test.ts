@@ -10,7 +10,7 @@ import { existsSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
-import { fetchForHold, mergeBase } from "../src/daemon/take-base";
+import { baseHoldsRead, fetchForHold, mergeBase } from "../src/daemon/take-base";
 import { BaseFetches } from "../src/daemon/worktree-bases";
 import { commitFile, git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -65,6 +65,22 @@ describe("the fetch of the base before the hold reads it", () => {
   it("asks nothing for a local base, which Owlery does not move (P16)", async () => {
     const { repo } = working();
     expect(await fetchForHold({ fetch: () => Promise.reject(new Error("a local base was fetched")) }, repo, "main", "refs/heads/main")).toBeNull();
+  });
+
+  it("answers a commit the base holds with no fetch, fetches once in a read for every commit it does not hold, asks each again after that fetch, and gives the fetch's failure", async () => {
+    const { origin, repo, cut } = working();
+    const asked: string[] = [];
+    const fetches = new BaseFetches();
+    cleanups.push(() => void fetches.close());
+    const counted = { fetch: (...args: Parameters<BaseFetches["fetch"]>) => (asked.push(args[1]), fetches.fetch(...args)) };
+    const read = baseHoldsRead(counted, repo, "origin/main", "refs/remotes/origin/main");
+    expect([await read.holds(cut), asked, await read.fetchFailed()]).toEqual([true, [], null]);
+    const one = commitFile(origin, "first.txt");
+    const other = commitFile(origin, "other.txt");
+    expect([await Promise.all([read.holds(one), read.holds(other)]), asked]).toEqual([[true, true], ["origin/main"]]);
+    renameSync(origin, `${origin}-gone`);
+    const failing = baseHoldsRead(counted, repo, "origin/main", "refs/remotes/origin/main");
+    expect([await failing.holds("0".repeat(40)), (await failing.fetchFailed())?.includes("does not appear to be a git repository")]).toEqual([false, true]);
   });
 });
 

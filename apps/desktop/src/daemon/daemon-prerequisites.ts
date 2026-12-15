@@ -4,7 +4,7 @@
 // the same repository and base, their issue records, plans and routings, their
 // stored pull requests, and from git's answer of whether the base holds each
 // merge commit, after a fetch of a remote's base where it does not
-// (`take-base.ts#fetchForHold`); the read a chain's turn takes at the step
+// (`take-base.ts#baseHoldsRead`); the read a chain's turn takes at the step
 // `build`, which owes a wait or the merge of the base (`builtAfterAt`); the hold's turn, which writes again the sentence of each chain
 // that rests on the hold and starts each one whose hold passes (`turn`); and
 // the work items whose pull request the watch reads while no client is
@@ -28,7 +28,7 @@ import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prereq
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { routeRows } from "./routing-declaration";
-import { type TakenBase, fetchForHold } from "./take-base";
+import { type TakenBase, baseHoldsRead } from "./take-base";
 import { type BaseFetches, baseRef } from "./worktree-bases";
 
 /** The options of the daemon the hold reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -54,7 +54,7 @@ export interface PrerequisitesUses {
   startBuiltAfter: (workItemId: number) => Promise<void>;
   /** Arranges the watch's next turn (`daemon-pull-request.ts#PullRequestSubject.scheduleWatch`). */
   scheduleWatch: () => void;
-  /** The daemon's keeper of the fetches of bases, through which the hold fetches a remote's base (`take-base.ts#fetchForHold`). */
+  /** The daemon's keeper of the fetches of bases, through which the hold fetches a remote's base (`take-base.ts#baseHoldsRead`). */
   fetches: Pick<BaseFetches, "fetch">;
 }
 
@@ -226,11 +226,10 @@ export class PrerequisitesSubject {
    * items of the named issues are read. The base is the work item's stored
    * base branch, local where git reads that name as a local branch
    * (`worktree-bases.ts#baseRef`), and one whose name git reads as no branch
-   * holds no merge commit. Where a merged pull request the read reaches
-   * names a merge commit that the base does not hold, a remote's base is
-   * fetched once for the read (`take-base.ts#fetchForHold`) and asked again,
-   * and a fetch that failed gives its reason to the sentence
-   * (`HoldBase.fetchFailed`).
+   * holds no merge commit. Whether the base holds a merge commit is asked
+   * through one `take-base.ts#baseHoldsRead` for the read, which fetches a
+   * remote's base once where it does not, and a fetch that failed gives its
+   * reason to the sentence (`HoldBase.fetchFailed`).
    */
   private async holdOf({ item, repository }: Held, inside: string, head: string): Promise<{ hold: Hold; awaited: number[]; base: TakenBase | null }> {
     const plan = await fileAt(item.worktree, head, `${inside}/${FRAME_FOLDER}/${PLAN_FILE}`);
@@ -247,16 +246,8 @@ export class PrerequisitesSubject {
     const { baseBranch } = item;
     const ref = baseBranch === null ? null : await baseRef(repository.folder, baseBranch);
     const base: HoldBase = { name: baseBranch ?? (item.baseCommit ?? "").slice(0, 7), local: ref?.startsWith("refs/heads/") === true };
-    // The fetch of the base, asked once for the read, and only for a merge commit that the base does not hold.
-    let fetched: Promise<string | null> | undefined;
-    const holds = async (commit: string): Promise<boolean> => {
-      if (ref === null || baseBranch === null) return false;
-      const asked = (): Promise<boolean> => holdsCommit(repository.folder, ref, commit).catch(() => false);
-      if (await asked()) return true;
-      fetched ??= fetchForHold(this.fetches, repository.folder, baseBranch, ref);
-      await fetched;
-      return asked();
-    };
+    const read = ref === null || baseBranch === null ? null : baseHoldsRead(this.fetches, repository.folder, baseBranch, ref);
+    const holds = (commit: string): Promise<boolean> => read?.holds(commit) ?? Promise.resolve(false);
     const found = new Map<number, Prerequisite[]>();
     const awaited: number[] = [];
     for (const other of besideOn({ item, repository }, this.store.workItems())) {
@@ -265,7 +256,7 @@ export class PrerequisitesSubject {
       if (named.includes(its.number)) awaited.push(other.item.id);
       found.set(its.number, [...(found.get(its.number) ?? []), await this.prerequisiteOf(other, its, holds)]);
     }
-    const failure = fetched === undefined ? null : await fetched;
+    const failure = read === null ? null : await read.fetchFailed();
     const commit = ref === null || baseBranch === null ? null : await commitNamed(repository.folder, ref);
     return { hold: prerequisiteHold(named, own, failure === null ? base : { ...base, fetchFailed: failure }, (number) => found.get(number) ?? []), awaited, base: commit === null || baseBranch === null ? null : { name: baseBranch, commit } };
   }

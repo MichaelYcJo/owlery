@@ -1,7 +1,8 @@
 // The base a work item's branch takes once the work it is built after has
 // merged (#917, `frame/design.md` Scope item 7): the fetch that brings the
 // clone's ref of a remote's base up before the hold reads whether it holds a
-// merge commit (`fetchForHold`), and the merge of the base, as the hold read
+// merge commit (`fetchForHold`), asked once for a read of the hold and only
+// for a commit the base does not hold (`baseHoldsRead`), and the merge of the base, as the hold read
 // it, into the work item's branch in one commit of its own, which a merge in
 // conflict takes back (`mergeBase`). The hold's subject
 // (`daemon-prerequisites.ts#PrerequisitesSubject`) asks for the fetch, and the
@@ -35,6 +36,33 @@ export async function fetchForHold(fetches: Pick<BaseFetches, "fetch">, repo: st
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
+}
+
+/** One read of whether a base holds merge commits: `holds` asks git, and `fetchFailed` gives why the one fetch the read asked for failed, or null where it asked none or it did not fail. */
+export interface BaseHoldsRead {
+  holds: (commit: string) => Promise<boolean>;
+  fetchFailed: () => Promise<string | null>;
+}
+
+/**
+ * One read of whether the base, at the ref `ref` the name `base` is read as,
+ * holds merge commits, for one read of the hold. A commit the ref holds is
+ * answered with no fetch. For the first commit it does not hold, the base is
+ * fetched (`fetchForHold`), and every later one of the read waits for that one
+ * fetch, and each is asked again once it ended. False where git cannot say.
+ */
+export function baseHoldsRead(fetches: Pick<BaseFetches, "fetch">, repo: string, base: string, ref: string): BaseHoldsRead {
+  let fetched: Promise<string | null> | undefined;
+  const asked = (commit: string): Promise<boolean> => holdsCommit(repo, ref, commit).catch(() => false);
+  return {
+    holds: async (commit) => {
+      if (await asked(commit)) return true;
+      fetched ??= fetchForHold(fetches, repo, base, ref);
+      await fetched;
+      return asked(commit);
+    },
+    fetchFailed: () => fetched ?? Promise.resolve(null),
+  };
 }
 
 /** The subject of the commit that merges the base into a work item's branch. */
