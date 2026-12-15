@@ -41,7 +41,8 @@ export function menuTarget(on: { workItem?: number; repository?: number }, selec
  * the dialog of its delete, opens the issue it was picked from on GitHub
  * (`link`), or, on an archived one's, restores it. On a
  * repository's: opens its settings, its
- * icon's dialog or its removal's, hides it, opens the screen of its archived
+ * icon's dialog or its removal's, opens the dialog "Open a release"
+ * (`release`), hides it, opens the screen of its archived
  * work items, or, for `group`, opens the dialog of a new group. On both:
  * writes a text to the clipboard, or, from an item of the "Open in" submenu,
  * opens a folder in Finder, where `app` is null, or in an installed app.
@@ -57,7 +58,7 @@ export type MenuAction =
   | { do: "link"; url: string }
   | { do: "copy"; text: string }
   | { do: "set"; id: number; pinned?: boolean; muted?: boolean; groupId?: number | null }
-  | { do: "settings" | "icon" | "records" | "adoptions" | "archived" | "group" | "hide" | "remove"; id: number }
+  | { do: "settings" | "icon" | "records" | "adoptions" | "release" | "archived" | "group" | "hide" | "remove"; id: number }
   | { do: "pane"; accountId: number | null }
   | { do: "closePanes"; ids: number[] }
   | { do: "renamePane" | "frontPane"; id: number }
@@ -186,8 +187,10 @@ export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], 
  * A repository's menu, in its order: Settings, Change icon and "Records and
  * check…", which a repository of a daemon of an earlier build, one that
  * sends no `records`, does not have; "Shared workflows…", which opens the
- * dialog that adopts and updates a shared workflow or inspector module, where
- * the repository holds a records root; Show archived work items and New group;
+ * dialog that adopts and updates a shared workflow or inspector module, and
+ * "Open a release…", which opens the dialog that opens a release from a
+ * milestone's issues (#919), where the repository holds a records root, which
+ * the work items a release hands over need; Show archived work items and New group;
  * "Open in", whose submenu lists Finder and each installed editor and
  * terminal; Copy path; Hide from sidebar and Remove. The folder that is
  * opened and copied is the repository's.
@@ -199,7 +202,12 @@ export function repositoryMenu(repository: Repository, apps: readonly InstalledA
     { label: "Settings", description: "Change the name the sidebar shows and the branch new work items start from.", action: { do: "settings", id }, divides: false },
     { label: "Change icon", description: "Choose one character to show before the repository's name.", action: { do: "icon", id }, divides: false },
     ...records,
-    ...(recordsOf(repository)?.root == null ? [] : [{ label: "Shared workflows…", description: "Adopt a workflow or an inspector module another repository shares, update a copy, and see the address this repository's own are adopted by.", action: { do: "adoptions" as const, id }, divides: false }]),
+    ...(recordsOf(repository)?.root == null
+      ? []
+      : [
+          { label: "Shared workflows…", description: "Adopt a workflow or an inspector module another repository shares, update a copy, and see the address this repository's own are adopted by.", action: { do: "adoptions" as const, id }, divides: false },
+          { label: "Open a release…", description: "Cut a release branch, take or make its milestone on GitHub, and hand over issues of a milestone as the release's work items.", action: { do: "release" as const, id }, divides: false },
+        ]),
     { label: "Show archived work items", description: "List the work items of this repository that were archived.", action: { do: "archived", id }, divides: true },
     { label: "New group", description: "Make a heading to gather some of this repository's work items under.", action: { do: "group", id }, divides: false },
     openEntries(folder, "the repository's", apps),

@@ -225,6 +225,17 @@ describe("repositoryMenu", () => {
     const { records: _, ...earlier } = PROJECT;
     for (const without of [PROJECT, earlier as Repository]) expect(repositoryMenu(without, []).some((item) => item.label === "Shared workflows…")).toBe(false);
   });
+
+  it("offers Open a release… after Shared workflows… where the repository holds a records root, which the work items a release hands over need, and not where it holds none or the daemon sends no records (#919)", () => {
+    const rooted: Repository = { ...PROJECT, records: { root: "agentory", check: null, broadGate: null } };
+    expect(plain(repositoryMenu(rooted, [])).slice(3, 5)).toEqual([
+      { label: "Shared workflows…", action: { do: "adoptions", id: 1 }, divides: false },
+      { label: "Open a release…", action: { do: "release", id: 1 }, divides: false },
+    ]);
+    expect(repositoryMenu(rooted, []).find((item) => item.label === "Open a release…")?.description).toBe("Cut a release branch, take or make its milestone on GitHub, and hand over issues of a milestone as the release's work items.");
+    const { records: _, ...earlier } = PROJECT;
+    for (const without of [PROJECT, earlier as Repository]) expect(repositoryMenu(without, []).some((item) => item.label === "Open a release…")).toBe(false);
+  });
 });
 
 describe("a description on hover", () => {

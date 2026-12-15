@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { changedInView, rerouted, routingText, judgedRoutingText, modelQuestions, JUDGED_ROWS, type RouteAnswer, routeAnswerOf, routeQuestions } from "../src/daemon/chain/routing";
 import { declaredBranch, routeApplies, routedModelsOf, routeRows, routingAnswer } from "../src/daemon/routing-declaration";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol-route";
-import { SKELETONS, SKELETON_NAMES } from "../src/shared/protocol-skeletons";
+import { OWL_CHAIN_SKELETON, SKELETONS, SKELETON_NAMES } from "../src/shared/protocol-skeletons";
 import { NAME } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
@@ -389,6 +389,20 @@ describe("the routing a first start writes", () => {
       const why = given === null ? rows.replace("The person's own session plans and builds the work, and the work goes", `${HANDED} The work goes`) : rows.replace("The person's own session plans and builds the work.", HANDED);
       expect(handed, said).toBe(why);
       expect(handed, said).not.toContain("own session");
+    }
+  });
+
+  it("names the dialog \"Open a release\" where a release's hand-over made the routing, in place of the form, under each route, keeps the hand-over's rows, and ends Why this way with the release's sentences, before the block a route left to the orchestrator holds (#919 H5)", () => {
+    const SAYS = "The work item belongs to release 0.8.0.";
+    for (const given of [null, answer("whole", "pull-request"), answer("left", "stop"), answer("inspection", "stop"), answer("review", "stop")]) {
+      const handed = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, given, 7, new Map(), null, true);
+      const released = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, given, 7, new Map(), null, true, OWL_CHAIN_SKELETON, SAYS);
+      const said = given?.route ?? "none";
+      // The rows, the line of the answer under them and the hand-over's sentence in the dialog's words, and the release's sentences at the end of Why this way's paragraph, before any block.
+      const lines = handed.replaceAll('in the "New work item" form', 'in the dialog "Open a release"').split("\n");
+      const why = lines.indexOf("## Why this way") + 2;
+      expect(released.split("\n"), said).toEqual([...lines.slice(0, why), `${lines[why] ?? ""} ${SAYS}`, ...lines.slice(why + 1)]);
+      expect(released, said).not.toContain('"New work item"');
     }
   });
 

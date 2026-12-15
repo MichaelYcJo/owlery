@@ -6,6 +6,7 @@ import type { InstalledApp } from "../shared/ipc";
 import type { ClientMessage, Look, ServerMessage } from "../shared/protocol";
 import type { AgentState, AskedQuestion, HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
 import type { HeavyRan, KeepAwake, Machine } from "../shared/protocol-machine";
+import type { ListedRelease } from "../shared/protocol-release";
 import type { Repository } from "../shared/protocol-repository";
 import type { Inspection } from "../shared/protocol-chain";
 import type { LineIs, WorkItem } from "../shared/protocol-work-item";
@@ -43,6 +44,10 @@ export const held = {
   daemonNotice: "",
   /** What the daemon said, in the last `ready`, of a `repositories.json` it could not read at its start and where it kept the file, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view/connection, `statusNotice`). */
   storeNotice: null as string | null,
+  /** The releases the daemon keeps, as the last `ready` or `inbox` listed them, and none against a daemon of an earlier build, which lists none (#919). The dialog "Open a release" lists a repository's. */
+  releases: [] as ListedRelease[],
+  /** What the daemon said, in the last `ready`, of a `releases.json` it could not read at its start, or null where it said nothing: the dialog "Open a release" says it. */
+  releasesNotice: null as string | null,
   /** What the daemon's adapter said a person should know of its agent, as `ready` and each `agentNotice` since said it, or null where it said nothing: the status line says it after the window's own notice, the daemon's and the store's (./view/connection, `statusNotice`). */
   agentNotice: null as string | null,
   /** The headless sessions as the daemon listed them at `ready`, each replaced whole at every `headless` since, and taken out at the `headlessDropped` that names it. */
