@@ -29,6 +29,12 @@ frame/design.md S4 (:71), *Verifiable how*: replace "`apps/desktop/test/claude-a
 frame/design.md S14 (:81), *Verifiable how*: replace "`claude-adapter.test.ts`" with "`claude-streams.test.ts`".
 ```
 
+```iadd
+verdict: fixed 2c4316586
+answer: The two `check:` lines of `docs/architecture.md` and `docs/architecture.ko.md` at 133 now name the eight files the round gave, and the paragraph on a headless run's end at 118 gains `daemon-budgets.test.ts`. `test/citations.test.ts` and each named file ran green. The frame's own lines were rewritten by the records commit.
+location: `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 2. No case holds S13's window: a `ready` with no `budgets` draws no part of the budgets
 
 ```iadd
@@ -57,6 +63,12 @@ it("draws no part of the budgets in the Settings dialog, where the daemon sends 
 ```
 
 The case is shown red by the mutant the build already ran, `budgetsPlace.hidden = false;` in place of `budgetsPlace.hidden = budgets === null;`. The row at `gaps.md:14` is then closed with that run. The file's opening comment, which names an archive alone, gains the Settings dialog's part. A file of its own whose stand-in sends the same `ready` serves too, where the file is meant to hold archives alone.
+
+```iadd
+verdict: fixed 2c4316586
+answer: A second case in `archive-earlier-daemon.test.ts` opens the Settings dialog against the stand-in whose `ready` has no `budgets`, and asserts the part hidden with no rows; the stand-in and the app start once in a `beforeAll` with `inspectMain`. With `budgetsPlace.hidden = false;` the case failed (`expected false to be true`), restored it passes. The gaps row is closed.
+location: `apps/desktop/test/archive-earlier-daemon.test.ts`, `agentory/threads/1797363383-stage-and-work-item-budget/gaps.md`
+```
 
 ## Confirmations
 
