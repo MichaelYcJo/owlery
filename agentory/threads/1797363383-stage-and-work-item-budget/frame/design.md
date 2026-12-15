@@ -169,6 +169,16 @@ Out, with why:
   section: 부분과 그 상태
   from: 메뉴를 바꾸었거나 "Use the default"를 누른 단계마다 기본 모델과 범위를 한 요청에 담아 데몬에 보내며, 데몬이 하나하나 받아들이면 대화 상자를 닫습니다.
   to: 메뉴를 바꾸었거나 "Use the default"를 누른 단계마다 기본 모델과 범위를 한 요청에 담아 데몬에 보내고, *Settings 대화 상자의 예산*의 칸이 바뀌었으면 예산을 보내며, 데몬이 요청을 하나하나 받아들이면 대화 상자를 닫습니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: A Save that names an editor, after a click on a file opened the dialog, opens that file.
+  to: A Save that names an editor, after a click on a file opened the dialog, opens that file. Where the dialog is taller than the window, it scrolls, and its buttons stay at the window's foot on the dialog's ground, so "Save" and "Cancel" are in reach at any scroll.
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 파일을 클릭해 대화 상자가 열렸을 때 편집기를 골라 저장하면 그 파일이 열립니다.
+  to: 파일을 클릭해 대화 상자가 열렸을 때 편집기를 골라 저장하면 그 파일이 열립니다. 대화 상자가 창보다 크면 대화 상자가 스크롤되고, 단추들은 대화 상자의 바탕 위에서 창의 아래쪽에 머물러 어느 위치로 스크롤해도 "Save"와 "Cancel"에 손이 닿습니다.
 - add
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
