@@ -2,7 +2,7 @@
 // run (#919): the daemon's cases in ./daemon-releases.test.ts and the built
 // app's in ./release-dialog.test.ts. It answers the calls of an opening from
 // files of its folder, and reaches no GitHub.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { standIn } from "./stand-ins";
 
@@ -21,7 +21,9 @@ export const viewed = (number: number, title: string) => ({ number, title, url: 
  * `in-<number>` stands, the move of an issue by making it, and the read of an
  * issue from `view-<number>.json`. A call of a kind `fail` names fails once
  * with its code and words, and one `hold` names notes its process id and
- * stands until a signal ends it. Any other call exits 97.
+ * stands until a signal ends it. Once `gate` is called, the next list of the
+ * milestones reads the list as it stands, then waits until `open` before it
+ * answers with what it read. Any other call exits 97.
  */
 export function releaseGh(base: string) {
   const folder = join(base, "gh-releases");
@@ -44,6 +46,7 @@ export function releaseGh(base: string) {
       "esac",
       'if [ -e "$d/fail-$key" ]; then cat "$d/fail-$key.err" >&2; code=$(cat "$d/fail-$key"); rm -f "$d/fail-$key"; exit "$code"; fi',
       'if [ -e "$d/hold-$key" ]; then echo $$ >> "$d/held"; exec sleep 60; fi',
+      'if [ "$key" = list ] && mv "$d/gate-list" "$d/gated-$$" 2>/dev/null; then out=$(cat "$d/milestones.json"); while [ -e "$d/gated-$$" ]; do sleep 0.05; done; printf \'%s\\n\' "$out"; exit 0; fi',
       'for a in "$@"; do case "$a" in description=*) printf \'%s\' "${a#description=}" > "$d/description" ;; esac; done',
       'case $key in',
       '  list) cat "$d/milestones.json" ;;',
@@ -69,5 +72,10 @@ export function releaseGh(base: string) {
     },
     hold: (key: string, on: boolean) => (on ? writeFileSync(join(folder, `hold-${key}`), "") : rmSync(join(folder, `hold-${key}`), { force: true })),
     moved: (number: number) => existsSync(join(folder, `in-${String(number)}`)),
+    gate: () => writeFileSync(join(folder, "gate-list"), ""),
+    gated: () => readdirSync(folder).filter((name) => name.startsWith("gated-")),
+    open: () => {
+      for (const name of readdirSync(folder).filter((entry) => entry.startsWith("gated-"))) rmSync(join(folder, name), { force: true });
+    },
   };
 }

@@ -19,7 +19,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { milestone, releaseGh, viewed } from "./release-gh";
 import { git, temporaryRepository } from "./repositories";
-import { until } from "./waits";
+import { until, within } from "./waits";
 
 describe("the dialog Open a release in the built app (A1)", () => {
   let app: BuiltApp;
@@ -101,11 +101,26 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row");
     expect(await text("release-releases")).toContain(pushed);
     expect(await text("release-plan")).toBe(pushed);
+    // A plan asked before the continue moves the release is held at its read of the milestones, which reads the list before the milestone is made.
+    gh.gate();
+    await put("release-version", "0.8.0", "input");
+    await until(() => (gh.gated().length === 1 ? true : undefined), "the plan's read of the milestones held", { read: () => gh.gated() });
     // Issue 8 cannot be read at the hand-over, so the continue stops there, after it made the milestone: the stop drops the plan the continue ran, and the row says what the release takes now.
     gh.write("view-8.json", "{ not json");
     await app.click("#release-releases li button");
+    // The version is typed again and again from the press on, so the dialog sends no later ask of the plan while the continue runs and after it stops.
+    let typing = true;
+    const typed = (async () => {
+      while (typing) await put("release-version", "0.8.0", "input");
+    })();
     await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the hand-over of the issues.")`, "the release listed stopped at the hand-over", 60_000);
     gh.write("view-8.json", viewed(8, "Issue 8"));
+    // The held plan answers after the stop with what it read before the milestone was made, and the dialog lets it go: the row never says the continue makes the milestone. A bound whose running out is the result.
+    gh.open();
+    const stale = await within(async () => ((await text("release-releases")).includes(`Makes the milestone "release: 0.8.0".`) ? true : undefined), { ms: 1_000 });
+    typing = false;
+    await typed;
+    expect(stale).toBeUndefined();
     const planned = `Takes release/v0.8.0, which origin already holds, as it stands. Takes the open milestone "release: 0.8.0" and adds a paragraph to its description. ${setup}`;
     await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row after the second stop");
     expect(await text("release-releases")).toContain(planned);
