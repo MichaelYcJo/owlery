@@ -165,7 +165,9 @@ describe("the comments reads of a daemon", () => {
     w.view("2026-12-16T09:20:00Z");
     w.gh.answer(COMMENTS_CALL, { out: written("2026-12-16T09:20:00Z", [], [reviewed(1, "lee", "CHANGES_REQUESTED", "Please rename it to `total`.")], [noted(2, "lee", "Why a loop here?")]) });
     await readAgain(c, 2);
-    const after = await until(() => (w.inStore()?.comments?.length === 2 ? w.inStore()?.comments : undefined), "the read that lets the conversation comment go");
+    // The comments read comes after the read's answer, and sends the lists itself.
+    const after = await c.until(() => (listed(c)?.comments?.length === 2 ? listed(c)?.comments : undefined));
+    expect(w.inStore()?.comments).toEqual(after);
     expect(after).toEqual([{ ...events(7)[0], taken: "set aside" }, events(7)[1]]);
     expect(w.gh.commentReads()).toHaveLength(2);
     c.send({ type: "readPullRequestComments", requestId: 3, workItemId: 1 });
@@ -302,22 +304,23 @@ describe("the comments reads of a daemon", () => {
 });
 
 describe("the comments reads at once", () => {
-  /** A subject on a store of `count` work items, each with an open pull request of its own, that reads through the stand-in given. */
-  function subject(gh: GhStandIn, base: string, count: number) {
+  /** A subject on a store of `count` work items, each with an open pull request of its own, that reads through the stand-in given, with the rest wait given, and counts its stores and its sends of the lists. */
+  function subject(gh: GhStandIn, base: string, count: number, restMs = 60_000) {
+    const seen = { stores: 0, sends: 0 };
     const items = new Map<number, { pullRequest: PullRequest | null }>();
     for (let id = 1; id <= count; id++) items.set(id, { pullRequest: { number: id, url: `https://github.com/owner/project/pull/${String(id)}`, state: "open", head: "a", pushed: "a", checks: "none", list: [], listCount: 0, readAt: 1, failure: null } });
     const store = {
       workItem: (id: number) => (items.has(id) ? { item: items.get(id)! } : undefined),
-      setWorkItem: (id: number, fields: { pullRequest?: PullRequest | null }) => (items.set(id, { pullRequest: fields.pullRequest ?? null }), true),
+      setWorkItem: (id: number, fields: { pullRequest?: PullRequest | null }) => (seen.stores++, items.set(id, { pullRequest: fields.pullRequest ?? null }), true),
     } as unknown as ConstructorParameters<typeof PullRequestCommentsSubject>[1]["store"];
-    const comments = new PullRequestCommentsSubject(undefined, { store, cli: async () => ({ gh: gh.gh, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: base, limitMs: 60_000 }), watched: () => true, now: () => 7, restMs: () => 60_000, isClosed: () => false, broadcastInbox: () => undefined });
+    const comments = new PullRequestCommentsSubject(undefined, { store, cli: async () => ({ gh: gh.gh, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: base, limitMs: 60_000 }), watched: () => true, now: () => 7, restMs: () => restMs, isClosed: () => false, broadcastInbox: () => void seen.sends++ });
     cleanups.push(async () => {
       await comments.reading;
     });
-    return { comments, items };
+    return { comments, items, seen };
   }
 
-  it(`reads at most ${String(COMMENTS_READS_AT_ONCE)} pull requests' comments at once, the next as one ends, owes no second read of a pull request while one is owed or under way, and stores nothing of a read whose pull request a stage, a press or the look replaced meanwhile (C11, C12)`, async () => {
+  it(`reads at most ${String(COMMENTS_READS_AT_ONCE)} pull requests' comments at once, the next as one ends, owes no second read of a pull request while one is owed or under way, and stores nothing of a read whose pull request the chain's stage replaced meanwhile (C11, C12)`, async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const gh = ghStandIn(cleanups, made.base);
@@ -332,16 +335,32 @@ describe("the comments reads at once", () => {
     await until(() => (gh.commentReads().length === COMMENTS_READS_AT_ONCE ? true : undefined), "the reads under the bound");
     // The first reads run while a later read of the watch owes another of the first pull request, which the read under way answers.
     comments.readStored(1, items.get(1)!.pullRequest!, made.base, null);
-    // A stage stores another pull request of the second work item while its read is under way.
+    // The chain's stage stores the pull request of the second work item again while its read is under way.
     comments.replaced(2);
     expect(gh.commentReads()).toHaveLength(COMMENTS_READS_AT_ONCE);
     await until(() => (gh.commentReads().length === COMMENTS_READS_AT_ONCE + 1 ? true : undefined), "the read past the bound once one ended");
-    await comments.reading;
+    await until(() => (comments.reading === undefined ? true : undefined), "every read ended");
+    expect(gh.commentReads()).toHaveLength(COMMENTS_READS_AT_ONCE + 1);
     // The first four start at once and come to the stand-in in any order; the fifth comes after them.
     const numbers = gh.commentReads().map((args) => args.at(-3));
     expect(numbers.slice(0, COMMENTS_READS_AT_ONCE).sort()).toEqual(["number=1", "number=2", "number=3", "number=4"]);
     expect(numbers.slice(COMMENTS_READS_AT_ONCE)).toEqual(["number=5"]);
     expect(items.get(1)!.pullRequest?.comments).toEqual(events(7));
     expect(items.get(2)!.pullRequest).not.toHaveProperty("comments");
+  });
+
+  it("stores nothing and sends no lists where a comments read gives the events the pull request already holds (C12)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    gh.answer(COMMENTS_CALL, { out: WRITING("2026-12-16T09:10:00Z") });
+    const { comments, items, seen } = subject(gh, made.base, 1, 0);
+    for (const reads of [1, 2]) {
+      comments.readStored(1, items.get(1)!.pullRequest!, made.base, null);
+      comments.readOwed();
+      await until(() => (gh.commentReads().length === reads && comments.reading === undefined ? true : undefined), `comments read ${String(reads)} ended`);
+    }
+    expect(items.get(1)!.pullRequest?.comments).toEqual(events(7));
+    expect(seen).toEqual({ stores: 1, sends: 1 });
   });
 });

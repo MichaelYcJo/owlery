@@ -153,11 +153,14 @@ export class PullRequestCommentsSubject {
    * longer stands. Where the call fails, passes its time limit or is ended by
    * the close, or its answer does not read, the stored events stay as they
    * were and the log says why, and the read is owed again only `restMs` after
-   * it began (`commentsDue`). Where the daemon closed, the work item left the
-   * watch, the stage stored a pull request in its place, or the work item
-   * holds another pull request, while `gh` was asked, nothing is stored, and
-   * the next read of the watch owes a comments read as it would have before
-   * this one began. It answers whether the stored pull request changed.
+   * it began (`commentsDue`). Where the work item left the watch, the stage
+   * stored a pull request in its place, or the work item holds another pull
+   * request, while `gh` was asked, nothing is stored, and the next read of
+   * the watch owes a comments read as it would have before this one began.
+   * The close waits for the read (`reading`), so what a call that answered
+   * as the close began gives is stored before the close ends. It answers
+   * whether the stored pull request changed, and stores nothing where the
+   * events are the ones stored.
    */
   private async read(workItemId: number, owed: Owed): Promise<boolean> {
     const began = Date.now();
@@ -172,7 +175,7 @@ export class PullRequestCommentsSubject {
       return false;
     }
     const current = this.uses.store.workItem(workItemId)?.item.pullRequest;
-    if (this.uses.isClosed() || (this.stores.get(workItemId) ?? 0) !== owed.stores || !this.uses.watched(workItemId) || current?.url !== owed.url) {
+    if ((this.stores.get(workItemId) ?? 0) !== owed.stores || !this.uses.watched(workItemId) || current?.url !== owed.url) {
       if (last === undefined) this.reads.delete(workItemId);
       else this.reads.set(workItemId, last);
       return false;
