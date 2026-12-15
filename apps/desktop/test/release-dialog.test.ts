@@ -6,23 +6,27 @@
 // (./release-gh.ts), and registers the repository through the form. Through
 // Electron's debugging port it opens the dialog from the repository's menu,
 // picks the issues of the milestone it lists, types the version, names the
-// issue that moves it and presses the control that opens the release. The
-// repository names no broad gate, so the chain of each work item the release
+// issue that moves it and presses the control that opens the release, whose
+// hand-over stops at an issue it cannot read, then continues the opening from
+// the dialog's list of releases. The repository's `.worktreesetup` notes each
+// worktree whose setup runs. The repository names no broad gate, so the chain of each work item the release
 // hands over stops before any stage, and no agent starts. Nothing reaches a
 // network.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { milestone, releaseGh, viewed } from "./release-gh";
 import { git, temporaryRepository } from "./repositories";
+import { until } from "./waits";
 
 describe("the dialog Open a release in the built app (A1)", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let remote: string;
   let gh: ReturnType<typeof releaseGh>;
+  let setups: string;
 
   const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
   const text = (id: string): Promise<string> => value(`document.getElementById(${JSON.stringify(id)}).textContent`);
@@ -40,8 +44,10 @@ describe("the dialog Open a release in the built app (A1)", () => {
     made = temporaryRepository();
     mkdirSync(join(made.repo, "agentory"));
     writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
-    git(made.repo, "add", "agentory");
-    git(made.repo, "commit", "--quiet", "-m", "chore: the records place");
+    setups = join(made.base, "setups");
+    writeFileSync(join(made.repo, ".worktreesetup"), `basename "$PWD" >> '${setups}'\n`);
+    git(made.repo, "add", "agentory", ".worktreesetup");
+    git(made.repo, "commit", "--quiet", "-m", "chore: the records place and the setup");
     remote = join(made.base, "remote.git");
     git(made.base, "init", "--quiet", "--bare", remote);
     git(made.repo, "remote", "add", "origin", remote);
@@ -74,7 +80,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     made?.remove();
   }, STOP_MS);
 
-  it("lists the milestone and its issues, plans the version, and opens the release at the press: the remote holds the branch at main's commit, the issues are moved, and the dialog lists the release open", async () => {
+  it("lists the milestone and its issues, plans the version, and opens the release at the press; where the hand-over stops, Continue shows the plan of the release's version with its setup and runs that setup: the remote holds the branch at main's commit, the issues are moved, each work item's setup ran, and the dialog lists the release open (A1, A9)", async () => {
     await openDialog();
     await app.until(`document.getElementById("release-milestone").options.length === 1 && document.querySelectorAll("#release-issues input").length === 2`, "the milestone and its two issues");
     expect(await value<string>(`document.getElementById("release-milestone").options[0].textContent`)).toBe("Goal: releases · 0 open issues");
@@ -84,8 +90,24 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await put("release-version", "0.8.0", "input");
     await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v0.8.0 on origin from main.")`, "the plan of the version");
     await put("release-version-move", "7", "change");
+    // Issue 8 cannot be read at the hand-over, so the opening stops there, and the dialog lists it stopped.
+    gh.write("view-8.json", "{ not json");
     await app.click("#release-submit");
+    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the hand-over of the issues.")`, "the release listed stopped at the hand-over", 60_000);
+    gh.write("view-8.json", viewed(8, "Issue 8"));
+    // With no version typed, the first press of Continue asks the plan of the release's version, and the row shows the setup the continue runs.
+    await put("release-version", "", "input");
+    await app.click("#release-releases li button");
+    await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row");
+    expect(await text("release-releases")).toContain(`Takes release/v0.8.0, which origin already holds, as it stands. Takes the open milestone "release: 0.8.0" and adds a paragraph to its description. Each work item then runs: basename "$PWD" >> '${setups}'`);
+    await app.click("#release-releases li button");
     await app.until(`!document.getElementById("release-dialog").open`, "the dialog closed at the release's opening", 60_000);
+    // Each work item the continue handed over ran the setup the row showed, and none was refused as changed.
+    const ran = await until(() => {
+      const lines = existsSync(setups) ? readFileSync(setups, "utf8").split("\n").filter((line) => line !== "") : [];
+      return lines.length === 2 ? lines : undefined;
+    }, "the setup of the two work items");
+    expect(ran.sort()).toEqual(["issue-7", "issue-8"]);
     expect(git(remote, "rev-parse", "refs/heads/release/v0.8.0").trim()).toBe(git(made.repo, "rev-parse", "main").trim());
     expect([gh.moved(7), gh.moved(8)]).toEqual([true, true]);
     expect(gh.calls().filter((call) => call.startsWith("issue edit "))).toEqual(["issue edit 8 --milestone release: 0.8.0", "issue edit 7 --milestone release: 0.8.0"]);

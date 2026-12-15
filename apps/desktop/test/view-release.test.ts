@@ -129,12 +129,24 @@ describe("the repository's releases", () => {
 
   it("lists the repository's releases alone: an open one, one opening now, one stopped with its step and its sentence, which offers Continue, and one a later build kept, which offers nothing (A9, A14)", () => {
     const rows = releaseRows([release(1, { state: "open" }), release(2, {}), release(3, { stopped: { step: "milestone", says: "gh: Validation Failed (HTTP 422)" } }), release(4, { state: "closing" }), release(5, { repo: "/work/other" }), release(6, { repo: null })], REPO);
+    const unasked = { planned: "", sends: false };
     expect(rows).toEqual([
-      { id: 1, says: "Release 0.1.0, on release/v0.1.0: open.", continues: false },
-      { id: 2, says: "Release 0.2.0, on release/v0.2.0: opening now.", continues: false },
-      { id: 3, says: "Release 0.3.0, on release/v0.3.0: stopped at the milestone. gh: Validation Failed (HTTP 422).", continues: true },
-      { id: 4, says: "Release 0.4.0, on release/v0.4.0: kept by a later build of Owlery as closing, so this window offers nothing for it.", continues: false },
+      { id: 1, version: "0.1.0", says: "Release 0.1.0, on release/v0.1.0: open.", continues: false, ...unasked },
+      { id: 2, version: "0.2.0", says: "Release 0.2.0, on release/v0.2.0: opening now.", continues: false, ...unasked },
+      { id: 3, version: "0.3.0", says: "Release 0.3.0, on release/v0.3.0: stopped at the milestone. gh: Validation Failed (HTTP 422).", continues: true, ...unasked },
+      { id: 4, version: "0.4.0", says: "Release 0.4.0, on release/v0.4.0: kept by a later build of Owlery as closing, so this window offers nothing for it.", continues: false, ...unasked },
     ]);
     expect(releaseRows([release(3, { stopped: { step: "hand-over", says: "The daemon ended." } })], REPO)[0]?.says).toBe("Release 0.3.0, on release/v0.3.0: stopped at the hand-over of the issues. The daemon ended.");
+  });
+
+  it("says, on a stopped release whose version the dialog holds, what the plan of that version says the continue takes and runs, and sends only once that plan answered with no refusal (A9)", () => {
+    const stopped = [release(8, { version: "0.8.0", branch: "release/v0.8.0", stopped: { step: "hand-over", says: "The daemon ended." } }), release(9, { stopped: { step: "push", says: "rejected" } })];
+    const [eight, nine] = releaseRows(stopped, REPO, READY);
+    expect(eight).toMatchObject({ continues: true, planned: planSays(READY), sends: true });
+    expect(eight?.planned).toContain("Each work item then runs: pnpm install");
+    expect(nine).toMatchObject({ continues: true, planned: "", sends: false });
+    expect(releaseRows(stopped, REPO, { ...READY, plan: null })[0]).toMatchObject({ planned: "Asking what the release takes…", sends: false });
+    expect(releaseRows(stopped, REPO, { ...READY, plan: { version: "0.8.0", answer: { error: "no remote" } } })[0]).toMatchObject({ planned: "no remote", sends: false });
+    expect(releaseRows([release(8, { version: "0.8.0", state: "open" })], REPO, READY)[0]).toMatchObject({ continues: false, planned: "", sends: false });
   });
 });

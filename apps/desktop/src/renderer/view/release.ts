@@ -54,11 +54,20 @@ export const OPENED: ReleaseDialog = { milestones: { state: "asked" }, shown: nu
 /** The words of each step of an opening, as the sentence of where one stopped names it. */
 const STEP_WORDS: Readonly<Record<OpeningStep, string>> = { fetch: "the fetch of the default branch", push: "the push of the release branch", milestone: "the milestone", issues: "the move of the issues into the milestone", "hand-over": "the hand-over of the issues" };
 
-/** A release of the repository as the dialog lists it: its id, its sentence, and whether it offers the control that continues its opening. */
+/**
+ * A release of the repository as the dialog lists it: its id, its version,
+ * its sentence, whether it offers the control that continues its opening,
+ * what the dialog's plan of its version says the continue takes and runs,
+ * empty until the person asked that plan, and whether the plan answered, so
+ * the control sends the setup command the row shows (`frame/design.md` A9).
+ */
 export interface ReleaseRow {
   id: number;
+  version: string;
   says: string;
   continues: boolean;
+  planned: string;
+  sends: boolean;
 }
 
 /**
@@ -66,17 +75,23 @@ export interface ReleaseRow {
  * the daemon's order: an open one; one whose opening runs now; one whose
  * opening stopped, with its step and its sentence, which offers "Continue";
  * and one a later build kept in a state this build does not give, which
- * offers nothing (A14).
+ * offers nothing (A14). A stopped one whose version the dialog holds, as the
+ * first press of its "Continue" puts it there, says what the dialog's plan
+ * of that version says (`planSays`), and sends once that plan answered with
+ * no refusal, so the continue runs the setup command the row shows.
  */
-export function releaseRows(releases: readonly ListedRelease[], repo: string): ReleaseRow[] {
+export function releaseRows(releases: readonly ListedRelease[], repo: string, dialog: ReleaseDialog = OPENED): ReleaseRow[] {
   return releases
     .filter((release) => release.repo === repo)
     .map((release) => {
       const head = `Release ${release.version}, on ${release.branch}`;
-      if (release.state === "open") return { id: release.id, says: `${head}: open.`, continues: false };
-      if (release.state !== "opening") return { id: release.id, says: `${head}: kept by a later build of Owlery as ${release.state}, so this window offers nothing for it.`, continues: false };
-      if (release.stopped === null) return { id: release.id, says: `${head}: opening now.`, continues: false };
-      return { id: release.id, says: `${head}: stopped at ${STEP_WORDS[release.stopped.step]}. ${release.stopped.says.replace(/[.]?$/u, ".")}`, continues: true };
+      const row = { id: release.id, version: release.version, continues: false, planned: "", sends: false };
+      if (release.state === "open") return { ...row, says: `${head}: open.` };
+      if (release.state !== "opening") return { ...row, says: `${head}: kept by a later build of Owlery as ${release.state}, so this window offers nothing for it.` };
+      if (release.stopped === null) return { ...row, says: `${head}: opening now.` };
+      const asked = dialog.version.trim() === release.version;
+      const plan = asked ? planOf(dialog) : null;
+      return { ...row, says: `${head}: stopped at ${STEP_WORDS[release.stopped.step]}. ${release.stopped.says.replace(/[.]?$/u, ".")}`, continues: true, planned: asked ? planSays(dialog) : "", sends: plan !== null && !("error" in plan) };
     });
 }
 
@@ -127,7 +142,7 @@ export function versionMoveOf(picks: readonly Pick[], chosen: number | null): nu
 }
 
 /** The plan the dialog holds for the version typed, or nothing while the daemon has not answered for it. */
-function planOf(dialog: ReleaseDialog): ReleasePlan | { error: string } | null {
+export function planOf(dialog: ReleaseDialog): ReleasePlan | { error: string } | null {
   return dialog.plan !== null && dialog.plan.version === dialog.version.trim() ? dialog.plan.answer : null;
 }
 

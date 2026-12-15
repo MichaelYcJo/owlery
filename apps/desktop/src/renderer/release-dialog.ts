@@ -3,14 +3,16 @@
 // repository's open milestones, and the open issues of each milestone the
 // person shows; the plan of the version the person types, asked once the
 // typing pauses; the press that opens the release, and the one that continues
-// an opening that stopped, each answered by the release's `releaseOpened`,
-// which closes the dialog, or by a refusal it shows. What it says and sends
-// is ./view/release's; this module draws it and sends the requests.
+// an opening that stopped, which first asks the plan of the release's version
+// and then sends the setup command that plan shows, each answered by the
+// release's `releaseOpened`, which closes the dialog, or by a refusal it
+// shows. What it says and sends is ./view/release's; this module draws it and
+// sends the requests.
 import type { ServerMessage } from "../shared/protocol";
 import type { DestinationChoice } from "../shared/protocol-route";
 import { byId, held, request, send } from "./shared";
 import { type Asking, ask, answered, opened, PLAN_WAIT_MS, repositoryOf, waiting } from "./dialog";
-import { type ReleaseDialog, type ReleaseMerger, type ReleaseRoute, OPENED, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "./view/release";
+import { type ReleaseDialog, type ReleaseMerger, type ReleaseRoute, OPENED, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "./view/release";
 
 export const releaseDialogElement = byId<HTMLDialogElement>("release-dialog");
 const versionField = byId<HTMLInputElement>("release-version");
@@ -55,7 +57,7 @@ function say(id: string, text: string): void {
 
 /**
  * Draws the dialog from what it holds, in the words of ./view/release: the
- * repository's releases with "Continue" on each that stopped, what the
+ * repository's releases with "Continue" on each that stopped, and its plan once asked, what the
  * daemon said of a `releases.json` it could not read, the milestones and
  * the issues of the one shown, the picks in their order, the plan, and the
  * answers. It closes the dialog where the window's lists no longer hold the
@@ -69,18 +71,27 @@ export function showRelease(): void {
   }
   byId("release-head").textContent = `Open a release of ${repository.name}`;
   say("release-notice", held.releasesNotice ?? "");
-  const rows = releaseRows(held.releases, repository.folder);
+  const rows = releaseRows(held.releases, repository.folder, dialog);
   byId("release-releases").hidden = rows.length === 0;
   byId("release-releases").replaceChildren(
     ...rows.map((row) => {
       const item = document.createElement("li");
-      item.append(Object.assign(document.createElement("span"), { textContent: row.says }));
+      // What the continue takes and runs follows the release's sentence, once the first press of its "Continue" asked the plan of its version.
+      item.append(Object.assign(document.createElement("span"), { textContent: row.planned === "" ? row.says : `${row.says} ${row.planned}` }));
       if (row.continues) {
-        const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: "Continue" });
-        button.disabled = waiting(RELEASE);
+        const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: row.sends ? "Continue with this setup" : "Continue" });
+        button.disabled = waiting(RELEASE) || (row.planned !== "" && !row.sends);
         button.addEventListener("click", () => {
-          // The dialog shows no setup command of the release, so the continue runs none (`daemon-panes.ts#shownCommand`).
-          ask(RELEASE, (requestId) => (presses.add(requestId), { type: "continueRelease", requestId, release: row.id, setupCommand: null }));
+          const plan = planOf(dialog);
+          if (row.sends && plan !== null && !("error" in plan)) {
+            // The continue runs the setup command the row showed, as the press that opens a release runs the one the plan showed (`daemon-panes.ts#shownCommand`).
+            ask(RELEASE, (requestId) => (presses.add(requestId), { type: "continueRelease", requestId, release: row.id, setupCommand: plan.setupCommand }));
+          } else {
+            // The first press asks the plan of the release's version, so the row shows the setup before a press runs it.
+            versionField.value = row.version;
+            dialog = { ...dialog, version: row.version };
+            askPlan();
+          }
           showRelease();
         });
         item.append(button);
