@@ -73,9 +73,18 @@ describe("readBudgets", () => {
     expect(read).toEqual({ refused: `The "Dollars" budget of "Each work item" takes an amount of dollars above 0 with at most two decimals, and ${JSON.stringify(text)} is not one.` });
   });
 
-  it("refuses the first value that does not read, in the order of the rows and tokens before dollars", () => {
-    const read = readBudgets({ ...EMPTY, workItem: { tokens: "", usd: "x" }, build: { tokens: "x", usd: "y" }, frame: { tokens: "", usd: "z" } });
+  it("refuses the first value that does not read, in the order of the rows", () => {
+    const read = readBudgets({ ...EMPTY, workItem: { tokens: "", usd: "x" }, build: { tokens: "x", usd: "" }, frame: { tokens: "", usd: "z" } });
     expect(read).toEqual({ refused: expect.stringContaining('"Dollars" budget of "Frames"') as string });
+  });
+
+  it("refuses the tokens of a row before its dollars", () => {
+    const read = readBudgets({ ...EMPTY, build: { tokens: "x", usd: "y" } });
+    expect(read).toEqual({ refused: expect.stringContaining('"Tokens" budget of "Builds"') as string });
+  });
+
+  it("names a value in the refusal as it was typed, without the white space around it", () => {
+    expect(readBudgets({ ...EMPTY, round: { tokens: "  0 ", usd: "" } })).toEqual({ refused: expect.stringContaining('and "0" is not one.') as string });
   });
 });
 

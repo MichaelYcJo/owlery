@@ -9,6 +9,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { readDiscovery } from "../src/daemon/discovery";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { BUDGETS_FILE } from "../src/daemon/budgets";
 
@@ -115,6 +117,37 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed");
   });
 
+  it("keeps what a person typed where another window changes the budgets while the dialog is open, and draws that change in the fields the person did not touch (scenario 1)", async () => {
+    await open();
+    await type("round", "tokens", "2,000,000");
+    // Another window of the same daemon replaces the budgets: the work item's dollars are $25.00, and every other budget is gone.
+    const discovery = readDiscovery(join(app.userData, "run"));
+    if (!discovery) throw new Error("the daemon wrote no discovery file");
+    const other = new WebSocket(`ws://127.0.0.1:${String(discovery.port)}`);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        other.once("open", () => resolve());
+        other.once("error", reject);
+      });
+      other.send(JSON.stringify({ type: "hello", token: discovery.token }));
+      other.send(JSON.stringify({ type: "setBudgets", requestId: 1, budgets: { stages: {}, workItem: { tokens: null, usd: 25 } } }));
+      await app.until(`document.getElementById("app-settings-budget-workItem-usd").value === "25.00"`, "the other window's budget in the dialog");
+      expect((await shown()).map(({ tokens, usd }) => [tokens, usd])).toEqual([
+        ["", ""],
+        ["", ""],
+        ["2,000,000", ""],
+        ["", ""],
+        ["", ""],
+        ["", ""],
+        ["", "25.00"],
+      ]);
+    } finally {
+      other.close();
+    }
+    await cancel();
+    await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed");
+  });
+
   it("refuses a value that does not read in a sentence that names its row and its field, keeps the dialog open on what was typed, and keeps and sends nothing (scenario 2)", async () => {
     const before = file();
     await open();
@@ -132,9 +165,9 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
     expect(file()).toEqual(before);
     await cancel();
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed");
-    // The cancel leaves the daemon's budgets as they were, and the next opening draws them and not what was typed.
+    // The cancel leaves the daemon's budgets as they were, and the next opening draws them and not what was typed: the work item's $25.00, which another window set, and no budget on the stage where "0" was typed.
     await open();
-    expect((await shown())[1]?.tokens).toBe("50,000");
+    expect((await shown()).map(({ tokens, usd }) => [tokens, usd])).toEqual([["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", "25.00"]]);
     await cancel();
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed");
   });
