@@ -145,6 +145,7 @@ describe("the repository's releases", () => {
     expect(eight).toMatchObject({ continues: true, planned: planSays(READY), sends: true });
     expect(eight?.planned).toContain("Each work item then runs: pnpm install");
     expect(nine).toMatchObject({ continues: true, planned: "", sends: false });
+    expect(releaseRows(stopped, REPO, { ...READY, version: " 0.8.0 " })[0]).toMatchObject({ planned: planSays(READY), sends: true });
     expect(releaseRows(stopped, REPO, { ...READY, plan: null })[0]).toMatchObject({ planned: "Asking what the release takes…", sends: false });
     expect(releaseRows(stopped, REPO, { ...READY, plan: { version: "0.8.0", answer: { error: "no remote" } } })[0]).toMatchObject({ planned: "no remote", sends: false });
     expect(releaseRows([release(8, { version: "0.8.0", state: "open" })], REPO, READY)[0]).toMatchObject({ continues: false, planned: "", sends: false });
