@@ -93,8 +93,9 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
  * Commits the batch's record of the pass: `committed`, the record as it was
  * committed before the pass, with a close block placed under each comment a
  * `closes:` block of the pass's answer names
- * (`chain/answers.ts#passedRecord`), and each other path of the work item's
- * directory no commit holds, the records the pass corrected
+ * (`chain/answers.ts#passedRecord`), and each record of the work item's directory a pass writes
+ * that no commit holds, `gaps.md`, `changelog.md` and the files of
+ * `frame/`, the records the pass corrected
  * (`stage-commit.ts#commitRecords`, `corrected`), written in the worktree's turn, with the
  * subject `chain/record-names.ts#commentsPassSubject` and the trailer
  * `IADD-Built-By:` with `builtBy` where that is an id a verdict block can

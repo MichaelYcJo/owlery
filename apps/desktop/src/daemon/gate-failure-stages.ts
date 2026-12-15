@@ -201,8 +201,8 @@ export async function failureStage(place: Place, standing: Standing, failure: Fa
  * Commits the failure record with the close the pass's answer hands back
  * (`failureCloseOf`, `gate-failure-record.ts#withFailureClose`) written under
  * `committed`, the record as it was committed before the pass, and each
- * other path of the work item's directory no commit holds, the records the
- * pass corrected (`stage-commit.ts#commitRecords`, `corrected`), in the
+ * record of the work item's directory a pass writes that no commit holds, `gaps.md`, `changelog.md` and the files of
+ * `frame/`, the records the pass corrected (`stage-commit.ts#commitRecords`, `corrected`), in the
  * worktree's turn, with the subject `chain/record-names.ts#failurePassSubject`
  * and the trailer `IADD-Built-By:` with `builtBy` where that is an id a
  * verdict block can name (`record-blocks.ts#isSessionId`), where each of

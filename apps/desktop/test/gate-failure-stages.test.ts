@@ -130,13 +130,14 @@ describe("the stage of the pass on a failure of a check", () => {
     expect(status(worktree)).toEqual([]);
   });
 
-  it("commits with a pass's record each path of the work item's directory no commit holds, and none outside it, where the stage gives `corrected` (round 4 of #147)", async () => {
+  it("commits with a pass's record the records the crafter's definition gives a pass to write that no commit holds, `gaps.md`, `changelog.md` and the frame's files, and no other path of the work item's directory nor any outside it, where the stage gives `corrected` (round 4 and round 5 of #147)", async () => {
     const { worktree, place } = failed();
-    write(worktree, `${DIRECTORY}/gaps.md`, "# Closing memo\n");
+    for (const record of ["gaps.md", "changelog.md", "frame/plan.md", "frame/keep-1.txt", "routing.md", "issue.md", "inspection.md", "trail/gate.md", "trail/rounds/round-1.md", "draft.md"]) write(worktree, `${DIRECTORY}/${record}`, "# A record\n");
     write(worktree, "src/outside.ts", "export {};\n");
     await commitRecords(place, [join(worktree, RECORD)], "chore: a record", { corrected: true });
-    expect(commitsAfterMain(worktree).at(-1)?.paths).toEqual([`${DIRECTORY}/gaps.md`]);
-    expect(status(worktree)).toEqual(["?? src/outside.ts"]);
+    expect(commitsAfterMain(worktree).at(-1)?.paths).toEqual(["changelog.md", "frame/keep-1.txt", "frame/plan.md", "gaps.md"].map((record) => `${DIRECTORY}/${record}`));
+    // The records no pass writes, and any other path of the directory, stay uncommitted for the next crafter stage, which is handed them as a draft.
+    expect(status(worktree)).toEqual([...["draft.md", "inspection.md", "issue.md", "routing.md", "trail/gate.md", "trail/rounds/round-1.md"].map((record) => `?? ${DIRECTORY}/${record}`), "?? src/outside.ts"]);
   });
 
   it("commits a `rejected` close with its answer and the routing's trailer alone where the session named no id a verdict block can name (S6 of #147)", async () => {
