@@ -1,0 +1,90 @@
+// layer: logic
+// Whether a work item's build starts or waits for the work it is built after,
+// and what the wait says (`src/daemon/prerequisite-hold.ts`), from the issues
+// its plan's block names and what the daemon holds of each issue's work items.
+// Each case calls the judgment with values (scenarios P3 and P5 to P9, P16 and
+// P19 of #917).
+import { describe, expect, it } from "vitest";
+import { type HoldBase, type Prerequisite, prerequisiteHold } from "../src/daemon/prerequisite-hold";
+
+const REMOTE: HoldBase = { name: "origin/main", local: false };
+const LOCAL: HoldBase = { name: "main", local: true };
+const MERGE = "0123456789abcdef0123456789abcdef01234567";
+
+/** A work item of an issue whose chain runs and whose pull request is not open yet, with the facts given in place. */
+function item(title: string, facts: Partial<Prerequisite> = {}): Prerequisite {
+  return { title, archived: false, chain: { state: "running", says: "Round 1 runs." }, opensPullRequest: true, pullRequest: null, baseHolds: false, after: [], ...facts };
+}
+
+const merged = (facts: Partial<Prerequisite> = {}): Partial<Prerequisite> => ({ pullRequest: { number: 40, state: "merged", mergeCommit: MERGE }, baseHolds: true, chain: { state: "rested", says: "Cleared.", atEnd: true }, ...facts });
+
+/** The judgment of a work item of issue #917 over the work items each issue holds. */
+function hold(named: readonly number[], items: Record<number, readonly Prerequisite[]>, base: HoldBase = REMOTE, own: number | null = 917): ReturnType<typeof prerequisiteHold> {
+  return prerequisiteHold(named, own, base, (issue) => items[issue] ?? []);
+}
+
+/** The sentence of a wait, or the commits of a start. */
+function says(judged: ReturnType<typeof prerequisiteHold>): string | string[] {
+  return judged.waits ? judged.says : judged.commits;
+}
+
+describe("the hold of a build on the work it is built after", () => {
+  it("starts a build whose plan names no issue, and reads no work item for it (P9)", () => {
+    expect(prerequisiteHold([], 917, REMOTE, () => expect.unreachable())).toEqual({ waits: false, commits: [] });
+  });
+
+  it("holds a build whose prerequisite has not merged, naming its issue, its title and the base, whatever its chain and its open pull request read, and starts it with the merge commit once the base holds it (P3, P4)", () => {
+    for (const facts of [{}, { chain: null }, { chain: { state: "parked" as const, says: "Asks." } }, { chain: { state: "rested" as const, says: "Framed." } }, { pullRequest: { number: 40, state: "open" as const } }, { chain: { state: "rested" as const, says: "Opened.", atEnd: true as const } }]) {
+      expect(says(hold([12], { 12: [item("Read the plan", facts)] })), JSON.stringify(facts)).toBe("The build waits for the work it is built after: #12 (Read the plan) has not merged into `origin/main`.");
+    }
+    expect(hold([12], { 12: [item("Read the plan", merged())] })).toEqual({ waits: false, commits: [MERGE] });
+  });
+
+  it("holds a build whose prerequisite stopped, saying which holds: archived without a merged pull request, its pull request closed, its chain stopped with its own sentence, or its chain at the end of a route that opens no pull request, in that order where several hold (P5)", () => {
+    const stopped = { state: "stopped" as const, says: "The build failed: the session ended." };
+    const cases: [Partial<Prerequisite>, string][] = [
+      [{ archived: true, chain: stopped, pullRequest: { number: 40, state: "closed" } }, "#12 (Read the plan) was archived without a merged pull request"],
+      [{ chain: stopped, pullRequest: { number: 40, state: "closed" } }, "#12 (Read the plan)'s pull request #40 was closed without a merge"],
+      [{ chain: stopped, pullRequest: { number: 40, state: "open" } }, "#12 (Read the plan) stopped: The build failed: the session ended"],
+      [{ chain: { state: "rested", says: "Reviewed.", atEnd: true }, opensPullRequest: false }, "#12 (Read the plan) rests at the end of a route that opens no pull request"],
+    ];
+    for (const [facts, said] of cases) expect(says(hold([12], { 12: [item("Read the plan", facts)] })), said).toBe(`The build waits for the work it is built after: ${said}.`);
+    // A work item archived once its pull request merged passes, and so does a merged one whose chain stopped after it.
+    expect(says(hold([12], { 12: [item("Read the plan", merged({ archived: true, chain: stopped }))] }))).toEqual([MERGE]);
+  });
+
+  it("holds a build on an issue the daemon holds no work item for on the base, and of an issue's work items reads a merged one first, then one still waiting, then one that stopped (P6)", () => {
+    expect(says(hold([34], {}))).toBe("The build waits for the work it is built after: Owlery holds no work item for #34 on `origin/main`.");
+    const archived = item("Old try", { archived: true });
+    expect(says(hold([12], { 12: [archived, item("New try", merged())] }))).toEqual([MERGE]);
+    expect(says(hold([12], { 12: [archived, item("New try")] }))).toBe("The build waits for the work it is built after: #12 (New try) has not merged into `origin/main`.");
+    expect(says(hold([12], { 12: [archived, item("Closed try", { pullRequest: { number: 41, state: "closed" } })] }))).toBe("The build waits for the work it is built after: #12 (Old try) was archived without a merged pull request.");
+  });
+
+  it("holds a build until every named issue has merged, naming each that has not in the block's order, and starts it with each merge commit in that order (P7)", () => {
+    const other = "fedcba9876543210fedcba9876543210fedcba98";
+    const items = { 12: [item("First", merged())], 3: [item("Second")], 56: [item("Third", merged({ pullRequest: { number: 42, state: "merged", mergeCommit: other } }))] };
+    expect(says(hold([3, 12, 34, 56], items))).toBe("The build waits for the work it is built after: #3 (Second) has not merged into `origin/main`; Owlery holds no work item for #34 on `origin/main`.");
+    expect(says(hold([56, 12], items))).toEqual([other, MERGE]);
+  });
+
+  it("holds each work item of a ring of plans with a sentence that names the ring from its own issue and says none of them can start, and names the rest of its block beside it; a merged work item breaks the ring, and a ring it stands outside reads as a wait (P8)", () => {
+    expect(says(hold([12], { 12: [item("First", { after: [917] })] }))).toBe("This work item is built after #12, which is built after this work item's #917, so none of #917 and #12 can start.");
+    const longer = { 12: [item("First", { after: [5, 34] })], 34: [item("Second", { after: [917] })] };
+    expect(says(hold([3, 12], { ...longer, 3: [item("Third")] }))).toBe(
+      "This work item is built after #12, which is built after #34, which is built after this work item's #917, so none of #917, #12 and #34 can start. The build waits for the work it is built after: #3 (Third) has not merged into `origin/main`.",
+    );
+    expect(says(hold([12], { ...longer, 34: [item("Second", merged({ after: [917] }))] }))).toBe("The build waits for the work it is built after: #12 (First) has not merged into `origin/main`.");
+    // #12 and #34 wait for each other, and this work item waits for #12 without standing on their ring.
+    expect(says(hold([12], { 12: [item("First", { after: [34] })], 34: [item("Second", { after: [12] })] }))).toBe("The build waits for the work it is built after: #12 (First) has not merged into `origin/main`.");
+    // A work item made from its name alone stands on no ring, since no plan can name it.
+    expect(says(hold([12], { 12: [item("First", { after: [917] })] }, REMOTE, null))).toBe("The build waits for the work it is built after: #12 (First) has not merged into `origin/main`.");
+  });
+
+  it("holds a build whose prerequisite merged where the base does not hold its merge commit yet, saying of a local base that Owlery fetches it not, and passes one whose stored pull request holds no merge commit on its state alone (P16, P19)", () => {
+    const unheld = item("First", merged({ baseHolds: false }));
+    expect(says(hold([12], { 12: [unheld] }))).toBe("The build waits for the work it is built after: #12 (First) merged as 0123456, which `origin/main` does not hold yet.");
+    expect(says(hold([12], { 12: [unheld] }, LOCAL))).toBe("The build waits for the work it is built after: #12 (First) merged as 0123456, which the local branch `main` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it.");
+    expect(says(hold([12], { 12: [item("First", merged({ pullRequest: { number: 40, state: "merged" }, baseHolds: false }))] }, LOCAL))).toEqual([]);
+  });
+});
