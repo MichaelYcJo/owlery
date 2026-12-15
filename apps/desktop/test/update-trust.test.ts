@@ -66,11 +66,11 @@ describe("updateTrust", () => {
       [[{}, ["Owlery.app", "notes"]], "The downloaded zip holds more than one entry, where an update holds its app alone", 1],
       [[{}, ["Owlery.app"], false], "The downloaded zip holds no app", 1],
       [[{ verify: 1 }], "The downloaded app's signature does not hold", 2],
+      // An app whose signature holds and that the team's check refuses has no word of its Info.plist read or shown, whatever its Info.plist names.
+      [[{ team: 3, version: { code: 0, out: "words of no team\n" } }], "The downloaded app is not signed by the running app's team", 4],
       [[{ display: { code: 0, out: "Identifier=com.owlery.app\nSignature=adhoc\nTeamIdentifier=not set\n" } }], "The running app's signature names no team to compare the downloaded app's with", 3],
       [[{ display: { code: 1, out: SIGNED } }], "The running app's signature names no team to compare the downloaded app's with", 3],
       [[{ team: 3 }], "The downloaded app is not signed by the running app's team", 4],
-      // An app the team's check refuses has no word of its Info.plist read or shown.
-      [[{ team: 3, version: { code: 0, out: "words of no team\n" } }], "The downloaded app is not signed by the running app's team", 4],
       [[{ spctl: 3 }], "macOS does not accept the downloaded app as notarized", 5],
       [[{ version: { code: 0, out: "0.8.0\n" } }], "The downloaded app is Owlery 0.8.0, not the 0.9.0 the release offers", 6],
       [[{ version: { code: 1, out: 'Print: Entry, ":CFBundleShortVersionString", Does Not Exist\n' } }], "The downloaded app names no version to compare with the 0.9.0 the release offers", 6],
