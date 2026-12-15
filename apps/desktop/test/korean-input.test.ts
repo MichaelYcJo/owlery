@@ -91,7 +91,10 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
 
   it("stays in the background: no Dock icon, and no focus of the system's", () => {
     // `UIElement` is the system's type for an app with no Dock icon, which a start does not bring to the front.
-    expect(execFileSync("lsappinfo", ["info", "-only", "ApplicationType", String(app.pid)], { encoding: "utf8" }).trim()).toBe('"ApplicationType"="UIElement"');
+    // `lsappinfo` prints it as `"ApplicationType"="UIElement"` where `-only` holds, and from macOS 27.3,
+    // which prints the whole block in its place, as the block's field `type="UIElement"`.
+    const info = execFileSync("lsappinfo", ["info", "-only", "ApplicationType", String(app.pid)], { encoding: "utf8" });
+    expect([...info.matchAll(/(?:"ApplicationType"|\btype)="([A-Za-z]+)"/g)].map((match) => match[1])).toEqual(["UIElement"]);
     expect(app.focusedAtStart).toBe(false);
   });
 
