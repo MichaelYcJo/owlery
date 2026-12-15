@@ -92,6 +92,15 @@ describe("the pass on a failure of a check", () => {
     expect(failureCloseOf(`${answered("asks: Should the greeting greet by name?", "grounds: The case asks for it.")}\n${answered("verdict: rejected", "answer: A question stands.")}`, FAILURE, RAN).verdict).toBe("rejected");
   });
 
+  it("takes the close block that follows a fence in a list item, and no block that a list item's fence holds (#147's run on the real path)", () => {
+    // The shape of the answer the real path's pass handed back: a list whose item holds a fenced command, then the close.
+    const listed = ["What changed:", "", "- The greeting ends with a full stop.", "  - The run of the case:", `    ${F}`, "    pnpm test", `    ${F}`, "    It passes.", "", ""].join("\n");
+    expect(failureCloseOf(`${listed}${answered(`verdict: fixed ${FIX}`, "case: greets with a full stop")}`, FAILURE, RAN)).toEqual({ verdict: "fixed", commit: FIX, cases: ["greets with a full stop"], answer: null });
+    // A longer fence in a list item that quotes a close block holds it as text, so the answer's own close after it is the one close.
+    const quoted = ["- A close looks like this:", `  ${F}\``, `  ${F}iadd`, "  verdict: rejected", "  answer: quoted.", `  ${F}`, `  ${F}\``, "", ""].join("\n");
+    expect(failureCloseOf(`${quoted}${answered(`verdict: fixed ${FIX}`, "case: greets with a full stop")}`, FAILURE, RAN)).toEqual({ verdict: "fixed", commit: FIX, cases: ["greets with a full stop"], answer: null });
+  });
+
   it("refuses an answer with no close block, with a second one, with a `deferred` close, with a `fixed` close and no case, and with a case neither text holds, each with the sentence that names the line (S6 and S11 of #147)", () => {
     expect(refusing("The fix is committed.")).toBe(`the pass on failure 2 handed back no close block: ${FAILURE_PASS_RULE}`);
     expect(refusing(`${answered(`verdict: fixed ${FIX}`, "case: greets by name")}\n${answered("verdict: rejected", "answer: No.")}`)).toBe(`its answer holds a second close block, at line 10: ${FAILURE_PASS_RULE}`);
