@@ -66,7 +66,7 @@ export interface RecordsPlan {
   stamp: string;
 }
 
-/** Where a repository's ready worktree stands: `waiting` until the keeper's step or the machine's turn comes, `setting up` while the copy or the command runs, `ready` once the setup succeeded, `failed` once it failed or ran past its bound, and `held` where a limit or a change of the command keeps none. */
+/** Where a repository's ready worktree stands: `waiting` until the keeper's step or the machine's turn comes, `setting up` while the copy or the command runs, `ready` once the setup succeeded, `failed` once it failed or ran past its bound, and `held` where a limit, a change of the command, the setup files' removal or a main checkout that could not be read keeps none. */
 export type ReadyState = "waiting" | "setting up" | "ready" | "failed" | "held";
 
 /** The worktree a repository keeps ready, as the daemon's keeper of ready worktrees holds it (`daemon/ready-worktree.ts`). */

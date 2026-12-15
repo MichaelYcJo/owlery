@@ -353,8 +353,9 @@ export class ReadyKeeper {
   /**
    * Decides, for a repository whose keeping is on, whether its ready worktree
    * stays: none is kept where `.worktreesetup` holds another command than
-   * the one kept, where the main checkout holds neither setup file, or where
-   * a limit holds it (`heldBy`), and the state then says why. One that stands
+   * the one kept, where the main checkout holds neither setup file, where
+   * the main checkout could not be read, or where a limit holds it
+   * (`heldBy`), and the state then says why. One that stands
    * and was made from what a creation would make now stays, as does a
    * failed setup's state where nothing it was made from changed. Otherwise
    * the ready worktree is removed and made again.
@@ -362,11 +363,24 @@ export class ReadyKeeper {
   private async settle(repo: string): Promise<void> {
     const keeping = this.keepings.get(repo);
     if (keeping === undefined) return;
-    const named = await readSetup(repo);
+    // A read that throws would leave the state waiting for a turn that never comes, so it holds the ready worktree with the error's sentence, and the next refresh reads again.
+    const unread = (error: unknown): Promise<void> => this.hold(repo, keeping, `The main checkout could not be read for the ready worktree: ${error instanceof Error ? error.message : String(error)}`);
+    let named: Awaited<ReturnType<typeof readSetup>>;
+    try {
+      named = await readSetup(repo);
+    } catch (error) {
+      return unread(error);
+    }
     if (!named.include && named.command === null) return this.hold(repo, keeping, NO_SETUP_NOW);
     if (named.command !== keeping.command) return this.hold(repo, keeping, COMMAND_CHANGED_READY);
-    const now = await madeFromNow(repo, this.uses.chosenBase);
-    const stands = keeping.worktree !== null && (await this.listed(repo, keeping.worktree.folder));
+    let now: MadeFrom;
+    let stands: boolean;
+    try {
+      now = await madeFromNow(repo, this.uses.chosenBase);
+      stands = keeping.worktree !== null && (await this.listed(repo, keeping.worktree.folder));
+    } catch (error) {
+      return unread(error);
+    }
     const limit = heldBy(this.uses.planDisk(repo), stands);
     if (limit !== null) return this.hold(repo, keeping, limit);
     const same = keeping.made !== null && sameMadeFrom(keeping.made, now);

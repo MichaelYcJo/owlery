@@ -263,6 +263,30 @@ describe("the keeper of ready worktrees", () => {
     expect(next.args.at(-1)).toBe("npm ci\n");
   });
 
+  it("holds the ready worktree with the error's sentence where the main checkout cannot be read for it, as where `.worktreesetup` cannot be read or git cannot list the included paths, removes the one that stands, and makes it at a refresh once the read passes", async () => {
+    const k = await keeperOf();
+    const unread = "The main checkout could not be read for the ready worktree: ";
+    chmodSync(join(k.repo, ".worktreesetup"), 0o000);
+    await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    await k.keeper.refresh(k.repo);
+    expect(k.keeper.shown(k.repo)).toMatchObject({ state: "held", commit: null, why: `${unread}EACCES: permission denied, open '${join(k.repo, ".worktreesetup")}'` });
+    expect([linked(k.repo), k.keeper.readyPorts(), k.started]).toEqual([[], [], []]);
+    chmodSync(join(k.repo, ".worktreesetup"), 0o644);
+    void k.keeper.refresh(k.repo);
+    (await startOf(k.started, 0)).exit(0);
+    expect(await reaches(k.keeper, k.repo, "ready")).toMatchObject({ why: null });
+    // An index git cannot read leaves the included paths unlisted, and the ready worktree that stands is removed and held.
+    const index = readFileSync(join(k.repo, ".git", "index"));
+    writeFileSync(join(k.repo, ".git", "index"), "not an index");
+    await k.keeper.refresh(k.repo);
+    writeFileSync(join(k.repo, ".git", "index"), index);
+    expect(k.keeper.shown(k.repo)).toMatchObject({ state: "held", commit: null, why: expect.stringMatching(new RegExp(`^${unread}.`, "u")) });
+    expect([linked(k.repo), k.keeper.readyPorts()]).toEqual([[], []]);
+    void k.keeper.refresh(k.repo);
+    (await startOf(k.started, 1)).exit(0);
+    await reaches(k.keeper, k.repo, "ready");
+  });
+
   it("fails where an included path cannot be copied, starts no command and removes the worktree", async () => {
     const k = await keeperOf();
     chmodSync(join(k.repo, ".env"), 0o000);
