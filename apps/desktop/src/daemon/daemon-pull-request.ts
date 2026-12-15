@@ -508,13 +508,13 @@ export class PullRequestSubject {
    * the work item stored. The watch then follows it, and its next read is
    * due after `prPollMs` while its checks are pending, and after
    * `prRestPollMs` otherwise. Where a call fails, which the log says, nothing
-   * is stored. A work item that left the look while `gh` was asked, or whose
-   * stored pull request changed meanwhile, keeps what it holds. It answers
-   * whether a pull request was stored.
+   * is stored. A work item that left the look while `gh` was asked
+   * (`pull-request-find.ts#lookedFor`), as one archived, one whose chain
+   * started or one that stored an open pull request meanwhile, keeps what it
+   * holds. It answers whether a pull request was stored.
    */
   private async adopt(held: Held, url: string): Promise<boolean> {
     const { item } = held;
-    const before = item.pullRequest;
     const asks = this.pullRequestAsks;
     const now = this.options.now ?? Date.now;
     let found: PullRequest;
@@ -529,7 +529,7 @@ export class PullRequestSubject {
       return false;
     }
     const current = this.store.workItem(item.id)?.item;
-    if (this.closed || current === undefined || current.pullRequest !== before || !lookedFor(current, this.watchReads.chainRuns)) return false;
+    if (this.closed || current === undefined || !lookedFor(current, this.watchReads.chainRuns)) return false;
     const wait = found.checks === "pending" ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
     // A hello or a `readLists` that came while gh was asked made every followed pull request due, so this one stays due.
     if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
