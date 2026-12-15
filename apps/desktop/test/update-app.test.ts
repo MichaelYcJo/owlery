@@ -160,6 +160,11 @@ describe("the update in the built app", () => {
       await app.click("#update-notice");
       await app.until(`document.getElementById("update-dialog").open && document.getElementById("update-head").textContent === "Owlery 9.9.5 is downloaded"`, "the update's dialog open on 9.9.5 downloaded");
     };
+    /** Hands the restart under way `answer`, and waits until the window has taken it: a request of the window's own asked after the answer is answered after it. */
+    const answerRestart = async (answer: object | null): Promise<void> => {
+      await app.evaluateMain(`(globalThis.answerRestart(${JSON.stringify(answer)}), true)`);
+      await app.evaluate(`window.owlery.updateState().then(() => true)`);
+    };
     /** Presses the restart, and waits for the dialog to say the restart the handler told. */
     const pressRestart = async (presses: number): Promise<void> => {
       await app.click("#update-restart");
@@ -172,25 +177,27 @@ describe("the update in the built app", () => {
     await pressRestart(1);
     expect(await notice()).toBe("Owlery restarts into 9.9.5.");
     expect(await restart()).toEqual({ restart: null, sessions: [] });
-    // Closed and opened again before the answer came: the answer draws nothing over that opening, which goes on saying each state told.
+    // Closed and opened again before the answer came: the answer draws nothing over that opening.
     await done();
     await openDownloaded();
-    await app.evaluateMain(`(globalThis.answerRestart({ kind: "daemonAtWork", version: "9.9.5" }), true)`);
-    await tell({ kind: "available", version: "9.9.5" });
-    await app.until(`document.getElementById("update-head").textContent === "Owlery 9.9.5 is available"`, "the dialog's sentence of the state told after the earlier answer");
-    await done();
-    await openDownloaded();
+    await answerRestart({ kind: "daemonAtWork", version: "9.9.5" });
+    expect((await dialog()).head).toBe("Owlery 9.9.5 is downloaded");
     // An answer that nothing was offered leaves the dialog saying what the main process holds.
     await pressRestart(2);
-    await app.evaluateMain(`(globalThis.answerRestart(null), true)`);
+    await answerRestart(null);
+    expect((await dialog()).head).toBe("Restarting into Owlery 9.9.5");
     await tell({ kind: "downloaded", version: "9.9.5" });
     await app.until(`document.getElementById("update-head").textContent === "Owlery 9.9.5 is downloaded"`, "the dialog's sentence of the state told after the answer null");
     await pressRestart(3);
-    await app.evaluateMain(`(globalThis.answerRestart({ kind: "daemonAtWork", version: "9.9.5" }), true)`);
-    await app.until(`document.getElementById("update-head").textContent === "Owlery 9.9.5 waits for the running sessions"`, "the dialog's sentence of the daemon at work");
+    await answerRestart({ kind: "daemonAtWork", version: "9.9.5" });
+    expect((await dialog()).head).toBe("Owlery 9.9.5 waits for the running sessions");
     expect((await dialog()).says).toBe('The daemon was started from inside this version\'s folder, which the install replaces, so its running sessions could open no new pane after it. Wait until they end, or choose "Restart Daemon…" in the Owlery menu, which ends them, and then choose Restart again.');
     expect(await foot()).toEqual({ download: null, main: ["Done"] });
     expect(await restart()).toEqual({ restart: null, sessions: [] });
+    // A state told after the answer reaches the status line, and leaves the answer standing in the dialog.
+    await tell({ kind: "downloaded", version: "9.9.5" });
+    await app.until(`document.querySelector("#status #update-notice")?.textContent === "Owlery 9.9.5 is downloaded and checked."`, "the notice of 9.9.5 downloaded after the answer");
+    expect((await dialog()).head).toBe("Owlery 9.9.5 waits for the running sessions");
     await done();
     await tell({ kind: "none" });
     await app.until(`document.querySelector("#status #update-notice") === null`, "the notice taken back");
