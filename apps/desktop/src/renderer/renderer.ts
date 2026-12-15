@@ -72,7 +72,7 @@ import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
 import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
 import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
-import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs } from "./repository-dialogs";
+import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs, redrawSettingsReady } from "./repository-dialogs";
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
@@ -352,6 +352,7 @@ function drawLists(): void {
   if (front === "questions") redrawQuestionScreen();
   // A dialog that names what the daemon lists says the lists as they are now.
   if (hiddenDialog.open) showHidden();
+  redrawSettingsReady();
   if (removeDialog.open) showRemove();
   if (sessionsDialog.open) showArchive();
   if (restoreDialogElement.open) showRestore();

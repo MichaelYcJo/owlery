@@ -1,0 +1,48 @@
+// The worktree the screenshot run's repository keeps ready (#135), apart from
+// ./screenshots-views.ts, which stands near its limit of lines. The view
+// `settings` turns keeping on with the command the main checkout's
+// `.worktreesetup` holds, as a Save of the settings with the box ticked
+// sends it, so the settings show the box ticked with the ready worktree's
+// state. The ready worktree's setup then waits behind the two heavy commands
+// the run holds in the machine's queue, so the view `machine` lists it at the
+// place `ready`, and the leave of `machine` turns keeping off again, so every
+// other view, and the next appearance's `settings`, draws the scene as
+// before.
+import type { HeavyQueued } from "../src/shared/protocol-machine";
+import { app, listed } from "./screenshots-app";
+import { SETUP_FILES } from "./screenshots-scene";
+import { until } from "./waits";
+
+/** The scene's one repository, as the run stores it. */
+const REPOSITORY_ID = 1;
+
+/** The heavy commands the daemon lists at the place `ready`. */
+async function readyQueued(): Promise<HeavyQueued[]> {
+  return ((await listed()).machine?.heavy.queue ?? []).filter((entry) => entry.place === "ready");
+}
+
+/** What the daemon lists of the machine's heavy commands, for a wait's message. */
+async function heavyNow(): Promise<string> {
+  return JSON.stringify((await listed()).machine?.heavy.queue);
+}
+
+/**
+ * The view `settings`: the inbox in front, keeping turned on for the scene's
+ * repository, and, once its setup waits at the place `ready`, the
+ * repository's settings opened, whose row says that the ready worktree waits
+ * under the command the plan read. `inbox` and `open` are the views' own
+ * ways to the inbox and to the settings dialog.
+ */
+export async function readySettings(inbox: () => Promise<void>, open: () => Promise<void>): Promise<void> {
+  await inbox();
+  await listed({ type: "setRepository", requestId: 1, id: REPOSITORY_ID, keepReady: { setupCommand: SETUP_FILES[".worktreesetup"] } });
+  await until(async () => ((await readyQueued()).some((entry) => entry.state === "waiting") ? true : undefined), "the ready worktree's setup waiting at the place ready", { poll: 100, fails: async () => `the ready worktree's setup never waited at the place ready: ${await heavyNow()}` });
+  await open();
+  await app.until(`document.getElementById("settings-ready").checked && !document.getElementById("settings-ready-field").hidden && document.getElementById("settings-ready-command").textContent === ${JSON.stringify(SETUP_FILES[".worktreesetup"].trim())} && document.getElementById("settings-ready-says").textContent.startsWith("Waiting to be set up, for ")`, "the settings with keeping ticked, the command and the ready worktree waiting");
+}
+
+/** The leave of the view `machine`, after its own: keeping turned off for the scene's repository, once the daemon lists no heavy command at the place `ready`. */
+export async function keepNoneReady(): Promise<void> {
+  await listed({ type: "setRepository", requestId: 1, id: REPOSITORY_ID, keepReady: null });
+  await until(async () => ((await readyQueued()).length === 0 ? true : undefined), "no heavy command at the place ready", { poll: 100, fails: async () => `a heavy command still stood at the place ready: ${await heavyNow()}` });
+}

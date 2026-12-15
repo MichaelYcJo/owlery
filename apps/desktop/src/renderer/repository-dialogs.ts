@@ -1,11 +1,12 @@
 // The dialogs of a repository: its settings, with the plan that lists its
-// bases, the dialog that takes its icon, the dialog of its new group, and
+// bases and the row that keeps a worktree ready, the dialog that takes its icon, the dialog of its new group, and
 // the list of the hidden repositories, each with the button that shows it
 // again. What each says is a function of a module of ./view/.
 import { byId, held, request, send } from "./shared";
 import { accountChoices, offersAccounts } from "./view/accounts";
 import { hiddenRepositories } from "./view/lists";
 import { type PlanAnswered } from "./view/plan";
+import { keepReadyField, readyRow } from "./view/ready-worktree";
 import { mergesHint, mergesText, settingsBases, settingsFields } from "./view/settings";
 import { type Asking, repositoryOf, opened, ask, dialogOpen } from "./dialog";
 
@@ -16,6 +17,8 @@ const settingsMerges = byId<HTMLInputElement>("settings-merges");
 const settingsMergesHint = byId("settings-merges-hint");
 const settingsAccountField = byId("settings-account-field");
 const settingsAccountMenu = byId<HTMLSelectElement>("settings-account");
+const settingsReadyField = byId("settings-ready-field");
+const settingsReady = byId<HTMLInputElement>("settings-ready");
 const iconDialog = byId<HTMLDialogElement>("icon-dialog");
 const iconField = byId<HTMLInputElement>("icon-field");
 const groupDialog = byId<HTMLDialogElement>("group-dialog");
@@ -52,7 +55,31 @@ function showSettingsBases(value: string): void {
   settingsBase.value = ["", ...menu.local, ...menu.remote].includes(value) ? value : menu.value;
 }
 
-/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them. */
+/**
+ * Draws the settings dialog's row that keeps a worktree ready, from the
+ * repository the daemon lists now and the plan the dialog holds: hidden
+ * against a daemon of an earlier build, the command, and what it says of
+ * keeping or of the ready worktree's state. `fresh` sets the box to whether
+ * keeping is on, as the dialog opens; otherwise the box stays as the person
+ * left it, and stays pressable while it is ticked.
+ */
+function showSettingsReady(fresh: boolean): void {
+  const repository = repositoryOf(settingsOf);
+  if (!repository) return;
+  const row = readyRow(repository, settingsPlan, Date.now());
+  settingsReadyField.hidden = !row.shown;
+  if (fresh) settingsReady.checked = row.on;
+  settingsReady.disabled = !row.enabled && !settingsReady.checked;
+  byId("settings-ready-command").textContent = row.command;
+  byId("settings-ready-says").textContent = row.says;
+}
+
+/** Draws again what the settings dialog shows of the ready worktree, where the dialog is open, once the daemon's lists arrive. */
+export function redrawSettingsReady(): void {
+  if (settingsDialog.open) showSettingsReady(false);
+}
+
+/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them, and the row that keeps a worktree ready, which shows the command the same plan reads. */
 export function openSettings(repositoryId: number): void {
   const repository = repositoryOf(repositoryId);
   if (!repository || !opened(SETTINGS)) return;
@@ -68,6 +95,7 @@ export function openSettings(repositoryId: number): void {
   settingsAccountMenu.value = String(repository.accountId ?? "");
   settingsMerges.value = mergesText(repository);
   settingsMergesHint.textContent = mergesHint(null);
+  showSettingsReady(true);
   settingsName.select();
   // A plan lists the repository's bases as the form's menu lists them, and creates nothing.
   settingsPlanRequest = request();
@@ -84,6 +112,7 @@ export function takeSettingsPlan(requestId: number, plan: PlanAnswered): boolean
   showSettingsBases(settingsBase.value);
   settingsMergesHint.textContent = mergesHint("error" in plan ? null : plan.defaultBranch);
   if ("error" in plan) SETTINGS.error.textContent = plan.error;
+  showSettingsReady(false);
   return true;
 }
 
@@ -92,7 +121,7 @@ function saveSettings(): void {
   const repository = repositoryOf(settingsOf);
   if (!repository) return;
   // A hidden menu of accounts changes no account.
-  const fields = settingsFields(repository, settingsName.value, settingsBase.value, settingsAccountField.hidden ? String(repository.accountId ?? "") : settingsAccountMenu.value, settingsMerges.value);
+  const fields = { ...settingsFields(repository, settingsName.value, settingsBase.value, settingsAccountField.hidden ? String(repository.accountId ?? "") : settingsAccountMenu.value, settingsMerges.value), ...keepReadyField(repository, settingsReady.checked, settingsPlan) };
   if (Object.keys(fields).length === 0) settingsDialog.close();
   else ask(SETTINGS, (requestId) => ({ type: "setRepository", requestId, id: repository.id, ...fields }));
 }

@@ -414,20 +414,25 @@ export interface SetupSection {
   runAgain: boolean;
 }
 
+/** What the "Setup" section says first of a work item that took the worktree its repository kept ready (`WorktreeSetup.takenReady`), before how the command ended. */
+export const TAKEN_READY_SAYS = "The setup ran ahead, in a worktree the repository kept ready.";
+
 /**
  * The "Setup" section of a work item, or nothing where its repository named
  * no setup or a daemon of an earlier build sent none. Its sentence is the
  * daemon's own where the daemon said why the setup failed, and otherwise
  * says how long the command has run, that no command was named, or the code
- * the command ended with. It names the command the record holds, the one a
- * run again carries.
+ * the command ended with. A setup the work item took ready says so first
+ * (`TAKEN_READY_SAYS`). It names the command the record holds, the one a run
+ * again carries.
  */
 export function setupSection(workItem: WorkItem, now: number): SetupSection | null {
   const setup = workItem.setup ?? null;
   if (setup === null) return null;
   const running = setup.state === "running";
   const ended = setup.command === null ? "No command runs: .worktreesetup names none." : setup.exitCode === null ? "The command ended." : `The command ended with code ${setup.exitCode}.`;
-  const says = running ? `The command has run for ${ageOf(setup.startedAt, now)}.` : (setup.failure ?? ended);
+  const how = setup.failure ?? ended;
+  const says = running ? `The command has run for ${ageOf(setup.startedAt, now)}.` : setup.takenReady === true ? `${TAKEN_READY_SAYS} ${how}` : how;
   const more = setup.copiedCount - setup.copied.length;
   return { says, command: setup.command?.trim() ?? "", copied: [...setup.copied], more: more > 0 ? `and ${more} more` : "", failed: setup.failedCopies.map(({ path, why }) => ({ path, why })), runAgain: !running };
 }

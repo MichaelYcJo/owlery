@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { ahead, chainList, commitLines, fileLines, GATE_OUTPUT_SHOWS, gateLine, headlessKey, headlessLines, lineCounts, RUN_SETUP_SAYS, setupSection, viewFacts, withHeadless, withoutHeadless } from "../src/renderer/view/facts";
+import { ahead, chainList, commitLines, fileLines, GATE_OUTPUT_SHOWS, gateLine, headlessKey, headlessLines, lineCounts, RUN_SETUP_SAYS, setupSection, TAKEN_READY_SAYS, viewFacts, withHeadless, withoutHeadless } from "../src/renderer/view/facts";
 import { litBy } from "../src/renderer/view/inspection";
 import { setupMark, workItemEntries } from "../src/renderer/view/line";
 import { GATE_HEAD } from "../src/renderer/view/stages";
@@ -472,6 +472,11 @@ describe("setupSection", () => {
     // Where the daemon says why, that sentence stands in place of the code.
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "failed", exitCode: 0, failure: "The setup pane ended before its command did.", endedAt: 2000 } }, 9000)).toMatchObject({ says: "The setup pane ended before its command did.", runAgain: true });
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: null, state: "succeeded", endedAt: 2000 } }, 9000)).toMatchObject({ says: "No command runs: .worktreesetup names none.", runAgain: true });
+  });
+
+  it("says first that a setup the work item took ready ran ahead in a worktree the repository kept, then how the command ended", () => {
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, paneId: null, state: "succeeded", exitCode: 0, endedAt: 2000, takenReady: true } }, 9000)).toMatchObject({ says: `${TAKEN_READY_SAYS} The command ended with code 0.`, copied: [".env", "node_modules/"], runAgain: true });
+    expect(TAKEN_READY_SAYS).toBe("The setup ran ahead, in a worktree the repository kept ready.");
   });
 
   it("lists the paths that were not copied with why, and says how many copied paths the list leaves out", () => {
