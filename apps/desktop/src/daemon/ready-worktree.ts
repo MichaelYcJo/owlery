@@ -224,8 +224,7 @@ export class ReadyKeeper {
    * `commit` and was shown the command `shown`, by moving it to `folder`, the
    * folder the creation named, and gives what the creation took; null where
    * it takes none. It takes one only where a ready worktree stands whose
-   * setup succeeded and whose state is `ready`, `commit` is the commit it
-   * was made at, `shown` is the command its setup ran, and both setup files
+   * setup succeeded, `commit` is the commit it was made at, `shown` is the command its setup ran, and both setup files
    * and the included paths still read as they did when it was made
    * (`ready-made-from.ts#filesNow`). A creation calls it inside the daemon's
    * queue of changes, which every step of the keeper's that adds or removes
@@ -239,18 +238,18 @@ export class ReadyKeeper {
   async take(repo: string, commit: string, folder: string, shown: string | null): Promise<ReadyTaken | null> {
     const keeping = this.keepings.get(repo);
     if (keeping === undefined) return null;
-    // The files are read first, and every check after them at once, so no step of the keeper's acts between the checks and the claim: a step that removes the ready worktree empties `worktree`, and one that makes another takes the state off `ready`.
+    // The files are read first, and every check after them at once, so no step of the keeper's acts between the checks and the claim: a step that removes the ready worktree empties `worktree`, and the one it makes next holds no setup until its command has run.
     const now = await filesNow(repo).catch(() => null);
     const standing = keeping.worktree;
     const setup = standing?.setup ?? null;
     const made = keeping.made;
-    if (this.closed || now === null || standing === null || setup?.state !== "succeeded" || keeping.state !== "ready" || made === null || !sameMadeFrom(made, { commit, ...now }) || keeping.command !== shown) return null;
+    if (this.closed || now === null || standing === null || setup?.state !== "succeeded" || made === null || !sameMadeFrom(made, { commit, ...now }) || keeping.command !== shown) return null;
     keeping.worktree = null;
     keeping.taking = { from: standing.folder, to: folder };
     this.enter(keeping, "waiting");
     const done = (): void => {
       keeping.taking = null;
-      if (this.keepings.get(repo) === keeping) this.changed();
+      this.changed();
       void this.refresh(repo);
     };
     try {
@@ -310,8 +309,8 @@ export class ReadyKeeper {
           // A take the daemon before stopped in: the ready worktree it unlocked and did not move goes, and so does the folder it moved it to where no work item holds that folder.
           const held = new Set(this.uses.store.workItems().map(({ item }) => placeOf(item.worktree)));
           for (const folder of [keeping.taking.from, keeping.taking.to]) if (!held.has(placeOf(folder))) await this.removeReady(repo, folder);
+          // The refresh below writes the file, whose state the take left `waiting`.
           keeping.taking = null;
-          altered = true;
         }
       });
     }

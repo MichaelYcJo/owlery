@@ -13,7 +13,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { MachineReader } from "../src/daemon/machine";
 import { READY_REASON, noSetupSays } from "../src/daemon/ready-worktree";
-import { READY_FILE } from "../src/daemon/ready-worktrees-file";
+import { READY_FILE, readKeepings } from "../src/daemon/ready-worktrees-file";
+import { COMMAND_CHANGED } from "../src/daemon/worktree-setup";
 import { READING } from "./daemon-machine-cases";
 import { answerTo, archivePlanOf, restorePlanOf } from "./daemon-archive-cases";
 import { FIRST_BLOCK, NONE_RUNNING, SECOND_BLOCK, cleanups, client, daemon } from "./daemon-run";
@@ -179,6 +180,8 @@ describe("a ready worktree through the daemon", () => {
     expect(created.workItem).toMatchObject({ worktree, baseCommit: head, baseBranch: "main", branch: null, ports: FIRST_BLOCK });
     expect(created.workItem.setup).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: null, paneId: null, state: "succeeded", exitCode: null, failure: null, startedAt: expect.any(Number), endedAt: expect.any(Number), takenReady: true });
     expect([created.session, existsSync(ready!), readFileSync(join(worktree, ".env"), "utf8")]).toEqual([null, false, "KEY=main\n"]);
+    // The creation said the take was done before it answered, so the keeper's file names none.
+    expect(readKeepings(made.runDir).get(made.repo)?.taking).toBeNull();
     // After the take the keeper keeps a new ready worktree beside the work item's.
     await readyAt(c, head);
     expect(linked(made.repo).map(([folder, lock]) => `${String(folder === worktree)} ${String(lock)}`).sort()).toEqual([`false ${READY_REASON}`, "true null"]);
@@ -218,5 +221,13 @@ describe("a ready worktree through the daemon", () => {
     await readyAt(c, head);
     await c.until(() => (linked(made.repo).every(([folder]) => folder !== ready) ? true : undefined));
     expect(linked(made.repo).map(([folder, lock]) => `${String(folder === worktree)} ${String(lock)}`).sort()).toEqual([`false ${READY_REASON}`, "true null"]);
+  });
+
+  it("takes none for a creation shown another command than the ready setup ran, which makes its worktree as before", async () => {
+    const made = includeOnly();
+    const c = await keptReady(made);
+    c.send({ type: "createWorkItem", requestId: 3, repo: made.repo, title: "Fix the login bug", setupCommand: "pnpm install\n", cols: 80, rows: 24 });
+    const created = await c.until(() => c.messages.find((m): m is Extract<typeof m, { type: "workItemCreated" }> => m.type === "workItemCreated" && m.requestId === 3));
+    expect([created.workItem.setup?.takenReady, created.workItem.setup?.failure, linked(made.repo).filter(([, lock]) => lock === READY_REASON).length]).toEqual([undefined, COMMAND_CHANGED, 1]);
   });
 });

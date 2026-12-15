@@ -91,6 +91,8 @@ async function keeperOf(held: WorkItemPorts[] = []) {
   // The repositories the store keeps, which a case empties to read a repository the daemon no longer keeps.
   const repos = [made.repo];
   const holders: string[] = [];
+  // The daemon's queue of changes, one step after another, with the count of the steps queued, which a case reads where it holds the queue.
+  const queue = { steps: 0, tail: Promise.resolve() };
   const store = { repositories: () => repos.map((folder) => ({ folder })), workItems: () => [...held.map((ports) => ({ item: { ports, worktree: "/work/held" } })), ...holders.map((worktree) => ({ item: { ports: null, worktree } }))] } as unknown as ReadyUses["store"];
   const uses: ReadyUses = {
     store,
@@ -102,7 +104,12 @@ async function keeperOf(held: WorkItemPorts[] = []) {
     },
     worktreesCounted: () => {},
     chosenBase: () => null,
-    queueChange: (step) => step(),
+    queueChange: (step) => {
+      queue.steps += 1;
+      const run = queue.tail.then(step);
+      queue.tail = run.catch(() => undefined);
+      return run;
+    },
     broadcastInbox: () => {},
   };
   const options = { runDir: made.runDir, worktreesRoot: made.root, ports: { refused: () => Promise.resolve(false) }, now: () => AT, readyStart: start };
@@ -112,7 +119,7 @@ async function keeperOf(held: WorkItemPorts[] = []) {
     cleanups.push(() => keeper.close());
     return keeper;
   };
-  return { ...made, turns, kept, started, room, measured, repos, held, holders, keeper: keeperNow(), again: keeperNow };
+  return { ...made, turns, kept, started, room, measured, repos, held, holders, queue, queueChange: uses.queueChange, keeper: keeperNow(), again: keeperNow };
 }
 
 /** The linked worktrees git lists, each as its folder, its `HEAD`, whether it stands detached and the reason of its lock. */
@@ -429,5 +436,17 @@ describe("the keeper of ready worktrees", () => {
     const third = k.again();
     await third.start();
     expect(linked(k.repo).map(({ folder }) => folder)).toContain(kept);
+  });
+
+  it("chooses a ready worktree's block in the queue of changes, so a work item stored while a creation held the queue keeps its block apart", async () => {
+    const k = await keeperOf();
+    let release = (): void => {};
+    void k.queueChange(() => new Promise<void>((resolve) => (release = resolve)));
+    await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    await until(() => (k.queue.steps === 2 ? true : undefined), "the ready worktree's make, queued behind the creation");
+    // The creation that holds the queue stores its work item with the first block, as a creation that took the ready worktree does.
+    k.held.push({ first: 41000, count: 10 });
+    release();
+    expect((await startOf(k.started, 0)).env).toMatchObject({ OWLERY_PORT: "41010" });
   });
 });
