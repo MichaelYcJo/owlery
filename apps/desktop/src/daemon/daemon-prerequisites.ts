@@ -41,7 +41,7 @@ export interface PrerequisitesOptions {
 export interface PrerequisitesUses {
   /** The repositories and their work items, whose every write the hold is told of (`RepositoryStore#onWrite`). */
   store: RepositoryStore;
-  /** What was last read of each work item's record, whose issue stands for a work item whose folder an archive removed. */
+  /** What was last read of each work item's record, whose issue stands, until the daemon ends, for a work item whose records neither its worktree nor its branch holds. */
   recordsRead: ReadonlyMap<number, RecordRead>;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, unknown>;

@@ -388,6 +388,32 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect([read?.says.includes("Owlery holds no work item"), kinds(read).includes("build")]).toEqual([false, true]);
   });
 
+  it("builds the second once the first's pull request merged, though the first was archived with its folder removed and its branch deleted in the same daemon, by the issue the first's record last read (H1, P4)", async () => {
+    const { adapter } = noted(framesAfterFirst());
+    const { c, gh, made, handMany } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" && c().workItem(first)?.chain?.state !== "running" ? true : undefined));
+    git(made.repo, "branch", "--quiet", "landed", "main");
+    const merge = git(made.repo, "commit-tree", "-m", "feat: the first work (#1)", "-p", "landed", "landed^{tree}").trim();
+    gh.answer("view", mergedView(merge));
+    await restsOn(c, second, `The build waits for the work it is built after: #7 (First work) merged as ${merge.slice(0, 7)}, which the local branch \`main\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again.`);
+    // The person archives the first with its folder removed, deletes its branch, and brings `main` up.
+    const branch = c().workItem(first)?.branch ?? "";
+    c().send({ type: "planArchive", requestId: 800, id: first });
+    const plan = await c().message("archivePlan", (m) => m.requestId === 800);
+    c().send({ type: "archiveWorkItem", requestId: 801, id: first, running: { panes: [], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } });
+    await c().until(() => c().messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 801));
+    git(made.repo, "branch", "-D", "--", branch);
+    git(made.repo, "merge", "--quiet", "--ff-only", merge);
+    expect(await c().startChain(second)).toBe("done");
+    const read = await c().until(() => {
+      const chain = c().workItem(second)?.chain;
+      return chain?.says.includes("Owlery holds no work item") === true || kinds(chain).includes("build") ? chain : undefined;
+    });
+    expect([read?.says.includes("Owlery holds no work item"), kinds(read).includes("build")]).toEqual([false, true]);
+  });
+
   it("holds each of two work items whose plans name each other with a sentence that names the ring, reading the other's plan at its branch, and builds neither (P8)", async () => {
     const { adapter, started } = noted(framesAfterFirst(() => {}, (directory) => (directory.endsWith("first-work") ? "#8" : "#7")));
     const { c, handMany } = await handing(adapter);
