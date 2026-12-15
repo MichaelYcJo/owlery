@@ -365,22 +365,29 @@ export class PullRequestSubject {
    * checks that failed at the head (`check-failures.ts#failuresAfter`),
    * removes the text of each event that no longer stands
    * (`settleFailures`), and notes the outputs owed for the turn's end. The
-   * next read is due after
-   * `prPollMs` while the checks are pending or GitHub's head is not the
-   * pushed commit, and after `prRestPollMs` otherwise. Where the call fails
-   * or its answer does not read, the stored pull request keeps what the
-   * last read gave, its `failure` holds the sentence that says why, and the
-   * next read is due after `prRestPollMs`. Where `daemon-clients.ts#ClientsSubject.readOutside` made every
-   * pull request due while `gh` was asked, the next read stays due now. A
-   * work item that left the watch while `gh` was asked, or whose pull
-   * request the stage replaced, keeps what it holds. It answers whether the
-   * stored pull request changed in more than the time of its read.
+   * next read is due after `prPollMs` while the checks are pending or
+   * GitHub's head is not the pushed commit, and after `prRestPollMs`
+   * otherwise. Where the call fails or its answer does not read, the stored
+   * pull request keeps what the last read gave, its `failure` holds the
+   * sentence that says why, and the next read is due after `prRestPollMs`.
+   * That wait counts from this read whether or not the read stores what it
+   * gave, since it asked GitHub. Where
+   * `daemon-clients.ts#ClientsSubject.readOutside` made every pull request
+   * due while `gh` was asked, or a stage or a press stored the work item's
+   * pull request and set its next read meanwhile, that time stands. A read
+   * of an output that stored meanwhile (`readOutput`) changed the stored
+   * pull request in its events' outputs alone, so the read takes each output
+   * it gave and stores. A work item that left the watch while `gh` was
+   * asked, or whose pull request a stage or a press replaced, keeps what it
+   * holds. It answers whether the stored pull request changed in more than
+   * the time of its read.
    */
   private async readPullRequest(held: Held): Promise<boolean> {
     const { item } = held;
     const before = item.pullRequest;
     if (before === null) return false;
     const asks = this.pullRequestAsks;
+    const due = this.pullRequestDue.get(item.id);
     const now = this.options.now ?? Date.now;
     let read: PullRequest;
     let wait: number;
@@ -400,12 +407,18 @@ export class PullRequestSubject {
       read = { ...before, failure: (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "") };
       wait = this.options.prRestPollMs ?? PR_REST_POLL_MS;
     }
-    if (this.closed || !this.watched().some((held) => held.item.id === item.id && held.item.pullRequest === before)) return false;
-    // A hello or a `readLists` that came while gh was asked made the pull request due after this read began, so it stays due.
-    if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
+    if (this.closed) return false;
+    // The read asked GitHub, so its wait counts from it whether or not it stores. A hello or a `readLists` that came while gh was asked made the pull request due after this read began, and a stage or a press that stored a pull request meanwhile set its next read, so either stands.
+    if (asks === this.pullRequestAsks && this.pullRequestDue.get(item.id) === due) this.pullRequestDue.set(item.id, Date.now() + wait);
+    // A read of an output stores the pull request with that event's output alone changed (`readOutput`), so the pull request this read began from is still the one stored where the two differ in nothing but their events' outputs. Any other store, a stage's or a press's, replaced it.
+    const current = this.watched().find((each) => each.item.id === item.id)?.item.pullRequest;
+    const unread = (pullRequest: PullRequest): string => JSON.stringify(withFailures(pullRequest, (pullRequest.failedChecks ?? []).map((event) => ({ ...event, output: "unread" as const }))));
+    if (current == null || unread(current) !== unread(before)) return false;
+    const given = (event: FailedCheck): FailedCheck["output"] => current.failedChecks?.find((each) => sameEvent(each, event))?.output ?? event.output;
+    read = withFailures(read, (read.failedChecks ?? []).map((event) => (event.output === "unread" ? { ...event, output: given(event) } : event)));
     this.store.setWorkItem(item.id, { pullRequest: read });
     this.settleFailures(item.id, read.failedChecks ?? [], owed);
-    return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...before, readAt: 0 });
+    return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...current, readAt: 0 });
   }
 
   /**

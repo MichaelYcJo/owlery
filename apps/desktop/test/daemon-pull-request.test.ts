@@ -459,6 +459,42 @@ describe("the watch of an open pull request", () => {
     expect(checksCalls(w.gh)).toHaveLength(4);
   });
 
+  it("stores a read of the pull request whose call of gh spans the store of an output's read, with the output that read gave, and reads the pull request no sooner again, where the call succeeds and where it fails (P8)", async () => {
+    for (const fails of [false, true]) {
+      const w = await watched({}, {}, null, ({ gh, answer }) => {
+        answer(failedChecks(1));
+        gh.answer("checks", { out: '{"total_count":0,"check_runs":[]}', seconds: 1 });
+      });
+      await until(() => (checksCalls(w.gh).length === 1 ? true : undefined), "the read of the output under way");
+      // The hello's read takes two seconds, so the output's store lands while gh is asked.
+      if (fails) w.gh.answer("view", { err: "HTTP 502", exit: 1, seconds: 2 });
+      else w.answer(failedChecks(1), {}, 2);
+      const c = await client(w.url);
+      await c.message("ready");
+      await until(() => (w.inStore()?.failedChecks?.every(({ output }) => output === "none") === true ? true : undefined), "the output read");
+      // A wait that measures time on purpose: the hello's read ends within it, and a read that set no next read would be followed at once by another.
+      await pause(3000, "the hello's read and any read after it");
+      expect(w.gh.calls().filter(([group]) => group === "pr"), String(fails)).toHaveLength(2);
+      expect(w.inStore()?.failedChecks?.map(({ output }) => output), String(fails)).toEqual(["none"]);
+      expect(w.inStore()?.failure, String(fails)).toBe(fails ? "gh pr view exited with code 1: HTTP 502" : null);
+    }
+  });
+
+  it("stores nothing of a read under way for a work item archived while gh read it, and keeps the pull request it stored", async () => {
+    const w = await watched({}, {}, null, ({ gh }) => gh.answer("view", { held: true }));
+    await until(() => (w.gh.heldBy(1) !== null ? true : undefined), "the read at the daemon's start, held");
+    const c = await client(w.url);
+    await c.message("ready");
+    c.send({ type: "archiveWorkItem", requestId: 1, id: 1, running: { panes: [], headless: [] } });
+    await c.message("done", (m) => m.requestId === 1);
+    // The read let go lists a check failed, which a store would show.
+    w.answer([run("build", "COMPLETED", "FAILURE")]);
+    w.gh.release("view");
+    // A wait that measures time on purpose: the read let go would store the pull request within it.
+    await pause(300, "no store once the read is let go");
+    expect(w.inStore()).toEqual(w.stored);
+  });
+
   it("reads no output whose event a later read cleared while it waited behind the bound (P5, P8)", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
@@ -544,7 +580,7 @@ describe("the watch of an open pull request", () => {
     expect(answered(c)).toMatchObject({ before: { checks: "passed", failure: null }, last: { type: "done", requestId: 1 } });
   });
 
-  it("ends at its close the watch's call of gh under way and waits for it: the close resolves once the call's process is gone, and nothing comes into the stand-in's folder after it", async () => {
+  it("ends at its close the watch's call of gh under way and waits for it: the close resolves once the call's process is gone, nothing comes into the stand-in's folder after it, and the read it ended stores nothing", async () => {
     // The call, the read at the daemon's start, is held until the case lets it go, which it never does, so only the close can end it.
     const w = await watched({}, {}, null, ({ gh }) => gh.answer("view", { held: true }));
     const c = await client(w.url);
@@ -554,6 +590,8 @@ describe("the watch of an open pull request", () => {
     expect(pid === null ? null : runs(pid)).toBe(true);
     await w.d.close();
     expect(runs(pid!)).toBe(false);
+    // The read whose call the close ended keeps no sentence of why it failed.
+    expect(w.inStore()).toEqual(w.stored);
     // A call that outlived the close would take its release, removing the file the release writes, and answer.
     w.gh.release("view");
     // A wait that measures time on purpose: such a call polls for its release every 20 ms, and would take it within it.

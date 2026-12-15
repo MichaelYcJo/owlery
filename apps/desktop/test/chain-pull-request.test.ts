@@ -247,6 +247,33 @@ describe("the pull request stage of a work item's chain", () => {
     expect(gh.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr create", "pr view", "pr view"]);
   });
 
+  it("keeps the pull request the stage stored while a read of the watch asked gh, and the stage's short wait before the next read, where that read ends after the stage", async () => {
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), prPollMs: 300, prRestPollMs: 60_000 });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    const earlier = head(a.worktree);
+    const views = (): number => gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
+    // The watch's read a `readLists` starts is held until the stage below has stored.
+    gh.answer("view", { held: true });
+    c.send({ type: "readLists", requestId: 9 });
+    await c.until(() => (gh.calls().some((_, index) => gh.heldBy(index + 1) !== null) ? true : undefined));
+    // GitHub has not taken the stage's push in yet when the stage reads the pull request back, nor when the held read answers.
+    gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: earlier, body: "" }]) });
+    gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: earlier, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
+    write(a.worktree, "feature.txt", "A greeting, edited\n");
+    commitAll(a.worktree, "feat: edit the greeting");
+    await again(c, a.id, "rested");
+    const at = head(a.worktree);
+    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ head: earlier, pushed: at });
+    gh.release("view");
+    const after = views();
+    // A wait that measures time on purpose: the stage's next read comes within it, a short wait after the stage, and a read at the held read's wait of a minute would not.
+    await pause(1500, "the read a short wait after the stage");
+    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ head: earlier, pushed: at });
+    expect(views()).toBeGreaterThan(after);
+  });
+
   it("runs no stage and calls no gh where the stored pull request was pushed at the branch's head", async () => {
     const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
