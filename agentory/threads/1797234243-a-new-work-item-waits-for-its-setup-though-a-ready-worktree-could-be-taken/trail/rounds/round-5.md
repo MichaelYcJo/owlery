@@ -100,6 +100,11 @@ it("lists as leaving, before it removes it, the ready worktree of a repository t
 });
 ```
 
+```iadd
+verdict: deferred #1327
+answer: the third finding of the chain round-3#1 → round-4#1; CLAUDE.md *Review* defers a should there to a follow-up issue, which holds the path and links this record.
+```
+
 ### 2. A ready worktree of a repository Owlery keeps is left on the disk, unlocked and named by no record, where git refuses its removal or a stop cuts it after the unlock
 
 ```iadd
@@ -131,6 +136,11 @@ whose removal git refused, or a stop cut after `git worktree unlock`.
   does not unlock first, and `worktree-loss.ts#removeWorktree` gains a way to force twice.
 - Leave it, and say in `README.md` how a person finds a worktree whose folder starts with
   `.owlery-ready-` and that git lists with no lock.
+```
+
+```iadd
+verdict: deferred #1327
+answer: the third finding of the same chain; deferred to the same issue, with the three ways the frame could decide it.
 ```
 
 ## Confirmations
