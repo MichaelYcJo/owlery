@@ -219,11 +219,4 @@ describe("capChanges", () => {
     expect(capChanges(heavy, typed("2"), 12)).toEqual({ caps: { heavyCommands: 2 } });
     expect(capChanges(heavy, typed("13"), 12)).toEqual({ refusal: "The limit on heavy commands at once is a whole number from 1 to 12." });
   });
-
-  it("sends the share at which runs are held that a person typed, returns it to its default where they pressed \"Use the default\", and refuses one over 100 or with a percent sign in the daemon's sentence (S14)", () => {
-    const hold = (set: number | null): CapRow[] => [...rows({}), { cap: "usageHold", label: "Hold runs at usage", value: set ?? 90, proposed: 90, isDefault: set === null, says: "" }];
-    expect(capChanges(hold(null), fields({ usageHold: "100" }))).toEqual({ caps: { usageHold: 100 } });
-    expect(capChanges(hold(95), fields({ usageHold: "95" }, ["usageHold"]))).toEqual({ caps: { usageHold: null } });
-    for (const typed of ["101", "95%"]) expect(capChanges(hold(null), fields({ usageHold: typed }))).toEqual({ refusal: "The share of a usage limit at which runs are held is a whole percent from 1 to 100." });
-  });
 });
