@@ -187,7 +187,7 @@ export class ReadyKeeper {
    */
   async setKeeping(repo: string, value: { setupCommand: string | null } | null): Promise<void> {
     if (value === null) {
-      await this.step(repo, () => this.turnedOff(repo));
+      await this.step(repo, () => this.turnedOff(repo, true));
       return;
     }
     const named = await readSetup(repo).catch(() => null);
@@ -210,7 +210,7 @@ export class ReadyKeeper {
 
   /** Turns keeping off for a repository the daemon no longer keeps, in a step of its own: the ready worktree's setup is ended and the worktree removed. */
   turnOff(repo: string): void {
-    void this.step(repo, () => this.turnedOff(repo));
+    void this.step(repo, () => this.turnedOff(repo, false));
   }
 
   /**
@@ -411,11 +411,11 @@ export class ReadyKeeper {
     await this.drop(repo, keeping, { state: "held", why });
   }
 
-  /** Turns keeping off: forgets the repository, telling it in the send that says no ready worktree stands, and removes the ready worktree where one stood; the file names a repository the store no longer keeps until that removal has ended (`drop`). */
-  private async turnedOff(repo: string): Promise<void> {
+  /** Turns keeping off: forgets the repository, telling it in the send that says no ready worktree stands, and removes the ready worktree where one stood. `kept` says whether the store still keeps the repository; where it does not, the file names the repository until that removal has ended (`drop`). */
+  private async turnedOff(repo: string, kept: boolean): Promise<void> {
     const keeping = this.keepings.get(repo);
     if (keeping === undefined) return;
-    await this.drop(repo, keeping, null);
+    await this.drop(repo, keeping, null, kept);
   }
 
   /** Whether git lists a linked worktree of the repository at the folder. */
@@ -434,11 +434,11 @@ export class ReadyKeeper {
    * ready, beside no commit; then removes the ready worktree where one stood,
    * which frees its block of ports. Nothing is sent where no worktree stood
    * and the state does not change. A repository forgotten while its ready
-   * worktree stands and the store no longer keeps it is leaving: the file
-   * names it until git has removed that worktree, and a second send then
-   * writes the file without it.
+   * worktree stands, where `kept` says the store no longer keeps it, is
+   * leaving: the file names it until git has removed that worktree, and a
+   * second send then writes the file without it.
    */
-  private async drop(repo: string, keeping: Keeping, next: { state: Keeping["state"]; why?: string } | null): Promise<void> {
+  private async drop(repo: string, keeping: Keeping, next: { state: Keeping["state"]; why?: string } | null, kept = true): Promise<void> {
     const run = this.runs.get(repo);
     if (run !== undefined) {
       this.runs.delete(repo);
@@ -448,7 +448,7 @@ export class ReadyKeeper {
     const standing = keeping.worktree;
     keeping.worktree = null;
     // A start visits each repository the store keeps and removes the ready worktree the file does not name, so the file forgets such a repository at once, and its keeping stays off after a stop. One the store no longer keeps a start visits only where the file names it.
-    const leaving = next === null && standing !== null && !this.uses.store.repositories().some(({ folder }) => folder === repo);
+    const leaving = !kept && standing !== null;
     if (next === null) {
       this.keepings.delete(repo);
       if (leaving) this.leaving.set(repo, keeping);

@@ -396,6 +396,8 @@ describe("the keeper of ready worktrees", () => {
     const k = await readyOne();
     let release = (): void => {};
     void k.queueChange(() => new Promise<void>((resolve) => (release = resolve)));
+    // Released at the case's end, before the keeper's close waits for the removal behind it, where an expectation failed first.
+    cleanups.push(() => release());
     const steps = k.queue.steps;
     const turnedOff = k.keeper.setKeeping(k.repo, null);
     await until(() => (k.queue.steps > steps ? true : undefined), "the removal, queued behind the change that holds the queue");
@@ -408,6 +410,8 @@ describe("the keeper of ready worktrees", () => {
     const k = await readyOne();
     let release = (): void => {};
     void k.queueChange(() => new Promise<void>((resolve) => (release = resolve)));
+    // Released at the case's end, before the keeper's close waits for the removal behind it, where an expectation failed first.
+    cleanups.push(() => release());
     const steps = k.queue.steps;
     const from = k.lists.length;
     k.repos.length = 0;
@@ -419,10 +423,23 @@ describe("the keeper of ready worktrees", () => {
     expect([linked(k.repo), k.lists.slice(from).every((list) => list === null)]).toEqual([[], true]);
   });
 
+  it("forgets in its file a repository the daemon no longer keeps where no ready worktree of it stands, once keeping is turned off", async () => {
+    const k = await keeperOf();
+    k.room.disk = { freeBytes: 50e9, keepFreeBytes: 10e9, needsBytes: 1e9, standing: 0, cap: 0 };
+    await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    await reaches(k.keeper, k.repo, "held");
+    k.repos.length = 0;
+    k.keeper.turnOff(k.repo);
+    await until(() => (readKeepings(k.runDir).has(k.repo) ? undefined : true), "the file forgetting the repository");
+    expect([k.keeper.shown(k.repo), linked(k.repo)]).toEqual([null, []]);
+  });
+
   it("keeps naming in its file a repository the daemon no longer keeps whose ready worktree's removal the daemon's close kept from running, and the next start removes that worktree", async () => {
     const k = await readyOne();
     let release = (): void => {};
     void k.queueChange(() => new Promise<void>((resolve) => (release = resolve)));
+    // Released at the case's end, before the keeper's close waits for the removal behind it, where an expectation failed first.
+    cleanups.push(() => release());
     const steps = k.queue.steps;
     k.repos.length = 0;
     k.keeper.turnOff(k.repo);
