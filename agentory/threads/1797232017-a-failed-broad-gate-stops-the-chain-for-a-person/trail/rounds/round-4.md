@@ -52,6 +52,11 @@ UNSURE = (
 #   says below which of them the fences are still paired
 ```
 
+```iadd
+verdict: fixed bcb68e84c
+answer: The finding holds, and the round's wording is taken. `record-blocks.ts#UNSURE` and `pr-check/lib/fields.py#UNSURE` now end "so it opens no `iadd` block; write each fence at the start of its line". The account of `read`'s refusals in the `fields.py` docstring now says the line opens no block, and that `lib/blocks.py#walk` says below which such lines the fences are still paired. The refusal itself stands, so a record that holds such a fence is still refused at the fence's lines. The class was listed with `git grep -n -i -e 'from there on' -e 'no block below' -e 'below it is read' -e 'cannot place' -- apps/desktop/src pr-check docs apps/desktop/role-bundle`, a sample over those words. At HEAD it prints the two sentences, the docstring and `chain/answers.ts:43`, which says only that `blocksOf` does not read such a fence and stands. The cases that pin the sentence's start, `inspection-records.test.ts:119` and `:321`, are unchanged. A new case in `apps/desktop/test/record-blocks.test.ts`, with its fixture "a run block below a command fenced in a list item", pins the whole sentence on both fence lines and the block below. The fixture comparison holds the Python reader to the same words. The case was red against the old sentence before the change. Mutation: the old sentence written back into `record-blocks.ts` was red, and the same into `fields.py` was red, through `test/record-blocks.test.ts`.
+```
+
 ### 2. The changelog says a record the pull request check reads may now hold a fenced command in a list item, and the check still refuses that record
 
 ```iadd
@@ -138,6 +143,11 @@ await commitRecords(place, [file, ...corrected], failurePassSubject(failure.numb
 ```
 
 The docstrings of `failurePrompt` (`gate-failure-stages.ts:110-133`) and `recordFailure` (`:199-222`) state what the prompt says and what the commit holds, so the fix brings both along.
+
+```iadd
+verdict: fixed 2ad682717
+answer: The finding holds, and the round's rule is taken: commit what the pass leaves in the work item's directory, and refuse nothing. It takes one place, not a helper the frame does not name: `stage-commit.ts#commitRecords` takes `corrected`, which adds each path of the work item's directory no commit holds to the stage's commit, beside the files given. The pass on a failure (`recordFailure`), the fix pass of a round (`recordFixPass`) and the pass of a batch of line comments (`recordComments`) give it, as `recordBuild` already commits a build's loose records. The class is the stages `git grep -n "noChangeOutside(" -- apps/desktop/src/daemon` lists. Those three commit a crafter's pass's record after its session. `recordBuild` already commits the loose records, and the round's and the inspector's stages write no file. The record of decisions is not taken in by `corrected` as a pass's. `commitRecords` already commits it, with the refusals file, wherever it stands, for every stage, as its docstring says, and that is unchanged. The three prompts' sentences on what Owlery commits (`gate-failure-stages.ts:158`, `chain/prompts.ts:261`, `chain/comments-prompt.ts:65`) now name the corrected records. So does the crafter's definition, in step 9 and in its rule on a failed check. The docstrings of `commitRecords`, `failurePrompt`, `recordFailure`, `recordFixPass` and `recordComments` are brought along, with a `changelog.md` bullet and a row of its `### Process changes`. Cases: in `gate-failure-stages.test.ts`, `build-stages.test.ts` and `chain-command-comments.test.ts`, the commit of each pass now holds the `gaps.md` the pass left. Each was red against the code before the fix, missing that path. A case of `commitRecords` alone takes a path inside the directory and leaves one outside it loose. Mutation: `corrected` inverted was red. Each of the three callers without `corrected: true` was red. The filter to the directory, taken out, first SURVIVED, because each caller refuses a change outside the directory before it commits. The case of `commitRecords` alone (`63f456296`) then turned it red.
+```
 
 ## Confirmations
 
