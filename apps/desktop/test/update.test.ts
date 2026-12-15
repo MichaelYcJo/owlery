@@ -151,7 +151,7 @@ describe("updateCourse", () => {
     expect(told).toEqual([{ kind: "available", version: "0.9.0" }]);
   });
 
-  it("downloads on the person's word alone, tells how far the download is by whole percents from 0 to 100, has the zip it wrote judged, and holds the version once it passed (S6, S7)", async () => {
+  it("downloads on the person's word alone, tells how far the download is by whole percents, has the zip it wrote judged, and holds the version once it passed (S6, S7)", async () => {
     const { made, told, timers, fetched, judged } = course([{ kind: "newer", version: "0.9.0" }, { kind: "newer", version: "0.9.0" }], { downloads: [{ percents: [0, 12.7, 12.9, 50, 100], ends: { kind: "downloaded", file: "/cache/pending/Owlery-0.9.0-arm64-mac.zip" } }], trusts: [{ kind: "trusted" }] });
     made.start();
     await turn();

@@ -96,7 +96,7 @@ export function updateCourse(acts: UpdateActs): UpdateCourse {
   };
   const fetch = async (version: string): Promise<void> => {
     hold({ kind: "downloading", version, percent: 0 });
-    const fetched = await acts.source.download((percent) => hold({ kind: "downloading", version, percent: Math.min(100, Math.max(0, Math.floor(percent))) }));
+    const fetched = await acts.source.download((percent) => hold({ kind: "downloading", version, percent: Math.floor(percent) }));
     if (fetched.kind === "failed") {
       hold({ kind: "downloadFailed", version, reason: fetched.reason });
       return;
