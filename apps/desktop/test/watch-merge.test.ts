@@ -139,12 +139,13 @@ function mergeGh(base: string) {
 
 /**
  * The world's two work items, each storing an open pull request into
- * `release/x` at its branch's head, numbered by its id, and a daemon started
+ * `release/x` at its branch's head, or into the base `stored` names for its
+ * id, numbered by its id, and a daemon started
  * on them with the stand-in `mergeGh` after `before` wrote its files, whose
  * watch reads every pull request at its start and again only after a minute,
  * or at a `readLists`; and a client of that daemon.
  */
-async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined) {
+async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined, stored: Record<number, string> = {}) {
   const stood = await standing(cleanups, TITLES, { world: delegatedWork });
   await stood.d.close();
   const gh = mergeGh(stood.made.base);
@@ -152,7 +153,7 @@ async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () =>
   const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; worktree: string; pullRequest: PullRequest | null }[] }[] };
   for (const item of store.repositories[0]!.workItems) {
     const at = head(item.worktree);
-    item.pullRequest = { number: item.id, url: urlOf(item.id), state: "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: BASE, draft: false };
+    item.pullRequest = { number: item.id, url: urlOf(item.id), state: "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: stored[item.id] ?? BASE, draft: false };
   }
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   before(gh);
@@ -229,6 +230,15 @@ describe("the watch's merge of a delegated pull request", () => {
     const compared = calls.indexOf(`${basename(w.second.worktree)} ${comparePath(head(w.second.worktree))}`);
     expect([merged >= 0, compared > merged]).toEqual([true, true]);
     expect(calls.filter((call) => call.includes(" pr merge "))).toEqual([`${basename(w.first.worktree)} pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`]);
+  });
+
+  it("ends the turn it took of the base GitHub names where the store named another, once that read's merge has ended, so a later press into that base merges", async () => {
+    // The store names another base for the first pull request, as before GitHub's base changed, so the watch takes its turn of release/x only at the merge, behind the second's.
+    const w = await watching(undefined, { 1: "release/old" });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === lacks(1) ? true : undefined));
+    w.gh.set("behind", "0");
+    expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id })).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.first.id });
+    expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([`${basename(w.second.worktree)} pr merge ${urlOf(2)} --squash --match-head-commit ${head(w.second.worktree)}`, `${basename(w.first.worktree)} pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`]);
   });
 
   it("asks a person's press of Merge and the watch's merge into one base one after the other: the press merges with the base's method, and the watch reads the base's tip after the press's merge ended (A1, A10)", async () => {
