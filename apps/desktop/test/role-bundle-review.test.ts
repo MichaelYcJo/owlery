@@ -411,6 +411,19 @@ describe("the role bundle", () => {
     expect(form).not.toContain("a line the check reads, a row a script reads, or a line Owlery copies");
   });
 
+  it("tells the crafter that the shot of each view the work item's change touches is its write, copied from the run's folder into the work item's `screenshots/`, and that Owlery commits the shots a pass took again with the pass's record (S2 of #1281)", () => {
+    // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const crafter = flat("agents/crafter.md");
+    for (const said of [
+      "The shots of the work item's `screenshots/` folder are yours to write where a screenshot run you owe draws a view the work item's change touches: copy that view's new file from the folder the run wrote into the work item's `screenshots/`, over its committed file where the work item commits one, and copy in no other view.",
+      "In a fix pass, a pass on a failed check or a batch of line comments, Owlery commits them with the pass's record.",
+      "commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted",
+      "Owlery commits the close under the record, with each record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted.",
+    ])
+      expect(crafter, said).toContain(said);
+  });
+
   it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, and a phase to no such read; has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected (S4 of #1179)", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
