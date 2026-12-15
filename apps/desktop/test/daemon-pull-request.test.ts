@@ -237,7 +237,8 @@ describe("the watch of an open pull request", () => {
     clock.at = 8;
     w.answer([run("inspection", "COMPLETED", "SUCCESS"), run("build", "COMPLETED", "FAILURE"), run("lint", "COMPLETED", "FAILURE")]);
     c.send({ type: "readLists", requestId: 2 });
-    const both = await until(() => (w.inStore()?.failedChecks?.[1]?.output === "none" ? w.inStore() : undefined), "the second event, whose output GitHub gave no text of");
+    // The read of the output sends the lists again, which carry what it gave.
+    const both = await c.until(() => (pullRequestIn(c)?.failedChecks?.[1]?.output === "none" ? pullRequestIn(c) : undefined));
     expect(both?.failedChecks).toEqual([buildEvent(w.at, 7, "kept"), { name: "lint", link: "https://github.com/owner/project/runs/lint", head: w.at, since: 8, output: "none" }]);
     // The checks pass: both events go, and the text with them.
     w.answer([run("inspection", "COMPLETED", "SUCCESS"), run("build", "COMPLETED", "SUCCESS"), run("lint", "COMPLETED", "SUCCESS")]);
@@ -288,34 +289,68 @@ describe("the watch of an open pull request", () => {
     expect(existsSync(join(w.runDir, "check-output", "1"))).toBe(false);
   });
 
-  it("leaves an event unread with no text while the read of its output fails, and reads it again at the first read of the pull request a rest wait later (P6, P8)", async () => {
-    const w = await watched({ prRestPollMs: 700 }, {}, null, ({ gh, answer }) => {
+  /** The calls of `gh api` the reads of the outputs made. */
+  const apiCalls = (gh: GhStandIn) => gh.calls().filter(([group]) => group === "api");
+
+  it("leaves an event unread with no text where the read of its output fails, reads it no more at a read within the rest wait, and again at the first read of the pull request a rest wait later (P6, P8)", async () => {
+    const w = await watched({ prRestPollMs: 1500 }, {}, null, ({ gh, answer }) => {
       answer([run("build", "COMPLETED", "FAILURE")]);
-      // The first read of the output is held until the case lets it go, and fails then.
-      gh.answer("checks", { held: true, err: "HTTP 502: Bad Gateway\n", exit: 1 });
+      gh.answer("checks", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
     });
-    await until(() => (w.gh.heldBy(2) !== null ? true : undefined), "the first read of the output, held");
+    await until(() => (apiCalls(w.gh).length === 1 ? true : undefined), "the first read of the output");
     expect(w.inStore()?.failedChecks).toEqual([buildEvent(w.at, 7, "unread")]);
+    // The hello reads the pull request again within the rest wait.
     const c = await client(w.url);
     await c.message("ready");
     c.send({ type: "readCheckOutput", requestId: 1, workItemId: 1, name: "build" });
     expect((await c.message("error", (m) => m.requestId === 1)).message).toBe('Owlery has not read the text of the failed check "build" yet.');
-    // The next read of the output is held too, so the case sets its answer only once the first has failed.
-    w.gh.answer("checks", { held: true, err: "HTTP 502: Bad Gateway\n", exit: 1 });
-    w.gh.release("checks");
-    const second = await until(() => w.gh.calls().findIndex((call, index) => index > 1 && call[0] === "api") + 1 || undefined, "the second read of the output");
-    // The hello's read, within the rest wait, owes no output; a read of the pull request a rest wait after the first does.
-    const calls = w.gh.calls().slice(0, second);
-    expect(calls.slice(0, 2)).toEqual([VIEW, checksCall(w.at, "build")]);
-    expect(calls.slice(2, -1).length).toBeGreaterThan(0);
-    for (const call of calls.slice(2, -1)) expect(call).toEqual(VIEW);
-    expect(calls.at(-1)).toEqual(checksCall(w.at, "build"));
-    expect(w.inStore()?.failedChecks).toEqual([buildEvent(w.at, 7, "unread")]);
+    // A wait that measures time on purpose: a read of the output the hello's read owed would call gh within it.
+    await pause(300, "no read of the output within the rest wait");
+    expect(apiCalls(w.gh)).toHaveLength(1);
     expect(existsSync(join(w.runDir, "check-output", "1"))).toBe(false);
-    await until(() => (w.gh.heldBy(second) !== null ? true : undefined), "the second read of the output, held");
+    w.gh.answer("checks", { out: buildRuns("Tests failed", null) });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the event whose output is kept");
+    const calls = w.gh.calls();
+    const second = calls.findIndex((call, index) => index > 1 && call[0] === "api");
+    expect(calls.slice(0, 2)).toEqual([VIEW, checksCall(w.at, "build")]);
+    expect(calls.slice(2, second)).toEqual([VIEW, VIEW]);
+    expect(calls.slice(second)).toEqual([checksCall(w.at, "build")]);
+  });
+
+  it("starts no second read of an output under way at a later read that owes it, and keeps nothing where the event cleared while gh was asked (P5, P6)", async () => {
+    const w = await watched({ prRestPollMs: 300 }, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      // The read of the output is held until the case lets it go.
+      gh.answer("checks", { held: true });
+    });
+    await until(() => (w.gh.heldBy(2) !== null ? true : undefined), "the read of the output, held");
+    // Two reads of the pull request, each a rest wait after the one before, owe the output again while its read is held.
+    await until(() => (w.gh.calls().filter(([group]) => group === "pr").length >= 3 ? true : undefined), "two reads of the pull request after the first");
+    expect(apiCalls(w.gh)).toHaveLength(1);
+    // The check passes while gh is asked: the event clears, and the answer let go keeps nothing.
+    w.answer([run("build", "COMPLETED", "SUCCESS")]);
+    await until(() => (w.inStore()?.checks === "passed" ? true : undefined), "the read of the check passed");
     w.gh.answer("checks", { out: buildRuns("Tests failed", null) });
     w.gh.release("checks");
-    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the event whose output is kept");
+    // A wait that measures time on purpose: the read let go would keep its text within it.
+    await pause(300, "nothing kept once the read is let go");
+    expect(w.inStore()).toMatchObject({ number: 1, state: "open", checks: "passed" });
+    expect(w.inStore()).not.toHaveProperty("failedChecks");
+    expect(existsSync(join(w.runDir, "check-output", "1"))).toBe(false);
+    expect(apiCalls(w.gh)).toHaveLength(1);
+  });
+
+  it("stores an event for each check failed at the head of a pull request the look found, and reads its output (P3, P4)", async () => {
+    const w = await watched({}, { pullRequest: null }, null, ({ gh, answer, repo, base, branch, worktree }) => {
+      bareRemote(base, repo);
+      git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
+      gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branch, isCrossRepository: false }]) });
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { out: buildRuns("Tests failed", null) });
+    });
+    const found = await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the found pull request's event whose output is kept");
+    expect(found).toMatchObject({ number: 1, head: w.at, pushed: w.at, checks: "failed", failedChecks: [buildEvent(w.at, 7, "kept")] });
+    expect(w.gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW, checksCall(w.at, "build")]);
   });
 
   it("ends at its close a read of an output under way, and leaves the event unread with no text (P6)", async () => {

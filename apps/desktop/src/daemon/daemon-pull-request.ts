@@ -634,9 +634,11 @@ export class PullRequestSubject {
    * limit or is ended by the close, or the text's write fails, which the log
    * says, the event stays `unread` and nothing is kept, and a later read of the
    * pull request owes the output again once `prRestPollMs` has passed since
-   * the read that owed this one (`settleFailures`). Where the event no longer stands unread once `gh` has
-   * answered, as after a later read cleared it, nothing is kept. It answers
-   * whether the stored pull request changed.
+   * the read that owed this one (`readOutputs`). Where the event no longer
+   * stands unread once `gh` has answered, as after a later read cleared it,
+   * nothing is kept. The close waits for the read (`watching`), so a text kept
+   * after the close began is written before it ends. It answers whether the
+   * stored pull request changed.
    */
   private async readOutput(workItemId: number, event: FailedCheck): Promise<boolean> {
     const url = this.store.workItem(workItemId)?.item.pullRequest?.url;
@@ -650,7 +652,6 @@ export class PullRequestSubject {
       console.error(`the output of the failed check "${event.name}" of work item ${String(workItemId)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return false;
     }
-    if (this.closed) return false;
     const pullRequest = withOutput(this.store.workItem(workItemId)?.item.pullRequest, event, text === "" ? "none" : "kept");
     if (pullRequest === null || this.outputs.keep(workItemId, event, text) === null) return false;
     return this.store.setWorkItem(workItemId, { pullRequest }) === true;
