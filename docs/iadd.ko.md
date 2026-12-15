@@ -112,7 +112,6 @@ check: apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/chain-judgmen
 check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/comment-batch.test.ts
 
 **`trail/gate-failures/failure-N.md`는 crafter의 패스가 답하는 검사의 실패 하나를 담습니다.** 데몬의 체인은 검사가 혼자 돌고도 실패했을 때 이 기록을 쓰고, 순서는 `fixed`로 닫힌 뒤에 검증 회차를 빚집니다. PR 검사는 이 폴더를 읽지 않습니다.
-
 check: apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-standing.test.ts apps/desktop/test/gate-failure-record.test.ts
 
 ### 기록의 블록
@@ -131,7 +130,6 @@ check: apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-orchestra
 check: apps/desktop/test/comment-batch.test.ts
 
 - **검사의 실패**는 `failure: <N>`으로 여는 블록 하나에 `check:`, `head:`, `exit:`를 담고, 명령이 출력한 글은 담지 않습니다. 닫는 블록은 `verdict:`로 열고 `fixed <commit>`이나 `rejected`를 적습니다. `fixed`로 닫는 블록은 실행이 출력한 철자 그대로의 실패한 케이스를 `case:` 줄로 하나 이상 담고, `rejected`로 닫는 블록은 crafter의 `answer:`를 담습니다.
-
 check: apps/desktop/test/gate-failure-record.test.ts apps/desktop/test/gate-failure-pass.test.ts
 
 - **plan의 선행 작업**은 `frame/plan.md`에 많아야 하나 있는 블록에 적습니다. 그 블록의 한 줄은 `build-after: none`이거나, `build-after:` 뒤에 이슈를 하나 이상 `#<N>`으로 적은 것입니다. 이슈는 한 번씩만 적고 빈칸 하나로 띄웁니다. framer가 이 블록을 쓰고, 블록은 이 작업의 구현 단계가 시작하기 전에 그 작업의 PR이 base에 머지되어야 하는 이슈를 적습니다([docs/architecture.ko.md *순서는 코드가, 판단은 orchestrator가*](architecture.ko.md#순서는-코드가-판단은-orchestrator가)). 그런 블록이 없는 plan은 선행 작업을 적지 않은 것입니다. 이 블록은 데몬만 읽습니다. 설계의 커밋에서 읽어서, 읽히지 않는 블록과 두 번째 블록과 작업 자신의 이슈를 거부하고, 체인의 `build` 단계마다 읽습니다.
@@ -214,7 +212,6 @@ check: apps/desktop/test/gate-checks.test.ts apps/desktop/test/workflow.test.ts 
 check: apps/desktop/test/gate-checks.test.ts apps/desktop/test/chain-prompts.test.ts
 
 **데몬의 체인에서 검사가 혼자 돌고도 실패하면 crafter의 패스가 그 실패에 답하고, 회차가 수정을 읽고, 검사가 다시 돕니다. 패스가 밝힌 케이스에서 검사가 다시 실패하면 체인이 멈춥니다.** 혼자 돌고도 실패했다는 것은 기기가 부하를 넘기지 않은 실행이나 혼자 도는 두 번째 실행에서 명령이 스스로 0이 아닌 코드로 끝났다는 뜻입니다. 데몬은 그것을 실패 기록으로 커밋하고, 어떤 커밋에도 담기지 않는 실행의 출력을 패스에 넘깁니다. 패스는 실행이 출력한 철자 그대로 실패한 케이스를 밝히며 기록을 `fixed`로 닫거나 `rejected`로 닫습니다. 닫는 블록은 어떤 검사도 통과시키지 않고, 전체 검사의 단계가 돌려 통과한 실행만 성립합니다. 검사가 혼자 돌고 다시 실패했는데 그 출력에 지난 패스가 밝힌 케이스가 있으면, 지난 패스가 실패를 `rejected`로 닫았으면, 또는 마지막 회차가 회차의 상한에 닿았으면 체인은 이유를 말하며 멈춥니다. 그래서 이 반복은 회차로 끝납니다. 리뷰 회차가 없는 경로, 수정 패스가 없는 뼈대, 패널의 체인 명령은 실패를 넘기지 않고, 실패한 검사는 거기서 사람을 위해 멈춥니다.
-
 check: apps/desktop/test/chain-gate-failures.test.ts apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-gate.test.ts
 
 ### 워크플로를 두는 곳과 나누는 법

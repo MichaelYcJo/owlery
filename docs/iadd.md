@@ -112,7 +112,6 @@ A work item's records stand in `agentory/threads/<seconds>-<slug>/`, where `<sec
 check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/comment-batch.test.ts
 
 **`trail/gate-failures/failure-N.md` holds one failure of a check that a crafter's pass answers.** The daemon's chain writes it where a check failed alone, and the order owes a verifying round after a close that reads `fixed`. The pull request check does not read the folder.
-
 check: apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-standing.test.ts apps/desktop/test/gate-failure-record.test.ts
 
 ### The record blocks
@@ -131,7 +130,6 @@ check: apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-orchestra
 check: apps/desktop/test/comment-batch.test.ts
 
 - **A failure of a check** holds one block opened by `failure: <N>`, with `check:`, `head:` and `exit:`, and nothing the command printed. Its close block opens with `verdict:`, `fixed <commit>` or `rejected`. A `fixed` close holds one `case:` line or more, each a failing case as the run printed it, and a `rejected` close holds the crafter's `answer:`.
-
 check: apps/desktop/test/gate-failure-record.test.ts apps/desktop/test/gate-failure-pass.test.ts
 
 - **A plan's prerequisites** stand in at most one block of `frame/plan.md`, whose one line reads `build-after: none`, or `build-after:` and one issue or more, each written `#<N>` and named once, separated by single spaces. The framer writes it, and it names the issues whose work items' pull requests merge into the base before a build stage of this work item starts ([docs/architecture.md *Code runs the order, the orchestrator judges*](architecture.md#code-runs-the-order-the-orchestrator-judges)). A plan with no such block names none. The daemon alone reads it: at the frame's commit, which refuses a block that does not read, a second block and the work item's own issue, and at each step `build` of its chain.
@@ -214,7 +212,6 @@ check: apps/desktop/test/gate-checks.test.ts apps/desktop/test/workflow.test.ts 
 check: apps/desktop/test/gate-checks.test.ts apps/desktop/test/chain-prompts.test.ts
 
 **Where a check fails alone in the daemon's chain, a crafter's pass answers the failure, a round reads the fix, and the check runs again; a check that fails again on the cases the pass named stops the chain.** A failure alone is a run that the command ended by its own exit with a code other than 0, with the machine not over its load or in the second run, which runs alone. The daemon commits it as a failure record, hands the pass what the run printed, which no commit holds, and the pass closes the record `fixed`, naming each failing case as the run printed it, or `rejected`. A close passes no check: only a passed run of the gate's step holds. The chain stops, and says why, where the check fails alone again and what it printed holds a case the last pass named, where the last pass rejected the failure, and where the last round is at the ceiling of rounds, so the loop ends by the rounds. A route with no review round, a skeleton with no fix pass and the chain command of a pane hand no failure over, and a failed check stops there for the person.
-
 check: apps/desktop/test/chain-gate-failures.test.ts apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-gate.test.ts
 
 ### Where a workflow is stored, and how one is shared
