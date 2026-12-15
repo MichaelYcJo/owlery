@@ -14,6 +14,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Configuration } from "electron-builder";
+import { RELEASES, UPDATE_CONFIG_NAME } from "../shared/releases";
 
 /** The app's bundle identifier, which the owner named on 2026-11-27 (issue #318), under the name the owner's products share. */
 export const BUNDLE_ID = "com.akmaios.owlery";
@@ -25,9 +26,10 @@ export const ARTIFACT = "Owlery-arm64.dmg";
  * The releases a signed app updates from: the GitHub publish configuration
  * the packager writes into the app's update configuration on the Developer ID
  * way. The packager publishes nothing to it; the package workflow attaches
- * the files to the release of its tag.
+ * the files to the release of its tag. The repository is `RELEASES` of
+ * src/shared/releases.ts, whose releases page the window names.
  */
-export const PUBLISH = { provider: "github", owner: "MichaelYcJo", repo: "owlery" } as const;
+export const PUBLISH = { provider: "github", ...RELEASES } as const;
 
 /**
  * The name of the zip of the app on the Developer ID way, as a pattern of the
@@ -37,7 +39,7 @@ export const PUBLISH = { provider: "github", owner: "MichaelYcJo", repo: "owlery
 const ZIP_PATTERN = "Owlery-${version}-arm64-mac.${ext}";
 
 /** The update configuration of a packaged app, from the app's folder. The packager writes it where its configuration names a publish configuration, and its presence is the one mark of a build that can update itself. */
-export const UPDATE_CONFIG = "Contents/Resources/app-update.yml";
+export const UPDATE_CONFIG = `Contents/Resources/${UPDATE_CONFIG_NAME}`;
 
 /** The file under `out/` in which the package command lists the files the release of its tag carries, one name a line, for the workflow's upload step. */
 export const RELEASE_LIST = "release-files.txt";

@@ -11,6 +11,7 @@ import { BELL_CHOICE, emptySidebar, filterMark, hiddenRepositories, matchCount, 
 import { questionsCount } from "./view/questions";
 import { checkButton, earlierButton } from "./view/records";
 import { bellSays, summaryCount } from "./view/summary";
+import { UPDATE_NOTICE_OPENS, updateNotice } from "./view/update";
 import { ageOf } from "./view/words";
 
 /** The screen in front, or null before the daemon's `ready`. The sidebar's navigation opens four of them, and marks none while a work item's view or a repository's archived work items are in front. */
@@ -36,6 +37,8 @@ export interface SidebarActions {
   leaveSearch(): void;
   /** Chooses All in the filter and takes the emptied search, and draws the sidebar and the list in front at once. */
   showEvery(): void;
+  /** Opens the update's dialog on the newer release the status line names (./update). */
+  openUpdate(): void;
 }
 
 const searchField = byId<HTMLInputElement>("search-field");
@@ -108,11 +111,27 @@ export function untell(text: string): void {
   tell(noticeWithout(notice, text));
 }
 
-/** Draws the status line: the window's own notice first, then what there is to say of the daemon, then what the daemon said of a `repositories.json` it kept aside, then what the daemon said of its agent, then the daemon's state, once the daemon said it. */
+/**
+ * Draws the status line: the window's own notice first, then what there is
+ * to say of the daemon, then what the daemon said of a `repositories.json` it
+ * kept aside, then what the daemon said of its agent, then the daemon's
+ * state, once the daemon said it. Where the main process holds a newer
+ * release, the line ends in the notice that names it, a button that opens
+ * the update's dialog (./update).
+ */
 export function showStatus(): void {
   const said = statusNotice(notice, held.daemonNotice, held.storeNotice, held.agentNotice);
   status.textContent = said || (held.ready ? daemonStatus(held.sessions, held.paneKinds, held.keepAwake?.held ?? false, held.machine) : "");
   status.classList.toggle("notice", said !== "");
+  const update = updateNotice(held.update);
+  if (update === "") return;
+  const button = document.createElement("button");
+  button.id = "update-notice";
+  button.type = "button";
+  button.textContent = update;
+  button.title = UPDATE_NOTICE_OPENS;
+  button.addEventListener("click", () => actions.openUpdate());
+  status.append(button);
 }
 
 /** A button of a repository's row that shows an icon alone: a screen reader is told its name, and a pointer that rests on it what a press does. */

@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lookChoice } from "../shared/appearance";
-import { Channel, type DaemonConnection, type DaemonEnd, type DaemonFailure, type EditorState, type InstalledApp, type PathFound } from "../shared/ipc";
+import { Channel, type DaemonConnection, type DaemonEnd, type DaemonFailure, type EditorState, type InstalledApp, type PathFound, type UpdateAnswer, type UpdateState } from "../shared/ipc";
+import { UPDATE_CONFIG_NAME } from "../shared/releases";
 import { groundAtStart, readAppearance, writeAppearance } from "./appearance";
 import { closeHides, quitsWithLastWindow, showInBackground, takeBackground } from "./background";
 import { chooseClipboard, pastedImage } from "./clipboard";
@@ -15,12 +16,14 @@ import { dockImage } from "./dock-image";
 import { readCreateChoice, writeCreateChoice } from "./create-choice";
 import { readEditor, writeEditor } from "./editor";
 import { chooseOpener, openLink, takeOpener } from "./links";
-import { ACCOUNTS, type MenuEntry, menuTemplate, QUIT_COMPLETELY, RESTART_DAEMON, SETTINGS } from "./menu";
+import { ACCOUNTS, CHECK_FOR_UPDATES, type MenuEntry, menuTemplate, QUIT_COMPLETELY, RESTART_DAEMON, SETTINGS } from "./menu";
 import { staysOnPage } from "./navigation";
 import { copyText, installedApps, openFolder, openInEditor, trashFolder, type Openers } from "./openers";
 import { chooseFinder, pathsOf, showInFinder } from "./paths";
 import { comeForward } from "./forward";
 import { chooseFolderDialog, pickFolder } from "./pick-folder";
+import { updateCourse } from "./update";
+import { updateSource, updatesItself } from "./update-source";
 import { leastWidth, WINDOW_SIZE } from "./window-size";
 
 // The daemon owns the terminals and outlives the app; the window reaches it
@@ -44,7 +47,9 @@ import { leastWidth, WINDOW_SIZE } from "./window-size";
 // tells the window whether the app started in the background, so that its
 // page raises no notification of the system's in such a start, and on macOS
 // hides the window at its close, so its page keeps raising the
-// notifications.
+// notifications. In a build that can update itself it looks for a newer
+// published release at its start, every six hours and when a person chooses
+// "Check for Updates…", and tells the window what it found.
 const userData = app.getPath("userData");
 const runDir = join(userData, "run");
 // A start a test or an agent makes: the app takes neither the system's focus nor the person's keyboard, its window lets the person's pointer through and draws nothing on the screen, and its page raises no notification of the system's.
@@ -122,6 +127,16 @@ const control = daemonControl({
   stop: () => stopDaemon(runDir),
   quit: () => app.quit(),
 });
+// The look for a newer release (./update), through electron-updater (./update-source). A build that holds no update configuration beside Electron's binary, as one signed ad hoc and one started from a checkout, and an app started in the background ask GitHub nothing, and never load the library. The library stands outside the bundle, in the package's `node_modules`, and loads at the first look. It is required and not imported: an import of the CommonJS package names no `autoUpdater`, which the package defines through a getter.
+const update = updateCourse({
+  updates: updatesItself(background, existsSync(join(process.resourcesPath, UPDATE_CONFIG_NAME))),
+  source: updateSource(async () => (require("electron-updater") as typeof import("electron-updater")).autoUpdater),
+  version: app.getVersion(),
+  every: (ms, run) => void setInterval(run, ms),
+  tell: (state: UpdateState) => {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send(Channel.updateChanged, state);
+  },
+});
 
 /**
  * Tells the window which of the menu's two entries that end the daemon a
@@ -143,6 +158,11 @@ function tellAccountsMenu(): void {
 /** Tells the window of a click on the menu's "Settings…", as a click on "Accounts…" is told. */
 function tellSettingsMenu(): void {
   tellWindow((win) => win.webContents.send(Channel.settingsMenu));
+}
+
+/** Tells the window of a click on the menu's "Check for Updates…", as a click on "Accounts…" is told. The window opens the update's dialog and asks for the look. */
+function tellUpdateMenu(): void {
+  tellWindow((win) => win.webContents.send(Channel.updateMenu));
 }
 
 /** Brings the window forward, or makes one, and has `tell` say a menu's click to it once its page has loaded. */
@@ -273,6 +293,9 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.openInEditor, (_event, path: unknown, line: unknown, column: unknown): Promise<string | null> => openInEditor(path, line, column, readEditor(userData), openers, { program, background }));
   // The window asks at a person's click on its notification, so the app takes the front from whichever app the person is in.
   ipcMain.handle(Channel.comeForward, (event): boolean => comeForward(BrowserWindow.fromWebContents(event.sender), background, () => app.focus({ steal: true })));
+  // What the look for a newer release holds, asked at each load, and the person's ask, answered once the look ends (./update).
+  ipcMain.handle(Channel.updateState, (): UpdateState => update.state());
+  ipcMain.handle(Channel.checkForUpdates, (): Promise<UpdateAnswer> => update.ask());
   // A packaged app is given no image, and the Dock shows its bundle's icon file (./dock-image).
   const dockIcon = dockImage(app.isPackaged, __dirname);
   if (process.platform === "darwin" && dockIcon !== null) {
@@ -283,8 +306,10 @@ app.whenReady().then(() => {
     }
   }
   // Set before the window is made, so the keys Electron's own menu binds are never the window's: that menu closes the window on Command+W.
-  Menu.setApplicationMenu(Menu.buildFromTemplate(withClicks(menuTemplate(process.platform), { [ACCOUNTS]: tellAccountsMenu, [SETTINGS]: tellSettingsMenu, [RESTART_DAEMON]: () => tellDaemonMenu("restart"), [QUIT_COMPLETELY]: () => tellDaemonMenu("quit") })));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(withClicks(menuTemplate(process.platform), { [CHECK_FOR_UPDATES]: tellUpdateMenu, [ACCOUNTS]: tellAccountsMenu, [SETTINGS]: tellSettingsMenu, [RESTART_DAEMON]: () => tellDaemonMenu("restart"), [QUIT_COMPLETELY]: () => tellDaemonMenu("quit") })));
   createWindow();
+  // The first look runs at the start, after the window is made, and the window asks what it found at its load and is told at each change.
+  update.start();
   // A click on the Dock icon arrives here. It shows the window a close hid, and makes one where none is left.
   app.on("activate", () => {
     const [win] = BrowserWindow.getAllWindows();

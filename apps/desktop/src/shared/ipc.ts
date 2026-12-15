@@ -21,7 +21,10 @@
 // the daemon a person chose, and the clicks of its "Accounts…" and
 // "Settings…", which the main process tells the window, and
 // the end of the daemon the window then asks for, since the main process is
-// the one that stops it (src/main/daemon-client.ts). Everything else goes
+// the one that stops it (src/main/daemon-client.ts), and what the main
+// process found of a newer release, the person's ask for one and the click of
+// the menu's "Check for Updates…", since only the main process asks GitHub
+// (src/main/update.ts). Everything else goes
 // between the window and the daemon, over the protocol in ./protocol.
 import type { LookChoice } from "./appearance";
 
@@ -55,7 +58,30 @@ export const Channel = {
   accountsMenu: "owlery:accounts-menu",
   /** Sent by the main process without being asked, at a click on the menu's "Settings…". */
   settingsMenu: "owlery:settings-menu",
+  /** What the main process holds of a newer release now, asked at each load of the page (src/main/update.ts). */
+  updateState: "owlery:update-state",
+  /** Sent by the main process without being asked, whenever what it holds of a newer release changes. */
+  updateChanged: "owlery:update-changed",
+  /** The person's ask for a newer release, answered once the look ends. */
+  checkForUpdates: "owlery:check-for-updates",
+  /** Sent by the main process without being asked, at a click on the menu's "Check for Updates…". */
+  updateMenu: "owlery:update-menu",
 } as const;
+
+/**
+ * What the main process holds of a newer release, which the status line
+ * says (src/main/update.ts): this build cannot update itself, nothing is to
+ * be said, or a newer published release is available, by its version.
+ */
+export type UpdateState = { kind: "cannot" } | { kind: "none" } | { kind: "available"; version: string };
+
+/**
+ * The answer to the person's ask, which the update's dialog says: this build
+ * cannot update itself, the running version is the newest published one, a
+ * newer version is available, the newest published release holds no file an
+ * app updates from, or GitHub could not be asked and why.
+ */
+export type UpdateAnswer = { kind: "cannot" } | { kind: "upToDate"; version: string } | { kind: "available"; version: string } | { kind: "notInstallable" } | { kind: "failed"; reason: string };
 
 /** What follows the daemon's end: the daemon of the running build is started again, or the app quits and starts none. */
 export type DaemonEnd = "restart" | "quit";
@@ -143,4 +169,12 @@ export interface OwleryApi {
   onAccountsMenu(listener: () => void): void;
   /** Has `listener` called whenever a person chooses "Settings…" in the application menu. */
   onSettingsMenu(listener: () => void): void;
+  /** What the main process holds of a newer release now. */
+  updateState(): Promise<UpdateState>;
+  /** Has `listener` called with what the main process holds of a newer release, whenever it changes. */
+  onUpdateState(listener: (state: UpdateState) => void): void;
+  /** Asks the main process to look for a newer release now, and answers what the look found. A build that cannot update itself asks GitHub nothing and answers so. */
+  checkForUpdates(): Promise<UpdateAnswer>;
+  /** Has `listener` called whenever a person chooses "Check for Updates…" in the application menu. */
+  onUpdateMenu(listener: () => void): void;
 }

@@ -17,7 +17,8 @@
 // dialog that names what would be lost, and the dialog that asks before the
 // daemon ends, for a restart or for a complete quit, at a choice of the
 // application menu, are ./removal; and the Accounts dialog is ./accounts,
-// and the usage meter with its panel ./usage.
+// and the usage meter with its panel ./usage. The notice of a newer release
+// and the update's dialog are ./update.
 // What a dialog's wait on the daemon's answer needs is ./dialog, and the
 // lists several dialogs draw are ./dialog-lists. How a menu is drawn is ./menu. The theme, the appearance
 // and their two controls are ./theme, and the choice of when the Mac is kept awake
@@ -81,6 +82,7 @@ import { initRelease, releaseDialogElement, showRelease, takeRelease, takeReleas
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
 import { drawUsage, initUsage, takeUsageAnswer } from "./usage";
+import { initUpdate, openUpdate } from "./update";
 import { lineOf, rowOf, rowButton, openRepositoryMenu, openWorkItemMenu, initMenus } from "./menus";
 import { initRestore, readRestorePlan, restore, restoreDialogElement, showRestore, takeRestorePlan, takeRestorePlanRefused } from "./restore";
 import { openWorkItemForm, workItemDialog, issues, takeLateRegistration, kindField, formRequest, createdSays, takeCreated, takePlan, takeBase, takeHandedOver, takeRegistered, takeRegistrationRefused, takeFormRefusal, initForm } from "./form";
@@ -808,6 +810,7 @@ initSidebar(
       held.filter = "all";
       showNarrowed();
     },
+    openUpdate,
   },
   MAC,
 );
@@ -844,6 +847,7 @@ initWorkItemDialogs();
 initRepositoryDialogs();
 initAccounts();
 initUsage(openView, draws);
+initUpdate();
 initSettings();
 // A link's card names the editor the person chose, read once the page loads and again at each Save (./app-settings).
 void readEditorState();
