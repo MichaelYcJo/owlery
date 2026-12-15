@@ -5,8 +5,8 @@
 // its limit, the remote the branch is pushed to, the title the pull request is
 // opened with, and the body composed from the records the head commit holds
 // and the back of the inspection. Each case runs on a temporary repository,
-// and none reaches a remote. What the stage owes, the sections of a body given as text and the
-// checks GitHub lists stand in `pull-request-owed.test.ts`,
+// and none reaches a remote. What the stage owes, the sections of a body given
+// as text and the checks GitHub lists stand in `pull-request-owed.test.ts`,
 // `pull-request-sections.test.ts` and `pull-request-checks.test.ts`.
 import { constants } from "node:buffer";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
