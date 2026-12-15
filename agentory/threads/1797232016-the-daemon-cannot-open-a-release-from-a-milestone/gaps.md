@@ -12,4 +12,4 @@
 
 ## Not done
 
-- "Continue" on a release whose opening stopped sends no setup command, since the dialog shows no plan of that release's version. Where the repository holds a setup command, each setup the continue begins ends failed as a command not shown. A "Continue" that asks a plan first and sends the command it shows was within reach and left out, to keep the dialog's first build small (`trail/phases/phase-4.md`). Who reads it: the orchestrator, who may file it as a follow-up issue.
+Nothing.
