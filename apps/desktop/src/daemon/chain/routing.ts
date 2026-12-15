@@ -70,8 +70,8 @@ export const APART_LABEL = "Review only, or direct";
  * Owl Chain, a route left to the orchestrator and the inspection alone,
  * with one option for the two routes outside IADD, which `apart` then
  * chooses between. Where the run ends offers no merge: only the person's
- * answer in Owlery's window grants one, in the form or in the work item's
- * view.
+ * answer in Owlery's window grants one, in the form, in the dialog that
+ * opens a release or in the work item's view.
  *
  * It offers the routes of `skeleton`, the work item's
  * (`shared/protocol-skeletons.ts#SKELETONS`), and no other. A route left to

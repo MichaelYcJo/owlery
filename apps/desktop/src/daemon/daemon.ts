@@ -932,7 +932,7 @@ export class Daemon {
    * kept. It refuses, with a sentence and with nothing stored, a folder that
    * is no work item's worktree, a choice that names no route
    * (`isRouteChoice`), the merge, which only the person's answer in Owlery's
-   * window grants, in the form or in the work item's view, and a work item
+   * window grants, in the form, in the dialog that opens a release or in the work item's view, and a work item
    * that already stores a route, which the person changes in the view.
    */
   routeKept(line: Extract<RouteLine, { is: "keep-route" }>): RouteReply {

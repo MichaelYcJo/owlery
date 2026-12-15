@@ -1,0 +1,140 @@
+// layer: logic
+// What the dialog "Open a release" says and sends from what it holds
+// (`src/renderer/view/release.ts`, #919, `frame/design.md` A2, A3, A4, A13 and
+// A14): the repository's releases with "Continue" on one that stopped, the
+// milestones and their issues, the picks in their order across a change of
+// the milestone shown, the plan of the version typed, the answers with their
+// words, and the press's message or why it sends none.
+import { describe, expect, it } from "vitest";
+import type { ListedIssue } from "../src/shared/protocol-github";
+import type { ListedRelease, Milestone, ReleasePlan } from "../src/shared/protocol-release";
+import { DESTINATION_LABELS } from "../src/shared/protocol-route";
+import { type ReleaseDialog, OPENED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "../src/renderer/view/release";
+
+const REPO = "/work/project";
+const PLAN: ReleasePlan = { type: "releasePlan", requestId: 3, version: "0.8.0", branch: "release/v0.8.0", milestoneTitle: "release: 0.8.0", remote: "origin", defaultBranch: "main", mergeOffered: true, branchStands: false, milestoneStands: false, setupCommand: "pnpm install", includes: true };
+const milestone = (number: number, title: string, openIssues: number): Milestone => ({ number, title, description: "", openIssues, url: `https://github.com/owner/project/milestone/${String(number)}` });
+const issue = (number: number, title: string): ListedIssue => ({ number, title, url: `https://github.com/owner/project/issues/${String(number)}`, labels: [], assignees: [], updatedAt: "2026-12-14T00:00:00Z" });
+/** The dialog with two milestones listed, the first shown with its two issues, and the version typed with its plan answered. */
+const READY: ReleaseDialog = {
+  ...OPENED,
+  milestones: { state: "listed", entries: [milestone(4, "Goal: releases", 2), milestone(5, "Goal: the phone", 1)], cut: false },
+  shown: 4,
+  issues: new Map([[4, { state: "listed", entries: [issue(7, "Open a release"), issue(8, "Start a work item")], cut: false }]]),
+  version: "0.8.0",
+  plan: { version: "0.8.0", answer: PLAN },
+};
+
+describe("the dialog's lists", () => {
+  it("lists each open milestone by its title with its count of open issues, says when it is asked, empty or cut, and says the daemon's refusal (A2)", () => {
+    expect(milestoneOptions(READY.milestones)).toEqual([
+      { value: "4", label: "Goal: releases · 2 open issues" },
+      { value: "5", label: "Goal: the phone · 1 open issue" },
+    ]);
+    expect(milestoneOptions({ state: "asked" })).toEqual([]);
+    const what = { none: "none", cut: "more" };
+    expect([listSays(undefined, what), listSays({ state: "asked" }, what), listSays({ state: "listed", entries: [], cut: false }, what), listSays({ state: "listed", entries: [1], cut: true }, what), listSays({ state: "listed", entries: [1], cut: false }, what), listSays({ state: "refused", says: "no gh" }, what)]).toEqual(["Asking GitHub…", "Asking GitHub…", "none", "more", "", "no gh"]);
+  });
+
+  it("says that the daemon is of an earlier build and names Restart Daemon… where it does not know the request, and the daemon's sentence otherwise (A13)", () => {
+    expect(refusedList({ message: "unknown message type listMilestones", unknown: true })).toEqual({ state: "refused", says: RELEASE_OLDER_SAYS });
+    expect(RELEASE_OLDER_SAYS).toContain("earlier build");
+    expect(RELEASE_OLDER_SAYS).toContain('"Restart Daemon…"');
+    expect(refusedList({ message: "gh is not logged in" })).toEqual({ state: "refused", says: "gh is not logged in" });
+  });
+});
+
+describe("the picks", () => {
+  it("keeps every pick in the order picked across a change of the milestone shown, lets one go in place, and moves one earlier where the person changes the order (A3)", () => {
+    const first = toggled(toggled([], { number: 8, title: "Start a work item" }), { number: 7, title: "Open a release" });
+    const shownElsewhere: ReleaseDialog = { ...READY, shown: 5, issues: new Map([...READY.issues, [5, { state: "listed", entries: [issue(9, "Pair a phone")], cut: false }]]), picks: first };
+    const picks = toggled(shownElsewhere.picks, { number: 9, title: "Pair a phone" });
+    expect(picks.map((pick) => pick.number)).toEqual([8, 7, 9]);
+    expect(issueRows({ ...shownElsewhere, picks })).toEqual([{ number: 9, title: "Pair a phone", picked: true }]);
+    expect(issueRows({ ...READY, picks })).toEqual([
+      { number: 7, title: "Open a release", picked: true },
+      { number: 8, title: "Start a work item", picked: true },
+    ]);
+    expect(toggled(picks, { number: 7, title: "Open a release" }).map((pick) => pick.number)).toEqual([8, 9]);
+    expect(earlier(picks, 2).map((pick) => pick.number)).toEqual([8, 9, 7]);
+    expect([earlier(picks, 0), earlier(picks, 3)].map((moved) => moved.map((pick) => pick.number))).toEqual([
+      [8, 7, 9],
+      [8, 7, 9],
+    ]);
+    expect(issueRows({ ...READY, shown: null })).toEqual([]);
+  });
+
+  it("names the chosen issue for the version's move while it is picked, and the first pick otherwise", () => {
+    const picks = [{ number: 8, title: "b" }, { number: 7, title: "a" }];
+    expect([versionMoveOf(picks, 7), versionMoveOf(picks, 3), versionMoveOf(picks, null), versionMoveOf([], 7)]).toEqual([7, 8, 8, null]);
+  });
+});
+
+describe("the plan and the answers", () => {
+  it("says the branch it cuts or takes, the milestone it makes or takes, the setup, the plan's refusal, and the wait for a plan of the version typed", () => {
+    expect(planSays(READY)).toBe('Cuts release/v0.8.0 on origin from main. Makes the milestone "release: 0.8.0". Each work item copies the ignored files .worktreeinclude names from the main checkout. Each work item then runs: pnpm install');
+    expect(planSays({ ...READY, plan: { version: "0.8.0", answer: { ...PLAN, branchStands: true, milestoneStands: true, setupCommand: null, includes: false } } })).toBe('Takes release/v0.8.0, which origin already holds, as it stands. Takes the open milestone "release: 0.8.0" and adds a paragraph to its description.');
+    expect(planSays({ ...READY, plan: { version: "0.8.0", answer: { error: "The repository has no remote" } } })).toBe("The repository has no remote");
+    expect(planSays({ ...READY, version: "0.9.0" })).toBe("Asking what the release takes…");
+    expect(planSays({ ...READY, version: " " })).toBe("");
+  });
+
+  it("offers every route but the direct one, the merge into the release branch only where the plan offers it, the branch alone under the review alone, and words of who merges the release that name the default branch (A4)", () => {
+    expect(RELEASE_ROUTES.map((route) => route.value)).toEqual(["whole", "left", "inspection", "review"]);
+    expect(destinationOptions(READY)).toEqual([
+      { value: "pull-request", label: DESTINATION_LABELS["pull-request"] },
+      { value: "stop", label: DESTINATION_LABELS.stop },
+      { value: "merge", label: "Merge into release/v0.8.0" },
+    ]);
+    const refused: ReleaseDialog = { ...READY, destination: "merge", plan: { version: "0.8.0", answer: { ...PLAN, mergeOffered: false } } };
+    expect(destinationOptions(refused).map((option) => option.value)).toEqual(["pull-request", "stop"]);
+    expect(destinationOf(refused)).toBe("pull-request");
+    expect(destinationOf({ ...READY, destination: "merge" })).toBe("merge");
+    expect(destinationOptions({ ...READY, route: "review" })).toEqual([{ value: "stop", label: DESTINATION_LABELS.stop }]);
+    expect(mergerOptions(READY)).toEqual([
+      { value: "person", label: "I merge it into main and tag it" },
+      { value: "owlery", label: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet" },
+    ]);
+    expect(mergerOptions({ ...READY, plan: null })[0]?.label).toBe("I merge it into the default branch and tag it");
+  });
+});
+
+describe("the press", () => {
+  it("sends the version, the picks in their order, the version's move, the order, the route, who merges, the words as shown and the setup command the plan showed (A1)", () => {
+    const dialog: ReleaseDialog = { ...READY, version: " 0.8.0 ", plan: { version: "0.8.0", answer: PLAN }, picks: [{ number: 8, title: "b" }, { number: 7, title: "a" }], versionMove: 7, order: "Track 1: #8, #7.", destination: "merge", releaseMerge: "owlery" };
+    expect(openingOf(dialog, REPO)).toEqual({
+      repo: REPO,
+      version: "0.8.0",
+      issues: [8, 7],
+      versionMove: 7,
+      order: "Track 1: #8, #7.",
+      route: { route: "whole", destination: "merge" },
+      releaseMerge: "owlery",
+      words: { workItemMerges: "Merge into release/v0.8.0", releaseMerge: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet" },
+      setupCommand: "pnpm install",
+    });
+  });
+
+  it("sends nothing, and says why, with no version, no pick, no plan of the version yet, or a plan the daemon refused", () => {
+    const picked: ReleaseDialog = { ...READY, picks: [{ number: 7, title: "a" }] };
+    expect(openingOf({ ...picked, version: "" }, REPO)).toEqual({ refusal: "Type the version of the release." });
+    expect(openingOf(READY, REPO)).toEqual({ refusal: "Pick one issue at least for the release." });
+    expect(openingOf({ ...picked, version: "0.9.0" }, REPO)).toEqual({ refusal: "Wait until the dialog shows what the release takes." });
+    expect(openingOf({ ...picked, plan: { version: "0.8.0", answer: { error: "no remote" } } }, REPO)).toEqual({ refusal: "no remote" });
+  });
+});
+
+describe("the repository's releases", () => {
+  const release = (id: number, more: Partial<ListedRelease>): ListedRelease => ({ id, repositoryId: 1, version: `0.${String(id)}.0`, branch: `release/v0.${String(id)}.0`, remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "w", at: 0 }, releaseMerge: { by: "person", words: "r", at: 0 } }, request: null, state: "opening", stopped: null, openedAt: 0, repo: REPO, ...more });
+
+  it("lists the repository's releases alone: an open one, one opening now, one stopped with its step and its sentence, which offers Continue, and one a later build kept, which offers nothing (A9, A14)", () => {
+    const rows = releaseRows([release(1, { state: "open" }), release(2, {}), release(3, { stopped: { step: "milestone", says: "gh: Validation Failed (HTTP 422)" } }), release(4, { state: "closing" }), release(5, { repo: "/work/other" }), release(6, { repo: null })], REPO);
+    expect(rows).toEqual([
+      { id: 1, says: "Release 0.1.0, on release/v0.1.0: open.", continues: false },
+      { id: 2, says: "Release 0.2.0, on release/v0.2.0: opening now.", continues: false },
+      { id: 3, says: "Release 0.3.0, on release/v0.3.0: stopped at the milestone. gh: Validation Failed (HTTP 422).", continues: true },
+      { id: 4, says: "Release 0.4.0, on release/v0.4.0: kept by a later build of Owlery as closing, so this window offers nothing for it.", continues: false },
+    ]);
+    expect(releaseRows([release(3, { stopped: { step: "hand-over", says: "The daemon ended." } })], REPO)[0]?.says).toBe("Release 0.3.0, on release/v0.3.0: stopped at the hand-over of the issues. The daemon ended.");
+  });
+});

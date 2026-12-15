@@ -30,6 +30,7 @@ import type { OwleryApi } from "../shared/ipc";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AgentState, HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
+import type { ListedRelease } from "../shared/protocol-release";
 import type { Repository } from "../shared/protocol-repository";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { listScreen, type ListScreen } from "./list";
@@ -75,6 +76,7 @@ import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryD
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
+import { initRelease, releaseDialogElement, showRelease, takeRelease, takeReleaseRefusal } from "./release-dialog";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
 import { lineOf, rowOf, rowButton, openRepositoryMenu, openWorkItemMenu, initMenus } from "./menus";
@@ -308,10 +310,11 @@ function takeHeadlessSession(headless: HeadlessInfo): void {
 }
 
 /** Takes the repositories and the archived work items of a `ready` or an `inbox`. */
-function takeRepositories(message: { repositories?: Repository[]; archived?: WorkItem[] }): void {
+function takeRepositories(message: { repositories?: Repository[]; archived?: WorkItem[]; releases?: ListedRelease[] }): void {
   const lists = daemonLists(message);
   held.repositories = lists.repositories;
   held.archived = lists.archived;
+  held.releases = message.releases ?? [];
 }
 
 /**
@@ -357,6 +360,7 @@ function drawLists(): void {
   if (recordsPlaceDialog.open) showRecords();
   if (conversationsDialog.open) showConversations();
   if (adoptionsDialogElement.open) showAdoptions();
+  if (releaseDialogElement.open) showRelease();
   // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
   // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
   // form drawn without it moved Create away from the press before its release, so no click came (issue #440).
@@ -445,6 +449,7 @@ const HANDLERS: Handlers = {
     held.agentNotice = message.agentNotice ?? null;
     // A daemon that read its `repositories.json` or found none, and a daemon of an earlier build, send no notice of the store.
     held.storeNotice = message.storeNotice ?? null;
+    held.releasesNotice = message.releasesNotice ?? null;
     // A daemon of an earlier build sends no accounts, and the window then shows no control of them.
     held.accounts = heldAccounts(message);
     showAccountsEntry();
@@ -676,6 +681,8 @@ const HANDLERS: Handlers = {
     if (takeRecordsPlan(message.requestId, { error: said })) return;
     if (takeConversationsRefusal(message.requestId, said)) return;
     if (takeAdoptionsRefusal(message.requestId, said)) return;
+    // The refusal of a list or of the plan of the dialog "Open a release" is said in its place.
+    if (takeReleaseRefusal(message)) return;
     // A refused request of the Accounts dialog is said in it.
     if (takeAccountsAnswer(message.requestId, said)) return;
     // A refused default of a stage is the Settings dialog's to show.
@@ -718,11 +725,11 @@ const HANDLERS: Handlers = {
   publishMark(message) {
     takePublishMark(message.requestId, { mark: message.mark });
   },
-  // The answers of the dialog "Open a release" (#919): this window sends none of the dialog's requests, so it reads none of their answers.
-  milestones() {},
-  milestoneIssues() {},
-  releasePlan() {},
-  releaseOpened() {},
+  // The answers of the dialog "Open a release" (#919), each its own to take: an answer to a request of a dialog that closed since is let go.
+  milestones: takeRelease,
+  milestoneIssues: takeRelease,
+  releasePlan: takeRelease,
+  releaseOpened: takeRelease,
 };
 
 function onMessage(message: ServerMessage): void {
@@ -841,5 +848,6 @@ initRestore();
 initRecords();
 initConversations();
 initAdoptions();
+initRelease();
 
 void connect();
