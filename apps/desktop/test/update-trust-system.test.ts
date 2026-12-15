@@ -3,9 +3,9 @@
 // tools, through `systemTrust`: zips the file builds once of an app signed ad
 // hoc, of that app with a file changed after it was signed, of one that names
 // no version, of a folder that holds no app, of a symbolic link named as an
-// app, of an app with a folder beside it, and a file that is no zip. No app signed with a Developer ID
-// certificate stands on the machine, so the accepted arm is the owner's run
-// of Q1 of the work item's questions. Where a case stands in for one tool, it
+// app, of an app with a folder beside it, and a file that is no zip. No app
+// signed with a Developer ID certificate stands on the machine, so the
+// accepted arm is the owner's run of Q1 of the work item's questions. Where a case stands in for one tool, it
 // says which, and the others run. The order of the checks and their words
 // stand in ./update-trust.test.ts.
 import { execFileSync } from "node:child_process";
