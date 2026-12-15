@@ -173,11 +173,11 @@ The daemon outlives the window while a session lives, and holds each work item's
 - add
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
-  to: **The scene holds a work item whose pull request's check failed.** The scene writes a file beside the stand-in for `gh` that makes the stored pull request of a finished work item read with one check failed at its head, refreshes, and removes the file as it leaves; the stand-in answers the read of that failure's output with a text of its own, so no call reaches GitHub. The view `check-failed` opens that work item's view and shows the failed check's output under its row.
+  to: **The scene holds a work item whose pull request's check failed.** The scene writes a file into the daemon's run folder that makes the stand-in for `gh` read the stored pull request of a finished work item with one check failed at its head, refreshes, and removes the file as it leaves; the stand-in answers the read of that failure's output with a text of its own, so no call reaches GitHub. The view `check-failed` opens that work item's view and shows the failed check's output under its row.
 - add
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
-  to: **장면에는 PR의 검사가 실패한 작업이 있습니다.** 장면은 끝난 작업의 저장된 PR이 head에서 검사 하나가 실패한 것으로 읽히게 하는 파일을 `gh` 대역 옆에 두고 새로 고친 뒤, 떠날 때 그 파일을 지웁니다. `gh` 대역은 그 실패의 출력을 읽는 호출에 자기 글로 답하므로 어떤 호출도 GitHub에 닿지 않습니다. 화면 `check-failed`는 그 작업의 작업 화면을 열고 실패한 검사의 행 아래에 그 출력을 보입니다.
+  to: **장면에는 PR의 검사가 실패한 작업이 있습니다.** 장면은 끝난 작업의 저장된 PR이 head에서 검사 하나가 실패한 것으로 읽히게 하는 파일을 데몬의 실행 폴더에 두고 새로 고친 뒤, 떠날 때 그 파일을 지웁니다. `gh` 대역은 그 실패의 출력을 읽는 호출에 자기 글로 답하므로 어떤 호출도 GitHub에 닿지 않습니다. 화면 `check-failed`는 그 작업의 작업 화면을 열고 실패한 검사의 행 아래에 그 출력을 보입니다.
 - add
   file: docs/design.md
   section: Components and their states
