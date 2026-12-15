@@ -17,7 +17,7 @@
 // function says otherwise.
 import { existsSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
-import { BEFORE_BUILD_SUBJECT, ROUTING_TRAILER, DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, FRAME_SUBJECT, REFUSALS_FILE, ROUTE_SUBJECT, frameFoot, reframeSubject } from "./chain/record-names";
+import { BEFORE_BUILD_SUBJECT, ROUTING_TRAILER, DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, FRAME_SUBJECT, PLAN_FILE, REFUSALS_FILE, ROUTE_SUBJECT, frameFoot, reframeSubject } from "./chain/record-names";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { type Fold, type Standing, inFolder } from "./chain/step";
@@ -32,6 +32,7 @@ import type { ModelChoice, StageName } from "../shared/stage-models";
 import { type DecisionRecord, readDecisionRecord, withBatchQuestion, withNoBatch, withStep } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText, readIssueRecord } from "./issue-record";
+import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prerequisites-record";
 import type { Release } from "../shared/protocol-release";
 import { versionMoveSays } from "./release-opening";
 import type { RouteModels } from "./stage-models";
@@ -421,11 +422,12 @@ export interface BesideItem {
   archivedAt: number | null;
 }
 
-/** Another work item the frame stage's prompt names: its branch, the folder of its directory from its worktree's top where its branch's head holds that directory's `routing.md`, and whether that head holds the directory's `frame/design.md`. */
+/** Another work item the frame stage's prompt names: its branch, the folder of its directory from its worktree's top where its branch's head holds that directory's `routing.md`, whether that head holds the directory's `frame/design.md`, and the number of the issue that head's `issue.md` of the directory names, or null where it holds no record the reader reads. */
 export interface Beside {
   branch: string;
   directory: string | null;
   framed: boolean;
+  issue: number | null;
 }
 
 /** What the choice of the work items beside reads, each where `workItemsBeside` asks for it. */
@@ -447,7 +449,8 @@ export interface BesideReads {
  * it. For each, the directory of its worktree's records that names
  * its branch is read, and where one stands, the work item's own worktree
  * reads at that branch whether it holds the directory's `routing.md`, and
- * where it does, whether it holds its `frame/design.md`. The reads are taken
+ * where it does, whether it holds its `frame/design.md` and the issue its
+ * `issue.md` names (`issue-record.ts#readIssueRecord`). The reads are taken
  * in the store's order, and a work item passed over takes none.
  */
 export async function workItemsBeside(item: Pick<BesideItem, "id" | "worktree" | "baseBranch">, repo: string, reads: BesideReads): Promise<Beside[]> {
@@ -459,7 +462,9 @@ export async function workItemsBeside(item: Pick<BesideItem, "id" | "worktree" |
     const found = reads.directory(other.item.worktree, branch);
     const folder = found === null ? null : relative(other.item.worktree, found);
     const routed = folder !== null && (await reads.fileAt(item.worktree, branch, `${folder}/${ROUTING_FILE}`)) !== null;
-    beside.push({ branch, directory: routed ? folder : null, framed: routed && (await reads.fileAt(item.worktree, branch, `${folder}/${FRAME_FOLDER}/${DESIGN_FILE}`)) !== null });
+    const framed = routed && (await reads.fileAt(item.worktree, branch, `${folder}/${FRAME_FOLDER}/${DESIGN_FILE}`)) !== null;
+    const issue = routed ? await reads.fileAt(item.worktree, branch, `${folder}/${ISSUE_FILE}`) : null;
+    beside.push({ branch, directory: routed ? folder : null, framed, issue: issue === null ? null : (readIssueRecord(issue)?.number ?? null) });
   }
   return beside;
 }
@@ -521,7 +526,10 @@ export async function reframeStage(place: Place, standing: Standing, fold: Fold)
  * each of these holds: the worktree's head is still the commit the stage's
  * prompt named; `frame/design.md`, `frame/plan.md` and `frame/questions.md`
  * each stand as a plain file `repository-file.ts#repositoryFileText` reads; the
- * design ends with the framer's mark (`frameMarkOf`); and the worktree holds
+ * design ends with the framer's mark (`frameMarkOf`); the plan names the work
+ * its build waits for in a block the reader reads, or in none, and not the
+ * issue of the head's `issue.md`
+ * (`prerequisites-record.ts#readPrerequisites`); and the worktree holds
  * no change no commit holds outside that folder, but the work item's record
  * of decisions and of refused calls, which the commit takes as every record's
  * does (`stage-commit.ts#commitRecords`, `outsideFrame`). Where the head holds the
@@ -568,12 +576,19 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
   if (after !== null && !frameFoot(texts[0] ?? "").reframes.some(({ who, round }) => who === "framer" && round === String(after))) {
     throw new ChainStop(`${frame}/${DESIGN_FILE} holds no \`Reframed <date> by framer, after round ${String(after)}.\` line under the framer's mark, so the reframe after round ${String(after)} is not committed`);
   }
+  const issue = await fileAt(worktree, head, issueRecordPath(standing.directory));
+  try {
+    readPrerequisites(texts[1] ?? "", issue === null ? null : (readIssueRecord(issue)?.number ?? null));
+  } catch (error) {
+    if (!(error instanceof PrerequisitesUnread)) throw error;
+    throw new ChainStop(planUnreadSays(`${frame}/${PLAN_FILE}`, error));
+  }
   const loose = await uncommittedPaths(worktree);
   const outside = outsideFrame(loose, place, frame);
   if (outside !== null) throw new ChainStop(outside);
   const files = loose.filter((path) => inFolder(path, frame)).sort().map((path) => join(worktree, path));
   const [first = join(worktree, frame, DESIGN_FILE), ...more] = files;
-  const handedOver = (await fileAt(worktree, head, issueRecordPath(standing.directory))) !== null;
+  const handedOver = issue !== null;
   const routing = handedOver ? ((await fileAt(worktree, head, `${standing.directory}/${ROUTING_FILE}`)) ?? "") : "";
   // A `recommends:` line of the routing that names no stage after the batch or no model is a hand's edit of the routing, which no frame stage mends, so it stops the stage before the frame's commit and names the routing.
   try {

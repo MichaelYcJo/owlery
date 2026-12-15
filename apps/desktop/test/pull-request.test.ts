@@ -105,6 +105,19 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
     expect(asked.args().at(-1)?.split(",")).toEqual(expect.arrayContaining(["mergeable", "mergeStateStatus"]));
   });
 
+  it("keeps the merge commit's whole id of a pull request that reads merged, and none of an open one or where gh sent none (#917, H4)", async () => {
+    const made = repository();
+    const view = { number: 3, url: "https://github.com/owner/project/pull/3", state: "MERGED", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: "2026-12-15T00:00:00Z", mergeCommit: { oid: "e".repeat(40) }, statusCheckRollup: [] };
+    const read = async (more: Record<string, unknown>) => (await viewPullRequest(calling(made, JSON.stringify({ ...view, ...more })).cli, view.url)).mergeCommit;
+    expect(await read({})).toBe("e".repeat(40));
+    expect(await read({ state: "OPEN", mergedAt: null })).toBeUndefined();
+    expect(await read({ mergeCommit: null })).toBeUndefined();
+    // The read asks gh for the field in the call it makes.
+    const asked = calling(made, JSON.stringify(view));
+    await viewPullRequest(asked.cli, view.url);
+    expect(asked.args().at(-1)?.split(",")).toContain("mergeCommit");
+  });
+
   it("says whether the check inspection concluded SUCCESS on the head, from every check GitHub lists, where a NEUTRAL or SKIPPED one passes the line's mark", async () => {
     const made = repository();
     const run = (name: string, status: string, conclusion: string | null) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: null });

@@ -26,9 +26,10 @@ const ITEM: WatchedItem = { id: 7, archivedAt: null, branch: BRANCH, route: null
 const CLEARED: Inspection = { state: "cleared", commit: "b".repeat(40), why: null };
 
 /** What the watch reads beside the store, as the subject would read it, with each read it asks for noted in `read` as its name and the id. */
-const watchReads = (read: string[], given: { chainRuns?: readonly number[]; merges?: readonly number[] } = {}): WatchReads => ({
+const watchReads = (read: string[], given: { chainRuns?: readonly number[]; merges?: readonly number[]; awaited?: readonly number[] } = {}): WatchReads => ({
   chainRuns: (id) => (read.push(`chainRuns ${String(id)}`), (given.chainRuns ?? []).includes(id)),
   reading: (id) => (read.push(`reading ${String(id)}`), (given.merges ?? []).includes(id) ? { route: { route: "whole", destination: "merge" } } : { route: { route: "whole", destination: "pull-request" } }),
+  awaited: (id) => (read.push(`awaited ${String(id)}`), (given.awaited ?? []).includes(id)),
 });
 
 describe("which work items the watch reads", () => {
@@ -75,12 +76,18 @@ describe("which work items the watch reads", () => {
     expect(read).toEqual(["chainRuns 7"]);
   });
 
-  it("reads now every work item it watches while a client is connected, and only those that owe a merge while none is, in the order given", () => {
-    const held = [8, 7, 9, 10].map((id) => ({ item: { ...ITEM, id, archivedAt: id === 10 ? 1 : null } }));
-    const reads = watchReads([], { merges: [9, 10] });
-    expect(watchedNow(held, true, reads).map(({ item }) => item.id)).toEqual([8, 7, 9]);
-    expect(watchedNow(held, false, reads).map(({ item }) => item.id)).toEqual([9]);
+  it("reads now every work item it watches while a client is connected, and while none is only those that owe a merge or whose pull request a chain resting on the hold of the work it is built after waits for, in the order given (#917, P4)", () => {
+    const held = [8, 7, 9, 10, 11].map((id) => ({ item: { ...ITEM, id, archivedAt: id === 10 ? 1 : null } }));
+    const reads = watchReads([], { merges: [9, 10], awaited: [7, 10] });
+    expect(watchedNow(held, true, reads).map(({ item }) => item.id)).toEqual([8, 7, 9, 11]);
+    expect(watchedNow(held, false, reads).map(({ item }) => item.id)).toEqual([7, 9]);
     expect(watchedNow(held, false, watchReads([])).map(({ item }) => item.id)).toEqual([]);
+    // Whether a chain waits for the pull request is asked only of a work item it watches that owes no merge, and of none while a client is connected.
+    const read: string[] = [];
+    watchedNow(held, true, watchReads(read, { merges: [9], awaited: [7] }));
+    expect(read.filter((each) => each.startsWith("awaited"))).toEqual([]);
+    watchedNow(held, false, watchReads(read, { merges: [9], awaited: [7] }));
+    expect(read.filter((each) => each.startsWith("awaited"))).toEqual(["awaited 8", "awaited 7", "awaited 11"]);
   });
 });
 

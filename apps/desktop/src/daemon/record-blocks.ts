@@ -556,6 +556,22 @@ export const ISSUE_BLOCK = kind("issue", [
   ["picked:", spec("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", "one", "it is the time the issue was picked, written as `2026-11-29T10:00:00Z`")],
 ]);
 
+/**
+ * The issues a work item's build waits for, as `frame/plan.md` holds them
+ * (`prerequisites-record.ts`): `none`, or one issue or more, each `#<N>`,
+ * separated by single spaces and each named once. No check reads it, so the
+ * pull request check spells none of it.
+ */
+export const PREREQUISITES_BLOCK = kind(
+  "prerequisites",
+  [["build-after:", spec(`none|#${ID}(?: #${ID})*`, "one", `it is \`none\`, or one issue or more, each written \`#<N>\` with \`<N>\` ${ID_SAYS}, separated by single spaces`)]],
+  (block) => {
+    const named = (field(block, "build-after:")?.value ?? "").split(" ");
+    const twice = named.find((issue, at) => issue !== "none" && named.indexOf(issue) !== at);
+    return twice === undefined ? null : `the prerequisites block names \`${twice}\` twice: it names each issue once`;
+  },
+);
+
 // ---------------------------------------------------------------------------
 // What each refusal and notice says. The sentences shared with the Python
 // reader are its own, word for word, and the fixtures compare them.
