@@ -9,7 +9,7 @@
 // the panel say is ./view/usage's.
 import { openAccounts } from "./accounts";
 import { byId, held, request, send } from "./shared";
-import { front, placeInFront, viewed, whenFrontMoves } from "./screens";
+import { front, viewed, whenFrontMoves } from "./screens";
 import { frontAccount, type Meter, REFRESH_SAYS, shareWords, type UsageBlock, type UsageWindow, usageBlocks, usageMeter } from "./view/usage";
 import { openAccount } from "./work-item-dialogs";
 
@@ -29,7 +29,8 @@ function accountInFront(): number | undefined {
   if (accounts === null) return undefined;
   const workItem = viewed();
   if (workItem === undefined) return frontAccount(accounts, null);
-  const pane = placeInFront === null ? held.sessions.find((session) => session.id === front) : undefined;
+  // A place in front of the panes leaves no pane in front (./work-item-view, `showView`).
+  const pane = held.sessions.find((session) => session.id === front);
   return frontAccount(accounts, { workItem, repository: held.repositories.find((repository) => repository.id === workItem.repoId), pane });
 }
 
