@@ -9,9 +9,9 @@
 // issue that moves it and presses the control that opens the release, whose
 // hand-over stops at an issue it cannot read, then continues the opening from
 // the dialog's list of releases. The repository's `.worktreesetup` notes each
-// worktree whose setup runs. The repository names no broad gate, so the chain of each work item the release
-// hands over stops before any stage, and no agent starts. Nothing reaches a
-// network.
+// worktree whose setup runs. The repository names no broad gate, so the
+// chain of each work item the release hands over stops before any stage, and
+// no agent starts. Nothing reaches a network.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";

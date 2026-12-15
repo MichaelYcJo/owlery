@@ -57,10 +57,10 @@ function say(id: string, text: string): void {
 
 /**
  * Draws the dialog from what it holds, in the words of ./view/release: the
- * repository's releases with "Continue" on each that stopped, and its plan once asked, what the
- * daemon said of a `releases.json` it could not read, the milestones and
- * the issues of the one shown, the picks in their order, the plan, and the
- * answers. It closes the dialog where the window's lists no longer hold the
+ * repository's releases with "Continue" on each that stopped, and its plan
+ * once asked, what the daemon said of a `releases.json` it could not read,
+ * the milestones and the issues of the one shown, the picks in their order,
+ * the plan, and the answers. It closes the dialog where the window's lists no longer hold the
  * repository.
  */
 export function showRelease(): void {
