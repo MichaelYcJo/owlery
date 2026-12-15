@@ -92,4 +92,4 @@ Read on 2026-12-14. On that day the branches of #919, #147, #1228 and #1230 each
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-15 | What did the orchestrator's reading of the frame against the issue at the spawn propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. | The issue's three *Done when* lines stand in the four phases: the release's update files in phase 1, the look for a newer release in phase 2, the download on the person's word in phase 3 and the restart into it that leaves the daemon running in phase 4. Q1, Q2 and Q3 stand on their defaults, the owner's runs on the signed path, and Q4 and Q5 on theirs. The branch took the base at the merge before this row, which holds #73's meter at the sidebar's foot. The owner's words of 2026-12-15 that delegate the rest of the release: "정확히는 다음 마일스톤 알아서 쭉쭉 진행하게". | `frame/design.md` *Scope*; `frame/plan.md` *Phases*; `frame/questions.md` Q1 to Q5; issue #266's *Done when*; the plugin's `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*. |
