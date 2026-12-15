@@ -226,10 +226,11 @@ export class PrerequisitesSubject {
    * items of the named issues are read. The base is the work item's stored
    * base branch, local where git reads that name as a local branch
    * (`worktree-bases.ts#baseRef`), and one whose name git reads as no branch
-   * holds no merge commit. Where a named issue's merged pull request names a
-   * merge commit that a remote's base does not hold, the base is fetched once
-   * for the read (`take-base.ts#fetchForHold`) and asked again, and a fetch
-   * that failed gives its reason to the sentence (`HoldBase.fetchFailed`).
+   * holds no merge commit. Where a merged pull request the read reaches
+   * names a merge commit that the base does not hold, a remote's base is
+   * fetched once for the read (`take-base.ts#fetchForHold`) and asked again,
+   * and a fetch that failed gives its reason to the sentence
+   * (`HoldBase.fetchFailed`).
    */
   private async holdOf({ item, repository }: Held, inside: string, head: string): Promise<{ hold: Hold; awaited: number[]; base: TakenBase | null }> {
     const plan = await fileAt(item.worktree, head, `${inside}/${FRAME_FOLDER}/${PLAN_FILE}`);
@@ -246,15 +247,15 @@ export class PrerequisitesSubject {
     const { baseBranch } = item;
     const ref = baseBranch === null ? null : await baseRef(repository.folder, baseBranch);
     const base: HoldBase = { name: baseBranch ?? (item.baseCommit ?? "").slice(0, 7), local: ref?.startsWith("refs/heads/") === true };
-    // The fetch of the base, asked once for the read and only for a named issue's merge commit that the base does not hold.
+    // The fetch of the base, asked once for the read, and only for a merge commit that the base does not hold.
     let fetched: Promise<string | null> | undefined;
-    const holds = async (commit: string, fetches: boolean): Promise<boolean> => {
+    const holds = async (commit: string): Promise<boolean> => {
       if (ref === null || baseBranch === null) return false;
       const asked = (): Promise<boolean> => holdsCommit(repository.folder, ref, commit).catch(() => false);
       if (await asked()) return true;
-      if (base.local || !fetches) return false;
       fetched ??= fetchForHold(this.fetches, repository.folder, baseBranch, ref);
-      return (await fetched) === null && asked();
+      await fetched;
+      return asked();
     };
     const found = new Map<number, Prerequisite[]>();
     const awaited: number[] = [];
@@ -262,7 +263,7 @@ export class PrerequisitesSubject {
       const its = this.issueOf(other);
       if (its === null || (own === null && !named.includes(its.number))) continue;
       if (named.includes(its.number)) awaited.push(other.item.id);
-      found.set(its.number, [...(found.get(its.number) ?? []), await this.prerequisiteOf(other, its, (commit) => holds(commit, named.includes(its.number)))]);
+      found.set(its.number, [...(found.get(its.number) ?? []), await this.prerequisiteOf(other, its, holds)]);
     }
     const failure = fetched === undefined ? null : await fetched;
     const commit = ref === null || baseBranch === null ? null : await commitNamed(repository.folder, ref);

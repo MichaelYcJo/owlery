@@ -10,9 +10,10 @@ import { existsSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
-import { conflictSays, fetchForHold, mergeBase, takenSubject } from "../src/daemon/take-base";
+import { fetchForHold, mergeBase } from "../src/daemon/take-base";
 import { BaseFetches } from "../src/daemon/worktree-bases";
 import { commitFile, git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { cleanups, clone, commitOf } from "./worktrees-cases";
 
 afterEach(() => {
@@ -75,7 +76,7 @@ describe("the merge of the base into the work item's branch", () => {
     // The base moves on after the hold read it, and the merge takes the commit the hold read.
     landed(made, "later.txt");
     await mergeBase(made.repo, "feat/second", { name: "origin/main", commit: read }, [TRAILER]);
-    expect(git(made.repo, "log", "-1", "--format=%P%n%s%n%b").trim().split("\n")).toEqual([`${before} ${read}`, takenSubject("origin/main", "feat/second"), TRAILER]);
+    expect(git(made.repo, "log", "-1", "--format=%P%n%s%n%b").trim().split("\n")).toEqual([`${before} ${read}`, "Merge branch 'origin/main' into feat/second", TRAILER]);
     expect([existsSync(join(made.repo, "first.txt")), existsSync(join(made.repo, "later.txt")), git(made.repo, "status", "--porcelain")]).toEqual([true, false, ""]);
     expect(git(made.origin, "branch", "--list", "feat/second")).toBe("");
   });
@@ -88,8 +89,18 @@ describe("the merge of the base into the work item's branch", () => {
     const read = landed(made, "README.md", "the base's own\n");
     const merging = mergeBase(made.repo, "feat/second", { name: "origin/main", commit: read }, [TRAILER]);
     await expect(merging).rejects.toThrow(ChainStop);
-    await expect(merging).rejects.toThrow(conflictSays("origin/main", ["README.md"]));
+    await expect(merging).rejects.toThrow("Owlery took back its merge of `origin/main` into the branch, which stopped in conflict at `README.md`, so the branch stands as it did before; a start of the chain tries the merge again");
     expect([commitOf(made.repo, "HEAD"), git(made.repo, "status", "--porcelain"), existsSync(join(made.repo, ".git", "MERGE_HEAD"))]).toEqual([before, "", false]);
+  });
+
+  it("gives a merge as made where its commit stands once the bounds ended git, as in a hook that runs after the merge, and leaves no merge noted as under way beside it", async () => {
+    const made = working();
+    const read = landed(made, "first.txt");
+    const hooked = join(made.base, "hooked");
+    standIn(join(made.repo, ".git", "hooks", "post-merge"), `touch '${hooked}'; sleep 30`);
+    await mergeBase(made.repo, "feat/second", { name: "origin/main", commit: read }, [TRAILER], { limitMs: 2000 });
+    expect(existsSync(hooked)).toBe(true);
+    expect([git(made.repo, "log", "-1", "--format=%P").trim().split(" ")[1], existsSync(join(made.repo, ".git", "MERGE_HEAD")), git(made.repo, "status", "--porcelain")]).toEqual([read, false, ""]);
   });
 
   it("merges nothing where the worktree is not on the work item's branch, and says why", async () => {

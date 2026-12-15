@@ -38,12 +38,12 @@ export async function fetchForHold(fetches: Pick<BaseFetches, "fetch">, repo: st
 }
 
 /** The subject of the commit that merges the base into a work item's branch. */
-export function takenSubject(base: string, branch: string): string {
+function takenSubject(base: string, branch: string): string {
   return `Merge branch '${base}' into ${branch}`;
 }
 
 /** The sentence of a merge of the base that stopped in conflict, which `mergeBase` took back. */
-export function conflictSays(base: string, paths: readonly string[]): string {
+function conflictSays(base: string, paths: readonly string[]): string {
   return `Owlery took back its merge of \`${base}\` into the branch, which stopped in conflict at ${paths.map((path) => `\`${path}\``).join(", ")}, so the branch stands as it did before; a start of the chain tries the merge again`;
 }
 
@@ -58,8 +58,10 @@ export function conflictSays(base: string, paths: readonly string[]): string {
  * in conflict, the merge is taken back with `git merge --abort`, and it throws
  * a `ChainStop` with `conflictSays`, naming the paths git left unmerged; where
  * git fails otherwise, a merge under way is taken back the same way, and it
- * throws one with git's words. A merge that stands once git ended, as one
- * whose hook after the commit the bounds ended, is given as made.
+ * throws one with git's words. A merge commit that stands once git ended, as
+ * one whose hook after the commit the bounds ended, is given as made, and the
+ * merge git still noted as under way beside it is forgotten with
+ * `git merge --quit`, since `--abort` would take the commit back.
  */
 export async function mergeBase(worktree: string, branch: string, base: TakenBase, trailers: readonly [string, ...string[]], bounds: CommitBounds = {}): Promise<void> {
   const why = await whyNoCommit(worktree, branch);
@@ -67,12 +69,14 @@ export async function mergeBase(worktree: string, branch: string, base: TakenBas
   const before = await worktreeHead(worktree);
   const merged = await commitRunner(bounds)(worktree, ["merge", "--no-ff", "--no-edit", "-m", takenSubject(base.name, branch), "-m", trailers.join("\n"), base.commit]);
   if (merged.code === 0 && merged.ended === null) return;
+  const head = await worktreeHead(worktree);
+  if (head !== before && (await holdsCommit(worktree, head, base.commit))) {
+    // Git notes the merge as under way until its hooks after the commit end, so one ended there leaves that note beside the commit: it is forgotten, and the index and the files stay.
+    if ((await underWay(worktree)) === "a merge") await gitIn(worktree, ["merge", "--quit"]);
+    return;
+  }
   const unmerged = (await gitIn(worktree, ["diff", "--name-only", "--diff-filter=U"])).printed;
   if ((await underWay(worktree)) === "a merge") await gitIn(worktree, ["merge", "--abort"]);
-  else {
-    const head = await worktreeHead(worktree);
-    if (head !== before && (await holdsCommit(worktree, head, base.commit))) return;
-  }
   if (unmerged.length > 0) throw new ChainStop(conflictSays(base.name, unmerged));
   throw new ChainStop(`Owlery's merge of \`${base.name}\` into the branch failed: ${merged.ended ?? (merged.said || `git merge exited with ${String(merged.code)}`)}`);
 }
