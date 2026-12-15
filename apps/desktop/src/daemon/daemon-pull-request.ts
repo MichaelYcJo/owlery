@@ -137,7 +137,7 @@ export class PullRequestSubject {
   private readonly outputs: KeptOutputs;
   // When this daemon last began a read of each event's output, on the machine's clock, by the work item's id and the event's file name (`check-output.ts#outputFileName`), so a read that did not succeed is tried again only once `prRestPollMs` has passed.
   private readonly outputTries = new Map<number, Map<string, number>>();
-  // The outputs the reads of the turn under way owe, with the machine's clock each was judged owed at, which are read once those reads have ended (`readOutputs`).
+  // The outputs the turns' reads owe whose read has not started, with the machine's clock each was judged owed at, which are read a few at once (`readOutputs`).
   private readonly owedOutputs: { workItemId: number; event: FailedCheck; clock: number }[] = [];
   // The reads of outputs under way, by the work item's id and the event's file name, which no turn waits for and the close does (`watching`).
   private readonly outputReads = new Map<string, Promise<void>>();
@@ -318,8 +318,9 @@ export class PullRequestSubject {
    * holds the daemon or the Mac. What waits for the next turn (`turnWaits`)
    * is settled once that turn has ended, and at once where no pull request is
    * followed, since only the followed ones are read again at once. The
-   * outputs of the failed checks a turn's reads owe are read once the turn
-   * has ended (`readOutputs`), and no turn and no wait waits for them.
+   * outputs of the failed checks a turn's reads owe are read from the
+   * turn's end, or from the end of a read of an output, a few at once
+   * (`readOutputs`), and no turn and no wait waits for them.
    */
   scheduleWatch(): void {
     if (this.closed || this.turn) return;
@@ -587,7 +588,7 @@ export class PullRequestSubject {
    * work item that does not stand (`check-output.ts#KeptOutputs.keepOnly`),
    * as one that cleared and one of a pull request a stage or a press
    * replaced, and forgets its tries; and notes each output owed, with the
-   * clock it was judged owed at, for the turn's end (`readOutputs`).
+   * clock it was judged owed at, for its read (`readOutputs`).
    */
   private settleFailures(workItemId: number, standing: readonly FailedCheck[], owed: OwedOutputs): void {
     this.outputs.keepOnly(workItemId, standing);
@@ -599,15 +600,22 @@ export class PullRequestSubject {
   }
 
   /**
-   * Starts a read of each output the turn's reads owe (`readOutput`), all at
-   * once, and notes for each a try at the clock it was judged owed at, which
-   * comes before the next read of its pull request is due, so a read that does
-   * not succeed is owed again at the first read `prRestPollMs` after it. An
-   * output whose read is under way already is not read twice. Each read that
+   * Starts a read of each output the turns' reads owe (`readOutput`), in the
+   * order they were owed, while fewer than 4 reads run, and notes for each a
+   * try at the clock it was judged owed at, which comes before the next read
+   * of its pull request is due, so a read that does not succeed is owed again
+   * at the first read `prRestPollMs` after it. An output whose read is under
+   * way already is not read twice. The outputs left wait for a read to end,
+   * which starts the next. A daemon that closed starts none. Each read that
    * changed the stored pull request sends every client the lists.
    */
   private readOutputs(): void {
-    for (const { workItemId, event, clock } of this.owedOutputs.splice(0)) {
+    // A read makes up to three calls of gh in a row, and a turn's reads owe up to `github.ts#CHECKS_KEPT` outputs of each pull request they read. Unbounded, they could ask GitHub more than the 100 requests at once its secondary limit allows, beside the watch's own reads, each through a process of gh that holds tens of megabytes.
+    const atOnce = 4;
+    while (!this.closed && this.outputReads.size < atOnce) {
+      const owed = this.owedOutputs.shift();
+      if (owed === undefined) return;
+      const { workItemId, event, clock } = owed;
       const key = JSON.stringify([workItemId, outputFileName(event)]);
       if (this.outputReads.has(key)) continue;
       const tries = this.outputTries.get(workItemId) ?? new Map<string, number>();
@@ -616,7 +624,13 @@ export class PullRequestSubject {
       const reading = this.readOutput(workItemId, event).then((changed) => {
         if (changed) this.broadcastInbox();
       });
-      this.outputReads.set(key, reading.finally(() => this.outputReads.delete(key)));
+      this.outputReads.set(
+        key,
+        reading.finally(() => {
+          this.outputReads.delete(key);
+          this.readOutputs();
+        }),
+      );
     }
   }
 

@@ -7,7 +7,7 @@
 // so a case whose fact a client's hello would read again reads the store.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -380,6 +380,40 @@ describe("the watch of an open pull request", () => {
     const kept = await c.message("checkOutput", (m) => m.requestId === 1);
     expect(kept.text.slice(-last.length)).toBe(last);
     expect(kept.cut).toBe(true);
+  });
+
+  /** The checks named `check1` and on, as many as given, each failed at the head. */
+  const failedChecks = (count: number) => Array.from({ length: count }, (_, index) => run(`check${String(index + 1)}`, "COMPLETED", "FAILURE"));
+  /** The calls of the check runs the reads of the outputs made, one at each read's start. */
+  const checksCalls = (gh: GhStandIn) => apiCalls(gh).filter(([, call = ""]) => call.includes("/check-runs?"));
+
+  it("reads at most 4 outputs at once, and starts none of those left once the daemon closed (P6, P8)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const w = await watched({}, {}, null, ({ gh, answer }) => {
+        answer(failedChecks(5));
+        gh.answer("checks", { hangs: true });
+      });
+      await until(() => (checksCalls(w.gh).length === 4 ? true : undefined), "four reads of outputs under way");
+      // A wait that measures time on purpose: a fifth read would start within it.
+      await pause(300, "no fifth read while four run");
+      expect(checksCalls(w.gh)).toHaveLength(4);
+      await w.d.close();
+      // A wait that measures time on purpose: a read started at the close would end within it, its call refused, and log so.
+      await pause(200, "no read started at the close");
+      expect(checksCalls(w.gh)).toHaveLength(4);
+      expect(error.mock.calls.filter(([line]) => String(line).includes('"check5"'))).toEqual([]);
+      expect(w.inStore()?.failedChecks?.map(({ output }) => output)).toEqual(["unread", "unread", "unread", "unread", "unread"]);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("reads every output a read owes, the ones past 4 as earlier reads end, and each once (P4, P8)", async () => {
+    const w = await watched({}, {}, null, ({ answer }) => answer(failedChecks(6)));
+    const read = await until(() => (w.inStore()?.failedChecks?.every(({ output }) => output === "none") === true ? w.inStore() : undefined), "every event's output read");
+    expect(read?.failedChecks).toHaveLength(6);
+    expect(checksCalls(w.gh)).toHaveLength(6);
   });
 
   /** The work item's pull request as the inbox just before the client's answer to its request 1 lists it, and that answer: a read of a failed check's output can send the lists again after it. */
