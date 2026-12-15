@@ -12,10 +12,10 @@ import { app, made } from "./screenshots-app";
 import { git } from "./repositories";
 
 /** The view this file draws. */
-export type ReleaseView = "release";
+type ReleaseView = "release";
 
 /** The version the view types, and the folder of the remote it gives the scene repository, under the scene's folder. */
-export const RELEASE_VERSION = "0.3.0";
+const RELEASE_VERSION = "0.3.0";
 const REMOTE_FOLDER = "release-remote.git";
 
 /** The ways to the front and back of the view. `inbox` is the view that puts the inbox in front, which ./screenshots-views.ts passes in. */
