@@ -44,7 +44,9 @@
 // inspectors, the dialog of the records place moving the check under
 // such a list, and the finished work item's view once GitHub reads its pull
 // request as conflicting and once a commit after the cleared one lapsed its
-// inspection, each taken back after its shot) in each
+// inspection, each taken back after its shot, and the summary with the
+// status line's notice of a newer release and the update's dialog at
+// "Check for Updates…") in each
 // appearance of the theme a first run opens in. The daemon keeps one account
 // beside System default, handed over by an empty folder of the run's own, and the parked
 // work item is set to it, so its line names it and the settings show the
@@ -215,7 +217,8 @@
 // stands in ./screenshots-scene.ts, its making in the app in
 // ./screenshots-app.ts, and each view's way to the front in
 // ./screenshots-views.ts, but the usage panel's, which stands in
-// ./screenshots-usage.ts and which this file joins to the others, since
+// ./screenshots-usage.ts, and the update's two, which stand in
+// ./screenshots-update.ts, which this file joins to the others, since
 // ./screenshots-views.ts stands near its limit of lines. docs/design.md
 // states when a pull request carries the files.
 import { createHash } from "node:crypto";
@@ -228,6 +231,7 @@ import { WINDOW_SIZE } from "../src/main/window-size";
 import { pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
 import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN } from "./screenshots-scene";
 import { app, startApp } from "./screenshots-app";
+import { updateViews } from "./screenshots-update";
 import { usageViews } from "./screenshots-usage";
 import { leave as leaveViews, show as showViews } from "./screenshots-views";
 import { pause } from "./waits";
@@ -235,10 +239,11 @@ import { pause } from "./waits";
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
   startApp();
 
-  // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view.
+  // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view, and the update's two, which stand over the summary.
   const usage = usageViews(() => showViews.parked());
-  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show };
-  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave };
+  const update = updateViews(() => showViews.summary());
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave };
 
   /** The page at rest: the pointer on nothing, and the one motion of the layout over. */
   const rest = async (): Promise<void> => {
