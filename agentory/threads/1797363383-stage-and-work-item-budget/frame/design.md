@@ -115,6 +115,16 @@ Out, with why:
     check: apps/desktop/test/budget-hold.test.ts apps/desktop/test/budgets-store.test.ts apps/desktop/test/daemon-budgets.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/fake-adapter.test.ts
 - change
   file: docs/architecture.md
+  section: Agent adapters
+  from: **A headless run ends at its limit of 60 minutes or when a client stops it, and a CLI that does not exit at the signal is killed 2 seconds later.** Nothing else ends a CLI that never prints its result, and role sessions run while the person is away.
+  to: **A headless run ends at its limit of 60 minutes, at its budget, or when a client stops it, and a CLI that does not exit at the signal is killed 2 seconds later.** Apart from a budget, which a CLI that prints nothing never reaches, nothing else ends a CLI that never prints its result, and role sessions run while the person is away.
+- change
+  file: docs/architecture.ko.md
+  section: 에이전트 어댑터
+  from: **headless 실행은 60분 한도에 이르거나 클라이언트가 멈추면 끝나고, 신호를 받고도 끝나지 않는 CLI는 2초 뒤에 강제로 끝냅니다.** 결과를 끝내 내지 않는 CLI를 끝낼 것은 이것 말고 없고, 역할 세션은 사람이 자리를 비운 사이에 돕니다.
+  to: **headless 실행은 60분 한도나 예산에 이르거나 클라이언트가 멈추면 끝나고, 신호를 받고도 끝나지 않는 CLI는 2초 뒤에 강제로 끝냅니다.** 아무것도 찍지 않는 CLI는 예산에 이르지 않으므로, 결과를 끝내 내지 않는 CLI를 끝낼 것은 이것 말고 없고, 역할 세션은 사람이 자리를 비운 사이에 돕니다.
+- change
+  file: docs/architecture.md
   section: State lives in three places
   from: A stage the daemon stopped, at its limit, at a request or at the daemon's own stop, has an entry with no usage, because its agent reported none before it ended.
   to: A stage the daemon stopped, at its limit, at its budget, at a request or at the daemon's own stop, has an entry whose usage is what the adapter reported of each model call that ended before the stop, with no cost, and no usage where it reported none.
