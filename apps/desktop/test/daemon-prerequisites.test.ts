@@ -81,8 +81,8 @@ function framesAfterFirst(): RoleAdapter {
  * A daemon on a copy of `otherWork` that runs the adapter given, with the
  * stand-in for `gh` that reads the issues, and the watch's reads 100
  * milliseconds apart; `handMany`, which hands the issues given over in one
- * creation on the route given and gives the ids of the work items it made,
- * in the issues' order; and `restart`, which closes the daemon, does what
+ * creation on the route given, from the base given or the repository's own,
+ * and gives the ids of the work items it made, in the issues' order; and `restart`, which closes the daemon, does what
  * `between` does, and starts another on the same run folder, with a client of
  * its own, or with none where `connected` is false.
  */
@@ -100,12 +100,12 @@ async function handing(adapter: RoleAdapter) {
   let at = { d: stood.d, c: stood.c };
   at = await connect();
   let requestId = 100;
-  const handMany = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"], issues: readonly number[]): Promise<number[]> => {
+  const handMany = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"], issues: readonly number[], base?: string): Promise<number[]> => {
     const { c } = at;
     requestId += 1;
     const id = requestId;
     const lists = (): WorkItem[] => c.messages.flatMap((m) => (m.type === "inbox" || m.type === "ready" ? [...m.workItems, ...m.archived] : []));
-    c.send({ type: "createWorkItem", requestId: id, repo: stood.made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [...issues], handOver: true, route: { route, destination } });
+    c.send({ type: "createWorkItem", requestId: id, repo: stood.made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [...issues], handOver: true, route: { route, destination }, ...(base === undefined ? {} : { base }) });
     const answer = await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === id));
     if (answer.type === "error") throw new Error(answer.message);
     return c.until(() => {
@@ -212,6 +212,17 @@ describe("a build waits for the work it is built after, and starts once that wor
     });
     const stopped = await next.chain(second, "stopped");
     expect([stopped.says.startsWith("The chain did not start after the work it is built after merged. Agentory/config.json of the worktree names no command under \"Broad gate\""), kinds(stopped), started.filter(({ role }) => role?.role === "crafter").length]).toEqual([true, ["frame"], 1]);
+  });
+
+  it("looks the named issue up among the work items of the same base alone, and says that Owlery holds none where the issue's work item has another base (P6)", async () => {
+    const { adapter, started } = noted(framesAfterFirst());
+    const { c, made, handMany } = await handing(adapter);
+    git(made.repo, "branch", "--quiet", "side", "main");
+    const [first = 0] = await handMany("inspection", "stop", [FIRST.number], "side");
+    await c().until(() => (c().workItem(first)?.chain?.atEnd === true ? true : undefined));
+    const [second = 0] = await handMany("inspection", "stop", [SECOND.number]);
+    const chain = await restsOn(c, second, "The build waits for the work it is built after: Owlery holds no work item for #7 on `main`.");
+    expect([c().workItem(first)?.baseBranch, kinds(chain), started.filter(({ role }) => role?.role === "crafter").length]).toEqual(["side", ["frame"], 1]);
   });
 
   it("says that a local base does not hold a merge commit it has not been brought up to, and starts the build at the next daemon's start once it does (P16, P18)", async () => {
