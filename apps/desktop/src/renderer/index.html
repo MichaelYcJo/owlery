@@ -395,6 +395,8 @@
       #app-settings-budgets .budget-dollar { flex: none; font-family: var(--font-fact); color: var(--ink-muted); }
       #app-settings-budgets .budget-field { flex: 1; min-width: 0; font-family: var(--font-fact); }
       #app-settings-budgets-says { font-size: var(--size-caption); }
+      /* With the budgets the dialog is taller than the window, so its buttons stay at the foot of the window, on the dialog's ground, and the rest of the dialog scrolls above them. */
+      #app-settings-form > .row.end { position: sticky; bottom: calc(-1 * var(--space-7)); margin: 0 calc(-1 * var(--space-7)) calc(-1 * var(--space-7)); padding: var(--space-4) var(--space-7) var(--space-7); background: var(--ground-raised); }
       #machine-caps .cap { margin-bottom: var(--space-5); }
       #machine-caps label { margin-bottom: 0; }
       #machine-caps input { flex: none; width: 8ch; }

@@ -30,13 +30,11 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
   };
   const shown = (): Promise<Shown> =>
     app.evaluate(`[...document.querySelectorAll("#app-settings-budget-rows .budget")].map((part) => ({ row: part.querySelector(".budget-name").textContent, tokens: part.querySelector('[id$="-tokens"]').value, usd: part.querySelector('[id$="-usd"]').value, placeholders: [...part.querySelectorAll("input")].map((field) => field.placeholder) }))`);
-  /** Presses "Save", after the dialog's scroll brought it into the window, as a person scrolls to it. */
+  // The buttons stay at the foot of the window whatever the dialog's scroll, so no press of them scrolls first.
   const save = async (): Promise<void> => {
-    await app.evaluate(`document.getElementById("app-settings-submit").scrollIntoView({ block: "end" })`);
     await app.click("#app-settings-submit");
   };
   const cancel = async (): Promise<void> => {
-    await app.evaluate(`document.getElementById("app-settings-cancel").scrollIntoView({ block: "end" })`);
     await app.click("#app-settings-cancel");
   };
   const open = async (): Promise<void> => {
@@ -120,6 +118,19 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
       { row: "Judgments between rounds", tokens: "", usd: "", placeholders: ["No budget", "No budget"] },
       { row: "Each work item", tokens: "30,000", usd: "", placeholders: ["No budget", "No budget"] },
     ]);
+    await cancel();
+    await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed");
+  });
+
+  it("scrolls the dialog, which stands taller than the window, and keeps its buttons in the window at the top of the scroll and at its end", async () => {
+    await open();
+    const buttons = `(() => { const dialog = document.getElementById("app-settings-dialog"); const view = dialog.getBoundingClientRect(); return ["app-settings-cancel", "app-settings-submit"].map((id) => { const box = document.getElementById(id).getBoundingClientRect(); return box.top >= view.top && box.bottom <= view.bottom; }); })()`;
+    expect(await app.evaluate<boolean>(`document.getElementById("app-settings-dialog").scrollHeight > document.getElementById("app-settings-dialog").clientHeight`)).toBe(true);
+    expect(await app.evaluate<boolean[]>(buttons)).toEqual([true, true]);
+    await app.evaluate(`document.getElementById("app-settings-dialog").scrollTop = document.getElementById("app-settings-dialog").scrollHeight`);
+    expect(await app.evaluate<boolean[]>(buttons)).toEqual([true, true]);
+    // At the end of the scroll the last row stands above the buttons and is not covered by them.
+    expect(await app.evaluate<boolean>(`document.getElementById("app-settings-budget-workItem-usd").getBoundingClientRect().bottom <= document.getElementById("app-settings-cancel").getBoundingClientRect().top`)).toBe(true);
     await cancel();
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed");
   });

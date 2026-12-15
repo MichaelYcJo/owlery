@@ -571,8 +571,6 @@ export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<v
     // The dialog opens from "Settings…" of the application menu, which the main process holds.
     await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
     await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0 && document.getElementById("app-settings-create").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.querySelectorAll("#app-settings-stages .stage").length === ${String(ROLE_STAGES.length)} && document.getElementById("app-settings-round-lowest")?.value === "sonnet" && document.getElementById("app-settings-round-highest")?.value === "opus"`, 'the Settings dialog with its editors and Finder, "Open, with one issue picked" on the remembered "Nothing: Owlery builds it", and a row for each stage, the review rounds\' range on Sonnet to Opus');
-    // The dialog keeps the scroll the theme before left it at, so each shot starts at its heading.
-    await app.evaluate(`document.getElementById("app-settings-dialog").scrollTop = 0`);
   },
   delete: async () => {
     await show.inbox();
@@ -798,8 +796,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await keepNoneReady();
   },
   "app-settings": async () => {
-    // A cancel keeps no choice. The dialog is taller than the window, so the press scrolls to the button as a person does.
-    await app.evaluate(`document.getElementById("app-settings-cancel").scrollIntoView({ block: "end" })`);
+    // A cancel keeps no choice.
     await app.click("#app-settings-cancel");
     await dialogClosed("app-settings-dialog");
     rmSync(join(app.userData, "create-choice.json"));
