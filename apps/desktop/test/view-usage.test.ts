@@ -2,14 +2,14 @@
 import { describe, expect, it } from "vitest";
 import type { HeldAccounts } from "../src/renderer/view/accounts";
 import { frontAccount, fullestLimit, KEYED_SAYS, NO_VALUE_SAYS, NOT_HANDED_SAYS, REFRESH_SAYS, usageBlocks, usageMeter } from "../src/renderer/view/usage";
-import type { Account, AccountLimit } from "../src/shared/protocol-accounts";
+import type { Account, AccountLimit, AccountRefresh } from "../src/shared/protocol-accounts";
 import { headless, LOGIN, NOW, PROJECT, SEARCH, session } from "./view-fixtures";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 /** A limit value of `window`, `used` of it, resetting in two hours and arrived five minutes ago, with the fields given over those. */
-function limit(window: string, used: number | null, fields: Partial<AccountLimit> = {}): AccountLimit {
+function limit(window: string | null, used: number | null, fields: Partial<AccountLimit> = {}): AccountLimit {
   return { status: "ok", used, resetsAt: NOW + 2 * HOUR, window, at: NOW - 5 * MINUTE, ...fields };
 }
 
@@ -46,7 +46,7 @@ describe("the usage meter and its panel", () => {
     expect(usageMeter(HELD, 9, NOW)).toBeNull();
   });
 
-  it("draws no share where an account handed over no value, or only values that hold no share or whose windows have reset, and says why in its tooltip and in the panel, where a value with a status and no share says the status in words (S3, S4)", () => {
+  it("draws no share where an account handed over no value, or only values that hold no share or whose windows have reset, and says why in its tooltip and in the panel, where a value with a status and no share says the status in words, and names each window (S3, S4)", () => {
     expect(usageMeter(HELD, 1, NOW)).toEqual({ share: null, status: null, says: `Usage of Work: ${NO_VALUE_SAYS}` });
     expect(block(HELD, 1)).toMatchObject({ age: null, says: NO_VALUE_SAYS, windows: [] });
     const statusOnly = withLimits(1, [limit("seven_day", null, { status: "near" })]);
@@ -57,6 +57,14 @@ describe("the usage meter and its panel", () => {
     const reset = withLimits(1, [limit("five_hour", 0.95, { status: "reached", resetsAt: NOW - MINUTE })]);
     expect(usageMeter(reset, 1, NOW)?.share).toBeNull();
     expect(block(reset, 1)?.windows).toEqual([{ name: "5-hour limit", share: null, status: null, says: "has reset since this value arrived" }]);
+    // A window is named in words where Owlery knows its name and as the agent wrote it otherwise, and each status with no share is said in words.
+    const named = withLimits(1, [limit("seven_day_opus", null, { status: "ok" }), limit("seven_day_sonnet", null, { status: "reached" }), limit("an_hourly", 0.3), limit(null, 0.1)]);
+    expect(block(named, 1)?.windows.map(({ name, says }) => [name, says])).toEqual([
+      ["Weekly Opus limit", "resets in 2 h, within the limit"],
+      ["Weekly Sonnet limit", "resets in 2 h, the limit is reached"],
+      ["an_hourly", "resets in 2 h"],
+      ["Usage limit", "resets in 2 h"],
+    ]);
   });
 
   it("shows no number for an account whose latest turn reported a cost billed to its login, which runs under an API key, and shows its kept values again once a turn reports a converted cost; an account that carries no such word reads as one with none (S5, S12)", () => {
@@ -105,17 +113,28 @@ describe("the usage meter and its panel", () => {
     expect(usageBlocks(HELD, 0, NOW, [session(3, { accountId: 2 })], [], [LOGIN]).find((shown) => shown.id === 2)?.runs).toBe("1 pane runs under it");
   });
 
-  it("offers \"Refresh usage\" in an account's block only where the daemon refreshes usage, no refresh of it runs and nothing runs under it, with what a refresh spends, and says a refresh that runs (S8)", () => {
+  it("offers \"Refresh usage\" in an account's block only where the daemon refreshes usage, no refresh of it runs and nothing runs under it, with what a refresh spends, and says a refresh that runs and how the last one ended (S8)", () => {
     const offered = (held: HeldAccounts, sessions = [session(3, { accountId: 1 })], running = [headless(4, { accountId: 2, state: "queued" })]) => usageBlocks(held, 0, NOW, sessions, running, [LOGIN]).map((shown) => shown.offersRefresh);
     expect(offered(HELD)).toEqual([true, false, false]);
     expect(offered(HELD, [], [])).toEqual([true, true, true]);
     // A pane whose process ended runs under nothing.
     expect(offered(HELD, [session(3, { accountId: 1, alive: false })], [])).toEqual([true, true, true]);
     expect(offered({ ...HELD, refreshesUsage: false }, [], [])).toEqual([false, false, false]);
+    // A daemon that says nothing of refreshing usage refreshes none, and a headless session that finished runs under nothing.
+    const silent: HeldAccounts = { ...HELD };
+    delete silent.refreshesUsage;
+    expect(offered(silent, [], [])).toEqual([false, false, false]);
+    expect(offered(HELD, [], [headless(4, { accountId: 2, state: "finished" })])).toEqual([true, true, true]);
     const refreshing = withLimits(0, [], { refresh: { state: "running", startedAt: NOW } });
     expect(offered(refreshing, [], [])).toEqual([false, true, true]);
     expect(block(refreshing, 0)?.refreshed).toBe("Refreshing the usage…");
     expect(block(HELD, 0)?.refreshed).toBeNull();
+    // How the last refresh ended: what it handed over, why it failed, and the cost its turn reported.
+    const ended = (refresh: AccountRefresh): string | null | undefined => block(withLimits(0, [], { refresh }), 0)?.refreshed;
+    const converted = { costUsd: 0.003, converted: true, models: [] };
+    expect(ended({ state: "ended", at: NOW - 2 * MINUTE, handed: 1, usage: converted, error: null })).toBe("Refreshed 2 min ago. It cost under $0.01, converted at API prices and not charged.");
+    expect(ended({ state: "ended", at: NOW, handed: 0, usage: { ...converted, costUsd: 0.02, converted: false }, error: null })).toBe("The refresh less than a minute ago ended, and Claude Code handed over no usage value. It cost $0.02.");
+    expect(ended({ state: "ended", at: NOW, handed: 0, usage: null, error: "The refresh gave no result within a minute and was stopped." })).toBe("The refresh less than a minute ago failed: The refresh gave no result within a minute and was stopped. It reported no cost.");
     expect(REFRESH_SAYS).toBe("A refresh starts one short Claude Code session under the account, and uses a little of its limit.");
   });
 });

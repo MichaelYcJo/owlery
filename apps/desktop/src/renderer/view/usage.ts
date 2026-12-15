@@ -3,8 +3,8 @@
 // account, the meter's share and words, and each account's block of the
 // panel, with its windows, how old its values are, what runs under it and
 // whether "Refresh usage" stands. The words of a window's name, of a value's
-// status and of a refresh are this module's, and the Accounts dialog reads
-// them from here. Like every module of this folder, it draws nothing.
+// status and of a refresh are this module's alone, since the Accounts dialog
+// keeps the logins alone. Like every module of this folder, it draws nothing.
 import { costWords } from "../../shared/inspection-sheet";
 import { type Account, accountFor, type AccountLimit, type AccountRefresh } from "../../shared/protocol-accounts";
 import type { Repository } from "../../shared/protocol-repository";
@@ -31,13 +31,13 @@ export function headlessRuns(session: HeadlessInfo): boolean {
 }
 
 /** A limit's name as the agent names it, in words where Owlery knows the name, and as the agent wrote it otherwise. */
-export function windowWords(window: string | null): string {
+function windowWords(window: string | null): string {
   if (window === null) return "Usage limit";
   return { five_hour: "5-hour limit", seven_day: "Weekly limit", seven_day_opus: "Weekly Opus limit", seven_day_sonnet: "Weekly Sonnet limit" }[window] ?? window;
 }
 
 /** A limit's status in words. */
-export function statusWords(status: NonNullable<AccountLimit["status"]>): string {
+function statusWords(status: NonNullable<AccountLimit["status"]>): string {
   return { ok: "within the limit", near: "near the limit", reached: "the limit is reached" }[status];
 }
 
@@ -47,7 +47,7 @@ function hasReset(limit: AccountLimit, now: number): boolean {
 }
 
 /** An account's last refresh in words, `now` being the window's clock: that it runs, or how it ended, whether Claude Code handed over a value, and the cost its turn reported. Nothing where none ran. */
-export function refreshWords(refresh: AccountRefresh | null, now: number): string | null {
+function refreshWords(refresh: AccountRefresh | null, now: number): string | null {
   if (refresh === null) return null;
   if (refresh.state === "running") return "Refreshing the usage…";
   const cost = refresh.usage === null || refresh.usage.costUsd === null ? "It reported no cost." : `It cost ${costWords(refresh.usage.costUsd)}${refresh.usage.converted ? ", converted at API prices and not charged" : ""}.`;
@@ -61,7 +61,7 @@ function runsUnder(id: number, sessions: readonly SessionInfo[], headless: reado
 }
 
 /** Whether "Refresh usage" stands for `account`: where the daemon refreshes usage, no refresh of the account runs, and nothing of `sessions` and `headless` runs under it, since a session hands over its values itself once it runs. */
-export function offersRefresh(held: HeldAccounts, account: Account, sessions: readonly SessionInfo[], headless: readonly HeadlessInfo[]): boolean {
+function offersRefresh(held: HeldAccounts, account: Account, sessions: readonly SessionInfo[], headless: readonly HeadlessInfo[]): boolean {
   return held.refreshesUsage === true && account.refresh?.state !== "running" && !runsUnder(account.id, sessions, headless);
 }
 

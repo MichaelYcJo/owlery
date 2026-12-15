@@ -4,12 +4,12 @@
 // of accounts and of a button that opens a pane, and what the window offers
 // before a running pane's account changes. Like every module of this folder,
 // it draws nothing.
-import { type Account, accountFor, type AccountLimit, SYSTEM_DEFAULT_ID } from "../../shared/protocol-accounts";
+import { type Account, accountFor, SYSTEM_DEFAULT_ID } from "../../shared/protocol-accounts";
 import type { Repository } from "../../shared/protocol-repository";
 import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { type MenuItem } from "./menus";
-import { headlessRuns, offersRefresh, refreshWords, statusWords, windowWords } from "./usage";
+import { headlessRuns } from "./usage";
 import { ageOf } from "./words";
 
 /** The accounts a daemon keeps and the id of the default one, as the window holds them. */
@@ -83,8 +83,8 @@ export function tabAccount(session: SessionInfo, workItem: WorkItem, repository:
  * removed, as System default does, its sign-in in words, and whether it
  * offers "Sign in", as an account with a folder does. System default's
  * sign-in is the person's own terminal's, so its row says nothing of it.
- * Then its usage: one line for each limit value its sessions handed over,
- * its last refresh in words, and whether it offers "Refresh usage".
+ * The dialog keeps the logins alone: an account's usage, its last refresh
+ * and "Refresh usage" stand in the usage panel (./usage).
  */
 export interface AccountRow {
   id: number;
@@ -94,19 +94,6 @@ export interface AccountRow {
   fixed: boolean;
   signIn: string | null;
   offersSignIn: boolean;
-  usage: string[];
-  refreshed: string | null;
-  offersRefresh: boolean;
-}
-
-/** One limit value in words, `now` being the window's clock: its name, each value the agent gave and no other, and how long ago it arrived. The words of the name and of the status are ./usage's. */
-function limitWords(limit: AccountLimit, now: number): string {
-  const said = [
-    ...(limit.status === null ? [] : [statusWords(limit.status)]),
-    ...(limit.used === null ? [] : [`${String(Math.round(limit.used * 100))}% used`]),
-    ...(limit.resetsAt === null ? [] : [limit.resetsAt > now ? `resets in ${ageOf(now, limit.resetsAt)}` : "its reset time has passed"]),
-  ];
-  return `${windowWords(limit.window)}: ${said.length === 0 ? "Claude Code gave no value" : said.join(", ")}, as of ${ageOf(limit.at, now)} ago`;
 }
 
 /** An account's sign-in in words, as the agent last gave it, `now` being the window's clock: whether a login stands, and the time until it ends where the agent named an end. Once that time is past the login may have ended, which the agent says when asked again. */
@@ -118,12 +105,8 @@ function signInWords(account: Account, now: number): string | null {
   return account.loginEndsAt > now ? `Signed in, the login ends in ${ageOf(now, account.loginEndsAt)}` : "Signed in, the login may have ended";
 }
 
-/**
- * The rows of the Accounts dialog, in the daemon's order, System default
- * first, `now` being the window's clock. "Refresh usage" stands where the
- * usage panel offers it (./usage, `offersRefresh`).
- */
-export function accountRows(held: HeldAccounts | null, now: number, sessions: readonly SessionInfo[] = [], headless: readonly HeadlessInfo[] = []): AccountRow[] {
+/** The rows of the Accounts dialog, in the daemon's order, System default first, `now` being the window's clock. */
+export function accountRows(held: HeldAccounts | null, now: number): AccountRow[] {
   if (held === null) return [];
   return held.accounts.map((account) => ({
     id: account.id,
@@ -133,9 +116,6 @@ export function accountRows(held: HeldAccounts | null, now: number, sessions: re
     fixed: account.id === SYSTEM_DEFAULT_ID,
     signIn: signInWords(account, now),
     offersSignIn: account.folder !== null,
-    usage: account.limits.map((limit) => limitWords(limit, now)),
-    refreshed: refreshWords(account.refresh, now),
-    offersRefresh: offersRefresh(held, account, sessions, headless),
   }));
 }
 

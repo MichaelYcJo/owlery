@@ -48,8 +48,9 @@
 // appearance of the theme a first run opens in. The daemon keeps one account
 // beside System default, handed over by an empty folder of the run's own, and the parked
 // work item is set to it, so its line names it and the settings show the
-// account's field. The parked work item's shell pane runs under it, so its
-// row in the Accounts dialog offers no refresh. The person's default model of
+// account's field. The parked work item's shell pane runs under it, so the
+// account's block in the usage panel offers no refresh and counts that pane.
+// The person's default model of
 // the review rounds is set to Sonnet, so the Settings dialog shows that stage
 // off its default and the others on the Owl Chain's model. After the view of the
 // Accounts dialog the run presses "Add an account" there. The stand-in for
