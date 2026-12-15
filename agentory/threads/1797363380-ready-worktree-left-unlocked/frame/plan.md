@@ -57,3 +57,4 @@ Read on 2026-12-16: the issues of the milestone `release: 0.9.0` by `gh issue li
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-16 | Which frame statement this corrects: `frame/design.md` `## Removes`, the row of the pin of a refused removal, its words "lands in the case of row *A refusal kept*, whose refusal the repair does not answer" | The behaviour the pin held lands in the case of row *Path 1, refused*, which keeps a refusal the repair does not answer through two starts and reads row *Removed by hand* at its end; the row is rewritten in place. | Phase 1's build put no case of row *A refusal kept* alone, and the case of row *Path 1, refused* holds that behaviour (`trail/phases/phase-1.md`). | `trail/phases/phase-1.md`; `frame/design.md` *User scenarios & acceptance*. |
