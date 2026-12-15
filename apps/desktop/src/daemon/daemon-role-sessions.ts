@@ -403,6 +403,8 @@ export class RoleSessionsSubject {
       }
       // Each request was answered by the grant as it arrived, so its withdrawal leaves nothing to take back.
       if (event.type === "permission-withdrawn") return;
+      // What each model call used is no part of the session's state yet: the turn's `result` carries what it used.
+      if (event.type === "used") return;
       if (event.type === "text") {
         info.answer += event.text;
         this.headlessChanged(session);

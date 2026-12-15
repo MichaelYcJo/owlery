@@ -1,7 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import type { RoleEvent, RoleRun } from "../src/daemon/adapters/adapter";
-import { fakeAdapter } from "../src/daemon/adapters/fake";
+import { type FakeCall, fakeAdapter } from "../src/daemon/adapters/fake";
 import type { Usage } from "../src/shared/protocol-ledger";
 import type { RoleStage } from "../src/shared/protocol-roles";
 import { pause, until } from "./waits";
@@ -148,6 +148,52 @@ describe("the fake adapter", () => {
     expect((await run(fakeAdapter({ usage: used }), "Q")).at(-2)).toMatchObject({ type: "result", usage: used("Q") });
     expect((await run(fakeAdapter({ usage: () => null }), "Q")).at(-2)).toMatchObject({ type: "result", usage: null });
     expect((await run(fakeAdapter({ usage: used, fail: "result" }), "Q")).at(-2)).toEqual({ type: "result", text: "the fake adapter was told to fail", isError: true, usage: null });
+  });
+
+  it("reports each model call it is given as a `used` event, after its work and before its answer, and ends the turn at the call whose cost brings the sum to the start's dollar cap: an error result with `budget`, the usage of the calls made with their cost added up by model, exit 1, and no piece", async () => {
+    const call = (model: string, tokens: number, costUsd: number): FakeCall => ({ usage: { costUsd: null, converted: false, models: [{ model, inputTokens: tokens, outputTokens: 1, cacheReadTokens: 2, cacheWriteTokens: null, costUsd: null }] }, costUsd });
+    const calls = [call("owl-large", 10, 0.4), call("owl-small", 20, 0.4), call("owl-large", 30, 0.4)];
+    const adapter = fakeAdapter({ calls: () => calls });
+    const startWith = async (budgetUsd?: number): Promise<RoleEvent[]> => {
+      const events: RoleEvent[] = [];
+      await new Promise<void>((resolve, reject) => {
+        adapter
+          .start({ prompt: "Q", cwd: "/nowhere", role: { role: "proofer", stage: "round" }, ...(budgetUsd === undefined ? {} : { budgetUsd }) }, (event) => {
+            if (event.type !== "session") events.push(event);
+            if (event.type === "exit") resolve();
+          })
+          .catch(reject);
+      });
+      return events;
+    };
+    // No cap: each call is reported, then the answer as before.
+    expect((await startWith()).map((event) => event.type)).toEqual(["used", "used", "used", "text", "result", "exit"]);
+    expect((await startWith(5))[1]).toEqual({ type: "used", usage: calls[1]!.usage });
+    // A cap of $0.80 is reached by the second call, whose cost is added to the first's: the third is never made.
+    expect(await startWith(0.8)).toEqual([
+      { type: "used", usage: calls[0]!.usage },
+      { type: "used", usage: calls[1]!.usage },
+      {
+        type: "result",
+        text: "",
+        isError: true,
+        budget: true,
+        usage: {
+          costUsd: 0.8,
+          converted: false,
+          models: [
+            { model: "owl-large", inputTokens: 10, outputTokens: 1, cacheReadTokens: 2, cacheWriteTokens: null, costUsd: 0.4 },
+            { model: "owl-small", inputTokens: 20, outputTokens: 1, cacheReadTokens: 2, cacheWriteTokens: null, costUsd: 0.4 },
+          ],
+        },
+      },
+      { type: "exit", exitCode: 1, errorOutput: "" },
+    ]);
+    // A cap passed by one call ends the turn at it, and the calls of one model add up.
+    const last = (await startWith(0.9)).find((event) => event.type === "result");
+    expect(last).toMatchObject({ budget: true, usage: { costUsd: expect.closeTo(1.2, 5) as number, models: [{ model: "owl-large", inputTokens: 40, outputTokens: 2, cacheReadTokens: 4, costUsd: expect.closeTo(0.8, 5) as number }, { model: "owl-small" }] } });
+    // A cap above what the calls cost ends no turn, and a result of an ordinary end has no `budget`.
+    expect((await startWith(5)).find((event) => event.type === "result")).not.toHaveProperty("budget");
   });
 
   it("told to exit early, exits 1 without a result", async () => {

@@ -77,7 +77,9 @@ function firstOf(text: string): string {
  * the built-in tools the session holds, as one value so that no other
  * reaches it, and adds the role bundle as a plugin of this session alone,
  * the role's agent of it, the model it is launched on where it has one,
- * the file of rules appended to the system prompt, and the bundle's folder
+ * the file of rules appended to the system prompt, the option that has its
+ * stream carry each model call's counts as the call ends, the dollar cap
+ * where it has one, and the bundle's folder
  * among the folders the session works in, so it reads the bundle's other
  * documents. A role launch also turns Claude Code's own sandbox on in the
  * settings it passes, which on macOS runs each command under
@@ -116,7 +118,7 @@ export function claudeArgs(cwd: string, launch: RoleLaunch | "refresh"): string[
     "default",
     "--permission-prompt-tool",
     "stdio",
-    ...(launch === "refresh" ? ["--tools", "", "--max-turns", "1", "--no-session-persistence"] : ["--tools", launch.tools.join(","), "--plugin-dir", launch.bundleDir, "--agent", launch.agent, ...(launch.model === null ? [] : ["--model", launch.model]), "--append-system-prompt-file", launch.rulesFile]),
+    ...(launch === "refresh" ? ["--tools", "", "--max-turns", "1", "--no-session-persistence"] : ["--tools", launch.tools.join(","), "--plugin-dir", launch.bundleDir, "--agent", launch.agent, ...(launch.model === null ? [] : ["--model", launch.model]), "--append-system-prompt-file", launch.rulesFile, "--include-partial-messages", ...(launch.budgetUsd === undefined ? [] : ["--max-budget-usd", String(launch.budgetUsd)])]),
     // Last, because it takes every argument that follows it as a folder.
     "--add-dir",
     cwd,
@@ -133,6 +135,8 @@ export interface RoleLaunch {
   tools: readonly string[];
   sandbox: { allowWrite: readonly string[]; denyWrite: readonly string[]; denyRead: readonly string[]; allowRead: readonly string[] };
   scratch: string | null;
+  /** The dollar cap of the launch, as `--max-budget-usd`, or none. */
+  budgetUsd?: number;
 }
 
 /**
@@ -404,11 +408,43 @@ function limitsOf(record: Record<string, unknown>): RoleEvent[] {
   return windows.length > 0 ? windows : [limitOf(info, info.rateLimitType)];
 }
 
+/** The model calls that opened and have not closed: for each, by the id the stream names it with, its model and its input and cache counts, which its `message_start` carries. */
+export type OpenCalls = Map<string, { model: string; inputTokens: number | null; cacheReadTokens: number | null; cacheWriteTokens: number | null }>;
+
+/**
+ * What a `stream_event` line, which a launch with `--include-partial-messages`
+ * prints for each piece of a call, says of a call's counts. A call's
+ * `message_start` is kept in `open` with its model and its input and cache
+ * counts, and says nothing yet. Its `message_delta` carries the call's final
+ * `output_tokens`, as the call ends: the `assistant` line carries the count
+ * as the call opened, 1 for a call that wrote 777 (read 2026-12-16 on 2.1.347).
+ * It closes the call and gives one `used` event. A line of another kind of
+ * event, and a `message_delta` of a call that opened unseen, give none.
+ */
+function callEventsOf(record: Record<string, unknown>, keyed: boolean, open: OpenCalls): RoleEvent[] {
+  const event = recordOrNothing(record.event);
+  if (event === undefined) return [];
+  const message = recordOrNothing(event.message);
+  const id = typeof record.api_message_id === "string" ? record.api_message_id : message !== undefined && typeof message.id === "string" ? message.id : undefined;
+  if (id === undefined) return [];
+  if (event.type === "message_start") {
+    const counts = recordOrNothing(message?.usage) ?? {};
+    if (typeof message?.model === "string" && message.model !== "") open.set(id, { model: message.model, inputTokens: numberOf(counts.input_tokens), cacheReadTokens: numberOf(counts.cache_read_input_tokens), cacheWriteTokens: numberOf(counts.cache_creation_input_tokens) });
+    return [];
+  }
+  const call = open.get(id);
+  if (event.type !== "message_delta" || call === undefined) return [];
+  open.delete(id);
+  const { model, ...counted } = call;
+  return [{ type: "used", usage: { costUsd: null, converted: !keyed, models: [{ model, ...counted, outputTokens: numberOf(recordOrNothing(event.usage)?.output_tokens), costUsd: null }] } }];
+}
+
 /**
  * Maps one line of the output stream to neutral events: the text blocks of an
  * `assistant` message, the `result` line with what the turn used, what a
  * `rate_limit_event` line says of the account's limit, a request to use a
- * tool, and the withdrawal of one. Every other line is dropped, a
+ * tool, and the withdrawal of one, and with `open`, which a launch's run
+ * keeps, each model call's counts as the call ends. Every other line is dropped, a
  * control line of another kind among them, and so is a line that is not
  * JSON. The `init` line gives no event here: a run reports its `session`
  * from `sessionOf`, once. `held` is the tools a role launch named, and
@@ -416,7 +452,7 @@ function limitsOf(record: Record<string, unknown>): RoleEvent[] {
  * them is reported as a call of another kind, with no path. `keyed` is whether the session's login
  * names a key (`keyedLogin`), and false where nothing said so.
  */
-export function eventsForLine(line: string, held?: readonly string[], keyed = false): RoleEvent[] {
+export function eventsForLine(line: string, held?: readonly string[], keyed = false, open?: OpenCalls): RoleEvent[] {
   const record = recordOf(line);
   if (!record) return [];
   if (record.type === "control_request") {
@@ -430,6 +466,7 @@ export function eventsForLine(line: string, held?: readonly string[], keyed = fa
     return content.filter(isTextBlock).map((block) => ({ type: "text", text: block.text }));
   }
   if (record.type === "rate_limit_event") return limitsOf(record);
+  if (record.type === "stream_event") return open === undefined ? [] : callEventsOf(record, keyed, open);
   if (record.type === "result") {
     return [
       {
@@ -437,6 +474,8 @@ export function eventsForLine(line: string, held?: readonly string[], keyed = fa
         text: typeof record.result === "string" ? record.result : "",
         isError: record.is_error === true,
         usage: usageOf(record, keyed),
+        // The subtype of a turn the CLI ended at the cap `--max-budget-usd` gave (read 2026-12-16 on 2.1.347).
+        ...(record.subtype === "error_max_budget_usd" ? { budget: true as const } : {}),
       },
     ];
   }
@@ -537,7 +576,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
    * folder of shell snapshots that `start` adds once it knows the session's
    * config folder.
    */
-  const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"], given: RoleStart["stage"]): RoleLaunch => {
+  const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"], given: RoleStart["stage"], budgetUsd: RoleStart["budgetUsd"]): RoleLaunch => {
     if (!commands) throw new Error("the Claude adapter launches a role only with the places its commands may write, and was given none");
     const { bundleDir, rulesDir } = options;
     if (!bundleDir) throw new Error("this adapter was given no role bundle, so it launches no role");
@@ -547,7 +586,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
     mkdirSync(rulesDir, { recursive: true, mode: 0o700 });
     const rulesFile = join(rulesDir, sessionRulesFileName(role, text));
     writeWholeFile(rulesFile, text);
-    return { bundleDir, agent: agentOf(stage), model: model === undefined ? stage.model : model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: scratch === undefined ? [] : [scratch] }, scratch: scratch ?? null };
+    return { bundleDir, agent: agentOf(stage), model: model === undefined ? stage.model : model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: scratch === undefined ? [] : [scratch] }, scratch: scratch ?? null, ...(budgetUsd === undefined ? {} : { budgetUsd }) };
   };
 
   // The folder the login shell names, which a pane's `claude` reads, and `.claude` of the home where it names none, as Claude Code itself reads it.
@@ -558,10 +597,10 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
   return {
     name: "claude",
     features: ["role-tools", "permission-requests", "accounts", "limit-refresh", "limits"],
-    async start({ prompt, cwd, role, accountDir, refresh, commands, scratch, model, stage }, listener) {
+    async start({ prompt, cwd, role, accountDir, refresh, commands, scratch, model, stage, budgetUsd }, listener) {
       // The daemon launches a role's session or a refresh. A session that is neither would hold Claude Code's default tools with no grant to answer its calls, so none is launched.
       if (!role && refresh !== true) throw new Error("the Claude adapter launches a role or a refresh of an account's usage, and was given neither");
-      const made = role ? launchOf(role, commands, scratch, model, stage) : "refresh";
+      const made = role ? launchOf(role, commands, scratch, model, stage, budgetUsd) : "refresh";
       const { cli, path, configDir } = await located();
       // The account's folder, and under System default the folder the login shell names, as a pane of the work item would run under it.
       const folder = accountDir ?? configDir;
@@ -662,6 +701,8 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       // The session's own id and its model, as the first `init` line names them, and nothing until that line. The listener
       // hears them once, and a first `init` line that names no id leaves the session unnamed whatever a later one names.
       let named: ReturnType<typeof sessionOf>;
+      // The model calls that opened and have not closed, by the id the stream names them with.
+      const open: OpenCalls = new Map();
       const lines = createInterface({ input: child.stdout });
       lines.on("line", (line) => {
         if (refused) return;
@@ -684,7 +725,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
         if (control?.subtype === "can_use_tool") waiting.set(control.id, control.request.input);
         // The CLI waits for an answer to every request it makes, so one the adapter does not take is answered as an error.
         else if (control) respond({ subtype: "error", request_id: control.id, error: `Owlery answers no control request of the subtype ${String(control.subtype)}` });
-        for (const event of eventsForLine(line, launch === "refresh" ? undefined : launch.tools, keyed === true)) {
+        for (const event of eventsForLine(line, launch === "refresh" ? undefined : launch.tools, keyed === true, open)) {
           if (event.type === "permission-withdrawn") waiting.delete(event.id);
           // The turn is over, and the end of the input ends the session. An answer given after it is written nowhere: the ended stream takes none.
           if (event.type === "result") child.stdin.end();

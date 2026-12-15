@@ -40,12 +40,20 @@ export interface FakeAdapterOptions {
   logins?: AccountLogins;
   /** What the turn used, for the prompt and the role the session was started with, if any, on the result of a session that succeeds. Without it, and on the result of a session told to fail, the result carries no usage. */
   usage?: (prompt: string, role?: RoleStage) => Usage | null;
+  /** The model calls a session makes, for the prompt and the role it was started with, if any, after its work and before the first piece of its answer: each is reported as a `used` event as it ends. Where the session's start gave `budgetUsd` and the calls' costs added up reach it, the turn ends at that call: no piece follows, the result is an error with `budget` set and the usage of the calls made, with their cost, and the process exits 1. None when absent. */
+  calls?: (prompt: string, role?: RoleStage) => FakeCall[];
   /** The limit values a session's stream hands over, for the prompt and the role it was started with, if any, and whether it was started as a refresh: each is reported as a `limit` event after the pieces of the answer and before its result. None when absent. */
   limits?: (prompt: string, role: RoleStage | undefined, refresh: boolean) => Omit<Extract<RoleEvent, { type: "limit" }>, "type">[];
   /** The id and the model a session reports as its own, for the prompt and the role it was started with, if any. Without it each session reports the id `fake-<n>`, counted from 1 in each adapter, and the model `fake`. */
   session?: (prompt: string, role?: RoleStage) => { id: string; model: string | null };
   /** The stand-in live listing: the conversations that run under a config folder, asked at each call of `runningConversations`, which rejects with what it throws or rejects with. Without it none runs under any folder; null gives the adapter no live listing, as one that cannot tell. */
   running?: ((folder: string) => readonly RunningConversation[] | Promise<readonly RunningConversation[]>) | null;
+}
+
+/** One model call a fake session makes: what the call used, which the session reports as a `used` event as the call ends, and what the call costs in US dollars, which the session adds up against its start's `budgetUsd`. */
+export interface FakeCall {
+  usage: Usage;
+  costUsd: number;
 }
 
 /** The fake adapter, and what each of its starts was given, in their order, a start it was told to refuse among them: the places of a role's commands and its scratch folder, which it launches nothing to hold, are read there. */
@@ -125,6 +133,17 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
         }
         await options.work?.(cwd, prompt, role);
         if (stopped) return;
+        const made: FakeCall[] = [];
+        for (const call of options.calls?.(prompt, role) ?? []) {
+          await report({ type: "used", usage: call.usage });
+          made.push(call);
+          if (stopped) return;
+          const spent = made.reduce((sum, each) => sum + each.costUsd, 0);
+          if (given.budgetUsd !== undefined && spent >= given.budgetUsd) {
+            await report({ type: "result", text: "", isError: true, usage: spentBy(made, spent), budget: true });
+            return report({ type: "exit", exitCode: 1, errorOutput });
+          }
+        }
         const pieces = options.pieces?.(prompt, role) ?? [`${role ? `As the ${role.role} at the stage ${role.stage}, you asked: "${prompt}"` : `You asked: "${prompt}"`}${under}`];
         for (const text of pieces) await report({ type: "text", text });
         for (const limit of options.limits?.(prompt, role, refresh === true) ?? []) await report({ type: "limit", ...limit });
@@ -150,6 +169,20 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
       });
     },
   };
+}
+
+/** What the turn used, of the calls it made: their cost, and their models with their counts and cost added up by model, in the order the models first appear. */
+function spentBy(calls: FakeCall[], costUsd: number): Usage {
+  const models: Usage["models"] = [];
+  const add = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
+  for (const { usage, costUsd: cost } of calls) {
+    for (const used of usage.models) {
+      const held = models.find((model) => model.model === used.model);
+      if (held === undefined) models.push({ ...used, costUsd: cost });
+      else Object.assign(held, { inputTokens: add(held.inputTokens, used.inputTokens), outputTokens: add(held.outputTokens, used.outputTokens), cacheReadTokens: add(held.cacheReadTokens, used.cacheReadTokens), cacheWriteTokens: add(held.cacheWriteTokens, used.cacheWriteTokens), costUsd: add(held.costUsd, cost) });
+    }
+  }
+  return { costUsd, converted: calls[0]?.usage.converted ?? true, models };
 }
 
 /** The conversations of a config folder's stand-in transcripts, as the fake adapter's `listConversations` gives them. */
