@@ -41,6 +41,11 @@ await app.until(`!document.getElementById("release-dialog").open`, "the dialog c
 // that names the hook's measured time, or the bounds of the steps it encloses: the app's start and the waits that follow it.
 ```
 
+```iadd
+verdict: fixed ed20f8430
+answer: The three waits at `:97`, `:117` and `:135` name no bound now, so each takes `STATE_MS`, 30 s, under the case limit of 60 s, and a wait that runs out names what it read before Vitest ends the case. The hook's `120_000` stays, with a comment above `beforeAll` naming its measured time and why: the hook starts the built app and registers the repository through the form, which took 1.4 s, and 2.9 s slowed, on 2026-12-15 (`OWLERY_CASE_TIMES`). Its limit stands above `STATE_MS`, the bound of each of its six waits for a state, so a wait that runs out names what it read before Vitest ends the hook; Vitest's default hook limit of 10 s would end the hook first. `node apps/desktop/scripts/limits.mjs` at ed20f8430 prints for this file `limit …release-dialog.test.ts:76 120_000`, `limit …:83 STOP_MS` and `wait …:122 ms: 1_000`, the last a bound whose running out is the case's result, as its comment says. It prints no wait of `60_000`. The class is whole for this file by that listing. Waits of 60 s in other files, and the uncommented `120_000` of the hooks of `records-dialog.test.ts`, `shared-github-dialog.test.ts`, `machine-dialog.test.ts` and `adoptions-dialog.test.ts`, stand outside this finding and were not changed. `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/release-dialog.test.ts` in `apps/desktop` at ed20f8430 passed (`Tests 1 passed (1)`), and so did its run with `OWLERY_TEST_SLOW=1`. The case took 6.8 s, and 8.1 s slowed, at a load near 150. `git grep -n -e 60_000 -e "60 s"` over the work item's records and this file prints only this finding's own lines of `round-3.md`.
+```
+
 ## Confirmations
 
 ```iadd
