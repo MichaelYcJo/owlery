@@ -236,7 +236,7 @@ describe("the watch's merge of a delegated pull request", () => {
     // The store names another base for the first pull request, as before GitHub's base changed, so the watch takes its turn of release/x only at the merge, behind the second's.
     const w = await watching(undefined, { 1: "release/old" });
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === lacks(1) ? true : undefined));
-    w.gh.set("behind", "0");
+    // The press reads no tip of the base, so it merges where the watch holds.
     expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id })).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.first.id });
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([`${basename(w.second.worktree)} pr merge ${urlOf(2)} --squash --match-head-commit ${head(w.second.worktree)}`, `${basename(w.first.worktree)} pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`]);
   });
