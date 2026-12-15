@@ -2,7 +2,7 @@
 
 ## Scope confirmation
 
-The change adds the work item's `screenshots/` folder to what `stage-commit.ts#commitRecords` takes where a stage gives `corrected`, with a case for each of the three passes, and no phase or design choice stands in it.
+The change adds the work item's `screenshots/` folder to what `stage-commit.ts#commitRecords` takes where a stage gives `corrected`, with a case for each of the three passes. The session drew the frame after the build (`frame/design.md`, `frame/plan.md` with one phase), which states what the build holds.
 
 ## Not verified
 
@@ -13,4 +13,4 @@ The change adds the work item's `screenshots/` folder to what `stage-commit.ts#c
 
 ## Not done
 
-No frame was drawn (`Planning: none`), so no phase record, no `frame/plan.md` Status cell and no version move were written; the work item names no operational impact.
+No phase record was written: the frame was drawn after the build, and its one phase carries the build's commits in its Status cell. No version move was written, and `frame/plan.md` *Operational impact* names none.

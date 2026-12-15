@@ -6,7 +6,7 @@ The tree as read at `d4d4e1a75`.
 
 | Policy clause | What it fixes for this work |
 |---|---|
-| `docs/design.md` *Screenshots* | A pull request whose change touches what the window draws carries a shot of each view the change touches, committed in the work item's `screenshots/`, and the body links each at the head; so a shot a pass takes again belongs in the pass's commit, and no other view's. |
+| `docs/design.md` *A pull request that changes the window carries its screenshots* | A pull request whose change touches what the window draws carries a shot of each view the change touches, committed in the work item's `screenshots/`, and the body links each at the head; so a shot a pass takes again belongs in the pass's commit, and no other view's. |
 
 - `apps/desktop/src/daemon/stage-commit.ts#commitRecords` takes, where a stage gives `corrected`, only `gaps.md`, `changelog.md` and the files of `frame/` (`passWrites`), since #147 (read).
 - The three stages that give `corrected` are the round's fix pass (`build-stages.ts`), the pass on a failed check (`gate-failure-stages.ts`) and the batch of a person's line comments (`comment-stages.ts`); `daemon-chain-stage.ts#chainCommit` cannot pass it (read: the thirteen callers of `commitRecords(`).

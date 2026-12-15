@@ -32,11 +32,12 @@ argument, a coordinate or a count of what the build produced is no such
 line, as the rule *Before a fix pass hands back, its range and the work
 item's records are read whole against HEAD* states. Owlery writes the phase's Status cell of
 `frame/plan.md` with the commit your phase ends at, so you do not write it.
-The shots of the work item's `screenshots/` folder are yours to replace
-where a screenshot run you owe draws again a view whose shot the work item
-commits: copy that view's new file from the folder the run wrote into over
-the committed one, and copy in no other view. In a fix pass, a pass on a
-failed check or a batch of line comments, Owlery commits them with the pass's
+The shots of the work item's `screenshots/` folder are yours to write
+where a screenshot run you owe draws a view the work item's change
+touches: copy that view's new file from the folder the run wrote into the
+work item's `screenshots/`, over its committed file where the work item
+commits one, and copy in no other view. In a fix pass, a pass on a failed
+check or a batch of line comments, Owlery commits them with the pass's
 record.
 A write not named here is a write you do not make.
 
