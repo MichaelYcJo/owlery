@@ -23,8 +23,9 @@
 // the end of the daemon the window then asks for, since the main process is
 // the one that stops it (src/main/daemon-client.ts), and what the main
 // process found of a newer release, the person's ask for one, the click of
-// the menu's "Check for Updates…" and the person's word to download the
-// release, since only the main process asks GitHub and downloads
+// the menu's "Check for Updates…", the person's word to download the
+// release and the second word to restart into it, since only the main
+// process asks GitHub, downloads and hands the app to Electron's updater
 // (src/main/update.ts). Everything else goes
 // between the window and the daemon, over the protocol in ./protocol.
 import type { LookChoice } from "./appearance";
@@ -69,6 +70,8 @@ export const Channel = {
   updateMenu: "owlery:update-menu",
   /** The person's word to download the newer release the main process holds, answered once the download and its check have ended. */
   downloadUpdate: "owlery:download-update",
+  /** The person's word to restart into the downloaded release, answered only where the app keeps running: once the hand-over holds, the app quits before it answers. */
+  restartUpdate: "owlery:restart-update",
 } as const;
 
 /**
@@ -77,8 +80,9 @@ export const Channel = {
  * be said, a newer published release is available, by its version, its
  * download runs, with the whole percent of it that has arrived, the
  * downloaded app's signature and notarization are checked, the downloaded
- * app passed that check, or the download or the check failed and why, which
- * offers the version again.
+ * app passed that check, the app restarts into it on the person's second
+ * word, or the download or the check failed and why, which offers the
+ * version again.
  */
 export type UpdateState =
   | { kind: "cannot" }
@@ -87,6 +91,7 @@ export type UpdateState =
   | { kind: "downloading"; version: string; percent: number }
   | { kind: "checking"; version: string }
   | { kind: "downloaded"; version: string }
+  | { kind: "installing"; version: string }
   | { kind: "downloadFailed"; version: string; reason: string };
 
 /**
@@ -94,8 +99,9 @@ export type UpdateState =
  * cannot update itself, the running version is the newest published one, a
  * newer version is available, the newest published release holds no file an
  * app updates from, or GitHub could not be asked and why. While a download
- * runs, while its check runs and once the downloaded app passed it, the
- * answer is what the main process holds, and no look runs for the first two.
+ * runs, while its check runs, once the downloaded app passed it and while
+ * the app restarts into it, the answer is what the main process holds, and
+ * no look runs but for the third.
  */
 export type UpdateAnswer =
   | { kind: "cannot" }
@@ -103,7 +109,15 @@ export type UpdateAnswer =
   | { kind: "available"; version: string }
   | { kind: "notInstallable" }
   | { kind: "failed"; reason: string }
-  | Extract<UpdateState, { kind: "downloading" | "checking" | "downloaded" }>;
+  | Extract<UpdateState, { kind: "downloading" | "checking" | "downloaded" | "installing" }>;
+
+/**
+ * What the person's word to restart into the downloaded release answers
+ * where the app keeps running: the daemon at work was started from inside
+ * the app's folder, so the app does not install over it, or Electron's
+ * updater could not put the newer app in place, and why.
+ */
+export type UpdateRestart = { kind: "daemonAtWork"; version: string } | { kind: "installFailed"; version: string; reason: string };
 
 /** What follows the daemon's end: the daemon of the running build is started again, or the app quits and starts none. */
 export type DaemonEnd = "restart" | "quit";
@@ -201,4 +215,6 @@ export interface OwleryApi {
   onUpdateMenu(listener: () => void): void;
   /** The person's word to download the newer release the main process holds. It answers once the download and the check of the downloaded app have ended, and the main process tells each state on the way. */
   downloadUpdate(): Promise<void>;
+  /** The person's word to restart into the downloaded and checked release. It answers null where the main process holds no such release, and why the app keeps running where it does not install; where the install goes on, the app quits before it answers. */
+  restartUpdate(): Promise<UpdateRestart | null>;
 }

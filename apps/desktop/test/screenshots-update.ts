@@ -8,13 +8,18 @@
 // the notice of a newer release, which offers its download, the summary with
 // the status line ending in how far that download is, and the update's
 // dialog opened from the notice of the update's failure, which says what
-// failed and offers the download again. Each state is told on the main
-// process's channel, so the app asks GitHub nothing and downloads nothing.
+// failed and offers the download again, the update's dialog opened from the
+// notice of a downloaded release, which names the running sessions that keep
+// running and offers the restart, and that dialog after the restart's press,
+// which says that the running sessions of a daemon started from inside the
+// app's folder hold the install. Each state is told on the main process's
+// channel, and the main process's answer to the restart is stood in for, so
+// the app asks GitHub nothing, downloads nothing and quits not.
 import { Channel } from "../src/shared/ipc";
 import { app } from "./screenshots-app";
 
 /** The views this file draws. */
-export type UpdateView = "update-notice" | "update" | "update-download" | "update-downloading" | "update-failed";
+export type UpdateView = "update-notice" | "update" | "update-download" | "update-downloading" | "update-failed" | "update-restart" | "update-waits";
 
 /** The version the notice names. */
 const NEWER = "0.9.0";
@@ -69,6 +74,18 @@ export function updateViews(summary: () => Promise<void>): { show: Record<Update
         await summary();
         await told({ kind: "downloadFailed", version: NEWER, reason: "macOS does not accept the downloaded app as notarized" }, `The update to Owlery ${NEWER} failed.`, true);
       },
+      "update-restart": async () => {
+        await summary();
+        await told({ kind: "downloaded", version: NEWER }, `Owlery ${NEWER} is downloaded and checked.`, true);
+      },
+      "update-waits": async () => {
+        await summary();
+        // The main process's answer to the restart, stood in for: the daemon at work was started from inside the app's folder.
+        await app.evaluateMain(`(electron.ipcMain.removeHandler(${JSON.stringify(Channel.restartUpdate)}), electron.ipcMain.handle(${JSON.stringify(Channel.restartUpdate)}, () => ({ kind: "daemonAtWork", version: ${JSON.stringify(NEWER)} })), true)`);
+        await told({ kind: "downloaded", version: NEWER }, `Owlery ${NEWER} is downloaded and checked.`, true);
+        await app.click("#update-restart");
+        await app.until(`document.getElementById("update-head").textContent === "Owlery ${NEWER} waits for the running sessions"`, "the dialog's answer that the running sessions hold the install");
+      },
     },
     leave: {
       "update-notice": untold,
@@ -79,6 +96,8 @@ export function updateViews(summary: () => Promise<void>): { show: Record<Update
       "update-download": closed,
       "update-downloading": untold,
       "update-failed": closed,
+      "update-restart": closed,
+      "update-waits": closed,
     },
   };
 }

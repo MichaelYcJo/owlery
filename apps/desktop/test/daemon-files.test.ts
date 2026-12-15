@@ -3,7 +3,8 @@
 // the copy of a build's files into `builds/` of a run folder, the judgment of
 // a folder that stands there, the removal of the copies no daemon runs from,
 // the course of a start through them, and the hash of a copy's other files
-// that the build writes into the daemon's script. Each case builds a stand-in app
+// that the build writes into the daemon's script, and whether a daemon was
+// started from inside the app's folder. Each case builds a stand-in app
 // folder in a package's layout under a temporary folder of its own, and hands
 // the course a stand-in for the start of a daemon, which notes the script it
 // was handed and starts nothing. The cases that start a process stand in
@@ -16,7 +17,7 @@ import { dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildOf } from "../src/daemon/discovery";
 import { DaemonEnded } from "../src/main/daemon-client";
-import { buildsFolder, copyHash, copyRefusal, type DaemonStartActs, findOrStart, removeOtherCopies } from "../src/main/daemon-files";
+import { buildsFolder, copyHash, copyRefusal, type DaemonStartActs, findOrStart, removeOtherCopies, startedInside } from "../src/main/daemon-files";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -409,5 +410,18 @@ describe("copyHash", () => {
     const one = hashOf(standInApp(folder()));
     expect(one).toMatch(/^[0-9a-f]{64}$/u);
     expect(hashOf(standInApp(folder()))).toBe(one);
+  });
+});
+
+describe("startedInside", () => {
+  it("reads a daemon whose script stands under the app's folder, or whose daemon.json names none, as one started from inside it, and one whose script stands outside it, a folder beside it of a longer name among them, as one that was not (S9)", () => {
+    const app = "/Applications/Owlery.app";
+    expect(startedInside("/Applications/Owlery.app/Contents/Resources/app/dist/daemon.js", app)).toBe(true);
+    expect(startedInside(undefined, app)).toBe(true);
+    expect(startedInside("/Users/someone/Library/Application Support/Owlery/run/builds/abc/daemon.js", app)).toBe(false);
+    expect(startedInside("/Applications/Owlery.app.old/Contents/Resources/app/dist/daemon.js", app)).toBe(false);
+    expect(startedInside("/Applications/..Owlery/daemon.js", "/Applications")).toBe(true);
+    expect(startedInside(app, app)).toBe(false);
+    expect(startedInside("/Applications", app)).toBe(false);
   });
 });

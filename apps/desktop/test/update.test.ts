@@ -2,13 +2,14 @@
 // The update's course (src/main/update.ts) with a stand-in source, a
 // stand-in trust module and a stand-in timer: what it looks for at the start,
 // at each interval and at the person's ask, what it holds for the status
-// line, what it answers, and the download on the person's word with the
-// check of what arrived. The source's own configuration and its reading of
+// line, what it answers, the download on the person's word with the check
+// of what arrived, and the restart into it on the person's second word with
+// the daemon it reads first. The source's own configuration and its reading of
 // the library stand in ./update-source.test.ts, the trust module's checks in
 // ./update-trust.test.ts, and the window's words in ./view-update.test.ts.
 import { describe, expect, it } from "vitest";
 import type { UpdateState } from "../src/shared/ipc";
-import { type Fetched, type Look, LOOK_EVERY_MS, updateCourse } from "../src/main/update";
+import { type DaemonAtInstall, type Fetched, type Look, LOOK_EVERY_MS, updateCourse } from "../src/main/update";
 import type { Trust } from "../src/main/update-trust";
 
 /** A promise a case settles by hand. */
@@ -26,9 +27,11 @@ interface Download {
   ends: Fetched | Promise<Fetched>;
 }
 
-/** A course on a source that answers each look with the next of `looks`, or waits on the next of `held` where `looks` is empty, and each download with the next of `downloads`, a trust module that answers each zip with the next of `trusts`, a timer the case fires by hand, and a window that notes each state it is told. */
-function course(looks: Look[], { updates = true, held = [] as Promise<Look>[], downloads = [] as Download[], trusts = [] as (Trust | Promise<Trust>)[] } = {}) {
+/** A course on a source that answers each look with the next of `looks`, or waits on the next of `held` where `looks` is empty, each download with the next of `downloads`, and each install with the next of `installs`, the reason of a hand-over that failed or a promise to wait on, a trust module that answers each zip with the next of `trusts`, a daemon that each reading answers with the next of `daemons`, a timer the case fires by hand, and a window that notes each state it is told. A stand-in that is given no answer throws, so a call the case did not expect fails it. */
+function course(looks: Look[], { updates = true, held = [] as Promise<Look>[], downloads = [] as Download[], trusts = [] as (Trust | Promise<Trust>)[], installs = [] as (string | Promise<string>)[], daemons = [] as (DaemonAtInstall | null | Promise<DaemonAtInstall | null>)[] } = {}) {
   let asked = 0;
+  let installed = 0;
+  let read = 0;
   const fetched: string[] = [];
   const judged: string[] = [];
   const told: UpdateState[] = [];
@@ -48,6 +51,17 @@ function course(looks: Look[], { updates = true, held = [] as Promise<Look>[], d
         for (const percent of next.percents ?? []) progress(percent);
         return next.ends;
       },
+      install: async () => {
+        installed += 1;
+        const next = installs.shift();
+        if (next === undefined) throw new Error("the case gave the source no install");
+        return next;
+      },
+    },
+    daemon: async () => {
+      read += 1;
+      if (daemons.length === 0) throw new Error("the case gave no daemon to read");
+      return daemons.shift() ?? null;
     },
     trust: async (file) => {
       judged.push(file);
@@ -59,7 +73,7 @@ function course(looks: Look[], { updates = true, held = [] as Promise<Look>[], d
     every: (ms, run) => void timers.push({ ms, run }),
     tell: (state) => void told.push(state),
   });
-  return { made, told, timers, asked: () => asked, fetched, judged };
+  return { made, told, timers, asked: () => asked, fetched, judged, installed: () => installed, read: () => read };
 }
 
 /** Lets every promise that is already settled run what waits on it. */
@@ -260,5 +274,123 @@ describe("updateCourse", () => {
     expect(made.state()).toEqual({ kind: "downloaded", version: "0.9.0" });
     expect(await made.ask()).toEqual({ kind: "available", version: "0.9.1" });
     expect(told.at(-1)).toEqual({ kind: "available", version: "0.9.1" });
+  });
+  /** A course that holds 0.9.0 downloaded and checked, with the restart's installs and daemons, and the looks after the first. */
+  async function downloaded(more: { installs?: (string | Promise<string>)[]; daemons?: (DaemonAtInstall | null | Promise<DaemonAtInstall | null>)[]; looks?: Look[]; held?: Promise<Look>[] } = {}) {
+    const made = course([{ kind: "newer", version: "0.9.0" }, ...(more.looks ?? [])], { downloads: [{ ends: { kind: "downloaded", file: "/cache/a.zip" } }], trusts: [{ kind: "trusted" }], installs: more.installs ?? [], daemons: more.daemons ?? [], held: more.held ?? [] });
+    made.made.start();
+    await turn();
+    await made.made.download();
+    expect(made.made.state()).toEqual({ kind: "downloaded", version: "0.9.0" });
+    return made;
+  }
+
+  it("restarts on the person's second word into the version whose download passed its check, through the source's install, holds the restart while it runs, and is handed no act that stops a daemon, so it signals none (S8)", async () => {
+    const quits = gate<string>();
+    const { made, told, installed, read } = await downloaded({ installs: [quits.promise], daemons: [{ inside: false, runsNothing: false }] });
+    const restart = made.restart();
+    let answered = false;
+    void restart.then(() => {
+      answered = true;
+    });
+    await turn();
+    expect(read()).toBe(1);
+    expect(installed()).toBe(1);
+    expect(made.state()).toEqual({ kind: "installing", version: "0.9.0" });
+    expect(told.at(-1)).toEqual({ kind: "installing", version: "0.9.0" });
+    expect(answered).toBe(false);
+  });
+
+  it("does not install over a daemon started from inside the app's folder that runs something, answers why, and holds the version as downloaded again (S9)", async () => {
+    const { made, told, installed } = await downloaded({ daemons: [{ inside: true, runsNothing: false }] });
+    expect(await made.restart()).toEqual({ kind: "daemonAtWork", version: "0.9.0" });
+    expect(installed()).toBe(0);
+    expect(told.slice(-2)).toEqual([
+      { kind: "installing", version: "0.9.0" },
+      { kind: "downloaded", version: "0.9.0" },
+    ]);
+  });
+
+  it("installs over a daemon started from inside the app's folder that runs nothing, and where no daemon answers (S9)", async () => {
+    const idle = await downloaded({ installs: [gate<string>().promise], daemons: [{ inside: true, runsNothing: true }] });
+    void idle.made.restart();
+    await turn();
+    expect(idle.installed()).toBe(1);
+    const none = await downloaded({ installs: [gate<string>().promise], daemons: [null] });
+    void none.made.restart();
+    await turn();
+    expect(none.installed()).toBe(1);
+  });
+
+  it("answers a hand-over that failed with why, and holds the version as downloaded again, so the app keeps running and offers the restart again (S12)", async () => {
+    const reason = "Owlery runs from a place macOS does not let it be replaced in, such as its mounted .dmg. Move Owlery into Applications and open it from there, and it offers the update again";
+    const { made, told } = await downloaded({ installs: [reason], daemons: [{ inside: false, runsNothing: false }] });
+    expect(await made.restart()).toEqual({ kind: "installFailed", version: "0.9.0", reason });
+    expect(made.state()).toEqual({ kind: "downloaded", version: "0.9.0" });
+    expect(told.at(-1)).toEqual({ kind: "downloaded", version: "0.9.0" });
+  });
+
+  it("restarts from nothing but a version whose download passed its check: it reads no daemon and installs nothing where it offers a version, a download runs, its check runs or failed, the build cannot update itself, or a restart runs", async () => {
+    const ends = gate<Fetched>();
+    const trusted = gate<Trust>();
+    const { made, installed, read } = course([{ kind: "notNewer" }, { kind: "newer", version: "0.9.0" }], { downloads: [{ ends: { kind: "failed", reason: "No connection reached GitHub (net::ERR_NETWORK_CHANGED)" } }, { ends: ends.promise }], trusts: [trusted.promise] });
+    expect(await made.restart()).toBeNull();
+    await made.ask();
+    expect(await made.restart()).toBeNull();
+    await made.ask();
+    expect(made.state()).toEqual({ kind: "available", version: "0.9.0" });
+    expect(await made.restart()).toBeNull();
+    await made.download();
+    expect(made.state().kind).toBe("downloadFailed");
+    expect(await made.restart()).toBeNull();
+    const download = made.download();
+    await turn();
+    expect(made.state().kind).toBe("downloading");
+    expect(await made.restart()).toBeNull();
+    ends.open({ kind: "downloaded", file: "/cache/a.zip" });
+    await turn();
+    expect(made.state().kind).toBe("checking");
+    expect(await made.restart()).toBeNull();
+    trusted.open({ kind: "trusted" });
+    await download;
+    expect(read()).toBe(0);
+    expect(installed()).toBe(0);
+    const cannot = course([], { updates: false });
+    expect(await cannot.made.restart()).toBeNull();
+    expect(cannot.read()).toBe(0);
+    const running = await downloaded({ installs: [gate<string>().promise], daemons: [{ inside: false, runsNothing: true }] });
+    void running.made.restart();
+    await turn();
+    expect(await running.made.restart()).toBeNull();
+    expect(running.read()).toBe(1);
+    expect(running.installed()).toBe(1);
+  });
+
+  it("starts no look while the restart runs, at the timer or at the person's ask, and answers the ask with it (S16)", async () => {
+    const reading = gate<DaemonAtInstall | null>();
+    const { made, timers, asked } = await downloaded({ installs: [gate<string>().promise], daemons: [reading.promise] });
+    void made.restart();
+    await turn();
+    timers[0]?.run();
+    expect(await made.ask()).toEqual({ kind: "installing", version: "0.9.0" });
+    reading.open({ inside: false, runsNothing: true });
+    await turn();
+    timers[0]?.run();
+    expect(await made.ask()).toEqual({ kind: "installing", version: "0.9.0" });
+    expect(asked()).toBe(1);
+  });
+
+  it("restarts once a look under way has ended, and not where that look offers another version", async () => {
+    const next = gate<Look>();
+    const { made, timers, installed, read } = await downloaded({ held: [next.promise] });
+    timers[0]?.run();
+    const restart = made.restart();
+    await turn();
+    expect(read()).toBe(0);
+    next.open({ kind: "newer", version: "0.9.1" });
+    expect(await restart).toBeNull();
+    expect(made.state()).toEqual({ kind: "available", version: "0.9.1" });
+    expect(read()).toBe(0);
+    expect(installed()).toBe(0);
   });
 });

@@ -6,17 +6,23 @@
 // what the main process holds, and says each change of it while it stays
 // open. Where it offers the download, its press is the person's word, and the
 // dialog then says the download's states as the main process tells them.
-// Under its sentence it names the releases page, whose press opens it outside
-// Owlery. What the notice and the dialog say is ./view/update's.
+// Where it offers the restart into a downloaded release, it names the
+// sessions the daemon holds, which keep running, and its press is the second
+// word: the app quits, or the dialog says why it keeps running. Under its
+// sentence it names the releases page, whose press opens it outside Owlery.
+// What the notice and the dialog say is ./view/update's.
 import type { UpdateState } from "../shared/ipc";
 import { RELEASES_PAGE } from "../shared/releases";
 import { dialogOpen } from "./dialog";
+import { drawSections } from "./dialog-lists";
 import { byId, held } from "./shared";
 import { showStatus } from "./sidebar";
-import { RELEASES_PAGE_OPENS, RELEASES_PAGE_SAYS, shownOf, updateDialog, type UpdateShown } from "./view/update";
+import { runningSessions } from "./view/removal";
+import { keptSessions, RELEASES_PAGE_OPENS, RELEASES_PAGE_SAYS, shownOf, updateDialog, type UpdateShown } from "./view/update";
 
 const updateDialogElement = byId<HTMLDialogElement>("update-dialog");
 const downloadButton = byId<HTMLButtonElement>("update-download");
+const restartButton = byId<HTMLButtonElement>("update-restart");
 const closeButton = byId<HTMLButtonElement>("update-close");
 // The number of the dialog's last opening, so the answer to a look an earlier opening asked for draws nothing in a later one.
 let opening = 0;
@@ -24,13 +30,17 @@ let opening = 0;
 let saysHeld = false;
 
 function show(shown: UpdateShown | null): void {
-  const { head, says, download } = updateDialog(shown);
+  const { head, says, download, restart } = updateDialog(shown);
   byId("update-head").textContent = head;
   byId("update-says").textContent = says;
   downloadButton.hidden = download === null;
   downloadButton.textContent = download ?? "";
-  // A dialog holds one main button at most: the download where it is offered, and "Done" otherwise.
-  closeButton.className = download === null ? "primary" : "quiet";
+  restartButton.hidden = restart === null;
+  restartButton.textContent = restart ?? "";
+  // The sessions the daemon holds as the window lists them now, named where the dialog offers the restart they keep running through.
+  drawSections("update-sessions", restart === null ? [] : keptSessions(runningSessions(held.workItems, held.archived, held.sessions, held.headless, held.paneKinds)));
+  // A dialog holds one main button at most: the download or the restart where one is offered, and "Done" otherwise.
+  closeButton.className = download === null && restart === null ? "primary" : "quiet";
 }
 
 /** Opens the dialog from the status line's notice, on what the main process holds. Nothing opens over another dialog. */
@@ -61,6 +71,16 @@ function download(): void {
   void window.owlery.downloadUpdate();
 }
 
+/** The person's second word: the app quits into the downloaded release, or the main process answers why it keeps running, which the dialog says where it is still open from the same opening. Until then the dialog says what the main process holds. */
+async function restart(): Promise<void> {
+  saysHeld = true;
+  const mine = opening;
+  const answer = await window.owlery.restartUpdate();
+  if (answer === null || mine !== opening || !updateDialogElement.open) return;
+  saysHeld = false;
+  show(answer);
+}
+
 /** Takes what the main process tells, and says it in the dialog where the dialog says what the main process holds. A state the status line names nothing of leaves the dialog's words as they stand. */
 function takeState(state: UpdateState): void {
   held.update = state;
@@ -80,5 +100,6 @@ export function initUpdate(): void {
   // The main process opens an `http` or `https` address alone, and none in an app started in the background.
   page.addEventListener("click", () => void window.owlery.openLink(RELEASES_PAGE));
   downloadButton.addEventListener("click", download);
+  restartButton.addEventListener("click", () => void restart());
   closeButton.addEventListener("click", () => updateDialogElement.close());
 }

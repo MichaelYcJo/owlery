@@ -4,7 +4,9 @@
 // person replaces the app's folder whole. So the packaged app starts its
 // daemon from a copy of those files in `builds/` of the run folder, under the
 // name of the daemon's build, and removes each copy but the one the daemon
-// that answers was started from. The build writes into the daemon's script
+// that answers was started from. It also says whether a daemon was started
+// from inside the app's folder, which the update's restart reads (./update).
+// The build writes into the daemon's script
 // the hash of the copy's other files (`copyHash`), so a change of any of them
 // makes another build. An app started from a checkout starts its
 // daemon from `dist/`, which a developer rebuilds on purpose. The folders,
@@ -14,7 +16,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { buildOf } from "../daemon/discovery";
 import { DaemonEnded } from "./daemon-client";
 
@@ -78,6 +80,19 @@ export function copyRefusal(folder: string, refused: string): string {
 /** Whether a copy may be run: its script has the bytes of the build it is named for. A script that is absent or cannot be read has none. */
 export function mayRun(copy: string, build: string): boolean {
   return buildOf(join(copy, "daemon.js")) === build;
+}
+
+/**
+ * Whether a daemon runs from inside the app's folder `app`, which an update
+ * replaces whole: the script its `daemon.json` names stands under `app`, or
+ * the file names none, as a daemon of a build before the copies left it
+ * (`Discovery.script`). A daemon started from a copy under `builds/` stands
+ * outside it.
+ */
+export function startedInside(script: string | undefined, app: string): boolean {
+  if (script === undefined) return true;
+  const path = relative(app, script);
+  return path !== "" && path !== ".." && !path.startsWith(`..${sep}`);
 }
 
 /** True while a process with this id exists. One of another user is there, and answers EPERM. */

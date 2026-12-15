@@ -4,10 +4,13 @@
 // itself, the status line's notice of a newer release with the dialog it
 // opens, told on the channel the main process tells it on, and the dialog's
 // download, whose press reaches the main process and whose states the dialog
-// and the status line say as they are told. The course that decides what is
-// told stands in ./update.test.ts. The program `OWLERY_OPENER`
-// names notes each address the window opens, as the system's browser would
-// open it.
+// and the status line say as they are told, and the dialog's restart, which
+// names the sessions the daemon holds as kept, whose press reaches the main
+// process, and which says why the app keeps running where it answers so. The
+// course that decides what is told stands in ./update.test.ts. The program
+// `OWLERY_OPENER` names notes each address the window opens, as the system's
+// browser would open it. Each pane's process is the receiver of ./fixtures,
+// so no shell of the person's starts.
 import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +18,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Channel } from "../src/shared/ipc";
 import { RELEASES_PAGE } from "../src/shared/releases";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { openReceiverPane, RECEIVER } from "./korean-pane";
 import { removeFolder } from "./remove-folder";
+import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
@@ -23,6 +28,7 @@ describe("the update in the built app", () => {
   let app: BuiltApp;
   let folder: string;
   let openedFile: string;
+  let repository: ReturnType<typeof temporaryRepository>;
 
   /** The addresses the opener was handed, in the order it was. */
   const opened = (): string[] => {
@@ -38,6 +44,9 @@ describe("the update in the built app", () => {
   /** The dialog's foot: the download it offers, by its label, or null where it is hidden, and which of its buttons is the main one. */
   const foot = (): Promise<{ download: string | null; main: string[] }> =>
     app.evaluate(`(() => { const download = document.getElementById("update-download"); return { download: download.hidden ? null : download.textContent, main: [...document.querySelectorAll("#update-dialog .row.end button.primary:not([hidden])")].map((button) => button.textContent) }; })()`);
+  /** The restart the dialog's foot offers, by its label, or null where it is hidden, and the sections of sessions it names under its sentence, each its heading and its lines, or none where they are hidden. */
+  const restart = (): Promise<{ restart: string | null; sessions: string[][] }> =>
+    app.evaluate(`(() => { const restart = document.getElementById("update-restart"); const sessions = document.getElementById("update-sessions"); return { restart: restart.hidden ? null : restart.textContent, sessions: sessions.hidden ? [] : [...sessions.querySelectorAll("section")].map((section) => [section.querySelector("h3").textContent, ...[...section.querySelectorAll("li")].map((line) => line.textContent)]) }; })()`);
   /** The status line's notice of a newer release, or null where the line holds none. */
   const notice = (): Promise<string | null> => app.evaluate(`document.querySelector("#status #update-notice")?.textContent ?? null`);
   /** Tells the window a state on the main process's channel, as the course tells it. */
@@ -51,9 +60,8 @@ describe("the update in the built app", () => {
     folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-update-")));
     openedFile = join(folder, "opened");
     const opener = standIn(join(folder, "opener.sh"), `printf '%s\\n' "$@" >> '${openedFile}'`);
-    // The login shell ends at once, so no pane of the person's starts.
-    const shell = standIn(join(folder, "shell"), "exit 0");
-    app = await BuiltApp.start({ SHELL: shell, OWLERY_OPENER: opener }, { inspectMain: true });
+    repository = temporaryRepository();
+    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: repository.root, OWLERY_RECEIVER_FILE: join(repository.base, "received"), OWLERY_OPENER: opener }, { inspectMain: true });
     await app.until(`document.getElementById("status")?.textContent === "Daemon running, no agent"`, "the daemon's state in the status line");
   }, 120_000);
 
@@ -62,6 +70,7 @@ describe("the update in the built app", () => {
   afterAll(async () => {
     await app?.stop();
     if (folder) removeFolder(folder);
+    repository?.remove();
   }, STOP_MS);
 
   it('says at "Check for Updates…" that an app started in the background does not update itself, names the releases page, whose press opens it, and ends its status line in no notice (S2, S5)', async () => {
@@ -134,6 +143,36 @@ describe("the update in the built app", () => {
     await app.until(`document.querySelector("#status #update-notice") === null`, "the notice taken back");
     expect((await dialog()).head).toBe("Owlery 9.9.7 is downloaded");
     await done();
+  });
+
+  // It puts a handler of its own on the main process's channel of the restart, which the app keeps until it stops and no later case asks.
+  it('offers the restart into the downloaded version, names the live pane as a session that keeps running, takes its press to the main process, says the restart while the main process holds it, and says why the app keeps running where the main process answers that the daemon at work started from inside the app\'s folder (S8, S9)', async () => {
+    // The main process's own handler first: in an app that cannot update itself the course holds no downloaded version, so the word installs nothing and answers null.
+    expect(await app.evaluate<string>(`window.owlery.restartUpdate().then((answer) => JSON.stringify(answer), (error) => String(error))`)).toBe("null");
+    // The app starts in the background, and the page of a window without the system's focus reports none.
+    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await openReceiverPane(app, repository.repo, join(repository.base, "received"));
+    await app.evaluateMain(`(electron.ipcMain.removeHandler(${JSON.stringify(Channel.restartUpdate)}), electron.ipcMain.handle(${JSON.stringify(Channel.restartUpdate)}, (event) => { globalThis.updateRestarts = (globalThis.updateRestarts ?? 0) + 1; event.sender.send(${JSON.stringify(Channel.updateChanged)}, { kind: "installing", version: "9.9.5" }); return new Promise((answer) => { globalThis.answerRestart = () => answer({ kind: "daemonAtWork", version: "9.9.5" }); }); }), true)`);
+    await tell({ kind: "downloaded", version: "9.9.5" });
+    await app.until(`document.querySelector("#status #update-notice")?.textContent === "Owlery 9.9.5 is downloaded and checked."`, "the notice of 9.9.5 downloaded");
+    await app.click("#update-notice");
+    await app.until(`document.getElementById("update-dialog").open`, "the update's dialog open");
+    expect((await dialog()).head).toBe("Owlery 9.9.5 is downloaded");
+    expect(await foot()).toEqual({ download: null, main: ["Restart"] });
+    expect(await restart()).toEqual({ restart: "Restart", sessions: [["Running sessions that keep running", "Shell in Korean input"]] });
+    await app.click("#update-restart");
+    await app.until(`document.getElementById("update-head").textContent === "Restarting into Owlery 9.9.5"`, "the dialog's sentence of the restart told");
+    expect(await app.evaluateMain<number>(`globalThis.updateRestarts`)).toBe(1);
+    expect(await notice()).toBe("Owlery restarts into 9.9.5.");
+    expect(await restart()).toEqual({ restart: null, sessions: [] });
+    await app.evaluateMain(`(globalThis.answerRestart(), true)`);
+    await app.until(`document.getElementById("update-head").textContent === "Owlery 9.9.5 waits for the running sessions"`, "the dialog's sentence of the daemon at work");
+    expect((await dialog()).says).toBe('The daemon was started from inside this version\'s folder, which the install replaces, so its running sessions could open no new pane after it. Wait until they end, or choose "Restart Daemon…" in the Owlery menu, which ends them, and then choose Restart again.');
+    expect(await foot()).toEqual({ download: null, main: ["Done"] });
+    expect(await restart()).toEqual({ restart: null, sessions: [] });
+    await done();
+    await tell({ kind: "none" });
+    await app.until(`document.querySelector("#status #update-notice") === null`, "the notice taken back");
   });
 
   // The last case of the file: it puts a handler of its own on the main process's channel, which the app keeps until it stops.

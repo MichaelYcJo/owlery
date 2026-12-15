@@ -68,6 +68,7 @@ const api: OwleryApi = {
     ipcRenderer.on(Channel.updateMenu, () => listener());
   },
   downloadUpdate: () => ipcRenderer.invoke(Channel.downloadUpdate),
+  restartUpdate: () => ipcRenderer.invoke(Channel.restartUpdate),
 };
 
 contextBridge.exposeInMainWorld("owlery", api);

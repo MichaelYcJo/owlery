@@ -1,17 +1,18 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, screen, shell } from "electron";
+import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, screen, shell } from "electron";
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lookChoice } from "../shared/appearance";
-import { Channel, type DaemonConnection, type DaemonEnd, type DaemonFailure, type EditorState, type InstalledApp, type PathFound, type UpdateAnswer, type UpdateState } from "../shared/ipc";
+import { Channel, type DaemonConnection, type DaemonEnd, type DaemonFailure, type EditorState, type InstalledApp, type PathFound, type UpdateAnswer, type UpdateRestart, type UpdateState } from "../shared/ipc";
 import { UPDATE_CONFIG_NAME } from "../shared/releases";
 import { groundAtStart, readAppearance, writeAppearance } from "./appearance";
 import { closeHides, quitsWithLastWindow, showInBackground, takeBackground } from "./background";
 import { chooseClipboard, pastedImage } from "./clipboard";
-import { answeringDaemon, daemonForLoad, ensureDaemon, otherBuild, stopDaemon } from "./daemon-client";
+import { readDiscovery, readyOf } from "../daemon/discovery";
+import { answeringDaemon, daemonForLoad, ensureDaemon, otherBuild, runsNothing, stopDaemon } from "./daemon-client";
 import { daemonControl } from "./daemon-control";
-import { findOrStart } from "./daemon-files";
+import { findOrStart, startedInside } from "./daemon-files";
 import { dockImage } from "./dock-image";
 import { readCreateChoice, writeCreateChoice } from "./create-choice";
 import { readEditor, writeEditor } from "./editor";
@@ -50,9 +51,10 @@ import { leastWidth, WINDOW_SIZE } from "./window-size";
 // hides the window at its close, so its page keeps raising the
 // notifications. In a build that can update itself it looks for a newer
 // published release at its start, every six hours and when a person chooses
-// "Check for Updates…", tells the window what it found, and on the person's
+// "Check for Updates…", tells the window what it found, on the person's
 // word downloads it and checks the downloaded app's signature and
-// notarization.
+// notarization, and on the person's second word quits into it, leaving the
+// daemon running.
 const userData = app.getPath("userData");
 const runDir = join(userData, "run");
 // A start a test or an agent makes: the app takes neither the system's focus nor the person's keyboard, its window lets the person's pointer through and draws nothing on the screen, and its page raises no notification of the system's.
@@ -90,7 +92,7 @@ const held = chooseClipboard(background, {
 });
 // The folder a pasted image is written into, in the system's temporary folder, which on macOS is the person's own.
 const pastedFolder = join(tmpdir(), "owlery-pasted");
-// Whether the app is quitting. From Electron's `before-quit` on, a close of the window closes it, so Quit ends the app.
+// Whether the app is quitting. From Electron's `before-quit` on, a close of the window closes it, so Quit ends the app. A restart into an update closes the windows before `before-quit`, so Electron's updater says it first, in `before-quit-for-update`, and the window that would hide at its close closes then too.
 let quitting = false;
 app.on("before-quit", () => {
   quitting = true;
@@ -130,12 +132,21 @@ const control = daemonControl({
   stop: () => stopDaemon(runDir),
   quit: () => app.quit(),
 });
-// The look for a newer release and its download (./update), through electron-updater (./update-source), with the downloaded app judged against the running app's signature (./update-trust). A build that holds no update configuration beside Electron's binary, as one signed ad hoc and one started from a checkout, and an app started in the background ask GitHub nothing, and never load the library. The library stands outside the bundle, in the package's `node_modules`, and loads at the first look. It is required and not imported: an import of the CommonJS package names no `autoUpdater`, which the package defines through a getter.
+// The running app's bundle, three folders above its binary, `Owlery.app/Contents/MacOS/Owlery`, which Electron's updater replaces whole.
+const runningApp = join(process.execPath, "..", "..", "..");
+// Whether this build can update itself: a build that holds no update configuration beside Electron's binary, as one signed ad hoc and one started from a checkout, and an app started in the background cannot (./update-source).
+const updates = updatesItself(background, existsSync(join(process.resourcesPath, UPDATE_CONFIG_NAME)));
+// The look for a newer release, its download and the restart into it (./update), through electron-updater (./update-source), with the downloaded app judged against the running app's signature (./update-trust). A build that holds no update configuration beside Electron's binary, as one signed ad hoc and one started from a checkout, and an app started in the background ask GitHub nothing, and never load the library. The library stands outside the bundle, in the package's `node_modules`, and loads at the first look. It is required and not imported: an import of the CommonJS package names no `autoUpdater`, which the package defines through a getter.
 const update = updateCourse({
-  updates: updatesItself(background, existsSync(join(process.resourcesPath, UPDATE_CONFIG_NAME))),
+  updates,
   source: updateSource(async () => (require("electron-updater") as typeof import("electron-updater")).autoUpdater),
-  // The running app's bundle stands three folders above its binary, `Owlery.app/Contents/MacOS/Owlery`.
-  trust: updateTrust(systemTrust(join(process.execPath, "..", "..", ".."))),
+  trust: updateTrust(systemTrust(runningApp)),
+  // The daemon the run folder's `daemon.json` names, where it answers: whether it was started from inside the running app's bundle (./daemon-files, `startedInside`), and whether its lists show that it runs nothing (./daemon-client, `runsNothing`). A daemon that no longer runs refuses the connection at once, and one that runs holds its answer while it reads git again, so the wait is long.
+  daemon: async () => {
+    const found = readDiscovery(runDir);
+    const ready = found === undefined ? undefined : await readyOf(found, 10_000);
+    return found === undefined || ready === undefined ? null : { inside: startedInside(found.script, runningApp), runsNothing: runsNothing(ready) };
+  },
   version: app.getVersion(),
   every: (ms, run) => void setInterval(run, ms),
   tell: (state: UpdateState) => {
@@ -303,6 +314,14 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.checkForUpdates, (): Promise<UpdateAnswer> => update.ask());
   // The person's word to download the newer release, which the course takes only where it offers one.
   ipcMain.handle(Channel.downloadUpdate, (): Promise<void> => update.download());
+  // The person's second word, which the course takes only where it holds a release whose check passed. Where the install goes on, the app quits before it answers.
+  ipcMain.handle(Channel.restartUpdate, (): Promise<UpdateRestart | null> => update.restart());
+  // Electron's updater closes the windows before `before-quit` at a restart into an update, and says so here first, so a window's close then closes it and the app quits. Only a build that can update itself hands Electron's updater anything.
+  if (updates) {
+    autoUpdater.on("before-quit-for-update", () => {
+      quitting = true;
+    });
+  }
   // A packaged app is given no image, and the Dock shows its bundle's icon file (./dock-image).
   const dockIcon = dockImage(app.isPackaged, __dirname);
   if (process.platform === "darwin" && dockIcon !== null) {

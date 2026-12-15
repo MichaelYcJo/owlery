@@ -6,7 +6,10 @@
 // release decides, and it downloads nothing until the person asks and
 // installs nothing at a quit. On the person's word it downloads the zip of
 // the app the last look found newer, which the library checks against the
-// hash the release states, and says how far the download is. Whether a build
+// hash the release states, and says how far the download is. On the
+// person's second word it hands the downloaded release to Electron's
+// updater, which quits the app and starts the newer one, and it reads a
+// hand-over that failed from the library's `error` event. Whether a build
 // can update itself at all is decided here too, from the update
 // configuration's presence. The library is passed in as a loader, and the
 // main process loads it at the first look of a build that can update itself
@@ -23,9 +26,12 @@ export interface Updater {
   checkForUpdates(): Promise<{ isUpdateAvailable: boolean; updateInfo: { version: string } } | null>;
   /** Downloads the release the last check found newer, and answers the paths of the files it wrote. */
   downloadUpdate(): Promise<string[]>;
+  /** Has Electron's updater fetch the downloaded zip from the library, install it once the app quits, and quit the app and start the newer one. A failure on the way is emitted on `error`. */
+  quitAndInstall(): void;
   on(event: "download-progress", listener: (info: { percent: number }) => void): unknown;
   on(event: "error", listener: (error: Error) => void): unknown;
   off(event: "download-progress", listener: (info: { percent: number }) => void): unknown;
+  off(event: "error", listener: (error: Error) => void): unknown;
 }
 
 /**
@@ -45,7 +51,8 @@ export function updatesItself(background: boolean, configured: boolean): boolean
  * from the call that failed, so the library's `error` event is taken and
  * dropped: an `error` the library emits with no listener, as it emits each
  * error of Electron's own updater, would end in an exception of the main
- * process that nothing catches.
+ * process that nothing catches. The install, which no call answers, listens
+ * to that event itself while it runs.
  */
 export function configured<T extends Updater>(updater: T): T {
   updater.autoDownload = false;
@@ -92,6 +99,19 @@ export function failedDownload(error: unknown): Fetched {
   return { kind: "failed", reason: reasonOf(error, "The download failed with no reason") };
 }
 
+/**
+ * What a hand-over to Electron's updater that failed says: an app that runs
+ * from a place macOS does not let it be replaced in, as the mounted `.dmg`
+ * or a folder of a download macOS runs it from a copy of, which Electron's
+ * updater names a read-only volume, or, as a look's failure names it, the
+ * first line of any other failure's message.
+ */
+export function failedInstall(error: unknown): string {
+  const said = error instanceof Error ? error.message : String(error);
+  if (/\bread-only volume\b/iu.test(said)) return "Owlery runs from a place macOS does not let it be replaced in, such as its mounted .dmg. Move Owlery into Applications and open it from there, and it offers the update again";
+  return reasonOf(error, "The install failed with no reason");
+}
+
 /** The reason a call of the library failed, as a look and a download share it, or `none` where its message says nothing. */
 function reasonOf(error: unknown, none: string): string {
   const { code, statusCode, message } = (error ?? {}) as { code?: unknown; statusCode?: unknown; message?: unknown };
@@ -111,7 +131,9 @@ function reasonOf(error: unknown, none: string): string {
  * look asks the library once and turns its answer or its failure into a look.
  * A load that failed is tried again at the next look. A download asks the
  * library for the release its last look found, takes its progress while it
- * runs, and answers the zip of the app among the files it wrote.
+ * runs, and answers the zip of the app among the files it wrote. An install
+ * asks the library to quit and install, and answers the first failure the
+ * library emits or the call throws; where none comes, the app quits.
  */
 export function updateSource(load: () => Promise<Updater>): UpdateSource {
   let updater: Promise<Updater> | null = null;
@@ -143,6 +165,26 @@ export function updateSource(load: () => Promise<Updater>): UpdateSource {
       } finally {
         made?.off("download-progress", listener);
       }
+    },
+    async install() {
+      let made: Updater;
+      try {
+        made = await loaded();
+      } catch (error) {
+        return failedInstall(error);
+      }
+      return new Promise<string>((answer) => {
+        const failed = (error: unknown): void => {
+          made.off("error", failed);
+          answer(failedInstall(error));
+        };
+        made.on("error", failed);
+        try {
+          made.quitAndInstall();
+        } catch (error) {
+          failed(error);
+        }
+      });
     },
   };
 }

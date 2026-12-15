@@ -1,18 +1,22 @@
 // layer: logic
 // The update's source (src/main/update-source.ts) without the library: which
 // build asks GitHub at all, how the updater is set, what a look makes of the
-// library's answer and of its failures, and what a download passes on and
-// ends in, each failure in the shape the library gives it
+// library's answer and of its failures, what a download passes on and ends
+// in, and what an install hands on and answers, each failure in the shape the
+// library gives it
 // (builder-util-runtime's `newError` and `HttpError`, as electron-updater
 // 6.8.11 throws them).
 import { describe, expect, it } from "vitest";
-import { configured, failedDownload, failedLook, lookOf, type Updater, updateSource, updatesItself } from "../src/main/update-source";
+import { configured, failedDownload, failedInstall, failedLook, lookOf, type Updater, updateSource, updatesItself } from "../src/main/update-source";
 
 /** What a stand-in download does: the percents it emits in order, then the files it answers or the error it throws. */
 type Downloaded = { percents: number[]; ends: string[] | Error };
 
-/** An updater as the library makes it for a running prerelease, with the defaults it then sets, that answers each check with the next of `answers`, a result or an error it throws, and each download with the next of `downloads`, emitting its percents to the listeners of `download-progress` as the library does. It notes at each check whether it was set as `configured` sets it, and keeps its listeners by event. */
-function updater(answers: (Awaited<ReturnType<Updater["checkForUpdates"]>> | Error)[], downloads: Downloaded[] = []): Updater & { checkedSet: boolean[]; listeners: Map<string, ((value: never) => void)[]> } {
+/** What a stand-in install does at `quitAndInstall`: throw an error, or nothing, as the call returns once it asked Electron's updater, which emits a failure later on `error`. */
+type Installed = Error | "returns";
+
+/** An updater as the library makes it for a running prerelease, with the defaults it then sets, that answers each check with the next of `answers`, a result or an error it throws, each download with the next of `downloads`, emitting its percents to the listeners of `download-progress` as the library does, and each install with the next of `installs`. It notes at each check whether it was set as `configured` sets it, counts its installs, and keeps its listeners by event. */
+function updater(answers: (Awaited<ReturnType<Updater["checkForUpdates"]>> | Error)[], downloads: Downloaded[] = [], installs: Installed[] = []): Updater & { checkedSet: boolean[]; installed: number; listeners: Map<string, ((value: never) => void)[]> } {
   const listeners = new Map<string, ((value: never) => void)[]>();
   return {
     autoDownload: true,
@@ -20,6 +24,7 @@ function updater(answers: (Awaited<ReturnType<Updater["checkForUpdates"]>> | Err
     allowPrerelease: true,
     allowDowngrade: true,
     checkedSet: [],
+    installed: 0,
     listeners,
     async checkForUpdates() {
       this.checkedSet.push(!this.autoDownload && !this.autoInstallOnAppQuit && !this.allowPrerelease && !this.allowDowngrade);
@@ -33,6 +38,12 @@ function updater(answers: (Awaited<ReturnType<Updater["checkForUpdates"]>> | Err
       for (const percent of next.percents) for (const listener of listeners.get("download-progress") ?? []) (listener as (info: { percent: number }) => void)({ percent });
       if (next.ends instanceof Error) throw next.ends;
       return next.ends;
+    },
+    quitAndInstall() {
+      this.installed += 1;
+      const next = installs.shift();
+      if (next === undefined) throw new Error("the case gave the updater no install");
+      if (next instanceof Error) throw next;
     },
     on(event: string, listener: (value: never) => void) {
       listeners.set(event, [...(listeners.get(event) ?? []), listener]);
@@ -158,6 +169,56 @@ describe("updateSource", () => {
       throw new Error("Cannot find module 'electron-updater'");
     });
     expect(await source.download(() => undefined)).toEqual({ kind: "failed", reason: "Cannot find module 'electron-updater'" });
+  });
+});
+
+describe("updateSource's install", () => {
+  /** Emits `error` on the updater as the library does, to each listener it holds. */
+  const emit = (made: ReturnType<typeof updater>, error: Error): void => {
+    for (const listener of made.listeners.get("error") ?? []) (listener as (error: Error) => void)(error);
+  };
+  /** The message Electron's updater emits where the app runs from a read-only volume, as Squirrel.Mac words it. */
+  const READ_ONLY = "Cannot update while running on a read-only volume. The application is on a read-only volume. Please move the application and try again.";
+
+  it("hands the downloaded release to Electron's updater through the library, and answers nothing while no failure comes, as the app then quits (S8)", async () => {
+    const made = updater([], [], ["returns"]);
+    const source = updateSource(async () => made);
+    let answered = false;
+    void source.install().then(() => {
+      answered = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(made.installed).toBe(1);
+    expect(made.listeners.get("error")).toHaveLength(2);
+    expect(answered).toBe(false);
+  });
+
+  it("answers a hand-over that failed later with why, read from the library's error event, and stops listening to it (S12)", async () => {
+    const made = updater([], [], ["returns"]);
+    const source = updateSource(async () => made);
+    const install = source.install();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    emit(made, new Error(READ_ONLY));
+    expect(await install).toBe("Owlery runs from a place macOS does not let it be replaced in, such as its mounted .dmg. Move Owlery into Applications and open it from there, and it offers the update again");
+    expect(made.listeners.get("error")).toHaveLength(1);
+  });
+
+  it("answers an install whose call threw, or whose load of the library failed, with why, and stops listening", async () => {
+    const made = updater([], [], [new Error("Could not get code signature for running application")]);
+    expect(await updateSource(async () => made).install()).toBe("Could not get code signature for running application");
+    expect(made.listeners.get("error")).toHaveLength(1);
+    const unloaded = updateSource(async () => {
+      throw new Error("Cannot find module 'electron-updater'");
+    });
+    expect(await unloaded.install()).toBe("Cannot find module 'electron-updater'");
+  });
+});
+
+describe("failedInstall", () => {
+  it("says to move Owlery into Applications where it runs from a read-only volume, and names any other failure by its first line (S12)", () => {
+    expect(failedInstall(new Error("Cannot update while running on a read-only volume. The application is on a read-only volume. Please move the application and try again."))).toBe("Owlery runs from a place macOS does not let it be replaced in, such as its mounted .dmg. Move Owlery into Applications and open it from there, and it offers the update again");
+    expect(failedInstall(new Error("Code signature at URL file:///private/var/folders/x/Owlery.app/ did not pass validation: code object is not signed at all\n    at somewhere"))).toBe("Code signature at URL file:///private/var/folders/x/Owlery.app/ did not pass validation: code object is not signed at all");
+    expect(failedInstall(new Error(""))).toBe("The install failed with no reason");
   });
 });
 
