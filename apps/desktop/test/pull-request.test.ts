@@ -1,13 +1,14 @@
 // layer: process
 // The pull request stage's parts that read no daemon and start a process:
 // the calls of gh the merge makes, against a stand-in gh, a call of gh past
-// its time limit, what a call keeps of what it printed, the remote the branch
-// is pushed to, the title the pull request is opened with, and the body
-// composed from the records the head commit holds and the back of the
-// inspection. Each case runs on a temporary repository, and none reaches a
+// its time limit, what a call keeps of what it printed, how a call ends within
+// its limit, the remote the branch is pushed to, the title the pull request is
+// opened with, and the body composed from the records the head commit holds
+// and the back of the inspection. Each case runs on a temporary repository, and none reaches a
 // remote. What the stage owes, the sections of a body given as text and the
 // checks GitHub lists stand in `pull-request-owed.test.ts`,
 // `pull-request-sections.test.ts` and `pull-request-checks.test.ts`.
+import { constants } from "node:buffer";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -194,6 +195,41 @@ describe("what a call of gh keeps of what it printed", () => {
     const both = await runProcess(gh, [], { cwd: made.repo, env, limitMs: 60_000, keepEnd: true });
     expect(both.out.slice(-6)).toBe("aaEND\n");
     expect(both.err.slice(0, 8)).toBe("STARTbbb");
+  });
+
+  it("holds no more of an output kept from its end than the bound and a piece, so an output longer than the longest string the runtime makes still ends the call with its last characters", async () => {
+    const made = repository();
+    const gh = join(made.base, "gh");
+    // `yes` prints at the pipe's pace, so the output passes the runtime's longest string in about a second. A call that held it whole could not join it at the end, and would never end.
+    standIn(gh, `yes ${"a".repeat(99)} | head -c ${String(constants.MAX_STRING_LENGTH + 1024 * 1024)}\necho END`);
+    const end = await runProcess(gh, [], { cwd: made.repo, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, limitMs: 60_000, keepEnd: true });
+    expect(end.out.length).toBe(PRINTED_CHARS);
+    expect(end.out.slice(-4)).toBe("END\n");
+  });
+});
+
+describe("how a call of gh ends within its limit", () => {
+  it("ends with why the command did not start where nothing stands at its path", async () => {
+    const made = repository();
+    const end = await runProcess(join(made.base, "gh"), [], { cwd: made.repo, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, limitMs: 60_000 });
+    expect(end).toMatchObject({ code: null, signal: null, out: "", err: "", stopped: false });
+    expect(end.error).toMatch(/ENOENT/u);
+  });
+
+  it("ends with its process's code a short time after the process exits, where a process it started holds the streams open", async () => {
+    const made = repository();
+    const gh = join(made.base, "gh");
+    const child = join(made.base, "child");
+    standIn(gh, `sleep 30 &\necho $! > '${child}'\necho done\nexit 3`);
+    try {
+      // The limit is no fact of the case: a call that waited for the streams to close would pass it, and the signal that ends the group would say so in `stopped`.
+      const end = await runProcess(gh, [], { cwd: made.repo, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, limitMs: 10_000 });
+      expect(end).toMatchObject({ code: 3, signal: null, error: null, out: "done\n", stopped: false });
+      expect(runs(Number(readFileSync(child, "utf8").trim()))).toBe(true);
+    } finally {
+      const pid = existsSync(child) ? Number(readFileSync(child, "utf8").trim()) : null;
+      if (pid !== null && runs(pid)) process.kill(pid);
+    }
   });
 });
 
