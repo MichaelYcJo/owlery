@@ -66,6 +66,22 @@ export interface RecordsPlan {
   stamp: string;
 }
 
+/** Where a repository's ready worktree stands: `waiting` until the keeper's step or the machine's turn comes, `setting up` while the copy or the command runs, `ready` once the setup succeeded, `failed` once it failed or ran past its bound, and `held` where a limit, a change of the command, the setup files' removal or a main checkout that could not be read keeps none. */
+export type ReadyState = "waiting" | "setting up" | "ready" | "failed" | "held";
+
+/** The worktree a repository keeps ready, as the daemon's keeper of ready worktrees holds it (`daemon/ready-worktree.ts`). */
+export interface ReadyWorktree {
+  /** The command kept with the person's switch: the text of `.worktreesetup` the window showed when the person turned keeping on, whole, or null where it showed none. */
+  command: string | null;
+  state: ReadyState;
+  /** The ready worktree's commit, where one stands. */
+  commit: string | null;
+  /** The sentence of a failure or a hold, which the window shows as it is, and null otherwise. */
+  why: string | null;
+  /** When the state began, on the daemon's clock, in milliseconds. */
+  since: number;
+}
+
 /**
  * A repository the daemon keeps. It is added and removed on its own, and its
  * work items name it by its id. A repository with no work item is one.
@@ -104,6 +120,8 @@ export interface Repository {
   draftsReadAt?: number;
   /** One sentence of why the latest read of the repository's drafts failed. It is sent only where that read failed, and a client reads its absence as a read that did not fail. */
   draftsFailure?: string;
+  /** The worktree the repository keeps ready, or null where the person has not turned keeping on. A daemon of an earlier build sends no such field, and a window then shows no switch. */
+  readyWorktree?: ReadyWorktree | null;
 }
 
 /**

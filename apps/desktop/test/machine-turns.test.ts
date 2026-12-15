@@ -258,6 +258,76 @@ describe("the turns on the machine", () => {
     setLoad(null);
     expect((await ask(turns, "third", "build").turn)?.load).toBeNull();
   });
+
+  it("gives a ready worktree's setup its turn after every other place, only where no other ask waits or holds a turn at another place, and to the one that asked first at `ready`", async () => {
+    const { turns, tick } = keeper(1);
+    const first = ask(turns, "first", "outside");
+    const ready = ask(turns, "ready", "ready");
+    tick(1_000);
+    const outside = ask(turns, "outside", "outside");
+    const readyLater = ask(turns, "ready later", "ready");
+    expect(shown(turns)).toEqual(["running first", "waiting outside", "waiting ready", "waiting ready later"]);
+    expect([ready.ahead(), readyLater.ahead()]).toEqual([1, 2]);
+    (await first.turn)?.end();
+    expect(shown(turns)).toEqual(["running outside", "waiting ready", "waiting ready later"]);
+    (await outside.turn)?.end();
+    expect(shown(turns)).toEqual(["running ready", "waiting ready later"]);
+  });
+
+  it("tells a turn held at `ready` that another ask came, whether the ask waits or is given a turn beside it, and takes the turn back itself from no one; it tells no turn at another place, and an ask at `ready` tells no turn at `ready`", async () => {
+    const one = keeper(1).turns;
+    const held = (await ask(one, "ready", "ready").turn)!;
+    expect(ask(one, "queued", "ready").waits).toBe(true);
+    expect(held.wanted.aborted).toBe(false);
+    const gate = ask(one, "gate", "gate");
+    expect([gate.waits, held.wanted.aborted]).toEqual([true, true]);
+    expect(shown(one)).toEqual(["running ready", "waiting gate", "waiting queued"]);
+    held.end();
+    const gateTurn = (await gate.turn)!;
+    expect(shown(one)).toEqual(["running gate", "waiting queued"]);
+    ask(one, "build", "build");
+    expect(gateTurn.wanted.aborted).toBe(false);
+
+    const two = keeper(2).turns;
+    const ready = (await ask(two, "ready", "ready").turn)!;
+    const otherReady = (await ask(two, "other ready", "ready").turn)!;
+    expect([ready.wanted.aborted, otherReady.wanted.aborted]).toEqual([false, false]);
+    const build = ask(two, "build", "build");
+    expect([build.waits, ready.wanted.aborted, otherReady.wanted.aborted]).toEqual([true, true, true]);
+    ready.end();
+    const beside = keeper(2).turns;
+    const readyBeside = (await ask(beside, "ready", "ready").turn)!;
+    const given = ask(beside, "build", "build");
+    expect([given.waits, readyBeside.wanted.aborted]).toEqual([false, true]);
+    expect(shown(beside)).toEqual(["running ready", "running build"]);
+  });
+
+  it("counts a turn held at `ready` in no other turn's count of the commands held beside it, so no check reads the machine as over its load for it", async () => {
+    const { turns } = keeper(3);
+    const ready = (await ask(turns, "ready", "ready").turn)!;
+    const build = (await ask(turns, "build", "build").turn)!;
+    const laterAsk = ask(turns, "later ready", "ready");
+    expect([build.beside(), overLoad(build, CORES)]).toEqual([0, false]);
+    build.end();
+    const later = (await laterAsk.turn)!;
+    expect([ready.beside(), later.beside()]).toEqual([1, 0]);
+  });
+
+  it("gives an ask at `ready` no turn while a turn at another place is held, though the limit has room, so a setup that gave its turn up does not start again beside the command it gave it up to, and gives it once that turn ends", async () => {
+    const { turns } = keeper(2);
+    const ready = (await ask(turns, "ready", "ready").turn)!;
+    const gate = ask(turns, "gate", "gate");
+    expect([gate.waits, ready.wanted.aborted]).toEqual([false, true]);
+    ready.end();
+    const again = ask(turns, "ready again", "ready");
+    expect(again.waits).toBe(true);
+    expect(shown(turns)).toEqual(["running gate", "waiting ready again"]);
+    const gateTurn = (await gate.turn)!;
+    expect(gateTurn.beside()).toBe(0);
+    gateTurn.end();
+    expect(shown(turns)).toEqual(["running ready again"]);
+    expect(await within(settledOf(again.turn), { ms: 100 })).toBe(true);
+  });
 });
 
 describe("the timer that reads the load", () => {

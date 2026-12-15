@@ -27,6 +27,8 @@ import { againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, c
 import { OFFERED, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
 import { editViews } from "./screenshots-edit";
 import { releaseViews } from "./screenshots-release";
+import { keepNoneReady, readySettings } from "./screenshots-ready";
+import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
 import type { UpdateView } from "./screenshots-update";
 import { checkViews } from "./screenshots-check";
 import { adoptionViews } from "./screenshots-adoptions";
@@ -208,7 +210,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<v
   },
   view: async () => {
     await app.click(SIDEBAR_LINE);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(SHOWN)} && document.querySelector("#stage .pane .xterm-scrollable-element") && document.querySelector("#view-detail section.setup") && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector('${place("crafter")} .state-icon.finished') && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Gate failed" && !document.getElementById("view-chain").hidden && document.querySelector("#view-chain li.gate .state.failed") && document.querySelector("#view-chain li.gate .answer")?.textContent === "The command exited with code 1." && document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(SHOWN_ISSUE_FACT)}`, "the work item's view with its terminal, its setup, its issue among its facts, its approval line, whose crafter's place counts the two commits of code and not the two of its records and whose inspector's place says that the gate failed, and the line of its broad gate, which failed");
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(SHOWN)} && document.querySelector("#stage .pane .xterm-scrollable-element") && document.querySelector("#view-detail section.setup .setup-says")?.textContent.startsWith(${JSON.stringify(TAKEN_READY_SAYS)}) && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector('${place("crafter")} .state-icon.finished') && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Gate failed" && !document.getElementById("view-chain").hidden && document.querySelector("#view-chain li.gate .state.failed") && document.querySelector("#view-chain li.gate .answer")?.textContent === "The command exited with code 1." && document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(SHOWN_ISSUE_FACT)}`, "the work item's view with its terminal, its setup taken ready, its issue among its facts, its approval line, whose crafter's place counts the two commits of code and not the two of its records and whose inspector's place says that the gate failed, and the line of its broad gate, which failed");
     // What the failed gate printed, as a press of "Show output" draws it under the gate's line.
     await app.click(`#view-chain li.gate button[data-answer="gate:output"]`);
     await app.until(`document.querySelector("#view-chain li.gate .error-output")?.textContent === ${JSON.stringify(GATE_FAILED_PRINTED)}`, "what the failed gate printed, under its line");
@@ -536,10 +538,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<v
     await pickOneIssue();
     await app.until(`document.getElementById("work-item-kind").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(HAND_OVER_OPTION.hint)} && !document.getElementById("work-item-kind-hint").hidden && document.getElementById("work-item-kind-remembered").textContent === ${JSON.stringify(REMEMBERED_SAYS)} && !document.getElementById("work-item-kind-remembered").hidden && document.getElementById("work-item-remember-field").hidden && ["work-item-title-field", "work-item-branch-field"].every((id) => document.getElementById(id).hidden) && !document.getElementById("work-item-kind-field").hidden`, 'the form with one issue picked, standing on the remembered "Nothing: Owlery builds it" with its sentence and the remembered sentence under it, no box, and Name and Branch hidden');
   },
-  settings: async () => {
-    await show.inbox();
-    await openSettings();
-  },
+  settings: () => readySettings(show.inbox, openSettings),
   accounts: async () => {
     await show.inbox();
     await app.click("#accounts-button");
@@ -561,7 +560,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<v
   machine: async () => {
     await show.inbox();
     await app.click("#machine-button");
-    await app.until(`document.getElementById("machine-dialog").open && [...document.querySelectorAll("#machine-caps .cap-queue li")].map((entry) => entry.querySelector(".name").textContent + " / " + entry.querySelector(".detail").textContent).join() === ${JSON.stringify(`${QUEUED} / Proofer, round 1`)} && document.querySelectorAll("#machine-caps .heavy-queue li").length === 2 && document.querySelectorAll("#machine-caps .heavy-ran li").length === 3`, `the Machine dialog with the stage of ${QUEUED}'s chain that waits for the machine under the cap on agents, and the heavy commands that run, wait and ran under their limit`);
+    await app.until(`document.getElementById("machine-dialog").open && [...document.querySelectorAll("#machine-caps .cap-queue li")].map((entry) => entry.querySelector(".name").textContent + " / " + entry.querySelector(".detail").textContent).join() === ${JSON.stringify(`${QUEUED} / Proofer, round 1`)} && document.querySelectorAll("#machine-caps .heavy-queue li").length === 3 && document.querySelector("#machine-caps .heavy-queue li:last-child .detail")?.textContent.startsWith("Waiting · Ready worktree · set up ahead, after every other · ") && document.querySelectorAll("#machine-caps .heavy-ran li").length === 3`, `the Machine dialog with the stage of ${QUEUED}'s chain that waits for the machine under the cap on agents, and the heavy commands that run, wait and ran under their limit, the ready worktree's setup last at the place ready`);
     // The dialog keeps the scroll the theme before left it at (`leave.machine`), so each shot starts at its heading.
     await app.evaluate(`document.getElementById("machine-dialog").scrollTop = 0`);
   },
@@ -794,6 +793,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await app.evaluate(`document.getElementById("machine-cancel").scrollIntoView({ block: "nearest" })`);
     await app.click("#machine-cancel");
     await dialogClosed("machine-dialog");
+    await keepNoneReady();
   },
   "app-settings": async () => {
     // A cancel keeps no choice.

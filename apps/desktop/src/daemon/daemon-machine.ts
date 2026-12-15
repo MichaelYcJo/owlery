@@ -81,6 +81,8 @@ export interface MachineUses {
   headlessList: () => HeadlessInfo[];
   /** The folder as the work item whose worktree it is names it. */
   worktreeNamed: (folder: string) => string;
+  /** Each repository's ready worktree, by its main checkout: whether one stands, and its last measured size in kilobytes (`ready-worktree.ts#ReadyKeeper.readyWorktrees`). */
+  readyWorktrees: () => { repo: string; stands: boolean; kilobytes: number | null }[];
 }
 
 export class MachineSubject {
@@ -116,6 +118,7 @@ export class MachineSubject {
   private readonly sessionList: () => SessionInfo[];
   private readonly headlessList: () => HeadlessInfo[];
   private readonly worktreeNamed: (folder: string) => string;
+  private readonly readyWorktrees: MachineUses["readyWorktrees"];
 
   constructor(private readonly options: MachineOptions, uses: MachineUses) {
     this.store = uses.store;
@@ -132,6 +135,7 @@ export class MachineSubject {
     this.sessionList = uses.sessionList;
     this.headlessList = uses.headlessList;
     this.worktreeNamed = uses.worktreeNamed;
+    this.readyWorktrees = uses.readyWorktrees;
     this.keepAwake = new KeepAwakeStore(options.runDir);
     this.limits = new LimitsStore(options.runDir);
     this.memory = options.machine ? new AgentMemoryStore(options.runDir) : undefined;
@@ -156,7 +160,17 @@ export class MachineSubject {
     return this.isClosed();
   }
 
-  /** What gives turns to the commands that ask on the turn socket and to the daemon's own broad gate (`daemon.ts#Daemon.turnGiver`). */
+  /**
+   * What gives turns to the commands that ask on the turn socket
+   * (`turn-socket.ts`), to the daemon's own broad gate and to a ready
+   * worktree's setup (`ready-setup-run.ts`): the keeper's giver, which asks
+   * the keeper with the folder named as the work item whose worktree it is
+   * names it. git names a worktree's top by its real path, and the daemon
+   * names a work item's worktree as it was given, which may run through a
+   * link, so the work item finds the wait of its worktree
+   * (`daemon-work-items.ts#WorkItemsSubject.workItemOf`) whichever name the
+   * command asked with. The root hands it out (`daemon.ts#Daemon.turnGiver`).
+   */
   turnGiver(): TurnGiver {
     return this.giver;
   }
@@ -276,10 +290,38 @@ export class MachineSubject {
       .catch((error: unknown) => console.error(`a worktree was not measured: ${error instanceof Error ? error.message : String(error)}`));
   }
 
-  /** The largest worktree measured, in bytes, of the repository whose main checkout is `folder`, or of every repository where none is named; null where none is measured. */
+  /**
+   * Measures a folder with the reader's `sizeOf`, after the measures asked
+   * before it, where the daemon was given a reader, hands `keep` its size and
+   * tells every client the machine. A measure that gives none, and one of a
+   * daemon that closed, keeps nothing. The keeper of ready worktrees measures
+   * its worktrees so (`ready-worktree.ts#ReadyKeeper`).
+   */
+  measureFolder(folder: string, keep: (kilobytes: number) => void): void {
+    const { machine } = this.options;
+    if (!machine) return;
+    this.measuring = this.measuring
+      .then(async () => {
+        if (this.closed) return;
+        const kilobytes = await machine.sizeOf(folder, this.ending.signal);
+        if (this.closed || kilobytes === null) return;
+        keep(kilobytes);
+        this.broadcastMachine();
+      })
+      .catch((error: unknown) => console.error(`a folder was not measured: ${error instanceof Error ? error.message : String(error)}`));
+  }
+
+  /** Tells every client the machine, after a ready worktree came to stand or was removed, which the worktrees that stand count. */
+  worktreesCounted(): void {
+    this.broadcastMachine();
+  }
+
+  /** The largest worktree measured, in bytes, of the repository whose main checkout is `folder`, or of every repository where none is named, a ready worktree's last measure among them; null where none is measured. */
   private largestWorktree(folder?: string): number | null {
     const sizes = this.store.workItems().flatMap(({ repository, item }) => (item.worktreeSize === null || (folder !== undefined && repository.folder !== folder) ? [] : [item.worktreeSize.kilobytes * 1024]));
-    return sizes.length === 0 ? null : Math.max(...sizes);
+    const ready = this.readyWorktrees().flatMap(({ repo, kilobytes }) => (kilobytes === null || (folder !== undefined && repo !== folder) ? [] : [kilobytes * 1024]));
+    const all = [...sizes, ...ready];
+    return all.length === 0 ? null : Math.max(...all);
   }
 
   /** What a plan in the repository whose main checkout is `repo` carries of the room its worktree would take, with the disk read anew; none where the daemon was given no reader or read no disk. */
@@ -308,10 +350,10 @@ export class MachineSubject {
     }
   }
 
-  /** Keeps a run's line in the runs' file of the run folder, with the repository and the work item whose worktree the folder is. */
-  private keepHeavyRun(run: HeavyRunTaken): void {
+  /** Keeps a run's line in the runs' file of the run folder, with the repository and the work item whose worktree the folder is, or with the repository the ask named and no work item, as a ready worktree's setup names its main checkout. */
+  private keepHeavyRun({ repo, ...run }: HeavyRunTaken): void {
     const held = this.store.workItems().find(({ item }) => item.worktree === run.folder);
-    addHeavyRun(this.options.runDir, { repo: held?.repository.folder ?? null, workItemId: held?.item.id ?? null, ...run });
+    addHeavyRun(this.options.runDir, { repo: held?.repository.folder ?? repo ?? null, workItemId: held?.item.id ?? null, ...run });
   }
 
   keepAwakeNow(): KeepAwake {
@@ -413,13 +455,14 @@ export class MachineSubject {
    * The machine as the daemon last read it, with each cap's proposal and the
    * value a person set, or nothing where the daemon was given no reader. A
    * worktree stands for each work item the daemon keeps, the archived among
-   * them, whose folder an archive leaves in place.
+   * them, whose folder an archive leaves in place, and for each ready
+   * worktree that stands.
    */
   machineNow(): Machine | undefined {
     const reading = this.reading;
     if (reading === undefined) return undefined;
     const set = this.limits.get();
-    const standing = this.store.workItems().length;
+    const standing = this.store.workItems().length + this.readyWorktrees().filter(({ stands }) => stands).length;
     const perWorktreeBytes = this.largestWorktree();
     return {
       reading,

@@ -1,5 +1,6 @@
 // The ports of a work item: a block of ten consecutive ports that no other
-// work item of the daemon holds, which the daemon chooses at the work item's
+// work item of the daemon holds, nor a ready worktree, whose own block is
+// chosen the same way (`ready-worktree.ts`), which the daemon chooses at the work item's
 // creation, at its own start for a work item that holds none, or at the
 // restore of a work item whose folder an archive removed, keeps with the work
 // item in its store, and frees when the work item leaves the store or an
@@ -59,8 +60,8 @@ export async function portRefused(port: number): Promise<boolean> {
 /**
  * The lowest block of the pool none of whose ports a block of `held` holds
  * and none of whose ports the probe refuses, or null where every block is
- * held or refused. `held` is every block the daemon's work items hold, a
- * work item that holds none among them as null. The ports of one block are
+ * held or refused. `held` is every block the daemon's work items and its
+ * ready worktrees hold, one that holds none among them as null. The ports of one block are
  * probed together, and a held block is not probed.
  */
 export async function chooseBlock(held: Iterable<WorkItemPorts | null>, options: PortsOptions = {}): Promise<WorkItemPorts | null> {

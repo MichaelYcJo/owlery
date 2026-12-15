@@ -32,6 +32,7 @@ import { DraftsSubject, type DraftsOptions } from "./daemon-drafts";
 import { type BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import { ArchiveSubject } from "./daemon-archive";
 import { CreationSubject } from "./daemon-creation";
+import { ReadyKeeper } from "./ready-worktree";
 import { ReleasesSubject } from "./daemon-releases";
 import { ReadsSubject } from "./daemon-reads";
 import { DiffsSubject } from "./daemon-diffs";
@@ -204,6 +205,8 @@ export class Daemon {
   private readonly archive: ArchiveSubject;
   // The creation of a work item, from issues and by hand-over among it, its plan, the fetch of its base, and the reads of the issues it picks from.
   private readonly creation: CreationSubject;
+  // The ready worktrees: the switch of each repository, the worktree made ahead with its setup run at the machine's last place, its refresh, and the ones it finds again at the daemon's start.
+  private readonly ready: ReadyKeeper;
   // The releases: the dialog that opens one from a milestone's issues, its opening's steps, and the releases the lists carry, kept in `releases.json` of the run folder.
   private readonly releases: ReleasesSubject;
   // The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet.
@@ -338,7 +341,7 @@ export class Daemon {
       chainBase: (item, directory, head, reads) => this.chainRun.chainBase(item, directory, head, reads),
     });
     this.lastLook = new LastLook(options.runDir);
-    this.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now });
+    this.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now, fetched: (repo) => void this.ready.refresh(repo) });
     this.stageModels = new StageModelsStore(options.runDir);
     this.stageRanges = new StageRangesStore(options.runDir);
     this.comments = new LineCommentStore(options.runDir, options.now);
@@ -357,7 +360,9 @@ export class Daemon {
       sessionList: () => this.clientsSubject.sessionList(),
       headlessList: () => this.clientsSubject.headlessList(),
       worktreeNamed: (folder) => this.workItems.worktreeNamed(folder),
+      readyWorktrees: () => this.ready.readyWorktrees(),
     });
+    this.ready = new ReadyKeeper(options, { store: this.store, turnGiver: () => this.machine.turnGiver(), planDisk: (repo) => this.machine.planDisk(repo), measureFolder: (folder, keep) => this.machine.measureFolder(folder, keep), worktreesCounted: () => this.machine.worktreesCounted(), chosenBase: (repo) => this.repositories.chosenBase(repo), queueChange: (step) => this.queueChange(step), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.times = new RecordTimes(options.runDir);
     this.turns = new TurnBounds({ snapshot: (worktree, ended) => snapshotWorktree(worktree, snapshotFolder(options.runDir), ended), boundMs: options.snapshotBoundMs, nameOf: (id) => this.panes.paneName(id), now: options.now });
     this.panes = new PanesSubject(options, {
@@ -532,6 +537,7 @@ export class Daemon {
       broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
       readBranchNow: (workItemId) => this.reads.readBranchNow(workItemId),
+      readyPorts: () => this.ready.readyPorts(),
     });
     this.drafts = new DraftsSubject(options, { store: this.store, clients: this.clients, commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => this.pullRequest.githubCli(env, folder, does), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.repositories = new RepositoriesSubject(options, {
@@ -550,6 +556,7 @@ export class Daemon {
       archivingSays: (id) => this.workItems.archivingSays(id),
       runningTold: (workItemIds, told) => this.workItems.runningTold(workItemIds, told),
       deleteOne: (id, stamp, force, told) => this.workItems.deleteOne(id, stamp, force, told),
+      ready: this.ready,
     });
     this.adoptions = new AdoptionsSubject(options, { store: this.store, reads: this.sources, send: (socket, message) => this.clientsSubject.send(socket, message), queueChange: (step) => this.queueChange(step) });
     this.sharedGitHub = new SharedGitHubSubject(options, { store: this.store, reads: this.sources, send: (socket, message) => this.clientsSubject.send(socket, message), commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => this.pullRequest.githubCli(env, folder, does) });
@@ -564,6 +571,7 @@ export class Daemon {
       machine: this.machine,
       panes: this.panes,
       record: this.record,
+      ready: this.ready,
       send: (socket, message) => this.clientsSubject.send(socket, message),
       broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
@@ -722,6 +730,8 @@ export class Daemon {
     await this.archive.recovered;
     await this.creation.portsAtStart();
     if (this.closed) throw new Error("the daemon closed before it listened");
+    // The ready worktrees a daemon before left are found again, after the work items' blocks are given, and in the background: no client waits for git's listings.
+    void this.ready.start();
     const server = new WebSocketServer({ host: "127.0.0.1", port });
     this.server = server;
     server.on("connection", (socket) => this.clientsSubject.accept(socket));
@@ -848,6 +858,8 @@ export class Daemon {
     const merging = this.mergePullRequest.close();
     // The reads of a Changes tab under way are waited for, so the close leaves no git of theirs at work.
     const diffsRead = this.diffs.close();
+    // The ready setups under way are ended, and their processes waited for.
+    const readyEnded = this.ready.close();
     const commentsSent = this.lineComments.close();
     this.machine.releaseHold();
     for (const client of this.clients.keys()) client.terminate();
@@ -861,7 +873,7 @@ export class Daemon {
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
     // A read of git under way, of the commits or of one branch, the watch's turn, the turn of the hold of a build on the work it is built after and a person's press of a pull request, whose calls of gh and push the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
     const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching, this.prerequisites.turning, ...this.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
-    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, diffsRead, commentsSent, snapshotsWritten]);
+    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, diffsRead, commentsSent, snapshotsWritten, readyEnded]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;
     await this.machine.measured();
@@ -886,15 +898,7 @@ export class Daemon {
     return { panesAlive: panes.length, agentsWorking: panes.filter((session) => session.info.state === "working").length + headless.length };
   }
 
-  /**
-   * What gives turns to the commands that ask on the turn socket
-   * (`turn-socket.ts`), and to the daemon's own broad gate: the keeper's
-   * giver, which asks the keeper with the folder named as the work item
-   * whose worktree it is names it. git names a worktree's top by its real
-   * path, and the daemon names a work item's worktree as it was given,
-   * which may run through a link, so the work item finds the wait of its
-   * worktree (`daemon-work-items.ts#WorkItemsSubject.workItemOf`) whichever name the command asked with.
-   */
+  /** What gives turns to the commands that ask on the turn socket, to the daemon's own broad gate and to a ready worktree's setup (`daemon-machine.ts#MachineSubject.turnGiver`). */
   turnGiver(): TurnGiver {
     return this.machine.turnGiver();
   }

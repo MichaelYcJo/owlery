@@ -42,8 +42,9 @@ export interface Ran {
   cores: number | null;
 }
 
-/** One line of the runs' file (`heavy-runs.ts`), as the giver hands it over: the times are read from its clock. */
+/** One line of the runs' file (`heavy-runs.ts`), as the giver hands it over: the times are read from its clock, and `repo` is the repository the ask named, where it named one (`machine-turns.ts#TurnAsk`). */
 export interface HeavyRunTaken {
+  repo?: string;
   folder: string;
   name: string;
   askedAt: number;
@@ -117,7 +118,7 @@ export function turnGiver(turns: MachineTurns, options: GiverOptions): TurnGiver
     ran: ({ ask, askedAt }, turn, end) => {
       turn.end();
       const ran: Ran = { over: overLoad(turn, options.cores), highest: turn.highest(), beside: turn.beside(), cores: options.cores };
-      options.kept?.({ folder: ask.folder, name: ask.name, askedAt, startedAt: turn.startedAt, endedAt: now(), exitCode: end.exitCode, peakMemory: end.peakMemory, load: turn.load, highestLoad: ran.highest, beside: ran.beside > 0, alone: ask.alone === true });
+      options.kept?.({ ...(ask.repo === undefined ? {} : { repo: ask.repo }), folder: ask.folder, name: ask.name, askedAt, startedAt: turn.startedAt, endedAt: now(), exitCode: end.exitCode, peakMemory: end.peakMemory, load: turn.load, highestLoad: ran.highest, beside: ran.beside > 0, alone: ask.alone === true });
       return ran;
     },
   };
@@ -222,10 +223,10 @@ function fieldsOf(line: string): Partial<Record<string, unknown>> {
   return typeof message === "object" && message !== null ? (message as Record<string, unknown>) : {};
 }
 
-/** A line read as an `ask`, or null where it is none: no JSON, or a field missing or of another kind. */
+/** A line read as an `ask`, or null where it is none: no JSON, a field missing or of another kind, or the place `ready`, which only the daemon's own setup of a ready worktree asks at, since the daemon can end only a process it started (`machine-turns.ts#Turn`). */
 function askOf(line: string): TurnRequest | null {
   const { is, folder, name, place, alone } = fieldsOf(line);
-  if (is !== "ask" || typeof folder !== "string" || folder === "" || typeof name !== "string" || name === "" || !TURN_PLACES.includes(place as TurnPlace) || typeof alone !== "boolean") return null;
+  if (is !== "ask" || typeof folder !== "string" || folder === "" || typeof name !== "string" || name === "" || !TURN_PLACES.includes(place as TurnPlace) || place === "ready" || typeof alone !== "boolean") return null;
   return { folder, name, place: place as TurnPlace, alone };
 }
 

@@ -19,7 +19,7 @@ import { RUN_REFUSED, noDaemonSays } from "../src/daemon/chain-command-own-ends"
 import { MachineTurns } from "../src/daemon/machine-turns";
 import { MARKER } from "../src/shared/protocol-repository";
 import { inside } from "../src/daemon/hooks";
-import { type StageLine, TURN_SOCKET, TurnServer, tellStage, turnGiver } from "../src/daemon/turn-socket";
+import { type StageLine, TURN_SOCKET, TurnServer, takeTurn, tellStage, turnGiver } from "../src/daemon/turn-socket";
 import { type Cleanups, NOW, VERSION, commitAll, write } from "./chain-work-item";
 import { pause } from "./waits";
 import { BUNDLE, commandOn } from "./chain-command-run";
@@ -140,6 +140,21 @@ describe("the stage lines of the turn socket", () => {
     for (const kind of ["round", "inspection"]) expect(await wrote(socketPath, JSON.stringify({ ...stage, kind, round: 0 })), kind).toBe("");
     expect(await wrote(socketPath, JSON.stringify({ ...stage, kind: "fix-pass", round: 0 }))).toBe("");
     expect(told).toEqual([{ ...stage, kind: "fix-pass", round: 0 }]);
+  });
+
+  it("refuses an ask at `ready`, which only the daemon's own setup of a ready worktree asks at, by closing the connection with no turn and listing nothing, and gives a turn to the same ask at another place", async () => {
+    const on = await commandOn(cleanups);
+    const socketPath = join(on.runDir, TURN_SOCKET);
+    const turns = new MachineTurns({ limit: 1 });
+    const server = await TurnServer.listen(socketPath, turnGiver(turns, { cores: null }));
+    cleanups.push(() => server.close());
+    const request = { folder: on.repo, name: "install", alone: false };
+    expect(await takeTurn(socketPath, { ...request, place: "ready" }, () => {})).toEqual({ held: false, why: "daemon ended" });
+    expect(turns.queue()).toEqual([]);
+    const taken = await takeTurn(socketPath, { ...request, place: "outside" }, () => {});
+    expect(taken.held).toBe(true);
+    expect(turns.queue()).toMatchObject([{ name: "install", place: "outside", state: "running" }]);
+    if (taken.held) await taken.end({ exitCode: 0, peakMemory: null });
   });
 
   it("settles a stage line's tell at its wait where the daemon accepts the connection and never reads, so a chain command ends within its bound (issue #223)", async () => {

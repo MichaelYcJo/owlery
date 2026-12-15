@@ -16,12 +16,13 @@ import { MAIN_CHECKOUT } from "./worktree-repository";
 /** How many entries each list of a loss carries. */
 const LOSS_LISTED = 500;
 
-/** One worktree as `git worktree list --porcelain` prints it: its folder, the commit its `HEAD` is at, the local branch it has checked out, or null where it has none, and whether it is locked. */
+/** One worktree as `git worktree list --porcelain` prints it: its folder, the commit its `HEAD` is at, the local branch it has checked out, or null where it has none, whether it is locked, and the reason its lock gives, or null where it is not locked or its lock gives none. */
 interface ListedWorktree {
   folder: string;
   head: string | null;
   branch: string | null;
   locked: boolean;
+  lockReason: string | null;
 }
 
 /** Every worktree `git worktree list --porcelain` printed, the first of them the main checkout or the git directory (`worktree-repository.ts#MAIN_CHECKOUT`), and the others the linked worktrees. */
@@ -32,7 +33,7 @@ export function listedWorktrees(listed: string): ListedWorktree[] {
     const folder = value("worktree");
     if (folder === null) return [];
     const ref = value("branch");
-    return [{ folder, head: value("HEAD"), branch: ref !== null && ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null, locked: lines.some((line) => line === "locked" || line.startsWith("locked ")) }];
+    return [{ folder, head: value("HEAD"), branch: ref !== null && ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null, locked: lines.some((line) => line === "locked" || line.startsWith("locked ")), lockReason: value("locked") }];
   });
 }
 

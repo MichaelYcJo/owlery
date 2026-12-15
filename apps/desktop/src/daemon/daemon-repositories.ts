@@ -20,6 +20,7 @@ import { type WorkItemsSubject, isIds, isRunning } from "./daemon-work-items";
 import { refusedAt } from "./inspection-state";
 import { mergeIntoBase } from "./merge-into-base";
 import { earlierRootOf, migrateRecords, planMigration } from "./records-migration";
+import { type ReadyKeeper, keepReadySetting } from "./ready-worktree";
 import { onOwlChain, planRecords, readRecordsPlace, rootOf, setUpRecords } from "./records-place";
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositorySettings } from "./repository-settings";
@@ -68,6 +69,8 @@ export interface RepositoriesUses {
   archivingSays: WorkItemsSubject["archivingSays"];
   runningTold: WorkItemsSubject["runningTold"];
   deleteOne: WorkItemsSubject["deleteOne"];
+  /** The keeper of ready worktrees: a repository's ready worktree as a client is sent it, the switch a `setRepository` turns, and the turn-off at a removal. */
+  ready: Pick<ReadyKeeper, "shown" | "setKeeping" | "turnOff">;
 }
 
 export class RepositoriesSubject {
@@ -91,6 +94,7 @@ export class RepositoriesSubject {
   private readonly archivingSays: RepositoriesUses["archivingSays"];
   private readonly runningTold: RepositoriesUses["runningTold"];
   private readonly deleteOne: RepositoriesUses["deleteOne"];
+  private readonly ready: RepositoriesUses["ready"];
 
   constructor(private readonly options: RepositoriesOptions, uses: RepositoriesUses) {
     this.store = uses.store;
@@ -108,6 +112,7 @@ export class RepositoriesSubject {
     this.archivingSays = uses.archivingSays;
     this.runningTold = uses.runningTold;
     this.deleteOne = uses.deleteOne;
+    this.ready = uses.ready;
   }
 
   /** Adds the repository a folder is inside at a client's `addRepository`, and answers it. */
@@ -132,19 +137,28 @@ export class RepositoriesSubject {
     void add();
   }
 
-  /** Sets a repository's name, icon, base, account and the branches the person merges at a client's `setRepository`, and answers it. */
+  /** Sets a repository's name, icon, base, account, the branches the person merges and whether it keeps a worktree ready at a client's `setRepository`, and answers it. The switch is kept first, and a refusal of it sets nothing of the message. */
   setRepository(socket: WebSocket, message: Extract<ClientMessage, { type: "setRepository" }>): void {
-    try {
-      // The account is read where the settings ask for it, after the icon's check, so a refused icon reads no account.
-      const settings = repositorySettings(message, { accountSetting: (value) => this.accountsSubject.accountSetting(value) });
-      const changed = this.store.setRepository(message.id, settings);
-      if (changed === undefined) throw new Error(`no repository ${String(message.id)}`);
-      // The answer first, so the client that asked knows its request was carried out when the inbox carries the change.
-      this.send(socket, { type: "done", requestId: message.requestId });
-      if (changed) this.broadcastInbox();
-    } catch (error) {
-      this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-    }
+    const set = async (): Promise<void> => {
+      try {
+        // The account is read where the settings ask for it, after the icon's check, so a refused icon reads no account.
+        const settings = repositorySettings(message, { accountSetting: (value) => this.accountsSubject.accountSetting(value) });
+        const keepReady = keepReadySetting((message as { keepReady?: unknown }).keepReady);
+        if (keepReady !== undefined) {
+          const repository = this.store.repository(message.id);
+          if (!repository) throw new Error(`no repository ${String(message.id)}`);
+          await this.ready.setKeeping(repository.folder, keepReady);
+        }
+        const changed = this.store.setRepository(message.id, settings);
+        if (changed === undefined) throw new Error(`no repository ${String(message.id)}`);
+        // The answer first, so the client that asked knows its request was carried out when the inbox carries the change.
+        this.send(socket, { type: "done", requestId: message.requestId });
+        if (changed) this.broadcastInbox();
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    void set();
   }
 
   /** Removes a repository at a client's `removeRepository`, and ends or deletes its work items as it asks, and answers it. */
@@ -191,6 +205,8 @@ export class RepositoriesSubject {
         this.records.delete(repository.id);
         this.repositoryChains.delete(repository.id);
         this.drafts.dropped(repository.id);
+        // A repository the daemon no longer keeps keeps no worktree ready.
+        this.ready.turnOff(repository.folder);
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the removal.
         this.send(socket, { type: "done", requestId: message.requestId });
         this.broadcastInbox();
@@ -273,7 +289,7 @@ export class RepositoriesSubject {
 
   /** A repository as a client is sent it: without its work items, which name it by its id, and with the name a person reads. */
   repositoryOf({ id, folder, name, icon, defaultBase, hidden, groups, accountId, personMerges, hotfixPullRequests, hotfixMerges }: StoredRepository): Repository {
-    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId, personMerges: personMerges === null ? null : [...personMerges], ...(hotfixPullRequests === undefined ? {} : { hotfixPullRequests: hotfixPullRequests.length }), ...(hotfixMerges === undefined ? {} : { hotfixMerges: hotfixMerges.length }), ...this.drafts.shown(id) };
+    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId, personMerges: personMerges === null ? null : [...personMerges], ...(hotfixPullRequests === undefined ? {} : { hotfixPullRequests: hotfixPullRequests.length }), ...(hotfixMerges === undefined ? {} : { hotfixMerges: hotfixMerges.length }), ...this.drafts.shown(id), readyWorktree: this.ready.shown(folder) };
   }
 
   /** The patterns of the branches the person merges in the repository of a top-level folder: the ones its settings hold, and `PERSON_MERGES_DEFAULT` where the store keeps no such repository or its settings hold none. */
