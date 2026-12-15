@@ -59,7 +59,7 @@ check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.
 
 ### 작업의 경로
 
-**작업의 경로는 그 작업에 워크플로 뼈대의 어느 단계가 도는지를 정하고, 목적지는 실행이 어디서 끝나는지를 정합니다.** 사람은 둘을 작업을 만들 때 "New work item" 양식에서 고르거나, 경로를 간직하지 않은 작업이면 그 작업의 Claude Code 칸에서 칸이 처음 고치기 전에 같은 경로들 가운데서 고르며, 칸에는 머지가 없습니다. Owlery는 칸의 답을 양식의 답처럼 간직하고, `routing.md`의 행이 그것을 담습니다. 사람은 나중에 작업 메뉴의 "Route…"에서 바꾸는 까닭과 함께 둘을 바꿉니다. 작업 화면에서 바꾸는 것은 사람이 끼어드는 일입니다. Owlery는 그것을 사람의 답으로 간직하고, 까닭과 함께 `routing.md`에 써서 다음에 할 단계를 읽기 전에 그 파일만 커밋합니다. 단계가 도는 동안에는 커밋하지 않으므로, 순서는 그 단계부터 바뀐 경로를 따릅니다. 작업 디렉터리가 서기 전에 바꾸면 디렉터리를 선언합니다. 다만 기록을 만들지 않는 직접 경로로 바꿀 때는 선언하지 않고, 디렉터리가 선 뒤에는 직접 경로로 바꾸는 것을 거절합니다. 사람이 손으로, 또는 브랜치의 어느 세션이든 `routing.md`를 고치면 그것도 따릅니다. 그 편집은 머지를 거둘 수는 있어도 주지는 못합니다. Owlery가 머지하는 PR은 Owlery 창에서, 양식에서든 작업 화면에서든, 사람이 직접 한 답이 "Merge into <base>"인 작업의 것뿐이고, 그 답은 Owlery가 간직하며 브랜치의 어떤 파일도 바꾸지 못합니다.
+**작업의 경로는 그 작업에 워크플로 뼈대의 어느 단계가 도는지를 정하고, 목적지는 실행이 어디서 끝나는지를 정합니다.** 사람은 둘을 작업을 만들 때 "New work item" 양식에서 고르거나, 경로를 간직하지 않은 작업이면 그 작업의 Claude Code 칸에서 칸이 처음 고치기 전에 같은 경로들 가운데서 고르며, 칸에는 머지가 없습니다. Owlery는 칸의 답을 양식의 답처럼 간직하고, `routing.md`의 행이 그것을 담습니다. 사람은 나중에 작업 메뉴의 "Route…"에서 바꾸는 까닭과 함께 둘을 바꿉니다. 작업 화면에서 바꾸는 것은 사람이 끼어드는 일입니다. Owlery는 그것을 사람의 답으로 간직하고, 까닭과 함께 `routing.md`에 써서 다음에 할 단계를 읽기 전에 그 파일만 커밋합니다. 단계가 도는 동안에는 커밋하지 않으므로, 순서는 그 단계부터 바뀐 경로를 따릅니다. 작업 디렉터리가 서기 전에 바꾸면 디렉터리를 선언합니다. 다만 기록을 만들지 않는 직접 경로로 바꿀 때는 선언하지 않고, 디렉터리가 선 뒤에는 직접 경로로 바꾸는 것을 거절합니다. 사람이 손으로, 또는 브랜치의 어느 세션이든 `routing.md`를 고치면 그것도 따릅니다. 그 편집은 머지를 거둘 수는 있어도 주지는 못합니다. Owlery가 머지하는 PR은 Owlery 창에서, 양식에서든 릴리스를 여는 대화 상자에서든 작업 화면에서든, 사람이 직접 한 답이 "Merge into <base>"인 작업의 것뿐이고, 그 답은 Owlery가 간직하며 브랜치의 어떤 파일도 바꾸지 못합니다.
 check: apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-route-change.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pane.test.ts apps/desktop/test/daemon-route-commit-panes.test.ts apps/desktop/test/route-change.test.ts
 
 | 경로 | 창의 말 | 무엇이 도는지 | `routing.md` | 누가 고를 수 있는지 |
@@ -76,7 +76,7 @@ check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-orchestrator.test
 |---|---|---|---|
 | 브랜치에서 멈춤 | Stop at the branch | `Destination` `stop before the pull request` | 직접 경로를 뺀 모든 경로. 리뷰만에서는 이것 하나뿐입니다 |
 | PR 열기 | Open the pull request | `Destination` `open the pull request`, `Merge` `the person`. `Merge` 행이 없는 라우팅도 같게 읽습니다 | Owl Chain 전체, 검수만, orchestrator에게 맡긴 경로. 기본값입니다 |
-| base로 머지 | Merge into `<base>` | `Destination` `open the pull request`, `Merge` `Owlery` | 같은 경로들에서, 작업의 base가 사람이 머지하는 브랜치의 어느 패턴에도 맞지 않을 때. 사람만 양식이나 작업 화면에서 고릅니다 |
+| base로 머지 | Merge into `<base>` | `Destination` `open the pull request`, `Merge` `Owlery` | 같은 경로들에서, 작업의 base가 사람이 머지하는 브랜치의 어느 패턴에도 맞지 않을 때. 사람만 양식이나 릴리스를 여는 대화 상자나 작업 화면에서 고릅니다 |
 
 **사람이 머지하는 브랜치는 저장소마다 둔 설정이고, GitHub ruleset이 브랜치 이름을 쓰는 문법의 패턴 목록이며, 사람이 바꾸기 전까지는 `~DEFAULT_BRANCH` 하나입니다.** 패턴에서 `*`는 이름의 한 마디 안에서, `**`는 `/`를 넘어 맞고, `**/`는 온전한 마디 0개 이상에 맞으므로 GitHub이 읽는 대로 `qa/**/*`가 `qa/foo`에 맞습니다. `~DEFAULT_BRANCH`는 저장소의 기본 브랜치를 가리키므로 `main`, `release/*`, `hotfix/**`를 함께 둘 수 있습니다. Owlery는 ruleset 문법의 다른 부분을 읽지 않습니다. `?`, 대괄호 묶음, 백슬래시, `~ALL`처럼 `~DEFAULT_BRANCH`가 아닌 `~` 이름, `refs/heads/` 접두어를 담은 패턴은 설정이 거절하고, 그런 패턴이 그래도 머지에 이르면 모든 base에 맞으므로 머지를 통과시키지 않습니다. base는 리모트 이름을 빼고 읽습니다. 저장소의 기본 브랜치는 목록이 무엇을 담든 늘 사람이 머지하는 브랜치에 듭니다. `~DEFAULT_BRANCH`를 뺀 목록은 브랜치를 더할 뿐이고, 기본 브랜치를 빼지 않습니다. 머지 목적지는 작업의 base가 기본 브랜치가 아니고 어느 패턴에도 맞지 않을 때만 제공하고, Owlery가 머지하는 곳은 그 둘이 다 성립하는 base뿐입니다([모든 워크플로에 성립하는 것](#모든-워크플로에-성립하는-것) 7). Owlery가 기본 브랜치를 모르면 어느 base든 기본 브랜치일 수 있으므로, 머지는 제공되지도 이루어지지도 않습니다.
 check: apps/desktop/test/protocol.test.ts apps/desktop/test/view-settings.test.ts apps/desktop/test/view-route.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/repository-settings.test.ts apps/desktop/test/merge-into-base.test.ts
@@ -111,6 +111,10 @@ check: apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/chain-judgmen
 **`trail/comments/batch-N.md`는 사람의 줄 댓글 한 묶음을 담습니다.** 댓글은 crafter의 패스가 닫는 지적 사항입니다. 순서는 보류, 경로의 판단, 설계 다음에, 그리고 다른 모든 단계보다 먼저 그 패스를 빚지며, 모든 댓글에 닫는 블록이 설 때까지 빚집니다. 작업 항목의 워크플로가 수정 패스가 없는 뼈대를 돌리면, 묶음은 그 이유를 말하며 체인을 멈춥니다. PR 검사는 이 폴더를 읽지 않습니다.
 check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/comment-batch.test.ts
 
+**`trail/gate-failures/failure-N.md`는 crafter의 패스가 답하는 검사의 실패 하나를 담습니다.** 데몬의 체인은 검사가 혼자 돌고도 실패했을 때 이 기록을 쓰고, 순서는 `fixed`로 닫힌 뒤에 검증 회차를 빚집니다. PR 검사는 이 폴더를 읽지 않습니다.
+
+check: apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-standing.test.ts apps/desktop/test/gate-failure-record.test.ts
+
 ### 기록의 블록
 
 - **스크립트가 읽는 필드는 `iadd` 블록 안에 둡니다.** 다른 모든 fence 바깥에서, 백틱 세 개와 `iadd`만 있는 줄로 여는 fenced block입니다. 줄은 모두 `name: value`로 쓰는 필드이고, 첫 줄의 키가 블록의 종류를 밝힙니다.
@@ -125,6 +129,13 @@ check: apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-orchestra
 
 - **줄 댓글 한 묶음**은 `batch: <N>`으로 여는 블록 하나에 `sent:`, `head:`, `by:`를 담고, `## Findings` 절의 지적 사항과 닫는 블록은 회차의 문법을 따릅니다. 각 지적 사항의 블록은 `severity: must`로 열고 그 댓글이 붙은 쪽의 줄을 `location:`에 담으며, `rejected`로 닫는 블록은 crafter의 `answer:`를 담습니다. 지적 사항의 블록 밖에서 그 줄들과, `The person's words:` 줄 아래의 사람의 말은 각각 펜스 블록에 들어가며, 블록 안의 어떤 줄도 그 펜스를 닫지 못합니다.
 check: apps/desktop/test/comment-batch.test.ts
+
+- **검사의 실패**는 `failure: <N>`으로 여는 블록 하나에 `check:`, `head:`, `exit:`를 담고, 명령이 출력한 글은 담지 않습니다. 닫는 블록은 `verdict:`로 열고 `fixed <commit>`이나 `rejected`를 적습니다. `fixed`로 닫는 블록은 실행이 출력한 철자 그대로의 실패한 케이스를 `case:` 줄로 하나 이상 담고, `rejected`로 닫는 블록은 crafter의 `answer:`를 담습니다.
+
+check: apps/desktop/test/gate-failure-record.test.ts apps/desktop/test/gate-failure-pass.test.ts
+
+- **plan의 선행 작업**은 `frame/plan.md`에 많아야 하나 있는 블록에 적습니다. 그 블록의 한 줄은 `build-after: none`이거나, `build-after:` 뒤에 이슈를 하나 이상 `#<N>`으로 적은 것입니다. 이슈는 한 번씩만 적고 빈칸 하나로 띄웁니다. framer가 이 블록을 쓰고, 블록은 이 작업의 구현 단계가 시작하기 전에 그 작업의 PR이 base에 머지되어야 하는 이슈를 적습니다([docs/architecture.ko.md *순서는 코드가, 판단은 orchestrator가*](architecture.ko.md#순서는-코드가-판단은-orchestrator가)). 그런 블록이 없는 plan은 선행 작업을 적지 않은 것입니다. 이 블록은 데몬만 읽습니다. 설계의 커밋에서 읽어서, 읽히지 않는 블록과 두 번째 블록과 작업 자신의 이슈를 거부하고, 체인의 `build` 단계마다 읽습니다.
+check: apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/chain-frame.test.ts
 
 ### Owlery가 읽는 세 상태
 
@@ -196,11 +207,15 @@ check: apps/desktop/test/workflow.test.ts apps/desktop/test/chain-skeletons.test
 
 **뼈대는 커밋된 기록의 함수인 코드로 남고, 어떤 워크플로 파일도 순서를 적지 않습니다.** [모든 워크플로에 성립하는 것](#모든-워크플로에-성립하는-것)의 규칙은 저마다 그 함수의 성질이고, 케이스가 Owlery가 가진 뼈대마다 각 규칙을 지킵니다. 순서를 엔진이 돌리는 단계, 간선, 조건의 데이터로 쓰면, 사람의 파일마다 모든 커밋을 읽은 검수로 끝난다는 것을 따로 보여야 하고, 파일 하나의 실수가 아무 단계도 읽지 않은 것을 합격시키는 체인이 됩니다. PR 검사는 앱 없이 저장소가 고정한 버전으로 돌고 `Review` 행에서 두 모양, 리뷰 회차가 있는 것과 없는 것만 읽으며, 둘 다 전체 검사와 검수 앞에 섭니다. 그래서 다른 모양의 뼈대가 남긴 기록은 Owlery가 무엇을 돌렸든 검사를 통과하지 못합니다. 사람에게 필요한 모양은 Owlery의 한 릴리스에서 함수 하나와 그 케이스로 더합니다. 이슈 #349가 두 번째 뼈대를 더할 때 #322의 처음 선택과 견주어 이것을 다시 따졌습니다.
 
-**전체 검사의 단계는 작업의 검수자 모듈에 있는 검사를 모듈의 순서대로 하나씩 돌리고, 처음 실패한 검사에서 그 이름을 밝히며 멈춥니다.** 검사의 명령은 단계를 읽은 head가 담은 `config.json`의 `Broad gate` 값이거나 `Heavy commands`에 있는 그 검사의 항목 값이고, 검사의 입력은 `Check inputs`에 있는 그 검사의 항목이며, 전체 검사의 항목과 같은 식으로 읽습니다. Owlery는 검사의 명령을 띄우기 전에 모듈이 밝힌 모든 검사의 명령을 읽고, `config.json`에 명령이 없는 검사가 있으면 그 검사와 키를 밝히며 단계를 멈춥니다. [모든 워크플로에 성립하는 것](#모든-워크플로에-성립하는-것) 5가 말하는 대로, 단계는 가장 새로 통과한 실행이 head에서 성립하지 않는 검사만 돌립니다. 그래서 입력이 바뀌지 않은 검사는 다시 돌지 않습니다. 검사마다 전체 검사가 도는 그대로 돕니다. 전체 검사의 자리에서 기기의 차례를 받고, 같은 시간 한도를 지키며, 자기 몫의 메모 파일을 받고, 기기가 부하를 넘긴 동안 첫 실행이 실패했으면 혼자서 한 번 더 돕니다. 통과한 실행은 다음 검사가 시작되기 전에 블록으로 커밋되고, 실패한 실행은 아무것도 커밋하지 않습니다. 검수는 모듈의 모든 검사가 head에서 성립할 때만 빚집니다. 전체 검사의 단계가 돌린 실행만 셈에 들어가므로, 빌드 단계나 사람이 같은 명령을 돌린 것은 그 검사의 실행이 아닙니다.
+**전체 검사의 단계는 작업의 검수자 모듈에 있는 검사를 모듈의 순서대로 하나씩 돌리고, 처음 실패한 검사에서 그 이름을 밝히며 멈춥니다.** 검사의 명령은 단계를 읽은 head가 담은 `config.json`의 `Broad gate` 값이거나 `Heavy commands`에 있는 그 검사의 항목 값이고, 검사의 입력은 `Check inputs`에 있는 그 검사의 항목이며, 전체 검사의 항목과 같은 식으로 읽습니다. Owlery는 검사의 명령을 띄우기 전에 모듈이 밝힌 모든 검사의 명령을 읽고, `config.json`에 명령이 없는 검사가 있으면 그 검사와 키를 밝히며 단계를 멈춥니다. [모든 워크플로에 성립하는 것](#모든-워크플로에-성립하는-것) 5가 말하는 대로, 단계는 가장 새로 통과한 실행이 head에서 성립하지 않는 검사만 돌립니다. 그래서 입력이 바뀌지 않은 검사는 다시 돌지 않습니다. 검사마다 전체 검사가 도는 그대로 돕니다. 전체 검사의 자리에서 기기의 차례를 받고, 같은 시간 한도를 지키며, 자기 몫의 메모 파일을 받고, 기기가 부하를 넘긴 동안 첫 실행이 실패했으면 혼자서 한 번 더 돕니다. 통과한 실행은 다음 검사가 시작되기 전에 블록으로 커밋되고, 실패한 실행은 실행 블록을 커밋하지 않습니다. 검수는 모듈의 모든 검사가 head에서 성립할 때만 빚집니다. 전체 검사의 단계가 돌린 실행만 셈에 들어가므로, 빌드 단계나 사람이 같은 명령을 돌린 것은 그 검사의 실행이 아닙니다.
 check: apps/desktop/test/gate-checks.test.ts apps/desktop/test/workflow.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-command-workflows.test.ts apps/desktop/test/gate-checks-values.test.ts
 
 **검수의 프롬프트는 작업의 검수자 모듈에 있는 검사를 하나하나 밝히고, 브랜치가 검사의 명령이나 입력을 바꾼 곳도 하나하나 밝힙니다.** 검사의 실행이 검수한 커밋보다 앞선 커밋을 밝히면 프롬프트는 그 커밋을 밝힙니다. 검수한 커밋과, 그 커밋이 작업의 기준과 마지막으로 공유한 커밋에서 검사의 명령, 곧 `Broad gate`나 `Heavy commands`에 있는 그 검사의 항목이 다르거나 `Check inputs`에 있는 그 검사의 항목이 다르면, 프롬프트는 그 검사와 키와 두 값을 밝힙니다. 검사는 브랜치 자신의 `config.json`이 담은 명령을 돌리므로, 이것이 없으면 브랜치가 diff 말고는 드러나는 것 없이 자기 검사를 약하게 만들 수 있습니다.
 check: apps/desktop/test/gate-checks.test.ts apps/desktop/test/chain-prompts.test.ts
+
+**데몬의 체인에서 검사가 혼자 돌고도 실패하면 crafter의 패스가 그 실패에 답하고, 회차가 수정을 읽고, 검사가 다시 돕니다. 패스가 밝힌 케이스에서 검사가 다시 실패하면 체인이 멈춥니다.** 혼자 돌고도 실패했다는 것은 기기가 부하를 넘기지 않은 실행이나 혼자 도는 두 번째 실행에서 명령이 스스로 0이 아닌 코드로 끝났다는 뜻입니다. 데몬은 그것을 실패 기록으로 커밋하고, 어떤 커밋에도 담기지 않는 실행의 출력을 패스에 넘깁니다. 패스는 실행이 출력한 철자 그대로 실패한 케이스를 밝히며 기록을 `fixed`로 닫거나 `rejected`로 닫습니다. 닫는 블록은 어떤 검사도 통과시키지 않고, 전체 검사의 단계가 돌려 통과한 실행만 성립합니다. 검사가 혼자 돌고 다시 실패했는데 그 출력에 지난 패스가 밝힌 케이스가 있으면, 지난 패스가 실패를 `rejected`로 닫았으면, 또는 마지막 회차가 회차의 상한에 닿았으면 체인은 이유를 말하며 멈춥니다. 그래서 이 반복은 회차로 끝납니다. 리뷰 회차가 없는 경로, 수정 패스가 없는 뼈대, 패널의 체인 명령은 실패를 넘기지 않고, 실패한 검사는 거기서 사람을 위해 멈춥니다.
+
+check: apps/desktop/test/chain-gate-failures.test.ts apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-gate.test.ts
 
 ### 워크플로를 두는 곳과 나누는 법
 
