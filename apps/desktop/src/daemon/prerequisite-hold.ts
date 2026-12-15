@@ -1,6 +1,7 @@
 // Whether a work item's build starts or waits for the work it is built after,
-// what the wait says, and what a chain says whose start was refused once the
-// wait ended, decided from values alone: the issues its plan's
+// what the wait says, which work items of the store it looks an issue up in,
+// and what a chain says whose start was refused once the wait ended, decided
+// from values alone: the issues its plan's
 // block names (`prerequisites-record.ts#readPrerequisites`), and what the
 // daemon holds of each issue's work items on the work item's base. A
 // prerequisite has merged where one of its work items holds a pull request
@@ -11,6 +12,7 @@
 // each holds, and the base's hold of a merge commit after its fetch.
 import type { Chain } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
+import { ofRelease } from "../shared/protocol-release";
 import { joinedWithAnd } from "./daemon-text";
 
 /** A work item of a named issue as the hold reads it: one of the repository, archived or not, whose base branch is the waiting work item's and whose `issue.md` names the issue. */
@@ -106,6 +108,16 @@ function ringOf(own: number, named: readonly number[], held: (issue: number) => 
     if (ring !== null) return ring;
   }
   return null;
+}
+
+/** Whether two work items share a base: both name one, and the two read the same without a remote's name, as `protocol-release.ts#ofRelease` reads a base. */
+export function sameBase(one: string | null, other: string | null): boolean {
+  return one !== null && other !== null && (ofRelease(one, other) || ofRelease(other, one));
+}
+
+/** The work items among `all` that the hold of `held` looks a named issue up in, in their order: each of the same repository, archived or not, but `held` itself, whose base is `held`'s (`sameBase`). */
+export function besideOn<H extends { item: { id: number; baseBranch: string | null }; repository: { id: number } }>(held: H, all: readonly H[]): H[] {
+  return all.filter(({ item, repository }) => item.id !== held.item.id && repository.id === held.repository.id && sameBase(item.baseBranch, held.item.baseBranch));
 }
 
 /** The sentence of a chain that rested on the hold and did not start once the hold passed (`daemon-prerequisites.ts#PrerequisitesSubject`): what refused the start, as a sentence of its own. */

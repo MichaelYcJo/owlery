@@ -14,7 +14,6 @@
 import { join, relative } from "node:path";
 import type { Chain } from "../shared/protocol-chain";
 import type { WorkItemIssue } from "../shared/protocol-github";
-import { ofRelease } from "../shared/protocol-release";
 import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import { FRAME_FOLDER, PLAN_FILE } from "./chain/record-names";
 import { ChainStop } from "./chain/says";
@@ -22,7 +21,7 @@ import { fileAt, holdsCommit, worktreeHead } from "./commit-reads";
 import type { RecordRead } from "./daemon-record";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
-import { type Hold, type HoldBase, type Prerequisite, notStartedSays, prerequisiteHold } from "./prerequisite-hold";
+import { type Hold, type HoldBase, type Prerequisite, besideOn, notStartedSays, prerequisiteHold } from "./prerequisite-hold";
 import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prerequisites-record";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
@@ -54,15 +53,10 @@ export interface PrerequisitesUses {
   scheduleWatch: () => void;
 }
 
-/** Whether two work items share a base: both name one, and the two read the same without a remote's name, as `protocol-release.ts#ofRelease` reads a base. */
-function sameBase(one: string | null, other: string | null): boolean {
-  return one !== null && other !== null && (ofRelease(one, other) || ofRelease(other, one));
-}
-
 export class PrerequisitesSubject {
   // The work items whose pull request a chain that rests on the hold waits for, as the last turn read them (`awaited`).
   private awaitedIds: ReadonlySet<number> = new Set();
-  // What the store held of what the hold reads, at the last write that queued a turn (`changed`), and the empty text where no chain rested on the hold.
+  // What the store held of what the hold reads, at the last write that queued a turn (`changed`).
   private seen = "";
   // Whether a turn is queued and has not begun, so a write meanwhile queues no second one.
   private queued = false;
@@ -126,10 +120,7 @@ export class PrerequisitesSubject {
    * writes again owes none.
    */
   private changed(): void {
-    if (this.resting().length === 0) {
-      this.seen = "";
-      return;
-    }
+    if (this.resting().length === 0) return;
     const now = JSON.stringify(
       this.store.workItems().map(({ item, repository }) => {
         const { chain, pullRequest } = item;
@@ -209,8 +200,7 @@ export class PrerequisitesSubject {
    * item's own (`prerequisites-record.ts#readPrerequisites`), whose refusal
    * throws a `ChainStop` with `planUnreadSays`; a head that holds no plan, and
    * a plan that names none, hold nothing. Otherwise each issue is looked up
-   * among the work items of the work item's repository, archived or not, whose
-   * base is the work item's (`sameBase`), by the issue its record names
+   * among the work items `prerequisite-hold.ts#besideOn` gives, by the issue its record names
    * (`issueOf`), and each is read as `prerequisiteOf` reads it. Where the work
    * item holds no issue of its own, no ring can hold it, and only the work
    * items of the named issues are read. The base is the work item's stored
@@ -234,8 +224,7 @@ export class PrerequisitesSubject {
     const base: HoldBase = { name: item.baseBranch ?? (item.baseCommit ?? "").slice(0, 7), local: ref?.startsWith("refs/heads/") === true };
     const found = new Map<number, Prerequisite[]>();
     const awaited: number[] = [];
-    for (const other of this.store.workItems()) {
-      if (other.item.id === item.id || other.repository.id !== repository.id || !sameBase(other.item.baseBranch, item.baseBranch)) continue;
+    for (const other of besideOn({ item, repository }, this.store.workItems())) {
       const its = this.issueOf(other);
       if (its === null || (own === null && !named.includes(its.number))) continue;
       if (named.includes(its.number)) awaited.push(other.item.id);

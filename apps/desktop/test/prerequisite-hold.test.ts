@@ -5,7 +5,7 @@
 // Each case calls the judgment with values (scenarios P3 and P5 to P9, P16 and
 // P19 of #917).
 import { describe, expect, it } from "vitest";
-import { type HoldBase, type Prerequisite, prerequisiteHold } from "../src/daemon/prerequisite-hold";
+import { type HoldBase, type Prerequisite, besideOn, notStartedSays, prerequisiteHold } from "../src/daemon/prerequisite-hold";
 
 const REMOTE: HoldBase = { name: "origin/main", local: false };
 const LOCAL: HoldBase = { name: "main", local: true };
@@ -86,5 +86,21 @@ describe("the hold of a build on the work it is built after", () => {
     expect(says(hold([12], { 12: [unheld] }))).toBe("The build waits for the work it is built after: #12 (First) merged as 0123456, which `origin/main` does not hold yet.");
     expect(says(hold([12], { 12: [unheld] }, LOCAL))).toBe("The build waits for the work it is built after: #12 (First) merged as 0123456, which the local branch `main` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it.");
     expect(says(hold([12], { 12: [item("First", merged({ pullRequest: { number: 40, state: "merged" }, baseHolds: false }))] }, LOCAL))).toEqual([]);
+  });
+});
+
+describe("which work items the hold looks a named issue up in (#917, H1)", () => {
+  /** A work item of a repository on a base. */
+  const on = (id: number, repository: number, baseBranch: string | null) => ({ item: { id, baseBranch }, repository: { id: repository } });
+
+  it("looks among the other work items of the same repository whose base reads the same without a remote's name, in their order, and none of another repository, another base or none", () => {
+    const held = on(1, 1, "origin/release/v1.0.0");
+    const all = [on(2, 1, "release/v1.0.0"), held, on(3, 1, "origin/release/v1.0.0"), on(4, 2, "origin/release/v1.0.0"), on(5, 1, "origin/main"), on(6, 1, null)];
+    expect(besideOn(held, all).map(({ item }) => item.id)).toEqual([2, 3]);
+    expect(besideOn(on(7, 1, null), all).map(({ item }) => item.id)).toEqual([]);
+  });
+
+  it("says why a chain the hold freed did not start, as a sentence of its own", () => {
+    expect(notStartedSays("agentory/config.json of the worktree names no command under \"Broad gate\".")).toBe("The chain did not start after the work it is built after merged. Agentory/config.json of the worktree names no command under \"Broad gate\".");
   });
 });
