@@ -68,7 +68,8 @@ export function amountSays(unit: BudgetUnit, amount: number): string {
  * the smaller of the stage's budget and what the work item has left of its
  * own, which `spend` gives, and no cap where neither budget is set. The work
  * item's spend is read only where its budget is set in the unit. A work item
- * with nothing left of its budget refuses the launch, with the clause that
+ * with nothing left of its budget, or under one cent of a dollar budget,
+ * refuses the launch, with the clause that
  * names its budget and what it spent.
  */
 export function launchHold(budgets: Budgets, stage: StageName, unit: BudgetUnit, spend: () => Spend): { cap: LaunchCap | null } | { refused: string } {
@@ -77,7 +78,8 @@ export function launchHold(budgets: Budgets, stage: StageName, unit: BudgetUnit,
   if (whole === null) return { cap: own === null ? null : { unit, amount: own, by: "stage", budget: own, spent: 0 } };
   const spent = spend()[unit];
   const left = whole - spent;
-  if (left <= 0) return { refused: `the work item reached its budget of ${amountSays(unit, whole)}, having spent ${amountSays(unit, spent)}, so no session began` };
+  // What is under one cent is spent: the CLI is given a cap in cents and decimals, and a float residue such as 3.5e-15 is no cap.
+  if (unit === "usd" ? left < 0.01 : left <= 0) return { refused: `the work item reached its budget of ${amountSays(unit, whole)}, having spent ${amountSays(unit, spent)}, so no session began` };
   if (own !== null && own <= left) return { cap: { unit, amount: own, by: "stage", budget: own, spent } };
   return { cap: { unit, amount: left, by: "workItem", budget: whole, spent } };
 }

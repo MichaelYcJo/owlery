@@ -118,12 +118,17 @@ export function claudeArgs(cwd: string, launch: RoleLaunch | "refresh"): string[
     "default",
     "--permission-prompt-tool",
     "stdio",
-    ...(launch === "refresh" ? ["--tools", "", "--max-turns", "1", "--no-session-persistence"] : ["--tools", launch.tools.join(","), "--plugin-dir", launch.bundleDir, "--agent", launch.agent, ...(launch.model === null ? [] : ["--model", launch.model]), "--append-system-prompt-file", launch.rulesFile, "--include-partial-messages", ...(launch.budgetUsd === undefined ? [] : ["--max-budget-usd", String(launch.budgetUsd)])]),
+    ...(launch === "refresh" ? ["--tools", "", "--max-turns", "1", "--no-session-persistence"] : ["--tools", launch.tools.join(","), "--plugin-dir", launch.bundleDir, "--agent", launch.agent, ...(launch.model === null ? [] : ["--model", launch.model]), "--append-system-prompt-file", launch.rulesFile, "--include-partial-messages", ...(launch.budgetUsd === undefined ? [] : ["--max-budget-usd", dollarsOf(launch.budgetUsd)])]),
     // Last, because it takes every argument that follows it as a folder.
     "--add-dir",
     cwd,
     ...(launch === "refresh" ? [] : [launch.bundleDir, ...(launch.scratch === null ? [] : [launch.scratch])]),
   ];
+}
+
+/** A dollar cap as the CLI is given it: fixed decimals to the millionth, trailing zeros cut, never the exponent form `String` gives a small amount. */
+export function dollarsOf(amount: number): string {
+  return amount.toFixed(6).replace(/\.?0+$/, "");
 }
 
 /** What a role launch adds to the arguments: the bundle, the role's agent, the model it is launched on, its start's or its stage's, or null for the CLI's default, its rules file and its tools, the folders its commands write in and are refused, the folders they read nothing of and the folders inside those they read again, and its scratch folder or none. */

@@ -81,6 +81,13 @@ describe("the Claude adapter's launch", () => {
     expect(capped.filter((arg) => arg === "--max-budget-usd")).toHaveLength(1);
     expect(claudeArgs("/work/tree", role)).not.toContain("--max-budget-usd");
     expect(claudeArgs("/work/tree", "refresh")).not.toContain("--max-budget-usd");
+    // An amount `String` prints in exponent form is given in fixed decimals.
+    const cap = (budgetUsd: number): string => {
+      const args = claudeArgs("/work/tree", { ...role, budgetUsd });
+      return args[args.indexOf("--max-budget-usd") + 1];
+    };
+    for (const budgetUsd of [3.5e-15, 2.5e-7]) expect(cap(budgetUsd)).toMatch(/^\d+(\.\d+)?$/);
+    expect(cap(12.345678901)).toBe("12.345679");
     expect(claudeArgs("/work/tree", "refresh")).not.toContain("--include-partial-messages");
   });
 

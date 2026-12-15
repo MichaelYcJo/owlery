@@ -65,6 +65,15 @@ describe("what a budget holds a launch to", () => {
     expect(launchHold(budgets({}, { usd: 20 }), "frame", "usd", spent({ tokens: 0, usd: 20.4 }))).toEqual({ refused: "the work item reached its budget of $20.00, having spent $20.40, so no session began" });
   });
 
+  it("refuses a launch where the work item has under one cent of its dollar budget left, as it does at nothing left, and caps one that has the cent", () => {
+    const says = (spend: number) => launchHold(budgets({}, { usd: 20 }), "frame", "usd", spent({ tokens: 0, usd: spend }));
+    expect(says(19.995)).toEqual({ refused: "the work item reached its budget of $20.00, having spent $20.00, so no session began" });
+    expect(says(20 - 3.5e-15)).toEqual({ refused: "the work item reached its budget of $20.00, having spent $20.00, so no session began" });
+    expect(says(19.99)).toEqual({ cap: { unit: "usd", amount: expect.closeTo(0.01, 9), by: "workItem", budget: 20, spent: 19.99 } });
+    // Tokens have no cent: one token left is a cap.
+    expect(launchHold(budgets({}, { tokens: 100 }), "frame", "tokens", spent({ tokens: 99, usd: 0 }))).toEqual({ cap: { unit: "tokens", amount: 1, by: "workItem", budget: 100, spent: 99 } });
+  });
+
   it("reaches a cap where the count is the cap's amount or more (S5, S10)", () => {
     const cap = { unit: "tokens", amount: 30000, by: "stage", budget: 30000, spent: 0 } as const;
     expect([capReached(cap, 29999), capReached(cap, 30000), capReached(cap, 31234)]).toEqual([false, true, true]);
