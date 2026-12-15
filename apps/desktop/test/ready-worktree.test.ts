@@ -259,7 +259,7 @@ describe("the keeper of ready worktrees", () => {
     expect([first.ended, k.keeper.shown(k.repo), linked(k.repo), k.keeper.readyPorts(), [...readKeepings(k.runDir).keepings.keys()]]).toEqual([true, null, [], [], []]);
   });
 
-  it("forgets in its file at once a repository the daemon keeps whose keeping the switch turned off, and lists its ready worktree as leaving, before git's removal of that worktree ends", async () => {
+  it("forgets in its file a repository the daemon keeps whose keeping the switch turned off, and lists its ready worktree as leaving, in the one write of the send that tells keeping off, before git's removal of that worktree ends", async () => {
     const k = await readyOne();
     const ready = linked(k.repo)[0]!.folder;
     let release = (): void => {};
@@ -267,9 +267,11 @@ describe("the keeper of ready worktrees", () => {
     // Released at the case's end, before the keeper's close waits for the removal behind it, where an expectation failed first.
     cleanups.push(() => release());
     const steps = k.queue.steps;
+    const from = k.files.length;
     const turnedOff = k.keeper.setKeeping(k.repo, null);
     await until(() => (k.queue.steps > steps ? true : undefined), "the removal, queued behind the change that holds the queue");
-    expect([readKeepings(k.runDir), linked(k.repo).map(({ lock }) => lock)]).toEqual([{ keepings: new Map(), leaving: new Map([[ready, k.repo]]) }, [READY_REASON]]);
+    // A stop between two writes would leave the keeping forgotten and the worktree named nowhere, so the send's own write lists it.
+    expect([k.files.slice(from), linked(k.repo).map(({ lock }) => lock)]).toEqual([[{ keepings: new Map(), leaving: new Map([[ready, k.repo]]) }], [READY_REASON]]);
     release();
     await turnedOff;
     expect([readKeepings(k.runDir).leaving, linked(k.repo)]).toEqual([new Map(), []]);

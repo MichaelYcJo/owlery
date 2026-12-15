@@ -13,6 +13,7 @@ import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import type { ReadyStart } from "../src/daemon/ready-setup-run";
 import { ReadyKeeper, type ReadyUses } from "../src/daemon/ready-worktree";
+import { readKeepings } from "../src/daemon/ready-worktrees-file";
 import { type HeavyRunTaken, turnGiver } from "../src/daemon/turn-socket";
 import { git, temporaryRepository } from "./repositories";
 import { until } from "./waits";
@@ -77,7 +78,7 @@ export function keeperCases() {
     return { base: made.base, repo: made.repo, root: made.root, runDir: join(made.base, "run") };
   });
 
-  /** A keeper of the repository, with what it was given and what it told: the starts of its command, the lines of its runs, the folders it measured, what each send of the lists carried of the repository's ready worktree, how many times it told the machine its worktrees changed, and the room each refresh reads, which a case sets. `held` are the blocks the store's work items hold, and `holders` the folders of the store's work items, which a case adds to. */
+  /** A keeper of the repository, with what it was given and what it told: the starts of its command, the lines of its runs, the folders it measured, what each send of the lists carried of the repository's ready worktree and what the file held at that send, how many times it told the machine its worktrees changed, and the room each refresh reads, which a case sets. `held` are the blocks the store's work items hold, and `holders` the folders of the store's work items, which a case adds to. */
   async function keeperOf(held: WorkItemPorts[] = []) {
     const made = await project.copy(cleanups);
     const turns = new MachineTurns({ limit: 1, now: () => AT, load: () => null });
@@ -93,8 +94,9 @@ export function keeperCases() {
     const queue = { steps: 0, tail: Promise.resolve(), closed: false };
     const counted = { times: 0 };
     const store = { repositories: () => repos.map((folder) => ({ folder })), workItems: () => [...held.map((ports) => ({ item: { ports, worktree: "/work/held" } })), ...holders.map((worktree) => ({ item: { ports: null, worktree } }))] } as unknown as ReadyUses["store"];
-    // What each send of the lists carried of the repository's ready worktree, from the keeper made last.
+    // What each send of the lists carried of the repository's ready worktree, from the keeper made last, and what the file held as it was sent.
     const lists: (ReadyWorktree | null)[] = [];
+    const files: ReturnType<typeof readKeepings>[] = [];
     let latest: ReadyKeeper | undefined;
     const uses: ReadyUses = {
       store,
@@ -114,7 +116,10 @@ export function keeperCases() {
         queue.tail = run.catch(() => undefined);
         return run;
       },
-      broadcastInbox: () => lists.push(latest?.shown(made.repo) ?? null),
+      broadcastInbox: () => {
+        lists.push(latest?.shown(made.repo) ?? null);
+        files.push(readKeepings(made.runDir));
+      },
     };
     const options = { runDir: made.runDir, worktreesRoot: made.root, ports: { refused: () => Promise.resolve(false) }, now: () => AT, readyStart: start };
     /** A keeper on the run folder, as a daemon's, which the case's end closes. */
@@ -124,7 +129,7 @@ export function keeperCases() {
       cleanups.push(() => keeper.close());
       return keeper;
     };
-    return { ...made, turns, kept, started, room, measured, repos, held, holders, queue, counted, lists, queueChange: uses.queueChange, keeper: keeperNow(), again: keeperNow };
+    return { ...made, turns, kept, started, room, measured, repos, held, holders, queue, counted, lists, files, queueChange: uses.queueChange, keeper: keeperNow(), again: keeperNow };
   }
 
   /** A ready worktree of the repository, made with keeping turned on and its command exited with 0. */
