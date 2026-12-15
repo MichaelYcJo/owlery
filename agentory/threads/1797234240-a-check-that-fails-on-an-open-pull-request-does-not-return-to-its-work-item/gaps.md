@@ -14,15 +14,15 @@
 
 The operations of `frame/design.md` `## Rule changes` that phase 2's fact changes were not written into `docs/`: the change of the sentence that lists the daemon's calls of `gh`, and the change that adds the failed-check event to the sentence on the work item's line, each in `docs/architecture.md` and `docs/architecture.ko.md`. The plugin's `skills/implement/SKILL.md` *Document layout* has the build write each operation. The orchestrator's spawn prompt for phase 2 said that the settle applies `## Rule changes` at the release and asked the build to write none of them and to keep each operation's `from:` text standing once in its doc, and contract rule 3 has a builder follow a prompt that narrows its scope. Each of the four `from:` texts stands once in its doc at `99f4e8fd1`. The orchestrator and the proofer read this.
 
-The screenshots of the view `check-failed`, committed at `c4882ab1f`:
+The screenshots of the view `check-failed`, the Register light shot committed at `c4882ab1f` and the others taken again at `7be4f8cba` after the merge of the base:
 
-![A failed check's output under its row in a work item's view, Night watch, dark](../blob/c4882ab1ffd3d2d965413650ee1ea31cc55659ef/agentory/threads/1797234240-a-check-that-fails-on-an-open-pull-request-does-not-return-to-its-work-item/screenshots/night-watch-dark-check-failed.png?raw=true)
+![A failed check's output under its row in a work item's view, Night watch, dark](../blob/7be4f8cba597ef2c5f017b00785ff167b8a614ca/agentory/threads/1797234240-a-check-that-fails-on-an-open-pull-request-does-not-return-to-its-work-item/screenshots/night-watch-dark-check-failed.png?raw=true)
 
-![A failed check's output under its row in a work item's view, Night watch, light](../blob/c4882ab1ffd3d2d965413650ee1ea31cc55659ef/agentory/threads/1797234240-a-check-that-fails-on-an-open-pull-request-does-not-return-to-its-work-item/screenshots/night-watch-light-check-failed.png?raw=true)
+![A failed check's output under its row in a work item's view, Night watch, light](../blob/7be4f8cba597ef2c5f017b00785ff167b8a614ca/agentory/threads/1797234240-a-check-that-fails-on-an-open-pull-request-does-not-return-to-its-work-item/screenshots/night-watch-light-check-failed.png?raw=true)
 
-![A failed check's output under its row in a work item's view, Register, dark](../blob/c4882ab1ffd3d2d965413650ee1ea31cc55659ef/agentory/threads/1797234240-a-check-that-fails-on-an-open-pull-request-does-not-return-to-its-work-item/screenshots/register-dark-check-failed.png?raw=true)
+![A failed check's output under its row in a work item's view, Register, dark](../blob/7be4f8cba597ef2c5f017b00785ff167b8a614ca/agentory/threads/1797234240-a-check-that-fails-on-an-open-pull-request-does-not-return-to-its-work-item/screenshots/register-dark-check-failed.png?raw=true)
 
 ![A failed check's output under its row in a work item's view, Register, light](../blob/c4882ab1ffd3d2d965413650ee1ea31cc55659ef/agentory/threads/1797234240-a-check-that-fails-on-an-open-pull-request-does-not-return-to-its-work-item/screenshots/register-light-check-failed.png?raw=true)
 
-![A failed check's output under its row in a work item's view, Desk, dark](../blob/c4882ab1ffd3d2d965413650ee1ea31cc55659ef/agentory/threads/1797234240-a-check-that-fails-on-an-open-pull-request-does-not-return-to-its-work-item/screenshots/desk-dark-check-failed.png?raw=true)
+![A failed check's output under its row in a work item's view, Desk, dark](../blob/7be4f8cba597ef2c5f017b00785ff167b8a614ca/agentory/threads/1797234240-a-check-that-fails-on-an-open-pull-request-does-not-return-to-its-work-item/screenshots/desk-dark-check-failed.png?raw=true)
 
