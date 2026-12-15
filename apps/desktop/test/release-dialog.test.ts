@@ -41,6 +41,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.until(`document.getElementById("release-dialog").open`, "the dialog Open a release");
   };
 
+  // The hook starts the built app and registers the repository through the form, which took 1.4 s, and 2.9 s slowed, on 2026-12-15. Its limit stands above the bound of each of its waits for a state, `STATE_MS`, so a wait that runs out names what it read before Vitest ends the hook.
   beforeAll(async () => {
     made = temporaryRepository();
     mkdirSync(join(made.repo, "agentory"));
@@ -94,7 +95,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     // The milestone cannot be made at the first press, so the opening stops there, after the push of the branch, and the dialog lists it stopped.
     gh.fail("make", 1, "gh: Validation Failed (HTTP 422)");
     await app.click("#release-submit");
-    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the milestone.")`, "the release listed stopped at the milestone", 60_000);
+    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the milestone.")`, "the release listed stopped at the milestone");
     // With the version still typed, the release's moves drop the plan read before the press pushed the branch, and the dialog asks it again: the row and the plan under the version say what the release takes now.
     const setup = `Each work item then runs: basename "$PWD" >> '${setups}'`;
     const pushed = `Takes release/v0.8.0, which origin already holds, as it stands. Makes the milestone "release: 0.8.0". ${setup}`;
@@ -114,7 +115,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     const typed = (async () => {
       while (typing) await put("release-version", "0.8.0", "input");
     })();
-    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the hand-over of the issues.")`, "the release listed stopped at the hand-over", 60_000);
+    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the hand-over of the issues.")`, "the release listed stopped at the hand-over");
     gh.write("view-8.json", viewed(8, "Issue 8"));
     // The held plan answers after the stop with what it read before the milestone was made, and the dialog lets it go: the row never says the continue makes the milestone. A bound whose running out is the result.
     gh.open();
@@ -132,7 +133,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row again");
     expect(await text("release-releases")).toContain(planned);
     await app.click("#release-releases li button");
-    await app.until(`!document.getElementById("release-dialog").open`, "the dialog closed at the release's opening", 60_000);
+    await app.until(`!document.getElementById("release-dialog").open`, "the dialog closed at the release's opening");
     // Each work item the continue handed over ran the setup the row showed, and none was refused as changed.
     const ran = await until(() => {
       const lines = existsSync(setups) ? readFileSync(setups, "utf8").split("\n").filter((line) => line !== "") : [];
