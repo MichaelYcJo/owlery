@@ -625,7 +625,6 @@ export class Daemon {
       recordsRead: this.recordsRead,
       chains: this.chains,
       branches: this.branches,
-      clients: this.clients,
       pullRequestDue: this.pullRequestDue,
       turnWaits: this.turnWaits,
       pullRequestAsksNow: () => this.clientsSubject.pullRequestAsks,
@@ -736,7 +735,7 @@ export class Daemon {
         void this.clientsSubject.readAgentNotice();
         // A sign-in pane keeps no record, so no later daemon lists it again, and a folder whose first sign-in had not ended when the last one stopped is decided now.
         for (const { id } of this.accounts.adding()) void this.accountsSubject.endAdd(id);
-        // A merge the person delegated is read whether or not a client ever connects.
+        // Each followed pull request is read, and each work item's pull request looked for, whether or not a client ever connects.
         this.pullRequest.scheduleWatch();
         resolve((server.address() as AddressInfo).port);
       });

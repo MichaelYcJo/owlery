@@ -1,6 +1,6 @@
 // The watch of a work item's pull request, decided from what the watch's
 // subject (`daemon-pull-request.ts#PullRequestSubject`) reads: which work
-// items a turn of the watch reads, whether a read rewrites the body of an
+// items the watch follows, whether a read rewrites the body of an
 // open pull request for the head GitHub holds, and, around
 // `chain/pull-request.ts#mergeOwed`, whether the person chose the merge, what
 // of the record the person has still to read or take before it, and what a
@@ -20,7 +20,6 @@ import { owedWords } from "./decision-record-text";
 export interface WatchedItem {
   id: number;
   archivedAt: number | null;
-  branch: string | null;
   route: Pick<RouteChoice, "destination"> | null;
   pullRequest: Pick<PullRequest, "state"> | null;
 }
@@ -52,21 +51,15 @@ export function owesMerge(item: Pick<WatchedItem, "id" | "route">, reads: Pick<W
 }
 
 /**
- * Whether the watch reads a work item: it is not archived and its chain does
- * not run, since its pull request stage stores a newer pull request, and its
- * stored pull request is open, or it owes a merge (`owesMerge`), has a branch
- * and stores no pull request, as one whose pull request a pane's session
- * opened, whose open pull request the watch then looks for
- * (`daemon-pull-request.ts#PullRequestSubject.findPullRequest`).
+ * Whether the watch follows a work item, and reads its pull request on its
+ * timer from the daemon's start, whether or not a client is connected: it is
+ * not archived, its chain does not run, since its pull request stage stores a
+ * newer pull request, and its stored pull request is open. A work item that
+ * stores none, or a closed one, is looked for instead
+ * (`pull-request-find.ts#lookedFor`).
  */
-export function watches(item: WatchedItem, reads: WatchReads): boolean {
-  return item.archivedAt === null && !reads.chainRuns(item.id) && (item.pullRequest?.state === "open" || (item.pullRequest === null && item.branch !== null && owesMerge(item, reads)));
-}
-
-/** The work items a turn of the watch reads now, of those it watches (`watches`): every one while a client is connected, and only those that owe a merge (`owesMerge`) while none is, since the person delegated the merge in order to walk away. */
-export function watchedNow<H extends { item: WatchedItem }>(held: readonly H[], connected: boolean, reads: WatchReads): H[] {
-  const watched = held.filter(({ item }) => watches(item, reads));
-  return connected ? watched : watched.filter(({ item }) => owesMerge(item, reads));
+export function watches(item: WatchedItem, reads: Pick<WatchReads, "chainRuns">): boolean {
+  return item.archivedAt === null && !reads.chainRuns(item.id) && item.pullRequest?.state === "open";
 }
 
 /** A rewrite of a pull request's body that failed: the head on GitHub it was for, and the machine's clock when it failed. */

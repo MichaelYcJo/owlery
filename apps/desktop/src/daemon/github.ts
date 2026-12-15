@@ -51,7 +51,7 @@ export const GITHUB_LIMIT_MS = 60_000;
 /** How long the watch waits between two reads of an open pull request while its checks run, or while GitHub's head is not the commit the stage pushed, where the options name no time. */
 export const PR_POLL_MS = 30_000;
 
-/** How long the watch waits between two reads of any other open pull request, and after a read that failed, where the options name no time. */
+/** How long the watch waits between two reads of any other open pull request, after a read that failed, and between two looks for the pull requests of a repository's work items (`pull-request-find.ts#PullRequestFind`), where the options name no time. */
 export const PR_REST_POLL_MS = 5 * 60_000;
 
 /** How many of a pull request's checks the daemon keeps and sends. */
@@ -318,7 +318,7 @@ export async function pushBranch(cli: GitHubCli, remote: string, branch: string,
 // The calls of `gh`.
 
 /** Runs `gh <group> <call>` with the arguments, and gives what it printed. It throws, with the second half of a sentence, where the call did not end well. */
-async function ghCall(cli: GitHubCli, group: "pr" | "repo", call: string, args: readonly string[]): Promise<string> {
+export async function ghCall(cli: GitHubCli, group: "pr" | "repo", call: string, args: readonly string[]): Promise<string> {
   const [command, ...first] = cli.gh;
   const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended });
   const why = whyFailed(`gh ${group} ${call}`, ended, cli.limitMs);

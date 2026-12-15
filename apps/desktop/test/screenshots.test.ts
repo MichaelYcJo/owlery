@@ -133,7 +133,7 @@
 // after one fix once the look is taken: round 1 with one finding, the
 // commit that fixed it, the finding's close, round 2, which confirms the
 // fix, the gate's run and the inspection. The daemon reads the stored pull
-// request again through `gh` while the window is connected, and the login
+// request again through `gh`, and the login
 // shell's PATH names a stand-in first (fixtures/sample-gh/gh), which
 // answers that read and the form's list and read of the repository's two
 // invented issues, the first of them assigned to the person, and its search

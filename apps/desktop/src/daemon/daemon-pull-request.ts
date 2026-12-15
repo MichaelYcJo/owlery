@@ -4,13 +4,13 @@
 // person delegated it, with the environment and the person's `gh` these run
 // with. The watch's decisions from what it read, which work items it reads,
 // whether it rewrites a body and what a merge does around
-// `chain/pull-request.ts#mergeOwed`, stand in `pull-request-watch.ts`; this
-// subject keeps each read, each call of `gh`, each store and log, and their
-// order. The root (`daemon.ts#Daemon`) builds it once, and passes it by name
-// the state it reads that other subjects share and the acts of other
-// subjects it calls (`PullRequestUses`). What it alone reads and writes
-// stands here.
-import type { WebSocket } from "ws";
+// `chain/pull-request.ts#mergeOwed`, stand in `pull-request-watch.ts`, and
+// the look for a work item's pull request among its repository's in
+// `pull-request-find.ts`, which this subject makes; this subject keeps each
+// read of a pull request, each store and log, and their order. The root
+// (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
+// reads that other subjects share and the acts of other subjects it calls
+// (`PullRequestUses`). What it alone reads and writes stands here.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -32,9 +32,10 @@ import { routeRows } from "./routing-declaration";
 import type { ReleasesDoes } from "./daemon-releases";
 import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
-import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pushTarget, repositoryFacts, viewPullRequest } from "./github";
+import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghEnvironment, mergePullRequest, pushTarget, repositoryFacts, viewPullRequest } from "./github";
+import { PullRequestFind, branchRefs, listOpen, lookedFor } from "./pull-request-find";
 import { clearedBody, followCleared, sendHead } from "./pull-request-send";
-import { type FailedRewrite, type MergeAsk, type WatchReads, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteOf, unreadBeforeMerge, watchedNow, watches } from "./pull-request-watch";
+import { type FailedRewrite, type MergeAsk, type WatchReads, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteOf, unreadBeforeMerge, watches } from "./pull-request-watch";
 import type { LastLook } from "./last-look";
 import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
@@ -66,8 +67,6 @@ export interface PullRequestUses {
   chains: ReadonlyMap<number, unknown>;
   /** What was last read of each work item's branch, by the work item's id. */
   branches: ReadonlyMap<number, BranchReading>;
-  /** The clients connected, by their sockets. */
-  clients: ReadonlyMap<WebSocket, unknown>;
   /** When the watch next reads each work item's open pull request, by the work item's id, on the system's clock. */
   pullRequestDue: Map<number, number>;
   /** What waits on the watch's next turn. */
@@ -106,7 +105,6 @@ export class PullRequestSubject {
   private readonly recordsRead: PullRequestUses["recordsRead"];
   private readonly chains: PullRequestUses["chains"];
   private readonly branches: PullRequestUses["branches"];
-  private readonly clients: PullRequestUses["clients"];
   private readonly pullRequestDue: PullRequestUses["pullRequestDue"];
   private readonly turnWaits: PullRequestUses["turnWaits"];
   private readonly pullRequestAsksNow: PullRequestUses["pullRequestAsksNow"];
@@ -120,6 +118,8 @@ export class PullRequestSubject {
   private readonly inspectionOf: PullRequestUses["inspectionOf"];
   // What the watch's decisions read of the daemon beside the store (`pull-request-watch.ts#WatchReads`).
   private readonly watchReads: WatchReads;
+  // The look for the open pull request of each work item that stores none, among its repository's open pull requests.
+  private readonly find: PullRequestFind;
 
   constructor(private readonly options: PullRequestOptions, uses: PullRequestUses) {
     this.store = uses.store;
@@ -128,7 +128,6 @@ export class PullRequestSubject {
     this.recordsRead = uses.recordsRead;
     this.chains = uses.chains;
     this.branches = uses.branches;
-    this.clients = uses.clients;
     this.pullRequestDue = uses.pullRequestDue;
     this.turnWaits = uses.turnWaits;
     this.pullRequestAsksNow = uses.pullRequestAsksNow;
@@ -141,6 +140,7 @@ export class PullRequestSubject {
     this.chainSet = uses.chainSet;
     this.inspectionOf = uses.inspectionOf;
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
+    this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => this.adopt(held, url) });
   }
 
   /** Whether the daemon closed (`PullRequestUses.isClosed`). */
@@ -284,35 +284,34 @@ export class PullRequestSubject {
   }
 
   /**
-   * Arranges the watch's next turn, at the earliest time one of the pull
-   * requests a turn would read now is due (`watchedNow`), in place of the turn
-   * arranged before, where no turn is under way. While a client is connected
-   * the turns read every watched work item. While none is they read only the
-   * work items that owe a merge, which the person delegated in order to walk
-   * away, and a turn that comes with none of those reads nothing and arranges
-   * no other: the hello of the next client to connect starts the turns again.
-   * The daemon arranges a turn once it listens, so a merge owed is read
-   * before any client connects. A daemon that closed arranges none, and
-   * nothing the watch does holds the daemon or the Mac. What waits for the
-   * next turn (`turnWaits`) is settled once that turn has ended, and at once
-   * where no pull request is read.
+   * Arranges the watch's next turn, at the earliest time one of the followed
+   * pull requests (`watched`) or a look for the pull requests of a
+   * repository's work items (`pull-request-find.ts#PullRequestFind.next`) is
+   * due, in place of the turn arranged before, where no turn is under way.
+   * The turns read every followed pull request and make every look that is
+   * due, whether or not a client is connected, and a daemon with neither
+   * arranges no turn. The daemon arranges a turn once it listens, so each
+   * followed pull request is read from the daemon's start, before any client
+   * connects. A daemon that closed arranges none, and nothing the watch does
+   * holds the daemon or the Mac. What waits for the next turn (`turnWaits`)
+   * is settled once that turn has ended, and at once where no pull request is
+   * followed, since only the followed ones are read again at once.
    */
   scheduleWatch(): void {
     if (this.closed || this.watching) return;
     clearTimeout(this.watchTimer);
     this.watchTimer = undefined;
-    const watched = this.watchedNow();
-    if (watched.length === 0) {
-      for (const end of this.turnWaits.splice(0)) end();
-      return;
-    }
-    const next = Math.min(...watched.map(({ item }) => this.pullRequestDue.get(item.id) ?? 0));
+    const watched = this.watched();
+    if (watched.length === 0) for (const end of this.turnWaits.splice(0)) end();
+    const look = this.find.next();
+    if (watched.length === 0 && look === null) return;
+    const next = Math.min(look ?? Infinity, ...watched.map(({ item }) => this.pullRequestDue.get(item.id) ?? 0));
     this.watchTimer = setTimeout(() => {
       this.watchTimer = undefined;
       if (this.closed) return;
       const waits = this.turnWaits.splice(0);
-      const due = this.watchedNow().filter(({ item }) => (this.pullRequestDue.get(item.id) ?? 0) <= Date.now());
-      const turn = Promise.all(due.map((held) => this.readPullRequest(held))).then((changed) => {
+      const due = this.watched().filter(({ item }) => (this.pullRequestDue.get(item.id) ?? 0) <= Date.now());
+      const turn = Promise.all([this.find.look(), ...due.map((held) => this.readPullRequest(held))]).then((changed) => {
         if (changed.includes(true)) this.broadcastInbox();
       });
       this.watching = turn.finally(() => {
@@ -323,14 +322,9 @@ export class PullRequestSubject {
     }, Math.max(0, next - Date.now()));
   }
 
-  /** The work items the watch reads (`pull-request-watch.ts#watches`). */
+  /** The work items whose pull request the watch follows (`pull-request-watch.ts#watches`), whether or not a client is connected. */
   private watched(): Held[] {
     return this.store.workItems().filter(({ item }) => watches(item, this.watchReads));
-  }
-
-  /** The watched work items a turn reads now (`pull-request-watch.ts#watchedNow`): every one while a client is connected, and only those that owe a merge while none is. */
-  private watchedNow(): Held[] {
-    return watchedNow(this.store.workItems(), this.clients.size > 0, this.watchReads);
   }
 
   /**
@@ -349,15 +343,13 @@ export class PullRequestSubject {
    * next read is due after `prRestPollMs`. Where `daemon-clients.ts#ClientsSubject.readOutside` made every
    * pull request due while `gh` was asked, the next read stays due now. A
    * work item that left the watch while `gh` was asked, or whose pull
-   * request the stage replaced, keeps what it holds. A work item that stores
-   * no pull request is looked for instead (`findPullRequest`). It answers
-   * whether the stored pull request changed in more than the time of its
-   * read.
+   * request the stage replaced, keeps what it holds. It answers whether the
+   * stored pull request changed in more than the time of its read.
    */
   private async readPullRequest(held: Held): Promise<boolean> {
     const { item } = held;
     const before = item.pullRequest;
-    if (before === null) return this.findPullRequest(held);
+    if (before === null) return false;
     const asks = this.pullRequestAsks;
     const now = this.options.now ?? Date.now;
     let read: PullRequest;
@@ -507,37 +499,40 @@ export class PullRequestSubject {
   }
 
   /**
-   * Looks for the open pull request of a work item that owes a merge and
-   * stores none, as one a pane's session opened, through one `gh pr list`
-   * of its branch (`github.ts#openPullRequests`). Where it lists one, the
-   * watch reads it (`github.ts#viewPullRequest`), merges it where the merge
-   * is owed (`mergeRead`), and stores it with its head as the commit pushed.
-   * Where it lists none or more than one, or a call fails, which the log
-   * says, nothing is stored and the next look is due after `prRestPollMs`.
-   * It answers whether a pull request was stored.
+   * Reads and stores the open pull request at the address that the look
+   * found for a work item (`pull-request-find.ts#PullRequestFind`), as one a
+   * person opened outside Owlery or a pane's session opened: the watch reads
+   * it (`github.ts#viewPullRequest`), merges it where the work item owes a
+   * merge (`pull-request-watch.ts#owesMerge`) and `mergeRead` merges it, and
+   * stores it with its head as the commit pushed, in place of a closed one
+   * the work item stored. The watch then follows it, and its next read is
+   * due after `prPollMs` while its checks are pending, and after
+   * `prRestPollMs` otherwise. Where a call fails, which the log says, nothing
+   * is stored. A work item that left the look while `gh` was asked, or whose
+   * stored pull request changed meanwhile, keeps what it holds. It answers
+   * whether a pull request was stored.
    */
-  private async findPullRequest(held: Held): Promise<boolean> {
+  private async adopt(held: Held, url: string): Promise<boolean> {
     const { item } = held;
+    const before = item.pullRequest;
     const asks = this.pullRequestAsks;
     const now = this.options.now ?? Date.now;
-    let found: PullRequest | null = null;
+    let found: PullRequest;
     try {
-      if (item.branch === null) return false;
       const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
-      const listed = await openPullRequests(cli, item.branch);
-      const [only] = listed;
-      if (listed.length === 1 && only !== undefined) {
-        const viewed = await viewPullRequest(cli, only.url);
-        const { inspected: _, ...shown } = viewed;
-        found = await this.mergeRead(held, { ...shown, pushed: viewed.head, readAt: now(), failure: null }, viewed, cli);
-      }
+      const viewed = await viewPullRequest(cli, url);
+      const { inspected: _, ...shown } = viewed;
+      found = { ...shown, pushed: viewed.head, readAt: now(), failure: null };
+      if (owesMerge(item, this.watchReads)) found = await this.mergeRead(held, found, viewed, cli);
     } catch (error) {
-      console.error(`the pull request of work item ${String(item.id)} was not looked for: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`the pull request of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
     }
-    if (this.closed || !this.watched().some((watched) => watched.item.id === item.id && watched.item.pullRequest === null)) return false;
-    const wait = found?.checks === "pending" ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
+    const current = this.store.workItem(item.id)?.item;
+    if (this.closed || current === undefined || current.pullRequest !== before || !lookedFor(current, this.watchReads.chainRuns)) return false;
+    const wait = found.checks === "pending" ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
+    // A hello or a `readLists` that came while gh was asked made every followed pull request due, so this one stays due.
     if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
-    if (found === null) return false;
     this.store.setWorkItem(item.id, { pullRequest: found });
     return true;
   }
