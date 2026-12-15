@@ -1,6 +1,7 @@
 // The chain's stage, one part of the chain's run: one stage of a work
 // item's chain as a headless session of its role, held before it lists the
-// stage where its account is near its usage limit and told apart where the
+// stage where its account is near its usage limit, but for a ruling and a
+// stage of a run a person's "Start now" started, and told apart where the
 // limit ended it (`usage-hold.ts`), with what it changed on
 // the machine, the commit of its records in the worktree's turn, where those
 // records are written, the listing a crafter's stage runs, and the stop of
@@ -46,7 +47,7 @@ import { SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFa
 import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountStore } from "./accounts";
 import type { MachineSubject } from "./daemon-machine";
-import { type HeldAccount, UsageHeld, limitEnd, limitEndFailure, limitEndSays, usageHold } from "./usage-hold";
+import { type Hold, type HeldAccount, UsageHeld, limitEnd, limitEndFailure, limitEndSays, usageHold } from "./usage-hold";
 
 /** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree, and the decision that the rounds are not converging and the `follow-up` of a settlement, from its count of the round records (`daemon-chain-run.ts`). */
 export const OWLERY_DECIDES = "owlery";
@@ -85,6 +86,8 @@ export interface ChainStageUses {
 }
 
 export class ChainStageSubject {
+  /** The work items whose running chain a person's "Start now" started, whose stages read no hold on the usage limit until that run ends (`daemon-usage-hold.ts#UsageHoldSubject.startPastHold`, `daemon-chain-run.ts#ChainRunSubject.runChain`). */
+  readonly pastHold = new Set<number>();
   private readonly store: ChainStageUses["store"];
   private readonly chainStaged: ChainStageUses["chainStaged"];
   private readonly closes: ChainStageUses["closes"];
@@ -187,12 +190,13 @@ export class ChainStageSubject {
    * item's `Models` row or its workflow does not read, it starts no session
    * and throws a `StageStopped` with the refusal's sentence (`launchReads`),
    * so the chain stops on it. Last before it lists the stage, it reads the
-   * hold on the usage limit of the account the session would run under, as
-   * `daemon-role-sessions.ts#RoleSessionsSubject.beginHeadless` resolves it,
-   * under the person's share (`daemon-machine.ts#MachineSubject.usageHold`):
-   * where a value holds (`usage-hold.ts#usageHold`), it lists no stage,
+   * hold on the usage limit of the account the session would run under
+   * (`usageHoldOf`): where a value holds, it lists no stage,
    * starts no session and throws a `UsageHeld` with the chain's sentence
-   * and the time every such value has reset, so the chain rests on it.
+   * and the time every such value has reset, so the chain rests on it. A
+   * ruling reads no hold, since the questions it rules on stand in memory
+   * alone, and neither does any stage of a run a person's "Start now"
+   * started (`pastHold`).
    * Where the session ended other than finished and the account it ran
    * under then keeps a value that names the limit reached and arrived at or
    * after the stage's start (`usage-hold.ts#limitEnd`), the stage ended at
@@ -212,9 +216,9 @@ export class ChainStageSubject {
     if (writable === null) throw new ChainStop(NO_FRAME_FOLDER);
     // A role whose grant writes may edit an ignored `.env` file, which no commit carries: its files are read before the session and after it.
     const envBefore = grantOf(role).writes === "nowhere" ? null : await this.envFiles(worktree);
-    // The hold on the usage limit of the account the session would run under is read last before the stage is listed and its session begins, so a held stage lists nothing and starts nothing. Through an adapter that declares no accounts a session runs under none, and its values are kept as System default's.
-    const accountId = this.options.roleAdapter.features.includes("accounts") ? accountFor(null, held.item, held.repository, this.accounts.defaultId()) : SYSTEM_DEFAULT_ID;
-    const hold = usageHold(this.heldAccount(accountId), this.handsLimits, this.machine.usageHold(), (this.options.now ?? Date.now)());
+    // The hold on the usage limit of the account the session would run under is read last before the stage is listed and its session begins, so a held stage lists nothing and starts nothing.
+    // A ruling is read past the hold: the questions it rules on stand in the asking stage's answer in memory alone (`chain/answers.ts#asksOf`), and a start after a rest reads no answer again. A run that "Start now" began is read past it too.
+    const hold = kind === "ruling" || this.pastHold.has(workItemId) ? null : this.usageHoldOf(held);
     if (hold !== null) throw new UsageHeld(hold.says, hold.resumesAt);
     // A chain's first stage waits for the machine after a stage of a chain that already ran one in its run.
     const rank = stageRank(this.chainStaged.has(workItemId));
@@ -289,6 +293,21 @@ export class ChainStageSubject {
       throw new StageStopped(stoppedSays(kind, round, failure ?? SESSION_FAILED));
     }
     return left.gave;
+  }
+
+  /**
+   * What holds a stage of the work item's chain on the usage limit
+   * (`usage-hold.ts#usageHold`), or null where nothing does: the values of
+   * the account a stage's session would run under, as
+   * `daemon-role-sessions.ts#RoleSessionsSubject.beginHeadless` resolves it,
+   * under the person's share (`daemon-machine.ts#MachineSubject.usageHold`)
+   * and at the daemon's clock. Through an adapter that declares no accounts a
+   * session runs under none, and its values are kept as System default's. The
+   * hold's turn reads it too (`daemon-usage-hold.ts#UsageHoldSubject`).
+   */
+  usageHoldOf({ item, repository }: Held): Hold | null {
+    const accountId = this.options.roleAdapter.features.includes("accounts") ? accountFor(null, item, repository, this.accounts.defaultId()) : SYSTEM_DEFAULT_ID;
+    return usageHold(this.heldAccount(accountId), this.handsLimits, this.machine.usageHold(), (this.options.now ?? Date.now)());
   }
 
   /** What the hold on the usage limit reads of the account `id`, System default among them (`usage-hold.ts#HeldAccount`), or nothing where the daemon keeps no account of it. */

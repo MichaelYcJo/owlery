@@ -3,15 +3,18 @@
 // values alone (`src/daemon/usage-hold.ts`): which value holds a stage, what
 // holds nothing, the time a held chain goes on at and its sentence, and
 // whether a stage whose session ended other than finished ended at that
-// limit, with the clause and the sentence such an end is said in. Each case
+// limit, with the clause and the sentence such an end is said in, and what a
+// chain that rests on the hold owes when the hold is read again. Each case
 // calls the decision with the values it is given, at times of the machine's
 // own clock, so the sentences read the same in every time zone. The read of
 // the values before each stage of a running daemon's chain, and the rest a
 // hold or a limit end gives the chain, stand in
-// `chain-usage-hold.test.ts`.
+// `chain-usage-hold.test.ts`, and the turn that starts such a chain again in
+// `daemon-usage-hold.test.ts`.
 import { describe, expect, it } from "vitest";
-import { holds, limitEnd, limitEndFailure, limitEndSays, timeWords, usageHold } from "../src/daemon/usage-hold";
+import { type Hold, heldAgain, holds, limitEnd, limitEndFailure, limitEndSays, timeWords, usageHold } from "../src/daemon/usage-hold";
 import type { AccountLimit } from "../src/shared/protocol-accounts";
+import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 
 /** Noon on 2026-12-16, by the machine's clock. */
 const NOW = new Date(2026, 11, 16, 12, 0).getTime();
@@ -103,5 +106,31 @@ describe("whether a stage ended at the usage limit", () => {
     expect(limitEndFailure("Work", never, NOW)).toBe("the usage limit of Work was reached, and the agent named no reset time");
     expect(limitEndSays("fix-pass", 2, "Work", resets, NOW)).toBe("The fix pass of round 2 ended at the usage limit of Work. The chain goes on from its last finished stage once the limit resets, at 14:30.");
     expect(limitEndSays("round", 1, "Work", never, NOW)).toBe("Review round 1 ended at the usage limit of Work, and the agent named no reset time, so the chain stopped.");
+  });
+});
+
+describe("what a chain that rests on the hold owes when the hold is read again", () => {
+  const SAYS = "The chain waits for the usage limit of Work: 5-hour limit at 95%. It goes on once it resets, at 14:30.";
+  const hold = (more: Partial<Hold> = {}): Hold => ({ values: [value()], resumesAt: TODAY, says: SAYS, ...more });
+  const resting = (stages: Chain["stages"] = []): Pick<Chain, "says" | "resumesAt" | "stages"> => ({ says: SAYS, resumesAt: TODAY, stages });
+  const limitEnded: ChainStage = { kind: "round", round: 1, state: "failed", failure: "the usage limit of Work was reached, and it resets at 14:30", startedAt: NOW, endedAt: NOW, headlessId: 1, refusals: 0, gate: null, reached: "usage" };
+
+  it("starts the chain where nothing holds it any more (S6, S7)", () => {
+    expect(heldAgain(resting(), null)).toBe("starts");
+    expect(heldAgain(resting([limitEnded]), null)).toBe("starts");
+  });
+
+  it("rests it again with the time and the sentence the hold gives where the time is another, or where only the sentence is, and owes nothing where both are the chain's (S6)", () => {
+    const weekly = hold({ resumesAt: LATER, says: "The chain waits for the usage limit of Work: Weekly limit reached. It goes on once it resets, at 09:05 on 2026-12-18." });
+    expect(heldAgain(resting(), weekly)).toEqual({ says: weekly.says, resumesAt: LATER });
+    const share = "The chain waits for the usage limit of Work: 5-hour limit at 97%. It goes on once it resets, at 14:30.";
+    expect(heldAgain(resting(), hold({ says: share }))).toEqual({ says: share, resumesAt: TODAY });
+    expect(heldAgain(resting(), hold())).toBeNull();
+  });
+
+  it("keeps the sentence of a chain whose newest stage ended at the usage limit until the time is another (S9)", () => {
+    const ended = { ...resting([limitEnded]), says: "Review round 1 ended at the usage limit of Work. The chain goes on from its last finished stage once the limit resets, at 14:30." };
+    expect(heldAgain(ended, hold())).toBeNull();
+    expect(heldAgain(ended, hold({ resumesAt: LATER }))).toEqual({ says: SAYS, resumesAt: LATER });
   });
 });

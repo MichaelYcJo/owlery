@@ -4,12 +4,15 @@
 // it, the time at which every one of them has reset, the sentence the chain
 // rests with, and whether a stage whose session ended other than finished
 // ended at that limit, with the clause and the sentence such an end is said
-// in. It reads no file and starts nothing: the chain's stage
+// in, and what a chain that rests on the hold owes when the hold is read
+// again. It reads no file and starts nothing: the chain's stage
 // (`daemon-chain-stage.ts#ChainStageSubject.runStage`) reads the values, the
 // threshold and the clock, and throws the rest (`UsageHeld`), which the
-// chain's run takes (`daemon-chain-run.ts#ChainRunSubject.runChain`).
+// chain's run takes (`daemon-chain-run.ts#ChainRunSubject.runChain`), and the
+// hold's turn (`daemon-usage-hold.ts#UsageHoldSubject`) starts a chain or
+// writes it again.
 import { type AccountLimit, shareWords, windowWords } from "../shared/protocol-accounts";
-import type { ChainStageKind } from "../shared/protocol-chain";
+import type { Chain, ChainStageKind } from "../shared/protocol-chain";
 import { stageName } from "./chain/says";
 
 /** What the hold reads of the account a stage's session would run under, or ran under: its name, the last limit value of each of its windows (`Account.limits`), and whether its latest turn was billed to an API key (`Account.keyed`). */
@@ -71,6 +74,24 @@ export function usageHold(account: HeldAccount | undefined, handsLimits: boolean
   if (values.length === 0) return null;
   const resumesAt = Math.max(...values.map((limit) => limit.resetsAt ?? now));
   return { values, resumesAt, says: heldSays(account.name, values, resumesAt, now) };
+}
+
+/**
+ * What the hold's turn (`daemon-usage-hold.ts#UsageHoldSubject`) owes a
+ * chain that rests on the hold, read again with what holds it now (`hold`,
+ * `usageHold`'s answer): `starts` where nothing holds it any more; the
+ * sentence and the time to rest with again where a value still holds and the
+ * time every such value has reset is another than the chain's
+ * (`Chain.resumesAt`), as where another value holds past it, or where only
+ * the sentence is another, as a share read again gives; and nothing where
+ * both are the chain's. A chain whose newest stage ended at the usage limit
+ * keeps its sentence, which names that end, until the time is another.
+ */
+export function heldAgain(resting: Pick<Chain, "says" | "resumesAt" | "stages">, hold: Hold | null): "starts" | { says: string; resumesAt: number } | null {
+  if (hold === null) return "starts";
+  const limitEnded = resting.stages.at(-1)?.reached === "usage";
+  if (hold.resumesAt === resting.resumesAt && (limitEnded || hold.says === resting.says)) return null;
+  return { says: hold.says, resumesAt: hold.resumesAt };
 }
 
 /** Two digits of a clock's hour, minute, month or day. */

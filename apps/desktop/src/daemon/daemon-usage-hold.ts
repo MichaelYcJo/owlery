@@ -1,0 +1,218 @@
+// The hold's turn on the usage limit, one subject of the daemon: it reads
+// again each chain that rests on its account's usage limit (`Chain.waits`
+// `usage`) at that chain's `resumesAt`, at each change of the limit values
+// the daemon keeps, of the share a person set (`daemon-machine.ts#MachineSubject.usageHold`)
+// and of the account a work item takes, and at the daemon's start, and in one
+// step of the queue of changes starts each chain nothing holds any more and
+// writes again each that rests on another time or sentence
+// (`usage-hold.ts#heldAgain`); and it answers a person's "Start now"
+// (`startPastHold`), whose run reads no hold. What holds a chain is read as
+// the chain's stage reads it before a stage
+// (`daemon-chain-stage.ts#ChainStageSubject.usageHoldOf`). The root
+// (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
+// reads that other subjects share and the acts of other subjects it calls
+// (`UsageHoldUses`). What it alone reads and writes stands here.
+import type { WebSocket } from "ws";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { Chain } from "../shared/protocol-chain";
+import type { AccountStore } from "./accounts";
+import { restartStopped } from "./chain-restart";
+import type { ChainStageSubject } from "./daemon-chain-stage";
+import type { MachineSubject } from "./daemon-machine";
+import type { Held, RepositoryStore } from "./repositories";
+import { heldAgain } from "./usage-hold";
+
+/** How long after a chain's `resumesAt` the turn reads it again, so the clock the turn reads stands past every reset time the chain waited for. */
+export const RESET_SLACK_MS = 1_000;
+
+/** The longest wait a timer of Node.js keeps: a longer one fires at once. A chain that waits longer is read again at that bound, and waits again. */
+const LONGEST_WAIT_MS = 2 ** 31 - 1;
+
+/** The sentence of a press of "Start now" on a chain that does not rest on its account's usage limit. */
+export const NOT_HELD_SAYS = "The chain does not wait for the usage limit, so there is nothing to start now.";
+
+/** The options of the daemon the hold's turn reads, each as `daemon.ts#DaemonOptions` states it. */
+export interface UsageHoldOptions {
+  now?: () => number;
+}
+
+/** The state of the daemon the hold's turn reads that other subjects share, and the acts of other subjects it calls, each by name. */
+export interface UsageHoldUses {
+  /** The repositories and their work items, whose every write the turn is told of (`RepositoryStore#onWrite`). */
+  store: RepositoryStore;
+  /** The accounts, whose every write the turn is told of (`AccountStore#onWrite`). */
+  accounts: Pick<AccountStore, "onWrite">;
+  /** The machine, whose change of the share a person set the turn is told of. */
+  machine: Pick<MachineSubject, "onUsageHold">;
+  /** The work items whose chain is running, by their ids. */
+  chains: ReadonlyMap<number, unknown>;
+  /** Whether the daemon closed. */
+  isClosed: () => boolean;
+  /** Queues a step behind every step that takes a folder or a branch, a chain's start among them. */
+  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Stores a work item's chain and sends every client the lists that carry it (`daemon-chain-start.ts#ChainStartSubject.chainSet`). */
+  chainSet: (workItemId: number, chain: Chain) => void;
+  /** Starts a chain that rests on a hold, in the step of the queue that asks, and throws the refusal (`daemon-chain-start.ts#ChainStartSubject.startResting`). */
+  startResting: (workItemId: number) => Promise<void>;
+  /** What holds a stage of a work item's chain, and the work items whose run reads no hold (`daemon-chain-stage.ts#ChainStageSubject`). */
+  chainStage: Pick<ChainStageSubject, "usageHoldOf" | "pastHold">;
+  /** Sends one client a message. */
+  send: (socket: WebSocket, message: ServerMessage) => void;
+}
+
+export class UsageHoldSubject {
+  // Whether a turn is asked for and has not begun, so a change meanwhile asks for no second one.
+  private queued = false;
+  // The timer of the read at the earliest `resumesAt` of the chains that rest on the hold, and the time it reads at.
+  private timer: NodeJS.Timeout | undefined;
+  private timerAt: number | null = null;
+  private readonly store: UsageHoldUses["store"];
+  private readonly chains: UsageHoldUses["chains"];
+  private readonly isClosed: UsageHoldUses["isClosed"];
+  private readonly queueChange: UsageHoldUses["queueChange"];
+  private readonly chainSet: UsageHoldUses["chainSet"];
+  private readonly startResting: UsageHoldUses["startResting"];
+  private readonly chainStage: UsageHoldUses["chainStage"];
+  private readonly send: UsageHoldUses["send"];
+
+  constructor(
+    private readonly options: UsageHoldOptions,
+    uses: UsageHoldUses,
+  ) {
+    this.store = uses.store;
+    this.chains = uses.chains;
+    this.isClosed = uses.isClosed;
+    this.queueChange = uses.queueChange;
+    this.chainSet = uses.chainSet;
+    this.startResting = uses.startResting;
+    this.chainStage = uses.chainStage;
+    this.send = uses.send;
+    uses.store.onWrite(() => this.changed());
+    uses.accounts.onWrite(() => this.changed());
+    uses.machine.onUsageHold(() => this.changed());
+    // The daemon's start reads each chain that rested on the hold when the daemon before it ended (S12).
+    this.turnSoon();
+  }
+
+  /** The daemon's clock. */
+  private now(): number {
+    return (this.options.now ?? Date.now)();
+  }
+
+  /** The work items that are not archived and whose chain rests on the hold and does not run, in the store's order. */
+  private resting(): Held[] {
+    return this.store.workItems().filter(({ item }) => restsOnHold(item) && !this.chains.has(item.id));
+  }
+
+  /**
+   * What a change owes the hold: the timer moved to the earliest `resumesAt`
+   * of the chains that rest on it (`arm`), and a turn (`turnSoon`) where the
+   * hold read now owes one of them a start or a write
+   * (`usage-hold.ts#heldAgain`). The read is the daemon's memory alone, so a
+   * write of the store, of the accounts or of the share, and the timer, each
+   * ask it, and a write the turn makes owes nothing more.
+   */
+  private changed(): void {
+    if (this.isClosed()) return;
+    const resting = this.resting();
+    this.arm(resting);
+    if (resting.some((held) => held.item.chain !== null && heldAgain(held.item.chain, this.chainStage.usageHoldOf(held)) !== null)) this.turnSoon();
+  }
+
+  /** Sets the timer at `RESET_SLACK_MS` after the earliest `resumesAt` of the chains given, where it is not set there already, and clears it where none rests. It does not keep the daemon's process alive. */
+  private arm(resting: readonly Held[]): void {
+    const times = resting.flatMap(({ item }) => (item.chain?.resumesAt === undefined ? [] : [item.chain.resumesAt]));
+    const at = times.length === 0 ? null : Math.min(...times);
+    if (at === this.timerAt) return;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.timerAt = at;
+    if (at === null) return;
+    this.timer = setTimeout(
+      () => {
+        this.timerAt = null;
+        this.changed();
+      },
+      Math.min(Math.max(0, at - this.now() + RESET_SLACK_MS), LONGEST_WAIT_MS),
+    );
+    this.timer.unref();
+  }
+
+  /** Asks for the hold's turn (`turn`), where none is asked for that has not begun, in a step of the queue of changes, so it reads the store after each change queued before it. */
+  private turnSoon(): void {
+    if (this.queued) return;
+    this.queued = true;
+    void this.queueChange(async () => {
+      this.queued = false;
+      await this.turn();
+    });
+  }
+
+  /**
+   * The hold's turn, in one step of the queue of changes: for each chain that
+   * rests on the hold (`resting`) and still does at its place in the turn, it
+   * reads what holds it (`daemon-chain-stage.ts#ChainStageSubject.usageHoldOf`)
+   * and does what `usage-hold.ts#heldAgain` owes: it starts the chain, one
+   * start after another, or writes it again with the sentence and the time
+   * the hold gives. A start refused leaves the chain `stopped` as
+   * `chain-restart.ts#restartStopped` gives it. A daemon that closes ends
+   * the turn at its next chain. The timer is set again at the turn's end.
+   */
+  private async turn(): Promise<void> {
+    for (const { item } of this.resting()) {
+      if (this.isClosed()) return;
+      const held = this.store.workItem(item.id);
+      const resting = held?.item.chain;
+      // A start, a write of the chain, an archive or a delete earlier in the turn leaves it to what moved it.
+      if (held === undefined || !resting || !restsOnHold(held.item) || this.chains.has(item.id)) continue;
+      const owed = heldAgain(resting, this.chainStage.usageHoldOf(held));
+      if (owed === null) continue;
+      if (owed !== "starts") {
+        this.chainSet(item.id, { ...resting, says: owed.says, resumesAt: owed.resumesAt });
+        continue;
+      }
+      try {
+        await this.startResting(item.id);
+      } catch (error) {
+        const stopped = restartStopped(this.store.workItem(item.id)?.item.chain, "usage", error instanceof Error ? error.message : String(error), () => this.now());
+        if (stopped !== null) this.chainSet(item.id, stopped);
+      }
+    }
+    if (!this.isClosed()) this.arm(this.resting());
+  }
+
+  /**
+   * Answers a client's `startPastHold`, a person's press of "Start now" in
+   * the dialog of a chain that rests on its account's usage limit, through
+   * the queue of changes: where the work item's chain rests on the hold and
+   * does not run, it starts the chain (`daemon-chain-start.ts#ChainStartSubject.startResting`)
+   * with the work item among the chain's stage's `pastHold`, so no stage of
+   * the run it starts reads the hold, and the run's end takes it out
+   * (`daemon-chain-run.ts#ChainRunSubject.runChain`). It answers `done`
+   * once the chain is stored `running`, and an `error` with the sentence,
+   * nothing started and nothing written, where the chain does not rest on
+   * the hold (`NOT_HELD_SAYS`) and where the start is refused. A press whose
+   * turn comes after the daemon's close is answered with nothing.
+   */
+  startPastHold(socket: WebSocket, message: Extract<ClientMessage, { type: "startPastHold" }>): void {
+    const { requestId, workItemId } = message as { requestId: number; workItemId: unknown };
+    this.queueChange(async () => {
+      if (typeof workItemId !== "number") throw new Error("The press names no work item.");
+      const item = this.store.workItem(workItemId)?.item;
+      if (item === undefined || !restsOnHold(item) || this.chains.has(workItemId)) throw new Error(NOT_HELD_SAYS);
+      this.chainStage.pastHold.add(workItemId);
+      try {
+        await this.startResting(workItemId);
+      } catch (error) {
+        this.chainStage.pastHold.delete(workItemId);
+        throw error;
+      }
+      this.send(socket, { type: "done", requestId });
+    }).catch((error: unknown) => this.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) }));
+  }
+}
+
+/** Whether a work item is not archived and its chain rests on its account's usage limit. */
+function restsOnHold(item: Held["item"]): boolean {
+  return item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "usage";
+}

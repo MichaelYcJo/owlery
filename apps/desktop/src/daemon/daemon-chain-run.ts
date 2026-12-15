@@ -92,7 +92,7 @@ export interface ChainRunUses {
   /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */
   commitBounds: () => CommitBounds;
   /** The acts of the chain's stage the run calls (`daemon-chain-stage.ts#ChainStageSubject`). */
-  chainStage: Pick<ChainStageSubject, "runStage" | "launchReads" | "skeletonAt" | "inspectorUnchanged" | "inspectorAccepted" | "chainCommit" | "placeOf" | "turnOf" | "listing">;
+  chainStage: Pick<ChainStageSubject, "runStage" | "launchReads" | "skeletonAt" | "inspectorUnchanged" | "inspectorAccepted" | "chainCommit" | "placeOf" | "turnOf" | "listing" | "pastHold">;
   /** The release a work item belongs to, which the frame stage's prompt reads (`daemon-releases.ts#ReleasesSubject.releaseOf`). */
   releases: Pick<ReleasesSubject, "releaseOf">;
   /** Runs the broad gate of a work item's chain (`daemon-gate.ts#GateSubject.runGate`). */
@@ -129,6 +129,7 @@ export class ChainRunSubject {
   private readonly placeOf: ChainStageSubject["placeOf"];
   private readonly turnOf: ChainStageSubject["turnOf"];
   private readonly listing: ChainStageSubject["listing"];
+  private readonly pastHold: ChainStageSubject["pastHold"];
   private readonly runGate: ChainRunUses["runGate"];
   private readonly releases: ChainRunUses["releases"];
   private readonly prerequisites: ChainRunUses["prerequisites"];
@@ -161,6 +162,7 @@ export class ChainRunSubject {
     this.placeOf = uses.chainStage.placeOf.bind(uses.chainStage);
     this.turnOf = uses.chainStage.turnOf.bind(uses.chainStage);
     this.listing = uses.chainStage.listing.bind(uses.chainStage);
+    this.pastHold = uses.chainStage.pastHold;
     this.runGate = uses.runGate;
     this.releases = uses.releases;
     this.prerequisites = uses.prerequisites;
@@ -285,7 +287,9 @@ export class ChainRunSubject {
    * why, and nothing of another work item is stopped or refused, but for a
    * stage the usage limit of its account holds or ended (`usage-hold.ts#UsageHeld`):
    * the chain then rests `rested` on that hold (`Chain.waits` `usage`) with
-   * its sentence and the time every value of it has reset (`Chain.resumesAt`). A
+   * its sentence and the time every value of it has reset (`Chain.resumesAt`),
+   * and the hold's turn starts it once nothing holds it
+   * (`daemon-usage-hold.ts#UsageHoldSubject`). A
    * daemon that closes ends the run at its next step and stores nothing, so
    * the chain stays stored `running`, which the next daemon reads as stopped
    * and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
@@ -428,6 +432,8 @@ export class ChainRunSubject {
     } finally {
       this.chains.delete(workItemId);
       this.chainStaged.delete(workItemId);
+      // The pass a person's "Start now" gave lasts the run it started.
+      this.pastHold.delete(workItemId);
       if (!this.closed) {
         this.machine.settleHold();
         this.checkIdle();

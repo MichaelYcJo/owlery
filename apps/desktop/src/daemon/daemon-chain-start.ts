@@ -3,7 +3,7 @@
 // by a person's press of the way back to a cleared inspection, the resume of
 // a chain that rests and the start again of a chain the daemon's end cut,
 // which `chain-restart.ts` decides, the start of a chain whose hold on the
-// work it is built after passed, the reads and the writes of the hold of a
+// work it is built after passed or that its usage limit no longer holds, the reads and the writes of the hold of a
 // request's batch on the chains of its work items, which `request-hold.ts`
 // decides, the reads of why a chain cannot start, which
 // `chain-start-refusal.ts` decides, and the write of a chain's state. The
@@ -312,15 +312,20 @@ export class ChainStartSubject {
   }
 
   /**
-   * Starts a chain that rests on the hold of the work it is built after
-   * (`Chain.waits` `prerequisites`), once the hold's turn read that the hold
-   * passes (`daemon-prerequisites.ts#PrerequisitesSubject`), in that turn's
-   * step of the queue of changes, so it takes no step of its own. It throws,
+   * Starts a chain that rests on a hold the daemon reads again by a turn of
+   * its own (`Chain.waits`): the hold of the work it is built after
+   * (`prerequisites`), once that hold's turn read that it passes
+   * (`daemon-prerequisites.ts#PrerequisitesSubject`), and the hold on its
+   * account's usage limit (`usage`), once that hold's turn read that nothing
+   * holds it or a person pressed "Start now"
+   * (`daemon-usage-hold.ts#UsageHoldSubject`), in the step of the queue of
+   * changes that asks, so it takes no step of its own. It throws,
    * with nothing started, where nothing runs in the work item
    * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`) and where the start is
-   * refused as any start is (`whyNoChain`), and the turn stores the stop.
+   * refused as any start is (`whyNoChain`), and the asker stores or answers
+   * the refusal.
    */
-  async startBuiltAfter(workItemId: number): Promise<void> {
+  async startResting(workItemId: number): Promise<void> {
     const gone = this.workItems.whyNoRun(workItemId);
     if (gone !== null) throw new Error(gone);
     const held = this.store.workItem(workItemId);

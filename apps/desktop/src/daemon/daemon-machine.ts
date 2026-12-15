@@ -96,6 +96,8 @@ export class MachineSubject {
   private measureTimer: NodeJS.Timeout | undefined;
   /** The measures of worktrees, one at a time: each waits for the one before it, and the close waits for the last. */
   private measuring: Promise<void> = Promise.resolve();
+  // What is told of each change of the share of a usage limit at which a chain's next stage waits (`onUsageHold`).
+  private readonly usageHoldTold: (() => void)[] = [];
   // The hold that stands now, where one does. The daemon holds one at most.
   private hold: { release(): void } | undefined;
   // Whether the hold that stands holds the display too.
@@ -243,6 +245,8 @@ export class MachineSubject {
       // A changed limit on heavy commands gives the next turns at once where it rose, and the keeper's watcher then tells every client the machine.
       if (changes.heavyCommands !== undefined) this.turns.setLimit(this.heavyLimit());
       else this.broadcastMachine();
+      // A changed share of the usage limit reads again each chain that rests on its account's limit.
+      if (changes.usageHold !== undefined) for (const tell of this.usageHoldTold) tell();
     }
   }
 
@@ -390,6 +394,11 @@ export class MachineSubject {
   /** The share of a window of an account's usage limit, as a whole percent, at which a chain's next stage waits (`usage-hold.ts#usageHold`): the one a person set, or else `USAGE_HOLD_DEFAULT`, whether or not the daemon was given a reader of the machine. */
   usageHold(): number {
     return this.limits.get().usageHold ?? USAGE_HOLD_DEFAULT;
+  }
+
+  /** Tells `listener` of each change a person made of the share `usageHold` gives, after the change is taken. */
+  onUsageHold(listener: () => void): void {
+    this.usageHoldTold.push(listener);
   }
 
   /** The limit on heavy commands that hold a turn at once: the one a person set, where it is no more than the cores, or else its proposal, and `NO_READING_LIMIT` where the daemon was given no reader. */
