@@ -527,7 +527,7 @@ describe("the keeper of ready worktrees", () => {
     expect([existsSync(ready), linked(k.repo), readKeepings(k.runDir)]).toEqual([false, [], { keepings: new Map(), leaving: new Map() }]);
   });
 
-  it("removes at its start each ready worktree its file lists as leaving in the visit of that worktree's own repository", async () => {
+  it("removes at its start each ready worktree its file lists as leaving in the visit of that worktree's own repository, and keeps listing it after a start that could not list that repository's worktrees", async () => {
     const k = await keeperOf();
     const other = temporaryRepository();
     cleanups.push(other.remove);
@@ -535,6 +535,13 @@ describe("the keeper of ready worktrees", () => {
     git(other.repo, "worktree", "add", "--quiet", "--detach", leftover);
     await k.keeper.close();
     writeKeepings(k.runDir, new Map(), new Map([[leftover, other.repo]]));
+    const gitDir = join(other.repo, ".git");
+    renameSync(gitDir, `${gitDir}-away`);
+    const unlisted = k.again();
+    await unlisted.start();
+    await unlisted.close();
+    renameSync(`${gitDir}-away`, gitDir);
+    expect([existsSync(leftover), readKeepings(k.runDir).leaving]).toEqual([true, new Map([[leftover, other.repo]])]);
     const next = k.again();
     await next.start();
     expect([linked(other.repo), readKeepings(k.runDir)]).toEqual([[], { keepings: new Map(), leaving: new Map() }]);
