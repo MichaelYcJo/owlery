@@ -48,3 +48,33 @@ target: 872378e58 against 219834f92
 confirms: round-3#1
 Verdict: withheld reason: the orchestrator's prefix row of frame/plan.md Judgments of the run (2026-12-15, "the pull request closes #919") holds both Done when items of #919 met on the cases with a stand-in gh and a bare remote and says #919 does not wait on the run against GitHub, where docs/roadmap.md Releases and the tracker (the bullet opening "A pull request closes an issue only where it meets every item of the issue's Done when") has an item that waits on a run nobody has made carry Part of #N with the issue left open naming the item and the run, and frame/questions.md Q4 and gaps.md rows A1 and A5 at HEAD state that both items owe that run, untaken and held by #1239; the row is also silent on the reading of "makes the release's milestone with its tracks" that Q1's default has the judgment closing #919 state
 ```
+
+## Run 2, at `b38ee3293`
+
+This run audits the commits since the block above, which names `872378e58`, as the rule *The inspection covers HEAD, and a re-run audits what came after* gives. The commits are listed by `git log --ignore-submodules=none --no-merges --name-only 872378e58..HEAD ^219834f92`, which exited 0. There is no merge commit and no change under `trail/rounds/`.
+
+- `474429dd4` adds `inspection.md` and `trail/gate.md`, the closing records.
+- `b38ee3293` changes `frame/plan.md` and `pr.md`.
+
+No commit touches a path outside the work item's directory, `ed20f8430`'s file or `trail/rounds/round-3.md`. So the close of round 3's finding 1 stands as run 1 confirmed it, and it is named again below. No suite ran in this run, so each row below is `read` unless it says `executed`.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| No commit since the last block touches code, a test or a round record. | the commits since `872378e58` | the listing above; `git log … 872378e58..HEAD ^219834f92 -- '<item>/trail/rounds/' apps/desktop/test/release-dialog.test.ts` | holds (executed): the second command printed nothing |
+| The broad run stands at a commit that only the work item's records follow. | `trail/gate.md`, committed at `474429dd4` | its last `iadd` block reads `run: 872378e58 against 219834f92`, and the listing above follows that commit | holds (executed). Only paths under the work item's directory follow `872378e58`, and the record names no file `failing in one run of two`. |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/plan.md` *Judgments of the run*, the prefix row as `b38ee3293` rewrote it: `feat:`, and the pull request carries `Part of #919` | the pull request's `Part of #919` line, so the release leaves #919 open; the body quotes the row to the owner | `docs/roadmap.md:131`; issue #919's *Done when*; `frame/questions.md` Q1 and Q4; `gaps.md` rows A1 and A5 (open); issues #1237 and #1239 (`gh issue view`, both open, #1239 in `owner: by hand`) | holds (read). The row says both items wait on the owner's run of Q4, names that run and the issue that holds it, and keeps #919 open, as the roadmap's bullet asks of an item that waits on a run nobody has made. It now states the reading of "makes the release's milestone with its tracks": the person types the version and the order, the daemon writes that order into the description of the milestone it makes (`daemon-releases.ts`, the step `milestone`, `makeMilestone(cli, title, describedWith(release.order, release))`), and #1237 holds the proposal. Where the milestone already stood, the description keeps its own text and gains the opening's paragraph, which names the picked issues in their order. The item's word is "makes", so the reading holds. So the reason of the block above is settled at HEAD. |
+| The row's "#919 stays open naming both items and that run" | the owner reads where #919's remaining work is named | `gh issue view 919 --json body,comments`, which names neither #1239 nor the run | holds as the decision the row records. Naming the run on #919 is a write to the tracker, which the orchestrator makes and no commit holds. It is owed, and it is no sentence of the tree that HEAD contradicts. |
+| The other records that step 4 lists | as in run 1 | `git diff 872378e58..HEAD -- <item>/`, which changes no other line of them | holds: unchanged since run 1, which read them |
+
+```iadd
+target: b38ee3293 against 219834f92
+confirms: round-3#1
+Verdict: cleared
+```
