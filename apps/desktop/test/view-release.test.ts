@@ -125,16 +125,16 @@ describe("the press", () => {
 });
 
 describe("the repository's releases", () => {
-  const release = (id: number, more: Partial<ListedRelease>): ListedRelease => ({ id, repositoryId: 1, version: `0.${String(id)}.0`, branch: `release/v0.${String(id)}.0`, remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "w", at: 0 }, releaseMerge: { by: "person", words: "r", at: 0 } }, request: null, state: "opening", stopped: null, openedAt: 0, repo: REPO, ...more });
+  const release = (id: number, more: Partial<ListedRelease>): ListedRelease => ({ id, repositoryId: 1, version: `0.${String(id)}.0`, branch: `release/v0.${String(id)}.0`, remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "w", at: 0 }, releaseMerge: { by: "person", words: "r", at: 0 } }, request: null, state: "opening", stopped: null, openedAt: 0, close: null, repo: REPO, ...more });
 
   it("lists the repository's releases alone: an open one, one opening now, one stopped with its step and its sentence, which offers Continue, and one a later build kept, which offers nothing (A9, A14)", () => {
-    const rows = releaseRows([release(1, { state: "open" }), release(2, {}), release(3, { stopped: { step: "milestone", says: "gh: Validation Failed (HTTP 422)" } }), release(4, { state: "closing" }), release(5, { repo: "/work/other" }), release(6, { repo: null })], REPO);
+    const rows = releaseRows([release(1, { state: "open" }), release(2, {}), release(3, { stopped: { step: "milestone", says: "gh: Validation Failed (HTTP 422)" } }), release(4, { state: "paused" }), release(5, { repo: "/work/other" }), release(6, { repo: null })], REPO);
     const unasked = { planned: "", sends: false };
     expect(rows).toEqual([
       { id: 1, version: "0.1.0", says: "Release 0.1.0, on release/v0.1.0: open.", continues: false, ...unasked },
       { id: 2, version: "0.2.0", says: "Release 0.2.0, on release/v0.2.0: opening now.", continues: false, ...unasked },
       { id: 3, version: "0.3.0", says: "Release 0.3.0, on release/v0.3.0: stopped at the milestone. gh: Validation Failed (HTTP 422).", continues: true, ...unasked },
-      { id: 4, version: "0.4.0", says: "Release 0.4.0, on release/v0.4.0: kept by a later build of Owlery as closing, so this window offers nothing for it.", continues: false, ...unasked },
+      { id: 4, version: "0.4.0", says: "Release 0.4.0, on release/v0.4.0: kept by a later build of Owlery as paused, so this window offers nothing for it.", continues: false, ...unasked },
     ]);
     expect(releaseRows([release(3, { stopped: { step: "hand-over", says: "The daemon ended." } })], REPO)[0]?.says).toBe("Release 0.3.0, on release/v0.3.0: stopped at the hand-over of the issues. The daemon ended.");
   });

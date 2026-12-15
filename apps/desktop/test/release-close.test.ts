@@ -1,0 +1,104 @@
+// layer: logic
+// The decisions of a release's close that read no git, no `gh` and no store
+// (`src/daemon/release-close.ts`, #1107, `frame/design.md` A1 to A4, H3 and
+// H4): whether a close is owed and what holds it, the keywords that close an
+// issue, the release's pull request and its tag.
+import { describe, expect, it } from "vitest";
+import { type CloseFacts, type CloseWorkItem, closeOwed, closingIssues, pullRequestBody, pullRequestTitle, releaseTagOf } from "../src/daemon/release-close";
+
+const merged = (issue: number): CloseWorkItem => ({ issue, branch: `feat/${String(issue)}-work`, archived: false, pullRequest: { number: issue + 1000, state: "merged" } });
+const SETTLED: CloseFacts = { branch: "release/v0.9.0", workItems: [merged(919), merged(147)], openPullRequests: [], unsettled: [] };
+
+describe("whether a release's close is owed", () => {
+  it("owes the close once each work item that is not archived has merged, no pull request into the branch is open and nothing stands that the settle removes, and an archived work item holds nothing, whatever its pull request reads (A1, A2)", () => {
+    expect(closeOwed(SETTLED)).toEqual({ owed: true });
+    const archived: CloseWorkItem = { issue: 5, branch: "feat/5-dropped", archived: true, pullRequest: { number: 5, state: "open" } };
+    expect(closeOwed({ ...SETTLED, workItems: [...SETTLED.workItems, archived, { ...archived, pullRequest: null }] })).toEqual({ owed: true });
+  });
+
+  it("owes no close to a release with no work item that is not archived, and says so (A2)", () => {
+    const says = "No work item of this release is left that is not archived, so there is nothing to close.";
+    expect(closeOwed({ ...SETTLED, workItems: [] })).toEqual({ owed: false, says });
+    expect(closeOwed({ ...SETTLED, workItems: [{ issue: 1, branch: "feat/1-a", archived: true, pullRequest: { number: 2, state: "merged" } }] })).toEqual({ owed: false, says });
+  });
+
+  it("waits for each work item that holds no pull request or one that is open or closed, and names it by its issue and its branch, whatever else holds the close (A2)", () => {
+    const waiting: CloseWorkItem[] = [
+      { issue: 7, branch: "feat/7-a", archived: false, pullRequest: null },
+      { issue: 8, branch: "feat/8-b", archived: false, pullRequest: { number: 40, state: "open" } },
+      { issue: null, branch: null, archived: false, pullRequest: { number: 41, state: "closed" } },
+    ];
+    const got = closeOwed({ ...SETTLED, workItems: [merged(1), ...waiting], openPullRequests: [{ number: 40, title: "open" }], unsettled: [{ directory: "agentory/threads/1-a", why: null }] });
+    expect(got).toEqual({ owed: false, says: "Waits for the work to merge: #7 (feat/7-a) holds no pull request, #8 (feat/8-b) has its pull request #40 open and a work item with no issue has its pull request #41 closed without a merge." });
+  });
+
+  it("waits for each pull request open into the release's branch, the settle's among them, and names it, before it waits for the settle (A4)", () => {
+    const got = closeOwed({ ...SETTLED, openPullRequests: [{ number: 12, title: "chore: settle the release" }, { number: 13, title: "docs: a note" }], unsettled: [{ directory: "agentory/threads/1-a", why: null }] });
+    expect(got).toEqual({ owed: false, says: "Waits for the pull requests open into `release/v0.9.0` to merge or close: #12 (chore: settle the release) and #13 (docs: a note)." });
+  });
+
+  it("waits for the settle where a directory stands that it removes, names each with the reader's reason where it has one, and says each stands (A3)", () => {
+    const one = closeOwed({ ...SETTLED, unsettled: [{ directory: "agentory/threads/1-a", why: null }] });
+    expect(one).toEqual({ owed: false, says: "Waits for the settle of the release: agentory/threads/1-a stands on `release/v0.9.0`, and the settle removes them." });
+    const two = closeOwed({ ...SETTLED, unsettled: [{ directory: "agentory/threads/1-a", why: null }, { directory: "agentory/threads/2-b", why: "agentory/threads/2-b is a link" }] });
+    expect(two).toEqual({ owed: false, says: "Waits for the settle of the release: agentory/threads/1-a and agentory/threads/2-b (agentory/threads/2-b is a link) stand on `release/v0.9.0`, and the settle removes them." });
+  });
+});
+
+describe("the issues a description closes", () => {
+  it("reads each keyword GitHub names, in any case and with a colon, before #<number>, and each issue once, ascending", () => {
+    const text = ["Close #1", "closes #2", "CLOSED #3", "Fix #4", "fixes: #5", "Fixed #6", "RESOLVE #7", "Resolves #8", "resolved:  #9", "Closes #2", "closes #1"].join("\n");
+    expect(closingIssues(text, "owner/project")).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  it("reads an issue of another repository as none, and one of this repository named in full, whatever its case", () => {
+    expect(closingIssues("Closes other/place#5, closes Owner/Project#6, fixes owner/project#7 and resolves owner/project-two#8", "owner/project")).toEqual([6, 7]);
+  });
+
+  it("reads no keyword that is part of a longer word, none without a number after it, and the first reference alone of a list", () => {
+    expect(closingIssues("The prefix #3, disclose #4 and closes the gap, then enclosed #5, fixes #", "owner/project")).toEqual([]);
+    expect(closingIssues("Part of #10. Closes #11, #12", "owner/project")).toEqual([11]);
+    expect(closingIssues("Closes #0 and fixes #7a", "owner/project")).toEqual([]);
+  });
+});
+
+describe("the release's pull request and its tag", () => {
+  const release = { version: "0.8.0", branch: "release/v0.8.0", defaultBranch: "main" };
+  const prs = [
+    { number: 1316, title: "feat: ask who merges the release", body: "Part of #919.\n\nCloses #917" },
+    { number: 1328, title: "feat: a ready worktree", body: "closes #135\nFixes owner/project#917" },
+  ];
+
+  it("titles the pull request Release <version>", () => {
+    expect(pullRequestTitle("0.8.0")).toBe("Release 0.8.0");
+  });
+
+  it("writes the paragraph, a line for each merged pull request in the order they merged, and a Closes line for each issue their descriptions close, ascending and once each (H3)", () => {
+    expect(pullRequestBody(release, "owner/project", prs)).toBe(
+      [
+        "Owlery opened this pull request to close release 0.8.0, merging `release/v0.8.0` into `main`.",
+        "",
+        "## Pull requests of the release",
+        "",
+        "- #1316 feat: ask who merges the release",
+        "- #1328 feat: a ready worktree",
+        "",
+        "## Issues it closes",
+        "",
+        "Closes #135",
+        "Closes #917",
+      ].join("\n"),
+    );
+  });
+
+  it("writes no heading of the issues where no description closes one, and none of the pull requests where none merged", () => {
+    expect(pullRequestBody(release, "owner/project", [{ number: 1, title: "docs: a note", body: "Part of #2" }])).toBe(
+      "Owlery opened this pull request to close release 0.8.0, merging `release/v0.8.0` into `main`.\n\n## Pull requests of the release\n\n- #1 docs: a note",
+    );
+    expect(pullRequestBody(release, "owner/project", [])).toBe("Owlery opened this pull request to close release 0.8.0, merging `release/v0.8.0` into `main`.");
+  });
+
+  it("names the tag v<version> and gives it the message Release <version> (H4)", () => {
+    expect(releaseTagOf("0.8.0")).toEqual({ name: "v0.8.0", message: "Release 0.8.0" });
+  });
+});

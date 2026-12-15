@@ -6,11 +6,14 @@
 import type { ListedIssue } from "./protocol-github";
 import type { RouteChoice } from "./protocol-route";
 
-/** The states an opening gives a release: `opening` from the press until its last step held, and `open` after it. */
-export type ReleaseState = "opening" | "open";
+/** The states a release is given: `opening` from the press until its last step held, `open` after it, `closing` from the moment its close opens or takes the pull request into the default branch, and `closed` once that pull request has merged and the remote holds the release's tag on the merge commit. Nothing moves a release back (issue #1107, `frame/design.md` H1). */
+export type ReleaseState = "opening" | "open" | "closing" | "closed";
 
 /** The states this build gives a release. A release a later build kept in another state is listed with it and offers no control. */
-export const RELEASE_STATES: readonly ReleaseState[] = ["opening", "open"];
+export const RELEASE_STATES: readonly ReleaseState[] = ["opening", "open", "closing", "closed"];
+
+/** The states a close gives a release, which only a close moves it to. */
+export type CloseState = "closing" | "closed";
 
 /** The steps of an opening, in the order they run: the fetch of the remote's default branch, the push of the release branch, the take or the make of the milestone, the move of the picked issues into it, and the hand-over of the issues. */
 export type OpeningStep = "fetch" | "push" | "milestone" | "issues" | "hand-over";
@@ -47,6 +50,23 @@ export interface OpeningStop {
 }
 
 /**
+ * A release's close as `releases.json` keeps it (issue #1107, `frame/design.md`
+ * H1): the release's pull request into the default branch, once the close
+ * opened or took it, or null; its merge commit's full id, once the close read
+ * the pull request merged, or null; whether the remote holds the release's tag
+ * on that commit; the one sentence of what the close waits for or why it
+ * stopped, or null where nothing holds it; and the daemon's clock at the last
+ * read, in milliseconds.
+ */
+export interface ReleaseClose {
+  pullRequest: { number: number; url: string } | null;
+  mergeCommit: string | null;
+  tagged: boolean;
+  says: string | null;
+  readAt: number;
+}
+
+/**
  * A release as the daemon keeps it (`frame/design.md` H1 of #919): its id,
  * which only rises; its repository's id in `repositories.json`; the version
  * the person typed (`isReleaseVersion`); its branch (`releaseBranch`); the
@@ -57,7 +77,9 @@ export interface OpeningStop {
  * the version; the order the person gave for the milestone's description;
  * the answers; the hand-over's request, or null until the hand-over; its
  * state, one of `RELEASE_STATES` or a state a later build gave it; why its
- * opening stopped, or null; and the daemon's clock at the press. The work
+ * opening stopped, or null; the daemon's clock at the press; and its close,
+ * or null until the daemon first reads it, as a file that holds none reads.
+ * The work
  * items of a release are the repository's work items whose base branch,
  * without a remote's name, is its branch, and no field names them.
  */
@@ -78,6 +100,7 @@ export interface Release {
   state: string;
   stopped: OpeningStop | null;
   openedAt: number;
+  close: ReleaseClose | null;
 }
 
 /** A release as the messages `ready` and `inbox` carry it: as the daemon keeps it, with its repository's folder, or null where the daemon keeps no repository of its `repositoryId`, a release that then offers no control. */
