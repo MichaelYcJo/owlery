@@ -23,7 +23,8 @@ import { routingText } from "../src/daemon/chain/routing";
 import { readsAt } from "../src/daemon/commit-reads";
 import { UNDECIDED_CEILING, inspectionBefore, stepOwed } from "../src/daemon/chain/step";
 import { carriedDecided } from "../src/daemon/chain/carried";
-import { REVIEW_ALONE, closeFinding, commitFixPass, commitGateRun, commitInspection, commitRuling, commitVerdict, crafterRouting, gateRecord, inspectionWith, linedRecord, planOf, roundRecord } from "./chain-roles";
+import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-record";
+import { REVIEW_ALONE, closeFinding, commitFix, commitFixPass, commitGateRun, commitInspection, commitRuling, commitVerdict, crafterRouting, gateRecord, inspectionWith, linedRecord, planOf, roundRecord } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { A, type Cleanups, DIRECTORY, HEADING, TODAY, NAME, commitAll, head, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
@@ -284,6 +285,102 @@ describe("the broad gate's record as the standing reads it", () => {
     writeFileSync(file, gateRecord(NAME, [["f".repeat(40), main], [rewritten, main]]));
     commitAll(repo, "chore: record the broad gate's run");
     expect(stepOwed(await read(repo)).is).toBe("cleared");
+  });
+});
+
+describe("the failure records as the standing reads them (#147)", () => {
+  const FAILURES = `${DIRECTORY}/trail/gate-failures`;
+  /** A copy of the built world whose routing and round 1 are committed, with the gate owed: the repository, the base and round 1's target. */
+  const settled = async (configured?: object) => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    if (configured !== undefined) {
+      write(repo, "agentory/config.json", `${JSON.stringify(configured, null, 2)}\n`);
+      commitAll(repo, "chore: name the gate's input");
+    }
+    write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY));
+    const routed = commitAll(repo, "chore: declare the work item's routing");
+    write(repo, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${routed} against main`));
+    commitAll(repo, "chore: record review round 1");
+    return { repo, main, routed };
+  };
+  /** Commits failure record `number` of the broad gate at the head, and gives its path and the commit it names. */
+  const fail = (repo: string, number: number): { path: string; ran: string } => {
+    const ran = head(repo);
+    const path = `${FAILURES}/failure-${String(number)}.md`;
+    write(repo, path, failureRecordText({ workItem: NAME, number, check: "broad gate", head: ran, exit: 1 }));
+    commitAll(repo, "chore: record a failure of the broad gate");
+    return { path, ran };
+  };
+
+  it("reads an open record that holds at the head past its own commit, owes no round for it, and owes the round on a `fixed` close round 1's target does not hold, then the gate after round 2, where a passed run is newer than the record and no close passes the gate (S2 and S10 of #147)", async () => {
+    const { repo, main, routed } = await settled();
+    const { path, ran } = fail(repo, 1);
+    const open = await read(repo);
+    expect(open.failures).toEqual([{ number: 1, check: "broad gate", head: ran, exit: 1, path, close: null, holds: true, passedSince: false }]);
+    expect([open.failuresAfter, stepOwed(open)]).toEqual([[], { is: "gate", round: 1, head: head(repo), check: "broad gate" }]);
+    const fix = commitFix(repo);
+    write(repo, path, withFailureClose(readFileSync(join(repo, path), "utf8"), { verdict: "fixed", commit: fix, cases: ["greets"], answer: null }));
+    commitAll(repo, "chore: record the pass on failure 1");
+    const fixed = await read(repo);
+    expect(fixed.failures.map(({ holds, close }) => [holds, close?.verdict])).toEqual([[false, "fixed"]]);
+    expect(fixed.failuresAfter).toEqual([path]);
+    const round2 = stepOwed(fixed);
+    expect(round2).toMatchObject({ is: "round", round: 2, from: routed });
+    if (round2.is !== "round") return;
+    write(repo, `${DIRECTORY}/trail/rounds/round-2.md`, roundRecord(HEADING(2), round2.target));
+    commitAll(repo, "chore: record review round 2");
+    const read2 = await read(repo);
+    expect([read2.failuresAfter, stepOwed(read2).is]).toEqual([[], "gate"]);
+    commitGateRun(repo, { workItem: NAME, base: main });
+    const passed = await read(repo);
+    expect(passed.failures.map(({ passedSince }) => passedSince)).toEqual([true]);
+    expect(stepOwed(passed).is).toBe("inspection");
+  });
+
+  it("holds a record past its own commit, its close's and a gate run's where the gate's input names the work item's records too, and not past another record's commit; owes no round for a `rejected` close; and reads a passed run as newer only where it names a later commit that holds the record's (#147, H1)", async () => {
+    const { repo, main, routed } = await settled({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Check inputs": { "Broad gate": ["."] } });
+    const { path, ran } = fail(repo, 1);
+    write(repo, path, withFailureClose(readFileSync(join(repo, path), "utf8"), { verdict: "rejected", answer: "It fails on the base too." }));
+    commitAll(repo, "chore: record the pass on failure 1");
+    const rejected = await read(repo);
+    expect([rejected.failures.map(({ holds, close, passedSince }) => [holds, close?.verdict, passedSince]), rejected.failuresAfter]).toEqual([[[true, "rejected", false]], []]);
+    // A run older than the record, and a run at the record's own head, are no newer runs.
+    for (const at of [routed, ran]) {
+      write(repo, `${DIRECTORY}/trail/gate.md`, gateRecord(NAME, [[at, main]]));
+      commitAll(repo, "chore: record the broad gate's run");
+      expect((await read(repo)).failures.map(({ holds, passedSince }) => [holds, passedSince]), at).toEqual([[true, false]]);
+    }
+    commitGateRun(repo, { workItem: NAME, base: main });
+    expect((await read(repo)).failures.map(({ holds, passedSince }) => [holds, passedSince])).toEqual([[true, true]]);
+    write(repo, `${DIRECTORY}/notes.md`, "A note.\n");
+    commitAll(repo, "docs: note the work item");
+    expect((await read(repo)).failures.map(({ holds }) => holds)).toEqual([false]);
+  });
+
+  it("holds no record where a merge of the base after its head left the head without the base's content at a path of the check's input (#147, H1)", async () => {
+    const { repo } = await settled();
+    fail(repo, 1);
+    expect((await read(repo)).failures.map(({ holds }) => holds)).toEqual([true]);
+    mergeMain(repo, () => git(repo, "rm", "--quiet", "-f", "on-main.txt"));
+    expect((await read(repo)).failures.map(({ holds }) => holds)).toEqual([false]);
+  });
+
+  it("refuses a record whose block names another number than its file, and a line of a record the reader refuses, with the file and the line; holds no record of a check the inspector module does not name", async () => {
+    const { repo } = await settled();
+    const path = `${FAILURES}/failure-2.md`;
+    write(repo, path, failureRecordText({ workItem: NAME, number: 3, check: "broad gate", head: head(repo), exit: 1 }));
+    commitAll(repo, "chore: record a failure under another number");
+    await expect(read(repo)).rejects.toThrow(new ChainStop(`${path} holds the block of failure 3, and its name is failure 2's`));
+    write(repo, path, `${failureRecordText({ workItem: NAME, number: 2, check: "lint", head: head(repo), exit: 1 })}\n<!-- a note -->\n`);
+    commitAll(repo, "docs: note the failure");
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line 12 of ${path}: the line begins with \`<!--\``, "u"));
+    write(repo, path, failureRecordText({ workItem: NAME, number: 2, check: "lint", head: head(repo), exit: 1 }));
+    commitAll(repo, "docs: take the note back");
+    expect((await read(repo)).failures.map(({ check, holds }) => [check, holds])).toEqual([["lint", false]]);
+    // The records are read in the order of their numbers, failure 10 after failure 2 though git lists it first.
+    write(repo, `${FAILURES}/failure-10.md`, failureRecordText({ workItem: NAME, number: 10, check: "broad gate", head: head(repo), exit: 2 }));
+    commitAll(repo, "chore: record a failure of the broad gate");
+    expect((await read(repo)).failures.map(({ number }) => number)).toEqual([2, 10]);
   });
 });
 

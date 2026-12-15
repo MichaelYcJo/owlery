@@ -12,9 +12,11 @@ import { dirname, join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { ChainStage, GateRun } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
+import type { SkeletonName } from "../shared/protocol-skeletons";
+import { afterFailure, gateAt, newestFailureOf, rejectedAt } from "./chain/failed-gate";
 import { ChainStop, StageStopped, gateNotRunSays, gateRunningSays, withGateInput } from "./chain/says";
 import type { ChainBase } from "./chain/standing";
-import type { Standing } from "./chain/step";
+import type { FailureStanding, Standing } from "./chain/step";
 import { withNewestStage, withStageReplaced } from "./chain/store";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import { type ChainStartSubject, withoutPid } from "./daemon-chain-start";
@@ -22,13 +24,14 @@ import type { MachineSubject } from "./daemon-machine";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import { cutText } from "./daemon-text";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateNotes, type GateProcess, gateNotes, outputCut, startGate } from "./gate";
+import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, type GateNotes, type GateProcess, gateNotes, outputCut, startGate } from "./gate";
+import { type FailedRunText, type KeptFailure, keptRunOf } from "./gate-failure-stages";
 import { GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
-import { type GateStop, gateAfterFirst, gateAfterSecond, gateEnded, gateInputUnread, gateRereadOwed, gateRereadRefused, gateUnstarted, gateUnstartedStage, gateWaiting, stopKept } from "./gate-stage";
+import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, stopKept } from "./gate-stage";
 import { watchMemory } from "./heavy-runs";
 import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
-import { gateOwed, recordGate } from "./stage-records";
+import { gateOwed, recordFailed, recordGate } from "./stage-records";
 import type { GivenTurn } from "./turn-socket";
 import { writeWholeFile } from "./whole-file";
 
@@ -38,6 +41,26 @@ interface RunningGate {
   asking: AbortController;
   limit: NodeJS.Timeout | undefined;
   stopped: GateStop | null;
+}
+
+/** A run of a check that failed: how, with the sentence of a run owed once more (`gate-stage.ts#GateFailed`), how its command ended and what stopped it, the commit it ran on, and what it printed and the notes it left. */
+interface FailedRun extends GateFailed {
+  end: GateEnd;
+  stop: string | null;
+  head: string;
+  ran: FailedRunText;
+}
+
+/** How the daemon's chain runs the gate's step beyond the check: the skeleton of the work item's workflow at the head the order was read at, and the ceiling of rounds (`chain/step.ts#ROUNDS_CEILING`, or the daemon's option). */
+export interface GateChain {
+  skeleton: SkeletonName;
+  ceiling: number;
+}
+
+/** The pass on a failure that the gate's step owes in place of a run (`chain/failed-gate.ts#gateAt`): the failure record, and what the run it names left on the machine. */
+export interface GatePass {
+  failure: FailureStanding;
+  ran: FailedRunText;
 }
 
 /** The options of the daemon the gate reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -75,6 +98,8 @@ export class GateSubject {
   readonly gates = new Map<number, RunningGate>();
   // What each work item's newest run of a check printed, by the work item's id, where the daemon was given no run folder to keep it in.
   private readonly gateOutputs = new Map<number, string>();
+  // What the failed run each work item's failure record names left, by the work item's id, as its file holds it, where the daemon was given no run folder to keep it in.
+  private readonly failedRuns = new Map<number, unknown>();
 
   private readonly store: GateUses["store"];
   private readonly ledger: GateUses["ledger"];
@@ -173,8 +198,9 @@ export class GateSubject {
    * run alone, so it waits until no other heavy command runs and starts then,
    * whatever the load, and the chain's sentence says so while it waits. Where it passes, its record
    * carries the sentence of the earlier run above its run block
-   * (`chain/says.ts#earlierRunSays`); where it fails, whatever the load, the
-   * chain's sentence names both runs (`chain/says.ts#twiceFailedWhy`).
+   * (`chain/says.ts#earlierRunSays`); where it fails, whatever the load, it is
+   * the run read last, and a sentence of the chain's stop names both runs
+   * (`chain/says.ts#twiceFailedWhy`).
    *
    * Only the exit of the daemon's own process counts. Where the command
    * exits with 0, and the head and the tree then stand as they stood, the
@@ -186,26 +212,81 @@ export class GateSubject {
    * text a passing run left there stands directly above its run block; a
    * text the record's reader refuses fails the stage with the reader's
    * sentence, and the file and its folder are removed once the run ends,
-   * whatever ended it. Every other end fails the stage and commits nothing: an
-   * exit with another code, a signal, the time limit, a `stopGate`, an end
-   * of the work item's sessions, a head that moved, and a change the
-   * command left outside the work item's directory. What an earlier run of
+   * whatever ended it. Every other end fails the run's stage and commits no
+   * run block: an exit with another code, a signal, the time limit, a
+   * `stopGate`, an end of the work item's sessions, a head that moved, and a
+   * change the command left outside the work item's directory. What an earlier run of
    * the work item printed is removed before the command starts, and what
    * this one printed is kept once it has ended, whichever of those ends it
-   * was. The run has one entry in the ledger, with no usage. A failed stage
-   * throws a `StageStopped` with the chain's sentence. A daemon that closed
-   * meanwhile has ended the command: it enters the run as stopped by the
-   * daemon, keeps nothing the command printed and stores nothing of the
+   * was. The run has one entry in the ledger, with no usage. A daemon that
+   * closed meanwhile has ended the command: it enters the run as stopped by
+   * the daemon, keeps nothing the command printed and stores nothing of the
    * chain, so the stage stays stored as working with no output.
+   *
+   * Where the run read last failed, the daemon's chain decides from values
+   * what follows (`chain/failed-gate.ts#afterFailure`, `chain`): where the
+   * chain hands the failure to a crafter's pass, it commits the next failure
+   * record (`stage-records.ts#recordFailed`), keeps what the run printed and
+   * the notes it left tied to that record, and gives no stop, so the chain's
+   * next turn owes the pass; where the run stood in for the lost output of an
+   * open record that holds, it keeps them tied to that record, commits
+   * nothing, and gives that record with that run, the pass the chain's run
+   * then runs; and otherwise the stage throws a `StageStopped` with the
+   * chain's sentence (`gate-stage.ts#gateFailedSays`), the one it stopped
+   * with before failure records stood where no failure is handed over, and
+   * otherwise with what stops the hand-over: a repeat of the cases the last
+   * pass named, a failure the last pass rejected, an open record that no
+   * longer holds, or the ceiling of rounds. A failure record that is not
+   * committed stops the chain with why. Before any run, where the newest
+   * failure record of the check is open, holds and is newer than every
+   * passed run, and the daemon keeps what its run left
+   * (`chain/failed-gate.ts#gateAt`), no command runs and the stage gives that
+   * record with that text, the pass the chain's run then runs in place of the
+   * check (`daemon-chain-run.ts#ChainRunSubject.runFailurePass`). What a
+   * failed run left is kept until the next run of a check of the work item
+   * starts, with what the newest run printed, in a file of the run folder,
+   * so a daemon started again owes the same pass. Where that file was not
+   * written or does not read, the next turn runs the check once in its place
+   * and hands that run to the pass, and the daemon holds no copy in memory
+   * while the work item waits. A passed run of a
+   * check whose newest failure record was closed `rejected` and still holds
+   * carries the note of that record above its block
+   * (`chain/failed-gate.ts#rejectedAt`, `gate-stage.ts#rejectedNoteSays`).
    */
-  async runGate(held: Held, directory: string, standing: Standing, round: number, base: ChainBase, check: string): Promise<void> {
-    const first = await this.gateRun(held, directory, standing, round, base, check, null);
-    if (first === null) return;
-    const next = gateAfterFirst(check, first);
-    if ("stops" in next) throw new StageStopped(next.stops);
-    const second = await this.gateRun(held, directory, standing, round, base, check, next.again);
-    const stops = gateAfterSecond(check, first, second);
-    if (stops !== null) throw new StageStopped(stops);
+  async runGate(held: Held, directory: string, standing: Standing, round: number, base: ChainBase, check: string, chain: GateChain): Promise<GatePass | null> {
+    const { item } = held;
+    const newest = newestFailureOf(standing.failures, check);
+    const kept = newest === undefined ? null : this.keptFailure(item.id, newest);
+    const at = gateAt(check, standing, { settles: true, skeleton: chain.skeleton, kept: kept !== null });
+    if (at.is === "pass" && kept !== null) return { failure: at.failure, ran: kept };
+    const rejected = rejectedAt(check, standing);
+    const note = rejected === undefined ? null : rejectedNoteSays(rejected);
+    const first = await this.gateRun(held, directory, standing, round, base, check, null, note);
+    if (first === null) return null;
+    let second: FailedRun | null = null;
+    if (first.again !== null) {
+      second = await this.gateRun(held, directory, standing, round, base, check, first.again, note);
+      if (second === null) return null;
+    }
+    const last = second ?? first;
+    const failed = lastFailedWhy(first, second);
+    const after = afterFailure({ check, end: last.end, stop: last.stop, texts: [last.ran.output, last.ran.notes ?? ""] }, standing, { settles: true, skeleton: chain.skeleton, round, ceiling: chain.ceiling });
+    if (after.is === "stops") throw new StageStopped(gateFailedSays(check, failed, after.why));
+    if (after.is === "pass") {
+      // The run committed nothing, so the standing still holds the record, and the pass is handed the run in hand: a kept file that cannot be written or read costs this one run and no other.
+      this.keepFailedRun(item.id, { number: after.failure.number, check, head: after.failure.head, ran: last.ran });
+      return { failure: after.failure, ran: last.ran };
+    }
+    const failure = { number: after.failure, check, head: last.head, exit: last.end.exitCode ?? 0 };
+    // What the run left is kept before its record is committed, so a daemon that closes once the commit landed still owes the pass and no run.
+    this.keepFailedRun(item.id, { ...failure, ran: last.ran });
+    try {
+      await recordFailed(this.placeOf(item, directory), failure, this.turnOf(item));
+    } catch (error) {
+      if (this.closed) throw error;
+      throw new StageStopped(gateFailedSays(check, `${failed}, and its failure record was not committed: ${error instanceof Error ? error.message : String(error)}`, { is: "as before" }));
+    }
+    return null;
   }
 
   /**
@@ -214,10 +295,13 @@ export class GateSubject {
    * the runs' file. It gives null where the run passed and was recorded, and
    * otherwise why it failed, with the sentence of the earlier run where it is
    * a first run whose command ended with a code or a signal while the machine
-   * was over its load, so it runs once more. A second run, given that
-   * sentence, asks to run alone, and its record carries the sentence.
+   * was over its load, so it runs once more, with how the command ended,
+   * what stopped it, the commit it ran on, and what it printed and the notes
+   * it left. A second run, given that sentence, asks to run alone, and its
+   * record carries the sentence. A passed run's record carries `note` above
+   * it where one is given.
    */
-  private async gateRun(held: Held, directory: string, standing: Standing, round: number, base: ChainBase, check: string, earlier: string | null): Promise<{ failure: string; again: string | null } | null> {
+  private async gateRun(held: Held, directory: string, standing: Standing, round: number, base: ChainBase, check: string, earlier: string | null, note: string | null): Promise<FailedRun | null> {
     const { item, repository } = held;
     const { worktree } = item;
     const now = this.options.now ?? Date.now;
@@ -310,7 +394,7 @@ export class GateSubject {
       let { failure } = outcome;
       if (failure === null) {
         try {
-          await recordGate(place, { head: owed.head, base: owed.base, check, earlier, notes: notes.read() }, this.turnOf(item));
+          await recordGate(place, { head: owed.head, base: owed.base, check, note, earlier, notes: notes.read() }, this.turnOf(item));
         } catch (error) {
           if (this.closed) throw error;
           failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
@@ -320,7 +404,9 @@ export class GateSubject {
       enter(done.state, done.stopped);
       const chain = this.store.workItem(item.id)?.item.chain;
       if (chain) this.chainStart.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, working, done.stage) });
-      return failure === null ? null : { failure, again };
+      if (failure === null) return null;
+      const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
+      return { failure, again, end, stop: gate.stopped?.why ?? null, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: notes.read() } };
     } finally {
       turn?.end();
       if (this.gates.get(item.id) === gate) this.gates.delete(item.id);
@@ -379,8 +465,9 @@ export class GateSubject {
     }
   }
 
-  /** Removes what is kept of a work item's run of a check: before its next run starts, and where the work item leaves the lists or its id is given to a new one. */
+  /** Removes what is kept of a work item's run of a check, and what the failed run its failure record names left (`dropFailedRun`): before its next run starts, and where the work item leaves the lists or its id is given to a new one. */
   dropGateOutput(workItemId: number): void {
+    this.dropFailedRun(workItemId);
     this.gateOutputs.delete(workItemId);
     const file = this.gateOutputFile(workItemId);
     if (file === undefined) return;
@@ -388,6 +475,51 @@ export class GateSubject {
       rmSync(file, { force: true });
     } catch (error) {
       console.error(`the output of the gate of work item ${String(workItemId)} was not removed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** The file of the run folder that holds what the failed run a work item's failure record names left, or nothing for a daemon given no run folder. */
+  private failedRunFile(workItemId: number): string | undefined {
+    return this.options.runDir === undefined ? undefined : join(this.options.runDir, GATE_OUTPUT_FOLDER, `${String(workItemId)}-failure.json`);
+  }
+
+  /** Keeps what a failed run left, tied to the failure record that names it, in place of any kept before: in its file of the run folder, readable by the user alone and written whole, and in memory for a daemon given no run folder. A write that fails is logged, and the pass on the record is then handed a run of the check in its place (`runGate`). */
+  private keepFailedRun(workItemId: number, kept: KeptFailure): void {
+    const file = this.failedRunFile(workItemId);
+    const held = { number: kept.number, check: kept.check, head: kept.head, ...kept.ran };
+    if (file === undefined) {
+      this.failedRuns.set(workItemId, held);
+      return;
+    }
+    try {
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      writeWholeFile(file, JSON.stringify(held));
+    } catch (error) {
+      console.error(`what the failed run of work item ${String(workItemId)} printed was not written: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** Removes what a failed run of a work item left. */
+  private dropFailedRun(workItemId: number): void {
+    this.failedRuns.delete(workItemId);
+    const file = this.failedRunFile(workItemId);
+    if (file === undefined) return;
+    try {
+      rmSync(file, { force: true });
+    } catch (error) {
+      console.error(`what the failed run of work item ${String(workItemId)} printed was not removed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** What the failed run the failure record `failure` names left, where the daemon keeps it tied to that record (`gate-failure-stages.ts#keptRunOf`): in its file, which a daemon started again reads, or in memory for a daemon given no run folder; or null where it keeps none, keeps another record's, or its file does not read. */
+  private keptFailure(workItemId: number, failure: Pick<FailureStanding, "number" | "check" | "head">): FailedRunText | null {
+    const file = this.failedRunFile(workItemId);
+    if (file === undefined) return keptRunOf(this.failedRuns.get(workItemId), failure);
+    try {
+      return keptRunOf(JSON.parse(readFileSync(file, "utf8")), failure);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error(`what the failed run of work item ${String(workItemId)} printed was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
     }
   }
 

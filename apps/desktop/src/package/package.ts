@@ -7,7 +7,7 @@
 // the packager's `build` in.
 import { type SpawnSyncReturns, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,8 +59,10 @@ type MacConfig = NonNullable<Configuration["mac"]>;
 
 /**
  * The configuration the packager is handed. The app's files stay a folder
- * and not an archive: the user's `claude` loads the role bundle from
- * `dist/bundle`, and the daemon reads its own script to name its build. The
+ * and not an archive: the app copies its daemon's files out of `dist/` and
+ * `node_modules/`, node-pty's native files among them, with Node's own file
+ * calls (src/main/daemon-files.ts), and the daemon reads its own script to
+ * name its build. The
  * install has rebuilt `node-pty` for Electron, so the packager rebuilds
  * nothing. The ad hoc way names the identity `-`, so a certificate of the
  * keychain is never used; the Developer ID way names none, and the packager
@@ -255,13 +257,20 @@ const READY = "Daemon running, no agent";
  * Checks a packaged `.dmg`: mounts it, copies the app out of it, and checks
  * the app's signature, its `Info.plist`, the role bundle's folder, the
  * package's `node-pty`, and a start in the background with a user data
- * folder of its own. Each check that holds is logged; the first that does
- * not throws with its name. The app and its daemon are stopped by the
- * process ids recorded at the start, and the image is unmounted.
+ * folder of its own. Before that start it plants two folders under `builds/`
+ * of the run folder: one of another build, and one under the package's own
+ * build whose `daemon.js` has other bytes. After it, it checks that the
+ * daemon runs from a whole copy of the package's daemon files in `builds/`
+ * and not from inside the app, that the planted folders are gone, and that
+ * a pane opens through the copy's `node-pty`. Each check that holds is
+ * logged; the first that does not throws with its name. The app and its
+ * daemon are stopped by the process ids recorded at the start, and the
+ * image is unmounted.
  */
 export async function verifyPackage(dmg: string, log: (line: string) => void): Promise<void> {
   check(existsSync(dmg), "the image", `${dmg} does not stand`);
-  const work = mkdtempSync(join(tmpdir(), "owlery-verify-"));
+  // By its real path, so the path the daemon names its script by is the one the checks compare with.
+  const work = realpathSync(mkdtempSync(join(tmpdir(), "owlery-verify-")));
   const mount = join(work, "image");
   const app = join(work, "Owlery.app");
   let mounted = false;
@@ -304,13 +313,27 @@ export async function verifyPackage(dmg: string, log: (line: string) => void): P
     const binary = join(contents, "MacOS", "Owlery");
     const line = "owlery-pane-check";
     const pane = `const pty = require(process.env.OWLERY_PTY); const p = pty.spawn("/bin/echo", ["${line}"], {}); let out = ""; p.onData((d) => { out += d; }); p.onExit((e) => { process.stdout.write(out); process.exit(e.exitCode); }); setTimeout(() => process.exit(3), 10000);`;
-    const ran = run(binary, ["-e", pane], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_PTY: join(appFiles, "node_modules", "node-pty") }, timeout: 20_000 });
-    check(ran.status === 0 && ran.stdout.includes(line), "the package's node-pty", `the app's binary as Node ${outcome(ran)}, and printed ${JSON.stringify(ran.stdout.trim())}`);
+    /** Opens a pane through the node-pty of this folder, on the app's binary as Node, and throws the check's name where it printed no line. */
+    const paneThrough = (nodePty: string, name: string): void => {
+      const ran = run(binary, ["-e", pane], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_PTY: nodePty }, timeout: 20_000 });
+      check(ran.status === 0 && ran.stdout.includes(line), name, `the app's binary as Node ${outcome(ran)}, and printed ${JSON.stringify(ran.stdout.trim())}`);
+    };
+    paneThrough(join(appFiles, "node_modules", "node-pty"), "the package's node-pty");
     log("ok   the package's node-pty, loaded by the app's binary as Node, ran a process that printed its line");
 
     const userData = join(work, "ud");
     const runDir = join(userData, "run");
-    mkdirSync(userData);
+    // The two folders the app's start is to remove or replace: one of another build, and one under the package's own build whose script has other bytes, as a copy damaged after it was made.
+    const packageBuild = createHash("sha256").update(readFileSync(join(appFiles, "dist", "daemon.js"))).digest("hex");
+    const builds = join(runDir, "builds");
+    const ofAnotherBuild = join(builds, "0".repeat(64));
+    const copy = join(builds, packageBuild);
+    mkdirSync(runDir, { recursive: true, mode: 0o700 });
+    for (const planted of [ofAnotherBuild, copy]) {
+      mkdirSync(planted, { recursive: true });
+      writeFileSync(join(planted, "daemon.js"), "planted by package:verify, with other bytes than the package's script");
+      writeFileSync(join(planted, "planted"), "");
+    }
     const port = await freePort();
     const appLog = openSync(join(work, "app.log"), "a");
     const env: NodeJS.ProcessEnv = { ...process.env, OWLERY_BACKGROUND: "1", SHELL: "/usr/bin/true", CLAUDE_CONFIG_DIR: join(userData, "claude") };
@@ -321,13 +344,13 @@ export async function verifyPackage(dmg: string, log: (line: string) => void): P
     started.push(appPid);
     const discovery = await until(30_000, () => {
       try {
-        return JSON.parse(readFileSync(join(runDir, "daemon.json"), "utf8")) as { pid: number; build?: string };
+        return JSON.parse(readFileSync(join(runDir, "daemon.json"), "utf8")) as { pid: number; build?: string; script?: string };
       } catch {
         return undefined;
       }
     });
     check(discovery !== undefined, "the daemon starts", `no daemon.json in the run folder after 30 s (the app's log: ${join(work, "app.log")})`);
-    const { pid: daemonPid, build } = discovery as { pid: number; build?: string };
+    const { pid: daemonPid, build, script } = discovery as { pid: number; build?: string; script?: string };
     started.push(daemonPid);
     let shown = "";
     const ready = await until(30_000, async () => {
@@ -337,9 +360,23 @@ export async function verifyPackage(dmg: string, log: (line: string) => void): P
     check(ready === true, "the status line", `it reads ${JSON.stringify(shown)} after 30 s, not ${JSON.stringify(READY)}`);
     log(`ok   the app started in the background, and its status line reads "${READY}", with no notice of another build`);
 
-    const script = createHash("sha256").update(readFileSync(join(appFiles, "dist", "daemon.js"))).digest("hex");
-    check(build === script, "daemon.json's build", `${String(build)}, not the SHA-256 of the package's dist/daemon.js, ${script}`);
+    check(build === packageBuild, "daemon.json's build", `${String(build)}, not the SHA-256 of the package's dist/daemon.js, ${packageBuild}`);
     log("ok   daemon.json's build is the SHA-256 of the package's dist/daemon.js");
+
+    // The removal of the other copies runs before the window is given its daemon, so it has run once the status line reads.
+    const copyScript = join(copy, "daemon.js");
+    check(script === copyScript, "daemon.json's script", `${String(script)}, not ${copyScript}, the script of the copy of the package's build in builds/ of the run folder`);
+    log(`ok   daemon.json's script is builds/${packageBuild}/daemon.js of the run folder, outside the app`);
+    const standing = readdirSync(builds);
+    check(standing.length === 1 && standing[0] === packageBuild, "the copies under builds/", `builds/ of the run folder holds ${JSON.stringify(standing)}, not the copy of the package's build alone`);
+    check(!existsSync(join(copy, "planted")), "the planted copy of the package's build", `builds/${packageBuild} still holds the file planted beside a script with other bytes, so it was run or kept as planted`);
+    const copyBuild = createHash("sha256").update(readFileSync(copyScript)).digest("hex");
+    check(copyBuild === packageBuild, "the copy's script", `builds/${packageBuild}/daemon.js has the SHA-256 ${copyBuild}, not the package's`);
+    for (const member of ["chain.js", "bundle", join("node_modules", "node-pty"), join("node_modules", "ws")]) check(existsSync(join(copy, member)), "the copy's members", `builds/${packageBuild} holds no ${member}`);
+    log("ok   the planted folder of another build is gone, the planted folder of the package's build was replaced by a whole copy whose script has the package's bytes, and nothing else stands under builds/");
+
+    paneThrough(join(copy, "node_modules", "node-pty"), "the copy's node-pty");
+    log("ok   the copy's node-pty, loaded by the app's binary as Node, ran a process that printed its line");
 
     for (const pid of started) process.kill(pid, "SIGTERM");
     await until(10_000, () => (started.some(alive) ? undefined : true));

@@ -407,6 +407,16 @@
       .line .setup.failed { color: var(--state-failed); }
       .line .setup:empty { display: none; }
       .list-empty { padding: 18px; color: var(--ink-muted); }
+      /* A draft release's row in the inbox's last group, a row of a list of records: no ground and the theme's edge at rest, the title and the age on its first row, and under them the tag and the repository. Its press opens the draft on GitHub. */
+      .draft { display: flex; flex-direction: column; gap: 1px; box-sizing: border-box; width: 100%; padding: var(--space-3) 10px; border-radius: var(--radius-line); box-shadow: var(--line-edge); text-align: left; }
+      .draft:hover { background: var(--hover); transition: background-color var(--motion); }
+      .draft:active { background: var(--pressed); }
+      .draft .first, .draft .second { display: flex; align-items: baseline; gap: var(--space-4); min-width: 0; }
+      .draft .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+      .draft .tag { flex: none; font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-faint); }
+      .draft .repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
+      /* Where a repository's latest read of GitHub failed, a sentence under the rows says when it was last read and why, wrapped. */
+      .draft-note { margin: 0; padding: var(--space-3) 18px 0; font-size: var(--size-second); color: var(--ink-muted); }
       /* The preview's body scrolls under its heading, and its foot stays in place. */
       .preview { display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 0; }
       .preview-content { flex: 1; display: flex; flex-direction: column; min-height: 0; }
@@ -887,6 +897,11 @@
       #adoptions-dialog .shared .why { font-size: var(--size-second); color: var(--ink); }
       #adoptions-dialog .shared .offer { margin-top: var(--space-2); }
       #adoptions-dialog .shared .failed { font-size: var(--size-second); color: var(--state-failed); }
+      /* The dialog "Open a release" (./release-dialog.ts): its releases, the issues of the milestone shown and the picks, each a row with its control at its end. */
+      #release-dialog { width: min(720px, 92vw); }
+      #release-dialog .row.end { position: sticky; bottom: calc(-1 * var(--space-7)); margin-bottom: calc(-1 * var(--space-7)); padding: var(--space-4) 0 var(--space-7); background: var(--ground-raised); }
+      #release-dialog ul, #release-dialog ol { margin: 0 0 var(--space-4); padding: 0; list-style: none; max-height: 14rem; overflow-y: auto; }
+      #release-dialog li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; box-shadow: var(--line-edge); overflow-wrap: anywhere; }
       #adoptions-mark-offer { margin-bottom: var(--space-4); }
       #adoptions-mark-confirm .row { margin: 0 0 var(--space-4); }
       #adoptions-plan h3 { margin-bottom: var(--space-3); }
@@ -1680,6 +1695,54 @@
           <button type="button" id="adoptions-back" class="quiet" hidden>Back</button>
           <button type="button" id="adoptions-close" class="quiet">Close</button>
           <button type="button" id="adoptions-submit" class="primary" hidden>Adopt and commit</button>
+        </div>
+      </form>
+    </dialog>
+    <!-- The dialog "Open a release" of a repository (./release-dialog.ts): its releases, each that stopped with "Continue", the milestones and the issues of the one shown, the picks in their order, the version with the plan of it, and the three answers. -->
+    <dialog id="release-dialog">
+      <form id="release-form">
+        <h2 id="release-head" class="head"></h2>
+        <p id="release-notice" class="refusal" role="alert" hidden></p>
+        <ul id="release-releases" aria-label="Releases of the repository" hidden></ul>
+        <label>
+          Version
+          <span class="row"><input id="release-version" spellcheck="false" autocomplete="off" placeholder="0.8.0" /></span>
+        </label>
+        <p id="release-plan" class="field-hint" aria-live="polite" hidden></p>
+        <label>
+          Milestone
+          <span class="row"><select id="release-milestone" disabled></select></span>
+        </label>
+        <p id="release-milestones-says" class="field-hint" aria-live="polite" hidden></p>
+        <ul id="release-issues" aria-label="Open issues of the milestone"></ul>
+        <p id="release-issues-says" class="field-hint" aria-live="polite" hidden></p>
+        <h3 class="caption">The release's issues, in the order they run</h3>
+        <ol id="release-picks"></ol>
+        <p id="release-picks-says" class="field-hint" aria-live="polite" hidden></p>
+        <label>
+          The pull request that moves the version
+          <span class="row"><select id="release-version-move" disabled></select></span>
+        </label>
+        <label>
+          The order, for the milestone's description
+          <span class="row"><input id="release-order" autocomplete="off" placeholder="Track 1: #12, #14. Track 2: #13." /></span>
+        </label>
+        <label>
+          Route
+          <span class="row"><select id="release-route"></select></span>
+        </label>
+        <label>
+          When each work item is done
+          <span class="row"><select id="release-destination"></select></span>
+        </label>
+        <label>
+          Who merges the release and tags it
+          <span class="row"><select id="release-merger"></select></span>
+        </label>
+        <p id="release-error" class="refusal" role="alert"></p>
+        <div class="row end">
+          <button type="button" id="release-cancel" class="quiet">Cancel</button>
+          <button type="submit" id="release-submit" class="primary">Open the release</button>
         </div>
       </form>
     </dialog>

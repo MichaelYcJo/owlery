@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type BuiltApp, formPlanOf } from "./built-app";
+import { saidLine, saidText } from "./korean-said";
 import { pause, until, within } from "./waits";
 
 /** One call of the debugging port. A recorded event of a person's typing becomes one of these. */
@@ -246,6 +247,13 @@ export class Received {
     return this.take();
   }
 
+  /** The bytes handed over since the last call, up to the first Return and not through it, left unread. */
+  pending(): Buffer {
+    const bytes = this.bytes().subarray(this.read);
+    const enter = bytes.indexOf(0x0d);
+    return enter === -1 ? bytes : bytes.subarray(0, enter);
+  }
+
   private take(): Buffer {
     const bytes = this.bytes();
     const got = bytes.subarray(this.read);
@@ -456,10 +464,51 @@ export function versions(today: Date): Omit<TypedRun, "replayDiffers"> {
   };
 }
 
-/** What the bar tells the person for a line: its place, its text and its keys. */
-export function barText(line: Line, index: number, count: number, again: boolean): string {
+/**
+ * What the bar tells the person for a line: its place, the line said once by
+ * `saidLine`, the key that ends it, and what the pane's process received of
+ * the typing so far, since the terminal shows nothing of it. `received` is
+ * the bytes since the bar was shown, up to the Return, and none reads as
+ * `nothing yet`.
+ */
+export function barText(line: Line, index: number, count: number, again: boolean, received: Buffer = Buffer.alloc(0)): string {
   const place = `Line ${index + 1} of ${count}${again ? ", once more: the bytes differed" : ""}`;
-  return `${place}. Click the terminal, then type ${line.text} (keys: ${line.keys}) and press Enter. The terminal shows nothing of what you type.`;
+  const arrived = received.length === 0 ? "nothing yet" : saidText(received.toString("utf8"));
+  return `${place}. Click the terminal, then type ${saidLine(line)} once, and press Return. The terminal shows nothing of what you type, so this bar shows what it received: ${arrived}.`;
+}
+
+/** How long the bar of a line waits between two looks at what arrived, in milliseconds. */
+const LOOK_MS = 150;
+
+/**
+ * Shows the bar of a line and waits for the line a person types, as
+ * `Received.typed` does, changing the bar's last part as bytes arrive. No
+ * change lands after the wait ends, so the next bar the run shows is not
+ * overwritten.
+ */
+export async function waitForTyped(app: BuiltApp, received: Received, line: Line, index: number, count: number, again: boolean, ms: number): Promise<Buffer> {
+  let ended = false;
+  let shown = "";
+  const look = async (): Promise<void> => {
+    const text = barText(line, index, count, again, received.pending());
+    if (text === shown) return;
+    shown = text;
+    await showBar(app, text);
+  };
+  await look();
+  const watching = (async (): Promise<void> => {
+    while (!ended) {
+      // A wait that measures time on purpose: the bar changes while the person types, so it looks again after a moment.
+      await pause(LOOK_MS, "the next look at what arrived");
+      if (!ended) await look();
+    }
+  })();
+  try {
+    return await received.typed(ms);
+  } finally {
+    ended = true;
+    await watching;
+  }
 }
 
 /** Puts a bar over the window's lower edge with `text`, or changes its text. A click passes through it. */

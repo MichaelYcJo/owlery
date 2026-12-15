@@ -75,13 +75,13 @@ describe("the inbox", () => {
     expect(c.messages.map((m) => m.type)).toEqual(["ready", "inbox"]);
   });
 
-  /** The four lists as the newest `ready` or `inbox` a client got holds them. */
+  /** The lists as the newest `ready` or `inbox` a client got holds them. */
   const listsIn = (c: { messages: ServerMessage[] }) => {
     const newest = c.messages.filter((m) => m.type === "ready" || m.type === "inbox").at(-1) as Inbox | undefined;
-    return newest && { sessions: newest.sessions, repositories: newest.repositories, workItems: newest.workItems, archived: newest.archived };
+    return newest && { sessions: newest.sessions, repositories: newest.repositories, workItems: newest.workItems, archived: newest.archived, releases: newest.releases };
   };
 
-  it("answers a `readLists` with the four lists in an inbox to the client that asked alone, though nothing changed, and then `done`, with no wait where no pull request is watched", async () => {
+  it("answers a `readLists` with the lists in an inbox to the client that asked alone, though nothing changed, and then `done`, with no wait where no pull request is watched", async () => {
     const made = repository();
     const { runDir } = await runFolderWithWorkItem(made, "Asked again");
     // An answer that waited for the bound on the pull requests would come after the case's wait for `done`.

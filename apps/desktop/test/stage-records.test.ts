@@ -2,6 +2,7 @@
 // The stage functions of `src/daemon/stage-records.ts`, called with no
 // daemon on a repository whose records owe the broad gate or the
 // inspection: the run of the gate Owlery commits or refuses (`recordGate`),
+// the record of a check's failure it commits or refuses (`recordFailed`),
 // the verdict Owlery writes or refuses (`recordVerdict`) and the inspector's
 // prompt (`inspectionStage`), and the part of the branch that prompt hands the
 // inspector after an inspection a later commit lapsed. Each case gates a copy of the file's world
@@ -18,7 +19,9 @@ import { ChainStop } from "../src/daemon/chain/says";
 import { type ChainBase, standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
 import { gateText } from "../src/daemon/inspection-records";
-import { inspectionStage, recordGate, recordVerdict } from "../src/daemon/stage-records";
+import { failureRecordText } from "../src/daemon/gate-failure-record";
+import { rejectedNoteSays } from "../src/daemon/gate-stage";
+import { inspectionStage, recordFailed, recordGate, recordVerdict } from "../src/daemon/stage-records";
 import { BROAD_GATE } from "../src/shared/protocol-chain";
 import { closeFinding, commitFix, commitGateRun, commitInspection, gateRecord, roundRecord, runSection, withOwleryLines } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
@@ -107,6 +110,46 @@ describe("the run of the broad gate Owlery commits (#54)", () => {
     await on.record();
     expect(commitsAfterMain(on.repo).at(-1)?.subject).toBe("chore: record the broad gate's run");
     expect([git(on.repo, "show", `HEAD:${GATE}`), readFileSync(join(on.repo, GATE), "utf8"), status(on.repo)]).toEqual([gateRecord(NAME, [[on.at, on.main]]), gateRecord(NAME, [[on.at, on.main]]), []]);
+  });
+
+  it("writes the note of a failure its check's pass rejected above the run's block, and above the sentence of an earlier run (H4 of #147)", async () => {
+    const on = await reviewed();
+    const note = rejectedNoteSays({ number: 1 });
+    await recordGate(on.place, { head: on.at, base: on.main, check: BROAD_GATE, note, earlier: "An earlier run failed under load." });
+    expect(git(on.repo, "show", `HEAD:${GATE}`)).toBe(gateText(null, NAME, { head: on.at, base: on.main }, `${note}\n\nAn earlier run failed under load.`));
+    expect(git(on.repo, "show", `HEAD:${GATE}`)).toContain(`# Broad gate: ${NAME}\n\n${note}\n\nAn earlier run failed under load.\n\n\`\`\`iadd\nrun: ${on.at} against ${on.main}\n`);
+  });
+});
+
+describe("the failure of a check Owlery commits (#147)", () => {
+  const FAILURE = `${DIRECTORY}/trail/gate-failures/failure-2.md`;
+  /** A copy of the built world whose branch holds the routing, as a chain commits it before its gate: the place and the head the gate's command failed on. */
+  const failing = async () => {
+    const { repo } = await builtWork.copy(cleanups);
+    write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY));
+    const at = commitAll(repo, "chore: declare the work item's routing");
+    const place = { worktree: repo, branch: BRANCH, directory: join(repo, DIRECTORY) };
+    return { repo, at, place, record: () => recordFailed(place, { number: 2, check: "lint", head: at, exit: 3 }) };
+  };
+
+  it("commits the open failure record under the failure's number, with nothing the command printed, under its subject and the routing's trailer, and leaves a change the command made outside the work item's directory out of the commit (H1, S1)", async () => {
+    const on = await failing();
+    write(on.repo, "left-behind.txt", "");
+    await on.record();
+    expect(commitsAfterMain(on.repo).at(-1)).toEqual({ subject: "chore: record failure 2 of a check", body: TRAILER, paths: [FAILURE] });
+    expect(git(on.repo, "show", `HEAD:${FAILURE}`)).toBe(failureRecordText({ workItem: NAME, number: 2, check: "lint", head: on.at, exit: 3 }));
+    expect(status(on.repo)).toEqual(["?? left-behind.txt"]);
+  });
+
+  it("commits no failure record where a commit landed on the branch during the run, or where the record would not read, as for a code of 0", async () => {
+    const landed = await failing();
+    git(landed.repo, "commit", "--quiet", "--allow-empty", "-m", "chore: land during the gate");
+    const after = head(landed.repo);
+    await expect(landed.record()).rejects.toThrow(new ChainStop(`the worktree's head moved during the run, from ${landed.at.slice(0, 7)} to ${after.slice(0, 7)}, so the command did not run on one commit`));
+    expect([head(landed.repo), existsSync(join(landed.repo, FAILURE))]).toEqual([after, false]);
+    const passed = await failing();
+    await expect(recordFailed(passed.place, { number: 2, check: "lint", head: passed.at, exit: 0 })).rejects.toThrow(ChainStop);
+    expect(head(passed.repo)).toBe(passed.at);
   });
 });
 

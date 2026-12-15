@@ -1,6 +1,6 @@
 // The request of the sidebar's refresh button. A press has the daemon read
 // again from git and GitHub what it holds of the work items, and send the
-// four lists back to this window (the client message `readLists`). One
+// lists back to this window (the client message `readLists`). One
 // request is under way at a time, so a press while its answer is on its way
 // sends nothing. The request ends at the daemon's `done` or `error` of its
 // id, or after `REFRESH_ANSWER_MS` with no answer: a daemon that knows the

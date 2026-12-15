@@ -121,6 +121,19 @@ describe("the pass of a batch of line comments in the daemon's chain", () => {
     ]);
   });
 
+  it("commits with the batch's record the shot of the work item's `screenshots/` folder the pass took again (#1281)", async () => {
+    const closes = (commit: string): Record<number, string[]> => ({ 1: close(`fixed ${commit}`), 2: close(`fixed ${commit}`), 3: close("rejected", "The sentence stands as the person allowed.") });
+    const { adapter } = noted(roles({ proofer: clean, crafter: (cwd) => { write(cwd, `${DIRECTORY}/screenshots/view-dark.png`, "a shot taken again\n"); return crafter(closes)(cwd); } }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    sentBatch(a.worktree, branchOf(a));
+
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(await c.chain(a.id, "rested")).toMatchObject({ state: "rested" });
+    expect(commitsAfterMain(a.worktree).find(({ subject }) => subject === "chore: record the fix pass of line comments, batch 1")?.paths).toEqual([`${DIRECTORY}/screenshots/view-dark.png`, RECORD]);
+    expect(status(a.worktree)).toEqual([]);
+  });
+
   it("stops where the pass leaves a comment with no close block, with the sentence that names the batch and the comment, and commits no record, and names that sentence to the pass the chain's next start runs (acceptance row 10, #869 S10)", async () => {
     const { adapter, started } = noted(roles({ proofer: clean, crafter: crafter((commit) => ({ 1: close(`fixed ${commit}`), 3: close(`fixed ${commit}`) })) }));
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });

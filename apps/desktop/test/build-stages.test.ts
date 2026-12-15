@@ -42,7 +42,7 @@ const builtWork = world(() => stageWorld("built"));
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [] };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
 
 /** The base a chain reads a branch against, as a commit, the way the daemon reads a work item's base commit. */
 const baseAt = (commit: string): ChainBase => ({ named: commit, commit, reads: commit, branch: null });
@@ -291,6 +291,10 @@ describe("the heavy runs a crafter's prompt names (#472)", () => {
     write(worktree, `${DIRECTORY}/trail/comments/batch-2.md`, "# Line comments, batch 2\n");
     const commented = commitAll(worktree, "chore: record the fix pass of line comments, batch 2");
     expect(await runsSince(worktree, at(commented), MAIN)).toEqual({ commit: commented, stage: { batch: 2 } });
+    // So does the pass on a failure of a check (H3 of #147).
+    write(worktree, `${DIRECTORY}/trail/gate-failures/failure-1.md`, "# Failure 1 of a check\n");
+    const answered = commitAll(worktree, "chore: record the fix pass of failure 1 of a check");
+    expect(await runsSince(worktree, at(answered), MAIN)).toEqual({ commit: answered, stage: { failure: 1 } });
     // A branch with no record of a building stage, as a pane's build leaves it, reads from where it left its base.
     expect(await runsSince(worktree, at(commits.routing), MAIN)).toEqual({ commit: commits.base, stage: null });
     // Once such a branch has merged its base, the commit it shares with the base is the merged tip, and the branch still left its base at the commit it was cut at.
@@ -382,8 +386,13 @@ describe("the fix pass's record (#54)", () => {
       if (step.is !== "fix-pass") throw new Error(`the records owe ${step.is}, where the case reads a fix pass`);
       const fix = commitFix(repo);
       const committed = await fixPassCommitted(place, standing, step);
+      // A record of the work item's directory the pass corrected and left, as its definition gives it to, is committed with the round record (round 4 of #147).
+      write(repo, `${DIRECTORY}/gaps.md`, "# Closing memo\n\nCorrected by the pass.\n");
+      // A shot of the work item's `screenshots/` folder the pass took again is committed with it (#1281).
+      write(repo, `${DIRECTORY}/screenshots/view-dark.png`, "a shot taken again\n");
       await recordFixPass(place, standing, step, { committed, answer: closesBlock(1, `fixed ${fix}`), builtBy: by });
-      expect(commitsAfterMain(repo).at(-1), by).toMatchObject({ subject: "chore: record the fix pass of round 1", body });
+      expect(commitsAfterMain(repo).at(-1), by).toEqual({ subject: "chore: record the fix pass of round 1", body, paths: [`${DIRECTORY}/gaps.md`, `${DIRECTORY}/screenshots/view-dark.png`, `${DIRECTORY}/trail/rounds/round-1.md`] });
+      expect(status(repo), by).toEqual([]);
     }
   });
 });

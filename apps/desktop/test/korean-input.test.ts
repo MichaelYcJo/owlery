@@ -13,7 +13,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BuiltApp, STOP_MS, untilGone } from "./built-app";
 import { STATE_MS } from "./waits";
 import {
-  barText,
   compositionView,
   FIXTURE,
   fixtureAfter,
@@ -31,6 +30,7 @@ import {
   Typing,
   verdicts,
   versions,
+  waitForTyped,
   withEnter,
 } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
@@ -91,7 +91,10 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
 
   it("stays in the background: no Dock icon, and no focus of the system's", () => {
     // `UIElement` is the system's type for an app with no Dock icon, which a start does not bring to the front.
-    expect(execFileSync("lsappinfo", ["info", "-only", "ApplicationType", String(app.pid)], { encoding: "utf8" }).trim()).toBe('"ApplicationType"="UIElement"');
+    // `lsappinfo` prints it as `"ApplicationType"="UIElement"` where `-only` holds, and from macOS 27.3,
+    // which prints the whole block in its place, as the block's field `type="UIElement"`.
+    const info = execFileSync("lsappinfo", ["info", "-only", "ApplicationType", String(app.pid)], { encoding: "utf8" });
+    expect([...info.matchAll(/(?:"ApplicationType"|\btype)="([A-Za-z]+)"/g)].map((match) => match[1])).toEqual(["UIElement"]);
     expect(app.focusedAtStart).toBe(false);
   });
 
@@ -193,9 +196,8 @@ describe.runIf(TYPED)("the typed run", () => {
       for (const [index, line] of lines.entries()) {
         const expected = Buffer.from(`${line.text}\r`, "utf8").toString("hex");
         const typed = await typedTwice(expected, async (again) => {
-          await showBar(app, barText(line, index, lines.length, again));
           await recorder.take();
-          const bytes = await received.typed(600_000);
+          const bytes = await waitForTyped(app, received, line, index, lines.length, again, 600_000);
           return { bytes: bytes.toString("hex"), noted: await recorder.take() };
         });
         const result: LineResult = { text: line.text, expected, typed: typed.bytes };
