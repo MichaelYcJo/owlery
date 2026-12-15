@@ -88,4 +88,11 @@ describe("the update in the built app", () => {
     await app.until(`document.querySelector("#status #update-notice") === null`, "the notice taken back");
     expect(await app.evaluate(`document.getElementById("status").textContent`)).toBe("Daemon running, no agent");
   });
+
+  // The last case of the file: it puts a handler of its own on the main process's channel, which the app keeps until it stops.
+  it("asks the main process at a load of the page what it holds, and ends the status line in the notice of the version it answers", async () => {
+    await app.evaluateMain(`(electron.ipcMain.removeHandler(${JSON.stringify(Channel.updateState)}), electron.ipcMain.handle(${JSON.stringify(Channel.updateState)}, () => ({ kind: "available", version: "9.9.8" })), true)`);
+    await app.reload(`document.querySelector("#status #update-notice")?.textContent === "Owlery 9.9.8 is available."`, "the notice of 9.9.8 the reloaded page asked for");
+    expect(await notice()).toBe("Owlery 9.9.8 is available.");
+  });
 });
