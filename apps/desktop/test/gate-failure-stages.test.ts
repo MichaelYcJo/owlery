@@ -140,7 +140,7 @@ describe("the stage of the pass on a failure of a check", () => {
     expect(status(worktree)).toEqual([`?? ${DIRECTORY}/screenshots-draft/view.png`]);
   });
 
-  it("commits with a pass's record the records the crafter's definition gives a pass to write that no commit holds, `gaps.md`, `changelog.md` and the frame's files, and no other path of the work item's directory nor any outside it, where the stage gives `corrected` (round 4 and round 5 of #147)", async () => {
+  it("commits with a pass's record the records the crafter's definition gives a pass to write that no commit holds, `gaps.md`, `changelog.md`, the frame's files and the shots of `screenshots/`, and no other path of the work item's directory nor any outside it, where the stage gives `corrected` (round 4 and round 5 of #147)", async () => {
     const { worktree, place } = failed();
     for (const record of ["gaps.md", "changelog.md", "frame/plan.md", "frame/keep-1.txt", "screenshots/view-dark.png", "routing.md", "issue.md", "inspection.md", "trail/gate.md", "trail/rounds/round-1.md", "draft.md"]) write(worktree, `${DIRECTORY}/${record}`, "# A record\n");
     write(worktree, "src/outside.ts", "export {};\n");
