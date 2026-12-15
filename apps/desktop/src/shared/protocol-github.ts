@@ -9,6 +9,14 @@ export interface PullRequestCheck {
   link: string | null;
 }
 
+/** A release of a repository whose GitHub Release waits as a draft, as the daemon read it through the person's `gh`: the release's title as GitHub gives it, which may be empty, its tag, the address of its page, where the person reads, edits and publishes it, and when GitHub made it, in ISO 8601. */
+export interface DraftRelease {
+  name: string;
+  tag: string;
+  url: string;
+  createdAt: string;
+}
+
 /** The issue a work item was picked from, as the daemon read it from the `issue.md` of the work item's directory: its number, its title and its address on GitHub. */
 export interface WorkItemIssue {
   number: number;

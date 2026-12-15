@@ -42,7 +42,8 @@ export const INSPECTION_CHECK = "inspection";
  * holds for every workflow* 7), from values alone: the `Merge` and
  * `Destination` answers of the work item's `routing.md` at the branch's
  * head, `chosen`, whether the person's latest answer in Owlery's window, in
- * the "New work item" form or in the work item's view, chose the merge for
+ * the "New work item" form, in the dialog "Open a release" or in the work
+ * item's view, chose the merge for
  * the work item (`StoredWorkItem.route`), which no file of the branch
  * changes, `chosenBase`, the base
  * the person chose it into, which is the work item's stored base as GitHub

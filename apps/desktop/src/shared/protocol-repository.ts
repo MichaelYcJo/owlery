@@ -1,6 +1,7 @@
 // A repository the daemon keeps, as its clients read it: its groups, the
 // place of its work records with the plan of a setup there, and the fetch
 // of a base its work items start from.
+import type { DraftRelease } from "./protocol-github";
 
 /** A group of a repository's work items, which the sidebar lists under the group's name. It belongs to one repository, and its id is no other group's. */
 export interface Group {
@@ -97,6 +98,12 @@ export interface Repository {
   hotfixPullRequests?: number;
   /** How many pull requests a person's press of "Merge" merged under the hotfix exception in the repository, as the daemon's store keeps them (H5 of #67), apart from those opened. The daemon sends none where the store keeps none, and neither does a daemon of an earlier build: a client reads its absence as 0. */
   hotfixMerges?: number;
+  /** The draft releases the repository's last read of GitHub that succeeded gave (H1 of #811), the newest first by `createdAt`: `[]` where that read showed none or the person cannot push to the repository, which GitHub shows no draft. The daemon sends none until it holds a read that succeeded, and neither does a daemon of an earlier build or one the switch is off for: a client reads its absence as no draft. */
+  drafts?: DraftRelease[];
+  /** The daemon's clock in milliseconds at the end of the read `drafts` came from. It is sent with `drafts`. */
+  draftsReadAt?: number;
+  /** One sentence of why the latest read of the repository's drafts failed. It is sent only where that read failed, and a client reads its absence as a read that did not fail. */
+  draftsFailure?: string;
 }
 
 /**

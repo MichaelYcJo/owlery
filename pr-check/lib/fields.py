@@ -27,7 +27,8 @@ notice, each refusal and notice at its 1-based line:
             line that begins `<!--`, since a record carries no HTML
             comment; and a fence line the walk cannot place, because a line
             above it opens an HTML block or a fence stands in a list item, a
-            block quote or an indent, so no block from there on is read
+            block quote or an indent: it opens no block, and `lib/blocks.py#walk`
+            says below which of them the fences are still paired
   named     a fence outside every fence whose info string's first word,
             case folded, is `iadd`, and whose line is not exactly the
             opener: no block, and its lines are no fields. A notice changes
@@ -366,8 +367,7 @@ COMMENT_LINE = (
 UNSURE = (
     "the walk cannot place this fence line: a line above it opens an HTML "
     "block, or a fence stands in a list item, a block quote or an indent, so "
-    "no `iadd` block from there on is read; write each fence at the start of "
-    "its line"
+    "it opens no `iadd` block; write each fence at the start of its line"
 )
 EMPTY = "an empty `iadd` block: its first line opens with {openers}"
 NO_KIND = (

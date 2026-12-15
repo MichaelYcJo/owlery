@@ -14,6 +14,7 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { RecordsPlace, Repository } from "../shared/protocol-repository";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
 import type { AccountsSubject } from "./daemon-accounts";
+import type { DraftsSubject } from "./daemon-drafts";
 import { cutText } from "./daemon-text";
 import { type WorkItemsSubject, isIds, isRunning } from "./daemon-work-items";
 import { refusedAt } from "./inspection-state";
@@ -49,6 +50,8 @@ export interface RepositoriesUses {
   archiving: ReadonlySet<number>;
   /** The work items a delete is under way for, by their ids. */
   deleting: Set<number>;
+  /** The drafts the repositories carry and the reads they ask of the subject. */
+  drafts: Pick<DraftsSubject, "shown" | "added" | "dropped">;
   /** The acts of the accounts the repositories call. */
   accountsSubject: Pick<AccountsSubject, "accountSetting">;
   /** Sends one client a message. */
@@ -78,6 +81,7 @@ export class RepositoriesSubject {
   private readonly archiving: RepositoriesUses["archiving"];
   private readonly deleting: RepositoriesUses["deleting"];
   private readonly accountsSubject: RepositoriesUses["accountsSubject"];
+  private readonly drafts: RepositoriesUses["drafts"];
   private readonly send: RepositoriesUses["send"];
   private readonly broadcastInbox: RepositoriesUses["broadcastInbox"];
   private readonly checkIdle: RepositoriesUses["checkIdle"];
@@ -94,6 +98,7 @@ export class RepositoriesSubject {
     this.archiving = uses.archiving;
     this.deleting = uses.deleting;
     this.accountsSubject = uses.accountsSubject;
+    this.drafts = uses.drafts;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.checkIdle = uses.checkIdle;
@@ -114,6 +119,8 @@ export class RepositoriesSubject {
         const { repository, changed } = this.store.addRepository(await repositoryOf(message.folder));
         // Read at the addition, so the inbox that lists the repository says what it holds of the records place.
         const read = this.readRecords(repository);
+        // A repository added while a client is connected is read for its drafts at once, and the inbox that carries them follows.
+        this.drafts.added(repository);
         // The answer first, so the client that asked knows its request was carried out when the inbox lists the repository.
         this.send(socket, { type: "done", requestId: message.requestId });
         if (changed || read) this.broadcastInbox();
@@ -183,6 +190,7 @@ export class RepositoriesSubject {
         this.store.removeRepository(repository.id);
         this.records.delete(repository.id);
         this.repositoryChains.delete(repository.id);
+        this.drafts.dropped(repository.id);
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the removal.
         this.send(socket, { type: "done", requestId: message.requestId });
         this.broadcastInbox();
@@ -265,7 +273,7 @@ export class RepositoriesSubject {
 
   /** A repository as a client is sent it: without its work items, which name it by its id, and with the name a person reads. */
   repositoryOf({ id, folder, name, icon, defaultBase, hidden, groups, accountId, personMerges, hotfixPullRequests, hotfixMerges }: StoredRepository): Repository {
-    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId, personMerges: personMerges === null ? null : [...personMerges], ...(hotfixPullRequests === undefined ? {} : { hotfixPullRequests: hotfixPullRequests.length }), ...(hotfixMerges === undefined ? {} : { hotfixMerges: hotfixMerges.length }) };
+    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId, personMerges: personMerges === null ? null : [...personMerges], ...(hotfixPullRequests === undefined ? {} : { hotfixPullRequests: hotfixPullRequests.length }), ...(hotfixMerges === undefined ? {} : { hotfixMerges: hotfixMerges.length }), ...this.drafts.shown(id) };
   }
 
   /** The patterns of the branches the person merges in the repository of a top-level folder: the ones its settings hold, and `PERSON_MERGES_DEFAULT` where the store keeps no such repository or its settings hold none. */

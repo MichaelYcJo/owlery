@@ -8,8 +8,7 @@ import type { RoleAdapter } from "./adapters/adapter";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
 import { StageRangesStore } from "./stage-ranges";
-import { type Workflow, loadWorkflow } from "./workflow";
-import { workflowReader } from "./workflow-choice";
+import { bundleWorkflow, workflowReader } from "./workflow-choice";
 import { LastLook } from "./last-look";
 import { type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
 import type { MachineReader } from "./machine";
@@ -29,9 +28,11 @@ import { RouteSubject } from "./daemon-route";
 import { RepositoriesSubject } from "./daemon-repositories";
 import { AdoptionsSubject } from "./daemon-adoptions";
 import { SharedGitHubSubject } from "./daemon-shared-github";
+import { DraftsSubject, type DraftsOptions } from "./daemon-drafts";
 import { type BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import { ArchiveSubject } from "./daemon-archive";
 import { CreationSubject } from "./daemon-creation";
+import { ReleasesSubject } from "./daemon-releases";
 import { ReadsSubject } from "./daemon-reads";
 import { DiffsSubject } from "./daemon-diffs";
 import { LineCommentsSubject } from "./daemon-line-comments";
@@ -56,7 +57,7 @@ import { BaseFetches } from "./worktree-bases";
 import { SourceReads } from "./source-reads";
 import type { CommitBounds } from "./worktree-stands";
 import type { PortsOptions } from "./worktree-ports";
-export interface DaemonOptions {
+export interface DaemonOptions extends DraftsOptions {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */
   paneKinds: readonly PaneKindInfo[];
@@ -68,7 +69,7 @@ export interface DaemonOptions {
   ports?: PortsOptions;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
-  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, each work item's pending line comments, in `line-comments.json`, the pane records, in `panes.json` (`pane-records.ts`), the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, the scratch folder of each headless session whose commands write in one, in `scratch/`, the index file of each snapshot of a pane's turn while it is written, in `snapshots/`, and the store of each work item whose folder an archive removed, in `archives/`; without it the first twelve are in memory alone, no heavy command's run is kept, each scratch folder and each snapshot's index file is made under the system's temporary folder, and no archive removes a folder. */
+  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, each work item's pending line comments, in `line-comments.json`, the pane records, in `panes.json` (`pane-records.ts`), the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, with what the failed run its newest failure record names printed and the notes it left, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, the scratch folder of each headless session whose commands write in one, in `scratch/`, the index file of each snapshot of a pane's turn while it is written, in `snapshots/`, and the store of each work item whose folder an archive removed, in `archives/`; without it the first twelve are in memory alone, no heavy command's run is kept, each scratch folder and each snapshot's index file is made under the system's temporary folder, and no archive removes a folder. */
   runDir?: string;
   /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no check's run as over the machine's load by its load. */
   load?: () => number | null;
@@ -194,12 +195,16 @@ export class Daemon {
   private readonly adoptions: AdoptionsSubject;
   // The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for.
   private readonly sharedGitHub: SharedGitHubSubject;
+  // The draft releases of the repositories: when the daemon reads each one's through the person's `gh`, and what it holds of what it read.
+  private readonly drafts: DraftsSubject;
   // The work items: what a person sets on one, its rename and deletion, the end of its sessions, why nothing runs in it, the stage a pane told of it, and a work item as the lists carry it.
   private readonly workItems: WorkItemsSubject;
   // The archive and the restore: the plan and the act of an archive that removes a work item's folder and keeps its work in a store of the run folder, the archive that keeps the folder, the plan and the act of a restore, and the stores the daemon finds at its start.
   private readonly archive: ArchiveSubject;
   // The creation of a work item, from issues and by hand-over among it, its plan, the fetch of its base, and the reads of the issues it picks from.
   private readonly creation: CreationSubject;
+  // The releases: the dialog that opens one from a milestone's issues, its opening's steps, and the releases the lists carry, kept in `releases.json` of the run folder.
+  private readonly releases: ReleasesSubject;
   // The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet.
   private readonly reads: ReadsSubject;
   // The diffs: a client's reads of a work item's Changes tab, a source's files, one file's hunks and a file as a commit holds it.
@@ -445,7 +450,7 @@ export class Daemon {
       batchItemOf: (held) => this.chainStart.batchItemOf(held),
       mergeBase: (repo, asked, naming) => this.repositories.mergeBase(repo, asked, naming),
       commitBounds: () => this.commitBounds(),
-      workflowNow: () => this.workflowNow(),
+      workflowNow: () => bundleWorkflow(options.bundleDir),
       workflowOf,
       armWordPass: () => this.word.armWordPass(),
       inWorktree: (worktree, act) => this.word.inWorktree(worktree, act),
@@ -530,7 +535,9 @@ export class Daemon {
       queueChange: (step) => this.queueChange(step),
       readBranchNow: (workItemId) => this.reads.readBranchNow(workItemId),
     });
+    this.drafts = new DraftsSubject(options, { store: this.store, clients: this.clients, commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => this.pullRequest.githubCli(env, folder, does), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.repositories = new RepositoriesSubject(options, {
+      drafts: this.drafts,
       store: this.store,
       branches: this.branches,
       archiving: this.archiving,
@@ -578,6 +585,7 @@ export class Daemon {
       takenPath: (folder) => this.archive.holdsPath(folder),
       folderRemoved: (workItemId) => this.archive.folderRemovedOf(workItemId) !== null,
     });
+    this.releases = new ReleasesSubject(options, { store: this.store, send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox(), commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => this.pullRequest.githubCli(env, folder, does), personMergesOf: (folder) => this.repositories.personMergesOf(folder), handOverFrom: (socket, given) => this.creation.handOverFrom(socket, given) });
     this.reads = new ReadsSubject(options, {
       store: this.store,
       clients: this.clients,
@@ -676,19 +684,12 @@ export class Daemon {
       decided: (workItemId, decision) => this.record.decided(workItemId, decision),
       checkIdle: () => this.clientsSubject.checkIdle(),
       commitBounds: () => this.commitBounds(),
-      runStage: (workItemId, kind, round, role, worktree, prompt, after) => this.chainStage.runStage(workItemId, kind, round, role, worktree, prompt, after),
-      launchReads: (worktree, directory, stage) => this.chainStage.launchReads(worktree, directory, stage),
-      skeletonAt: (worktree, directory, head) => this.chainStage.skeletonAt(worktree, directory, head),
-      inspectorUnchanged: (worktree, directory, head, base) => this.chainStage.inspectorUnchanged(worktree, directory, head, base),
-      inspectorAccepted: (worktree, directory, head, base, reads) => this.chainStage.inspectorAccepted(worktree, directory, head, base, reads),
-      chainCommit: (item, directory, files, subject, stage) => this.chainStage.chainCommit(item, directory, files, subject, stage),
-      placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
-      turnOf: (item) => this.chainStage.turnOf(item),
-      listing: () => this.chainStage.listing(),
-      runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
+      chainStage: this.chainStage,
+      releases: this.releases,
+      runGate: (held, directory, standing, round, base, check, run) => this.gate.runGate(held, directory, standing, round, base, check, run),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, openPullRequest: this.openPullRequest, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, mergePullRequest: this.mergePullRequest, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, releases: this.releases, gate: this.gate, openPullRequest: this.openPullRequest, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, mergePullRequest: this.mergePullRequest, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,
@@ -710,6 +711,8 @@ export class Daemon {
       reads: this.reads,
       pullRequest: this.pullRequest,
       resume: this.resume,
+      drafts: this.drafts,
+      releases: this.releases,
     });
     this.chainStart.resumeCuts();
     this.resume.restore();
@@ -841,7 +844,7 @@ export class Daemon {
     // The fetches under way are ended now, and the close waits for their git to exit.
     const fetched = this.fetches.close();
     const sourcesRead = this.sources.close();
-    const githubAsked = this.sharedGitHub.close();
+    const githubAsked = Promise.all([this.sharedGitHub.close(), this.drafts.close(), this.releases.close()]);
     // A press of "Merge" under way is ended with its calls of gh, and stores nothing.
     const merging = this.mergePullRequest.close();
     // The reads of a Changes tab under way are waited for, so the close leaves no git of theirs at work.
@@ -929,7 +932,7 @@ export class Daemon {
    * kept. It refuses, with a sentence and with nothing stored, a folder that
    * is no work item's worktree, a choice that names no route
    * (`isRouteChoice`), the merge, which only the person's answer in Owlery's
-   * window grants, in the form or in the work item's view, and a work item
+   * window grants, in the form, in the dialog that opens a release or in the work item's view, and a work item
    * that already stores a route, which the person changes in the view.
    */
   routeKept(line: Extract<RouteLine, { is: "keep-route" }>): RouteReply {
@@ -984,15 +987,5 @@ export class Daemon {
   /** Starts the chains a request's batch held, once the batch no longer holds them (`daemon-chain-start.ts#ChainStartSubject.startRequest`). The root's own code calls the subject's; a case holds the daemon and calls this. */
   private startRequest(request: number): void {
     this.chainStart.startRequest(request);
-  }
-
-  /** The bundle's workflow as it stands, the Owl Chain's, which the Settings dialog shows beside each stage's default, or null where the daemon was given no bundle or the loader refuses its files. */
-  private workflowNow(): Workflow | null {
-    if (this.options.bundleDir === undefined) return null;
-    try {
-      return loadWorkflow(this.options.bundleDir);
-    } catch {
-      return null;
-    }
   }
 }

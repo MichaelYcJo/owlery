@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { barFor, expectedFile, fileItems, fileOf, fileVerdicts, type FileTyped, POINT_AFTER_OTHER, SAVING, savesItself } from "./korean-file-edit";
 import { documentOf, koreanItems, OTHER } from "./editor-korean";
-import type { Line } from "./korean-pane";
+import { type Line, readFixture } from "./korean-pane";
 
 /** A line as the fixture writes one: 한 composed and committed by the next consonant, then 글 composed and committed. */
 const HANGUL: Line = {
@@ -70,6 +70,16 @@ describe("what the typed run prints and asks", () => {
     expect(fileVerdicts([typed("한글", "a\n", "a\n"), typed("ended by a space", "한 \n", "ㅎ\n"), typed(SAVING, "한\n", "\n")])).toEqual([
       `The window's editor: FAILED ended by a space, which left the file "ㅎ\\n" where "한 \\n" was expected; ${SAVING}, which left the file "\\n" where "한\\n" was expected.`,
     ]);
+  });
+
+  it("asks for the line with a full stop and for the line with a space in words, from the fixture's lines", () => {
+    const all = fileItems(readFixture().lines);
+    const stopped = all.findIndex((item) => item.name === "글.");
+    const spaced = all.findIndex((item) => item.name === "한 글");
+    expect(barFor(all[stopped] as (typeof all)[number], stopped, all.length, false)).toBe(`The window's editor, ${stopped + 1} of ${all.length}. Type 글, then a full stop (keys: r m f, then the . key), then press Return.`);
+    expect(barFor(all[spaced] as (typeof all)[number], spaced, all.length, true)).toBe(
+      `The window's editor, ${spaced + 1} of ${all.length}, once more: the file read otherwise. Type 한, then a space, then 글 (keys: g k s, then Space, then r m f), then press Return.`,
+    );
   });
 
   it("asks for an item by its place, and says once more where the file read otherwise", () => {

@@ -158,12 +158,39 @@ export function walk(lines: readonly string[]): Walk {
   let pending = false;
   let sticky = false;
   let indented = false;
+  // The last line of a fence behind indentation alone that the walk steps over, uncertain, and does not pair.
+  let nestedEnd = -1;
   let index = 0;
   while (index < count) {
     const line = lines[index] ?? "";
     const prefix = containerOf(line);
     const rest = line.slice(prefix.length);
-    if ((prefix !== "" && BLOCK_LOOKING.test(rest)) || (prefix === "" && OTHER_HTML.test(rest) && !rest.startsWith(COMMENT_OPENER))) {
+    if (index > nestedEnd && prefix !== "" && FENCE_RUN.test(rest)) {
+      // A fence opener behind spaces alone, such as one in a list item, whose
+      // closer stands below behind the same spaces, with no line between less
+      // indented and none that closes it at another indentation: whatever
+      // container holds it, nothing between it and that closer opens a block
+      // at the top level or reaches past the closer, so the walk steps over
+      // them, uncertain, and pairs the fences below as it pairs any.
+      const width = /^ */u.exec(line)?.[0].length ?? 0;
+      const opener = width === prefix.length ? fenceOpener(rest) : null;
+      let end = -1;
+      for (let below = index + 1; opener !== null && below < count; below += 1) {
+        const other = lines[below] ?? "";
+        if (withoutBlanks(other) === "") continue;
+        if (!other.startsWith(" ".repeat(width))) break;
+        const bare = other.replace(/^[ \t]+/u, "");
+        if (!fenceCloses(bare, opener)) continue;
+        if (other.slice(width) === bare && !notSpacesAfterTheRun(bare)) end = below;
+        break;
+      }
+      if (end === -1) {
+        allFrom = index;
+        break;
+      }
+      nestedEnd = end;
+    }
+    if (index > nestedEnd && ((prefix !== "" && BLOCK_LOOKING.test(rest)) || (prefix === "" && OTHER_HTML.test(rest) && !rest.startsWith(COMMENT_OPENER)))) {
       allFrom = index;
       break;
     }
@@ -227,6 +254,7 @@ export function walk(lines: readonly string[]): Walk {
       indented = withoutBlanks(prefix) !== "" || columns(line) >= 4;
       if (indented) uncertain[index] = true;
     }
+    if (index <= nestedEnd) uncertain[index] = true;
     index += 1;
   }
 
