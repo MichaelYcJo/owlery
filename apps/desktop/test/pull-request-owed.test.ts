@@ -1,10 +1,11 @@
 // layer: logic
 // Whether a cleared chain owes the pull request stage, and whether a pull
 // request owes Owlery's merge (`src/daemon/chain/pull-request.ts`), each
-// decided from a routing, the person's choice, the patterns, GitHub's answer
-// and the stored pull request given as values.
+// decided from a routing, the person's choice, the patterns, GitHub's answer,
+// what the watch read of GitHub for the merge and the stored pull request
+// given as values.
 import { describe, expect, it } from "vitest";
-import { OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
+import { type MergeReads, OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
 import { heavyUnreadSays } from "../src/daemon/chain/says";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
@@ -29,7 +30,9 @@ describe("whether a cleared chain owes the pull request stage", () => {
 
 describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
   const HEAD = "c".repeat(40);
-  const FACTS: RepositoryFacts = { defaultBranch: "main", method: "squash" };
+  const FACTS: RepositoryFacts = { defaultBranch: "main", methods: { allowed: ["squash", "merge", "rebase"], preferred: "merge" } };
+  /** What the watch read of GitHub for a merge whose every condition but these holds: the method squash, every run of the head ended and passed, and the head at the base's tip. */
+  const READS: MergeReads = { method: { method: "squash", why: null }, runs: { ended: true, why: null }, tip: { holds: true, why: null } };
   const passed = (name: string): PullRequestCheck => ({ name, state: "passed", link: null });
   const CLEARED: Inspection = { state: "cleared", commit: "b".repeat(40), why: null };
   /** A routing that delegates the merge, the person's choice of the merge into `release/x` in the form, the repository's default patterns, and an open pull request into `release/x` at the branch's head, its checks passed with `inspection` among them concluded `SUCCESS`, read with the inspection cleared there: each case changes one of them. */
@@ -44,14 +47,33 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     personMerges: ["~DEFAULT_BRANCH"],
     facts: FACTS,
     unread: { heavy: 0, steps: 0 },
+    reads: READS,
     ...more,
   });
 
-  it("owes the merge, with the repository's default method, into a base that is not the default branch and matches none of the patterns, at a cleared head whose every listed check passed with inspection among them", () => {
+  it("owes the merge, with the method the watch read for the base, into a base that is not the default branch and matches none of the patterns, at a cleared head whose every listed check passed with inspection among them", () => {
     expect(mergeOwed(given())).toEqual({ owed: true, method: "squash" });
     expect(mergeOwed(given({ chosenBase: "feature/y" }, { base: "feature/y" }))).toEqual({ owed: true, method: "squash" });
-    expect(mergeOwed(given({ facts: { defaultBranch: "main", method: "rebase" } }))).toEqual({ owed: true, method: "rebase" });
+    expect(mergeOwed(given({ reads: { ...READS, method: { method: "rebase", why: null } } }))).toEqual({ owed: true, method: "rebase" });
     expect(mergeOwed(given({ personMerges: ["production"] }))).toEqual({ owed: true, method: "squash" });
+  });
+
+  it("answers that the merge waits on the reads of GitHub where every other condition holds and they were not read, and holds it without them where another condition fails, so a merge held on git and the pull request asks GitHub nothing more (G16)", () => {
+    expect(mergeOwed(given({ reads: null }))).toEqual({ owed: "read" });
+    expect(mergeOwed(given({ reads: null }, { draft: true }))).toEqual({ owed: false, why: "The pull request is a draft, and Owlery merges none." });
+    expect(mergeOwed(given({ reads: null, unread: { heavy: 1, steps: 0 } }))).toEqual({ owed: false, why: heavyUnreadSays });
+    expect(mergeOwed(given({ reads: null, merge: "the person" }))).toEqual({ owed: false, why: null });
+  });
+
+  it("holds the merge with the read's sentence where no method stands for the base, the head lacks the base's tip, or a run of the head has not ended or did not pass, the method first and the tip before the runs (A2, A5, A6, A7)", () => {
+    const method = { method: null, why: "No merge method is allowed both by the repository and by the rules on release/x, so Owlery merges nothing into it." } as const;
+    const tip = { holds: false, behind: 2, why: "The pull request's head lacks 2 commits of release/x, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them." } as const;
+    const runs = { ended: false, reason: "running", why: "The workflow check is in_progress on the pull request's head, and Owlery merges once every run has ended and passed." } as const;
+    expect(mergeOwed(given({ reads: { ...READS, method } }))).toEqual({ owed: false, why: method.why });
+    expect(mergeOwed(given({ reads: { ...READS, tip } }))).toEqual({ owed: false, why: tip.why });
+    expect(mergeOwed(given({ reads: { ...READS, runs } }))).toEqual({ owed: false, why: runs.why });
+    expect(mergeOwed(given({ reads: { method, runs, tip } }))).toEqual({ owed: false, why: method.why });
+    expect(mergeOwed(given({ reads: { ...READS, runs, tip } }))).toEqual({ owed: false, why: tip.why });
   });
 
   it("asks nothing where the routing does not delegate the merge, as where an edit of it took away the merge the person chose, or the pull request is no longer open", () => {
@@ -81,8 +103,8 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ personMerges: ["~DEFAULT_BRANCH", "~ALL"] }))).toEqual({ owed: false, why: "Owlery never merges into release/x, which matches ~ALL of the branches you merge." });
   });
 
-  it("owes none where GitHub gave no default branch and merge method, for a draft, for a head that moved, and without a cleared inspection at the head, and says why", () => {
-    expect(mergeOwed(given({ facts: null }))).toEqual({ owed: false, why: "Owlery merges no pull request while gh repo view does not give the repository's default branch and merge method." });
+  it("owes none where GitHub gave no default branch and merge methods, for a draft, for a head that moved, and without a cleared inspection at the head, and says why", () => {
+    expect(mergeOwed(given({ facts: null }))).toEqual({ owed: false, why: "Owlery merges no pull request while gh repo view does not give the repository's default branch and the merge methods it allows." });
     expect(mergeOwed(given({}, { draft: true }))).toEqual({ owed: false, why: "The pull request is a draft, and Owlery merges none." });
     expect(mergeOwed(given({}, { head: "d".repeat(40) }))).toEqual({ owed: false, why: "The pull request's head ddddddd is not the branch's head ccccccc, so Owlery does not merge it." });
     for (const inspection of [null, { state: "lapsed", commit: "b".repeat(40), why: "`feature.txt` changed after the cleared commit `bbbbbbb`." } as const]) {

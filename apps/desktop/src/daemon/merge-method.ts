@@ -1,16 +1,18 @@
 // The method of a merge into a base (`frame/design.md` H1 of #918): which of
 // `squash`, `merge` and `rebase` both the repository and the rules on the
 // base's branch on GitHub allow, and the person's default among them where
-// it is one. `mergeMethodOf` decides it from values alone; `readMergeMethod`
-// reads the values through the person's `gh` in a work item's worktree, one
-// `gh repo view` for the methods the repository allows and the person's
-// default, and one `gh api` for the rules on the branch. It stores nothing,
-// and it never throws: a call that fails, or an answer it cannot read, gives
-// no method and a sentence that names the base.
-import type { MergeMethod } from "./chain/pull-request";
+// it is one. `mergeMethodOf` decides it from values alone. The repository's
+// methods come with its default branch from one `gh repo view`
+// (`github.ts#repositoryFacts`, which reads them with `repositoryMethods`), and
+// `readMergeMethod` reads the rules on the branch through the person's `gh` in
+// a work item's worktree, with one `gh api`. It stores nothing, and it never
+// throws: a call that fails, or an answer it cannot read, gives no method and
+// a sentence that names the base.
+import type { MergeMethod, RepositoryMethods } from "./chain/pull-request";
+import type { GhRead } from "./check-output";
 
-/** A call of the person's `gh` as `github.ts#ghCall` makes it for the group `repo` or `api`, which throws, with the second half of a sentence, where the call did not end well. */
-export type GhAsk = (group: "repo" | "api", call: string, args: readonly string[]) => Promise<string>;
+/** The fields of `gh repo view --json` that `repositoryMethods` reads. */
+export const METHOD_FIELDS = "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod";
 
 /** The methods in the order the first that stays is taken where the person's default is not among them. */
 const ORDER: readonly MergeMethod[] = ["squash", "merge", "rebase"];
@@ -23,14 +25,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** The methods `gh repo view` names as `SQUASH`, `MERGE` and `REBASE`. */
 const NAMED: Record<string, MergeMethod> = { SQUASH: "squash", MERGE: "merge", REBASE: "rebase" };
 
-/** What `gh repo view` gives of the repository's methods: the ones it allows and the person's default, which is null where `gh` names none of the three. */
-interface RepositoryMethods {
-  allowed: readonly MergeMethod[];
-  preferred: MergeMethod | null;
-}
-
-/** The repository's methods from the answer of `gh repo view`, or null where an allowance is no boolean. */
-function repositoryMethods(value: unknown): RepositoryMethods | null {
+/** The repository's methods from the answer of `gh repo view` with the fields `METHOD_FIELDS`, or null where an allowance is no boolean. A default that names none of the three is no default. */
+export function repositoryMethods(value: unknown): RepositoryMethods | null {
   if (!isRecord(value)) return null;
   const { squashMergeAllowed, mergeCommitAllowed, rebaseMergeAllowed, viewerDefaultMergeMethod } = value;
   if (typeof squashMergeAllowed !== "boolean" || typeof mergeCommitAllowed !== "boolean" || typeof rebaseMergeAllowed !== "boolean") return null;
@@ -73,8 +69,8 @@ export function mergeMethodOf(base: string, repository: RepositoryMethods, rules
   return { method, why: null };
 }
 
-/** A call's failure, or the sentence that its answer does not read, as the second half of a sentence. */
-const unreadable = (base: string, what: string, detail: string): MergeMethodRead => ({ method: null, why: `Owlery could not read ${what} for ${base}, so it merges nothing into it: ${detail}.` });
+/** No method, where the rules were not read: the call's failure, or the sentence that its answer does not read, as the second half of a sentence. */
+const unreadable = (base: string, detail: string): MergeMethodRead => ({ method: null, why: `Owlery could not read the rules for ${base}, so it merges nothing into it: ${detail}.` });
 
 /** The text of a thrown value. */
 const said = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -92,25 +88,17 @@ function parsed(text: string): unknown {
 }
 
 /**
- * Reads the method of a merge into `base` through the person's `gh`: `gh repo
- * view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod`
- * and `gh api repos/{owner}/{repo}/rules/branches/<base>`, with the base as
- * GitHub names it, in the folder `ask` runs in.
+ * Reads the method of a merge into `base`, given the repository's methods,
+ * through the person's `gh`: `gh api repos/{owner}/{repo}/rules/branches/<base>`,
+ * with the base as GitHub names it, in the folder `read` runs in.
  */
-export async function readMergeMethod(ask: GhAsk, base: string): Promise<MergeMethodRead> {
-  let repository: RepositoryMethods | null;
-  try {
-    repository = repositoryMethods(parsed(await ask("repo", "view", ["--json", "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod"])));
-  } catch (error) {
-    return unreadable(base, "the merge methods of the repository", said(error));
-  }
-  if (repository === null) return unreadable(base, "the merge methods of the repository", "gh repo view printed no methods Owlery reads");
+export async function readMergeMethod(read: GhRead, base: string, repository: RepositoryMethods): Promise<MergeMethodRead> {
   let rules: readonly MergeMethod[] | null;
   try {
-    rules = rulesAllow(parsed(await ask("api", `repos/{owner}/{repo}/rules/branches/${branchPath(base)}`, [])));
+    rules = rulesAllow(parsed(await read("api", `repos/{owner}/{repo}/rules/branches/${branchPath(base)}`, [])));
   } catch (error) {
-    return unreadable(base, "the rules", said(error));
+    return unreadable(base, said(error));
   }
-  if (rules === null) return unreadable(base, "the rules", "gh api printed no rules Owlery reads");
+  if (rules === null) return unreadable(base, "gh api printed no rules Owlery reads");
   return mergeMethodOf(base, repository, rules);
 }

@@ -1,7 +1,7 @@
 // The reach to GitHub of the pull request stage and of the watch: the remote
 // the cleared branch is pushed to with the person's git, the calls of the
 // person's `gh` that list, open, edit, read and merge a pull request and read
-// the repository's default branch and merge method, the body composed from
+// the repository's default branch and the merge methods it allows, the body composed from
 // the records the branch's head commit holds, which opens with the inspection
 // section and the inspection sheet, followed by the section of the
 // screenshots' links where the work item committed screenshots
@@ -19,7 +19,10 @@
 // a milestone's issues, make the release's milestone or change its
 // description, and set it on an issue, which are `milestones.ts`'s, and the
 // calls that read what GitHub gives of a check that failed at a pull
-// request's head, which are `check-output.ts`'s: it writes no review, and it merges a pull request only where
+// request's head, which are `check-output.ts`'s, and the reads a merge takes
+// of the rules on a branch, of the workflow runs of a head and of how a head
+// compares with its base, which are `merge-method.ts`'s, `head-runs.ts`'s and
+// `base-tip.ts`'s: it writes no review, and it merges a pull request only where
 // `chain/pull-request.ts#mergeOwed` owes Owlery's own merge, or at a person's
 // press of "Merge" in a work item's view, the person's own merge, where
 // `../shared/merge-offer.ts#mergeOffer` offers it at the head the daemon read
@@ -37,6 +40,7 @@ import { join } from "node:path";
 import type { MergeState, PullRequest, PullRequestCheck } from "../shared/protocol-github";
 import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText, modelText } from "../shared/inspection-sheet";
 import { INSPECTION_CHECK, type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
+import { METHOD_FIELDS, repositoryMethods } from "./merge-method";
 import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { readDecisionRecord } from "./decision-record-text";
 import { gfmLines } from "./markdown-walk";
@@ -433,16 +437,13 @@ export async function viewPullRequest(cli: GitHubCli, url: string): Promise<View
   return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(value.statusCheckRollup), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
 }
 
-/** The merge methods as `gh repo view` names the one GitHub's merge button offers the person first. */
-const METHODS: Record<string, MergeMethod> = { SQUASH: "squash", MERGE: "merge", REBASE: "rebase" };
-
-/** Reads the repository's default branch on GitHub and the method its merge button offers the person first, through one `gh repo view` in the worktree. It throws where the call fails or its answer does not read. */
+/** Reads the repository's default branch on GitHub, the merge methods it allows and the person's default method, through one `gh repo view` in the worktree (`merge-method.ts#repositoryMethods`). It throws where the call fails or its answer does not read. */
 export async function repositoryFacts(cli: GitHubCli): Promise<RepositoryFacts> {
-  const value = json(await ghCall(cli, "repo", "view", ["--json", "defaultBranchRef,viewerDefaultMergeMethod"]));
+  const value = json(await ghCall(cli, "repo", "view", ["--json", `defaultBranchRef,${METHOD_FIELDS}`]));
   const branch = isRecord(value) && isRecord(value.defaultBranchRef) ? value.defaultBranchRef.name : undefined;
-  const method = isRecord(value) && typeof value.viewerDefaultMergeMethod === "string" ? METHODS[value.viewerDefaultMergeMethod] : undefined;
-  if (typeof branch !== "string" || branch === "" || method === undefined) throw new Error("gh repo view printed no default branch and merge method Owlery reads");
-  return { defaultBranch: branch, method };
+  const methods = repositoryMethods(value);
+  if (typeof branch !== "string" || branch === "" || methods === null) throw new Error("gh repo view printed no default branch and merge methods Owlery reads");
+  return { defaultBranch: branch, methods };
 }
 
 /**

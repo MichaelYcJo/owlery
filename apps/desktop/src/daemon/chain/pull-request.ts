@@ -1,9 +1,12 @@
 // Whether a chain owes its pull request stage (`pullRequestOwed`) and whether
 // the watch merges the open pull request (`mergeOwed`), from values alone,
-// with the facts of the repository the merge reads.
+// with the facts of the repository and the reads of GitHub the merge takes.
 import type { Inspection } from "../../shared/protocol-chain";
 import type { PullRequest } from "../../shared/protocol-github";
 import { matchesBranch, mergesInto } from "../../shared/protocol-route";
+import type { BaseTip } from "../base-tip";
+import type { HeadRuns } from "../head-runs";
+import type { MergeMethodRead } from "../merge-method";
 import type { RouteRows } from "../routing-declaration";
 import { heavyUnreadSays } from "./says";
 
@@ -28,11 +31,27 @@ export function pullRequestOwed(destination: string | null, stored: PullRequest 
 /** How GitHub merges a pull request: the methods `gh pr merge` names as `--squash`, `--merge` and `--rebase`. */
 export type MergeMethod = "squash" | "merge" | "rebase";
 
-/** What `github.ts#repositoryFacts` reads of the repository on GitHub: its default branch, and the method GitHub's merge button offers the person first. */
+/** The merge methods the repository on GitHub allows, in the order `squash`, `merge`, `rebase`, and the person's default method, which is null where `gh` names none of the three (`merge-method.ts#repositoryMethods`). */
+export interface RepositoryMethods {
+  allowed: readonly MergeMethod[];
+  preferred: MergeMethod | null;
+}
+
+/** What `github.ts#repositoryFacts` reads of the repository on GitHub: its default branch, and the merge methods it allows with the person's default. */
 export interface RepositoryFacts {
   defaultBranch: string;
-  method: MergeMethod;
+  methods: RepositoryMethods;
 }
+
+/** What the watch reads of GitHub for a merge owed on every other condition, through the person's `gh` (`frame/design.md` H1, H3 and H4 of #918): the method the base's rules allow, whether every run of GitHub's Actions on the head has ended and passed, and whether the head holds the base's tip. */
+export interface MergeReads {
+  method: MergeMethodRead;
+  runs: HeadRuns;
+  tip: BaseTip;
+}
+
+/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery; or, where `reads` was not given, that the merge is owed on every other condition and waits on `MergeReads`. */
+export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null } | { owed: "read" };
 
 /** The name of the check Owlery's pull request check posts, which a merge waits for among the newest runs of the checks GitHub lists. */
 export const INSPECTION_CHECK = "inspection";
@@ -51,11 +70,12 @@ export const INSPECTION_CHECK = "inspection";
  * none, the pull request as `gh pr view` just gave it, `inspected` among it,
  * the branch's head the daemon read, the inspection the daemon reads at that
  * head, the patterns of the branches the person merges
- * (`daemon-repositories.ts#RepositoriesSubject.personMergesOf`) and what `github.ts#repositoryFacts` gave, or
- * null where it gave nothing. Where the routing delegates no merge or the
- * pull request is not open, nothing was asked of Owlery and `why` is null,
- * so an edit of `routing.md` can take the merge away. Otherwise it owes the
- * merge, with the repository's default method, only where the person chose
+ * (`daemon-repositories.ts#RepositoriesSubject.personMergesOf`), what `github.ts#repositoryFacts` gave, or
+ * null where it gave nothing, and what the watch read of GitHub for the merge
+ * (`MergeReads`), or null where it has not read it yet. Where the routing
+ * delegates no merge or the pull request is not open, nothing was asked of
+ * Owlery and `why` is null, so an edit of `routing.md` can take the merge
+ * away. Otherwise it owes the merge only where the person chose
  * it, since any session on the branch can write the routing, so an edit of
  * the routing never grants a merge; the pull request's base is the base the
  * person chose, since a round's record, a pane's `gh pr create --base` or a
@@ -68,7 +88,16 @@ export const INSPECTION_CHECK = "inspection";
  * `unread` counts no heavy decision that stands decided and that the
  * person's look does not hold, and no step that stands left, so a decision
  * costly to undo, or an action that leaves the machine, is read by the
- * person before the merge (`heavyUnreadSays`). Where it
+ * person before the merge (`heavyUnreadSays`). Where all of those hold and
+ * `reads` is null, it answers `read`, so the reads of GitHub a merge takes are
+ * made only for a merge owed on every other condition. Given `reads`, it owes
+ * the merge, with the method the repository and the base's rules on GitHub
+ * allow, the person's default among them where it is (`merge-method.ts`),
+ * only where such a method stands, the head holds the base's tip as GitHub
+ * holds it, since GitHub runs no check again when a base moves
+ * (`base-tip.ts`), and the newest run of each workflow of GitHub's Actions on
+ * the head has ended and passed, since a run that has listed no job yet
+ * stands in no list of checks (`head-runs.ts`). Where it
  * does not, `why` is the first of those that fails, as a sentence the window
  * shows, which at the base names the default branch or the patterns that
  * match the base.
@@ -84,14 +113,15 @@ export function mergeOwed(given: {
   personMerges: readonly string[];
   facts: RepositoryFacts | null;
   unread: { heavy: number; steps: number };
-}): { owed: true; method: MergeMethod } | { owed: false; why: string | null } {
+  reads: MergeReads | null;
+}): MergeOwed {
   const { pullRequest, facts } = given;
   if (given.merge !== "Owlery" || given.destination !== OPEN_PULL_REQUEST || pullRequest.state !== "open") return { owed: false, why: null };
   const held = (why: string): { owed: false; why: string } => ({ owed: false, why });
   if (!given.chosen) return held("The routing answers Merge Owlery, and the person did not choose the merge for this work item in Owlery's window, so Owlery does not merge it.");
   if (given.chosenBase === null) return held(`The pull request merges into ${pullRequest.base}, and the work item stores no base the person chose the merge into, so Owlery does not merge it.`);
   if (pullRequest.base !== given.chosenBase) return held(`The pull request merges into ${pullRequest.base}, and the person chose the merge into ${given.chosenBase} in Owlery's window, so Owlery does not merge it.`);
-  if (facts === null) return held("Owlery merges no pull request while gh repo view does not give the repository's default branch and merge method.");
+  if (facts === null) return held("Owlery merges no pull request while gh repo view does not give the repository's default branch and the merge methods it allows.");
   if (!mergesInto(pullRequest.base, false, given.personMerges, facts.defaultBranch)) {
     if (pullRequest.base === facts.defaultBranch) return held(`Owlery never merges into ${pullRequest.base}, the repository's default branch.`);
     const matching = given.personMerges.filter((pattern) => matchesBranch(pullRequest.base, pattern, facts.defaultBranch));
@@ -105,5 +135,10 @@ export function mergeOwed(given: {
   if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the pull request's head, so Owlery does not merge it.`);
   if (pullRequest.checks !== "passed" || !pullRequest.inspected) return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the pull request's head, so Owlery does not merge it.`);
   if (given.unread.heavy > 0 || given.unread.steps > 0) return held(heavyUnreadSays);
-  return { owed: true, method: facts.method };
+  const { reads } = given;
+  if (reads === null) return { owed: "read" };
+  if (reads.method.method === null) return held(reads.method.why);
+  if (!reads.tip.holds) return held(reads.tip.why);
+  if (!reads.runs.ended) return held(reads.runs.why);
+  return { owed: true, method: reads.method.method };
 }

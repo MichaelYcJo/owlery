@@ -57,15 +57,16 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
     return { cli: { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 10_000 }, args: () => readFileSync(join(made.base, "args"), "utf8").trimEnd().split("\n") };
   };
 
-  it("reads the repository's default branch and the method GitHub's merge button offers first through one gh repo view, and refuses an answer it does not read", async () => {
+  it("reads the repository's default branch, the merge methods it allows and the person's default through one gh repo view, and refuses an answer it does not read", async () => {
     const made = repository();
-    for (const [method, as] of [["SQUASH", "squash"], ["MERGE", "merge"], ["REBASE", "rebase"]] as const) {
-      const { cli, args } = calling(made, JSON.stringify({ defaultBranchRef: { name: "trunk" }, viewerDefaultMergeMethod: method }));
-      expect(await repositoryFacts(cli)).toEqual({ defaultBranch: "trunk", method: as });
-      expect(args()).toEqual(["repo", "view", "--json", "defaultBranchRef,viewerDefaultMergeMethod"]);
+    const allows = { squashMergeAllowed: true, mergeCommitAllowed: false, rebaseMergeAllowed: true };
+    for (const [method, as] of [["SQUASH", "squash"], ["MERGE", "merge"], ["REBASE", "rebase"], ["FAST_FORWARD", null]] as const) {
+      const { cli, args } = calling(made, JSON.stringify({ defaultBranchRef: { name: "trunk" }, ...allows, viewerDefaultMergeMethod: method }));
+      expect(await repositoryFacts(cli)).toEqual({ defaultBranch: "trunk", methods: { allowed: ["squash", "rebase"], preferred: as } });
+      expect(args()).toEqual(["repo", "view", "--json", "defaultBranchRef,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod"]);
     }
-    for (const out of ["not json", JSON.stringify({ defaultBranchRef: null, viewerDefaultMergeMethod: "SQUASH" }), JSON.stringify({ defaultBranchRef: { name: "" }, viewerDefaultMergeMethod: "SQUASH" }), JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "FAST_FORWARD" })]) {
-      expect(await refusal(repositoryFacts(calling(made, out).cli)), out).toBe("gh repo view printed no default branch and merge method Owlery reads");
+    for (const out of ["not json", JSON.stringify({ defaultBranchRef: null, ...allows, viewerDefaultMergeMethod: "SQUASH" }), JSON.stringify({ defaultBranchRef: { name: "" }, ...allows, viewerDefaultMergeMethod: "SQUASH" }), JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "SQUASH" })]) {
+      expect(await refusal(repositoryFacts(calling(made, out).cli)), out).toBe("gh repo view printed no default branch and merge methods Owlery reads");
     }
     expect(await refusal(repositoryFacts(calling(made, "", 4).cli))).toBe("gh repo view exited with code 4");
   });
