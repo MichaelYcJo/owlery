@@ -61,6 +61,8 @@ export interface PullRequest {
   held?: string | null;
   /** What GitHub said of whether the pull request can merge, at the last read that gave it. A daemon of an earlier build, a store it wrote, and a read whose `gh` did not send both fields hold none, which a client reads as nothing said. */
   mergeState?: MergeState;
+  /** The whole id of the commit GitHub gives as the merge commit of a pull request that reads `merged`, set by a read that found it merged, which the hold of a work item built after this one reads (`daemon/prerequisite-hold.ts`). Absent on any other, and on one a daemon of an earlier build stored. */
+  mergeCommit?: string;
 }
 
 /** What `gh pr view` gives of whether a pull request can merge: its `mergeable` and its `mergeStateStatus`, each value GitHub sends that is none of these read as `UNKNOWN`. The window says it beside the merge button, and no merge reads it. */

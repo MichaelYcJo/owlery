@@ -88,6 +88,8 @@ export interface PullRequestUses {
   chainSet: (workItemId: number, chain: Chain) => void;
   /** The acts of the reads the pull request calls. */
   inspectionOf: ReadsSubject["inspectionOf"];
+  /** Whether a chain that rests on the hold of the work it is built after waits for the work item's pull request (`daemon-prerequisites.ts#PrerequisitesSubject.awaited`). */
+  awaited: (workItemId: number) => boolean;
 }
 
 export class PullRequestSubject {
@@ -140,7 +142,7 @@ export class PullRequestSubject {
     this.broadcastInbox = uses.broadcastInbox;
     this.chainSet = uses.chainSet;
     this.inspectionOf = uses.inspectionOf;
-    this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
+    this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id), awaited: (id) => uses.awaited(id) };
   }
 
   /** Whether the daemon closed (`PullRequestUses.isClosed`). */
@@ -289,8 +291,11 @@ export class PullRequestSubject {
    * arranged before, where no turn is under way. While a client is connected
    * the turns read every watched work item. While none is they read only the
    * work items that owe a merge, which the person delegated in order to walk
-   * away, and a turn that comes with none of those reads nothing and arranges
-   * no other: the hello of the next client to connect starts the turns again.
+   * away, and those whose pull request a chain that rests on the hold of the
+   * work it is built after waits for, and a turn that comes with none of those
+   * reads nothing and arranges no other: the hello of the next client to
+   * connect, or the hold's turn that finds another such pull request
+   * (`daemon-prerequisites.ts#PrerequisitesSubject`), starts the turns again.
    * The daemon arranges a turn once it listens, so a merge owed is read
    * before any client connects. A daemon that closed arranges none, and
    * nothing the watch does holds the daemon or the Mac. What waits for the
@@ -328,7 +333,7 @@ export class PullRequestSubject {
     return this.store.workItems().filter(({ item }) => watches(item, this.watchReads));
   }
 
-  /** The watched work items a turn reads now (`pull-request-watch.ts#watchedNow`): every one while a client is connected, and only those that owe a merge while none is. */
+  /** The watched work items a turn reads now (`pull-request-watch.ts#watchedNow`): every one while a client is connected, and only those that owe a merge or that a chain resting on the hold of the work it is built after waits for while none is. */
   private watchedNow(): Held[] {
     return watchedNow(this.store.workItems(), this.clients.size > 0, this.watchReads);
   }

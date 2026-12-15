@@ -9,6 +9,7 @@ import type { RoleStage } from "../../shared/protocol-roles";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
 import { shellQuote } from "../hooks";
 import { ISSUE_FILE } from "../issue-record";
+import { BUILD_AFTER } from "../prerequisites-record";
 import { INSPECTION_FILE, runHeading } from "../inspection-records";
 import { CHECK_INPUTS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, ROUTING_TRAILER, phaseFile, roundFile } from "./record-names";
@@ -501,12 +502,14 @@ export function issueRecordPath(directory: string): string {
  * as a draft no party read, and each other work item of the repository whose
  * base branch is the work item's (`others`), with its branch, the folder of
  * its directory where its branch's head holds one, and whether that head
- * holds `frame/design.md`, and ends that paragraph with
- * `TAKES_NO_UNMERGED_WORK`, where it names none too. Every path but the worktree's is from the top of
+ * holds `frame/design.md`, with its issue's number where that directory's
+ * `issue.md` names one, and ends that paragraph with
+ * `TAKES_NO_UNMERGED_WORK`, where it names none too. Then it asks for the
+ * block of the plan's prerequisites (`prerequisites-record.ts`). Every path but the worktree's is from the top of
  * the worktree the prompt names (`openingLine`). The stage is given no diff:
  * the branch holds no build.
  */
-export function framePrompt(given: { worktree: string; directory: string; head: string; base: string; frame: string; issue: string | null; name: string; drafts: readonly string[]; others: readonly { branch: string; directory: string | null; framed: boolean }[]; versionMove?: string | null }): StagePrompt {
+export function framePrompt(given: { worktree: string; directory: string; head: string; base: string; frame: string; issue: string | null; name: string; drafts: readonly string[]; others: readonly { branch: string; directory: string | null; framed: boolean; issue: number | null }[]; versionMove?: string | null }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const shown = [
     openingLine(`The frame of the work item \`${workItem}\``, given.worktree),
@@ -532,9 +535,11 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
       ? ["No other work item of this repository has this work item's base branch.", TAKES_NO_UNMERGED_WORK]
       : [
           "The other work items of this repository whose base branch is this work item's:",
-          ...given.others.map(({ branch, directory, framed }) => `- \`${branch}\`: ${directory === null ? "its branch's head holds no directory of its own" : `its directory \`${directory}\`, ${framed ? "with" : "with no"} \`${FRAME_FOLDER}/${DESIGN_FILE}\``}`),
+          ...given.others.map(({ branch, directory, framed, issue }) => `- \`${branch}\`: ${directory === null ? "its branch's head holds no directory of its own" : `${issue === null ? "" : `issue #${String(issue)}, `}its directory \`${directory}\`, ${framed ? "with" : "with no"} \`${FRAME_FOLDER}/${DESIGN_FILE}\``}`),
           TAKES_NO_UNMERGED_WORK,
         ]),
+    "",
+    `Name in the \`${BUILD_AFTER}\` block of \`${given.frame}/${PLAN_FILE}\` the issue of each work item whose pull request has to merge into the base before this work item's build can start, or write \`${BUILD_AFTER} none\`, as your definition states. Owlery starts no build of this work item before each issue it names has merged, and refuses the frame where the block does not read.`,
     "",
   ].join("\n");
   return { shown, diff: "" };
