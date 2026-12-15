@@ -156,41 +156,6 @@ describe("the usage meter and its panel in the built app", () => {
     await meterOf("Work");
   });
 
-  it("follows at once a pane the person brings in front: the open panel's account in front where a tab is chosen from the keyboard, and the meter while a press on a pane's terminal, side by side, lasts (S2)", async () => {
-    await app.click(`#repositories button[data-work-item]`);
-    await meterOf("Home");
-    // The keyboard chooses the first pane's tab, under the default Work, while the panel is open. No press closes the panel, so the move of the pane in front draws it again.
-    await openPanel();
-    const firstTab = "#tabs .tab:nth-child(1) .label";
-    await app.evaluate(`document.querySelector(${JSON.stringify(firstTab)}).focus()`);
-    await app.key(firstTab, KEYS.Enter);
-    await app.until(`document.querySelector("#tabs .tab.active .account") === null && document.querySelector("#usage-blocks .usage-block")?.dataset.account === "1"`, "the first pane in front, and Work first in the open panel");
-    expect((await blocks())[0]?.words.slice(0, 2)).toEqual(["Work", "In front"]);
-    expect(await app.evaluate<boolean>(`document.getElementById("usage-panel").hidden`)).toBe(false);
-    await meterOf("Work");
-    // A press on the second pane's tab closes the panel and puts Home's pane in front.
-    await app.click("#tabs .tab:nth-child(2) .label");
-    await meterOf("Home");
-    expect(await app.evaluate<boolean>(`document.getElementById("usage-panel").hidden`)).toBe(true);
-
-    await app.click("#side-by-side");
-    await app.until(`document.getElementById("stage").dataset.tiles === "2"`, "two panes side by side");
-    const firstScreen = '#stage .pane[data-tile="1"]:not([hidden]) .xterm-screen';
-    await app.until(`document.querySelector(${JSON.stringify(firstScreen)}).getBoundingClientRect().right <= document.querySelector(${JSON.stringify(firstScreen)}).closest(".pane").getBoundingClientRect().right`, "the first pane's screen within its tile");
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(firstScreen)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    // The press and its release are sent apart: the fact is what the meter says while the button is down, once the press on the first pane's terminal has put that pane in front.
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
-    await app.until(`document.querySelector("#tabs .tab.active .account") === null`, "the first pane in front during the press on its terminal");
-    const duringPress = await meter();
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
-    expect(duringPress.title).toMatch(/^Usage of Work:/);
-    // Home's pane goes back in front alone, which the next case's view of Alpha opens on.
-    await app.click("#side-by-side");
-    await app.until(`document.getElementById("stage").dataset.tiles === "1"`, "one pane on the stage");
-    await app.click("#tabs .tab:nth-child(2) .label");
-    await meterOf("Home");
-  });
-
   it("lists in its panel the account in front first, marked so, then every other with its windows, its values' age, what runs under it with its work item, and \"Refresh usage\" where nothing runs under it; draws a refresh's end, says a refused refresh and drops an account removed while it is open (S2, S7, S8, S9, S14)", async () => {
     await app.click(`#repositories button[data-work-item]`);
     await meterOf("Home");
@@ -298,13 +263,17 @@ describe("the usage meter and its panel in the built app", () => {
     const before = await panesOfAlpha();
     await app.click(`#repositories button[data-work-item]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "Alpha" && document.querySelectorAll("#tabs .tab").length === 2`, "the view of Alpha with its two panes");
-    // A third pane of Alpha, a shell under Work, comes in front. Alpha takes Home since the case of a press on an account, so where the pane closes, no pane is in front and the meter names Home.
+    // A third pane of Alpha comes in front under System default, which no case gives Alpha, so where the pane closes and no pane is in front, the meter names the account Alpha takes in its place.
     await app.click(`#pane-buttons button[data-kind="shell"]`, { button: "right" });
-    const work = `[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Work")`;
-    await app.until(`${work} !== undefined && (${work}.toggleAttribute("data-chosen-account", true), true)`, 'the menu of accounts with "Work"');
+    const systemDefault = `[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "System default")`;
+    await app.until(`${systemDefault} !== undefined && (${systemDefault}.toggleAttribute("data-chosen-account", true), true)`, 'the menu of accounts with "System default"');
     await app.click('[role="menu"] [role="menuitem"][data-chosen-account]');
-    await app.until(`document.querySelectorAll("#tabs .tab").length === 3 && document.querySelector("#tabs .tab:last-child").classList.contains("active") && document.querySelector("#tabs .tab:last-child .account")?.textContent === "Work"`, "Alpha's third pane, under Work, in front");
-    await meterOf("Work");
+    await app.until(`document.querySelectorAll("#tabs .tab").length === 3 && document.querySelector("#tabs .tab:last-child").classList.contains("active") && document.querySelector("#tabs .tab:last-child .account")?.textContent === "System default"`, "Alpha's third pane, under System default, in front");
+    await meterOf("System default");
+    // Alpha's repository gives no account, so Alpha's sessions take Alpha's own where it names one, and the default where it names none.
+    const lists = await listed();
+    const alphaTakes = lists.accounts?.find((account) => account.id === (lists.workItems.find((workItem) => workItem.title === "Alpha")?.accountId ?? lists.defaultAccountId))?.name;
+    if (alphaTakes === undefined || alphaTakes === "System default") throw new Error(`Alpha takes ${String(alphaTakes)}, which leaves the meter as it stood where the pane closes`);
     const pane = (await panesOfAlpha()).find((id) => !before.includes(id));
     if (pane === undefined) throw new Error("the daemon lists no third pane of Alpha");
     await openPanel();
@@ -320,8 +289,41 @@ describe("the usage meter and its panel in the built app", () => {
     await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
     await app.until(`document.getElementById("account-dialog").open && document.getElementById("account-menu").value === "1" && document.getElementById("usage-panel").hidden`, "Alpha's account dialog with Work chosen, opened by the press held over the pane's close");
     expect(keptWhilePressed).toBe(true);
-    expect(meterWhilePressed.title).toMatch(/^Usage of Home:/);
+    expect(meterWhilePressed.title).toMatch(new RegExp(`^Usage of ${alphaTakes}:`));
     await app.click("#account-cancel");
     await app.until(`!document.getElementById("account-dialog").open`, "the account dialog closed");
+  });
+
+  // The last case, since it leaves the panes side by side.
+  it("follows at once a pane the person brings in front: the open panel's account in front where a tab is chosen from the keyboard, and the meter while a press on a pane's terminal, side by side, lasts (S2)", async () => {
+    const firstInFront = `document.querySelector("#tabs .tab:nth-child(1)").classList.contains("active")`;
+    await app.click(`#repositories button[data-work-item]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "Alpha" && document.querySelectorAll("#tabs .tab").length === 2 && !${firstInFront}`, "the view of Alpha with Home's pane in front");
+    await meterOf("Home");
+    // The keyboard chooses the first pane's tab, whose pane runs under Work, while the panel is open. No press closes the panel, so the move of the pane in front draws it again.
+    await openPanel();
+    const firstTab = "#tabs .tab:nth-child(1) .label";
+    await app.evaluate(`document.querySelector(${JSON.stringify(firstTab)}).focus()`);
+    await app.key(firstTab, KEYS.Enter);
+    await app.until(`${firstInFront} && document.querySelector("#usage-blocks .usage-block")?.dataset.account === "1"`, "the first pane in front, and Work first in the open panel");
+    expect((await blocks())[0]?.words.slice(0, 2)).toEqual(["Work", "In front"]);
+    expect(await app.evaluate<boolean>(`document.getElementById("usage-panel").hidden`)).toBe(false);
+    await meterOf("Work");
+    // A press on the second pane's tab closes the panel and puts Home's pane in front.
+    await app.click("#tabs .tab:nth-child(2) .label");
+    await meterOf("Home");
+    expect(await app.evaluate<boolean>(`document.getElementById("usage-panel").hidden`)).toBe(true);
+
+    await app.click("#side-by-side");
+    await app.until(`document.getElementById("stage").dataset.tiles === "2"`, "two panes side by side");
+    const firstScreen = '#stage .pane[data-tile="1"]:not([hidden]) .xterm-screen';
+    await app.until(`document.querySelector(${JSON.stringify(firstScreen)}).getBoundingClientRect().right <= document.querySelector(${JSON.stringify(firstScreen)}).closest(".pane").getBoundingClientRect().right`, "the first pane's screen within its tile");
+    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(firstScreen)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+    // The press and its release are sent apart: the fact is what the meter says while the button is down, once the press on the first pane's terminal has put that pane in front.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+    await app.until(firstInFront, "the first pane in front during the press on its terminal");
+    const duringPress = await meter();
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+    expect(duringPress.title).toMatch(/^Usage of Work:/);
   });
 });
