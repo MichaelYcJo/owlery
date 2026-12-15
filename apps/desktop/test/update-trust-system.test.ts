@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { CHMOD, CODESIGN, DITTO, type Ran, SPCTL, systemTrust, updateTrust } from "../src/main/update-trust";
+import { CODESIGN, DITTO, type Ran, SPCTL, systemTrust, updateTrust } from "../src/main/update-trust";
 import { removeFolder } from "./remove-folder";
 
 /** An entry of a zip `zipOf` writes: a folder where `name` ends in `/`, a symbolic link to `link`, or a file that holds `data`, each with the mode `mode`. */
@@ -123,9 +123,10 @@ describe("updateTrust on the Mac's own tools", () => {
   });
 
   afterAll(() => {
+    // A folder stands here only where the removal under test failed, so the rights are given back by the system's tool itself and not through the module.
     for (const made of unpacked) {
       if (existsSync(made)) {
-        execFileSync(CHMOD, ["-R", "u+rwx", made], { stdio: "pipe" });
+        execFileSync("/bin/chmod", ["-R", "u+rwx", made], { stdio: "pipe" });
         removeFolder(made);
       }
     }
