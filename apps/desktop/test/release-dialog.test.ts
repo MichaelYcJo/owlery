@@ -1,0 +1,151 @@
+// layer: app
+// The dialog "Open a release" in the built app (#919, `frame/design.md` A1,
+// "in the window"). It starts the app once, in the background, on a
+// temporary repository that holds a records place and whose remote `origin`
+// is a bare repository beside it, with a stand-in for the person's `gh`
+// (./release-gh.ts), and registers the repository through the form. Through
+// Electron's debugging port it opens the dialog from the repository's menu,
+// picks the issues of the milestone it lists, types the version, names the
+// issue that moves it and presses the control that opens the release, which
+// stops at a milestone it cannot make, then continues the opening from the
+// dialog's list of releases, once to a stop at an issue it cannot read and
+// once to its end. The repository's `.worktreesetup` notes each
+// worktree whose setup runs. The repository names no broad gate, so the
+// chain of each work item the release hands over stops before any stage, and
+// no agent starts. Nothing reaches a network.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { MARKER } from "../src/shared/protocol-repository";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { milestone, releaseGh, viewed } from "./release-gh";
+import { git, temporaryRepository } from "./repositories";
+import { until, within } from "./waits";
+
+describe("the dialog Open a release in the built app (A1)", () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  let remote: string;
+  let gh: ReturnType<typeof releaseGh>;
+  let setups: string;
+
+  const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
+  const text = (id: string): Promise<string> => value(`document.getElementById(${JSON.stringify(id)}).textContent`);
+  /** Sets a field's or a menu's value as a person's typing or choice does, with the event the dialog reads. */
+  const put = (id: string, to: string, event: "input" | "change"): Promise<unknown> => value(`(() => { const field = document.getElementById(${JSON.stringify(id)}); field.value = ${JSON.stringify(to)}; field.dispatchEvent(new Event(${JSON.stringify(event)}, { bubbles: true })); })()`);
+  /** Opens the dialog from the repository's menu. */
+  const openDialog = async (): Promise<void> => {
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
+    await app.until(`document.getElementById("release-dialog").open`, "the dialog Open a release");
+  };
+
+  // The hook starts the built app and registers the repository through the form, which took 1.4 s, and 2.9 s slowed, on 2026-12-15. Its limit stands above the bound of each of its waits for a state, `STATE_MS`, so a wait that runs out names what it read before Vitest ends the hook.
+  beforeAll(async () => {
+    made = temporaryRepository();
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    setups = join(made.base, "setups");
+    writeFileSync(join(made.repo, ".worktreesetup"), `basename "$PWD" >> '${setups}'\n`);
+    git(made.repo, "add", "agentory", ".worktreesetup");
+    git(made.repo, "commit", "--quiet", "-m", "chore: the records place and the setup");
+    remote = join(made.base, "remote.git");
+    git(made.base, "init", "--quiet", "--bare", remote);
+    git(made.repo, "remote", "add", "origin", remote);
+    git(made.repo, "push", "--quiet", "origin", "main");
+    gh = releaseGh(made.base);
+    gh.write("milestones.json", [milestone(4, "Goal: releases", "open", "The goal.")]);
+    gh.write("issues.json", [7, 8].map((number) => ({ number, title: `Issue ${String(number)}`, url: `https://github.com/owner/project/issues/${String(number)}`, labels: [], assignees: [], updatedAt: "2026-12-14T00:00:00Z" })));
+    gh.write("view-7.json", viewed(7, "Issue 7"));
+    gh.write("view-8.json", viewed(8, "Issue 8"));
+    app = await BuiltApp.start({ OWLERY_WORKTREES: made.root }, { gh: gh.gh[0] });
+    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+    await app.click("#new-work-item");
+    await app.until(`document.getElementById("work-item-dialog").open`, "the form");
+    await app.click("#work-item-register-only");
+    await put("work-item-repo", made.repo, "input");
+    await app.click("#work-item-create");
+    await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+    await app.until(`document.querySelector('#repositories section[data-repository="1"]')`, "the repository's row");
+    // The repository holds no check, so its registration offers to set one up, which the case lets go: a check would name a broad gate, and the chains would start their stages.
+    await app.until(`document.getElementById("records-dialog").open`, "the dialog of the records and the check");
+    await app.click("#records-cancel");
+    await app.until(`!document.getElementById("records-dialog").open`, "the dialog of the records and the check closed");
+  }, 120_000);
+
+  afterEach(atRestAfterFailure(() => app));
+
+  afterAll(async () => {
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+
+  it("lists the milestone and its issues, plans the version, and opens the release at the press; where the opening stops, Continue shows the plan of the release's version read after its last move, with its setup, and runs that setup: the remote holds the branch at main's commit, the issues are moved, each work item's setup ran, and the dialog lists the release open (A1, A9)", async () => {
+    await openDialog();
+    await app.until(`document.getElementById("release-milestone").options.length === 1 && document.querySelectorAll("#release-issues input").length === 2`, "the milestone and its two issues");
+    expect(await value<string>(`document.getElementById("release-milestone").options[0].textContent`)).toBe("Goal: releases · 0 open issues");
+    await app.click(`#release-issues li:nth-child(2) input`);
+    await app.click(`#release-issues li:nth-child(1) input`);
+    expect(await value<string[]>(`[...document.querySelectorAll("#release-picks li span")].map((pick) => pick.textContent)`)).toEqual(["#8 Issue 8", "#7 Issue 7"]);
+    await put("release-version", "0.8.0", "input");
+    await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v0.8.0 on origin from main.")`, "the plan of the version");
+    await put("release-version-move", "7", "change");
+    // The milestone cannot be made at the first press, so the opening stops there, after the push of the branch, and the dialog lists it stopped.
+    gh.fail("make", 1, "gh: Validation Failed (HTTP 422)");
+    await app.click("#release-submit");
+    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the milestone.")`, "the release listed stopped at the milestone");
+    // With the version still typed, the release's moves drop the plan read before the press pushed the branch, and the dialog asks it again: the row and the plan under the version say what the release takes now.
+    const setup = `Each work item then runs: basename "$PWD" >> '${setups}'`;
+    const pushed = `Takes release/v0.8.0, which origin already holds, as it stands. Makes the milestone "release: 0.8.0". ${setup}`;
+    expect(await value<string>(`document.getElementById("release-version").value`)).toBe("0.8.0");
+    await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row");
+    expect(await text("release-releases")).toContain(pushed);
+    expect(await text("release-plan")).toBe(pushed);
+    // A plan asked before the continue moves the release is held at its read of the milestones, which reads the list before the milestone is made.
+    gh.gate();
+    await put("release-version", "0.8.0", "input");
+    await until(() => (gh.gated().length === 1 ? true : undefined), "the plan's read of the milestones held", { read: () => gh.gated() });
+    // Issue 8 cannot be read at the hand-over, so the continue stops there, after it made the milestone: the stop drops the plan the continue ran, and the row says what the release takes now.
+    gh.write("view-8.json", "{ not json");
+    await app.click("#release-releases li button");
+    // The version is typed again and again from the press on, so the dialog sends no later ask of the plan while the continue runs and after it stops.
+    let typing = true;
+    const typed = (async () => {
+      while (typing) await put("release-version", "0.8.0", "input");
+    })();
+    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the hand-over of the issues.")`, "the release listed stopped at the hand-over");
+    gh.write("view-8.json", viewed(8, "Issue 8"));
+    // The held plan answers after the stop with what it read before the milestone was made, and the dialog lets it go: the row never says the continue makes the milestone. A bound whose running out is the result.
+    gh.open();
+    const stale = await within(async () => ((await text("release-releases")).includes(`Makes the milestone "release: 0.8.0".`) ? true : undefined), { ms: 1_000 });
+    typing = false;
+    await typed;
+    expect(stale).toBeUndefined();
+    const planned = `Takes release/v0.8.0, which origin already holds, as it stands. Takes the open milestone "release: 0.8.0" and adds a paragraph to its description. ${setup}`;
+    await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row after the second stop");
+    expect(await text("release-releases")).toContain(planned);
+    // With another version typed and planned, a press of Continue asks the plan of the release's own version again, and sends nothing.
+    await put("release-version", "0.9.0", "input");
+    await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v0.9.0 on origin from main.")`, "the plan of another version");
+    await app.click("#release-releases li button");
+    await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row again");
+    expect(await text("release-releases")).toContain(planned);
+    await app.click("#release-releases li button");
+    await app.until(`!document.getElementById("release-dialog").open`, "the dialog closed at the release's opening");
+    // Each work item the continue handed over ran the setup the row showed, and none was refused as changed.
+    const ran = await until(() => {
+      const lines = existsSync(setups) ? readFileSync(setups, "utf8").split("\n").filter((line) => line !== "") : [];
+      return lines.length === 2 ? lines : undefined;
+    }, "the setup of the two work items");
+    expect(ran.sort()).toEqual(["issue-7", "issue-8"]);
+    expect(git(remote, "rev-parse", "refs/heads/release/v0.8.0").trim()).toBe(git(made.repo, "rev-parse", "main").trim());
+    expect([gh.moved(7), gh.moved(8)]).toEqual([true, true]);
+    expect(gh.calls().filter((call) => call.startsWith("issue edit "))).toEqual(["issue edit 8 --milestone release: 0.8.0", "issue edit 7 --milestone release: 0.8.0"]);
+    await openDialog();
+    await app.until(`document.getElementById("release-releases").textContent === "Release 0.8.0, on release/v0.8.0: open."`, "the release listed open");
+    expect(await text("release-releases")).toBe("Release 0.8.0, on release/v0.8.0: open.");
+    await app.click("#release-cancel");
+  });
+});

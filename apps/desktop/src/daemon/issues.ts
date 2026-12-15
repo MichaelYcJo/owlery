@@ -2,10 +2,11 @@
 // issue a work item starts from: the list of the open issues, the newest
 // and the ones assigned to the person, the search of the open issues for the
 // words the person typed, and the read of one, through the person's `gh`,
-// run as the pull request's calls are run (`github.ts#runProcess`). Owlery
-// writes nothing to an issue, so it calls `gh issue list`, the search among
-// it, and `gh issue view`, and no other command of `gh issue`
-// (docs/product.md, "What we promise").
+// run as the pull request's calls are run (`github.ts#runProcess`). This
+// module writes nothing to an issue: it calls `gh issue list`, the search
+// among it, and `gh issue view`. The one write Owlery makes to an issue is
+// its milestone, at a person's press that opens a release
+// (`milestones.ts#setIssueMilestone`).
 //
 // Each answer of `gh` is read by a reader that takes its text, and a failure
 // is one sentence the person can act on, told apart by an exit code or an
@@ -132,7 +133,7 @@ export function pickedOf(text: string, number: number): PickedIssue {
 }
 
 /** Whether `git remote` exited with 0 and printed nothing in the folder of `cli`: the repository has no remote. A `git remote` that failed says nothing of it. */
-async function hasNoRemote(cli: GitHubCli): Promise<boolean> {
+export async function hasNoRemote(cli: GitHubCli): Promise<boolean> {
   const ended = await runProcess("git", ["remote"], { cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs });
   return ended.code === 0 && ended.out.trim() === "";
 }

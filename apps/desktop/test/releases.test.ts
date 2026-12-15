@@ -1,0 +1,216 @@
+// layer: logic
+// The releases the daemon opened (`src/daemon/releases.ts`): its file
+// `releases.json` of the run folder, which outlives the daemon, the ids it
+// gives, a file it cannot read kept aside, a release of a state a later build
+// gave and a field it does not know written back as they stood, and the step
+// an opening ran when the daemon ended (#919, `frame/design.md` H1, A11 and
+// A14).
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { DAEMON_ENDED, type NewRelease, RELEASES_FILE, ReleaseStore, releaseOf, releasesSetAsideNotice } from "../src/daemon/releases";
+import type { Release } from "../src/shared/protocol-release";
+import { removeFolder } from "./remove-folder";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+/** A run folder of the case's own. */
+function runFolder(): string {
+  const made = mkdtempSync(join(tmpdir(), "owlery-releases-"));
+  cleanups.push(() => removeFolder(made));
+  return made;
+}
+
+/** What the console's error stream was told while the case ran. */
+function logged(): string[] {
+  const said: string[] = [];
+  const error = console.error;
+  console.error = (...parts: unknown[]) => void said.push(parts.join(" "));
+  cleanups.push(() => {
+    console.error = error;
+  });
+  return said;
+}
+
+/** The 2026-12-15 09:00 UTC the cases' stores start at. */
+const PRESS = Date.UTC(2026, 11, 15, 9);
+const ANSWERS: NewRelease["answers"] = {
+  route: { route: "whole", destination: "merge" },
+  workItemMerges: { by: "owlery", words: "Merge each into release/v0.8.0", at: PRESS },
+  releaseMerge: { by: "person", words: "I merge it and tag it", at: PRESS },
+};
+const NEW: NewRelease = { repositoryId: 2, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [919, 917, 147], versionMove: 917, order: "Track 1: #919, #917.", answers: ANSWERS };
+/** The release `NEW` adds as the first: H1's fields, nothing cut, taken or handed over yet. */
+const ADDED: Release = { id: 1, ...NEW, branch: "release/v0.8.0", cutFrom: null, milestone: null, request: null, state: "opening", stopped: null, openedAt: PRESS };
+const fileOf = (runDir: string): { nextReleaseId: number; releases: Record<string, unknown>[] } & Record<string, unknown> => JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8"));
+
+describe("the releases the daemon keeps", () => {
+  it("reads a missing file as no release, writes each release whole into releases.json, readable by the user alone, with every field H1 names, and a store started on the same run folder reads it back", () => {
+    const runDir = runFolder();
+    const store = new ReleaseStore(runDir, () => PRESS);
+    expect(store.releases()).toEqual([]);
+    expect(existsSync(join(runDir, RELEASES_FILE))).toBe(false);
+    expect(store.add(NEW)).toEqual(ADDED);
+    expect(fileOf(runDir)).toEqual({ nextReleaseId: 2, releases: [ADDED] });
+    expect(statSync(join(runDir, RELEASES_FILE)).mode & 0o777).toBe(0o600);
+    const milestone = { number: 33, title: "release: 0.8.0", url: "https://github.com/owner/project/milestone/33", made: true };
+    expect(store.set(1, { cutFrom: "7914d1658", milestone, request: 4 })).toBe(true);
+    expect(store.set(1, { state: "open" })).toBe(true);
+    const open = { ...ADDED, cutFrom: "7914d1658", milestone, request: 4, state: "open" };
+    expect(store.release(1)).toEqual(open);
+    expect(new ReleaseStore(runDir).releases()).toEqual([open]);
+  });
+
+  it("gives no id twice: not to a store started later, not one a file's count gave to a release no longer in it, and past the highest id of a file whose count stands below it", () => {
+    const runDir = runFolder();
+    const store = new ReleaseStore(runDir, () => PRESS);
+    store.add(NEW);
+    store.add({ ...NEW, version: "0.9.0" });
+    expect(new ReleaseStore(runDir).add({ ...NEW, version: "1.0.0" }).id).toBe(3);
+    writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 9, releases: [ADDED] }));
+    expect(new ReleaseStore(runDir).add(NEW).id).toBe(9);
+    writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [{ ...ADDED, id: 7 }] }));
+    expect(new ReleaseStore(runDir).add(NEW).id).toBe(8);
+  });
+
+  it("hands out copies, so a caller's change of a release it was given changes nothing the store holds", () => {
+    const store = new ReleaseStore(undefined, () => PRESS);
+    // The store is given a copy of its own too, so that no change below reaches `NEW` or `ADDED` either.
+    const given = store.add(structuredClone(NEW));
+    given.issues.push(1);
+    given.answers.releaseMerge.by = "owlery";
+    const listed = store.releases()[0] as Release;
+    listed.issues.push(2);
+    const read = store.release(1) as Release;
+    read.issues.push(3);
+    expect(store.release(1)).toEqual(ADDED);
+  });
+
+  it("keeps aside a file that holds no JSON, and one not of H1's form, as releases-unread-<UTC time>.json, starts with no release, says so, and writes its next release into a new file", () => {
+    const runDir = runFolder();
+    writeFileSync(join(runDir, RELEASES_FILE), "{ not json");
+    const first = new ReleaseStore(runDir, () => PRESS);
+    expect(first.releases()).toEqual([]);
+    const keptAs = join(runDir, "releases-unread-20261215T090000Z.json");
+    expect(first.setAside()).toEqual({ refused: join(runDir, RELEASES_FILE), keptAs });
+    expect(releasesSetAsideNotice(first.setAside() ?? { refused: "", keptAs: null })).toBe(`Owlery could not read its list of releases, so it kept the file as ${keptAs} and started with none. Nothing in that file was changed.`);
+    expect(readFileSync(keptAs, "utf8")).toBe("{ not json");
+    // A release whose issues do not name the version's move is not of H1's form, nor is a file with no count.
+    for (const text of [JSON.stringify({ nextReleaseId: 2, releases: [{ ...ADDED, versionMove: 5 }] }), JSON.stringify({ releases: [ADDED] }), JSON.stringify([ADDED])]) {
+      writeFileSync(join(runDir, RELEASES_FILE), text);
+      expect(new ReleaseStore(runDir, () => PRESS).releases()).toEqual([]);
+      expect(existsSync(join(runDir, RELEASES_FILE))).toBe(false);
+    }
+    expect(readdirSync(runDir).sort()).toEqual(["releases-unread-20261215T090000Z-2.json", "releases-unread-20261215T090000Z-3.json", "releases-unread-20261215T090000Z-4.json", "releases-unread-20261215T090000Z.json"]);
+    expect(new ReleaseStore(runDir, () => PRESS).setAside()).toBeNull();
+    const store = new ReleaseStore(runDir, () => PRESS);
+    store.add(NEW);
+    expect(fileOf(runDir).releases).toEqual([ADDED]);
+  });
+
+  it("keeps its releases in memory alone where a file it refused cannot be moved, and tries no write over that file", () => {
+    const said = logged();
+    const runDir = runFolder();
+    writeFileSync(join(runDir, RELEASES_FILE), "{ not json");
+    chmodSync(runDir, 0o500);
+    cleanups.push(() => chmodSync(runDir, 0o700));
+    const store = new ReleaseStore(runDir, () => PRESS);
+    expect(store.setAside()).toEqual({ refused: join(runDir, RELEASES_FILE), keptAs: null });
+    expect(releasesSetAsideNotice({ refused: join(runDir, RELEASES_FILE), keptAs: null })).toBe(`Owlery could not read its list of releases at ${join(runDir, RELEASES_FILE)}, nor move it aside. The file stays as it is, and no change to a release is kept once the daemon stops.`);
+    store.add(NEW);
+    expect(store.releases()).toEqual([ADDED]);
+    expect(readFileSync(join(runDir, RELEASES_FILE), "utf8")).toBe("{ not json");
+    // The folder refuses a write too, so a write tried would fail and say so: the store tried none.
+    expect(said).toEqual([]);
+  });
+
+  it("lists a release of a state a later build gave as it stands, changes it by nothing, and writes back each field it does not know, in a release, inside a field of one, and beside the list (A14)", () => {
+    const runDir = runFolder();
+    const later = { ...ADDED, id: 3, state: "closed", closedAt: PRESS + 1, milestone: { number: 33, title: "release: 0.8.0", url: "u", made: false, dueOn: "2027-01-01" } };
+    const known = { ...ADDED, id: 4, version: "0.9.0", branch: "release/v0.9.0", state: "open", answers: { ...ANSWERS, releaseMerge: { ...ANSWERS.releaseMerge, by: "owlery", asked: "later" } } };
+    writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 5, releases: [later, known], kept: { by: "a later build" } }));
+    const store = new ReleaseStore(runDir, () => PRESS);
+    expect(store.releases().map(({ id, version, state }) => ({ id, version, state }))).toEqual([
+      { id: 3, version: "0.8.0", state: "closed" },
+      { id: 4, version: "0.9.0", state: "open" },
+    ]);
+    expect(store.set(3, { state: "open" })).toBe(false);
+    expect(store.stepping(3, "push")).toBe(false);
+    expect(store.set(4, { request: 9 })).toBe(true);
+    expect(fileOf(runDir)).toEqual({ nextReleaseId: 5, releases: [later, { ...known, request: 9 }], kept: { by: "a later build" } });
+  });
+
+  it("states in its file the step under way as the release's stop, so the next daemon lists it stopped at the step that had not ended, while this store lists it as it runs (A11)", () => {
+    const runDir = runFolder();
+    const store = new ReleaseStore(runDir, () => PRESS);
+    store.add(NEW);
+    expect(store.stepping(1, "push")).toBe(true);
+    expect(store.release(1)?.stopped).toBeNull();
+    expect(fileOf(runDir).releases[0]?.stopped).toEqual({ step: "push", says: DAEMON_ENDED });
+    expect(new ReleaseStore(runDir).release(1)).toEqual({ ...ADDED, stopped: { step: "push", says: DAEMON_ENDED } });
+    // A step that held clears its stop at the next mark, and a stop the opening met replaces it.
+    store.set(1, { cutFrom: "7914d1658" });
+    expect(store.stepping(1, null)).toBe(true);
+    expect(fileOf(runDir).releases[0]?.stopped).toBeNull();
+    store.stepping(1, "milestone");
+    const refused = { step: "milestone" as const, says: "gh is not logged in to GitHub" };
+    store.set(1, { stopped: refused });
+    expect(fileOf(runDir).releases[0]?.stopped).toEqual(refused);
+    expect(new ReleaseStore(runDir).release(1)?.stopped).toEqual(refused);
+    // The state open ends the step under way too.
+    store.stepping(1, "hand-over");
+    store.set(1, { stopped: null, state: "open" });
+    expect(fileOf(runDir).releases[0]).toMatchObject({ state: "open", stopped: null });
+  });
+
+  it("reads a release the file holds as opening with no stop as stopped at the first step, where the daemon ended before the step began, and a release that is open as it stands", () => {
+    const runDir = runFolder();
+    writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 3, releases: [ADDED, { ...ADDED, id: 2, state: "open" }] }));
+    expect(new ReleaseStore(runDir).releases().map((release) => release.stopped)).toEqual([{ step: "fetch", says: DAEMON_ENDED }, null]);
+  });
+
+  it("refuses a release added or changed out of H1's form, and keeps what it held", () => {
+    const store = new ReleaseStore(undefined, () => PRESS);
+    expect(() => store.add({ ...NEW, versionMove: 5 })).toThrow("a release is added with its issues, the one of them that moves the version, and the answers of the file's form");
+    store.add(NEW);
+    expect(() => store.set(1, { request: 0 })).toThrow("the change of release 1 leaves no release of the file's form");
+    expect(store.releases()).toEqual([ADDED]);
+    expect(store.set(2, { request: 1 })).toBe(false);
+  });
+
+  it("reads an entry whose every field H1 names is of its form, and no other", () => {
+    expect(releaseOf(ADDED)).toEqual(ADDED);
+    const broken: Record<string, unknown>[] = [
+      { ...ADDED, id: 0 },
+      { ...ADDED, version: 8 },
+      { ...ADDED, cutFrom: 1 },
+      { ...ADDED, milestone: { number: 1, title: "t", url: "u" } },
+      { ...ADDED, issues: [] },
+      { ...ADDED, issues: [919, 1.5] },
+      { ...ADDED, answers: { ...ANSWERS, route: { route: "review", destination: "merge" } } },
+      { ...ADDED, answers: { ...ANSWERS, workItemMerges: { by: "someone", words: "", at: 0 } } },
+      { ...ADDED, request: "4" },
+      { ...ADDED, state: null },
+      { ...ADDED, stopped: { step: "tag", says: "" } },
+      { ...ADDED, openedAt: undefined },
+    ];
+    expect(broken.map(releaseOf)).toEqual(broken.map(() => null));
+  });
+
+  it("keeps its releases in memory where its file cannot be written, which its log says once", () => {
+    const said = logged();
+    const runDir = runFolder();
+    chmodSync(runDir, 0o500);
+    cleanups.push(() => chmodSync(runDir, 0o700));
+    const store = new ReleaseStore(runDir, () => PRESS);
+    store.add(NEW);
+    store.add({ ...NEW, version: "0.9.0" });
+    expect(store.releases()).toHaveLength(2);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/^the releases were not written, so the next daemon reads them as they last stood: /);
+  });
+});

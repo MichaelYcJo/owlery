@@ -7,7 +7,7 @@
 // command for each in `config.json`. The broad gate's command waits for a
 // file, then passes. `lint`'s prints a line, waits for another file, then
 // exits with 1. The run folder stores one work item on a branch of its own,
-// whose records hold its routing and a round 1 that left no finding, with its
+// whose records hold its routing, of a route that takes no review round, with its
 // chain stored `running`, as the daemon's end leaves one. So the daemon starts
 // that chain again at its start, from the records, and the chain owes the
 // gate. The login shell is a script that names a script CLI, so no real
@@ -19,7 +19,6 @@ import { routingText } from "../src/daemon/chain/routing";
 import { MARKER } from "../src/shared/protocol-repository";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { BUNDLE, MODULE_M } from "./chain-command-run";
-import { roundRecord } from "./chain-roles";
 import { TODAY, commitAll, write } from "./chain-work-item";
 import { branchedWorktree, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -74,12 +73,10 @@ describe("the gate's line in the built app, under a module whose checks are the 
     write(made.repo, "agentory/inspectors/m/guide.md", "# The guide of m\n");
     write(made.repo, "agentory/inspectors/m/record.md", "# The record of m\n");
     commitAll(made.repo, "chore: add the place for work records and the module m");
-    // The work item's branch: its routing, and round 1 on the routing's commit with no finding, each in a commit of its own as a chain commits them.
+    // The work item's branch: its routing, in a commit of its own as a chain commits it, of the inspection alone, so the chain owes the gate after no round and hands no failed check to a crafter's pass (#147).
     const at = await branchedWorktree({ folder: made.repo, title: TITLE, root: made.root });
-    write(at.worktree, `agentory/threads/${RECORDS}/routing.md`, routingText(RECORDS, at.branch, TODAY));
-    const routed = commitAll(at.worktree, "chore: declare the work item's routing");
-    write(at.worktree, `agentory/threads/${RECORDS}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${RECORDS}`, `${routed} against main`));
-    commitAll(at.worktree, "chore: record review round 1");
+    write(at.worktree, `agentory/threads/${RECORDS}/routing.md`, routingText(RECORDS, at.branch, TODAY, null, { route: "inspection", destination: "stop", answered: TODAY }));
+    commitAll(at.worktree, "chore: declare the work item's routing");
     // The daemon runs the CLI at its start, to read its version, and starts no session of it here.
     const cli = standIn(join(made.base, "cli"), `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi\nexit 1`);
     const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);

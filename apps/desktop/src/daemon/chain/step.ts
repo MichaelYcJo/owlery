@@ -80,7 +80,8 @@
 // judgments (`judgments.ts`), its settlement of a round's open findings
 // (`settlement.ts`), the chains of findings the round records make
 // (`finding-chains.ts`), the questions of an inspector it carries to the person
-// (`carried.ts`), the reading of a stage's answer
+// (`carried.ts`), what the daemon's chain does at the gate's step and after
+// a check failed alone (`failed-gate.ts`), the reading of a stage's answer
 // (`answers.ts`) and the store (`store.ts`).
 //
 // This module holds the step the Owl Chain's skeleton,
@@ -98,6 +99,7 @@ import type { Phase } from "../plan-record";
 import type { LapsedPath } from "../commit-reads";
 import type { MergeAfter } from "../round-commits";
 import type { SmallChange } from "../small-change";
+import type { Failure, FailureClose } from "../gate-failure-record";
 import { BROAD_GATE_CHECK, type Check } from "../workflow";
 import type { FindingChain } from "./finding-chains";
 import { CLOSING_RECORDS } from "./record-names";
@@ -232,6 +234,29 @@ export interface Standing {
   comments: { batch: number; open: number[] } | null;
   /** The records of the batches of the person's line comments that the branch's head holds in the work item's `trail/comments/` and the last round record's target commit does not, from the worktree's top, the lowest batch first, and every batch the head holds where no round record stands (`standing.ts#batchesSince`). */
   batchesAfter: string[];
+  /** The failure records of the work item's checks that the branch's head holds in its `trail/gate-failures/`, the lowest number first (`FailureStanding`, `gate-failure-record.ts`). */
+  failures: FailureStanding[];
+  /** The failure records of `failures` closed `fixed` whose close the last round record's target commit does not hold, by their paths from the worktree's top, the lowest number first, and every record closed `fixed` where no round record stands (`standing.ts#failuresSince`). */
+  failuresAfter: string[];
+}
+
+/**
+ * A failure record as the branch's head holds it: its path from the
+ * worktree's top, the failure its block names, its close, null while it is
+ * open, whether it holds at the head, and whether a passed run of its check
+ * is newer than it. It holds at the head as a passed run of its check holds
+ * there, read with that check's own input from the commit its `head:` line
+ * names (`gate-checks.ts#inputSince`), and it holds nowhere where the head's
+ * inspector module names no such check or the repository holds no such
+ * commit. A passed run is newer than it where the newest passed run of its
+ * check names a commit other than the record's `head:` that holds that
+ * commit.
+ */
+export interface FailureStanding extends Failure {
+  path: string;
+  close: FailureClose | null;
+  holds: boolean;
+  passedSince: boolean;
 }
 
 /** A check of the work item's inspector module beyond the broad gate, as the branch's head reads it: its name, the commit, whole, its newest passed run names, the newest block of `trail/gate.md` whose `check:` line names it, or null where none stands or the repository holds no commit of that name, and whether that run holds at the head, as `gateHolds` reads the broad gate's with the check's own input, and why that input was not read. */
@@ -370,7 +395,11 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "gateCo
  *   (`Standing.batchesAfter`), whatever the count and wherever its closes
  *   changed paths: a comment's close stands in no round record, so no
  *   inspection confirms it, and only a round reads it against its comment.
- *   Or the last record holds a finding
+ *   Or the head holds a failure record closed `fixed` whose close the last
+ *   record's target does not hold (`Standing.failuresAfter`), whatever the
+ *   count, for the same reason. A `rejected` close owes no round, and no
+ *   close of a failure record passes a check: the gate below reads the
+ *   check's runs alone. Or the last record holds a finding
  *   owed a confirmation (`confirmationsOwed`), or a commit of the branch's
  *   own after its target changed a path outside the work item's directory
  *   (`Standing.changed`), and the commits after that target are not small
@@ -447,11 +476,13 @@ export function stepOwed(standing: Standing): Step {
     const resolved = standing.resolved.length > 0;
     // A batch's closes stand in no round record, so no inspection confirms them, whatever the count (#66's Scope item 4).
     const batches = standing.batchesAfter.length > 0;
+    // A failure's `fixed` close stands in no round record either, so only a round reads the fix against the failure, whatever the count (#147's Scope item 3).
+    const failures = standing.failuresAfter.length > 0;
     // A small pass and a records-only fix are the inspection's to read, so a route that takes no inspection owes the round on every fixed finding, whatever the count.
     const inspects = standing.inspection !== "none";
     const small = inspects && standing.count?.small === true;
     const fixed = inspects ? owed.length > 0 : last.findings.some((finding) => finding.close?.verdict === "fixed");
-    if (rejected || resolved || batches || ((fixed || outside) && !small) || unconfirmedBy(standing, owed).length > 0) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
+    if (rejected || resolved || batches || failures || ((fixed || outside) && !small) || unconfirmedBy(standing, owed).length > 0) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
   }
   const round = last?.round ?? 0;
   if (standing.inspection === "none") return { is: "reviewed", round };

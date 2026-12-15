@@ -1,7 +1,8 @@
 // layer: app
 // The menu's two entries that end the daemon, the status line's sentence
-// for a daemon of another build, and the load's replacement of one that
-// runs nothing, in the built app. The app is started
+// for a daemon of another build, the load's replacement of one that
+// runs nothing, and the script an app started from a checkout starts its
+// daemon from, in the built app. The app is started
 // twice, in the background and with the main process's inspector, where the
 // built menu and its entries' clicks are: once for the sentence, the restart
 // that takes it away, the replacement and the plain quit after it, and once for a complete
@@ -46,8 +47,8 @@ function named(runDir: string): number | undefined {
 }
 
 /** What a run folder's `daemon.json` holds. */
-function discovery(runDir: string): { port: number; token: string; pid: number; build?: string } {
-  return JSON.parse(readFileSync(join(runDir, "daemon.json"), "utf8")) as { port: number; token: string; pid: number; build?: string };
+function discovery(runDir: string): { port: number; token: string; pid: number; build?: string; script?: string } {
+  return JSON.parse(readFileSync(join(runDir, "daemon.json"), "utf8")) as { port: number; token: string; pid: number; build?: string; script?: string };
 }
 
 /** Starts the app on a new repository, and opens a work item with one live pane, whose process is the receiver. */
@@ -105,6 +106,13 @@ describe("a restart of the daemon in the built app", () => {
     if (bystanderDir) rmSync(bystanderDir, { recursive: true, force: true });
     repository?.remove();
   }, 60_000);
+
+  it("starts the daemon of an app started from a checkout from the app's own dist/daemon.js, which daemon.json names as its script, and writes nothing under builds/ of the run folder", async () => {
+    const runDir = join(app.userData, "run");
+    await until(() => app.daemonPid(), "the app's daemon.json");
+    expect(discovery(runDir).script).toBe(join(__dirname, "..", "dist", "daemon.js"));
+    expect(existsSync(join(runDir, "builds"))).toBe(false);
+  });
 
   it('says in the status line that a daemon whose daemon.json holds no build is from another build, asks before "Restart Daemon…" ends anything, ends nothing at Cancel, and at Restart ends the daemon of its own run folder with its pane and starts another, of this build, which the window attaches to', async () => {
     const runDir = join(app.userData, "run");
