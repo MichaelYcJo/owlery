@@ -13,6 +13,7 @@ import { openRename, openRoute, openAccount } from "./work-item-dialogs";
 import { openSettings, openIcon, openGroup } from "./repository-dialogs";
 import { openRecords } from "./records";
 import { openAdoptions } from "./adoptions";
+import { openRelease } from "./release-dialog";
 import { openRemove, archive, openDelete } from "./removal";
 import { restore } from "./restore";
 
@@ -83,6 +84,9 @@ function pressMenu(action: MenuAction): void {
       return;
     case "adoptions":
       openAdoptions(action.id);
+      return;
+    case "release":
+      openRelease(action.id);
       return;
     case "hide":
       send({ type: "setRepository", requestId: request(), id: action.id, hidden: true });

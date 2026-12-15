@@ -486,7 +486,11 @@ export function issueRecordPath(directory: string): string {
  * the commit the head stands at and the base, the `frame/` folder the
  * framer writes in, the routing, and the record of the issue the work item
  * was picked from where the head holds one (`issue`), or that the work item
- * was made from its name alone, with the name. After the sentence that
+ * was made from its name alone, with the name, and, for the work item of
+ * the issue a release names for the version's move, the line that says its
+ * pull request moves the version (`versionMove`,
+ * `release-opening.ts#versionMoveSays`, `frame/design.md` H6 of #919).
+ * After the sentence that
  * names the files to write, one sentence asks, where the design introduces
  * or changes a rule that sorts its inputs into kinds, for every kind that
  * can reach the rule, as the framer's definition states, and one more asks
@@ -505,7 +509,7 @@ export function issueRecordPath(directory: string): string {
  * the worktree the prompt names (`openingLine`). The stage is given no diff:
  * the branch holds no build.
  */
-export function framePrompt(given: { worktree: string; directory: string; head: string; base: string; frame: string; issue: string | null; name: string; drafts: readonly string[]; others: readonly { branch: string; directory: string | null; framed: boolean; issue: number | null }[] }): StagePrompt {
+export function framePrompt(given: { worktree: string; directory: string; head: string; base: string; frame: string; issue: string | null; name: string; drafts: readonly string[]; others: readonly { branch: string; directory: string | null; framed: boolean; issue: number | null }[]; versionMove?: string | null }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const shown = [
     openingLine(`The frame of the work item \`${workItem}\``, given.worktree),
@@ -515,6 +519,7 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
     `- The folder you write the frame in: \`${given.frame}/\``,
     `- The routing: \`${given.directory}/${ROUTING_FILE}\``,
     given.issue !== null ? `- The issue: \`${given.issue}\`` : `- The issue: the work item names none, and was made from its name alone, \`${given.name}\``,
+    ...(given.versionMove === undefined || given.versionMove === null ? [] : [`- The version: ${given.versionMove}`]),
     "",
     `Write \`${FRAME_FILES.map((file) => `${given.frame}/${file}`).join("`, `")}\` and each keep file a phase's search needs, in that folder alone, by the rules of your definition. Owlery reads them once your session ends, and commits them where each of the three stands and the design ends with your mark. Your answer is a short report, and Owlery commits none of it.`,
     "",

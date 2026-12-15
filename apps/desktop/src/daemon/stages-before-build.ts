@@ -33,6 +33,8 @@ import { type DecisionRecord, readDecisionRecord, withBatchQuestion, withNoBatch
 import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText, readIssueRecord } from "./issue-record";
 import { PrerequisitesUnread, readPrerequisites } from "./prerequisites-record";
+import type { Release } from "../shared/protocol-release";
+import { versionMoveSays } from "./release-opening";
 import type { RouteModels } from "./stage-models";
 import type { PickedIssue } from "./issues";
 import { framerQuestions } from "./frame-questions";
@@ -161,7 +163,8 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * `declaredDirectory` names one, with a `routing.md`
  * (`chain/routing.ts#routingText`) of the person's answer on the route where
  * `route` gives one, and of the issue, with the framer and the crafter in its
- * rows where `handedOver` says a hand-over made the work item, beside the
+ * rows where `handedOver` says a hand-over made the work item, and with the
+ * sentences of a release's work item where `release` gives them, beside the
  * `issue.md` (`issue-record.ts#issueRecordText`). Where one
  * names it, as for a branch the person picked, it writes `issue.md` there,
  * and the routing that stands there holds the route. Where that routing, the
@@ -184,7 +187,7 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * among them: the files then stand written and not committed, and the
  * caller removes the worktree.
  */
-export async function recordIssue(worktree: string, branch: string, issue: PickedIssue, now: number, bounds: CommitBounds = {}, route: RouteAnswer | null = null, handedOver = false): Promise<string> {
+export async function recordIssue(worktree: string, branch: string, issue: PickedIssue, now: number, bounds: CommitBounds = {}, route: RouteAnswer | null = null, handedOver = false, release: string | null = null): Promise<string> {
   const root = rootOf(worktree);
   if (root === null) throw new ChainStop("the worktree holds no place for work records");
   const directories = workItemDirectories(worktree, branch);
@@ -194,7 +197,7 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
   const directory = found ?? made?.directory ?? "";
   const record = join(directory, ISSUE_FILE);
   if (existsSync(record)) throw new ChainStop(`${relative(worktree, record)} stands already, so the work item carries an issue, and it takes no second one`);
-  const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), routingText(made.name, branch, dayOf(now), null, route, issue.number, new Map(), null, handedOver)] as [string, string]]), [record, issueRecordText(issue, now)]];
+  const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), routingText(made.name, branch, dayOf(now), null, route, issue.number, new Map(), null, handedOver, OWL_CHAIN_SKELETON, release)] as [string, string]]), [record, issueRecordText(issue, now)]];
   const written = files.map(([file]) => file);
   try {
     for (const [file, text] of files) writeRecordFile(worktree, file, text);
@@ -472,19 +475,24 @@ export async function workItemsBeside(item: Pick<BesideItem, "id" | "worktree" |
  * worktree holds and no commit does, which an earlier frame stage left, and
  * `others`, the other work items of the repository with the work item's base
  * branch (`workItemsBeside`). `name` is the work item's name, which the prompt gives where the
- * head holds no issue's record. It throws a `ChainStop` before the prompt is
+ * head holds no issue's record. Where `release` gives the release the work
+ * item belongs to (`frame/design.md` H2 of #919) and the head's issue record
+ * names the issue the release names for the version's move, the prompt
+ * holds the line that says its pull request moves the version
+ * (`release-opening.ts#versionMoveSays`, H6). It throws a `ChainStop` before the prompt is
  * built, so no session starts, where the frame's commit would refuse the
  * worktree as it stands (`outsideFrame`).
  */
-export async function frameStage(place: Place, standing: Standing, others: readonly Beside[], name: string): Promise<StagePrompt> {
+export async function frameStage(place: Place, standing: Standing, others: readonly Beside[], name: string, release: Pick<Release, "version" | "versionMove"> | null = null): Promise<StagePrompt> {
   const frame = frameFolder(standing);
   const loose = await uncommittedPaths(place.worktree);
   const outside = outsideFrame(loose, place, frame);
   if (outside !== null) throw new ChainStop(outside);
   const issue = issueRecordPath(standing.directory);
-  const held = (await fileAt(place.worktree, standing.head, issue)) !== null;
+  const text = await fileAt(place.worktree, standing.head, issue);
   const drafts = loose.filter((path) => inFolder(path, frame)).sort();
-  return framePrompt({ worktree: place.worktree, directory: standing.directory, head: standing.head, base: standing.base, frame, issue: held ? issue : null, name, drafts, others });
+  const moves = release !== null && text !== null && readIssueRecord(text)?.number === release.versionMove;
+  return framePrompt({ worktree: place.worktree, directory: standing.directory, head: standing.head, base: standing.base, frame, issue: text !== null ? issue : null, name, drafts, others, versionMove: moves ? versionMoveSays(release.version) : null });
 }
 
 /**
