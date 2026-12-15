@@ -31,6 +31,8 @@ The work has no handover between phases.
 
 ## Rule changes
 
+- nothing
+
 ## Removes
 
 | Removes | Coordinate | Where it lands, or why it can go |
