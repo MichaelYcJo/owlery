@@ -10,3 +10,10 @@ plugin: 0.60.1
 ```
 
 The gate at c3062154399a ran the typecheck and every test file for the change since its last run at 0236b254cee2: passed. The 1-minute load was 2.27 when the run started and 6.77 when it ended, on 12 cores.
+
+The gate at 212202a5e989 ran the typecheck and 4 test files for the change since its last run at c3062154399a: passed. The 1-minute load was 4.37 when the run started and 4.07 when it ended, on 12 cores.
+
+```iadd
+run: 212202a5e against 43df55b82
+plugin: 0.60.1
+```
