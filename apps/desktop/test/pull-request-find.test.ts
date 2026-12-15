@@ -42,8 +42,9 @@ describe("whether a work item's branch was pushed", () => {
     expect(pushedAs(BRANCH, refs([`refs/heads/${BRANCH}\t\t`, `refs/remotes/fork/${BRANCH}\t\t`], ["origin", "fork"]))).toBe(BRANCH);
   });
 
-  it("takes no branch as pushed whose upstream is a local branch, which no remote holds, nor one that only a remote the clone no longer has, or a longer branch's ref, holds", () => {
+  it("takes no branch as pushed whose upstream is a local branch or names a remote and no branch of it, which no remote holds, nor one that only a remote the clone no longer has, or a longer branch's ref, holds", () => {
     expect(pushedAs(BRANCH, refs([`refs/heads/${BRANCH}\t.\trefs/heads/main`]))).toBeNull();
+    expect(pushedAs(BRANCH, refs([`refs/heads/${BRANCH}\torigin\t`]))).toBeNull();
     expect(pushedAs(BRANCH, refs([`refs/heads/${BRANCH}\t\t`, `refs/remotes/gone/${BRANCH}\t\t`]))).toBeNull();
     expect(pushedAs("owlery", refs([`refs/heads/${BRANCH}\torigin\trefs/heads/${BRANCH}`, `refs/remotes/origin/${BRANCH}\t\t`]))).toBeNull();
     expect(pushedAs(BRANCH, refs([]))).toBeNull();
