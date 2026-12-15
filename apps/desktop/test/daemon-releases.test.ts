@@ -196,6 +196,8 @@ describe("a release opened from a milestone's issues", () => {
       [8, "origin/release/v0.8.0"],
     ]);
     expect(release?.request).toEqual(expect.any(Number));
+    // The hand-over starts each work item's chain, as a hand-over from the form does.
+    await c.message("inbox", (m) => m.workItems.length === 2 && m.workItems.every((item) => item.chain !== null));
     // The calls of gh in their order: the read of the milestone before anything is made, its read again and its make, the read and the move of each issue, and the reads of the hand-over.
     expect(gh.calls()).toEqual([
       "api repos/{owner}/{repo}/milestones?state=all&per_page=100&page=1",
@@ -252,6 +254,10 @@ describe("a release opened from a milestone's issues", () => {
     c.send({ type: "setRepository", requestId: 5, id: 1, personMerges: ["~DEFAULT_BRANCH", "release/*"] });
     await c.message("done", (m) => m.requestId === 5);
     expect(await refused(6, { route: { route: "whole", destination: "merge" } })).toBe("Owlery merges no work item into release/v0.8.0, since it is one of the branches you merge: choose to open the pull request or to stop at the branch");
+    // A remote whose HEAD names a branch it does not hold gives no default branch.
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/none");
+    expect(await refused(10)).toBe("The default branch of origin cannot be read, so Owlery cannot tell where to cut the release branch from");
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/main");
     git(repo, "remote", "remove", "origin");
     expect(await refused(7)).toBe("The repository has no remote, so Owlery has nowhere to push the release branch: add the remote on GitHub to the clone first");
     expect(remoteAt(remote, "release/v0.8.0")).toBeNull();
@@ -263,7 +269,7 @@ describe("a release opened from a milestone's issues", () => {
     expect(await refused(9)).toBe("Release 0.8.0 of this repository is already open in Owlery");
   });
 
-  it("stops an opening whose step fails, keeps what it made and the step with its sentence, and continues it at a press that runs the steps left, handing no issue over twice (A9)", async () => {
+  it("stops an opening whose step fails, keeps what it made and the step with its sentence, continues it at a press that runs the steps left, by a second press of the version too, and hands over no issue that has a work item of the release (A9, A10)", async () => {
     const { repo, remote, gh, c } = await releasing();
     gh.fail("make", 1, "gh: Validation Failed (HTTP 422)");
     c.send(press(repo, 1));
@@ -272,18 +278,29 @@ describe("a release opened from a milestone's issues", () => {
     expect(stopped.releases?.[0]).toMatchObject({ state: "opening", stopped: { step: "milestone", says: "gh api repos/{owner}/{repo}/milestones exited with code 1: gh: Validation Failed (HTTP 422)" }, milestone: null });
     const cut = remoteAt(remote, "release/v0.8.0");
     expect(cut).not.toBeNull();
-    // The second issue's read fails at the hand-over, which undoes the work items it made.
+    // A milestone of the title a person closed meanwhile stops the continue at the milestone again.
+    gh.write("milestones.json", [milestone(33, TITLE, "closed")]);
+    c.send({ type: "continueRelease", requestId: 5, release: 1 });
+    expect((await c.message("error", (m) => m.requestId === 5)).message).toBe(`The repository holds a closed milestone "${TITLE}": reopen it on GitHub, or type another version`);
+    gh.write("milestones.json", []);
+    // A work item a person made from the release branch for issue 7 is already the release's.
+    c.send({ type: "createWorkItem", requestId: 6, repo, title: "Open a release", cols: 80, rows: 24, issues: [7], handOver: true, base: "origin/release/v0.8.0" });
+    await c.message("done", (m) => m.requestId === 6);
+    // The second issue's read fails at the hand-over, which undoes the work items it made. A second press of the version continues the opening it holds.
     gh.write("view-8.json", "{ not json");
-    c.send({ type: "continueRelease", requestId: 2, release: 1 });
+    c.send(press(repo, 2, { issues: [8], versionMove: 8 }));
     expect((await c.message("error", (m) => m.requestId === 2)).message).toMatch(/^Issue #8 could not be handed over, so no work item was created: /u);
-    expect((await c.message("inbox", (m) => m.releases?.[0]?.stopped?.step === "hand-over")).workItems).toEqual([]);
+    expect((await c.message("inbox", (m) => m.releases?.[0]?.stopped?.step === "hand-over")).workItems.map((item) => item.issue?.number)).toEqual([7]);
     gh.write("view-8.json", viewed(8, "Start a work item when a place frees"));
     c.send({ type: "continueRelease", requestId: 3, release: 1 });
     await c.message("releaseOpened", (m) => m.requestId === 3);
     expect(remoteAt(remote, "release/v0.8.0")).toBe(cut);
     expect(gh.calls().filter((call) => call.includes("-X POST"))).toHaveLength(2);
     expect(gh.calls().filter((call) => call.startsWith("issue edit "))).toEqual([`issue edit 7 --milestone ${TITLE}`, `issue edit 8 --milestone ${TITLE}`]);
+    // Issue 7's one read for a work item was the person's own creation's.
+    expect(gh.calls().filter((call) => call.startsWith("issue view 7 --json number,"))).toHaveLength(1);
     const open = await c.message("inbox", (m) => m.releases?.[0]?.state === "open" && m.workItems.length === 2);
+    expect(open.releases).toHaveLength(1);
     expect(open.workItems.map((item) => item.issue?.number).sort()).toEqual([7, 8]);
     c.send({ type: "continueRelease", requestId: 4, release: 1 });
     expect((await c.message("error", (m) => m.requestId === 4)).message).toBe("Release 0.8.0 is open already, so it has nothing left to continue");

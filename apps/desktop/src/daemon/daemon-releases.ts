@@ -314,7 +314,6 @@ export class ReleasesSubject {
         return;
       }
       case "hand-over": {
-        if (release.request !== null) return;
         // An issue that has a work item of the release already, from a hand-over a failure or the daemon's end cut short, is not handed over again.
         const made = this.workItemsOf(release);
         const left = release.issues.filter((number) => !made.has(number));
