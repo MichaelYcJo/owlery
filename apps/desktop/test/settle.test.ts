@@ -330,6 +330,13 @@ describe("the release's decisions made without asking", () => {
     expect(ids()).toEqual(["1-a", "2-b", "3-c"]);
   });
 
+  it("takes the previous release from the newest tag reachable from HEAD, a tag on HEAD itself among them, so a release tagged at HEAD has no work item", () => {
+    const { repo } = released();
+    expect(readSettle(repo).since).toBe("v0.0.1");
+    git(repo, "tag", "v0.0.2");
+    expect(readSettle(repo)).toMatchObject({ since: "v0.0.2", release: [] });
+  });
+
   it("stops with exit 2 where git cannot read the ref `--since` names, and with its usage where a flag is unknown, `--apply` and `--released-at` among them, or a ref is missing", () => {
     const { repo } = released();
     expect(() => readSettle(repo, "v9.9.9")).toThrow("v9.9.9");
