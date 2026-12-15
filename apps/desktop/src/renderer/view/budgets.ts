@@ -48,9 +48,9 @@ function tokensTyped(text: string): number | null {
   return /^(\d+|\d{1,3}(,\d{3})+)$/u.test(text) ? tokensOf(Number(text.replaceAll(",", ""))) : null;
 }
 
-/** A dollar budget as a person types it: digits, and a point with one or two decimals after them. Null where the text is none. */
+/** A dollar budget as a person types it: digits, and a point with digits after them, of which the daemon's rule (`shared/budgets.ts#usdOf`) takes up to two decimals. Null where the text is none. */
 function usdTyped(text: string): number | null {
-  return /^\d+(\.\d{1,2})?$/u.test(text) ? usdOf(Number(text)) : null;
+  return /^\d+(\.\d+)?$/u.test(text) ? usdOf(Number(text)) : null;
 }
 
 /**
