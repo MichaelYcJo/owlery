@@ -284,9 +284,8 @@ export class ReadyKeeper {
    * not name, as after the file was lost, and one the daemon before stopped
    * while it was made or set up. It removes each ready worktree the file
    * lists as leaving, locked or not, and lists it until git has removed it.
-   * Where the file names a take under way, it
-   * removes the ready worktree's folder and the folder it was moved to,
-   * each where no work item holds it. A repository the store no longer keeps
+   * Where the file names a take under way, it removes the ready worktree's
+   * folder and the folder it was moved to, each where no work item holds it. A repository the store no longer keeps
    * has its keeping turned off. Each repository whose keeping is on is then
    * refreshed, so one whose ready worktree was removed has a new one made,
    * and the promise settles once each refresh has ended, a setup it started
@@ -474,7 +473,7 @@ export class ReadyKeeper {
     }
   }
 
-  /** Unlocks and removes a ready worktree with git, in the daemon's queue of changes, and gives whether the removal ran to its end. A removal that fails is logged; the next start finds the worktree by its lock where it still holds one. A removal whose turn in the queue comes after the daemon's close does not run. */
+  /** Unlocks and removes a ready worktree with git, in the daemon's queue of changes, and gives whether the removal ran to its end. A removal that fails is logged; the next start finds the worktree by its lock where it still holds one, and by the file's list where a turn-off listed it as leaving. A removal whose turn in the queue comes after the daemon's close does not run. */
   private async removeReady(repo: string, folder: string): Promise<boolean> {
     let removed = false;
     await this.uses.queueChange(async () => {
