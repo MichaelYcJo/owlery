@@ -21,6 +21,7 @@ const WORKTREES_SAYS = "Nothing is proposed until a worktree is measured on this
 const PANES_SAYS = "The default is 8, for 36 GB of memory: 4 under 16 GB, 6 from 16 GB and 8 from 32 GB.";
 const SCROLLBACK_SAYS = "The default is 5,000 lines for each pane. A pane on screen holds 12 bytes for each column of a line, about 6 MB at 5,000 lines of 100 columns, and the daemon keeps up to 256 characters of output for each line.";
 const HEAVY_SAYS = "The default is 1: one for each 8 cores gives 1, one for each 16 GB gives 2, and the fewer is taken.";
+const USAGE_HOLD_SAYS = "The default is 90%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.";
 /** The longest status line the screenshot run draws: the agents against their cap, a stage that waits, and the Mac kept awake. */
 const LONGEST_STATUS = "Daemon running, 3 agents of 3, 1 waiting, keeping the Mac awake";
 
@@ -46,6 +47,8 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     await app.type(`#machine-${cap}`, text);
   };
   const save = async (): Promise<void> => {
+    // With the row "Hold runs at usage" and the heavy commands listed, the dialog stands taller than the window and scrolls, so Save is scrolled whole into sight first, as a person scrolls to it before pressing it: a press on a Save the dialog's edge cuts moves it by the press's own focus, and the release lands beside it.
+    await app.evaluate(`document.getElementById("machine-submit").scrollIntoView({ block: "nearest" })`);
     await app.click("#machine-submit");
     await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
   };
@@ -73,6 +76,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
       { cap: "panes", label: "Panes side by side", value: "8", says: PANES_SAYS, offersDefault: false },
       { cap: "scrollback", label: "Scrollback lines", value: "5000", says: SCROLLBACK_SAYS, offersDefault: false },
       { cap: "heavyCommands", label: "Heavy commands at once", value: "1", says: HEAVY_SAYS, offersDefault: false },
+      { cap: "usageHold", label: "Hold runs at usage", value: "90", says: USAGE_HOLD_SAYS, offersDefault: false },
     ]);
     // A Save that changes nothing sends nothing and closes the dialog.
     await save();
@@ -138,6 +142,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
         { value: "12", offersDefault: true },
         { value: "5000", offersDefault: false },
         { value: "1", offersDefault: false },
+        { value: "90", offersDefault: false },
       ]);
       other.send(JSON.stringify({ type: "setCaps", requestId: 2, panes: null }));
       await app.until(`document.getElementById("machine-panes").value === "8"`, "the panes back on their default");
