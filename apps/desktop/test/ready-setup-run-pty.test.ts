@@ -41,8 +41,8 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     const socket = join(runDir, TURN_SOCKET);
     const server = await TurnServer.listen(socket, d.turnGiver());
     cleanups.push(() => server.close());
-    // `/bin/zsh` as the login shell, with a home of the case's own so no person's profile is read. The job after the first line runs in a group of its own, as an interactive shell gives each job, and the last line keeps the shell from handing its process to the job.
-    const command = ['echo $$ > "$OUT/shell.pid"; printf %s "$OWLERY_PORT" > "$OUT/port"', `/bin/sh -c 'echo $$ > "$OUT/job.pid"; exec sleep 300'`, "true"].join("\n");
+    // `/bin/zsh` as the login shell, with a home of the case's own so no person's profile is read. The first line prints more than a terminal's buffer holds, which only a read of the output lets through. The job after it runs in a group of its own, as an interactive shell gives each job, and holds a second process in that group. The last line keeps the shell from handing its process to the job.
+    const command = [`head -c 300000 /dev/zero | tr '\\0' x; echo $$ > "$OUT/shell.pid"; printf %s "$OWLERY_PORT" > "$OUT/port"`, `/bin/sh -c 'echo $$ > "$OUT/job.pid"; sleep 300 & echo $! > "$OUT/child.pid"; wait'`, "true"].join("\n");
     const told: string[] = [];
     const stop = new AbortController();
     const run = runReadySetup({ repo: made.repo, folder, command, ports: { first: 41000, count: 10 } }, { giver: d.turnGiver(), env: { ...process.env, SHELL: "/bin/zsh", HOME: home, OUT: out }, told: (state) => told.push(state), stop: stop.signal });
@@ -55,24 +55,27 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
 
     const shell = await numberIn(out, "shell.pid");
     const job = await numberIn(out, "job.pid");
+    const child = await numberIn(out, "child.pid");
     expect(readFileSync(join(out, "port"), "utf8")).toBe("41000");
-    expect([job !== shell, stands(-job), stands(-shell)]).toEqual([true, true, true]);
+    expect([job !== shell, stands(-job), stands(-shell), stands(child)]).toEqual([true, true, true, true]);
     expect(told).toEqual(["waiting", "setting up"]);
 
     const taken = await takeTurn(socket, { folder: made.repo, name: "test", place: "build", alone: false }, () => {});
     expect(taken.held).toBe(true);
-    await until(() => (!stands(-job) && !stands(-shell) ? true : undefined), "the end of the shell's group and the job's");
+    await until(() => (!stands(-job) && !stands(-shell) && !stands(child) ? true : undefined), "the end of the shell's group and the job's, the job's second process among it");
     expect(told).toEqual(["waiting", "setting up", "waiting"]);
     expect(ended).toBeUndefined();
     if (taken.held) await taken.end({ exitCode: 0, peakMemory: null });
 
-    const again = await until(() => (existsSync(join(out, "job.pid")) && Number(readFileSync(join(out, "job.pid"), "utf8").trim()) !== job ? Number(readFileSync(join(out, "job.pid"), "utf8").trim()) || undefined : undefined), "the job of the second start");
+    const again = await until(() => (existsSync(join(out, "child.pid")) && Number(readFileSync(join(out, "child.pid"), "utf8").trim()) !== child ? Number(readFileSync(join(out, "job.pid"), "utf8").trim()) || undefined : undefined), "the job of the second start");
     expect(told).toEqual(["waiting", "setting up", "waiting", "setting up"]);
     stop.abort();
     expect(await run).toEqual({ state: "stopped" });
     await until(() => (!stands(-again) ? true : undefined), "the end of the second start's job");
 
-    const lines = readHeavyRuns(runDir).map(({ repo, workItemId, folder: ranIn, name, exitCode }) => ({ repo, workItemId, folder: ranIn, name, exitCode }));
+    const runs = readHeavyRuns(runDir);
+    expect(runs[0]?.peakMemory).toBeGreaterThan(0);
+    const lines = runs.map(({ repo, workItemId, folder: ranIn, name, exitCode }) => ({ repo, workItemId, folder: ranIn, name, exitCode }));
     expect(lines).toEqual([
       { repo: made.repo, workItemId: null, folder, name: READY_SETUP_NAME, exitCode: null },
       { repo: null, workItemId: null, folder: made.repo, name: "test", exitCode: 0 },

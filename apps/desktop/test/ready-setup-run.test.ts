@@ -14,7 +14,7 @@ import { until } from "./waits";
 
 const AT = 1_795_388_700_000;
 const SETUP = { repo: "/work/project", folder: "/worktrees/project/.owlery-ready-a1", command: "pnpm install", ports: { first: 41000, count: 10 } };
-const ENV = { SHELL: "/bin/zsh", HOME: "/Users/person" };
+const ENV = { SHELL: "/bin/bash", HOME: "/Users/person" };
 
 /** One start of the command as the fake start saw it: the command, its folder, whether the run ended it, and the exit the case gives it. */
 interface Started {
@@ -70,7 +70,7 @@ describe("the run of a ready worktree's setup", () => {
     expect(started).toEqual([]);
     held.end();
     const [first] = await until(() => (started.length === 1 ? started : undefined), "the command's start");
-    expect(first).toMatchObject({ cwd: SETUP.folder, command: { command: "/bin/zsh", args: ["-l", "-i", "-c", "pnpm install"], env: { OWLERY_PORT: "41000", OWLERY_PORT_COUNT: "10", PORT: "41000" } } });
+    expect(first).toMatchObject({ cwd: SETUP.folder, command: { command: "/bin/bash", args: ["-l", "-i", "-c", "pnpm install"], env: { OWLERY_PORT: "41000", OWLERY_PORT_COUNT: "10", PORT: "41000" } } });
     expect(told).toEqual(["waiting", "setting up"]);
     first!.exit(0);
     const end = await run;
@@ -110,6 +110,41 @@ describe("the run of a ready worktree's setup", () => {
     expect(await run).toMatchObject({ state: "succeeded", exitCode: 0 });
   });
 
+  it("gives its turn up before its command starts where another ask comes between the grant and its start, and starts the command in its next turn", async () => {
+    const { turns, giver, told } = machine(1);
+    const { start, started } = fakeStart();
+    const run = runReadySetup(SETUP, { giver, env: ENV, start, told: (state) => told.push(state) });
+    // The turn was given within the run's ask, and the run reads it only after this ask.
+    expect(shown(turns)).toEqual(["running Ready worktree at ready"]);
+    const gate = turns.ask({ folder: "/work/gate", name: "Broad gate", place: "gate" });
+    const gateTurn = (await gate.turn)!;
+    expect(started).toEqual([]);
+    expect(shown(turns)).toEqual(["running Broad gate at gate", "waiting Ready worktree at ready"]);
+    gateTurn.end();
+    await until(() => (started.length === 1 ? true : undefined), "the command's start");
+    started[0]!.exit(0);
+    expect(await run).toMatchObject({ state: "succeeded" });
+    expect(told).toEqual(["waiting", "waiting", "setting up"]);
+  });
+
+  it("starts no command where its caller stopped it between the grant and its start, and ends the turn", async () => {
+    const { turns, giver } = machine(1);
+    const started: string[] = [];
+    // A start that exits at once, so a run that started its command would end `succeeded`.
+    const start: ReadyStart = (command) => {
+      started.push(command.command);
+      return { exited: Promise.resolve({ exitCode: 0, signal: 0 }), end: async () => {}, stopMemory: () => null };
+    };
+    // A giver that keeps no watch on the stop, as the run reads the turn only after its grant.
+    const unwatched = { ...giver, ask: (asking: Parameters<typeof giver.ask>[0]) => giver.ask({ ...asking, gone: undefined }) };
+    const stop = new AbortController();
+    const run = runReadySetup(SETUP, { giver: unwatched, env: ENV, start, stop: stop.signal });
+    stop.abort();
+    expect(await run).toEqual({ state: "stopped" });
+    expect(started).toEqual([]);
+    expect(turns.queue()).toEqual([]);
+  });
+
   it("fails with the exit code where the command exits with another, with the signal's name where a signal ends it, and with the system's words where the command cannot start", async () => {
     const { giver } = machine(1);
     const { start, started } = fakeStart();
@@ -133,9 +168,13 @@ describe("the run of a ready worktree's setup", () => {
   it("ends a command that runs past its bound and fails with the bound's sentence, and bounds each start at 30 minutes where it is given none", async () => {
     const { giver } = machine(1);
     const { start, started } = fakeStart();
-    // A bound of 50 ms is the case's fact: the command never exits by itself, so only the bound ends it.
+    // A bound of 50 ms is the case's fact: the first command exits at once, and the second never exits by itself, so only the bound ends it, after the first's bound would have ended the first had the run kept it.
+    const quick = runReadySetup(SETUP, { giver, env: ENV, start, boundMs: 50 });
+    await until(() => (started.length === 1 ? true : undefined), "the first command's start");
+    started[0]!.exit(0);
+    expect(await quick).toMatchObject({ state: "succeeded" });
     const end = await runReadySetup(SETUP, { giver, env: ENV, start, boundMs: 50 });
-    expect(started[0]?.ended).toBe(true);
+    expect([started[0]?.ended, started[1]?.ended]).toEqual([false, true]);
     expect(end).toMatchObject({ state: "failed", failure: "The setup ran past 50 ms, so the daemon ended it." });
     expect(READY_SETUP_BOUND_MS).toBe(30 * 60_000);
     expect(boundSays(READY_SETUP_BOUND_MS)).toBe("The setup ran past 30 minutes, so the daemon ended it.");

@@ -159,7 +159,7 @@ export class MachineTurns {
     const leave = (): void => this.leave(entry);
     ask.gone?.addEventListener("abort", leave, { once: true });
     entry.forget = () => ask.gone?.removeEventListener("abort", leave);
-    // The turns held at `ready` as this ask comes, read before the grant below, which may give a waiting ask at `ready` a turn that this ask came before.
+    // The turns held at `ready` as this ask comes.
     const told = ask.place === "ready" ? [] : this.running.filter((held) => held.ask.place === "ready");
     this.waiting.push(entry);
     this.give();
