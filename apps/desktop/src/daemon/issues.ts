@@ -133,7 +133,7 @@ export function pickedOf(text: string, number: number): PickedIssue {
 }
 
 /** Whether `git remote` exited with 0 and printed nothing in the folder of `cli`: the repository has no remote. A `git remote` that failed says nothing of it. */
-async function hasNoRemote(cli: GitHubCli): Promise<boolean> {
+export async function hasNoRemote(cli: GitHubCli): Promise<boolean> {
   const ended = await runProcess("git", ["remote"], { cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs });
   return ended.code === 0 && ended.out.trim() === "";
 }

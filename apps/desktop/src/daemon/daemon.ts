@@ -8,8 +8,7 @@ import type { RoleAdapter } from "./adapters/adapter";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
 import { StageRangesStore } from "./stage-ranges";
-import { type Workflow, loadWorkflow } from "./workflow";
-import { workflowReader } from "./workflow-choice";
+import { bundleWorkflow, workflowReader } from "./workflow-choice";
 import { LastLook } from "./last-look";
 import { type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
 import type { MachineReader } from "./machine";
@@ -29,6 +28,7 @@ import { RouteSubject } from "./daemon-route";
 import { RepositoriesSubject } from "./daemon-repositories";
 import { AdoptionsSubject } from "./daemon-adoptions";
 import { SharedGitHubSubject } from "./daemon-shared-github";
+import { DraftsSubject, type DraftsOptions } from "./daemon-drafts";
 import { type BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import { ArchiveSubject } from "./daemon-archive";
 import { CreationSubject } from "./daemon-creation";
@@ -56,7 +56,7 @@ import { BaseFetches } from "./worktree-bases";
 import { SourceReads } from "./source-reads";
 import type { CommitBounds } from "./worktree-stands";
 import type { PortsOptions } from "./worktree-ports";
-export interface DaemonOptions {
+export interface DaemonOptions extends DraftsOptions {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */
   paneKinds: readonly PaneKindInfo[];
@@ -194,6 +194,8 @@ export class Daemon {
   private readonly adoptions: AdoptionsSubject;
   // The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for.
   private readonly sharedGitHub: SharedGitHubSubject;
+  // The draft releases of the repositories: when the daemon reads each one's through the person's `gh`, and what it holds of what it read.
+  private readonly drafts: DraftsSubject;
   // The work items: what a person sets on one, its rename and deletion, the end of its sessions, why nothing runs in it, the stage a pane told of it, and a work item as the lists carry it.
   private readonly workItems: WorkItemsSubject;
   // The archive and the restore: the plan and the act of an archive that removes a work item's folder and keeps its work in a store of the run folder, the archive that keeps the folder, the plan and the act of a restore, and the stores the daemon finds at its start.
@@ -445,7 +447,7 @@ export class Daemon {
       batchItemOf: (held) => this.chainStart.batchItemOf(held),
       mergeBase: (repo, asked, naming) => this.repositories.mergeBase(repo, asked, naming),
       commitBounds: () => this.commitBounds(),
-      workflowNow: () => this.workflowNow(),
+      workflowNow: () => bundleWorkflow(options.bundleDir),
       workflowOf,
       armWordPass: () => this.word.armWordPass(),
       inWorktree: (worktree, act) => this.word.inWorktree(worktree, act),
@@ -530,7 +532,9 @@ export class Daemon {
       queueChange: (step) => this.queueChange(step),
       readBranchNow: (workItemId) => this.reads.readBranchNow(workItemId),
     });
+    this.drafts = new DraftsSubject(options, { store: this.store, clients: this.clients, commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => this.pullRequest.githubCli(env, folder, does), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.repositories = new RepositoriesSubject(options, {
+      drafts: this.drafts,
       store: this.store,
       branches: this.branches,
       archiving: this.archiving,
@@ -710,6 +714,7 @@ export class Daemon {
       reads: this.reads,
       pullRequest: this.pullRequest,
       resume: this.resume,
+      drafts: this.drafts,
     });
     this.chainStart.resumeCuts();
     this.resume.restore();
@@ -841,7 +846,7 @@ export class Daemon {
     // The fetches under way are ended now, and the close waits for their git to exit.
     const fetched = this.fetches.close();
     const sourcesRead = this.sources.close();
-    const githubAsked = this.sharedGitHub.close();
+    const githubAsked = Promise.all([this.sharedGitHub.close(), this.drafts.close()]);
     // A press of "Merge" under way is ended with its calls of gh, and stores nothing.
     const merging = this.mergePullRequest.close();
     // The reads of a Changes tab under way are waited for, so the close leaves no git of theirs at work.
@@ -984,15 +989,5 @@ export class Daemon {
   /** Starts the chains a request's batch held, once the batch no longer holds them (`daemon-chain-start.ts#ChainStartSubject.startRequest`). The root's own code calls the subject's; a case holds the daemon and calls this. */
   private startRequest(request: number): void {
     this.chainStart.startRequest(request);
-  }
-
-  /** The bundle's workflow as it stands, the Owl Chain's, which the Settings dialog shows beside each stage's default, or null where the daemon was given no bundle or the loader refuses its files. */
-  private workflowNow(): Workflow | null {
-    if (this.options.bundleDir === undefined) return null;
-    try {
-      return loadWorkflow(this.options.bundleDir);
-    } catch {
-      return null;
-    }
   }
 }

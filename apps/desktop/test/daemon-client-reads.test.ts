@@ -37,6 +37,11 @@ describe("otherBuild", () => {
     expect(otherBuild({ port: 1, token: "t", pid: 2, build: ABC }, script(dir, "abc"))).toBe(false);
   });
 
+  it("is false where the daemon's daemon.json holds the build of the script the app would start and names a script at another path, as a daemon started from a copy of the app's files does", () => {
+    const dir = scratch();
+    expect(otherBuild({ port: 1, token: "t", pid: 2, build: ABC, script: join(dir, "builds", ABC, "daemon.js") }, script(dir, "abc"))).toBe(false);
+  });
+
   it("is true where the daemon's daemon.json holds no build, as a daemon of an earlier build leaves it, or one that differs", () => {
     const dir = scratch();
     const file = script(dir, "abc");
