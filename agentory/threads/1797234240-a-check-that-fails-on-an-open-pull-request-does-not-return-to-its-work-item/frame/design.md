@@ -173,11 +173,11 @@ The daemon outlives the window while a session lives, and holds each work item's
 - add
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
-  to: **The scene holds a work item whose pull request's check failed.** The run stores the pull request with the work item before the app starts, with one check failed at its head, and the stand-in for `gh` answers the read of that failure's output with a text of its own, so no call reaches GitHub. The view `check-failed` opens that work item's view and shows the failed check's output under its row.
+  to: **The scene holds a work item whose pull request's check failed.** The scene writes a file beside the stand-in for `gh` that makes the stored pull request of a finished work item read with one check failed at its head, refreshes, and removes the file as it leaves; the stand-in answers the read of that failure's output with a text of its own, so no call reaches GitHub. The view `check-failed` opens that work item's view and shows the failed check's output under its row.
 - add
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
-  to: **장면에는 PR의 검사가 실패한 작업이 있습니다.** 실행은 앱을 띄우기 전에 head에서 검사 하나가 실패한 PR을 작업과 함께 저장하고, `gh` 대역은 그 실패의 출력을 읽는 호출에 자기 글로 답하므로 어떤 호출도 GitHub에 닿지 않습니다. 화면 `check-failed`는 그 작업의 작업 화면을 열고 실패한 검사의 행 아래에 그 출력을 보입니다.
+  to: **장면에는 PR의 검사가 실패한 작업이 있습니다.** 장면은 끝난 작업의 저장된 PR이 head에서 검사 하나가 실패한 것으로 읽히게 하는 파일을 `gh` 대역 옆에 두고 새로 고친 뒤, 떠날 때 그 파일을 지웁니다. `gh` 대역은 그 실패의 출력을 읽는 호출에 자기 글로 답하므로 어떤 호출도 GitHub에 닿지 않습니다. 화면 `check-failed`는 그 작업의 작업 화면을 열고 실패한 검사의 행 아래에 그 출력을 보입니다.
 - add
   file: docs/design.md
   section: Components and their states
@@ -197,5 +197,6 @@ The daemon outlives the window while a session lives, and holds each work item's
 | The test pin that a work item that stores no pull request is looked for only where it owes a merge | `apps/desktop/test/pull-request-watch.test.ts#looks for the pull request of a work item that stores none only where it has a branch and owes a merge, and asks nothing of the branch where it has none` | It held which work items are looked for and that a work item with no branch asks nothing. The cases of P3 hold both under the new choice: a pushed branch, and no open pull request stored. |
 | The part of the test pin that the daemon calls no `gh` while no client is connected and once its client left | `apps/desktop/test/daemon-pull-request.test.ts#calls gh for no work item while no client is connected, nor once its client left, nor for an archived work item` | The case is narrowed to the archived work item, whose pull request is still not read, and the daemon case of P1 holds the reads with no client. |
 | The rule sentences that read only the work items owing a merge while no client is connected, and that look for a pull request only of such a work item | `docs/architecture.md` *Code runs the order, the orchestrator judges*, with its `.ko.md` edition | `## Rule changes` removes and rewrites them. |
+| The notification of a line that begins to wait because its pull request's check failed, raised once at the change of the line's state | `apps/desktop/src/renderer/view/notifications.ts#pullRequestNotifications`, its rows of `BRANCH_ROWS` that give the waiting state of a failed check | *Scope* item 6 and A7: one notification for each failed-check event the work item's pull request did not hold before, which says "Check failed:" and the check's name; A7r is the alternative rejected. |
 
 Framed 2026-12-14 by framer, before the build.
