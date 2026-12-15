@@ -177,6 +177,9 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
     expect(await viewPullRequest(viewing(made, same, suites(["pull_request", [1, 2]])).cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "passed", listCount: 1 });
     expect(await viewPullRequest(viewing(made, same, suites(["pull_request", [1, 2]]), 1).cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "failed", listCount: 2 });
     expect(await viewPullRequest(viewing(made, same, "not json").cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "failed", listCount: 2 });
+    // A suite whose workflow run names no event gives its check runs none.
+    const noEvent = JSON.stringify({ data: { repository: { object: { checkSuites: { nodes: [{ workflowRun: { event: null }, checkRuns: { nodes: [{ databaseId: 1 }, { databaseId: 2 }] } }] } } } } });
+    expect(await viewPullRequest(viewing(made, same, noEvent).cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "failed", listCount: 2 });
   });
 });
 
