@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
-import { READY_SETUP_NAME, type ReadySetupEnd, type ReadyStart, boundSays, runReadySetup, startInTerminal } from "../src/daemon/ready-setup-run";
+import { READY_SETUP_NAME, type ReadySetupEnd, boundSays, runReadySetup } from "../src/daemon/ready-setup-run";
 import { TURN_SOCKET, TurnServer, takeTurn } from "../src/daemon/turn-socket";
 import { cleanups, client, daemon } from "./daemon-run";
 import { temporaryRepository } from "./repositories";
@@ -127,9 +127,16 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     // A command that does not end by itself, which writes its id once it runs.
     const command = 'echo $$ > "$OUT/command.pid"; sleep 600\n';
     writeFileSync(join(made.repo, ".worktreesetup"), command);
-    // The keeper's own start, under `/bin/zsh` with a home of the case's own, so no person's profile is read.
-    const readyStart: ReadyStart = (started, cwd, base) => startInTerminal({ ...started, command: "/bin/zsh" }, cwd, { ...base, HOME: home, OUT: out });
-    const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, readyStart });
+    // The keeper starts the command as the daemon does, from the process's environment, which the case sets to `/bin/zsh` with a home of its own, so no person's profile is read, until its end.
+    const before = { SHELL: process.env.SHELL, HOME: process.env.HOME, OUT: process.env.OUT };
+    cleanups.push(() => {
+      for (const [name, value] of Object.entries(before)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    });
+    Object.assign(process.env, { SHELL: "/bin/zsh", HOME: home, OUT: out });
+    const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "addRepository", requestId: 1, folder: made.repo });
