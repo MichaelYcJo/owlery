@@ -214,8 +214,10 @@
 // run's own functions stand in ./screenshot-command.test.ts. The scene
 // stands in ./screenshots-scene.ts, its making in the app in
 // ./screenshots-app.ts, and each view's way to the front in
-// ./screenshots-views.ts. docs/design.md states when a pull request
-// carries the files.
+// ./screenshots-views.ts, but the usage panel's, which stands in
+// ./screenshots-usage.ts and which this file joins to the others, since
+// ./screenshots-views.ts stands near its limit of lines. docs/design.md
+// states when a pull request carries the files.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -223,14 +225,20 @@ import { describe, expect, it } from "vitest";
 import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
 import { MILESTONES_ENDPOINT } from "../src/daemon/milestones";
 import { WINDOW_SIZE } from "../src/main/window-size";
-import { pngSize, runFolder, type Shot, shots, themesAsked } from "./screenshots";
+import { pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
 import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN } from "./screenshots-scene";
 import { app, startApp } from "./screenshots-app";
-import { leave, show } from "./screenshots-views";
+import { usageViews } from "./screenshots-usage";
+import { leave as leaveViews, show as showViews } from "./screenshots-views";
 import { pause } from "./waits";
 
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
   startApp();
+
+  // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view.
+  const usage = usageViews(() => showViews.parked());
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave };
 
   /** The page at rest: the pointer on nothing, and the one motion of the layout over. */
   const rest = async (): Promise<void> => {
