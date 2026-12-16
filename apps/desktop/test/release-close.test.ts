@@ -79,6 +79,21 @@ describe("the issues a description closes", () => {
     expect(closingIssues("Press ` here.\n```\ncode\n```\nCloses #7 and `x`.", "owner/project")).toEqual([7]);
   });
 
+  it("reads a keyword after a backtick that opens no code span in its block, where a list item, a heading, a thematic break, a setext heading's underline or a block quote ends that block with no blank line, as GitHub reads a span inside one block (round 2's finding 1)", () => {
+    expect(closingIssues("- Press the ` key\n- Closes #5\n- The `config` file.", "owner/project")).toEqual([5]);
+    expect(closingIssues("## The ` key\nCloses #6 and the `x` path.", "owner/project")).toEqual([6]);
+    expect(closingIssues("A ` mark in a paragraph\n- Fixes #7 and the `x` path.", "owner/project")).toEqual([7]);
+    expect(closingIssues("A ` mark\n1. Fixes #8 and the `x` path.", "owner/project")).toEqual([8]);
+    expect(closingIssues("A ` mark\n***\nFixes #9 and the `x` path.", "owner/project")).toEqual([9]);
+    expect(closingIssues("A ` mark\n===\nFixes #10 and the `x` path.", "owner/project")).toEqual([10]);
+    expect(closingIssues("A ` mark\n> Fixes #11 and the `x` path.", "owner/project")).toEqual([11]);
+  });
+
+  it("reads no keyword inside a code span that runs across the lines of one list item or of one block quote, which open no block of their own", () => {
+    expect(closingIssues("- The `long\n  Closes #12` span of one item.", "owner/project")).toEqual([]);
+    expect(closingIssues("> The `long\n> Closes #13` span of one quote.", "owner/project")).toEqual([]);
+  });
+
   it("reads no keyword that is part of a longer word, none without a number after it, and the first reference alone of a list", () => {
     expect(closingIssues("The prefix #3, disclose #4 and closes the gap, then enclosed #5, fixes #", "owner/project")).toEqual([]);
     expect(closingIssues("Part of #10. Closes #11, #12", "owner/project")).toEqual([11]);

@@ -89,18 +89,28 @@ export function pullRequestTitle(version: string): string {
  * indented three spaces at most, to a line of the same character at least as
  * long with nothing after it, or to the text's end; a span runs from a run of
  * backticks that no backslash precedes to the next run of the same length in
- * the same paragraph, as GitHub reads a span inside one block, a paragraph
- * ending at a blank line or at a line a fence left. A backtick that opens no
- * span is a mark of the text. Each part taken out leaves a space, so the
- * words on its two sides stay apart.
+ * the same block, as GitHub reads a span inside one block: a block ends at a
+ * blank line, at a line a fence left, before a line indented three spaces at
+ * most that opens a list item, a heading, a thematic break or a setext
+ * heading's underline of three marks or more, before the first line of a
+ * block quote, and after a heading. A backtick that opens no span is a mark
+ * of the text. Each part taken out leaves a space, so the words on its two
+ * sides stay apart.
  */
 export function outsideCode(description: string): string {
+  // A line that opens a block of its own (CommonMark): a list item, an ATX heading, and a thematic break or a setext heading's underline. A block quote opens at its first `>` line.
+  const opensBlock = /^ {0,3}(?:[-+*](?:[ \t]|$)|[0-9]{1,9}[.)](?:[ \t]|$)|#{1,6}(?:[ \t]|$)|(?:[-*_=][ \t]*){3,}$)/u;
+  const heading = /^ {0,3}#{1,6}(?:[ \t]|$)/u;
+  const quote = /^ {0,3}>/u;
   const kept: string[] = [];
   let fence: string | null = null;
   for (const line of description.split("\n")) {
     const run = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
     if (fence === null) {
+      // A line that opens a block ends the block before it, so a blank line stands before it here, and after a heading, which is one line long.
+      if (run === undefined && (opensBlock.test(line) || (quote.test(line) && !quote.test(kept.at(-1) ?? "")))) kept.push("");
       kept.push(run === undefined ? line : " ");
+      if (run === undefined && heading.test(line)) kept.push("");
       if (run !== undefined) fence = run;
     } else if (run !== undefined && run[0] === fence[0] && run.length >= fence.length && line.trim() === run) fence = null;
   }
