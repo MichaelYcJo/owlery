@@ -148,9 +148,9 @@ describe("the dialog Open a release in the built app (A1)", () => {
     expect(git(remote, "rev-parse", "refs/heads/release/v0.8.0").trim()).toBe(git(made.repo, "rev-parse", "main").trim());
     expect([gh.moved(7), gh.moved(8)]).toEqual([true, true]);
     expect(gh.calls().filter((call) => call.startsWith("issue edit "))).toEqual(["issue edit 8 --milestone release: 0.8.0", "issue edit 7 --milestone release: 0.8.0"]);
+    // The row says the release is open, and after it what its close waits for once the daemon read the close (#1107).
     await openDialog();
-    await app.until(`document.getElementById("release-releases").textContent === "Release 0.8.0, on release/v0.8.0: open."`, "the release listed open");
-    expect(await text("release-releases")).toBe("Release 0.8.0, on release/v0.8.0: open.");
+    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: open.")`, "the release listed open");
     await app.click("#release-cancel");
   });
 });
@@ -163,6 +163,11 @@ describe("a release that asks again who merges it, in the built app (#1107, roun
   // The hook starts the built app on a run folder that holds the repository and a release open on it whose answer gave Owlery its merge under an earlier build's words, and whose remote the repository does not hold, so each read of its close fails at the fetch and moves nothing.
   beforeAll(async () => {
     made = temporaryRepository();
+    // The dialog is offered on a repository that holds a records root.
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    git(made.repo, "add", "agentory");
+    git(made.repo, "commit", "--quiet", "-m", "chore: the records place");
     const earlier = { by: "owlery" as const, words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet", at: 0 };
     const release: Release = { id: 1, repositoryId: 1, version: "0.8.0", branch: "release/v0.8.0", remote: "upstream", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: earlier }, request: null, state: "open", stopped: null, openedAt: 0, close: null };
     app = await BuiltApp.start(
