@@ -12,7 +12,9 @@
 // nothing else but the calls that list and read a repository's issues, which
 // are `issues.ts`'s, the call that reads a repository's releases with the
 // person's permission on it, whose drafts the inbox shows, which is
-// `draft-releases.ts`'s, and the calls of the dialog of a repository's shared
+// `draft-releases.ts`'s, the call that reads a repository's newest tags with
+// the check suites of their commits, whose failed runs at a tag's push the
+// inbox shows, which is `tag-runs.ts`'s, and the calls of the dialog of a repository's shared
 // workflows, which search repositories by their mark, count a source's
 // copies and read or set the mark, and which are `github-search.ts`'s, and
 // the calls of a release's opening that read a repository's milestones and

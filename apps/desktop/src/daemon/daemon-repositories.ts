@@ -51,7 +51,7 @@ export interface RepositoriesUses {
   archiving: ReadonlySet<number>;
   /** The work items a delete is under way for, by their ids. */
   deleting: Set<number>;
-  /** The drafts the repositories carry and the reads they ask of the subject. */
+  /** The drafts and the failed tags the repositories carry, and the reads they ask of the subject. */
   drafts: Pick<DraftsSubject, "shown" | "added" | "dropped">;
   /** The acts of the accounts the repositories call. */
   accountsSubject: Pick<AccountsSubject, "accountSetting">;
@@ -124,7 +124,7 @@ export class RepositoriesSubject {
         const { repository, changed } = this.store.addRepository(await repositoryOf(message.folder));
         // Read at the addition, so the inbox that lists the repository says what it holds of the records place.
         const read = this.readRecords(repository);
-        // A repository added while a client is connected is read for its drafts at once, and the inbox that carries them follows.
+        // A repository added while a client is connected is read for its drafts at once, and for the runs at its tags after them, and the inbox that carries them follows.
         this.drafts.added(repository);
         // The answer first, so the client that asked knows its request was carried out when the inbox lists the repository.
         this.send(socket, { type: "done", requestId: message.requestId });

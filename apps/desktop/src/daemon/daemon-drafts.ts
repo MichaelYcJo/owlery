@@ -1,42 +1,51 @@
-// The draft releases of the repositories, one subject of the daemon: when the
-// daemon reads each repository's drafts through the person's `gh`
-// (`draft-releases.ts`), and what it holds of what it read. It reads every
-// repository the daemon keeps at each client's hello and each `readLists`,
-// and a repository the moment it is added, and, while at least one client is
-// connected, it reads again every `DRAFTS_EVERY_MS` each repository whose
-// last read that succeeded gave a permission that pushes. It reads one
-// repository at a time, so the reads reach neither GitHub's limit of
-// requests at once nor the person's own `gh` in a crowd, and never runs two
-// reads of one repository at once: a look that comes while a repository's
-// read waits for its turn takes that read, which starts after the look
-// arrived, and a look that comes after a read's call has started queues one
-// more read behind it, since that call may hold what GitHub gave before the
-// look. It holds
-// what each repository's reads gave in memory alone, and sends every client
-// the lists (`broadcastInbox`) where the drafts, the failure or the
+// The reads of the repositories' releases and of the runs at their tags, one
+// subject of the daemon: when the daemon reads each repository's drafts
+// (`draft-releases.ts`) and the runs at its newest tags (`tag-runs.ts`)
+// through the person's `gh`, and what it holds of what it read. A
+// repository's turn reads its drafts, and then, where the daemon then holds
+// that the person can push to the repository, the runs at its tags, with a
+// call of their own. It reads every repository the daemon keeps at each
+// client's hello and each `readLists`, and a repository the moment it is
+// added, and, while at least one client is connected, it reads again every
+// `DRAFTS_EVERY_MS` each repository whose last read of the drafts that
+// succeeded gave a permission that pushes. It reads one repository at a time,
+// so the reads reach neither GitHub's limit of requests at once nor the
+// person's own `gh` in a crowd, and never runs two turns of one repository at
+// once: a look that comes while a repository's turn waits takes that turn,
+// which starts after the look arrived, and a look that comes after a turn's
+// first call has started queues one more turn behind it, since that call may
+// hold what GitHub gave before the look. It holds what each repository's
+// reads gave in memory alone, and sends every client the lists
+// (`broadcastInbox`) where the drafts, the failed tags, a failure or the
 // permission of a repository changed, which the time of a read that gave the
-// same does not. The root (`daemon.ts#Daemon`) builds it once, and passes it
-// by name the state it reads that other subjects share and the acts of other
-// subjects it calls (`DraftsUses`). It runs only in a daemon whose options
-// turn it on (`DraftsOptions.draftReleases`), and a daemon given no switch
-// starts no `gh` for it, at a hello, at a `readLists` or on the timer.
+// same does not. The failed tags of a repository whose person cannot push are
+// dropped, since GitHub shows that person no draft. The root
+// (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
+// reads that other subjects share and the acts of other subjects it calls
+// (`DraftsUses`). It runs only in a daemon whose options turn it on
+// (`DraftsOptions.draftReleases`), and a daemon given no switch starts no
+// `gh` for it, at a hello, at a `readLists` or on the timer.
 //
 // The daemon's close ends the call of `gh` under way, starts none after it,
-// stores nothing from a read it ended, and waits for the reads under way
+// stores nothing from a read it ended, and waits for the turns under way
 // (`close`).
 import type { WebSocket } from "ws";
-import type { DraftRelease } from "../shared/protocol-github";
+import type { DraftRelease, FailedTag } from "../shared/protocol-github";
 import type { Repository } from "../shared/protocol-repository";
 import type { GitHubCli } from "./github";
 import { PUSH_PERMISSIONS, readDrafts } from "./draft-releases";
+import { readFailedTags } from "./tag-runs";
 import type { RepositoryStore, StoredRepository } from "./repositories";
 
-/** How long the daemon waits between two timed reads of the drafts, where the options name no time. A read costs one point of the person's 5,000 an hour of GraphQL (`frame/design.md` of #811, G7), so a repository read every 15 minutes costs four. */
+/** How long the daemon waits between two timed reads of the drafts, where the options name no time. A read of the drafts costs one point of the person's 5,000 an hour of GraphQL (`frame/design.md` of #811, G7), and so does the read of the runs at the tags (`frame/design.md` of #1260, G8), so a repository read every 15 minutes costs eight. */
 export const DRAFTS_EVERY_MS = 15 * 60_000;
+
+/** What the drafts' reads ask the person's `gh` to do, as the sentence of a `gh` that stands nowhere names it. */
+export type DraftsDoes = "read the repository's releases" | "read the runs at the repository's tags";
 
 /** The options of the daemon the drafts' reads read, each as `daemon.ts#DaemonOptions` states it. */
 export interface DraftsOptions {
-  /** Whether the daemon reads each repository's draft releases. A daemon given none reads none, and sends no `drafts` field. The daemon's entry (`main.ts`) turns it on. */
+  /** Whether the daemon reads each repository's draft releases and the runs at its tags. A daemon given none reads neither, and sends no `drafts` field and no `failedTags` field. The daemon's entry (`main.ts`) turns it on. */
   draftReleases?: boolean;
   /** How long the daemon waits between two timed reads of the drafts, while a client is connected; `DRAFTS_EVERY_MS` of `daemon-drafts.ts` when absent. */
   draftPollMs?: number;
@@ -53,21 +62,36 @@ export interface DraftsUses {
   /** The environment the person's `gh` runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`). */
   commandEnvironment: () => Promise<Record<string, string>>;
   /** The person's `gh` in a folder, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
-  githubCli: (env: Record<string, string>, folder: string, does: "read the repository's releases") => GitHubCli;
-  /** Sends every client the lists, after a repository's drafts changed. */
+  githubCli: (env: Record<string, string>, folder: string, does: DraftsDoes) => GitHubCli;
+  /** Sends every client the lists, after a repository's drafts or failed tags changed. */
   broadcastInbox: () => void;
 }
 
-/** What the daemon holds of one repository's reads. `drafts` and `readAt` are those of the last read that succeeded, or null before one did, and `pushes` is whether that read gave a permission that pushes. `failure` is why the latest read failed, or null where it did not. */
+/** What the daemon holds of one repository's reads of the runs at its tags. `failed` and `readAt` are those of the last such read that succeeded, or null before one did, and `failure` is why the latest such read failed, or null where it did not. */
+interface HeldTags {
+  failed: FailedTag[] | null;
+  readAt: number | null;
+  failure: string | null;
+}
+
+/** What the daemon holds of one repository's reads. `drafts` and `readAt` are those of the last read of the drafts that succeeded, or null before one did, and `pushes` is whether that read gave a permission that pushes. `failure` is why the latest read of the drafts failed, or null where it did not. `tags` is what the reads of the runs at its tags gave. */
 interface Held {
   drafts: DraftRelease[] | null;
   readAt: number | null;
   pushes: boolean;
   failure: string | null;
+  tags: HeldTags;
 }
 
-/** Whether a read changed what a client is shown: the drafts, the failure or whether the person can push. The time of the read is not one. */
-const changed = (before: Held | undefined, after: Held): boolean => before?.failure !== after.failure || before?.pushes !== after.pushes || JSON.stringify(before?.drafts ?? null) !== JSON.stringify(after.drafts);
+/** What is held of the runs at a repository's tags before any read of them, and once the person cannot push to it. */
+const NO_TAGS: HeldTags = { failed: null, readAt: null, failure: null };
+
+/** Whether a read changed what a client is shown: the drafts, the failed tags, a failure or whether the person can push. The time of a read is not one. */
+const changed = (before: Held | undefined, after: Held): boolean =>
+  before === undefined || before.failure !== after.failure || before.pushes !== after.pushes || JSON.stringify(before.drafts) !== JSON.stringify(after.drafts) || before.tags.failure !== after.tags.failure || JSON.stringify(before.tags.failed) !== JSON.stringify(after.tags.failed);
+
+/** The sentence of a read that failed, with no full stop at its end. */
+const sentenceOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
 
 export class DraftsSubject {
   private readonly closing = new AbortController();
@@ -114,11 +138,17 @@ export class DraftsSubject {
     this.held.delete(id);
   }
 
-  /** The fields of `Repository` that carry what the daemon holds of the repository's drafts (H1 of #811): none where the daemon reads no draft or holds no reading of it. */
-  shown(id: number): Pick<Repository, "drafts" | "draftsReadAt" | "draftsFailure"> {
+  /** The fields of `Repository` that carry what the daemon holds of the repository's drafts (H1 of #811) and of the runs at its tags (H1 of #1260): none where the daemon reads no draft or holds no reading of them. */
+  shown(id: number): Pick<Repository, "drafts" | "draftsReadAt" | "draftsFailure" | "failedTags" | "failedTagsReadAt" | "failedTagsFailure"> {
     const held = this.options.draftReleases === true ? this.held.get(id) : undefined;
     if (held === undefined) return {};
-    return { ...(held.drafts === null || held.readAt === null ? {} : { drafts: held.drafts, draftsReadAt: held.readAt }), ...(held.failure === null ? {} : { draftsFailure: held.failure }) };
+    const { tags } = held;
+    return {
+      ...(held.drafts === null || held.readAt === null ? {} : { drafts: held.drafts, draftsReadAt: held.readAt }),
+      ...(held.failure === null ? {} : { draftsFailure: held.failure }),
+      ...(tags.failed === null || tags.readAt === null ? {} : { failedTags: tags.failed, failedTagsReadAt: tags.readAt }),
+      ...(tags.failure === null ? {} : { failedTagsFailure: tags.failure }),
+    };
   }
 
   /** Ends the call of `gh` under way, starts none afterwards, stops the timer, and resolves once each read queued has ended. */
@@ -165,22 +195,53 @@ export class DraftsSubject {
     return entry.done;
   }
 
-  /** Reads one repository's drafts, holds what it gave, and sends every client the lists where that changed what they show. A read the close ended, and one of a repository removed meanwhile, holds nothing. */
+  /** The person's `gh` in a repository's folder, whose call the daemon's close ends. */
+  private async cli(folder: string, does: DraftsDoes): Promise<GitHubCli> {
+    return { ...this.uses.githubCli(await this.uses.commandEnvironment(), folder, does), ended: this.closing.signal };
+  }
+
+  /** Whether a read of a repository that has ended may hold what it gave: not after the close, nor for a repository removed meanwhile. */
+  private keeps(id: number): boolean {
+    return this.on && this.uses.store.repository(id) !== undefined;
+  }
+
+  /**
+   * A repository's turn: reads its drafts, holds what that gave, and sends
+   * every client the lists where that changed what they show; then, where
+   * the daemon then holds that the person can push to it, reads the runs at
+   * its tags and does the same with what that gave. The failed tags of a
+   * repository whose person cannot push are dropped. A read the close ended,
+   * and one of a repository removed meanwhile, holds nothing.
+   */
   private async read(id: number): Promise<void> {
     const repository = this.uses.store.repository(id);
     if (repository === undefined || !this.on) return;
+    const now = this.options.now ?? Date.now;
     const before = this.held.get(id);
     let after: Held;
     try {
-      const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), repository.folder, "read the repository's releases"), ended: this.closing.signal };
-      const read = await readDrafts(cli);
-      after = { drafts: read.drafts, readAt: (this.options.now ?? Date.now)(), pushes: read.permission !== null && PUSH_PERMISSIONS.includes(read.permission), failure: null };
+      const read = await readDrafts(await this.cli(repository.folder, "read the repository's releases"));
+      const pushes = read.permission !== null && PUSH_PERMISSIONS.includes(read.permission);
+      after = { drafts: read.drafts, readAt: now(), pushes, failure: null, tags: pushes ? (before?.tags ?? NO_TAGS) : NO_TAGS };
     } catch (error) {
       // The drafts of the last read that succeeded stay, and say why the latest read failed.
-      after = { drafts: before?.drafts ?? null, readAt: before?.readAt ?? null, pushes: before?.pushes ?? false, failure: (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "") };
+      after = { drafts: before?.drafts ?? null, readAt: before?.readAt ?? null, pushes: before?.pushes ?? false, failure: sentenceOf(error), tags: before?.tags ?? NO_TAGS };
     }
-    if (!this.on || this.uses.store.repository(id) === undefined) return;
+    if (!this.keeps(id)) return;
     this.held.set(id, after);
     if (changed(before, after)) this.uses.broadcastInbox();
+    if (!after.pushes) return;
+    let tags: HeldTags;
+    try {
+      tags = { failed: await readFailedTags(await this.cli(repository.folder, "read the runs at the repository's tags")), readAt: now(), failure: null };
+    } catch (error) {
+      // The failed tags of the last read that succeeded stay, and say why the latest read failed.
+      tags = { ...after.tags, failure: sentenceOf(error) };
+    }
+    const held = this.held.get(id);
+    if (!this.keeps(id) || held === undefined) return;
+    const next = { ...held, tags };
+    this.held.set(id, next);
+    if (changed(held, next)) this.uses.broadcastInbox();
   }
 }

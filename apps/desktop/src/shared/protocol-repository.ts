@@ -1,7 +1,7 @@
 // A repository the daemon keeps, as its clients read it: its groups, the
 // place of its work records with the plan of a setup there, and the fetch
 // of a base its work items start from.
-import type { DraftRelease } from "./protocol-github";
+import type { DraftRelease, FailedTag } from "./protocol-github";
 
 /** A group of a repository's work items, which the sidebar lists under the group's name. It belongs to one repository, and its id is no other group's. */
 export interface Group {
@@ -120,6 +120,12 @@ export interface Repository {
   draftsReadAt?: number;
   /** One sentence of why the latest read of the repository's drafts failed. It is sent only where that read failed, and a client reads its absence as a read that did not fail. */
   draftsFailure?: string;
+  /** The tags whose run at their push failed and that no release names, as the repository's last read of the runs at its tags that succeeded found them (H1 of #1260), the newest first by the date of the tag's commit: `[]` where that read found none. The daemon reads them only for a repository whose person can push to it, and sends none until it holds such a read, and neither does a daemon of an earlier build or one the switch is off for: a client reads its absence as no failed tag. */
+  failedTags?: FailedTag[];
+  /** The daemon's clock in milliseconds at the end of the read `failedTags` came from. It is sent with `failedTags`. */
+  failedTagsReadAt?: number;
+  /** One sentence of why the latest read of the runs at the repository's tags failed. It is sent only where that read failed, and a client reads its absence as a read that did not fail. */
+  failedTagsFailure?: string;
   /** The worktree the repository keeps ready, or null where the person has not turned keeping on. A daemon of an earlier build sends no such field, and a window then shows no switch. */
   readyWorktree?: ReadyWorktree | null;
 }

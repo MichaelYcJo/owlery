@@ -5,9 +5,10 @@
 // shows a draft release to a caller who can push to the repository alone, so
 // the drafts are kept where the permission is one that pushes, and the read
 // gives none otherwise. Owlery publishes, edits and deletes no release, so
-// this is the only call of `gh` it makes about a release (docs/product.md,
-// "Foundation: the inbox, the Owl Chain and the inspection sheet, with
-// terminals on call").
+// its calls of `gh` about a release read: this one, and the read of the runs
+// at the repository's tags (`tag-runs.ts`), which reads the tags of the same
+// releases (docs/product.md, "Foundation: the inbox, the Owl Chain and the
+// inspection sheet, with terminals on call").
 //
 // The answer is read by a reader that takes its text, and a failure is one
 // sentence the person can act on, told apart by an exit code or an exact

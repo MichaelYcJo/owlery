@@ -17,6 +17,15 @@ export interface DraftRelease {
   createdAt: string;
 }
 
+/** A tag of a repository whose run at its push failed and that no release names, as the daemon read it through the person's `gh` (H1 of #1260): the tag's name, the name of the workflow whose failed run GitHub updated last, its check suite's conclusion as GitHub spells it, such as `FAILURE` or `CANCELLED`, the address of the run's page, and when GitHub last updated the suite, in ISO 8601. */
+export interface FailedTag {
+  tag: string;
+  workflow: string;
+  conclusion: string;
+  url: string;
+  endedAt: string;
+}
+
 /** The issue a work item was picked from, as the daemon read it from the `issue.md` of the work item's directory: its number, its title and its address on GitHub. */
 export interface WorkItemIssue {
   number: number;

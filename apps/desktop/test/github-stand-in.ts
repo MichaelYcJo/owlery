@@ -1,17 +1,24 @@
 // A stand-in for the person's `gh` that the cases of the dialog's calls of
 // GitHub run (`src/daemon/github-search.ts` and the modules that call through
-// it): it notes each call's arguments, and answers each call by its first
-// two arguments, as `search repos`, `search code`, `repo view`, `repo edit`,
-// `api rate_limit` and `api graphql`, with what the case set for that call, and `[]` with
-// exit 0 where it set nothing. An answer printed has the shape the probes of
-// #793's frame printed. No case reaches GitHub.
+// it), and the cases of the daemon's reads of the drafts and of the runs at
+// the tags: it notes each call's arguments, and answers each call by its
+// first two arguments, as `search repos`, `search code`, `repo view`, `repo
+// edit`, `api rate_limit` and `api graphql`, with what the case set for that
+// call, and `[]` with exit 0 where it set nothing. The read of the runs at
+// the tags (`src/daemon/tag-runs.ts`) is a call of `api graphql` too, told
+// apart by its query, which alone reads the tags' refs, and answered as `api
+// graphql tags`. An answer printed has the shape the probes of #793's,
+// #811's and #1260's frames printed. No case reaches GitHub. `calledGh` is a
+// stand-in of its own for the cases of one call: it notes the folder the call
+// ran in and its arguments, and answers with what the case gives it.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GitHubCli } from "../src/daemon/github";
+import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
-/** A call the stand-in answers, by its first two arguments. */
-export type GhCall = "search repos" | "search code" | "repo view" | "repo edit" | "api rate_limit" | "api graphql";
+/** A call the stand-in answers, by its first two arguments, and the read of the runs at the tags by its query. */
+export type GhCall = "search repos" | "search code" | "repo view" | "repo edit" | "api rate_limit" | "api graphql" | "api graphql tags";
 
 /** What the stand-in answers a call with: what it prints on each stream and its exit code; `hold` has it note its process id and stand until a signal ends it or its folder is gone. */
 export interface GhAnswer {
@@ -34,6 +41,8 @@ export function githubStandIn(base: string, cwd: string) {
       `d='${folder}'`,
       'printf \'%s\\n\' "$*" >> "$d/calls"',
       'k="$1-$2"',
+      // The read of the runs at the tags is told from the other calls of `api graphql` by its query's text, which alone reads the tags' refs.
+      'if [ "$k" = api-graphql ]; then case "$*" in *refPrefix*) k=api-graphql-tags ;; esac; fi',
       // A held call stands until a signal ends it, or until the case's folder, which holds the stand-in, is gone.
       'if [ -e "$d/$k.hold" ]; then echo $$ >> "$d/held"; while [ -e "$0" ]; do sleep 0.1; done; exit 0; fi',
       'if [ -e "$d/$k.sleep" ]; then sleep "$(cat "$d/$k.sleep")"; fi',
@@ -49,7 +58,7 @@ export function githubStandIn(base: string, cwd: string) {
     calls: () => lines("calls"),
     held: () => lines("held").map(Number),
     answer: (call: GhCall, answer: GhAnswer): void => {
-      const key = call.replace(" ", "-");
+      const key = call.replaceAll(" ", "-");
       for (const end of ["out", "err", "exit", "hold", "sleep"] as const) {
         const value = answer[end];
         if (value === undefined) rmSync(join(folder, `${key}.${end}`), { force: true });
@@ -73,4 +82,39 @@ export function releaseNode(tag: string, createdAt: string, more: Record<string,
 /** What `gh api graphql` prints for that query: the person's permission on the repository and its releases' nodes in the order given. */
 export function draftsText(permission: string | null, nodes: readonly Record<string, unknown>[]): string {
   return JSON.stringify({ data: { repository: { viewerPermission: permission, releases: { nodes } } } });
+}
+
+/** A check suite as a node of the answer of `gh api graphql` to the query of the runs at the tags (`src/daemon/tag-runs.ts#TAGS_QUERY`), as the probe of #1260's frame printed one: by default the suite of the push of the tag `tag` by the workflow `package`, completed and failed, made at `createdAt` and updated a minute later. `more` overrides a field. */
+export function suiteNode(tag: string, createdAt: string, more: Record<string, unknown> = {}): Record<string, unknown> {
+  const updatedAt = new Date(Date.parse(createdAt) + 60_000).toISOString();
+  return { status: "COMPLETED", conclusion: "FAILURE", createdAt, updatedAt, branch: { name: tag }, workflowRun: { url: `https://github.com/owner/project/actions/runs/${tag}`, event: "push", workflow: { id: "W_package", name: "package" } }, ...more };
+}
+
+/** A tag as a node of the answer to that query, with the suites of its commit: an annotated tag by default, whose target is a `Tag` that names the commit, or a lightweight one, whose target is the commit. */
+export function tagNode(name: string, suites: readonly Record<string, unknown>[], annotated = true): Record<string, unknown> {
+  const commit = { checkSuites: { nodes: suites } };
+  return { name, target: annotated ? { target: commit } : commit };
+}
+
+/** What `gh api graphql` prints for that query: the releases' tags and the tags' nodes, each in the order given. */
+export function tagsText(releaseTags: readonly string[], tags: readonly Record<string, unknown>[]): string {
+  return JSON.stringify({ data: { repository: { releases: { nodes: releaseTags.map((tagName) => ({ tagName })) }, refs: { nodes: tags } } } });
+}
+
+/**
+ * A temporary repository, which `cleanups` removes, and a stand-in for `gh`
+ * in it that notes the folder it ran in and its arguments one to a line,
+ * sleeps `sleep` seconds, prints `out`, writes `err` and exits with `exit`;
+ * with `onStop` it exits with that code at the signal that ends it. The
+ * `cli` runs it in the repository with the limit given.
+ */
+export function calledGh(cleanups: (() => void)[], answer: { out?: string; err?: string; exit?: number; sleep?: number; onStop?: number }, limitMs = 20_000) {
+  const made = temporaryRepository();
+  cleanups.push(made.remove);
+  const gh = join(made.base, "gh");
+  const noted = join(made.base, "gh-calls.txt");
+  writeFileSync(join(made.base, "out"), answer.out ?? "");
+  writeFileSync(join(made.base, "err"), answer.err ?? "");
+  standIn(gh, [`{ pwd -P; printf '%s\\n' "$@"; } > '${noted}'`, answer.sleep === undefined ? "" : `${answer.onStop === undefined ? "" : `trap 'exit ${String(answer.onStop)}' TERM\n`}sleep ${String(answer.sleep)} & wait $!`, `cat '${join(made.base, "out")}'`, `cat '${join(made.base, "err")}' >&2`, `exit ${String(answer.exit ?? 0)}`].join("\n"));
+  return { ...made, cli: { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs }, noted: () => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "") : []) };
 }
