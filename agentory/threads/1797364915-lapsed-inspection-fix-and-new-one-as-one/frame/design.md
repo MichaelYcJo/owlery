@@ -189,7 +189,7 @@ The daemon outlives the window, follows every open pull request, and holds each 
 - add
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
-  to: **The scene holds a work item on its way back from a failed check, and one that cleared again after it.** The scene's work item whose pull request carries what other people wrote also holds a failed check, so the view `pull-request-comments` draws the check's pick beside the comments. The run commits, in one more work item's worktree, a batch that hands a failed check after a cleared inspection, and in another the same batch closed and a later inspection cleared, so the inbox shows a line on its way back and the sheet of the second lists what came back under its earlier inspection.
+  to: **The scene holds a work item on its way back from a failed check, and one that cleared again after it.** The scene's work item whose pull request carries what other people wrote also holds a failed check, so the view `pull-request-comments` draws the check's pick beside the comments. While each of its two views is open, the run commits in one more work item's worktree a batch that hands a failed check after a cleared inspection, and then the same batch closed and a later inspection cleared, and takes both back when the view closes, so the inbox shows a line on its way back and the sheet of the work item cleared again lists what came back under its earlier inspection.
 - add
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
