@@ -1,0 +1,8 @@
+# Broad gate: 1797457417-base-config-change-fails-records
+
+The gate at 9a4cd1a13070 ran the typecheck and every test file for the change since origin/main at 77ade5581138: passed. The 1-minute load was 9.50 when the run started and 16.75 when it ended, on 12 cores.
+
+```iadd
+run: 9a4cd1a13 against 77ade5581
+plugin: 0.60.2
+```
