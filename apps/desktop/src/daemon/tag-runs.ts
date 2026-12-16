@@ -44,7 +44,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 interface PushSuite {
   workflowId: string;
   workflow: string;
-  status: string;
+  status: unknown;
   conclusion: string | null;
   url: string;
   createdAt: number;
@@ -57,7 +57,7 @@ function pushSuiteOf(node: unknown, tag: string): PushSuite | null {
   const run = node.workflowRun;
   if (!isRecord(run) || run.event !== "push" || typeof run.url !== "string" || !isRecord(run.workflow)) return null;
   const { id, name } = run.workflow;
-  if (typeof name !== "string" || typeof node.status !== "string" || typeof node.updatedAt !== "string") return null;
+  if (typeof name !== "string" || typeof node.updatedAt !== "string") return null;
   return { workflowId: typeof id === "string" ? id : name, workflow: name, status: node.status, conclusion: typeof node.conclusion === "string" ? node.conclusion : null, url: run.url, createdAt: typeof node.createdAt === "string" ? Date.parse(node.createdAt) : Number.NaN, updatedAt: node.updatedAt };
 }
 

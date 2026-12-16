@@ -24,7 +24,8 @@ describe("the reader of the answer to the query of the runs at the tags", () => 
   it("reads SUCCESS, NEUTRAL and SKIPPED as passed and every other conclusion as failed, and reads a suite not completed, or completed with no conclusion, as no failure (F1)", () => {
     for (const conclusion of ["SUCCESS", "NEUTRAL", "SKIPPED"]) expect(failedNames([], [tagNode("v1", [suiteNode("v1", "2026-12-10T10:00:00Z", { conclusion })])])).toEqual([]);
     for (const conclusion of ["FAILURE", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED", "STALE"]) expect(failedTagsOf(tagsText([], [tagNode("v1", [suiteNode("v1", "2026-12-10T10:00:00Z", { conclusion })])])).map((failed) => failed.conclusion)).toEqual([conclusion]);
-    for (const status of ["IN_PROGRESS", "QUEUED", "WAITING", "PENDING", "REQUESTED"]) expect(failedNames([], [tagNode("v1", [suiteNode("v1", "2026-12-10T10:00:00Z", { status, conclusion: null })])])).toEqual([]);
+    // A suite under way gives no conclusion, and one a rerun took back keeps none that counts, whatever GitHub still gives.
+    for (const status of ["IN_PROGRESS", "QUEUED", "WAITING", "PENDING", "REQUESTED", null]) for (const conclusion of [null, "FAILURE"]) expect(failedNames([], [tagNode("v1", [suiteNode("v1", "2026-12-10T10:00:00Z", { status, conclusion })])])).toEqual([]);
     expect(failedNames([], [tagNode("v1", [suiteNode("v1", "2026-12-10T10:00:00Z", { conclusion: null })])])).toEqual([]);
   });
 
@@ -71,7 +72,9 @@ describe("the reader of the answer to the query of the runs at the tags", () => 
   it("reads the suites of a lightweight tag's commit as of an annotated tag's, and no tag whose ref names no commit (F6)", () => {
     expect(failedNames([], [tagNode("v1", [suiteNode("v1", "2026-12-10T10:00:00Z")], false), tagNode("v2", [suiteNode("v2", "2026-12-10T10:00:00Z")])])).toEqual(["v1", "v2"]);
     // A tag of a tree, a tag of a tag of a commit, and a ref with no target: GitHub gives none of them the suites of a commit.
-    expect(failedNames([], [{ name: "v1", target: {} }, { name: "v2", target: { target: { target: { checkSuites: { nodes: [suiteNode("v2", "2026-12-10T10:00:00Z")] } } } } }, { name: "v3", target: null }, { target: { checkSuites: { nodes: [] } } }])).toEqual([]);
+    expect(failedNames([], [{ name: "v1", target: {} }, { name: "v2", target: { target: { target: { checkSuites: { nodes: [suiteNode("v2", "2026-12-10T10:00:00Z")] } } } } }, { name: "v3", target: null }])).toEqual([]);
+    // A ref with no name is no tag, though a suite of no branch's name stands at its commit.
+    expect(failedNames([], [{ target: { checkSuites: { nodes: [suiteNode("v4", "2026-12-10T10:00:00Z", { branch: {} })] } } }])).toEqual([]);
   });
 
   it("gives the failed tags in the order the answer lists the tags, the newest first by the date of the tag's commit", () => {
