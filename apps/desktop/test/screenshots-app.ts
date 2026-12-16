@@ -328,6 +328,12 @@ export function startApp(): void {
       { status: "ok", used: 0.42, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 },
       { status: "ok", used: 0.18, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 20 * 60_000 },
     ];
+    // The values its 5-hour window kept since its reset, the last of them the value above, so the window's rate since the first reaches its limit about 40 minutes before its reset and the panel's row for it says so.
+    const history: AccountLimit[] = [
+      { status: "ok", used: 0.12, resetsAt: limits[0]?.resetsAt ?? null, window: "five_hour", at: stored - 100 * 60_000 },
+      { status: "ok", used: 0.27, resetsAt: limits[0]?.resetsAt ?? null, window: "five_hour", at: stored - 60 * 60_000 },
+      ...(limits[0] === undefined ? [] : [limits[0]]),
+    ];
     const heldValue = limits[0];
     if (heldValue === undefined || heldValue.resetsAt === null) throw new Error("the account the run hands over has no 5-hour window");
     const heldChain: Chain = { state: "rested", says: heldSays(HANDED, [heldValue], heldValue.resetsAt, stored), since: stored - 10 * 60_000, stages: [ran("round", 1, 0)], waits: "usage", resumesAt: heldValue.resetsAt };
@@ -394,7 +400,7 @@ export function startApp(): void {
           // One account handed over by its folder, an empty one of the run's own. The parked work item's shell pane runs under it, so the account's block in the usage panel offers no refresh and counts that pane, and no refresh starts. Its row in the Accounts dialog says it is signed in, as the CLI last said, so the dialog draws a sign-in. It holds the limit values a session last handed over, so the usage meter and the usage panel draw them.
           // The record of a Claude Code pane of the queued work item that an earlier daemon ran, whose agent was working when its process ended: the daemon lists it again as an ended pane that offers its resume and says the turn was cut (#61).
           writeFileSync(join(runDir, PANES_FILE), JSON.stringify({ records: [{ id: 1, workItemId: QUEUED_ID, kind: "claude", conversation: RESUMED_CONVERSATION, accountId: SYSTEM_DEFAULT_ID, name: null, colour: null, working: true, endedAt: null }], nextId: 2 }), { mode: 0o600 });
-          writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: HOME_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [{ id: HANDED_ID, name: HANDED, adapter: "claude", folder: handedFolder, made: false, signedIn: true, loginEndsAt: stored + 26 * 24 * 60 * 60_000, limits }, { id: HOME_ID, name: HOME, adapter: "claude", folder: homeFolder, made: false, signedIn: null, loginEndsAt: null, limits: [{ status: "ok", used: HOME_USED, resetsAt: stored + 2 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 }] }], systemLimits: [] }), { mode: 0o600 });
+          writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: HOME_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [{ id: HANDED_ID, name: HANDED, adapter: "claude", folder: handedFolder, made: false, signedIn: true, loginEndsAt: stored + 26 * 24 * 60 * 60_000, limits, history }, { id: HOME_ID, name: HOME, adapter: "claude", folder: homeFolder, made: false, signedIn: null, loginEndsAt: null, limits: [{ status: "ok", used: HOME_USED, resetsAt: stored + 2 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 }] }], systemLimits: [] }), { mode: 0o600 });
           // The share at which runs are held, which the 42% of the account the run hands over passes and the 30% of the second one does not, so the daemon keeps the held work item's chain at rest and no other chain holds.
           writeFileSync(join(runDir, "limits.json"), JSON.stringify({ usageHold: HELD_AT }), { mode: 0o600 });
           // What the daemon kept of the heavy commands that ran: the repository's broad gate twice and its suite once, and a suite in a folder no work item names, whose memory no reading found.
