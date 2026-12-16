@@ -750,7 +750,7 @@ export function withShotsSection(body: string, section: string | null): string {
 // The pull request as the store keeps it.
 
 function isCheck(value: unknown): value is PullRequestCheck {
-  return isRecord(value) && typeof value.name === "string" && ["pending", "passed", "failed"].includes(value.state as string) && (value.link === null || typeof value.link === "string");
+  return isRecord(value) && typeof value.name === "string" && ["pending", "passed", "failed", "skipped"].includes(value.state as string) && (value.link === null || typeof value.link === "string");
 }
 
 /** Whether a value is a pull request as the store writes one. */
