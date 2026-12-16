@@ -7,10 +7,16 @@
 // `gh` is a stand-in that answers the read, `gh api graphql`, by the folder it
 // runs in with a file of the case's, and notes its calls. The program
 // `OWLERY_OPENER` names notes each address the window opens, as the system's
-// browser would open it.
+// browser would open it. A closed release of the first repository, 0.7.0,
+// stands in the run folder's `releases.json`, and the dialog "Open a release"
+// says of it that its build waits as a draft while the drafts read holds the
+// draft of its tag (#1261).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { RELEASES_FILE } from "../src/daemon/releases";
+import { RELEASE_DRAFT_OPENS, RELEASE_DRAFT_SAYS } from "../src/renderer/view/release";
+import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { draftsText, releaseNode } from "./github-stand-in";
@@ -63,6 +69,11 @@ describe("the inbox's group of draft releases in the built app", () => {
     mkdirSync(answers);
     openedFile = join(first.base, "opened");
     callsFile = join(first.base, "gh-calls");
+    // The dialog "Open a release" is offered on a repository that holds a records root.
+    mkdirSync(join(first.repo, "agentory"));
+    writeFileSync(join(first.repo, "agentory", "README.md"), `${MARKER}\n`);
+    git(first.repo, "add", "agentory");
+    git(first.repo, "commit", "--quiet", "-m", "chore: the records place");
     // The first repository holds a published release beside its two drafts, the second one draft.
     answer("project", draftsText("ADMIN", [releaseNode("v0.8.0", ago(HOUR), { isDraft: false }), releaseNode("v0.7.0", ago(95 * 60_000), { url: page("project", "v0.7.0") }), releaseNode("v0.6.0", ago(50 * HOUR), { name: "", url: page("project", "v0.6.0") })]));
     answer("second", draftsText("WRITE", [releaseNode("v2.0.0", ago(20 * 60_000), { name: "Second 2.0.0", url: page("second", "v2.0.0") })]));
@@ -90,7 +101,18 @@ describe("the inbox's group of draft releases in the built app", () => {
       { id: 1, folder: first.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - HOUR, groups: [], workItems: [stored] },
       { id: 2, folder: second.repo, name: null, icon: null, defaultBase: null, hidden: true, addedAt: Date.now() - HOUR, groups: [], workItems: [] },
     ];
-    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: first.root, OWLERY_OPENER: opener }, { gh, writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 3, nextGroupId: 1, repositories })) });
+    // A closed release of the first repository, whose tag the first draft names, and whose close no read moves.
+    const closed = { id: 1, repositoryId: 1, version: "0.7.0", branch: "release/v0.7.0", remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: { by: "person", words: "I merge it into main and tag it", at: 0 } }, request: null, state: "closed", stopped: null, openedAt: 0, close: { pullRequest: { number: 70, url: "https://github.com/case-owner/project/pull/70" }, mergeCommit: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", tagged: true, says: null, readAt: 0 } };
+    app = await BuiltApp.start(
+      { SHELL: shell, OWLERY_WORKTREES: first.root, OWLERY_OPENER: opener },
+      {
+        gh,
+        writeRun: (runDir) => {
+          writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 3, nextGroupId: 1, repositories }));
+          writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [closed] }), { mode: 0o600 });
+        },
+      },
+    );
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
     await app.click("#nav-inbox");
     await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox");
@@ -160,5 +182,33 @@ describe("the inbox's group of draft releases in the built app", () => {
     answer("project", draftsText("ADMIN", [releaseNode("v0.7.0", ago(95 * 60_000), { url: page("project", "v0.7.0") })]));
     await refresh();
     await app.until(`document.querySelectorAll("#inbox-lines .draft-note").length === 0`, "the group without the sentence");
+  });
+
+  it("says in the dialog Open a release that a closed release's build waits as a draft where the drafts read names its tag, opens that draft's page at its press, keeps both over a read that failed, and takes both away once the draft is published, with the dialog open (#1261 A1, A5, A6)", async () => {
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
+    const row = `document.querySelector("#release-releases li")`;
+    const presses = (): Promise<string[]> => app.evaluate(`[...${row}.querySelectorAll("button")].map((button) => button.textContent)`);
+    const sentence = (): Promise<string> => app.evaluate(`${row}.querySelector("span").textContent`);
+    await app.until(`${row}?.querySelector("button")`, "the closed release's row with its press");
+    expect(await sentence()).toBe(`Release 0.7.0, on release/v0.7.0: closed, tagged v0.7.0 on the merge commit 4b825dc. ${RELEASE_DRAFT_SAYS}`);
+    expect(await presses()).toEqual([RELEASE_DRAFT_OPENS]);
+    const before = opened().length;
+    await app.click(`#release-releases li button`);
+    await until(() => (opened().length > before ? true : undefined), "the opener's address of the draft", { read: opened });
+    expect(opened().slice(before)).toEqual([page("project", "v0.7.0")]);
+    // The refresh button stands behind the modal dialog, so the press is the page's own click.
+    const refreshBehind = (): Promise<unknown> => app.evaluate(`document.getElementById("refresh-lists").click()`);
+    answer("project", "", { exit: 1, err: "HTTP 502: Bad Gateway" });
+    await refreshBehind();
+    await app.until(`document.querySelectorAll("#inbox-lines .draft-note").length === 1`, "the inbox's sentence of the failed read");
+    expect(await presses()).toEqual([RELEASE_DRAFT_OPENS]);
+    expect(await app.evaluate(`document.getElementById("release-dialog").textContent`)).not.toContain("HTTP 502");
+    answer("project", draftsText("ADMIN", [releaseNode("v0.7.0", ago(95 * 60_000), { isDraft: false })]));
+    await refreshBehind();
+    await app.until(`document.querySelectorAll("#release-releases li button").length === 0`, "the row without its press once the release is published");
+    expect(await sentence()).toBe("Release 0.7.0, on release/v0.7.0: closed, tagged v0.7.0 on the merge commit 4b825dc.");
+    await app.click("#release-cancel");
   });
 });
