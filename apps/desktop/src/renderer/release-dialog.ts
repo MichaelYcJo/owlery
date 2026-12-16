@@ -106,6 +106,7 @@ export function showRelease(): void {
         item.append(button);
       }
       // A release whose kept answer gave Owlery its merge under words that do not grant it offers the two answers again, each sent with its words; the lists the daemon sends then carry the answer, and a refusal is said in the dialog's error.
+      item.classList.toggle("asks", row.asks.length > 0);
       for (const { value, label } of row.asks) {
         const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: label });
         button.addEventListener("click", () => {
