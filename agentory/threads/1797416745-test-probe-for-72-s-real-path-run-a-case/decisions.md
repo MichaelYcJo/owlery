@@ -31,3 +31,11 @@ grounds: round-1#1 changes promises of the frame, since the person answered Q1 `
 by: orchestrator
 state: decided
 ```
+
+```iadd
+decision: 4 route
+decided: The review rounds are converging after round 2, so the fix pass on its record runs.
+grounds: Neither signal holds: round-2#1, the one open finding of round 2, names no earlier finding on a reopens: or recurs: line, so it stands at no chain, and every location: path it names stands in the work item's frame under agentory/threads/1797416745-test-probe-for-72-s-real-path-run-a-case, so it is located in the records alone and counts toward neither signal; round 2 leaves no open finding outside the records, and round-2 confirms round-1#1, whose close held.
+by: orchestrator
+state: decided
+```
