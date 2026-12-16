@@ -13,6 +13,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { FAILED_TAG_OPENS } from "../src/renderer/view/drafts";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { draftsText, releaseNode, suiteNode, tagNode, tagsText } from "./github-stand-in";
@@ -180,6 +181,7 @@ describe("the inbox's group of draft releases in the built app", () => {
     expect(await app.evaluate(`[...document.querySelector(${JSON.stringify(target)}).closest("ul").querySelectorAll("button")].map((row) => row.className).join()`)).toBe("failed-tag,draft,draft");
     expect(await app.evaluate(`(() => { const row = document.querySelector(${JSON.stringify(target)}); return [".title", ".tag", ".repo"].map((part) => row.querySelector(part).textContent).join("|"); })()`)).toBe("The run of package failed, and no draft stands|v0.9.0|project");
     expect(await app.evaluate(`document.querySelector(${JSON.stringify(target)} + " .age").textContent`)).toMatch(/^2 h \d+ min$/u);
+    expect(await app.evaluate(`document.querySelector(${JSON.stringify(target)}).title`)).toBe(FAILED_TAG_OPENS);
     expect((await app.evaluate<string[]>(`[...document.querySelectorAll("#inbox-lines h2")].map((head) => head.textContent)`)).at(-1)).toBe("Draft releases3");
     const before = opened().length;
     await app.click(target);
