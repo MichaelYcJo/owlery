@@ -9,7 +9,8 @@
 // so no call reaches GitHub. The view puts the file there and presses the
 // sidebar's refresh, so the daemon reads the pull request again, reads its
 // comments and stores their events, and the view's pull request section asks
-// for their texts and draws them. Its leave takes the file back and presses
+// for their texts and draws them, with the buttons that hand the picked
+// rows to the crafter and set them aside. Its leave takes the file back and presses
 // the refresh again, so the next comments read gives nothing written and
 // every other view draws the pull request as the scene stores it.
 import { rmSync, writeFileSync } from "node:fs";
@@ -39,7 +40,8 @@ export const commentViews: { show: Record<CommentsView, () => Promise<void>>; le
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${FINISHED} with its inspection sheet drawn`);
       await app.click("#refresh-lists");
       await app.until(`[...document.querySelectorAll("${PART} li.comment .author")].map((author) => author.textContent).join() === ${JSON.stringify(AUTHORS.join())} && [...document.querySelectorAll("${PART} li.comment .comment-text")].length === ${String(AUTHORS.length)} && !document.querySelector("${PART} .comments-says")`, "the rows of what others wrote, each with its text");
-      await app.evaluate(`document.querySelector("${PART}").scrollIntoView({ block: "start" })`);
+      // The part is scrolled to its end, so the shot holds the last rows, the bot's under its label, and the buttons "Hand to the crafter" and "Set aside" under them.
+      await app.evaluate(`document.querySelector("${PART} .comments-acts").scrollIntoView({ block: "end" })`);
     },
   },
   leave: {
