@@ -22,7 +22,7 @@ import { standInFrom } from "./stand-ins";
 import { described, STATE_MS, until } from "./waits";
 
 const TOKEN = "t".repeat(64);
-export const SYSTEM_DEFAULT = { id: 0, name: "System default", made: false, folder: null, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null };
+export const SYSTEM_DEFAULT = { id: 0, name: "System default", made: false, folder: null, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null, forecasts: [] };
 
 export const cleanups: (() => Promise<void> | void)[] = [];
 

@@ -58,6 +58,39 @@ export interface Account {
    * absence as null.
    */
   conversations?: string | null;
+  /**
+   * When each window of `limits` would reach its limit at the rate its share
+   * rose since the window's last reset, one item for each window that has a
+   * forecast, in the order `limits` lists the windows. The daemon reads them
+   * from the values it keeps of each window's period each time it sends the
+   * accounts. A daemon of an earlier build sends no such field, and a client
+   * reads its absence as an empty list.
+   */
+  forecasts?: WindowForecast[];
+}
+
+/**
+ * When a window of an account's usage limit would reach its limit, at the
+ * rate its share rose between the first value of the window's period and
+ * the newest. `window` is the window's name as a value names it. `from` is
+ * the first value's arrival and `at` the newest value's, on the daemon's
+ * clock. `used` is the newest value's share, from 0 to 1. `perHour` is the
+ * rise of the share for each hour between the two, which may be 0 or below.
+ * `reachesAt` is the daemon's clock at which the share reaches 1 at that
+ * rate from the newest value, null where `perHour` is 0 or below, and `at`
+ * itself where `used` is 1. `resetsAt` is the newest value's reset time. An
+ * item stands whatever `reachesAt` is, so a reader tells a window that would
+ * not reach its limit before its reset from one with too few values to say.
+ * A reader takes an item only while `resetsAt` is later than its clock.
+ */
+export interface WindowForecast {
+  window: string | null;
+  from: number;
+  at: number;
+  used: number;
+  perHour: number;
+  reachesAt: number | null;
+  resetsAt: number;
 }
 
 /**
