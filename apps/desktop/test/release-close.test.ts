@@ -72,7 +72,7 @@ describe("the issues a description closes", () => {
     expect(closingIssues("A `span`, then Closes\n\n#90 across a paragraph's end.", "owner/project")).toEqual([]);
   });
 
-  it("reads a keyword after a backtick that opens no code span: one no run of its length closes in its own paragraph, or one after a backslash, as GitHub reads a span inside one block (round 1's finding 2)", () => {
+  it("reads a keyword after a backtick that opens no code span: one no run of its length closes in its own block, or one after a backslash, as GitHub reads a span inside one block (round 1's finding 2)", () => {
     expect(closingIssues("Press the ` key to open it.\n\nCloses #5\n\nThe `config` file.", "owner/project")).toEqual([5]);
     expect(closingIssues("A literal \\` mark.\n\nFixes #6 and the `x` path.", "owner/project")).toEqual([6]);
     expect(closingIssues("A literal \\` mark, then Fixes #8 and the `x` path.", "owner/project")).toEqual([8]);
