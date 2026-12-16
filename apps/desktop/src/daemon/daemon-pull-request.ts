@@ -677,7 +677,7 @@ export class PullRequestSubject {
    * client the lists.
    */
   private readOutputs(): void {
-    // A read makes up to three calls of gh in a row, and a turn's reads owe up to `github.ts#CHECKS_KEPT` outputs of each pull request they read. Unbounded, they could ask GitHub more than the 100 requests at once its secondary limit allows, beside the watch's own reads, each through a process of gh that holds tens of megabytes.
+    // A read makes up to three calls of gh in a row, and a turn's reads owe up to `pull-request-checks.ts#CHECKS_KEPT` outputs of each pull request they read. Unbounded, they could ask GitHub more than the 100 requests at once its secondary limit allows, beside the watch's own reads, each through a process of gh that holds tens of megabytes.
     const atOnce = 4;
     for (const [key, { workItemId, event, clock }] of this.owedOutputs) {
       if (this.closed || this.outputReads.size >= atOnce) return;

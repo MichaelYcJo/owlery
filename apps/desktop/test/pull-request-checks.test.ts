@@ -1,11 +1,11 @@
 // layer: logic
 // The checks of a pull request as Owlery reads them from what `gh pr view`'s
-// `statusCheckRollup` gives (`src/daemon/github.ts`): each check run and
+// `statusCheckRollup` gives (`src/daemon/pull-request-checks.ts`): each check run and
 // status context, the pull request's one state, an entry it cannot read, and
 // how many it keeps.
 import { describe, expect, it } from "vitest";
 import { failuresAfter } from "../src/daemon/check-failures";
-import { CHECKS_KEPT, checksOf, inspectedIn, newestRuns } from "../src/daemon/github";
+import { CHECKS_KEPT, checksOf, inspectedIn, newestRuns } from "../src/daemon/pull-request-checks";
 
 describe("the checks of a pull request, as gh pr view's statusCheckRollup gives them", () => {
   const run = (name: string, status: string, conclusion: string | null = null) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "inspection" });
