@@ -342,6 +342,25 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
     }
   });
 
+  it("names what came back before the wait for the machine and before what a pane's stage or a pane says, and says the lapse as the batch waiting for its pass while a handed section stands open and as the inspection lapsed once each is closed (W6)", () => {
+    const pass = on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [STAGE]) });
+    expect(secondRow(pass, undefined, false, 1)).toEqual({ says: "machine", text: "Check records came back (and 1 more) · Waiting for the machine (1 ahead)" });
+    const working = session(2, { state: "working", stateSince: NOW - MINUTE, stateText: "Running the tests" });
+    const waiting = session(2, { state: "waiting", stateSince: NOW - MINUTE, stateText: "May I run the tests?" });
+    const panes: [WorkItem, SessionInfo, string][] = [
+      [on({ inspection: lapsed, cameBack: back(null), paneStage: { kind: "fix-pass", round: 1, since: NOW - MINUTE } }), working, "pane-stage"],
+      [on({ inspection: lapsed, cameBack: back(null) }), working, "pane"],
+      [on({ inspection: lapsed, cameBack: back(null) }), waiting, "pane"],
+    ];
+    for (const [workItem, pane, why] of panes) {
+      expect(inboxLine(workItem, [pane], KINDS).why, why).toBe(why);
+      expect(secondRow(workItem, pane, false), why).toEqual({ says: "state", text: `Check records came back (and 1 more) · ${pane.stateText ?? ""}` });
+    }
+    const closed = (closes: ("open" | "fixed" | "rejected")[]): WorkItem["cameBack"] => ({ events: closes.map((close, at) => ({ kind: "check", name: at === 0 ? "records" : "lint", batch: 1, close })), cleared: null });
+    expect(secondRow(on({ inspection: lapsed, cameBack: closed(["fixed", "rejected"]) }), undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Inspection lapsed" });
+    expect(secondRow(on({ inspection: lapsed, cameBack: closed(["fixed", "open"]) }), undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Inspection lapsed, the batch waits for its pass" });
+  });
+
   it("says a check that failed at the new head as it says one otherwise, and every row as before where nothing came back", () => {
     expect(secondRow(on({ inspection: cleared, cameBack: back(AT) }), undefined, false)).toEqual({ says: "pull-request", text: "Check failed: lint" });
     expect(secondRow(on({ inspection: lapsed, cameBack: null }), undefined, false)).toEqual({ says: "inspection", text: "Inspection lapsed" });
