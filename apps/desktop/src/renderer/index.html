@@ -390,10 +390,10 @@
       #machine-caps input { flex: none; width: 8ch; }
       #machine-caps .cap-says { margin-top: var(--space-2); font-size: var(--size-caption); color: var(--ink-muted); }
       #machine-caps .cap-queue-head { margin: var(--space-4) 0 var(--space-2); }
-      #machine-caps :is(.cap-queue, .heavy-queue, .heavy-ran) { margin-bottom: 0; }
-      #machine-caps :is(.cap-queue, .heavy-queue, .heavy-ran) li { display: block; min-height: 0; padding: var(--space-2) 0; }
-      #machine-caps :is(.cap-queue, .heavy-queue, .heavy-ran) li > span { display: block; }
-      #machine-caps :is(.cap-queue, .heavy-queue, .heavy-ran) .detail { color: var(--ink-muted); }
+      #machine-caps :is(.cap-queue, .heavy-queue, .heavy-ran, .worktrees-left) { margin-bottom: 0; }
+      #machine-caps :is(.cap-queue, .heavy-queue, .heavy-ran, .worktrees-left) li { display: block; min-height: 0; padding: var(--space-2) 0; }
+      #machine-caps :is(.cap-queue, .heavy-queue, .heavy-ran, .worktrees-left) li > span { display: block; }
+      #machine-caps :is(.cap-queue, .heavy-queue, .heavy-ran, .worktrees-left) .detail { color: var(--ink-muted); }
       .line .first, .line .second { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
       .line .first { height: 18px; }
       .line .second { height: 17px; padding-left: calc(var(--icon) + var(--space-4)); }

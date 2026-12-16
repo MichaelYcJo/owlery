@@ -60,6 +60,20 @@ export function heavyRanRows(ran: readonly HeavyRan[]): { title: string; detail:
   return ran.map((row) => ({ title: `${row.repoName} · ${row.name}`, detail: heavyRanSays(row, ageOf(0, row.longestMs)) }));
 }
 
+/** What a person does about a ready worktree the daemon could not remove, as the Machine dialog says it under why the worktree was not removed. It holds for each why the keeper gives: git's refusal, a worktree git no longer lists, and a repository git could not list. */
+const LEFT_BY_HAND = "Once you remove this folder by hand, the daemon's next start stops naming it and, where it can read the repository, removes any record git still keeps of it.";
+
+/**
+ * The ready worktrees the daemon could not remove, as the Machine dialog lists
+ * them at the end of the row "Worktrees": each by its folder, and on the line
+ * under it why it was not removed, then what the person does by hand. None
+ * against a daemon that sent no `machine` or none of them, one of an earlier
+ * build among them.
+ */
+export function leftWorktreeRows(machine: Machine | null): { title: string; detail: string }[] {
+  return (machine?.worktrees.left ?? []).map(({ folder, why }) => ({ title: folder, detail: `${/[.!?]$/.test(why) ? why : `${why}.`} ${LEFT_BY_HAND}` }));
+}
+
 /** How many sessions go before the session of the stage a work item's running chain begins, in the daemon's queue, or null where that session does not wait for the machine, where the chain does not run, and against a daemon that keeps no cap. A session of the work item that no stage of its chain names counts for nothing here. */
 export function stageAhead(workItem: WorkItem, machine: Machine | null): number | null {
   const chain = chainOf(workItem);

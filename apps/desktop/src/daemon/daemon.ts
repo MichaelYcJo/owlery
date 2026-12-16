@@ -364,6 +364,7 @@ export class Daemon {
       headlessList: () => this.clientsSubject.headlessList(),
       worktreeNamed: (folder) => this.workItems.worktreeNamed(folder),
       readyWorktrees: () => this.ready.readyWorktrees(),
+      leftWorktrees: () => this.ready.leftWorktrees(),
     });
     this.ready = new ReadyKeeper(options, { store: this.store, turnGiver: () => this.machine.turnGiver(), planDisk: (repo) => this.machine.planDisk(repo), measureFolder: (folder, keep) => this.machine.measureFolder(folder, keep), worktreesCounted: () => this.machine.worktreesCounted(), chosenBase: (repo) => this.repositories.chosenBase(repo), queueChange: (step) => this.queueChange(step), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.times = new RecordTimes(options.runDir);

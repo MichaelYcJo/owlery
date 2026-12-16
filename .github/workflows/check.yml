@@ -1,12 +1,16 @@
 # Runs the workspace's checks on every pull request into `main` and into a
-# release branch, so a pull request whose suite fails shows red, and reports
-# them as one job, `check`. The job `changes` runs the documents' leg and
-# decides from the changed paths whether the suite runs, by the rule of the
-# broad gate (`scripts/gate.mjs`): a change of documents the suite does not
-# read runs no suite. For any other change, the layers before the built app
-# run in the shards of `unit` and the built-app files in `app`, each of which
-# keeps its times record as an artifact of the run, and `changes` deals the
-# shards' files by the times of the newest earlier run that kept them.
+# release branch, and reports them as one job, `check`. The job `changes`
+# runs the documents' leg and decides from the changed paths whether the
+# suite runs, by the rule of the broad gate (`scripts/gate.mjs`): a change of
+# documents the suite does not read runs no suite. The suite runs here only
+# on a pull request into `main`, the release's or a draft's: for a pull
+# request into a release branch the run of the suite is its work item's
+# broad gate on the owner's Mac, so that pull request asks for no macOS
+# runner and waits on none (issue #1334). On a pull request into `main`, for
+# a change that is no document, the layers before the built app run in the
+# shards of `unit` and the built-app files in `app`, each of which keeps its
+# times record as an artifact of the run, and `changes` deals the shards'
+# files by the times of the newest earlier run that kept them.
 # The job `changes` also names each file past the guide that the change grew
 # (`scripts/file-sizes-notice.mjs`), which decides nothing. The job
 # `slowdowns` lists each file and case of the run that ran slower than its
@@ -88,7 +92,7 @@ jobs:
       # with each shard running vitest's slice.
       - name: deal the shards by the times of an earlier run
         id: deal
-        if: steps.decide.outputs.decision == 'suite'
+        if: steps.decide.outputs.decision == 'suite' && github.base_ref == 'main'
         continue-on-error: true
         timeout-minutes: 2
         env:
@@ -107,7 +111,7 @@ jobs:
   # fallback's `--shard=<n>/<count>`, which `check-workflow.test.ts` holds equal.
   unit:
     needs: changes
-    if: needs.changes.outputs.decision == 'suite'
+    if: needs.changes.outputs.decision == 'suite' && github.base_ref == 'main'
     runs-on: macos-latest
     timeout-minutes: 30
     strategy:
@@ -181,7 +185,7 @@ jobs:
 
   app:
     needs: changes
-    if: needs.changes.outputs.decision == 'suite'
+    if: needs.changes.outputs.decision == 'suite' && github.base_ref == 'main'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -236,7 +240,7 @@ jobs:
   # `check` does not wait for it, so the list decides nothing.
   slowdowns:
     needs: [changes, unit, app]
-    if: always() && needs.changes.outputs.decision == 'suite'
+    if: always() && needs.changes.outputs.decision == 'suite' && github.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -266,8 +270,10 @@ jobs:
         run: node apps/desktop/scripts/slowdowns.mjs --hosted --current="$RUNNER_TEMP/this-run" --records="$RUNNER_TEMP/earlier-runs" --repo="$REPO" --run="$RUN" --summary="$GITHUB_STEP_SUMMARY"
 
   # The one result. GitHub gives a matrix job one result, `success` only
-  # where each of its jobs succeeded. A documents-only change skips `unit`
-  # and `app`, and that is a success here alone.
+  # where each of its jobs succeeded. `unit` and `app` are skipped for a
+  # change of documents alone and for any change into a release branch, and
+  # that is a success here alone: a change that runs the suite into `main`
+  # needs both to succeed, so a condition that wrongly skips them fails here.
   check:
     needs: [changes, unit, app]
     if: always()
@@ -280,9 +286,12 @@ jobs:
           DECISION: ${{ needs.changes.outputs.decision }}
           UNIT: ${{ needs.unit.result }}
           APP: ${{ needs.app.result }}
+          BASE: ${{ github.base_ref }}
         run: |
-          case "$CHANGES $DECISION $UNIT $APP" in
-            "success suite success success") echo "The change runs the suite, and every shard of unit and the job app succeeded." ;;
-            "success documents skipped skipped") echo "The change is of documents the suite does not read, and the documents' leg passed." ;;
-            *) echo "changes: $CHANGES, its decision: ${DECISION:-none}, unit: $UNIT, app: $APP. check succeeds where changes and each job the decision needs succeeded."; exit 1 ;;
+          if [ "$BASE" = main ]; then kind=main; else kind=release; fi
+          case "$CHANGES $DECISION $kind $UNIT $APP" in
+            "success suite main success success") echo "The change runs the suite into main, and every shard of unit and the job app succeeded." ;;
+            "success suite release skipped skipped") echo "The change into a release branch runs no suite here, its work item's broad gate ran it, and the documents' leg passed." ;;
+            "success documents "*" skipped skipped") echo "The change is of documents the suite does not read, and the documents' leg passed." ;;
+            *) echo "changes: $CHANGES, its decision: ${DECISION:-none}, its base: ${BASE:-none}, unit: $UNIT, app: $APP. check succeeds where changes succeeded and unit and app succeeded under suite into main, or were skipped under documents or under suite into a release branch."; exit 1 ;;
           esac

@@ -5,7 +5,7 @@
 // calls `startApp` in the body of its group and imports what its case reads.
 import { execFileSync } from "node:child_process";
 import { createConnection, type Socket } from "node:net";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
@@ -21,6 +21,8 @@ import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
 import { PR_POLL_MS } from "../src/daemon/github";
 import { gateText } from "../src/daemon/inspection-records";
 import { PANES_FILE } from "../src/daemon/pane-records";
+import { READY_REASON } from "../src/daemon/ready-worktree";
+import { READY_FILE } from "../src/daemon/ready-worktrees-file";
 import { MARKER } from "../src/shared/protocol-repository";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
@@ -43,6 +45,8 @@ import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, 
 
 export let app: BuiltApp;
 export let made: ReturnType<typeof temporaryRepository>;
+/** The folder the ready worktree the daemon cannot remove stands in, made apart from `made` so that its path in the Machine dialog's shot names no folder of the temporary place of the machine the run ran on, once the scene has made it. */
+let unremoved = "";
 
 export const SHOWN_ID = WORK_ITEMS.findIndex(({ title }) => title === SHOWN) + 1;
 export const SIDEBAR_LINE = `#repositories button[data-work-item="${SHOWN_ID}"]`;
@@ -367,6 +371,12 @@ export function startApp(): void {
       }
       handed.push({ ...item(STORED.indexOf(issue.title) + 1, issue.title, at), request: 1 });
     }
+    // A ready worktree the run's file lists as leaving, under git's lock, whose `.git` file is a folder: git refuses its removal and its repair does not answer the refusal, so the daemon's start leaves it standing and the Machine dialog names it.
+    unremoved = realpathSync(mkdtempSync(join("/tmp", "owlery-")));
+    const unremovedAt = join(unremoved, "worktrees", "project", ".owlery-ready-a1b2c3");
+    git(made.repo, "worktree", "add", "--detach", "--lock", "--reason", READY_REASON, unremovedAt);
+    rmSync(join(unremovedAt, ".git"));
+    mkdirSync(join(unremovedAt, ".git"));
     const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, { ...item(BUILDING_ID, BUILDING, buildingAt), chain: buildingChain }, item(TOOK_ID, TOOK, tookAt), ...handed, { ...item(ALONE_ID, ALONE, aloneAt), chain: aloneChain }, { ...item(MERGED_ID, MERGED, mergedAt), pullRequest: mergedPullRequest }, { ...item(HELD_ID, HELD, heldAt), chain: heldChain, accountId: HANDED_ID }], hotfixMerges: [{ workItemId: WORK_ITEMS.length + 1, ...HOTFIX_MERGE, at: stored - 2 * 24 * 60 * 60_000 }] };
     app = await BuiltApp.start(
       { SHELL: SAMPLE_PANE, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config, ...sharedOnGitHub(made.base) },
@@ -376,6 +386,7 @@ export function startApp(): void {
         // The daemon's `gh` is the run's own stand-in, which the login shell already names (fixtures/sample-pane.sh), and not the suite's, which answers no call.
         gh: join(__dirname, "fixtures", "sample-gh", "gh"),
         writeRun: (runDir) => {
+          writeFileSync(join(runDir, READY_FILE), JSON.stringify({ repositories: {}, leaving: { [unremovedAt]: made.repo } }), { mode: 0o600 });
           writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: STORED.length + 1, nextRepositoryId: 2, nextGroupId: 1, nextRequestId: 2, repositories: [repository] }));
           // One account handed over by its folder, an empty one of the run's own. The parked work item's shell pane runs under it, so the account's block in the usage panel offers no refresh and counts that pane, and no refresh starts. Its row in the Accounts dialog says it is signed in, as the CLI last said, so the dialog draws a sign-in. It holds the limit values a session last handed over, so the usage meter and the usage panel draw them.
           // The record of a Claude Code pane of the queued work item that an earlier daemon ran, whose agent was working when its process ended: the daemon lists it again as an ended pane that offers its resume and says the turn was cut (#61).
@@ -673,5 +684,6 @@ export function startApp(): void {
     for (const socket of asking) socket.destroy();
     await app?.stop();
     made?.remove();
+    if (unremoved !== "") rmSync(unremoved, { recursive: true, force: true });
   }, STOP_MS);
 }

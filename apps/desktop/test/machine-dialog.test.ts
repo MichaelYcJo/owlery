@@ -1,14 +1,16 @@
 // layer: app
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { readDiscovery } from "../src/daemon/discovery";
+import { READY_REASON } from "../src/daemon/ready-worktree";
+import { readKeepings, READY_FILE } from "../src/daemon/ready-worktrees-file";
 import { deleteSays } from "../src/renderer/view/removal";
 import { MARKER } from "../src/shared/protocol-repository";
-import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
-import { until } from "./waits";
+import { atRestAfterFailure, BuiltApp, STOP_MS, untilGone } from "./built-app";
+import { STATE_MS, until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
 
@@ -441,5 +443,80 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
     await app.until(`document.getElementById("delete-says").textContent !== ${JSON.stringify(deleteSays(null))}`, "the loss in the delete dialog");
     await app.click("#delete-cancel");
     await app.until(`!document.getElementById("delete-dialog").open`, "the delete dialog closed");
+  });
+});
+
+// A third start: the run folder's `ready-worktrees.json` lists a ready worktree whose `.git` file is a folder, so git refuses its removal and its repair does not answer the refusal.
+describe.skipIf(process.platform !== "darwin")("the ready worktree the daemon could not remove, in the Machine dialog of the built app", () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  let folder = "";
+  const BY_HAND = "Once you remove this folder by hand, the daemon's next start stops naming it and, where it can read the repository, removes any record git still keeps of it.";
+  const listed = (): string[] => git(made.repo, "worktree", "list", "--porcelain").split("\n");
+  /** The dialog's part of the row "Worktrees" that names such worktrees: the caption where it is shown, and each entry's two lines, whether its second line is cut. */
+  const left = (): Promise<{ inRow: boolean; caption: string | null; entries: { name: string; detail: string; muted: boolean; cut: boolean }[] }> =>
+    app.evaluate(`(() => {
+      const row = document.querySelector('#machine-caps [data-cap="worktrees"]');
+      const head = document.getElementById("machine-left-head");
+      const muted = getComputedStyle(row.querySelector(".cap-says")).color;
+      return {
+        inRow: row.contains(head),
+        caption: head && head.offsetParent !== null ? head.textContent : null,
+        entries: [...row.querySelectorAll(".worktrees-left li")].map((entry) => {
+          const detail = entry.querySelector(".detail");
+          return { name: entry.querySelector(".name").textContent, detail: detail.textContent, muted: getComputedStyle(detail).color === muted, cut: detail.scrollWidth > detail.clientWidth };
+        }),
+      };
+    })()`);
+
+  beforeAll(async () => {
+    made = temporaryRepository();
+    folder = join(made.root, "project", ".owlery-ready-a1b2c3");
+    git(made.repo, "worktree", "add", "--detach", "--lock", "--reason", READY_REASON, folder);
+    rmSync(join(folder, ".git"));
+    mkdirSync(join(folder, ".git"));
+    app = await BuiltApp.start(
+      { SHELL: "/usr/bin/true", OWLERY_WORKTREES: made.root },
+      { writeRun: (runDir) => writeFileSync(join(runDir, READY_FILE), JSON.stringify({ repositories: {}, leaving: { [folder]: made.repo } })) },
+    );
+    await app.until(`document.getElementById("status")?.textContent === "Daemon running, no agent"`, "the daemon's state in the status line");
+  }, 120_000);
+
+  afterAll(async () => {
+    expect(await app?.stop()).toEqual([]);
+    made?.remove();
+  }, STOP_MS);
+
+  afterEach(atRestAfterFailure(() => app));
+
+  it("names under the caption \"Ready worktrees not removed\", at the end of the row \"Worktrees\", the folder git refused to remove and git's line, keeps it locked and listed, and after the person removed the folder by hand and the daemon started again names nothing and the file lists nothing (scenarios Said in the Machine dialog and Removed by hand)", async () => {
+    const runDir = join(app.userData, "run");
+    await app.click("#machine-button");
+    await app.until(`document.getElementById("machine-dialog").open && document.querySelectorAll("#machine-caps .worktrees-left li").length === 1`, "the worktree the daemon could not remove, in the dialog");
+    const shown = await left();
+    expect(shown).toMatchObject({ inRow: true, caption: "Ready worktrees not removed", entries: [{ name: folder, muted: true, cut: false }] });
+    expect(shown.entries[0]?.detail).toMatch(/^fatal: validation failed, cannot remove working tree: .*\. Once you remove this folder by hand/u);
+    expect(shown.entries[0]?.detail.endsWith(BY_HAND)).toBe(true);
+    // git still lists it locked, and the file still lists it.
+    expect(listed()).toEqual(expect.arrayContaining([`worktree ${folder}`, `locked ${READY_REASON}`]));
+    expect(readKeepings(runDir).leaving).toEqual(new Map([[folder, made.repo]]));
+    await app.click("#machine-cancel");
+    await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+
+    // The person removes the folder by hand. A daemon.json with no build makes the window's load replace the daemon, which runs nothing, with one of this build.
+    rmSync(folder, { recursive: true });
+    const earlier = readDiscovery(runDir);
+    if (!earlier) throw new Error("the daemon wrote no discovery file");
+    writeFileSync(join(runDir, "daemon.json"), JSON.stringify({ port: earlier.port, token: earlier.token, pid: earlier.pid }));
+    await app.cdp("Page.reload");
+    expect(await untilGone([earlier.pid], STATE_MS), "the earlier daemon, still there").toEqual([]);
+    await until(() => (readKeepings(runDir).leaving.size === 0 ? true : undefined), "the file listing nothing", { read: () => [...readKeepings(runDir).leaving.keys()] });
+    await app.until(`document.getElementById("status")?.textContent === "Daemon running, no agent"`, "the status line of a window attached to the new daemon");
+    expect(listed().some((line) => line.includes(".owlery-ready-"))).toBe(false);
+    await app.click("#machine-button");
+    await app.until(`document.getElementById("machine-dialog").open`, "the Machine dialog");
+    expect(await left()).toEqual({ inRow: true, caption: null, entries: [] });
+    await app.click("#machine-cancel");
+    await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
   });
 });
