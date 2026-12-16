@@ -140,29 +140,44 @@ export function writingSays(events: readonly Pick<CommentEvent, "author">[]): st
  *   request whose checks passed, and in `before` it did not. It says that the
  *   inspection cleared again and names what came back
  *   (`came-back.ts#clearedAgainSays`), and the pull request's own
- *   notification of a finish is not given for the same change.
+ *   notification of a finish is not given for the same change. Where
+ *   `endsTold` already names that cleared commit for the work item, neither
+ *   is given.
+ *
+ * `endsTold` is the cleared commit of the last way back's end found for each
+ * work item, by its id, which the caller keeps across the lists: the call
+ * adds each end it finds, a muted work item's and the one in front among
+ * them, so a way back's end is told once. Right after the push GitHub may
+ * list no check of the new head, so the line comes from the cleared
+ * inspection, then from the checks that run, and then from the cleared
+ * inspection again, and two lists alone read an end at the first and the
+ * third.
  *
  * None is given for a work item whose notifications are muted, nor for
  * `inFront`, the work item whose view is in front of a focused window. An
  * archived work item is not among `workItems`, so none is given for one.
  */
-export function pullRequestNotifications(before: readonly WorkItem[], workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[], inFront: number | undefined): { workItemId: number; title: string; body: string }[] {
-  return workItems
-    .filter((workItem) => !workItem.muted && workItem.id !== inFront)
-    .flatMap((workItem) => {
-      const pullRequest = pullRequestOf(workItem);
-      if (pullRequest === null) return [];
-      const told = (body: string) => ({ workItemId: workItem.id, title: workItem.title, body });
-      const earlier = before.find((item) => item.id === workItem.id);
-      const was = earlier ? pullRequestOf(earlier) : null;
-      const wrote = newWriting(pullRequest, was);
-      const changed = [...newFailures(pullRequest, was).map((event) => told(checkFailedSays(event.name))), ...(wrote.length > 0 ? [told(writingSays(wrote))] : [])];
-      const why = lineStateOf(workItem, workItems, sessions, paneKinds).why;
-      if (workItem.cameBack && wayBackEnds(earlier, earlier ? lineStateOf(earlier, before, sessions, paneKinds).why : null, workItem, why)) return [...changed, told(clearedAgainSays(workItem.cameBack))];
-      const gives = pullRequestRow(pullRequest).is;
-      if (why === null || !BRANCH_ROWS.includes(why) || gives !== "finished") return changed;
-      return was !== null && pullRequestRow(was).is === gives ? changed : [...changed, told(stateHeading(gives))];
-    });
+export function pullRequestNotifications(before: readonly WorkItem[], workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[], inFront: number | undefined, endsTold: Map<number, string> = new Map()): { workItemId: number; title: string; body: string }[] {
+  return workItems.flatMap((workItem) => {
+    const pullRequest = pullRequestOf(workItem);
+    if (pullRequest === null) return [];
+    const earlier = before.find((item) => item.id === workItem.id);
+    const why = lineStateOf(workItem, workItems, sessions, paneKinds).why;
+    const cleared = workItem.cameBack?.cleared ?? null;
+    const ending = cleared !== null && wayBackEnds(earlier, earlier ? lineStateOf(earlier, before, sessions, paneKinds).why : null, workItem, why);
+    const ends = ending && workItem.cameBack && endsTold.get(workItem.id) !== cleared ? workItem.cameBack : null;
+    if (ends !== null && cleared !== null) endsTold.set(workItem.id, cleared);
+    if (workItem.muted || workItem.id === inFront) return [];
+    const told = (body: string) => ({ workItemId: workItem.id, title: workItem.title, body });
+    const was = earlier ? pullRequestOf(earlier) : null;
+    const wrote = newWriting(pullRequest, was);
+    const changed = [...newFailures(pullRequest, was).map((event) => told(checkFailedSays(event.name))), ...(wrote.length > 0 ? [told(writingSays(wrote))] : [])];
+    // An end told already, at the same cleared commit, tells nothing more, and no finish of the pull request either.
+    if (ending) return ends === null ? changed : [...changed, told(clearedAgainSays(ends))];
+    const gives = pullRequestRow(pullRequest).is;
+    if (why === null || !BRANCH_ROWS.includes(why) || gives !== "finished") return changed;
+    return was !== null && pullRequestRow(was).is === gives ? changed : [...changed, told(stateHeading(gives))];
+  });
 }
 
 /**

@@ -68,6 +68,8 @@ export const held = {
   heavyRan: [] as HeavyRan[],
   /** The work items the summary lists, worked out at `ready` from that look and the lists of the load, and held until the next load: the ids of the ones that changed since the look, and the ones `ready` carried without an inspection reading, which join where their inspection was then given or lapsed since the look (./view/summary, `changedSet` and `changedSetAfter`). What each says is worked out again from the lists the window holds (`changes`). */
   changed: { ids: [], unread: [] } as ChangedSet,
+  /** The cleared commit of the last way back's end the window found for each work item, by its id, so a way back's end is told once (./view/notifications, `pullRequestNotifications`). It is kept nowhere else, so a load starts with none. */
+  wayBacksTold: new Map<number, string>(),
   /** The work item whose view is on screen, or nothing while another screen is. It is kept nowhere else, so a reload opens on the summary or on the inbox. */
   viewing: undefined as number | undefined,
   /** The repository whose archived work items the archived screen lists: the one it was last opened on, or nothing before it was opened. */

@@ -80,6 +80,20 @@ describe("the notifications of a way back (#72, W7)", () => {
     expect(notified([wayBack("pending")], wayBack("passed", { cameBack: { events: [{ kind: "comment", name: null, batch: 2, close: "fixed" }], cleared: AGAIN_AT } }))).toEqual([{ ...told, body: "Inspection cleared again after a deleted account's comment came back" }]);
   });
 
+  it("raises one notification for a way back whose new head GitHub first lists with no check, then with its checks running, then passed, and no finish of the pull request after it, where the caller keeps the ends told across the lists", () => {
+    const told = { workItemId: 1, title: "Fix the login bug", body: "Inspection cleared again after check records came back (and 1 more)" };
+    const pushing = wayBack("failed", { inspection: { state: "lapsed", commit: CLEARED_AT, why: null }, cameBack: back(null), chain: { state: "running", says: "", since: 5, stages: [{ kind: "pull-request", round: 2, state: "working", failure: null, startedAt: 5, endedAt: null, headlessId: null, refusals: 0, gate: null }] } });
+    const lists = [pushing, wayBack("none"), wayBack("pending"), wayBack("passed")];
+    const endsTold = new Map<number, string>();
+    const raised = lists.slice(1).map((now, at) => pullRequestNotifications([lists[at] ?? now], [now], [], KINDS, undefined, endsTold));
+    expect(raised).toEqual([[told], [], []]);
+    expect(endsTold).toEqual(new Map([[1, AGAIN_AT]]));
+    // An end found while the work item is muted is told by none, and not again once it is not.
+    const quiet = new Map<number, string>();
+    expect(pullRequestNotifications([pushing], [wayBack("none", { muted: true })], [], KINDS, undefined, quiet)).toEqual([]);
+    expect(pullRequestNotifications([wayBack("pending")], [wayBack("passed")], [], KINDS, undefined, quiet)).toEqual([]);
+  });
+
   it("raises none where the way back had ended in the earlier lists at the same cleared commit, where the line comes from another row, where the earlier lists held no reading of the branch or no such work item, and for a muted work item or the one in front", () => {
     expect(notified([wayBack("passed")], wayBack("passed"))).toEqual([]);
     // A check that fails at the new head says its failure, and no way back ended.
