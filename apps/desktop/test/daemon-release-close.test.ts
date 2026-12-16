@@ -51,8 +51,9 @@ function environment(): Record<string, string> {
  * fails with the words `refuse-<number>` holds where it stands, and otherwise
  * makes the merge commit on the remote's `main` as GitHub's merge does and
  * notes `merged <number>`. A branch's name stands in a file's name with `_` for each
- * `/`. The next call fails with the words `fail` holds, once. Any other call
- * exits 97.
+ * `/`. The next call fails with the words `fail` holds, once. While `hold`
+ * stands, each call notes its process id in `held` and stands until a signal
+ * ends it or the case's folder is gone. Any other call exits 97.
  */
 function closeGh(base: string, remote: string) {
   const folder = join(base, "close-gh");
@@ -63,6 +64,7 @@ function closeGh(base: string, remote: string) {
       `d='${folder}'; R='${remote}'`,
       'printf \'%s\\n\' "$*" >> "$d/calls"',
       'if [ -e "$d/fail" ]; then cat "$d/fail" >&2; rm -f "$d/fail"; exit 1; fi',
+      'if [ -e "$d/hold" ]; then echo $$ >> "$d/held"; while [ -e "$0" ]; do sleep 0.05; done; exit 0; fi',
       'case "$1 $2" in',
       '  "api repos/{owner}/{repo}/pulls?"*) b=$(printf \'%s\' "$2" | sed \'s/.*base=\\([^&]*\\).*/\\1/; s/%2F/_/g\'); cat "$d/pulls-$b" 2>/dev/null ;;',
       '  "pr list") h=$(printf \'%s\' "$4" | tr / _); cat "$d/listed-$h" 2>/dev/null || echo "[]" ;;',
@@ -93,6 +95,7 @@ function closeGh(base: string, remote: string) {
     gh: [at("gh")] as [string],
     calls: (): string[] => (existsSync(at("calls")) ? readFileSync(at("calls"), "utf8").split("\n").filter((line) => line !== "") : []),
     body: (): string => readFileSync(at("body"), "utf8"),
+    held: (): number[] => (existsSync(at("held")) ? readFileSync(at("held"), "utf8").split("\n").filter((line) => line !== "").map(Number) : []),
     set: (name: string, text = "") => writeFileSync(at(name), text),
     drop: (name: string) => rmSync(at(name), { force: true }),
   };
@@ -284,6 +287,24 @@ describe("the daemon's close of a release", () => {
     expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.includes("/compare/"))).toEqual([]);
     held.end();
     await w.release("0.8.0", (release) => release.state === "closed");
+  });
+
+  it("ends the call of gh under way at the daemon's close, waits for it, and keeps nothing of the read it cut (A10)", async () => {
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { before: (gh) => gh.set("hold") });
+    const [pid] = await w.c.until(() => (w.gh.held().length > 0 ? w.gh.held() : undefined));
+    await w.d.close();
+    const alive = (): boolean => {
+      try {
+        process.kill(pid as number, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect(alive()).toBe(false);
+    const kept = JSON.parse(readFileSync(join(w.base, "run", RELEASES_FILE), "utf8")) as { releases: Release[] };
+    expect(kept.releases[0]?.close ?? null).toBeNull();
+    expect(w.gh.calls()).toHaveLength(1);
   });
 
   it("merges two releases of one repository into main one at a time, and the second waits until its head holds the first's merge (A16)", async () => {
