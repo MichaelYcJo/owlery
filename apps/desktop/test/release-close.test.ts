@@ -4,7 +4,8 @@
 // H4): whether a close is owed and what holds it, the keywords that close an
 // issue, the release's pull request and its tag.
 import { describe, expect, it } from "vitest";
-import { type CloseFacts, type CloseWorkItem, closeOwed, closingIssues, pullRequestBody, pullRequestTitle, releaseTagOf } from "../src/daemon/release-close";
+import type { MergeReads } from "../src/daemon/chain/pull-request";
+import { type CloseFacts, type ClosePullRequest, type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, closingIssues, codeSpan, pullRequestBody, pullRequestTitle, releaseTagOf } from "../src/daemon/release-close";
 
 const merged = (issue: number): CloseWorkItem => ({ issue, branch: `feat/${String(issue)}-work`, archived: false, pullRequest: { number: issue + 1000, state: "merged" } });
 const SETTLED: CloseFacts = { branch: "release/v0.9.0", workItems: [merged(919), merged(147)], openPullRequests: [], unsettled: [] };
@@ -82,8 +83,8 @@ describe("the release's pull request and its tag", () => {
         "",
         "## Pull requests of the release",
         "",
-        "- #1316 feat: ask who merges the release",
-        "- #1328 feat: a ready worktree",
+        "- #1316 `feat: ask who merges the release`",
+        "- #1328 `feat: a ready worktree`",
         "",
         "## Issues it closes",
         "",
@@ -95,12 +96,55 @@ describe("the release's pull request and its tag", () => {
 
   it("writes no heading of the issues where no description closes one, and none of the pull requests where none merged", () => {
     expect(pullRequestBody(release, "owner/project", [{ number: 1, title: "docs: a note", body: "Part of #2" }])).toBe(
-      "Owlery opened this pull request to close release 0.8.0, merging `release/v0.8.0` into `main`.\n\n## Pull requests of the release\n\n- #1 docs: a note",
+      "Owlery opened this pull request to close release 0.8.0, merging `release/v0.8.0` into `main`.\n\n## Pull requests of the release\n\n- #1 `docs: a note`",
     );
     expect(pullRequestBody(release, "owner/project", [])).toBe("Owlery opened this pull request to close release 0.8.0, merging `release/v0.8.0` into `main`.");
   });
 
+  it("writes each title as a code span, so a title with a closing keyword before a reference closes no issue, fenced past the backticks it holds (H3)", () => {
+    const body = pullRequestBody(release, "owner/project", [{ number: 5, title: "fix #12 crash", body: "Part of #12" }]);
+    expect(body).toBe("Owlery opened this pull request to close release 0.8.0, merging `release/v0.8.0` into `main`.\n\n## Pull requests of the release\n\n- #5 `fix #12 crash`");
+    expect([codeSpan("a `b` c"), codeSpan("``x`` y"), codeSpan("`starts"), codeSpan("ends`")]).toEqual(["``a `b` c``", "``` ``x`` y ```", "`` `starts ``", "`` ends` ``"]);
+  });
+
   it("names the tag v<version> and gives it the message Release <version> (H4)", () => {
     expect(releaseTagOf("0.8.0")).toEqual({ name: "v0.8.0", message: "Release 0.8.0" });
+  });
+});
+
+describe("whether the close merges the release's pull request", () => {
+  const ready: ClosePullRequest = { number: 90, state: "open", base: "main", draft: false, head: "abc1234def", checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], inspected: true };
+  const given = { defaultBranch: "main", pullRequest: ready, unsettled: [] };
+  const reads: MergeReads = { method: { method: "merge", why: null }, runs: { ended: true, why: null }, tip: { holds: true, why: null } };
+
+  it("asks for the reads of GitHub only once every other condition holds, and merges with the method they give once they hold too (A5)", () => {
+    expect(closeMergeOwed({ ...given, reads: null })).toEqual({ owed: "read" });
+    expect(closeMergeOwed({ ...given, reads })).toEqual({ owed: true, method: "merge" });
+  });
+
+  it("waits, with the sentence of the first that does not hold, for the base, the draft, each check, the inspection and the settle at the head, in that order (A5, A15)", () => {
+    const held = (pullRequest: Partial<ClosePullRequest>, unsettled: { directory: string; why: string | null }[] = []) => closeMergeOwed({ ...given, pullRequest: { ...ready, ...pullRequest }, unsettled, reads });
+    expect(held({ base: "release/v0.8.0", draft: true })).toEqual({ owed: false, says: "Owlery merges the release's pull request #90 only into main, the release's default branch, and it merges into release/v0.8.0." });
+    expect(held({ draft: true, checks: "failed" })).toEqual({ owed: false, says: "Owlery merges the release's pull request #90 once it is no draft." });
+    expect(held({ checks: "pending" })).toEqual({ owed: false, says: "A check on the head of the release's pull request #90 still runs, and Owlery merges once every check has passed." });
+    expect(held({ checks: "failed", list: [{ name: "check", state: "failed", link: null }] })).toEqual({ owed: false, says: "The check check failed on the head of the release's pull request #90, so Owlery does not merge it." });
+    const uninspected = "GitHub lists no check inspection that concluded SUCCESS on the head of the release's pull request #90, so Owlery does not merge it.";
+    expect(held({ inspected: false })).toEqual({ owed: false, says: uninspected });
+    expect(held({ checks: "none" })).toEqual({ owed: false, says: uninspected });
+    expect(held({}, [{ directory: "agentory/threads/1-a", why: null }])).toEqual({ owed: false, says: "The head of the release's pull request #90 holds agentory/threads/1-a, which the settle removes, so Owlery does not merge it." });
+  });
+
+  it("waits, with the read's own sentence, for the method, then the base's tip, then the runs of the head (A5, A6, A16)", () => {
+    const held = (more: Partial<MergeReads>) => closeMergeOwed({ ...given, reads: { ...reads, ...more } });
+    expect(held({ method: { method: null, why: "no method" }, tip: { holds: false, behind: 1, why: "behind" } })).toEqual({ owed: false, says: "no method" });
+    expect(held({ tip: { holds: false, behind: 1, why: "behind" }, runs: { ended: false, reason: "running", why: "running" } })).toEqual({ owed: false, says: "behind" });
+    expect(held({ runs: { ended: false, reason: "running", why: "running" } })).toEqual({ owed: false, says: "running" });
+  });
+
+  it("says what a close waits for after its pull request opened or stopped (A8, A9, A11)", () => {
+    expect(closeSays.personMerges(90, "main", "v0.8.0")).toBe("The release's pull request #90 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.");
+    expect(closeSays.tagWaits(90, "abcdef0123", "v0.8.0")).toBe("The release's pull request #90 merged as abcdef0, and the close waits for the tag `v0.8.0` on that commit.");
+    expect(closeSays.closed(90)).toBe("The release's pull request #90 was closed without a merge, so the close stopped: reopen it to continue the close.");
+    expect(closeSays.failed("0.8.0", "gh pr view exited with code 1: HTTP 502.")).toBe("Owlery could not read the close of release 0.8.0, and reads it again: gh pr view exited with code 1: HTTP 502.");
   });
 });

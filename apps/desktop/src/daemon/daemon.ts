@@ -34,6 +34,7 @@ import { ArchiveSubject } from "./daemon-archive";
 import { CreationSubject } from "./daemon-creation";
 import { ReadyKeeper } from "./ready-worktree";
 import { ReleasesSubject } from "./daemon-releases";
+import { ReleaseCloseSubject, type ReleaseCloseOptions } from "./daemon-release-close";
 import { ReadsSubject } from "./daemon-reads";
 import { DiffsSubject } from "./daemon-diffs";
 import { LineCommentsSubject } from "./daemon-line-comments";
@@ -59,7 +60,7 @@ import { BaseFetches } from "./worktree-bases";
 import { SourceReads } from "./source-reads";
 import type { CommitBounds } from "./worktree-stands";
 import type { PortsOptions } from "./worktree-ports";
-export interface DaemonOptions extends DraftsOptions {
+export interface DaemonOptions extends DraftsOptions, ReleaseCloseOptions {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */
   paneKinds: readonly PaneKindInfo[];
@@ -207,8 +208,9 @@ export class Daemon {
   private readonly creation: CreationSubject;
   // The ready worktrees: the switch of each repository, the worktree made ahead with its setup run at the machine's last place, its refresh, and the ones it finds again at the daemon's start.
   private readonly ready: ReadyKeeper;
-  // The releases: the dialog that opens one from a milestone's issues, its opening's steps, and the releases the lists carry, kept in `releases.json` of the run folder.
+  // The releases: the dialog that opens one from a milestone's issues, its opening's steps, and the releases the lists carry, kept in `releases.json` of the run folder; and each release's close, its pull request into the default branch, its merge where the person gave it and its tag.
   private readonly releases: ReleasesSubject;
+  private readonly releaseClose: ReleaseCloseSubject;
   // The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet.
   private readonly reads: ReadsSubject;
   // The diffs: a client's reads of a work item's Changes tab, a source's files, one file's hunks and a file as a commit holds it.
@@ -644,6 +646,7 @@ export class Daemon {
       chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain),
       inspectionOf: (item, head) => this.reads.inspectionOf(item, head),
     });
+    this.releaseClose = new ReleaseCloseSubject(options, { store: this.store, releases: this.releases.releases, commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => this.pullRequest.githubCli(env, folder, does), mergeTurns: this.pullRequest.mergeTurns, broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.mergePullRequest = new MergePullRequestSubject(options, { store: this.store, chains: this.chains, branches: this.branches, workItems: this.workItems, inspectionOf: (item, head) => this.reads.inspectionOf(item, head), commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, worktree, does) => this.pullRequest.githubCli(env, worktree, does), send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox(), mergeTurns: this.pullRequest.mergeTurns });
     this.openPullRequest = new OpenPullRequestSubject(options, { store: this.store, ledger: this.ledger, chains: this.chains, branches: this.branches, pullRequestDue: this.pullRequestDue, ending: this.ending, isClosed: () => this.closed, workItems: this.workItems, pullRequest: this.pullRequest, inspectionOf: (item, head) => this.reads.inspectionOf(item, head), send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.chainStage = new ChainStageSubject(options, {
@@ -721,6 +724,7 @@ export class Daemon {
       resume: this.resume,
       drafts: this.drafts,
       releases: this.releases,
+      releaseClose: this.releaseClose,
     });
     this.chainStart.resumeCuts();
     this.resume.restore();
@@ -748,6 +752,7 @@ export class Daemon {
         for (const { id } of this.accounts.adding()) void this.accountsSubject.endAdd(id);
         // Each followed pull request is read, and each work item's pull request looked for, whether or not a client ever connects.
         this.pullRequest.scheduleWatch();
+        this.releaseClose.start();
         resolve((server.address() as AddressInfo).port);
       });
     });
@@ -854,7 +859,7 @@ export class Daemon {
     // The fetches under way are ended now, and the close waits for their git to exit.
     const fetched = this.fetches.close();
     const sourcesRead = this.sources.close();
-    const githubAsked = Promise.all([this.sharedGitHub.close(), this.drafts.close(), this.releases.close()]);
+    const githubAsked = Promise.all([this.sharedGitHub.close(), this.drafts.close(), this.releases.close(), this.releaseClose.close()]);
     // A press of "Merge" under way is ended with its calls of gh, and stores nothing.
     const merging = this.mergePullRequest.close();
     // The reads of a Changes tab under way are waited for, so the close leaves no git of theirs at work.
