@@ -135,15 +135,17 @@ const releaseOf = (id: number, version: string, by: "person" | "owlery", more: P
  * that closes issue 7, and opens the release's pull request under the number
  * 80 for 0.8.0 and 90 for 0.9.0; and a daemon on the run folder that runs the
  * close, every `everyMs`, with a client. The watch reads an open pull request
- * of a work item every 200 ms.
+ * of a work item every 200 ms. Where `staleTag` says, the remote holds the tag
+ * `v0.8.0` on the first commit of `main`.
  */
-async function closing(releases: readonly Release[], { unsettled = false, everyMs = 60_000, open = false, before = () => undefined }: { unsettled?: boolean; everyMs?: number; open?: boolean; before?: (gh: ReturnType<typeof closeGh>) => void } = {}) {
+async function closing(releases: readonly Release[], { unsettled = false, everyMs = 60_000, open = false, staleTag = false, before = () => undefined }: { unsettled?: boolean; everyMs?: number; open?: boolean; staleTag?: boolean; before?: (gh: ReturnType<typeof closeGh>) => void } = {}) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   const remote = join(made.base, "remote.git");
   git(made.base, "init", "--quiet", "--bare", remote);
   git(made.repo, "remote", "add", "origin", remote);
   git(made.repo, "push", "--quiet", "origin", "main");
+  if (staleTag) git(made.repo, "push", "--quiet", "origin", "main:refs/tags/v0.8.0");
   const gh = closeGh(made.base, remote);
   const places = releases.map((release, index) => {
     git(made.repo, "switch", "--quiet", "-c", release.branch, "main");
@@ -287,6 +289,16 @@ describe("the daemon's close of a release", () => {
     expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.includes("/compare/"))).toEqual([]);
     held.end();
     await w.release("0.8.0", (release) => release.state === "closed");
+  });
+
+  it("stops after its merge where the remote holds the release's tag on another commit, names both commits, and reads closing (A11)", async () => {
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { staleTag: true });
+    const first = w.remoteAt("refs/tags/v0.8.0");
+    const stopped = await w.release("0.8.0", (release) => release.close?.mergeCommit !== null && release.close?.says !== null && release.close?.says !== undefined);
+    const merge = w.remoteAt("refs/heads/main");
+    expect(stopped.state).toBe("closing");
+    expect(stopped.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: merge, tagged: false, says: `The tag \`v0.8.0\` stands on the remote origin at ${first.slice(0, 7)}, not on the merge commit ${merge.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`, readAt: NOW });
+    expect(w.remoteAt("refs/tags/v0.8.0")).toBe(first);
   });
 
   it("ends the call of gh under way at the daemon's close, waits for it, and keeps nothing of the read it cut (A10)", async () => {
