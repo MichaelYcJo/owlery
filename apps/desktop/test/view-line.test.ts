@@ -317,6 +317,40 @@ describe("a work item's chain", () => {
   });
 });
 
+describe("a work item on its way back (#72, W6 and W11)", () => {
+  const AT = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d";
+  const STAGE: ChainStage = { kind: "round", round: 2, state: "working", failure: null, startedAt: NOW - MINUTE, endedAt: null, headlessId: 3, refusals: 0, gate: null };
+  const chain = (state: Chain["state"], stages: ChainStage[], says = ""): Chain => ({ state, says, stages, since: NOW - MINUTE });
+  const pullRequest = (checks: PullRequest["checks"]): PullRequest => ({ number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: AT, pushed: AT, checks, list: checks === "failed" ? [{ name: "lint", state: "failed", link: null }] : [], listCount: 1, readAt: 10, failure: null });
+  const back = (cleared: string | null, more = true): WorkItem["cameBack"] => ({ events: [{ kind: "check", name: "records", batch: 1, close: "open" }, ...(more ? [{ kind: "comment" as const, name: "lee", batch: 1, close: "open" as const }] : [])], cleared });
+  const lapsed: Inspection = { state: "lapsed", commit: AT, why: "The pass of the person's line comments, batch 1, is owed after the cleared commit `9e8d7c6`." };
+  const cleared: Inspection = { state: "cleared", commit: AT, why: null };
+  const on = (fields: Partial<WorkItem>): WorkItem => ({ ...LOGIN, pullRequest: pullRequest("failed"), ...fields });
+
+  it("keeps the state and the row the rule gives, and names what came back before the words of the stage that runs, of the chain between two stages, of a stopped chain, of the lapse while the batch waits, of the checks on the new head and of the inspection cleared again", () => {
+    const rows: [WorkItem, string, string, string][] = [
+      [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [STAGE]) }), "working", "stage", "Check records came back (and 1 more) · Proofer, round 2"],
+      [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [{ ...STAGE, state: "finished", endedAt: NOW }]) }), "working", "stage", "Check records came back (and 1 more) · Between stages"],
+      [on({ inspection: lapsed, cameBack: back(null), chain: chain("stopped", [STAGE], "The pass of batch 1 failed.") }), "waiting", "chain", "Check records came back (and 1 more) · The pass of batch 1 failed."],
+      [on({ inspection: lapsed, cameBack: back(null, false) }), "lapsed", "inspection", "Check records came back · Inspection lapsed, the batch waits for its pass"],
+      [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("pending") }), "working", "pull-request", "Check records came back (and 1 more) · Checks running on the new head"],
+      [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("passed") }), "cleared", "inspection", "Check records came back (and 1 more) · Cleared again"],
+    ];
+    for (const [workItem, state, says, text] of rows) {
+      expect(inboxLine(workItem, [], KINDS).state, text).toBe(state);
+      expect(secondRow(workItem, undefined, false), text).toEqual({ says, text });
+    }
+  });
+
+  it("says a check that failed at the new head as it says one otherwise, and every row as before where nothing came back", () => {
+    expect(secondRow(on({ inspection: cleared, cameBack: back(AT) }), undefined, false)).toEqual({ says: "pull-request", text: "Check failed: lint" });
+    expect(secondRow(on({ inspection: lapsed, cameBack: null }), undefined, false)).toEqual({ says: "inspection", text: "Inspection lapsed" });
+    expect(secondRow(on({ inspection: cleared, cameBack: null, pullRequest: pullRequest("passed") }), undefined, false)).toEqual({ says: "inspection", text: "Cleared" });
+    expect(secondRow(on({ inspection: cleared, cameBack: null, pullRequest: pullRequest("pending") }), undefined, false)).toEqual({ says: "pull-request", text: "Checks running" });
+    expect(secondRow(on({ inspection: lapsed, chain: chain("running", [STAGE]) }), undefined, false)).toEqual({ says: "stage", text: "Proofer, round 2" });
+  });
+});
+
 describe("a work item whose branch took another work item's unmerged commits (#457)", () => {
   const MINUTE = 60_000;
   const NOW = 100 * MINUTE;

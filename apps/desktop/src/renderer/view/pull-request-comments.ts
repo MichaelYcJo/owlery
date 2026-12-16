@@ -11,7 +11,7 @@
 import type { CommentEvent, CommentPlace, FailedCheckRef } from "../../shared/protocol-github";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { pullRequestOf } from "../../shared/work-item-reads";
-import { writerOf } from "./line";
+import { writerOf } from "./came-back";
 import { ageOf } from "./words";
 
 /** The label above the bots' events. */

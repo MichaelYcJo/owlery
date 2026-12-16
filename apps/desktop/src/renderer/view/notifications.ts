@@ -1,8 +1,8 @@
 // The notifications, apart from the window that raises them: the ones for a
 // request whose batch became ready, a work item parked with its questions, a
 // chain that stopped, an inspection that lapsed, a pull request that made a
-// line finish, a check that failed at a pull request's head, a person's
-// writing on a pull request, and a session
+// line finish, a way back that ended, a check that failed at a pull
+// request's head, a person's writing on a pull request, and a session
 // whose agent waits or finished, and what a click on a session's
 // notification opens. Like every module of this folder, it draws nothing.
 import type { CommentEvent, FailedCheck, PullRequest } from "../../shared/protocol-github";
@@ -10,7 +10,8 @@ import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protoco
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { INSPECTION_LAPSED } from "./inspection-words";
 import { lineStateOf, pullRequestRow } from "../../shared/line-state";
-import { checkFailedSays, stateHeading, writerOf } from "./line";
+import { clearedAgainSays, handMadeLapse, wayBackEnds, writerOf } from "./came-back";
+import { checkFailedSays, stateHeading } from "./line";
 import { readyRequests } from "./questions";
 import { tabLabel } from "./words";
 import { chainOf, parkedWith, pullRequestOf } from "../../shared/work-item-reads";
@@ -68,14 +69,17 @@ export function chainNotifications(before: readonly WorkItem[], workItems: reado
  * `before`, the work items and the archived ones the window held, held with
  * an inspection that holds. It is titled with the work item's title and says "Inspection
  * lapsed". An inspection the window first holds lapsed, as at its start, raises
- * none, since nothing the window held says when it lapsed. None is given for
- * a work item whose notifications are muted, nor for `inFront`, the work
- * item whose view is in front of a focused window.
+ * none, since nothing the window held says when it lapsed. A lapse the
+ * person's hand of what came back from the pull request made raises none
+ * either (`came-back.ts#handMadeLapse`, #72 W7): the person pressed it, and
+ * the line names what came back. None is given for a work item whose
+ * notifications are muted, nor for `inFront`, the work item whose view is in
+ * front of a focused window.
  */
 export function lapseNotifications(before: readonly WorkItem[], workItems: readonly WorkItem[], inFront: number | undefined): { workItemId: number; title: string; body: string }[] {
   const held = new Set(before.filter((workItem) => workItem.inspection?.state === "cleared").map((workItem) => workItem.id));
   return workItems
-    .filter((workItem) => workItem.inspection?.state === "lapsed" && held.has(workItem.id) && !workItem.muted && workItem.id !== inFront)
+    .filter((workItem) => workItem.inspection?.state === "lapsed" && held.has(workItem.id) && !handMadeLapse(workItem) && !workItem.muted && workItem.id !== inFront)
     .map((workItem) => ({ workItemId: workItem.id, title: workItem.title, body: INSPECTION_LAPSED }));
 }
 
@@ -130,6 +134,13 @@ export function writingSays(events: readonly Pick<CommentEvent, "author">[]): st
  *   the inspection the branch's head holds lapsed, since the inspection
  *   gives the line then and raised its own notification when it lapsed
  *   (`lapseNotifications`).
+ * - in place of that one, one where the work item's way back ended since
+ *   `before` (`came-back.ts#wayBackEnds`, #72 W7): what came back names a
+ *   cleared commit and its line comes from a cleared inspection or a pull
+ *   request whose checks passed, and in `before` it did not. It says that the
+ *   inspection cleared again and names what came back
+ *   (`came-back.ts#clearedAgainSays`), and the pull request's own
+ *   notification of a finish is not given for the same change.
  *
  * None is given for a work item whose notifications are muted, nor for
  * `inFront`, the work item whose view is in front of a focused window. An
@@ -147,6 +158,7 @@ export function pullRequestNotifications(before: readonly WorkItem[], workItems:
       const wrote = newWriting(pullRequest, was);
       const changed = [...newFailures(pullRequest, was).map((event) => told(checkFailedSays(event.name))), ...(wrote.length > 0 ? [told(writingSays(wrote))] : [])];
       const why = lineStateOf(workItem, workItems, sessions, paneKinds).why;
+      if (workItem.cameBack && wayBackEnds(earlier, earlier ? lineStateOf(earlier, before, sessions, paneKinds).why : null, workItem, why)) return [...changed, told(clearedAgainSays(workItem.cameBack))];
       const gives = pullRequestRow(pullRequest).is;
       if (why === null || !BRANCH_ROWS.includes(why) || gives !== "finished") return changed;
       return was !== null && pullRequestRow(was).is === gives ? changed : [...changed, told(stateHeading(gives))];

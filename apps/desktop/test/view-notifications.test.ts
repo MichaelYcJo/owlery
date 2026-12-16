@@ -1,7 +1,8 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { notificationFor, notificationOpens } from "../src/renderer/view/notifications";
-import type { WorkItem } from "../src/shared/protocol-work-item";
+import { lapseNotifications, notificationFor, notificationOpens, pullRequestNotifications } from "../src/renderer/view/notifications";
+import type { PullRequest } from "../src/shared/protocol-github";
+import type { CameBack, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
 
 describe("notificationFor", () => {
@@ -46,6 +47,50 @@ describe("notificationFor", () => {
 
   it("shows nothing for the pane in front of a focused window", () => {
     expect(notificationFor("working", session(3, { state: "waiting" }), true, [LOGIN], KINDS)).toBeNull();
+  });
+});
+
+describe("the notifications of a way back (#72, W7)", () => {
+  const CLEARED_AT = "3f2a9c1d0e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c";
+  const AGAIN_AT = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d";
+  const pullRequest = (checks: PullRequest["checks"]): PullRequest => ({ number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: AGAIN_AT, pushed: AGAIN_AT, checks, list: [], listCount: 0, readAt: 10, failure: null });
+  const events: CameBack["events"] = [
+    { kind: "check", name: "records", batch: 1, close: "fixed" },
+    { kind: "comment", name: "lee", batch: 1, close: "rejected" },
+  ];
+  const back = (cleared: string | null): CameBack => ({ events, cleared });
+  /** The work item cleared again at `AGAIN_AT` after what came back, with its pull request's checks as given. */
+  const wayBack = (checks: PullRequest["checks"], fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, inspection: { state: "cleared", commit: AGAIN_AT, why: null }, cameBack: back(AGAIN_AT), pullRequest: pullRequest(checks), ...fields });
+  const notified = (before: WorkItem[], now: WorkItem, inFront: number | undefined = undefined) => pullRequestNotifications(before, [now], [], KINDS, inFront);
+
+  it("raises no Inspection lapsed for a lapse the person's hand of what came back made, and raises it for a lapse with nothing handed on its way back", () => {
+    const cleared: WorkItem = { ...LOGIN, inspection: { state: "cleared", commit: CLEARED_AT, why: null } };
+    const lapsed: WorkItem = { ...LOGIN, inspection: { state: "lapsed", commit: CLEARED_AT, why: "The pass of the person's line comments, batch 1, is owed after the cleared commit `3f2a9c1`." } };
+    expect(lapseNotifications([cleared], [{ ...lapsed, cameBack: back(null) }], undefined)).toEqual([]);
+    expect(lapseNotifications([cleared], [{ ...lapsed, cameBack: null }], undefined)).toEqual([{ workItemId: 1, title: "Fix the login bug", body: "Inspection lapsed" }]);
+    expect(lapseNotifications([cleared], [lapsed], undefined)).toEqual([{ workItemId: 1, title: "Fix the login bug", body: "Inspection lapsed" }]);
+  });
+
+  it("raises one notification once the way back ends, titled with the work item's title, saying the inspection cleared again and naming what came back, and no pull request notification of the same change", () => {
+    const told = { workItemId: 1, title: "Fix the login bug", body: "Inspection cleared again after check records came back (and 1 more)" };
+    expect(notified([wayBack("pending")], wayBack("passed"))).toEqual([told]);
+    // The same change with nothing handed on the way back tells the pull request's finish, as before.
+    expect(notified([wayBack("pending", { cameBack: null })], wayBack("passed", { cameBack: null }))).toEqual([{ ...told, body: "Finished" }]);
+    // A deleted account's comment first, inside the sentence.
+    expect(notified([wayBack("pending")], wayBack("passed", { cameBack: { events: [{ kind: "comment", name: null, batch: 2, close: "fixed" }], cleared: AGAIN_AT } }))).toEqual([{ ...told, body: "Inspection cleared again after a deleted account's comment came back" }]);
+  });
+
+  it("raises none where the way back had ended in the earlier lists at the same cleared commit, where the line comes from another row, where the earlier lists held no reading of the branch or no such work item, and for a muted work item or the one in front", () => {
+    expect(notified([wayBack("passed")], wayBack("passed"))).toEqual([]);
+    // A check that fails at the new head says its failure, and no way back ended.
+    expect(notified([wayBack("pending")], wayBack("failed"))).toEqual([]);
+    const { inspection: _, ...unread } = wayBack("pending");
+    expect(notified([unread], wayBack("passed"))).toEqual([{ workItemId: 1, title: "Fix the login bug", body: "Finished" }]);
+    expect(notified([], wayBack("passed"))).toEqual([{ workItemId: 1, title: "Fix the login bug", body: "Finished" }]);
+    expect(notified([wayBack("pending")], wayBack("passed", { muted: true }))).toEqual([]);
+    expect(notified([wayBack("pending")], wayBack("passed"), 1)).toEqual([]);
+    // A way back that ended at another cleared commit before ends again at this one.
+    expect(notified([wayBack("passed", { cameBack: back(CLEARED_AT) })], wayBack("passed"))).toEqual([{ workItemId: 1, title: "Fix the login bug", body: "Inspection cleared again after check records came back (and 1 more)" }]);
   });
 });
 

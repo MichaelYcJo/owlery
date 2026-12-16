@@ -9,6 +9,7 @@ import type { Look } from "../../shared/protocol";
 import type { CommentEvent, PullRequest } from "../../shared/protocol-github";
 import type { AskedQuestion, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
+import { BATCH_WAITS, BETWEEN_STAGES, CHECKS_ON_NEW_HEAD, CLEARED_AGAIN, wayBackLine, writerOf } from "./came-back";
 import { CLEARED_LINE, INSPECTION_LAPSED, reviewedLine } from "./inspection-words";
 import { STAGES } from "./stages";
 import { ageOf } from "./words";
@@ -45,11 +46,6 @@ export interface InboxLine {
 /** The words that name a check that failed at a pull request's head, as a line's second row and a notification of its failure say them: "Check failed:" and the check's name. */
 export function checkFailedSays(name: string): string {
   return `Check failed: ${name}`;
-}
-
-/** The author of a comment event as the window names it: the login, or "A deleted account" where GitHub gives none. */
-export function writerOf(author: string | null): string {
-  return author ?? "A deleted account";
 }
 
 /**
@@ -266,8 +262,16 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * request's words (`pullRequestSays`); its inspection cleared (`cleared`),
  * "Cleared"; a head that owes `reviewed` (`reviewed`), `reviewedLine`'s
  * words. Every other row, a row this build has no words for among them,
- * says what its pane says (`paneText`). While a search is typed it is the
- * branch, where the letters that match are marked.
+ * says what its pane says (`paneText`). On a way back, where the daemon sent
+ * what came back from the pull request (`WorkItem.cameBack`, #72 W6 and
+ * W11), what came back goes before the words of a stopped chain, of a stage
+ * that runs and of a lapsed inspection (`came-back.ts#wayBackLine`), the
+ * lapse then said as the batch waiting for its pass; a chain that runs
+ * between two stages says "Between stages", checks that run say they run on
+ * the new head, and a cleared inspection says "Cleared again" where what
+ * came back names its cleared commit. A failed check and new writing on the
+ * pull request say what they say otherwise. While a search is typed it is
+ * the branch, where the letters that match are marked.
  */
 export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, session: SessionInfo | undefined, searching: boolean, ahead: number | null = null): { says: "question" | "batch" | "chain" | "took" | "machine" | "stage" | "state" | "pull-request" | "inspection" | "commit" | "branch"; text: string } {
   if (searching) return { says: "branch", text: workItem.branch ?? NO_BRANCH };
@@ -279,15 +283,20 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
     return { says: "batch", text: own > 0 ? `Waiting for answers (${String(own)} ${own === 1 ? "question" : "questions"})` : "Waiting for its request's answers" };
   }
   const chain = chainOf(workItem);
-  if (why === "stopped" && chain) return { says: "chain", text: chain.says };
+  // What came back on a way back goes before the words of the row it passes through (`came-back.ts#wayBackLine`).
+  const back = workItem.cameBack ?? null;
+  const told = (stands: string): string => (back === null ? stands : wayBackLine(back, stands));
+  if (why === "stopped" && chain) return { says: "chain", text: told(chain.says) };
   const took = why === "took" ? tookUnmerged(workItem) : null;
   if (took) return { says: "took", text: took.says };
   if (ahead !== null) return { says: "machine", text: machineWaits(ahead) };
   const stage = why === "stage" ? runningStage(workItem) : null;
-  if (stage) return { says: "stage", text: STAGES[stage.kind].short(stage.round) };
+  if (stage) return { says: "stage", text: told(STAGES[stage.kind].short(stage.round)) };
+  if (why === "between" && back !== null) return { says: "stage", text: wayBackLine(back, BETWEEN_STAGES) };
   if (why === "framing") return { says: "batch", text: "Its request is still being framed" };
-  if (why === "lapsed") return { says: "inspection", text: INSPECTION_LAPSED };
-  if (why === "cleared") return { says: "inspection", text: CLEARED_LINE };
+  if (why === "lapsed") return { says: "inspection", text: back === null ? INSPECTION_LAPSED : wayBackLine(back, BATCH_WAITS) };
+  if (why === "cleared") return { says: "inspection", text: back?.cleared ? wayBackLine(back, CLEARED_AGAIN) : CLEARED_LINE };
+  if (why === "checks" && back !== null) return { says: "pull-request", text: wayBackLine(back, CHECKS_ON_NEW_HEAD) };
   if (why === "reviewed") return { says: "inspection", text: reviewedLine(workItem) };
   const wrote = why === "wrote" ? pullRequestOf(workItem) : null;
   const holding = wrote === null ? [] : commentsHolding(wrote);
