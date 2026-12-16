@@ -19,7 +19,7 @@ The frame holds, and `frame/plan.md` *Judgments of the run* holds no correction 
 
 ### Departures from the frame
 
-- **The real-path run of `slowdowns.mjs --hosted` took run 49692072911 as `--run`, not the newest run of `check`.** The newest run (49704505888) kept no artifact, since it is not a run into `main`, so `gh run download` found none and the command printed "This run kept no record of its times, so nothing is compared." Run 49692072911 is the run the deal found in A7 and is the release's pull request's, so it kept records. A8's wording "that run" meant the run holding records. Judged against A8 and G7.
+- **The real-path run of `slowdowns.mjs --hosted` took run 49692072911 as `--run`, not the newest run of `check`.** The newest run (49704505888) kept no artifact, since it is not a run into `main`, so `gh run download` found none and the command printed "This run kept no record of its times, so nothing is compared." Run 49692072911 is the run the deal found in A7 and is a run of the draft of #1334's branch into `main` (#1340), which ran the hosted suite, so it kept records. A8's wording "that run" meant the run holding records. Judged against A8 and G7.
 
 ### Seen red
 
