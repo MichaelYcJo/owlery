@@ -20,7 +20,7 @@ The owner's words that delegate the work, in this session on 2026-12-15, before 
 - **Planning: a framer**, on Opus. No Fable framer was asked for, and asking would hold a run the owner left unattended.
 - **Implementation: a crafter**, and **Review: the review chain**, since the work changes what the daemon or the window does.
 - **Destination: a pull request into the release branch**, **Automation: yes**, and **Merge: the orchestrator**, on the delegation above.
-- **Order:** track 2 of the milestone, after #1257's frame is committed; the frame was written against #1098's frame, committed at `40580a6cb` on `feat/1098-stage-and-work-item-budget`, and #1098 merged into release 0.9.0 (#1376). Its build waits for #1375's version move to merge.
+- **Order:** track 2 of the milestone, after #1257's frame is committed; the frame was written against #1098's frame, committed at `40580a6cb` on `feat/1098-stage-and-work-item-budget`, and #1098 merged into release 0.9.0 (#1376). The fold of 2026-12-17 reads #1257's frame and takes no value of it, so the build waits for no other work item; its pull request merges after #1375's version move, and the build merges the base once that move has merged.
 - **Branch:** cut from `origin/release/v0.9.0` at `a8777687` on 2026-12-16, and merged with `origin/release/v0.10.0` at `77ade5581` on 2026-12-17 (`19e254e55`).
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.60.1.
