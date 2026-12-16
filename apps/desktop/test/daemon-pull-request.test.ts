@@ -219,6 +219,21 @@ describe("the watch of an open pull request", () => {
     ]);
   });
 
+  it("keeps none of the comment events of the closed pull request the work item stored where the look finds another pull request open for its branch (#71 H1)", async () => {
+    const setAside = { kind: "review", id: 1, author: "lee", bot: false, review: "changes-requested", place: null, url: `${SECOND_URL}#pullrequestreview-1`, written: "2026-12-16T09:01:00Z", since: 3, words: true, taken: "set aside" } as const;
+    const closed: PullRequest = { number: 2, url: SECOND_URL, state: "closed", head: "a".repeat(40), pushed: "a".repeat(40), checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false, comments: [setAside] };
+    const w = await watched({}, { pullRequest: closed }, null, ({ gh, repo, base, branch, worktree }) => {
+      bareRemote(base, repo);
+      git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
+      // The person opened another pull request for the branch on GitHub.
+      gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branch, isCrossRepository: false }]) });
+      // Its comments read fails, so the pull request stands as the look stored it.
+      gh.answer(COMMENTS_CALL, { err: "HTTP 502: Bad Gateway", exit: 1 });
+    });
+    const found = await until(() => (w.inStore()?.url === PULL_REQUEST_URL ? w.inStore() : undefined), "the pull request the look found");
+    expect(found).not.toHaveProperty("comments");
+  });
+
   it("stores no pull request the look found for a work item archived while gh read it (P3)", async () => {
     const w = await watched({}, { pullRequest: null }, null, ({ gh, repo, base, branch, worktree }) => {
       bareRemote(base, repo);

@@ -271,6 +271,25 @@ describe("a person's press that opens a work item's pull request", () => {
     ]);
   });
 
+  it("keeps none of the comment events of the closed pull request the work item stored where the press opens another pull request for its branch (#71 H1)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
+    const at = head(stood.workItems[0]!.worktree);
+    // The work item stores pull request #2 closed, with lee's review set aside, as a daemon started on that store reads it.
+    await stood.d.close();
+    const other = "https://github.com/owner/project/pull/2";
+    const setAside = { kind: "review", id: 1, author: "lee", bot: false, review: "changes-requested", place: null, url: `${other}#pullrequestreview-1`, written: "2026-12-16T09:01:00Z", since: 3, words: true, taken: "set aside" };
+    const file = join(stood.runDir, "repositories.json");
+    const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+    store.repositories[0]!.workItems[0]!.pullRequest = { number: 2, url: other, state: "closed", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false, comments: [setAside] };
+    writeFileSync(file, JSON.stringify(store));
+    const c = await client(await stood.start(), cleanups);
+    await c.message("ready");
+    expect(c.workItem(1)?.pullRequest).toMatchObject({ url: other, state: "closed" });
+    expect(await c.asked({ type: "openPullRequest", requestId: 90, workItemId: 1 })).toMatchObject({ type: "pullRequestOpened", url: PULL_REQUEST_URL, opened: true });
+    const opened = await c.until(() => (c.workItem(1)?.pullRequest?.url === PULL_REQUEST_URL ? c.workItem(1)?.pullRequest : undefined));
+    expect(opened).not.toHaveProperty("comments");
+  });
+
   /**
    * Presses for the work item of a standing on `clearedWork` with the watch's
    * wait of 100 ms while a pull request's head is not the commit sent and its
