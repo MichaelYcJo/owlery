@@ -12,10 +12,15 @@
 // once to its end. The repository's `.worktreesetup` notes each
 // worktree whose setup runs. The repository names no broad gate, so the
 // chain of each work item the release hands over stops before any stage, and
-// no agent starts. Nothing reaches a network.
+// no agent starts. A second app starts on a run folder that holds a release
+// whose kept answer gave Owlery its merge under an earlier build's words, and
+// the dialog asks that answer again (#1107). Nothing reaches a network.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { RELEASES_FILE } from "../src/daemon/releases";
+import { RELEASE_MERGE_ASKED } from "../src/renderer/view/release";
+import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { milestone, releaseGh, viewed } from "./release-gh";
@@ -146,6 +151,53 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await openDialog();
     await app.until(`document.getElementById("release-releases").textContent === "Release 0.8.0, on release/v0.8.0: open."`, "the release listed open");
     expect(await text("release-releases")).toBe("Release 0.8.0, on release/v0.8.0: open.");
+    await app.click("#release-cancel");
+  });
+});
+
+describe("a release that asks again who merges it, in the built app (#1107, round 1's finding 5)", () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  let runDir: string;
+
+  // The hook starts the built app on a run folder that holds the repository and a release open on it whose answer gave Owlery its merge under an earlier build's words, and whose remote the repository does not hold, so each read of its close fails at the fetch and moves nothing.
+  beforeAll(async () => {
+    made = temporaryRepository();
+    const earlier = { by: "owlery" as const, words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet", at: 0 };
+    const release: Release = { id: 1, repositoryId: 1, version: "0.8.0", branch: "release/v0.8.0", remote: "upstream", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: earlier }, request: null, state: "open", stopped: null, openedAt: 0, close: null };
+    app = await BuiltApp.start(
+      { OWLERY_WORKTREES: made.root },
+      {
+        gh: releaseGh(made.base).gh[0],
+        writeRun: (folder) => {
+          runDir = folder;
+          writeFileSync(join(folder, "repositories.json"), JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems: [] }] }), { mode: 0o600 });
+          writeFileSync(join(folder, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [release] }), { mode: 0o600 });
+        },
+      },
+    );
+    await app.until(`document.querySelector('#repositories section[data-repository="1"]')`, "the repository's row");
+  }, 120_000);
+
+  afterEach(atRestAfterFailure(() => app));
+
+  afterAll(async () => {
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+
+  it("lists the release with the sentence that its close leaves the merge to the person and the two answers, and keeps the one pressed with its words, after which the row asks nothing", async () => {
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
+    await app.until(`document.querySelectorAll("#release-releases li.asks button").length === 2`, "the release's row with the two answers");
+    expect(await app.evaluate<string>(`document.querySelector("#release-releases li span").textContent`)).toContain(RELEASE_MERGE_ASKED);
+    const words = releaseMergeWords("person", "main");
+    expect(await app.evaluate<string[]>(`[...document.querySelectorAll("#release-releases li.asks button")].map((button) => button.textContent)`)).toEqual([words, releaseMergeWords("owlery", "main")]);
+    await app.click(`#release-releases li.asks button`);
+    await app.until(`document.querySelectorAll("#release-releases li button").length === 0 && !document.querySelector("#release-releases li span").textContent.includes(${JSON.stringify(RELEASE_MERGE_ASKED)})`, "the release's row once its answer was kept");
+    const kept = JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")) as { releases: Release[] };
+    expect(kept.releases[0]?.answers.releaseMerge).toMatchObject({ by: "person", words });
     await app.click("#release-cancel");
   });
 });
