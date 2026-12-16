@@ -128,7 +128,7 @@ export function handTakes(pullRequest: PullRequest | null, workItemId: number, e
   if (checkRefs.length === 0 && commentRefs.length === 0) return NOTHING_PICKED;
   const comments = commentRefs.length === 0 ? [] : handPicked(pullRequest, workItemId, commentRefs, textOf);
   if (typeof comments === "string") return comments;
-  const checks = checkRefs.length === 0 ? [] : checksPicked(pullRequest, workItemId, checkRefs);
+  const checks = checksPicked(pullRequest, workItemId, checkRefs);
   if (typeof checks === "string") return checks;
   return { comments, checks };
 }
