@@ -239,6 +239,8 @@ describe("the record of a batch of line comments", () => {
     // A batch of failed checks alone takes the same heading, and a batch of comments alone keeps its own.
     expect(written([build]).split("\n")[0]).toBe("# What came back from the pull request, batch 2: 1-x");
     expect(written([review]).split("\n")[0]).toBe("# Comments from the pull request, batch 2: 1-x");
+    // A line written above the check's line, as by a hand that edited the record, leaves the check read.
+    expect(readBatchRecord(text.replace("\n\nThe check `check (macos-14)`", "\n\nA note.\n\nThe check `check (macos-14)`")).comments[1]?.check).toEqual({ name: "check (macos-14)", head: HEAD, address: "https://github.com/o/p/actions/runs/7/job/21" });
     // The line of a check inside a comment's fenced words is no check.
     expect(readBatchRecord(written([{ ...review, text: checkSays(build.check) }])).comments[0]?.check).toBeNull();
   });
