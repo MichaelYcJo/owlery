@@ -510,6 +510,10 @@
       #back .earlier-run .run { font-family: var(--font-fact); }
       #back .earlier-run .lapse, #back .earlier-run .cost { overflow-wrap: anywhere; }
       #back .earlier-run .subject, #back .earlier-run .made-outside { color: var(--ink-muted); }
+      /* What came back on an earlier inspection's way back stands under its cost, one sentence for each failed check and comment, with the crafter's answer to a rejected one under it in the muted ink. */
+      #back .earlier-run .came-back { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+      #back .earlier-run .came-back p { overflow-wrap: anywhere; }
+      #back .earlier-run .came-back .answer { color: var(--ink-muted); white-space: pre-wrap; user-select: text; }
       #back .back-record { display: grid; grid-template-columns: var(--fact-label) minmax(0, 1fr); gap: var(--space-2) var(--space-5); margin: var(--space-7) 0 0; }
       #back .back-record dt { color: var(--ink-muted); }
       #back .back-record dd { margin: 0; overflow-wrap: anywhere; }

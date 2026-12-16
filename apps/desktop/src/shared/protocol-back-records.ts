@@ -57,6 +57,12 @@ export interface CameBackEvent {
   close: "open" | "fixed" | "rejected";
 }
 
+/** An event of what came back on an earlier inspection's way back, with its fix as the section's close block holds it (#72, H5): the commit a `fixed` close names, as written there, and the answer a close read as `rejected` gives; each null where the close is another or holds none. */
+export interface CameBackFix extends CameBackEvent {
+  commit: string | null;
+  answer: string | null;
+}
+
 /** An inspection before the newest that cleared, as the head's `inspection.md` holds its verdict block (#66, H3). */
 export interface EarlierInspection {
   /** Its run's number, counted from 1 in the file's order of verdict blocks. */
@@ -67,6 +73,8 @@ export interface EarlierInspection {
   lapsedBy: { commit: string; subject: string; outsideChain: boolean } | null;
   /** The commits on the head's own line from `lapsedBy.commit` on, the oldest first, up to the one before the commit that lapsed the next inspection that cleared, or to the head where none did: the commits a stage of the way back from that lapse started at, which the sheet sums the ledger's entries over. None where `lapsedBy` is null. */
   wayBack: string[];
+  /** What came back from the pull request on its way back: each handed section of the batch records a commit of `wayBack` added, the lowest batch first and each batch in its record's order, with its close read at the head (`daemon/came-back.ts#handedBetween`). None where `wayBack` is empty. A daemon of an earlier build sends no such field, and a client reads its absence as none. */
+  cameBack?: CameBackFix[];
 }
 
 /** What the committed records of a work item say for its inspection sheet, read at the branch's head commit. The daemon sends each string cut at 2,000 characters. */

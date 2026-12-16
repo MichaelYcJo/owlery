@@ -143,15 +143,33 @@ describe("backRecordsSent", () => {
     });
   });
 
-  it("sends each earlier inspection the head's records hold, with the subject of the commit that lapsed it cut at 2000 characters and that commit made outside the chain", () => {
+  it("sends each earlier inspection the head's records hold, with the subject of the commit that lapsed it cut at 2000 characters and that commit made outside the chain, and each name and answer of what came back on its way back cut the same (#72, H5)", () => {
     const subject = `fix: ${"가".repeat(3000)}`;
-    const earlier = [
-      { run: 1, commit: A, lapsedBy: { commit: "b".repeat(40), subject, outsideChain: true }, wayBack: ["b".repeat(40), "c".repeat(40)] },
-      { run: 2, commit: "b".repeat(40), lapsedBy: null, wayBack: [] },
+    const earlier: NonNullable<BackRecords["earlier"]> = [
+      {
+        run: 1,
+        commit: A,
+        lapsedBy: { commit: "b".repeat(40), subject, outsideChain: true },
+        wayBack: ["b".repeat(40), "c".repeat(40)],
+        cameBack: [
+          { kind: "check", name: LONG, batch: 1, close: "fixed", commit: "c".repeat(40), answer: null },
+          { kind: "comment", name: null, batch: 1, close: "rejected", commit: null, answer: LONG },
+        ],
+      },
+      { run: 2, commit: "b".repeat(40), lapsedBy: null, wayBack: [], cameBack: [] },
     ];
     expect(backRecordsSent({ ...EMPTY, earlier }).earlier).toEqual([
-      { run: 1, commit: A, lapsedBy: { commit: "b".repeat(40), subject: `fix: ${"가".repeat(1995)}`, outsideChain: true }, wayBack: ["b".repeat(40), "c".repeat(40)] },
-      { run: 2, commit: "b".repeat(40), lapsedBy: null, wayBack: [] },
+      {
+        run: 1,
+        commit: A,
+        lapsedBy: { commit: "b".repeat(40), subject: `fix: ${"가".repeat(1995)}`, outsideChain: true },
+        wayBack: ["b".repeat(40), "c".repeat(40)],
+        cameBack: [
+          { kind: "check", name: CUT, batch: 1, close: "fixed", commit: "c".repeat(40), answer: null },
+          { kind: "comment", name: null, batch: 1, close: "rejected", commit: null, answer: CUT },
+        ],
+      },
+      { run: 2, commit: "b".repeat(40), lapsedBy: null, wayBack: [], cameBack: [] },
     ]);
   });
 

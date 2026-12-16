@@ -5,7 +5,8 @@
 // close. The daemon reads it where it reads the inspection at a branch's head
 // (`daemon-reads.ts#ReadsSubject.readBranch`), and the inspection sheet's
 // reader reads the way back of each earlier inspection through
-// `handedBetween`. The worktree gives one thing, the place of the work item's
+// `handedBetween`, each event with the commit that fixed it or the crafter's
+// answer (H5). The worktree gives one thing, the place of the work item's
 // directory, which `decision-record.ts#workItemDirectory` finds, as
 // `inspection-state.ts` finds it; every record is read as a commit holds it,
 // so a record written and not committed says nothing. A batch of the
@@ -14,7 +15,7 @@
 //
 // It stores nothing.
 import { join, relative } from "node:path";
-import type { CameBackEvent } from "../shared/protocol-back-records";
+import type { CameBackEvent, CameBackFix } from "../shared/protocol-back-records";
 import type { Inspection } from "../shared/protocol-chain";
 import type { CameBack } from "../shared/protocol-work-item";
 import { COMMENTS_FOLDER, batchNumber } from "./chain/record-names";
@@ -36,27 +37,34 @@ async function batchFiles(worktree: string, commit: string, folder: string): Pro
   return numbered.sort((a, b) => a.batch - b.batch);
 }
 
-/** A handed section as an event of what came back, or null where the section is one of the person's own line comments. */
-function eventOf(comment: BatchCommentRead, batch: number): CameBackEvent | null {
+/** A handed section as an event of what came back with its fix, or null where the section is one of the person's own line comments. A close other than `fixed` reads as `rejected`, with its answer. */
+function fixOf(comment: BatchCommentRead, batch: number): CameBackFix | null {
   if (!comment.handed) return null;
-  const close = comment.close === null ? "open" : comment.close.verdict === "fixed" ? "fixed" : "rejected";
-  if (comment.check !== null) return { kind: "check", name: comment.check.name, batch, close };
-  return { kind: "comment", name: handedAuthor(comment.body), batch, close };
+  const { close } = comment;
+  const fixed = close?.verdict === "fixed";
+  const fix = { batch, close: close === null ? "open" : fixed ? "fixed" : "rejected", commit: fixed ? close.commit : null, answer: close !== null && !fixed ? close.answer : null } as const;
+  if (comment.check !== null) return { kind: "check", name: comment.check.name, ...fix };
+  return { kind: "comment", name: handedAuthor(comment.body), ...fix };
+}
+
+/** An event of what came back without its fix, as a work item carries it (H4). */
+function eventOf({ kind, name, batch, close }: CameBackFix): CameBackEvent {
+  return { kind, name, batch, close };
 }
 
 /**
  * The handed sections of the batch records of the work item's directory,
  * `place` from the worktree's top, that the commit `to` holds and the commit
  * `from` does not, so the records a commit after `from` up to `to` added, each
- * read as `at` holds it, with its close there: the lowest batch first, each
- * batch in its record's order. A record `at` does not hold is read as `to`
- * holds it. A record the reader refuses a line of gives no section, and the
- * log says which record and why. It throws what git throws.
+ * read as `at` holds it, with its close and its fix there: the lowest batch
+ * first, each batch in its record's order. A record `at` does not hold is read
+ * as `to` holds it. A record the reader refuses a line of gives no section,
+ * and the log says which record and why. It throws what git throws.
  */
-export async function handedBetween(worktree: string, place: string, from: string, to: string, at: string = to): Promise<CameBackEvent[]> {
+export async function handedBetween(worktree: string, place: string, from: string, to: string, at: string = to): Promise<CameBackFix[]> {
   const folder = gitPath(place, COMMENTS_FOLDER);
   const before = new Set((await batchFiles(worktree, from, folder)).map(({ path }) => path));
-  const events: CameBackEvent[] = [];
+  const events: CameBackFix[] = [];
   for (const { batch, path } of await batchFiles(worktree, to, folder)) {
     if (before.has(path)) continue;
     const record = readBatchRecord((await fileAt(worktree, at, path)) ?? (await fileAt(worktree, to, path)) ?? "");
@@ -65,7 +73,7 @@ export async function handedBetween(worktree: string, place: string, from: strin
       console.error(`the batch record ${path} at ${at.slice(0, 7)} gives nothing that came back: the reader refuses line ${String(refused.line)}: ${refused.why}`);
       continue;
     }
-    events.push(...record.comments.flatMap((comment) => eventOf(comment, batch) ?? []));
+    events.push(...record.comments.flatMap((comment) => fixOf(comment, batch) ?? []));
   }
   return events;
 }
@@ -114,11 +122,11 @@ export async function cameBackAt(worktree: string, directory: string, head: stri
   const commit = await commitNamed(worktree, inspection.commit);
   if (commit === null || !(await holdsCommit(worktree, head, commit))) return null;
   if (inspection.state === "lapsed") {
-    const events = await handedBetween(worktree, place, commit, head);
+    const events = (await handedBetween(worktree, place, commit, head)).map(eventOf);
     return events.length === 0 ? null : { events, cleared: null };
   }
   const before = await clearedBefore(worktree, place, head);
   if (before === null) return null;
-  const events = await handedBetween(worktree, place, before, commit, head);
+  const events = (await handedBetween(worktree, place, before, commit, head)).map(eventOf);
   return events.length === 0 ? null : { events, cleared: commit };
 }

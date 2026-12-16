@@ -736,15 +736,18 @@ function roundPart(round: RoundPart, acts: SheetActs | undefined): HTMLElement {
   return element;
 }
 
-/** The earlier inspections as rows of a list of records, the oldest first, or nothing where none stands: each its run with its commit, the commit that lapsed it with its subject and the words of a commit made outside the chain, and what its way back cost. */
+/** The earlier inspections as rows of a list of records, the oldest first, or nothing where none stands: each its run with its commit, the commit that lapsed it with its subject and the words of a commit made outside the chain, what its way back cost, and under it each event that came back on that way back, with the crafter's answer after a rejected one. */
 function earlierList(earlier: readonly EarlierPart[]): HTMLElement[] {
   if (earlier.length === 0) return [];
   const list = document.createElement("ol");
   list.className = "earlier";
-  list.append(...earlier.map(({ run, lapsedBy, cost }) => {
+  list.append(...earlier.map(({ run, lapsedBy, cost, cameBack }) => {
     const lapse = lapsedBy === null ? [] : [withCode("lapse", lapsedBy.says, "p")];
     if (lapsedBy !== null) lapse[0]?.append(" ", withCode("subject", lapsedBy.subject), ...(lapsedBy.outside === null ? [] : [" ", part("made-outside", lapsedBy.outside)]));
-    return item("earlier-run", withCode("run", run, "p"), ...lapse, ...(cost === null ? [] : [withCode("cost", cost, "p")]));
+    const came = document.createElement("ul");
+    came.className = "came-back";
+    came.append(...cameBack.map(({ says, answer }) => item("came-back-event", withCode("event-says", says, "p"), ...(answer === null ? [] : [withCode("answer", answer, "p")]))));
+    return item("earlier-run", withCode("run", run, "p"), ...lapse, ...(cost === null ? [] : [withCode("cost", cost, "p")]), ...(cameBack.length === 0 ? [] : [came]));
   }));
   return [list];
 }

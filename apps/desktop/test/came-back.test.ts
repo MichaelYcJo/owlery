@@ -3,7 +3,9 @@
 // daemon reads it at the branch's head with the inspection there
 // (`src/daemon/came-back.ts`, #72 H4 and W5): the handed sections of the
 // batch records a way back's commits added, each with its close, and the
-// commit the inspection cleared again at. Each case commits the records to a
+// commit the inspection cleared again at; and, for the inspection sheet's
+// earlier inspections (H5), each with the commit that fixed it or the
+// crafter's answer. Each case commits the records to a
 // temporary repository as the daemon's writers write them, and no case
 // starts an agent or reaches a remote.
 import { join } from "node:path";
@@ -12,6 +14,7 @@ import { cameBackAt, handedBetween } from "../src/daemon/came-back";
 import { type BatchComment, type HandedCheck, type HandedComment, batchRecordText } from "../src/daemon/comment-batch";
 import type { Inspection } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
+import { withCloses } from "./batch-closes";
 import { commitInspection, inspectionWith } from "./chain-roles";
 import { type Cleanups, commitAll, head, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
@@ -25,7 +28,6 @@ afterEach(async () => {
 const NAME = "1797364915-way-back";
 const DIRECTORY = `agentory/threads/${NAME}`;
 const BRANCH = "feat/way-back";
-const F = "```";
 const AT = "a".repeat(40);
 
 /** A failed check `records` handed at a head, with its address. */
@@ -45,9 +47,7 @@ function writeBatch(repo: string, batch: number, comments: readonly (BatchCommen
 /** Appends one close block under each section of batch `batch`, in its order, with the verdict lines given; a null leaves its section open. */
 function closeBatch(repo: string, batch: number, verdicts: readonly (string | null)[]): void {
   const path = `${DIRECTORY}/trail/comments/batch-${String(batch)}.md`;
-  // The text before the first section, the heading, the batch block and `## Findings`, takes no close.
-  const [opening = "", ...sections] = git(repo, "show", `HEAD:${path}`).trimEnd().split(/\n(?=### [0-9]+\. )/u);
-  write(repo, path, `${[opening, ...sections.map((section, at) => (verdicts[at] ? `${section}\n\n${F}iadd\n${verdicts[at]}\n${F}\n` : section))].join("\n")}\n`);
+  write(repo, path, withCloses(git(repo, "show", `HEAD:${path}`), verdicts));
 }
 
 /**
@@ -174,13 +174,24 @@ describe("what came back on a way back (#72, H4)", () => {
     expect(logged.mock.calls.map(([line]) => String(line))).toEqual([expect.stringMatching(/^the batch record agentory\/threads\/1797364915-way-back\/trail\/comments\/batch-2\.md at [0-9a-f]{7} gives nothing that came back: the reader refuses line 0: no batch block/u)]);
   });
 
-  it("reads, between two commits, the handed sections of the batches the later one holds and the earlier one does not, as the sheet reads an earlier inspection's way back (H5)", async () => {
+  it("reads, between two commits, the handed sections of the batches the later one holds and the earlier one does not, each with the commit a fixed close names and the answer a rejected close gives, read as the commit given holds them, as the sheet reads an earlier inspection's way back (H5)", async () => {
     const made = clearedBranch();
     writeBatch(made.repo, 1, [LEE]);
     const first = commitAll(made.repo, "chore: hand a comment");
-    writeBatch(made.repo, 2, [RECORDS]);
-    const second = commitAll(made.repo, "chore: hand a failed check");
-    expect(await handedBetween(made.repo, DIRECTORY, made.cleared, first)).toEqual([{ kind: "comment", name: "lee", batch: 1, close: "open" }]);
-    expect(await handedBetween(made.repo, DIRECTORY, first, second)).toEqual([{ kind: "check", name: "records", batch: 2, close: "open" }]);
+    writeBatch(made.repo, 2, [RECORDS, GONE]);
+    commitAll(made.repo, "chore: hand a failed check and a comment");
+    write(made.repo, "feature.txt", "A greeting.\n");
+    const fix = commitAll(made.repo, "fix: end the greeting");
+    // A fixed close's answer is no answer of a rejection, and a deferred close reads as rejected, with its answer.
+    closeBatch(made.repo, 2, [`verdict: fixed ${fix}\nanswer: The greeting ends.`, "verdict: deferred decision 3\nanswer: Issue 9 takes it."]);
+    const second = commitAll(made.repo, "chore: record the pass of batch 2");
+    closeBatch(made.repo, 1, ["verdict: rejected\nanswer: The name stands."]);
+    const closed = commitAll(made.repo, "chore: record the pass of batch 1");
+    expect(await handedBetween(made.repo, DIRECTORY, made.cleared, first)).toEqual([{ kind: "comment", name: "lee", batch: 1, close: "open", commit: null, answer: null }]);
+    expect(await handedBetween(made.repo, DIRECTORY, first, second)).toEqual([
+      { kind: "check", name: "records", batch: 2, close: "fixed", commit: fix, answer: null },
+      { kind: "comment", name: null, batch: 2, close: "rejected", commit: null, answer: "Issue 9 takes it." },
+    ]);
+    expect(await handedBetween(made.repo, DIRECTORY, made.cleared, first, closed)).toEqual([{ kind: "comment", name: "lee", batch: 1, close: "rejected", commit: null, answer: "The name stands." }]);
   });
 });
