@@ -27,7 +27,7 @@ import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
 import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
-import { fixPassAct, judgedAct, stepAct, turnOpens, turnStands, waitSays } from "./chain-turn";
+import { type Alone, fixPassAct, judgedAct, stepAct, turnOpens, turnStands, waitSays } from "./chain-turn";
 import { type ChainStageSubject, OWLERY_DECIDES } from "./daemon-chain-stage";
 import type { ReleasesSubject } from "./daemon-releases";
 import type { PrerequisitesSubject } from "./daemon-prerequisites";
@@ -223,9 +223,15 @@ export class ChainRunSubject {
    * made with nothing built and the routing names no framer: where it names
    * one, as a hand-over's does, the run goes on to the frame. A run for the
    * judgment alone
-   * (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`, `routeOnly`) runs that stage and rests after it, and
+   * (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`, `alone` `route`) runs that stage and rests after it, and
    * rests with `chain/says.ts#ROUTE_NOT_OWED_SAYS` where the records owe
-   * another step. Where the records owe the step `frame`, it runs the frame
+   * another step. A run for the pull request stage alone, at a person's
+   * press of "Retry pull request"
+   * (`daemon-chain-start.ts#ChainStartSubject.startPullRequestStage`, `alone`
+   * `pull request`), runs that stage where the records owe the step
+   * `cleared` and rests at the end of its route as above, and rests with
+   * `chain/says.ts#PULL_REQUEST_NOT_OWED_SAYS` where they owe another step,
+   * starting no stage. Where the records owe the step `frame`, it runs the frame
    * stage (`runFrame`) and reads the step again, and at the step `framed` it
    * rests `rested` with `chain/says.ts#framedSays`, since the routing names the
    * person's own session as the builder. Where they owe the step `build`, it
@@ -300,7 +306,7 @@ export class ChainRunSubject {
    * `chain/step.ts#gateBefore` reads only in a run that does not settle, so
    * no step of the daemon's chain waits for it.
    */
-  async runChain(workItemId: number, byPerson: boolean, routeOnly = false): Promise<void> {
+  async runChain(workItemId: number, byPerson: boolean, alone: Alone = null): Promise<void> {
     const rest = (state: Chain["state"], says: string, marks: Pick<Chain, "atEnd" | "waits" | "resumesAt"> = {}): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       // The chain rests in a state it was not in while it ran, from now on, at the end of its route and on its request's hold only where this rest says so: the run's start stored it with neither mark (`daemon-chain-start.ts#ChainStartSubject.beginChain`).
@@ -349,12 +355,12 @@ export class ChainRunSubject {
         const skeleton = await this.skeletonAt(worktree, directory, head);
         const read = stepUnder(skeleton, standing);
         // What the step owes, its rest, the accepted inspectors' guard, the judgment, the batch's write, the request's hold and start, the hold of the work a build is built after, the pull request stage or the stage, is decided from the step and the run's state, with the guard, the batch's test and the holds' reads taken as functions where the decision reaches them (`chain-turn.ts#stepAct`).
-        const act = await stepAct(read, { routeOnly, released, request: held.item.request }, { accepted: () => this.inspectorAccepted(worktree, directory, standing.head, base, reads), batchOwed: () => this.chainStart.batchOwedBeforeBuild(held), batchHeld: () => this.chainStart.batchHeld(workItemId), builtAfter: () => this.prerequisites.builtAfterAt(held, standing.directory, standing.head) });
+        const act = await stepAct(read, { alone, released, request: held.item.request }, { accepted: () => this.inspectorAccepted(worktree, directory, standing.head, base, reads), batchOwed: () => this.chainStart.batchOwedBeforeBuild(held), batchHeld: () => this.chainStart.batchHeld(workItemId), builtAfter: () => this.prerequisites.builtAfterAt(held, standing.directory, standing.head) });
         if (act.is === "rests") return rest(act.state, act.says, act.marks);
         if (act.is === "judges") {
           const judged = await this.runRoute(held, directory, standing, base);
           // The route question the judgment's commit wrote parks the work item until the person answers it with its request; with nothing built and no framer, the chain waits for the build (`chain-turn.ts#judgedAct`).
-          const after = judgedAct(judged, act.step.built, standing.planning, routeOnly);
+          const after = judgedAct(judged, act.step.built, standing.planning, alone === "route");
           if (after.is === "rests") return rest(after.state, after.says, after.marks);
           first = false;
           continue;

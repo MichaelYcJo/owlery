@@ -1,6 +1,7 @@
 // The chain's start, one subject of the daemon: the start of a work item's
 // chain, by the daemon's own code, after a creation and by a hand-over, and
-// by a person's press of the way back to a cleared inspection, the resume of
+// by a person's press of the way back to a cleared inspection and of "Retry
+// pull request", whose offer `shared/pull-request-retry.ts` decides, the resume of
 // a chain that rests and the start again of a chain the daemon's end cut,
 // which `chain-restart.ts` decides, the start of a chain whose hold on the
 // work it is built after passed or that its usage limit no longer holds, the reads and the writes of the hold of a
@@ -14,6 +15,7 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import type { WebSocket } from "ws";
 import { inspectionOffer } from "../shared/new-inspection";
+import { pullRequestRetry } from "../shared/pull-request-retry";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 import { type BatchItem, type RequestBatch, holdsBatch, requestBatch } from "../shared/batch";
@@ -22,6 +24,7 @@ import { type ChainBase, recordedBase, whyNoBase, whyTookUnmerged } from "./chai
 import { cutStageRuns } from "./chain/store";
 import { READING_SAYS, chainStoppedSays } from "./chain/says";
 import { cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutPid } from "./chain-restart";
+import type { Alone } from "./chain-turn";
 import { pressOffered, whyNoStart } from "./chain-start-refusal";
 import { batchOwed, heldAgain, holdSays, leavesAtStart, leavesAtStop, restingOnHold, startsAtTurn, turnHolds, turnStopped } from "./request-hold";
 import type { WorkItemsSubject } from "./daemon-work-items";
@@ -84,7 +87,7 @@ export interface ChainStartUses {
   /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Runs a work item's chain from where its records stand until it rests (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
-  runChain: (workItemId: number, byPerson: boolean, routeOnly?: boolean) => Promise<void>;
+  runChain: (workItemId: number, byPerson: boolean, alone?: Alone) => Promise<void>;
   /** The base a work item's chain reads its branch against at the head given (`daemon-chain-run.ts#ChainRunSubject.chainBase`). */
   chainBase: (item: Held["item"], directory: string | null, head: string, reads: BaseReads) => Promise<ChainBase>;
 }
@@ -193,6 +196,38 @@ export class ChainStartSubject {
   }
 
   /**
+   * Answers a client's `startPullRequestStage`, a person's press of "Retry
+   * pull request" in the work item's view, through the queue of changes, so
+   * two presses of one work item are taken one after the other. The work
+   * item is judged as the lists carry it at the press's turn
+   * (`pull-request-retry.ts#pullRequestRetry`), and the press is refused
+   * with the offer's sentence where it offers nothing, so a second press
+   * after a first that started the chain is refused because the chain runs.
+   * Otherwise the chain starts on the person's word for the pull request
+   * stage alone (`beginChain`, `daemon-chain-run.ts#ChainRunSubject.runChain`),
+   * and a start it refuses is answered with the start's own sentence. The
+   * client is answered with `done` once the chain is stored `running`, before
+   * every client is sent the lists that carry it, and with an `error` at
+   * every refusal, with nothing started and nothing written. A press whose
+   * turn comes after the daemon's close is answered with nothing.
+   */
+  startPullRequestStage(socket: WebSocket, message: Extract<ClientMessage, { type: "startPullRequestStage" }>): void {
+    const { requestId, workItemId } = message as { requestId: number; workItemId: unknown };
+    this.queueChange(async () => {
+      if (typeof workItemId !== "number") throw new Error("The press names no work item.");
+      const gone = this.workItems.whyNoRun(workItemId);
+      if (gone !== null) throw new Error(gone);
+      const held = this.store.workItem(workItemId);
+      if (!held) throw new Error(`no work item ${String(workItemId)}`);
+      const offer = pullRequestRetry(this.workItems.workItemOf(held));
+      if ("refused" in offer) throw new Error(offer.refused);
+      await this.beginChain(workItemId, held.item.worktree, true, "pull request");
+      this.send(socket, { type: "done", requestId });
+      this.broadcastInbox();
+    }).catch((error: unknown) => this.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) }));
+  }
+
+  /**
    * Starts a work item's chain in its worktree, where `whyNoChain` gives no
    * reason against it, and throws that reason, with nothing started, where
    * it gives one. A person's word that is being written or committed in the
@@ -207,9 +242,12 @@ export class ChainStartSubject {
    * made the start. No stop of the daemon's chain waits for it: a `no` on
    * convergence and the ceiling of rounds are followed by the orchestrator's
    * settlement (`chain/step.ts#gateBefore`), and a chain a failure stopped
-   * runs again from its records at any start.
+   * runs again from its records at any start: a start for one stage alone,
+   * which `alone` names (`chain-turn.ts#Alone`), runs that stage where the
+   * records owe it and rests with a sentence where they owe another step,
+   * as a stopped pull request stage's press of "Retry pull request" does.
    */
-  private async beginChain(workItemId: number, worktree: string, byPerson: boolean, routeOnly = false): Promise<void> {
+  private async beginChain(workItemId: number, worktree: string, byPerson: boolean, alone: Alone = null): Promise<void> {
     await this.words.get(worktree);
     // The start reads whether the chain can start and stores it running inside the worktree's turn, so no act of the person's, a save or an act of the Changes tab, takes the turn between the read that finds nothing running and the chain's entry into `chains`. None of `whyNoChain`'s reads waits for that turn.
     const started = (this.wordCommits.get(worktree) ?? Promise.resolve()).then(async () => {
@@ -218,7 +256,7 @@ export class ChainStartSubject {
       const held = this.store.workItem(workItemId);
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
       this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: held.item.chain?.stages ?? [], since: (this.options.now ?? Date.now)() } });
-      this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, routeOnly)));
+      this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, alone)));
     });
     // A start refused holds back nothing queued after it in the worktree.
     this.wordCommits.set(
@@ -235,7 +273,7 @@ export class ChainStartSubject {
    * Runs the orchestrator's judgment of the route alone, right after a
    * creation from an issue whose route the person left to the orchestrator
    * committed its records: the chain's one stage of the kind `route`
-   * (`daemon-chain-run.ts#ChainRunSubject.runChain` with `routeOnly`), which rests with
+   * (`daemon-chain-run.ts#ChainRunSubject.runChain` with `alone` `route`), which rests with
    * `chain/judgments.ts#routeJudgedSays`, `parked` where its commit wrote the
    * route question of the batch, and runs no other stage, whether or not the
    * branch holds a build: a branch the person picked can hold one. Where the
@@ -264,7 +302,7 @@ export class ChainStartSubject {
     this.startAfterCreation(workItemId, false);
   }
 
-  /** The start `judgeRoute` and `startHandedOver` make, through the queue of changes: `routeOnly` runs the judgment of the route alone (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
+  /** The start `judgeRoute` and `startHandedOver` make, through the queue of changes: `routeOnly` runs the judgment of the route alone (`daemon-chain-run.ts#ChainRunSubject.runChain` with `alone` `route`). */
   private startAfterCreation(workItemId: number, routeOnly: boolean): void {
     void this.queueChange(async () => {
       try {
@@ -272,7 +310,7 @@ export class ChainStartSubject {
         if (gone !== null) throw new Error(gone);
         const held = this.store.workItem(workItemId);
         if (!held) return;
-        await this.beginChain(workItemId, held.item.worktree, false, routeOnly);
+        await this.beginChain(workItemId, held.item.worktree, false, routeOnly ? "route" : null);
       } catch (error) {
         const chain = this.store.workItem(workItemId)?.item.chain;
         this.chainSet(workItemId, { state: "stopped", says: chainStoppedSays(error instanceof Error ? error.message : String(error)), stages: chain?.stages ?? [], since: (this.options.now ?? Date.now)() });
