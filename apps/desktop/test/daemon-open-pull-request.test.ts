@@ -19,7 +19,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { hotfixBody } from "../src/daemon/pull-request-send";
 import { clean, inspectionWith, roles, roundRecord } from "./chain-roles";
 import { gateText } from "../src/daemon/inspection-records";
-import { HANG_MS, PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
+import { COMMENTS_CALL, HANG_MS, PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, NOW, commitAll, head, write } from "./chain-work-item";
 import { recordReading } from "./recorded-times";
 import { git } from "./repositories";
@@ -241,6 +241,34 @@ describe("a person's press that opens a work item's pull request", () => {
     stood.gh.answer("view", { out: view("COMPLETED", "SUCCESS") });
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.checks === "passed" ? true : undefined));
     expect(new Set(stood.gh.calls().map((call) => `${call[0] ?? ""} ${call[1] ?? ""}`))).toEqual(new Set(["pr list", "pr create", "pr view"]));
+  });
+
+  it("keeps the comment events of the closed pull request the work item stored, each with its time and the person's set aside, where the press finds that pull request open again at its address, as one the person reopened on GitHub (#71 H1)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100 });
+    const at = head(stood.workItems[0]!.worktree);
+    // The work item stores its pull request closed, with lee's review set aside, as a daemon started on that store reads it.
+    await stood.d.close();
+    const setAside = { kind: "review", id: 1, author: "lee", bot: false, review: "changes-requested", place: null, url: `${PULL_REQUEST_URL}#pullrequestreview-1`, written: "2026-12-16T09:01:00Z", since: 3, words: true, taken: "set aside" };
+    const file = join(stood.runDir, "repositories.json");
+    const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+    store.repositories[0]!.workItems[0]!.pullRequest = { number: 1, url: PULL_REQUEST_URL, state: "closed", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false, comments: [setAside] };
+    writeFileSync(file, JSON.stringify(store));
+    // The person reopened it on GitHub, so the press finds it the branch's one open pull request, and its comments read gives lee's review again and a comment dana wrote since.
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: "" }]) });
+    const review = { databaseId: 1, url: `${PULL_REQUEST_URL}#pullrequestreview-1`, body: "Please rename it.", state: "CHANGES_REQUESTED", submittedAt: "2026-12-16T09:01:00Z", author: { __typename: "User", login: "lee" } };
+    const said = { databaseId: 3, url: `${PULL_REQUEST_URL}#issuecomment-3`, body: "Could you split this?", createdAt: "2026-12-16T09:03:00Z", author: { __typename: "User", login: "dana" } };
+    stood.gh.answer(COMMENTS_CALL, { out: JSON.stringify({ data: { viewer: { login: "me" }, repository: { pullRequest: { updatedAt: "2026-12-16T09:10:00Z", comments: { nodes: [said] }, reviews: { nodes: [review] }, reviewThreads: { nodes: [] } } } } }) });
+    const c = await client(await stood.start(), cleanups);
+    await c.message("ready");
+    expect(c.workItem(1)?.pullRequest?.state).toBe("closed");
+    expect(await c.asked({ type: "openPullRequest", requestId: 90, workItemId: 1 })).toMatchObject({ type: "pullRequestOpened", url: PULL_REQUEST_URL, opened: false, under: "cleared" });
+    expect(stood.gh.calls().slice(0, 3).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr edit", "pr view"]);
+    const read = await c.until(() => (c.workItem(1)?.pullRequest?.comments?.length === 2 ? c.workItem(1)?.pullRequest : undefined));
+    expect(read).toMatchObject({ url: PULL_REQUEST_URL, state: "open" });
+    expect(read?.comments?.map(({ kind, id, since, taken }) => [kind, id, since, taken])).toEqual([
+      ["review", 1, 3, "set aside"],
+      ["conversation", 3, NOW, null],
+    ]);
   });
 
   /**

@@ -12,7 +12,7 @@ import { type DaemonOptions } from "../src/daemon/daemon";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { branchedWorktree, git, runs, temporaryRepository } from "./repositories";
-import { type GhStandIn, bareRemote, ghStandIn, PULL_REQUEST_URL } from "./chain-run";
+import { COMMENTS_CALL, type GhStandIn, bareRemote, ghStandIn, PULL_REQUEST_URL } from "./chain-run";
 import { PRINTED_CHARS, VIEW_FIELDS } from "../src/daemon/github";
 import { LIST_ARGS } from "../src/daemon/pull-request-find";
 import { commentsArgs } from "../src/daemon/pull-request-comments";
@@ -196,6 +196,27 @@ describe("the watch of an open pull request", () => {
     expect(w.gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW]);
     await until(() => (w.gh.commentReads().length === 1 ? true : undefined), "the comments read of the pull request the look found");
     expect(w.gh.commentReads()).toEqual([["api", "graphql", ...commentsArgs(PULL_REQUEST_URL, 1)]]);
+  });
+
+  it("keeps the comment events of the closed pull request the work item stored, each with its time and the person's set aside, where the look finds that pull request open again at its address, as one the person reopened on GitHub (#71 H1)", async () => {
+    const setAside = { kind: "review", id: 1, author: "lee", bot: false, review: "changes-requested", place: null, url: `${PULL_REQUEST_URL}#pullrequestreview-1`, written: "2026-12-16T09:01:00Z", since: 3, words: true, taken: "set aside" } as const;
+    const closed: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "closed", head: "a".repeat(40), pushed: "a".repeat(40), checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false, comments: [setAside] };
+    const w = await watched({}, { pullRequest: closed }, null, ({ gh, repo, base, branch, worktree }) => {
+      bareRemote(base, repo);
+      git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
+      // The person reopened the pull request on GitHub, so the look lists it open at the address the work item stored.
+      gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branch, isCrossRepository: false }]) });
+      // Its comments read gives lee's review again, and a comment dana wrote since.
+      const review = { databaseId: 1, url: `${PULL_REQUEST_URL}#pullrequestreview-1`, body: "Please rename it.", state: "CHANGES_REQUESTED", submittedAt: "2026-12-16T09:01:00Z", author: { __typename: "User", login: "lee" } };
+      const said = { databaseId: 3, url: `${PULL_REQUEST_URL}#issuecomment-3`, body: "Could you split this?", createdAt: "2026-12-16T09:03:00Z", author: { __typename: "User", login: "dana" } };
+      gh.answer(COMMENTS_CALL, { out: JSON.stringify({ data: { viewer: { login: "me" }, repository: { pullRequest: { updatedAt: "2026-12-16T09:10:00Z", comments: { nodes: [said] }, reviews: { nodes: [review] }, reviewThreads: { nodes: [] } } } } }) });
+    });
+    const read = await until(() => (w.inStore()?.comments?.length === 2 ? w.inStore() : undefined), "the comments read of the pull request the look found again");
+    expect(read).toMatchObject({ url: PULL_REQUEST_URL, state: "open" });
+    expect(read?.comments?.map(({ kind, id, since, taken }) => [kind, id, since, taken])).toEqual([
+      ["review", 1, 3, "set aside"],
+      ["conversation", 3, 7, null],
+    ]);
   });
 
   it("stores no pull request the look found for a work item archived while gh read it (P3)", async () => {

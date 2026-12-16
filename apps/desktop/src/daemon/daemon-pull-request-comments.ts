@@ -36,9 +36,11 @@ export interface CommentsReads {
  * (`updatedAt`), the machine's clock (`clock`) and the rest wait (`restMs`).
  * It owes one at this daemon's first read of the pull request, where `last`
  * is undefined or holds another pull request's address, as after the look
- * found one for the work item or a press opened one; after a comments read
- * that failed, only
- * `restMs` or longer after that read began; where `gh pr view` gave no
+ * found, or a press opened, another pull request than the one the work item
+ * stored; a closed one the person reopened on GitHub keeps its address, so
+ * where this daemon read its comments before, it owes one by the rules below,
+ * as at any other read. After a comments read that failed, it
+ * owes one only `restMs` or longer after that read began; where `gh pr view` gave no
  * `updatedAt`, as a stand-in's or an earlier `gh`'s, only `restMs` or longer
  * after the last comments read began; and otherwise where the `updatedAt`
  * differs from the one the last comments read that succeeded gave.

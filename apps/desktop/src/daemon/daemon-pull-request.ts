@@ -623,8 +623,11 @@ export class PullRequestSubject {
    * merge (`pull-request-watch.ts#owesMerge`) and `mergeRead` merges it, and
    * stores it with its head as the commit pushed and an event for each check
    * failed at that head, in place of a closed one the work item stored,
-   * whose texts it removes (`settleFailures`), and owes the comments read of
-   * it. The watch then follows it, and its next read is
+   * whose texts it removes (`settleFailures`), with the comment events of
+   * that closed one where the look found it again at its address, as one the
+   * person reopened on GitHub (`comment-events.ts#commentsCarried`), and owes
+   * the comments read of it where `commentsDue` owes one. The watch then
+   * follows it, and its next read is
    * due after `prPollMs` while its checks are pending, and after
    * `prRestPollMs` otherwise. Where a call fails, which the log says, nothing
    * is stored. A work item that left the look while `gh` was asked
@@ -657,9 +660,11 @@ export class PullRequestSubject {
     const wait = found.checks === "pending" ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
     // A hello or a `readLists` that came while gh was asked made every followed pull request due, so this one stays due.
     if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
+    // A closed pull request the person reopened on GitHub is listed at its own address and is the same pull request, so its comment events stand with their `since` and their `taken`, as the stage carries them: the person's set aside and hand stand.
+    found = { ...found, ...commentsCarried(current.pullRequest, found.url) };
     this.store.setWorkItem(item.id, { pullRequest: found });
     this.settleFailures(item.id, found.failedChecks ?? [], owed);
-    // A pull request found is another than any the work item stored, so its comments read is owed as at a first read (`daemon-pull-request-comments.ts#commentsDue`).
+    // A pull request found owes its comments read as at a first read where its address is not the one the last comments read read, and otherwise where its `updatedAt` moved (`daemon-pull-request-comments.ts#commentsDue`).
     this.comments.readStored(item.id, found, item.worktree, updatedAt);
     return true;
   }
