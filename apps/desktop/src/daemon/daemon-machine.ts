@@ -83,6 +83,8 @@ export interface MachineUses {
   worktreeNamed: (folder: string) => string;
   /** Each repository's ready worktree, by its main checkout: whether one stands, and its last measured size in kilobytes (`ready-worktree.ts#ReadyKeeper.readyWorktrees`). */
   readyWorktrees: () => { repo: string; stands: boolean; kilobytes: number | null }[];
+  /** The ready worktrees the keeper tried to remove and whose folder still stands, each with why (`ready-worktree.ts#ReadyKeeper.leftWorktrees`). */
+  leftWorktrees: () => { folder: string; why: string }[];
 }
 
 export class MachineSubject {
@@ -119,6 +121,7 @@ export class MachineSubject {
   private readonly headlessList: () => HeadlessInfo[];
   private readonly worktreeNamed: (folder: string) => string;
   private readonly readyWorktrees: MachineUses["readyWorktrees"];
+  private readonly leftWorktrees: MachineUses["leftWorktrees"];
 
   constructor(private readonly options: MachineOptions, uses: MachineUses) {
     this.store = uses.store;
@@ -136,6 +139,7 @@ export class MachineSubject {
     this.headlessList = uses.headlessList;
     this.worktreeNamed = uses.worktreeNamed;
     this.readyWorktrees = uses.readyWorktrees;
+    this.leftWorktrees = uses.leftWorktrees;
     this.keepAwake = new KeepAwakeStore(options.runDir);
     this.limits = new LimitsStore(options.runDir);
     this.memory = options.machine ? new AgentMemoryStore(options.runDir) : undefined;
@@ -456,7 +460,8 @@ export class MachineSubject {
    * value a person set, or nothing where the daemon was given no reader. A
    * worktree stands for each work item the daemon keeps, the archived among
    * them, whose folder an archive leaves in place, and for each ready
-   * worktree that stands.
+   * worktree that stands. The worktrees' `left` lists the ready worktrees the
+   * keeper could not remove, empty where there are none.
    */
   machineNow(): Machine | undefined {
     const reading = this.reading;
@@ -467,7 +472,7 @@ export class MachineSubject {
     return {
       reading,
       agents: { ...agentsProposal(reading, this.measuredBytes()), set: set.agents, running: this.agentsRunning(), queue: this.queueNow() },
-      worktrees: { proposed: worktreesProposal(reading, standing, perWorktreeBytes), set: set.worktrees, standing, perWorktreeBytes, keepFreeBytes: KEEP_FREE_BYTES },
+      worktrees: { proposed: worktreesProposal(reading, standing, perWorktreeBytes), set: set.worktrees, standing, perWorktreeBytes, keepFreeBytes: KEEP_FREE_BYTES, left: this.leftWorktrees() },
       panes: { proposed: panesProposal(reading), set: set.panes },
       heavy: { ...heavyProposal(reading), set: this.heavySet(reading), queue: this.turns.queue().map(({ folder, name, place, state, since }) => ({ workItemId: this.store.workItems().find(({ item }) => item.worktree === folder)?.item.id ?? null, folder, name, place, state, since })) },
       scrollback: { proposed: SCROLLBACK_DEFAULT, set: set.scrollback },
