@@ -26,7 +26,16 @@
 # repository's draft releases (`api graphql`, the person's permission and the
 # newest releases) with the permission ADMIN, three drafts, one of them with
 # no title, and one published release, which the inbox's group of drafts does
-# not show. For the dialog "Open a release" it answers the read of the
+# not show. It answers the daemon's read of what other logins wrote on a
+# followed pull request (`api graphql` whose query reads the review threads)
+# with the person dana as the viewer and nothing written, or, while the file
+# `sample-gh.comments` stands in the daemon's run folder, with a review of
+# lee's that requests changes, a comment of kim's on two lines of
+# `docs/내보내기.md` at the head, a comment of ana's in the conversation and a
+# bot's comment; the pull request's `updatedAt`, which `pr view` gives too,
+# moves while that file stands, so the daemon reads the comments again at
+# the next read of the pull request. For the dialog
+# "Open a release" it answers the read of the
 # repository's milestones, open or all, with one open milestone, whose issues
 # the list of the repository's open issues gives. Each call's arguments are noted on one line
 # of `sample-gh.calls` in the daemon's run folder, so the run reads that every
@@ -36,6 +45,8 @@
 # checks, the issues and the repositories are invented examples.
 [ -z "$OWLERY_RUN_DIR" ] || printf '%s\n' "$*" >> "$OWLERY_RUN_DIR/sample-gh.calls"
 url='https://github.com/owner/project/pull/12'
+updated='2026-12-15T09:00:00Z'
+[ ! -e "$OWLERY_RUN_DIR/sample-gh.comments" ] || updated='2026-12-15T10:00:00Z'
 redirect='"number":41,"title":"The login redirect drops the query string","url":"https://github.com/owner/project/issues/41","labels":[{"name":"bug"}],"assignees":[{"login":"dana"}],"updatedAt":"2026-11-28T09:00:00Z"'
 scroll='"number":38,"title":"Keep the scroll position of a pane","url":"https://github.com/owner/project/issues/38","labels":[{"name":"enhancement"}],"assignees":[],"updatedAt":"2026-11-20T09:00:00Z","state":"OPEN"'
 history='"number":43,"title":"Export the history as CSV","url":"https://github.com/owner/project/issues/43","labels":[{"name":"enhancement"}],"assignees":[],"updatedAt":"2026-11-27T09:00:00Z"'
@@ -45,7 +56,7 @@ case "$1 $2" in
     [ ! -e "$OWLERY_RUN_DIR/sample-gh.conflict" ] || merge='"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY"'
     records='SUCCESS'
     [ ! -e "$OWLERY_RUN_DIR/sample-gh.check-failed" ] || { records='FAILURE'; merge='"mergeable":"MERGEABLE","mergeStateStatus":"UNSTABLE"'; }
-    printf '{"number":12,"url":"%s","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"records","status":"COMPLETED","conclusion":"%s","detailsUrl":"https://github.com/owner/project/actions/runs/7/job/21"},{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/runs/22"}]}\n' "$url" "$(git rev-parse HEAD)" "$merge" "$records"
+    printf '{"number":12,"url":"%s","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,%s,"updatedAt":"%s","statusCheckRollup":[{"__typename":"CheckRun","name":"records","status":"COMPLETED","conclusion":"%s","detailsUrl":"https://github.com/owner/project/actions/runs/7/job/21"},{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/runs/22"}]}\n' "$url" "$(git rev-parse HEAD)" "$merge" "$updated" "$records"
     ;;
   "api repos/owner/project/commits/"*"/check-runs?check_name=records&"*)
     printf '{"total_count":1,"check_runs":[{"id":21,"name":"records","details_url":"https://github.com/owner/project/actions/runs/7/job/21","html_url":"https://github.com/owner/project/actions/runs/7/job/21","app":{"slug":"github-actions"},"output":{"title":null,"summary":null,"text":null,"annotations_count":1}}]}\n'
@@ -102,6 +113,23 @@ case "$1 $2" in
     printf '[{"number":3,"title":"Goal: sharing","description":"Share a work item with a teammate.","open_issues":2,"state":"open","html_url":"https://github.com/owner/project/milestone/3"}]\n'
     ;;
   "api graphql")
+    case "$*" in
+      *reviewThreads*)
+        if [ ! -e "$OWLERY_RUN_DIR/sample-gh.comments" ]; then
+          printf '{"data":{"viewer":{"login":"dana"},"repository":{"pullRequest":{"updatedAt":"%s","comments":{"nodes":[]},"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}\n' "$updated"
+          exit 0
+        fi
+        who() { printf '{"__typename":"%s","login":"%s"}' "$1" "$2"; }
+        talk="{\"databaseId\":301,\"url\":\"$url#issuecomment-301\",\"body\":\"Could the export name its columns in the first row? The import on our side reads them by name.\",\"createdAt\":\"2026-12-15T09:40:00Z\",\"author\":$(who User ana)}"
+        bot="{\"databaseId\":302,\"url\":\"$url#issuecomment-302\",\"body\":\"Coverage of src/export.ts: 91.4% (+2.1%).\",\"createdAt\":\"2026-12-15T09:31:00Z\",\"author\":$(who Bot coverage-report)}"
+        review="{\"databaseId\":401,\"url\":\"$url#pullrequestreview-401\",\"body\":\"The export drops the rows of the last day. Please keep them, and say in the dialog which days it holds.\",\"state\":\"CHANGES_REQUESTED\",\"submittedAt\":\"2026-12-15T09:20:00Z\",\"author\":$(who User lee)}"
+        head=$(git rev-parse HEAD)
+        line="{\"databaseId\":501,\"url\":\"$url#discussion_r501\",\"body\":\"Say which of the two formats the export takes where the person picks none.\",\"createdAt\":\"2026-12-15T09:25:00Z\",\"diffHunk\":\"@@ -0,0 +1,4 @@\\n+# 기록 내보내기\\n+\\n+작업 기록을 한 파일로 내보냅니다.\\n+CSV와 JSON 두 가지 형식을 고를 수 있습니다.\",\"commit\":{\"oid\":\"$head\"},\"originalCommit\":{\"oid\":\"$head\"},\"author\":$(who User kim)}"
+        thread="{\"isResolved\":false,\"isOutdated\":false,\"path\":\"docs/내보내기.md\",\"line\":4,\"startLine\":3,\"originalLine\":4,\"originalStartLine\":3,\"diffSide\":\"RIGHT\",\"subjectType\":\"LINE\",\"comments\":{\"nodes\":[$line]}}"
+        printf '{"data":{"viewer":{"login":"dana"},"repository":{"pullRequest":{"updatedAt":"%s","comments":{"nodes":[%s,%s]},"reviews":{"nodes":[%s]},"reviewThreads":{"nodes":[%s]}}}}}\n' "$updated" "$talk" "$bot" "$review" "$thread"
+        exit 0
+        ;;
+    esac
     draft() { printf '{"name":"%s","tagName":"%s","isDraft":true,"url":"https://github.com/owner/project/releases/tag/untagged-%s","createdAt":"%s"}' "$1" "$2" "$3" "$4"; }
     printf '{"data":{"repository":{"viewerPermission":"ADMIN","releases":{"nodes":[%s,%s,%s,{"name":"Release 0.1.0","tagName":"v0.1.0","isDraft":false,"url":"https://github.com/owner/project/releases/tag/v0.1.0","createdAt":"2026-10-30T09:00:00Z"}]}}}}\n' "$(draft 'Release 0.3.0' v0.3.0 a3f9c1d20b7e 2026-12-12T10:20:00Z)" "$(draft '' v0.2.1 7c1e5b90d4a2 2026-12-05T08:00:00Z)" "$(draft 'Release 0.2.0' v0.2.0 e82b6a4f13c0 2026-11-24T16:45:00Z)"
     ;;

@@ -3,7 +3,7 @@
 // questions of its batch, the list of the daemon's chain with the line of
 // the check its chain ran last, the inspection's place with the sentence of the work
 // item's chain and the control of the way back to a cleared inspection
-// (./new-inspection), and its pull request with a failed check's output (./check-output) and its merge button. What each says is a function of a
+// (./new-inspection), and its pull request with a failed check's output (./check-output), what others wrote on it (./pull-request-comments) and its merge button. What each says is a function of a
 // module of ./view/. The column's facts and its detail above them are drawn
 // by ./work-item-view, `showView`.
 import type { HeadlessInfo } from "../shared/protocol-sessions";
@@ -11,6 +11,7 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import { byId, drawMark, headlessIcon, held, part, request, row, markPlace, send } from "./shared";
 import { chainList, chainSays, CHECK_OUTPUT_SHOWS, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, type PullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
 import { askCheckOutput, checkOutputRead, initCheckOutput } from "./check-output";
+import { initPullRequestComments, showPullRequestComments } from "./pull-request-comments";
 import { initMerge, showMerge } from "./merge-pull-request";
 import { untakenSays } from "./view/inspection";
 import { showOpenPullRequest } from "./open-pull-request";
@@ -358,7 +359,9 @@ function checkItem(workItemId: number, { name, mark, words, link, output }: Pull
  * and its state on a row that opens it, the result of its checks, a row for
  * each check (`checkItem`), which opens the check where GitHub gave it an
  * address and shows a failed check's output, how
- * many more checks GitHub listed, why Owlery holds a merge it was delegated,
+ * many more checks GitHub listed, what logins other than the person's own
+ * wrote on it (./pull-request-comments, `showPullRequestComments`), why
+ * Owlery holds a merge it was delegated,
  * why the last read failed, and after them, in the elements the two share,
  * the control or the merge button (./merge-pull-request, `showMerge`). Each address
  * goes to the main process, which opens an `http` or `https` one alone, and
@@ -389,6 +392,7 @@ export function showPullRequest(workItem: WorkItem): void {
     checksDrawn = key;
     pullRequestList.replaceChildren(...facts.rows.map((row) => checkItem(workItem.id, row)));
   }
+  showPullRequestComments(workItem);
   byId("pull-request-more").textContent = facts.foot;
   byId("pull-request-held").textContent = facts.held;
   byId("pull-request-failure").textContent = facts.failure;
@@ -438,6 +442,11 @@ export function initColumn(answerBatch: (batch: number) => void): void {
   initMerge();
   // An answer to a press of a failed check's "Show output" draws the section of the work item in view again, which places the text under the row of the event it was read of.
   initCheckOutput(() => {
+    const workItem = viewed();
+    if (workItem) showPullRequest(workItem);
+  });
+  // So does an answer to the read of what others wrote on the pull request, and to a press of its "Set aside".
+  initPullRequestComments(() => {
     const workItem = viewed();
     if (workItem) showPullRequest(workItem);
   });

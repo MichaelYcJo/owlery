@@ -31,6 +31,7 @@ import { keepNoneReady, readySettings } from "./screenshots-ready";
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
 import type { UpdateView } from "./screenshots-update";
 import { checkViews } from "./screenshots-check";
+import { commentViews } from "./screenshots-comments";
 import { adoptionViews } from "./screenshots-adoptions";
 import type { UsageView } from "./screenshots-usage";
 import { hotfixCountSays } from "../src/renderer/view/open-pull-request";
@@ -321,6 +322,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<v
   ...edit.show,
   ...release.show,
   ...checkViews.show,
+  ...commentViews.show,
   ...adoptions.show,
   lapsed: async () => {
     await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
@@ -560,7 +562,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<v
   machine: async () => {
     await show.inbox();
     await app.click("#machine-button");
-    await app.until(`document.getElementById("machine-dialog").open && [...document.querySelectorAll("#machine-caps .cap-queue li")].map((entry) => entry.querySelector(".name").textContent + " / " + entry.querySelector(".detail").textContent).join() === ${JSON.stringify(`${QUEUED} / Proofer, round 1`)} && document.querySelectorAll("#machine-caps .heavy-queue li").length === 3 && document.querySelector("#machine-caps .heavy-queue li:last-child .detail")?.textContent.startsWith("Waiting · Ready worktree · set up ahead, after every other · ") && document.querySelectorAll("#machine-caps .heavy-ran li").length === 3`, `the Machine dialog with the stage of ${QUEUED}'s chain that waits for the machine under the cap on agents, and the heavy commands that run, wait and ran under their limit, the ready worktree's setup last at the place ready`);
+    await app.until(`document.getElementById("machine-dialog").open && [...document.querySelectorAll("#machine-caps .cap-queue li")].map((entry) => entry.querySelector(".name").textContent + " / " + entry.querySelector(".detail").textContent).join() === ${JSON.stringify(`${QUEUED} / Proofer, round 1`)} && document.querySelectorAll("#machine-caps .heavy-queue li").length === 3 && document.querySelector("#machine-caps .heavy-queue li:last-child .detail")?.textContent.startsWith("Waiting · Ready worktree · set up ahead, after every other · ") && document.querySelectorAll("#machine-caps .heavy-ran li").length === 3 && document.querySelectorAll("#machine-caps .worktrees-left li").length === 1`, `the Machine dialog with the stage of ${QUEUED}'s chain that waits for the machine under the cap on agents, the heavy commands that run, wait and ran under their limit, the ready worktree's setup last at the place ready, and the ready worktree the daemon could not remove under the cap on worktrees`);
     // The dialog keeps the scroll the theme before left it at (`leave.machine`), so each shot starts at its heading.
     await app.evaluate(`document.getElementById("machine-dialog").scrollTop = 0`);
   },
@@ -679,6 +681,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   ...edit.leave,
   ...release.leave,
   ...checkViews.leave,
+  ...commentViews.leave,
   ...adoptions.leave,
   drafts: async () => {
     // The inbox's list is scrolled back to its top, as every other view draws it.

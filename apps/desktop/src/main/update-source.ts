@@ -16,6 +16,7 @@
 // (./main), so a build that cannot never loads it. What the course does with
 // a look and a download is ./update.
 import type { Fetched, Look, UpdateSource } from "./update";
+import { codeOf } from "./update-trust";
 
 /** The part of electron-updater's updater the source sets and calls. */
 export interface Updater {
@@ -75,55 +76,73 @@ const UNREADABLE = new Set(["ERR_UPDATER_INVALID_RELEASE_FEED", "ERR_UPDATER_INV
 /**
  * What a look that failed says. The newest release with no `latest-mac.yml`,
  * one signed ad hoc or built before the update's files, holds no file an app
- * updates from. Otherwise the reason names what failed: a request GitHub
- * refused, by its status, which the library carries on the error or names in
- * the message of the error it wraps it in; no connection to GitHub, by the
- * network's error; an answer the library could not read; no published
- * release; or the first line of any other failure's message.
+ * updates from. Every other failure is said by `reasonOf`, from the values
+ * it names, and otherwise as "The look failed" with the error's code.
  */
 export function failedLook(error: unknown): Look {
-  if ((error as { code?: unknown } | null)?.code === "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND") return { kind: "noFiles" };
-  return { kind: "failed", reason: reasonOf(error, "The look failed with no reason") };
+  if (codeOf(error) === "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND") return { kind: "noFiles" };
+  return { kind: "failed", reason: reasonOf(error, "The look failed") };
 }
 
 /**
- * What a download that failed says: a zip whose hash is not the one the
- * release states, a release that names no zip of the app for this Mac, or,
- * as a look's failure names it, a request GitHub refused, no connection to
- * GitHub, or the first line of any other failure's message.
+ * What a download that failed says, read from the error's code: a zip whose
+ * hash is not the one the release states, or a release that names no zip of
+ * the app for this Mac. Every other failure is said by `reasonOf`, from the
+ * values it names, and otherwise as "The download failed" with the error's
+ * code.
  */
 export function failedDownload(error: unknown): Fetched {
-  const code = (error as { code?: unknown } | null)?.code;
+  const code = codeOf(error);
   if (code === "ERR_CHECKSUM_MISMATCH") return { kind: "failed", reason: "The downloaded zip does not match the hash the release states" };
   if (code === "ERR_UPDATER_ZIP_FILE_NOT_FOUND") return { kind: "failed", reason: "The release holds no zip of the app for this Mac" };
-  return { kind: "failed", reason: reasonOf(error, "The download failed with no reason") };
+  return { kind: "failed", reason: reasonOf(error, "The download failed") };
 }
 
 /**
  * What a hand-over to Electron's updater that failed says: an app that runs
  * from a place macOS does not let it be replaced in, as the mounted `.dmg`
  * or a folder of a download macOS runs it from a copy of, which Electron's
- * updater names a read-only volume, or, as a look's failure names it, the
- * first line of any other failure's message.
+ * updater names a read-only volume in its message. The message only chooses
+ * that fixed sentence, and none of it is said. Every other failure is said
+ * by `reasonOf`, from the values it names, and otherwise as "The install
+ * failed" with the error's code: the library's message of an install can
+ * name the downloaded file, whose name the release's feed chose.
  */
 export function failedInstall(error: unknown): string {
   const said = error instanceof Error ? error.message : String(error);
   if (/\bread-only volume\b/iu.test(said)) return "Owlery runs from a place macOS does not let it be replaced in, such as its mounted .dmg. Move Owlery into Applications and open it from there, and it offers the update again";
-  return reasonOf(error, "The install failed with no reason");
+  return reasonOf(error, "The install failed");
 }
 
-/** The reason a call of the library failed, as a look and a download share it, or `none` where its message says nothing. */
-function reasonOf(error: unknown, none: string): string {
-  const { code, statusCode, message } = (error ?? {}) as { code?: unknown; statusCode?: unknown; message?: unknown };
-  const said = typeof message === "string" ? message : String(error);
-  const status = typeof statusCode === "number" ? statusCode : Number(/\bHttpError: (\d{3})\b/u.exec(said)?.[1] ?? Number.NaN);
+/**
+ * The reason a call of the library failed, as a look, a download and an
+ * install share it. It reads a value only where the error's producer set it
+ * apart from any text a release chose, since a look and a download fail
+ * before any check ties the release to the team, and no check ties the feed
+ * to the team. Its sources, in order:
+ * - a request GitHub refused, by the `statusCode` field of the library's HTTP error;
+ * - for the library's `ERR_UPDATER_LATEST_VERSION_NOT_FOUND` alone, whose
+ *   message holds the address the app's own update configuration names and
+ *   the first request's error, the status of `HttpError: <three digits>` or
+ *   the network's `net::ERR_<capitals, digits and underscores>` inside that message;
+ * - no connection to GitHub, by a message that is the network's error whole;
+ * - an answer the library could not read, and no published release, by the
+ *   error's code.
+ * Every other failure says `failed`, the caller's fixed sentence, with the
+ * error's code where it carries one (`codeOf`), and no word of its message.
+ */
+function reasonOf(error: unknown, failed: string): string {
+  const { statusCode, message } = (error ?? {}) as { statusCode?: unknown; message?: unknown };
+  const said = typeof message === "string" ? message : "";
+  const code = codeOf(error);
+  const wrapped = code === "ERR_UPDATER_LATEST_VERSION_NOT_FOUND";
+  const status = typeof statusCode === "number" ? statusCode : wrapped ? Number(/\bHttpError: (\d{3})\b/u.exec(said)?.[1] ?? Number.NaN) : Number.NaN;
   if (!Number.isNaN(status)) return `GitHub refused the request (HTTP ${String(status)})`;
-  const network = /\bnet::(ERR_[A-Z_]+)/u.exec(said)?.[1];
+  const network = (wrapped ? /\bnet::(ERR_[A-Z0-9_]+)/u : /^net::(ERR_[A-Z0-9_]+)$/u).exec(said)?.[1];
   if (network !== undefined) return `No connection reached GitHub (net::${network})`;
-  if (typeof code === "string" && UNREADABLE.has(code)) return "GitHub's answer could not be read";
+  if (code !== null && UNREADABLE.has(code)) return "GitHub's answer could not be read";
   if (code === "ERR_UPDATER_NO_PUBLISHED_VERSIONS") return "GitHub lists no published release";
-  const first = said.split("\n")[0]?.trim() ?? "";
-  return first === "" ? none : first.slice(0, 200);
+  return code === null ? failed : `${failed} (${code})`;
 }
 
 /**

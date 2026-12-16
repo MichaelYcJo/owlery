@@ -43,7 +43,7 @@ export function fixPassSubject(round: number): string {
   return `chore: record the fix pass of round ${String(round)}`;
 }
 
-/** The folder of a work item's directory that holds the batches of the person's line comments, and the record of a batch in it (`comment-batch.ts`). */
+/** The folder of a work item's directory that holds the batches of the person's line comments, and of comments others wrote on the pull request that the person handed over, and the record of a batch in it (`comment-batch.ts`). */
 export const COMMENTS_FOLDER = join("trail", "comments");
 export function batchFile(batch: number): string {
   return `batch-${String(batch)}.md`;
@@ -55,7 +55,7 @@ export function batchNumber(name: string): number | null {
   return digits === undefined ? null : Number(digits);
 }
 
-/** The subject of the commit that records a batch of the person's line comments, which the send makes. */
+/** The subject of the commit that records a batch of the person's line comments, which the send makes, and the hand of comments from the pull request makes too (`daemon-line-comments.ts#LineCommentsSubject.commitBatch`). */
 export function commentsSubject(batch: number): string {
   return `chore: record the person's line comments, batch ${String(batch)}`;
 }

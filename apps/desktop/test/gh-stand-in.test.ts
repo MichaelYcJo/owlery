@@ -5,7 +5,8 @@
 // the lock run the stand-in as the daemon runs `gh pr view`, with a `sleep`
 // first on its `PATH` that notes its first run: before it holds the lock, the
 // stand-in runs `sleep` only in the lock's wait, so the note says the call
-// waits there. A last case runs it as the daemon reads a failed check's output.
+// waits there. Two last cases run it as the daemon reads a failed check's
+// output and as the merge reads the rules, the runs and the base's tip.
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -128,13 +129,39 @@ describe("the stand-in for gh", () => {
     expect([["api", "graphql"], ["api", "repos/owner/project/pulls"], ["api", "repos/owner/project/check-runs/21"], ["run", "list"], ["pr", "repo"]].map(callKind)).toEqual([null, null, null, null, null]);
   });
 
-  it("refuses with exit 97 a gh api of a path that is none of the reads of a failed check's output, and its list of calls then throws", async () => {
+  it("answers the reads a merge takes where the case set no answer, with no rule, no workflow run and the head at the base's tip, keys each by its kind, and answers a read as the case set it", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const head = "a".repeat(40);
+    const reads = [
+      ["api", "repos/{owner}/{repo}/rules/branches/release/x"],
+      ["api", `repos/{owner}/{repo}/actions/runs?head_sha=${head}&per_page=100`],
+      ["api", `repos/{owner}/{repo}/compare/release/x...${head}`],
+    ];
+    expect(reads.map(callKind)).toEqual(["rules", "runs", "compare"]);
+    const run = (args: string[]): Promise<string> =>
+      new Promise((resolve) => {
+        const call = spawn(gh.gh[0], args, { cwd: made.repo });
+        let out = "";
+        call.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+        call.on("close", () => resolve(out));
+      });
+    const answers = [];
+    for (const args of reads) answers.push(await run(args));
+    expect(answers).toEqual(["[]\n", '{"total_count":0,"workflow_runs":[]}\n', '{"behind_by":0}\n']);
+    gh.answer("compare", { out: '{"behind_by":3}' });
+    expect(await run(reads[2] ?? [])).toBe('{"behind_by":3}');
+    expect(gh.calls()).toEqual([...reads, reads[2]]);
+  });
+
+  it("refuses with exit 97 a gh api of a path that is none of the reads of a failed check's output and of a merge, and its list of calls then throws", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     // The stand-in's own check of its calls would fail this case's cleanup, so it is kept apart and never run.
     const gh = ghStandIn([], made.base);
     const code = await new Promise<number | null>((resolve) => spawn(gh.gh[0], ["api", "repos/owner/project/check-runs/21"], { cwd: made.repo }).on("close", resolve));
     expect(code).toBe(97);
-    expect(() => gh.calls()).toThrow("gh was called with api repos/owner/project/check-runs/21, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view and the gh api of a commit's check runs or statuses or of a check run's annotations");
+    expect(() => gh.calls()).toThrow("gh was called with api repos/owner/project/check-runs/21, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view, the gh api of a commit's check runs or statuses or of a check run's annotations, and the gh api of a branch's rules, of a commit's workflow runs or of its comparison with a branch");
   });
 });
