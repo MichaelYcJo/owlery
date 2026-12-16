@@ -5,7 +5,7 @@
 // issue, the release's pull request and its tag.
 import { describe, expect, it } from "vitest";
 import type { MergeReads } from "../src/daemon/chain/pull-request";
-import { type CloseFacts, type ClosePullRequest, type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, closingIssues, codeSpan, pullRequestBody, pullRequestTitle, releaseTagOf } from "../src/daemon/release-close";
+import { type CloseFacts, type ClosePullRequest, type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, closingIssues, codeSpan, pullRequestBody, releaseTagOf } from "../src/daemon/release-close";
 
 const merged = (issue: number): CloseWorkItem => ({ issue, branch: `feat/${String(issue)}-work`, archived: false, pullRequest: { number: issue + 1000, state: "merged" } });
 const SETTLED: CloseFacts = { branch: "release/v0.9.0", workItems: [merged(919), merged(147)], openPullRequests: [], unsettled: [] };
@@ -83,10 +83,6 @@ describe("the release's pull request and its tag", () => {
     { number: 1316, title: "feat: ask who merges the release", body: "Part of #919.\n\nCloses #917" },
     { number: 1328, title: "feat: a ready worktree", body: "closes #135\nFixes owner/project#917" },
   ];
-
-  it("titles the pull request Release <version>", () => {
-    expect(pullRequestTitle("0.8.0")).toBe("Release 0.8.0");
-  });
 
   it("writes the paragraph, a line for each merged pull request in the order they merged, and a Closes line for each issue their descriptions close, ascending and once each (H3)", () => {
     expect(pullRequestBody(release, "owner/project", prs)).toBe(
