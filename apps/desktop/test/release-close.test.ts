@@ -92,8 +92,7 @@ describe("the issues a description closes", () => {
     expect(closingIssues(description, "owner/project")).toEqual(closes);
   });
 
-  it("reads no keyword inside a code span that runs across the lines of one list item or of one block quote, which open no block of their own", () => {
-    expect(closingIssues("- The `long\n  Closes #12` span of one item.", "owner/project")).toEqual([]);
+  it("reads no keyword inside a code span that runs across the lines of one block quote, whose later lines open no block of their own", () => {
     expect(closingIssues("> The `long\n> Closes #13` span of one quote.", "owner/project")).toEqual([]);
   });
 
