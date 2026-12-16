@@ -49,7 +49,7 @@ export const wayBackViews: { show: Record<WayBackView, () => Promise<void>>; lea
       git(offered.worktree, "commit", "--quiet", "-m", "chore: hand what came back from the pull request, batch 1");
       await app.click("#nav-inbox");
       await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector('${LINE} .says')?.textContent === ${JSON.stringify(SAYS)} && document.querySelector('${LINE} .mark[data-inspection="lapsed"]')`, `the line of ${OFFERED} on its way back, naming the failed check before the lapse`);
-      await app.click(LINE);
+      // The line is scrolled into the list's middle and not pressed, since a press opens the work item's view.
       await app.evaluate(`document.querySelector('${LINE}').scrollIntoView({ block: "center" })`);
     },
   },
@@ -59,6 +59,7 @@ export const wayBackViews: { show: Record<WayBackView, () => Promise<void>>; lea
       if (held === null) return;
       git(held.worktree, "reset", "--quiet", "--hard", held.head);
       held = null;
+      await app.evaluate(`document.getElementById("inbox-lines").scrollTop = 0`);
       await app.until(`document.querySelector('${LINE} .says')?.textContent === ${JSON.stringify(CLEARED)}`, `the line of ${OFFERED} cleared again`);
     },
   },
