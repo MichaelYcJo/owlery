@@ -160,11 +160,11 @@ The threshold is the share H3 holds, 90% unless the person set another. A value 
 - add
   file: docs/design.md
   section: Components and their states
-  to: | The hold on the usage limit | At a view's foot, above the lines of the daemon's chain, while the work item's chain rests on its account's usage limit: the chain's sentence in `--ink` at `--size-second`, wrapped, which names the account, the window, its share and the time it resets, then a button "Start now" at the line's end. A press opens a dialog headed "Start before the reset?". It says the same values, and that a stage that reaches the limit ends, and that the chain then waits for the reset and goes on from its last finished stage. "Start now" is the dialog's main button and "Cancel" its other. The daemon's refusal stands in its words above the buttons, and the dialog stays open. Where the chain no longer rests on the limit, the place is not drawn. | — | — | — | — | The ring, on each button. | "Start now" in the dialog, while its request is on its way. |
+  to: | The hold on the usage limit | At a view's foot, above the lines of the daemon's chain, while the work item's chain rests on its account's usage limit: the chain's sentence in `--ink` at `--size-second`, wrapped, which names the account, the window, its share and the time it resets, then a button "Start now" at the line's end. A press opens a dialog headed "Start before the reset?". It says the same values, and that a stage that reaches the limit ends, and that the chain then waits for the reset and goes on from its last finished stage. Under them, where another account's fullest window stands under the share at which runs are held, a part headed "Accounts with room" lists each such account with its window and its share, each with a button "Choose" that closes the dialog and opens the work item's account dialog with that account chosen, and sets nothing by itself. "Start now" is the dialog's main button and "Cancel" its other. The daemon's refusal stands in its words above the buttons, and the dialog stays open. Where the chain no longer rests on the limit, the place is not drawn. | — | — | — | The ring, on each button. | "Start now" in the dialog, while its request is on its way. |
 - add
   file: docs/design.ko.md
   section: 부분과 그 상태
-  to: | 사용 한도의 붙잡기 | 작업의 체인이 계정의 사용 한도에 붙잡혀 쉬는 동안, 화면 아래에서 데몬의 체인의 줄들 위에 놓입니다. 계정, 창, 그 비율, 다시 채워지는 시각을 말하는 체인의 문장이 `--ink`와 `--size-second`로 줄을 바꿔 가며 놓이고, 줄 끝에 "Start now" 단추가 놓입니다. 누르면 "Start before the reset?"이라는 머리의 대화 상자가 열립니다. 대화 상자는 같은 값을 말하고, 한도에 이른 단계는 끝나며 체인은 그때 다시 채워지기를 기다렸다가 마지막으로 끝난 단계에서 이어 간다고 말합니다. "Start now"가 대화 상자의 주 단추이고 "Cancel"이 다른 단추입니다. 데몬의 거절은 데몬의 말 그대로 단추들 위에 놓이고, 대화 상자는 열린 채로 남습니다. 체인이 더는 한도에 붙잡혀 있지 않으면 이 자리는 그리지 않습니다. | — | — | — | — | 단추마다 고리. | 대화 상자의 "Start now"는 요청이 가는 동안. |
+  to: | 사용 한도의 붙잡기 | 작업의 체인이 계정의 사용 한도에 붙잡혀 쉬는 동안, 화면 아래에서 데몬의 체인의 줄들 위에 놓입니다. 계정, 창, 그 비율, 다시 채워지는 시각을 말하는 체인의 문장이 `--ink`와 `--size-second`로 줄을 바꿔 가며 놓이고, 줄 끝에 "Start now" 단추가 놓입니다. 누르면 "Start before the reset?"이라는 머리의 대화 상자가 열립니다. 대화 상자는 같은 값을 말하고, 한도에 이른 단계는 끝나며 체인은 그때 다시 채워지기를 기다렸다가 마지막으로 끝난 단계에서 이어 간다고 말합니다. 그 아래에는, 다른 계정의 가장 찬 창이 붙잡는 비율 아래에 있으면, "Accounts with room"이라는 머리의 부분이 그런 계정마다 창과 그 비율을 나열하고, 줄마다 "Choose" 단추가 있습니다. 그 단추는 대화 상자를 닫고 그 계정을 고른 채 작업의 계정 대화 상자를 열 뿐, 스스로는 아무것도 바꾸지 않습니다. "Start now"가 대화 상자의 주 단추이고 "Cancel"이 다른 단추입니다. 데몬의 거절은 데몬의 말 그대로 단추들 위에 놓이고, 대화 상자는 열린 채로 남습니다. 체인이 더는 한도에 붙잡혀 있지 않으면 이 자리는 그리지 않습니다. | — | — | — | 단추마다 고리. | 대화 상자의 "Start now"는 요청이 가는 동안. |
 - change
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
@@ -175,6 +175,26 @@ The threshold is the share H3 holds, 90% unless the person set another. A value 
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
   from: 셋업이 실패한 작업의 화면,
   to: 셋업이 실패한 작업의 화면, 체인이 계정의 사용 한도가 다시 채워지기를 기다리고 "Start now"의 대화 상자가 열린 작업의 화면,
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: where its chain runs a stage or stands between two, where a pane runs
+  to: where its chain runs a stage, stands between two or waits for its account's usage limit to reset, where a pane runs
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 체인이 단계를 돌리거나 두 단계 사이에 있을 때,
+  to: 체인이 단계를 돌리거나, 두 단계 사이에 있거나, 계정의 사용 한도가 다시 채워지기를 기다릴 때,
+- change
+  file: docs/design.md
+  section: A pull request that changes the window carries its screenshots
+  from: the Machine dialog with a ready worktree's setup waiting at the place `ready`,
+  to: the Machine dialog with a ready worktree's setup waiting at the place `ready`, the Machine dialog scrolled to its row "Hold runs at usage",
+- change
+  file: docs/design.ko.md
+  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
+  from: 준비된 worktree의 셋업이 자리 `ready`에서 기다리는 Machine 대화 상자,
+  to: 준비된 worktree의 셋업이 자리 `ready`에서 기다리는 Machine 대화 상자, "Hold runs at usage" 행까지 내린 Machine 대화 상자,
 
 ## Removes
 
