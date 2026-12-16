@@ -24,3 +24,12 @@ The gate at e8d3518641f1 ran 1 test file again, since the run before failed: pas
 run: e8d351864 against 91f689363
 plugin: 0.60.2
 ```
+
+The gate at a1b97986c831 ran the typecheck and every test file for the change since its last run at e8d3518641f1: failed in `apps/desktop/test/daemon-pull-request.test.ts`. The 1-minute load was 9.94 when the run started and 27.21 when it ended, on 12 cores.
+
+The gate at a1b97986c831 ran 1 test file again, since the run before failed: passed. The 1-minute load was 27.21 when the run started and 15.95 when it ended, on 12 cores.
+
+```iadd
+run: a1b97986c against fc4f95680
+plugin: 0.60.2
+```
