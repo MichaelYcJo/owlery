@@ -57,6 +57,12 @@ request of documents alone" (in the Korean edition, "릴리스 브랜치로 향�
 check: apps/desktop/test/check-workflow.test.ts apps/desktop/test/check-workflow-result.test.ts
 ```
 
+```iadd
+verdict: fixed 23e89548d
+answer: Both editions of the testing policy now carry the `check:` line the round pasted. A new line after the table of *`check` on GitHub* names `check-workflow.test.ts` and `check-workflow-result.test.ts`, and the `check:` line under the paragraph on a pull request into a release branch names both files in place of the first alone.
+location: `docs/testing.md`, `docs/testing.ko.md`
+```
+
 ## Confirmations
 
 What matched: whether the change does what issue #1334 asks. `.github/workflows/check.yml:95`, `.github/workflows/check.yml:114`, `.github/workflows/check.yml:188` and `.github/workflows/check.yml:243` run the deal step, `unit`, `app` and `slowdowns` only where the decision is `suite` and `github.base_ref` is `main`. The job `check` at `.github/workflows/check.yml:277-297` passes a pull request into a release branch on `changes` alone. The probe of the 26 operations of `frame/design.md` `## Rule changes` found each `to` standing in `docs/testing.md` or `docs/testing.ko.md` and no `from` of a change left. The run on the real path shows row A1: run 49690560212 of the draft into `release/v0.9.0`, whose `changes` log reads `BASE: release/v0.9.0`, concluded `success`. Its `unit`, `app` and `slowdowns` were skipped with no runner, its `changes` ran no deal step, and its `check` printed "The change into a release branch runs no suite here, its work item's broad gate ran it, and the documents' leg passed." Executed.
