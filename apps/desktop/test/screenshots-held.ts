@@ -1,0 +1,49 @@
+// The views of the screenshot run that show the hold on the usage limit
+// (#74, `frame/design.md` *Scope* item 9), apart from ./screenshots-views.ts,
+// which stands near its limit of lines. The scene stores a work item whose
+// chain rests on the usage limit of the account the run hands over, and the
+// run's `limits.json` sets the share at which runs are held to `HELD_AT`,
+// under that account's 5-hour window, so the daemon keeps the chain at rest
+// when it starts. `held` is that work item's view with the dialog of "Start
+// now" open over it, which lists the second account the run hands over
+// as one with room, and `machine-hold` is the Machine dialog scrolled to its row "Hold
+// runs at usage", opened after the view `machine` turned the ready worktree off.
+import { app, HELD_ID } from "./screenshots-app";
+import { HANDED, HELD, HELD_AT, HOME } from "./screenshots-scene";
+
+/** The views this file draws. */
+export type HeldView = "held" | "machine-hold";
+
+/** The ways to the front and back of the views. `inbox` is the view that puts the inbox in front, which ./screenshots.test.ts passes in. */
+export function heldViews(inbox: () => Promise<void>): { show: Record<HeldView, () => Promise<void>>; leave: Partial<Record<HeldView, () => Promise<void>>> } {
+  return {
+    show: {
+      held: async () => {
+        await app.click(`#repositories button[data-work-item="${String(HELD_ID)}"]`);
+        await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(HELD)} && !document.getElementById("view-usage-hold").hidden && document.getElementById("usage-hold-says").textContent.startsWith(${JSON.stringify(`The chain waits for the usage limit of ${HANDED}: `)}) && document.getElementById("usage-hold-start").textContent === "Start now"`, `the view of ${HELD}, whose chain waits for the usage limit of ${HANDED}, with its place's sentence and its "Start now"`);
+        await app.click("#usage-hold-start");
+        await app.until(`document.getElementById("usage-hold-dialog").open && document.getElementById("usage-hold-head").textContent === "Start before the reset?" && document.getElementById("usage-hold-dialog-says").textContent === document.getElementById("usage-hold-says").textContent && !document.getElementById("usage-hold-room-part").hidden && [...document.querySelectorAll("#usage-hold-room li")].map((entry) => entry.textContent).join().startsWith(${JSON.stringify(`${HOME}, `)})`, `the dialog of "Start now" with the chain's sentence, what a start before the reset does and ${HOME} among the accounts with room, which the share ${String(HELD_AT)} leaves it`);
+      },
+      "machine-hold": async () => {
+        await inbox();
+        await app.click("#machine-button");
+        await app.until(`document.getElementById("machine-dialog").open && document.getElementById("machine-usageHold")?.value === ${JSON.stringify(String(HELD_AT))}`, `the field "Hold runs at usage" at ${String(HELD_AT)}`);
+        // The dialog stands taller than the window, so the row is scrolled into sight as a person scrolls to it.
+        await app.evaluate(`document.querySelector('#machine-caps [data-cap="usageHold"]').scrollIntoView({ block: "end" })`);
+      },
+    },
+    leave: {
+      held: async () => {
+        // A cancel starts nothing: the chain rests as the run stored it.
+        await app.click("#usage-hold-cancel");
+        await app.until(`!document.getElementById("usage-hold-dialog").open && !document.getElementById("view-usage-hold").hidden`, "the dialog of Start now closed over the place of the hold");
+      },
+      "machine-hold": async () => {
+        // A cancel keeps every cap as the run set it. It leaves the ready worktree as it stands, which the leave of the view `machine` turned off, and the dialog's buttons stand below the fold until the dialog is scrolled to them.
+        await app.evaluate(`document.getElementById("machine-cancel").scrollIntoView({ block: "nearest" })`);
+        await app.click("#machine-cancel");
+        await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+      },
+    },
+  };
+}

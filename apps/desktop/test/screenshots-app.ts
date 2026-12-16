@@ -11,6 +11,7 @@ import { afterAll, beforeAll } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withBatchQuestion, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import { PARKED_SAYS, pullRequestOpenSays, stoppedSays } from "../src/daemon/chain/says";
+import { heldSays } from "../src/daemon/usage-hold";
 import { judgedRoutingText, modelQuestions, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { lookStep } from "../src/daemon/chain/judgments";
 import { takenWorkSays } from "../src/daemon/chain/standing";
@@ -29,7 +30,7 @@ import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import type { Machine } from "../src/shared/protocol-machine";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { type SessionInfo, TAB_COLOURS } from "../src/shared/protocol-sessions";
-import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
+import { type AccountLimit, SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import type { WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { STATE_MS, until } from "./waits";
@@ -38,7 +39,7 @@ import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, p
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
 import { standIn } from "./stand-ins";
-import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH, MERGED, MERGED_RECORDS, MERGED_PULL_REQUEST_NUMBER, MERGED_PULL_REQUEST_ADDRESS, HOTFIX_MERGE } from "./screenshots-scene";
+import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH, MERGED, MERGED_RECORDS, MERGED_PULL_REQUEST_NUMBER, MERGED_PULL_REQUEST_ADDRESS, HOTFIX_MERGE, HELD, HELD_AT, HELD_RECORDS, HOME, HOME_ID, HOME_USED } from "./screenshots-scene";
 
 export let app: BuiltApp;
 export let made: ReturnType<typeof temporaryRepository>;
@@ -48,6 +49,8 @@ export const SIDEBAR_LINE = `#repositories button[data-work-item="${SHOWN_ID}"]`
 export const PARKED_LINE = `#repositories button[data-work-item="1"]`;
 /** The folder of the account the run hands over, once the run's temporary folders stand. */
 let handedFolder = "";
+/** The folder of the second account the run hands over, once the run's temporary folders stand. */
+let homeFolder = "";
 export const QUEUED_ID = WORK_ITEMS.findIndex(({ title }) => title === QUEUED) + 1;
 /** The conversation of the queued work item's pane record, which the run's config folder keeps. */
 export const RESUMED_CONVERSATION = "a99099b6-accd-47d0-853b-547820b31e6d";
@@ -57,6 +60,7 @@ export const BUILDING_ID = WORK_ITEMS.findIndex(({ title }) => title === BUILDIN
 export const ALONE_ID = WORK_ITEMS.findIndex(({ title }) => title === ALONE) + 1;
 export const TOOK_ID = WORK_ITEMS.findIndex(({ title }) => title === TOOK) + 1;
 export const MERGED_ID = WORK_ITEMS.findIndex(({ title }) => title === MERGED) + 1;
+export const HELD_ID = WORK_ITEMS.findIndex(({ title }) => title === HELD) + 1;
 /** What the line of the work item whose branch merged another work item's commit says, once the run has made the merge. */
 export let tookSays = "";
 /** The paths the copy of that work item's setup could not copy, joined with commas, once the run has made the copy. */
@@ -211,6 +215,8 @@ export function startApp(): void {
     mkdirSync(join(config, "projects", "-scene"), { recursive: true });
     handedFolder = join(made.base, "claude-work");
     mkdirSync(handedFolder, { recursive: true });
+    homeFolder = join(made.base, "claude-home");
+    mkdirSync(homeFolder, { recursive: true });
     // The work items the run stores before the app starts (`STORED`), each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, which adds `export.ts` with the greeting the chain's finding names and a file of Korean lines (`FINISHED_FILES`), and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one took the worktree its repository kept ready, whose setup copied the ignored files and ran its command, which succeeded, with no pane, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain. The one whose frame stage failed holds its routing, which names a framer, and its chain stopped at that stage. The one whose branch took another work item's commit holds its routing and the merge of that commit; it has no chain. The one whose workflow runs the skeleton `inspection-alone` holds that workflow's file and a routing that names it and holds the whole Owl Chain's rows, and its chain stopped on that routing before any stage ran. The one whose pull request merged holds the records of a chain that cleared it, and its pull request is stored merged at the cleared commit; it has no chain. The request's two hold their records below, and no chain.
     const stored = Date.now();
     const parkedAt = await branchedWorktree({ folder: made.repo, title: PARKED, root: made.root });
@@ -308,6 +314,18 @@ export function startApp(): void {
     commitFile(mergedAt.worktree, "progress.ts");
     commitInspection(mergedAt.worktree, { workItem: MERGED_RECORDS, branch: mergedAt.branch, base: mergedAt.baseCommit });
     const mergedHead = git(mergedAt.worktree, "rev-parse", "HEAD").trim();
+    // The work item whose chain rests on the usage limit of the account the run hands over: one commit and its routing, and its chain stored rested after its first stage with the sentence the hold gives, under the limit values and the share the run writes below, which the daemon reads again at its start and keeps.
+    const heldAt = await branchedWorktree({ folder: made.repo, title: HELD, root: made.root });
+    commitFile(heldAt.worktree, "compress.ts");
+    write(heldAt.worktree, `agentory/threads/${HELD_RECORDS}/routing.md`, routingText(HELD_RECORDS, heldAt.branch, TODAY));
+    commitAll(heldAt.worktree, "chore: declare the work item's routing");
+    const limits: AccountLimit[] = [
+      { status: "ok", used: 0.42, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 },
+      { status: "ok", used: 0.18, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 20 * 60_000 },
+    ];
+    const heldValue = limits[0];
+    if (heldValue === undefined || heldValue.resetsAt === null) throw new Error("the account the run hands over has no 5-hour window");
+    const heldChain: Chain = { state: "rested", says: heldSays(HANDED, [heldValue], heldValue.resetsAt, stored), since: stored - 10 * 60_000, stages: [ran("round", 1, 0)], waits: "usage", resumesAt: heldValue.resetsAt };
     const mergedPullRequest: PullRequest = { number: MERGED_PULL_REQUEST_NUMBER, url: MERGED_PULL_REQUEST_ADDRESS, state: "merged", head: mergedHead, pushed: mergedHead, checks: "passed", list: CHECKS.map((name) => ({ name, state: "passed", link: null })), listCount: CHECKS.length, readAt: stored - 10 * 60_000, failure: null };
     // The work item whose branch merged another work item's commit that `main` does not hold: its routing, committed with its own trailer, then the other work item's commit, made from `main` on no branch with that work item's trailer, and the merge of that commit. No branch of the repository holds the other commit but this one.
     const tookAt = await branchedWorktree({ folder: made.repo, title: TOOK, root: made.root });
@@ -349,7 +367,7 @@ export function startApp(): void {
       }
       handed.push({ ...item(STORED.indexOf(issue.title) + 1, issue.title, at), request: 1 });
     }
-    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, { ...item(BUILDING_ID, BUILDING, buildingAt), chain: buildingChain }, item(TOOK_ID, TOOK, tookAt), ...handed, { ...item(ALONE_ID, ALONE, aloneAt), chain: aloneChain }, { ...item(MERGED_ID, MERGED, mergedAt), pullRequest: mergedPullRequest }], hotfixMerges: [{ workItemId: WORK_ITEMS.length + 1, ...HOTFIX_MERGE, at: stored - 2 * 24 * 60 * 60_000 }] };
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, { ...item(BUILDING_ID, BUILDING, buildingAt), chain: buildingChain }, item(TOOK_ID, TOOK, tookAt), ...handed, { ...item(ALONE_ID, ALONE, aloneAt), chain: aloneChain }, { ...item(MERGED_ID, MERGED, mergedAt), pullRequest: mergedPullRequest }, { ...item(HELD_ID, HELD, heldAt), chain: heldChain, accountId: HANDED_ID }], hotfixMerges: [{ workItemId: WORK_ITEMS.length + 1, ...HOTFIX_MERGE, at: stored - 2 * 24 * 60 * 60_000 }] };
     app = await BuiltApp.start(
       { SHELL: SAMPLE_PANE, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config, ...sharedOnGitHub(made.base) },
       {
@@ -360,13 +378,11 @@ export function startApp(): void {
         writeRun: (runDir) => {
           writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: STORED.length + 1, nextRepositoryId: 2, nextGroupId: 1, nextRequestId: 2, repositories: [repository] }));
           // One account handed over by its folder, an empty one of the run's own. The parked work item's shell pane runs under it, so the account's block in the usage panel offers no refresh and counts that pane, and no refresh starts. Its row in the Accounts dialog says it is signed in, as the CLI last said, so the dialog draws a sign-in. It holds the limit values a session last handed over, so the usage meter and the usage panel draw them.
-          const limits = [
-            { status: "ok", used: 0.42, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 },
-            { status: "ok", used: 0.18, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 20 * 60_000 },
-          ];
           // The record of a Claude Code pane of the queued work item that an earlier daemon ran, whose agent was working when its process ended: the daemon lists it again as an ended pane that offers its resume and says the turn was cut (#61).
           writeFileSync(join(runDir, PANES_FILE), JSON.stringify({ records: [{ id: 1, workItemId: QUEUED_ID, kind: "claude", conversation: RESUMED_CONVERSATION, accountId: SYSTEM_DEFAULT_ID, name: null, colour: null, working: true, endedAt: null }], nextId: 2 }), { mode: 0o600 });
-          writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: HANDED_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [{ id: HANDED_ID, name: HANDED, adapter: "claude", folder: handedFolder, made: false, signedIn: true, loginEndsAt: stored + 26 * 24 * 60 * 60_000, limits }], systemLimits: [] }), { mode: 0o600 });
+          writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: HOME_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [{ id: HANDED_ID, name: HANDED, adapter: "claude", folder: handedFolder, made: false, signedIn: true, loginEndsAt: stored + 26 * 24 * 60 * 60_000, limits }, { id: HOME_ID, name: HOME, adapter: "claude", folder: homeFolder, made: false, signedIn: null, loginEndsAt: null, limits: [{ status: "ok", used: HOME_USED, resetsAt: stored + 2 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 }] }], systemLimits: [] }), { mode: 0o600 });
+          // The share at which runs are held, which the 42% of the account the run hands over passes and the 30% of the second one does not, so the daemon keeps the held work item's chain at rest and no other chain holds.
+          writeFileSync(join(runDir, "limits.json"), JSON.stringify({ usageHold: HELD_AT }), { mode: 0o600 });
           // What the daemon kept of the heavy commands that ran: the repository's broad gate twice and its suite once, and a suite in a folder no work item names, whose memory no reading found.
           const run = { askedAt: 0, startedAt: 0, exitCode: 0, load: 2.4, beside: false, alone: false };
           const ran = [
@@ -390,8 +406,8 @@ export function startApp(): void {
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
     for (const { title, kind, events, setup, route } of WORK_ITEMS) {
-      // The request's work items keep no pane, as a creation of several issues opens none.
-      if (HANDED_OVER.some(({ issue }) => issue.title === title)) continue;
+      // The request's work items keep no pane, as a creation of several issues opens none, and nor does the held work item, whose pane would run under the account the usage panel counts the parked work item's pane under.
+      if (HANDED_OVER.some(({ issue }) => issue.title === title) || title === HELD) continue;
       if (STORED.includes(title)) {
         // A stored work item has no pane that runs, and the queued one only the ended Claude Code pane its record lists: a second client of the daemon starts one of its kind, which the run waits for as a pane that runs, and its events follow.
         const id = STORED.indexOf(title) + 1;

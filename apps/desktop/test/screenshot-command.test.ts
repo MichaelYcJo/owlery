@@ -67,6 +67,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-build.png",
       "night-watch-dark-took.png",
       "night-watch-dark-setup-failed.png",
+      "night-watch-dark-held.png",
       "night-watch-dark-resume.png",
       "night-watch-dark-conversations.png",
       "night-watch-dark-menu.png",
@@ -86,6 +87,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-accounts-added.png",
       "night-watch-dark-usage.png",
       "night-watch-dark-machine.png",
+      "night-watch-dark-machine-hold.png",
       "night-watch-dark-app-settings.png",
       "night-watch-dark-delete.png",
       "night-watch-dark-archive.png",
@@ -146,6 +148,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-build.png",
       "night-watch-light-took.png",
       "night-watch-light-setup-failed.png",
+      "night-watch-light-held.png",
       "night-watch-light-resume.png",
       "night-watch-light-conversations.png",
       "night-watch-light-menu.png",
@@ -165,6 +168,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-accounts-added.png",
       "night-watch-light-usage.png",
       "night-watch-light-machine.png",
+      "night-watch-light-machine-hold.png",
       "night-watch-light-app-settings.png",
       "night-watch-light-delete.png",
       "night-watch-light-archive.png",
@@ -193,9 +197,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-update-waits.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(474);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(474);
-    expect(all[473]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
+    expect(all).toHaveLength(486);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(486);
+    expect(all[485]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
