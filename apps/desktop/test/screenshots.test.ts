@@ -63,7 +63,8 @@
 // account's block in the usage panel offers no refresh and counts that pane.
 // The person's default model of
 // the review rounds is set to Sonnet, so the Settings dialog shows that stage
-// off its default and the others on the Owl Chain's model. After the view of the
+// off its default and the others on the Owl Chain's model. Two budgets are set, the review rounds' 400,000 tokens
+// and each work item's $20.00, and the view scrolls the dialog to them. After the view of the
 // Accounts dialog the run presses "Add an account" there. The stand-in for
 // the CLI holds the login while the run's file `HOLD_LOGIN` stands, so the
 // next view shows the sign-in pane of the new account. The run then takes

@@ -54,11 +54,11 @@ describe("the Claude adapter's role launch", () => {
   const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [] });
 
   /** Starts one run, of a role or a refresh, and gives its events once it has exited, and how long that took. A role's run is given `commands`, or the places of `placesIn`, and `scratch`, `accountDir`, `model` and `stage` where it is given them. */
-  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string; model?: string | null; stage?: Stage } = {}): Promise<{ events: RoleEvent[] }> {
+  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string; model?: string | null; stage?: Stage; budgetUsd?: number } = {}): Promise<{ events: RoleEvent[] }> {
     const events: RoleEvent[] = [];
     await new Promise<void>((resolve, reject) => {
       adapter
-        .start({ prompt: "Q", cwd, ...(launch === "refresh" ? { refresh: true } : { role: launch, commands: bound.commands ?? placesIn(cwd), ...(bound.scratch === undefined ? {} : { scratch: bound.scratch }), ...(bound.accountDir === undefined ? {} : { accountDir: bound.accountDir }), ...(bound.model === undefined ? {} : { model: bound.model }), ...(bound.stage === undefined ? {} : { stage: bound.stage }) }) }, (event) => {
+        .start({ prompt: "Q", cwd, ...(launch === "refresh" ? { refresh: true } : { role: launch, commands: bound.commands ?? placesIn(cwd), ...(bound.scratch === undefined ? {} : { scratch: bound.scratch }), ...(bound.accountDir === undefined ? {} : { accountDir: bound.accountDir }), ...(bound.model === undefined ? {} : { model: bound.model }), ...(bound.stage === undefined ? {} : { stage: bound.stage }), ...(bound.budgetUsd === undefined ? {} : { budgetUsd: bound.budgetUsd }) }) }, (event) => {
           events.push(event);
           if (event.type === "exit") resolve();
         })
@@ -82,6 +82,31 @@ describe("the Claude adapter's role launch", () => {
     expect(statSync(rulesDir).mode & 0o777).toBe(0o700);
     // The file was written whole: no partial file is left beside it.
     expect(readdirSync(rulesDir)).toEqual([basename(rulesFile)]);
+  });
+
+  it("launches a role with the start's dollar cap as `--max-budget-usd` and with `--include-partial-messages`, and reports each model call's counts as the call ends and the turn the CLI ended at the cap as a result with `budget`, its cost marked as billed where the init line names a key (H1, H2, H3)", async () => {
+    const keyed = INIT.replace('"claude_code_version"', '"apiKeySource":"ANTHROPIC_API_KEY","claude_code_version"');
+    const opened = '{"type":"stream_event","event":{"type":"message_start","message":{"id":"msg_1","model":"owl-large","usage":{"input_tokens":1000,"output_tokens":1,"cache_read_input_tokens":20,"cache_creation_input_tokens":30}}},"api_message_id":"msg_1"}';
+    const closed = '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":777}},"api_message_id":"msg_1"}';
+    const capped = '{"type":"result","subtype":"error_max_budget_usd","is_error":true,"errors":["Reached maximum budget ($1.25)"],"total_cost_usd":1.5,"modelUsage":{"owl-large":{"inputTokens":1000,"outputTokens":777,"cacheReadInputTokens":20,"cacheCreationInputTokens":30,"costUSD":1.5}}}';
+    const { folder, env, bundleDir, rulesDir } = launch([keyed, opened, closed, capped], "exit 1");
+    const { events } = await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { budgetUsd: 1.25 });
+    const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+    expect(args.slice(args.indexOf("--include-partial-messages"), args.indexOf("--add-dir"))).toEqual(["--include-partial-messages", "--max-budget-usd", "1.25"]);
+    expect(events).toEqual([
+      { type: "used", usage: { costUsd: null, converted: false, models: [{ model: "owl-large", inputTokens: 1000, outputTokens: 777, cacheReadTokens: 20, cacheWriteTokens: 30, costUsd: null }] } },
+      { type: "result", text: "", isError: true, budget: true, usage: { costUsd: 1.5, converted: false, models: [{ model: "owl-large", inputTokens: 1000, outputTokens: 777, cacheReadTokens: 20, cacheWriteTokens: 30, costUsd: 1.5 }] } },
+      { type: "exit", exitCode: 1, errorOutput: "" },
+    ]);
+    // A start with no cap launches with no option for it.
+    const plain = launch([INIT, RESULT]);
+    await run(claudeAdapter(plain.env, { bundleDir: plain.bundleDir, rulesDir: plain.rulesDir }), plain.folder, PROOFER);
+    expect(readFileSync(join(plain.folder, "args"), "utf8")).not.toContain("--max-budget-usd");
+    // A refresh is given neither option, a cap among them.
+    const refreshed = launch([INIT, RESULT]);
+    await run(claudeAdapter(refreshed.env, { bundleDir: refreshed.bundleDir, rulesDir: refreshed.rulesDir }), refreshed.folder, "refresh", { budgetUsd: 1.25 });
+    expect(readFileSync(join(refreshed.folder, "args"), "utf8")).not.toContain("--max-budget-usd");
+    expect(readFileSync(join(refreshed.folder, "args"), "utf8")).not.toContain("--include-partial-messages");
   });
 
   it("launches each role with the tools of its grant alone, as one value after --tools: a proofer, an inspector and the orchestrator with none that writes a file, a framer and a crafter with Edit and Write", async () => {

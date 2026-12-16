@@ -6,14 +6,16 @@
 // stand-in the case starts, which answers the hello with one work item and a
 // live pane of no work item, so the load keeps it, refuses `planArchive` as a
 // request it does not know, answers `archiveWorkItem` as done, and notes each
-// message it receives. The case stops only what it started: the stand-in by
+// message it receives. A second case holds the Settings dialog against the
+// same stand-in, whose `ready` carries no `budgets` as an earlier daemon's
+// carries none: the dialog draws no part of the budgets (S13). The cases stop only what it started: the stand-in by
 // the process it spawned, and the app through `BuiltApp.stop`.
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { alive, BuiltApp, untilGone } from "./built-app";
 import { until } from "./waits";
 import { LOGIN, PROJECT } from "./view-fixtures";
@@ -33,8 +35,12 @@ describe("an archive through a daemon of an earlier build, in the built app", ()
     if (dir) rmSync(dir, { recursive: true, force: true });
   }, 60_000);
 
-  it("archives with the folder kept at the menu's Archive where the daemon refuses the archive's plan as a request it does not know, opening no dialog and sending no removal of the folder", async () => {
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-earlier-archive-")));
+  let folder = "";
+  /** Each message the stand-in received, in order. */
+  const received = (): { type: string; [field: string]: unknown }[] => (existsSync(join(folder, "received")) ? readFileSync(join(folder, "received"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { type: string }) : []);
+
+  beforeAll(async () => {
+    folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-earlier-archive-")));
     dir = folder;
     const ready = { type: "ready", sessions: [{ id: 1, kind: "shell", alive: true, workItemId: null, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null }], repositories: [PROJECT], workItems: [LOGIN], archived: [], paneKinds: [{ kind: "shell", label: "Shell", reportsState: false, continues: false }], headless: [], lastLook: null, agentNotice: null };
     const script = join(folder, "daemon.cjs");
@@ -60,10 +66,11 @@ describe("an archive through a daemon of an earlier build, in the built app", ()
     const pid = standIn.pid as number;
     const port = await until(() => (existsSync(join(folder, "port")) ? Number(readFileSync(join(folder, "port"), "utf8")) : undefined), "the stand-in's port");
     // Its daemon.json holds no build, as a daemon of an earlier build leaves it.
-    const started = await BuiltApp.start({}, { writeRun: (runDir) => writeFileSync(join(runDir, "daemon.json"), JSON.stringify({ port, token: "t", pid })) });
-    app = started;
-    /** Each message the stand-in received, in order. */
-    const received = (): { type: string; [field: string]: unknown }[] => (existsSync(join(folder, "received")) ? readFileSync(join(folder, "received"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { type: string }) : []);
+    app = await BuiltApp.start({}, { inspectMain: true, writeRun: (runDir) => writeFileSync(join(runDir, "daemon.json"), JSON.stringify({ port, token: "t", pid })) });
+  }, 120_000);
+
+  it("archives with the folder kept at the menu's Archive where the daemon refuses the archive's plan as a request it does not know, opening no dialog and sending no removal of the folder", async () => {
+    const started = app as BuiltApp;
     await started.click(`#repositories button[data-work-item="${String(LOGIN.id)}"]`, { button: "right" });
     const item = `[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Archive")`;
     await started.until(`${item} !== undefined && (${item}.toggleAttribute("data-pressed-here", true), true)`, `the work item's menu with "Archive"`);
@@ -73,5 +80,14 @@ describe("an archive through a daemon of an earlier build, in the built app", ()
     expect(archived).toEqual({ type: "archiveWorkItem", requestId: expect.any(Number), id: LOGIN.id, running: { panes: [], headless: [] } });
     expect(received().filter(({ type }) => type === "planArchive")).toHaveLength(1);
     expect(await started.evaluate<boolean>(`document.getElementById("sessions-dialog").open`)).toBe(false);
+  });
+
+  it("draws no part of the budgets in the Settings dialog where the daemon's ready carries no budgets (S13)", async () => {
+    const window = app as BuiltApp;
+    await window.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
+    await window.until(`document.getElementById("app-settings-dialog")?.open === true`, "the Settings dialog open");
+    expect(await window.evaluate<boolean>(`document.getElementById("app-settings-budgets").hidden`)).toBe(true);
+    expect(await window.evaluate<number>(`document.querySelectorAll("#app-settings-budget-rows .budget").length`)).toBe(0);
+    await window.click("#app-settings-cancel");
   });
 });

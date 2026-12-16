@@ -385,6 +385,18 @@
       #app-settings-stages .stage { margin-bottom: var(--space-5); }
       #app-settings-stages label { margin-bottom: 0; }
       #app-settings-stages .row label { flex: none; align-self: center; }
+      /* The budgets: a row on one line, its name and then its field of tokens and its field of dollars with "$" before it, in the face of a fact, under the columns' names. The sentence under them is a caption. */
+      #app-settings-budgets { margin-bottom: var(--space-5); }
+      #app-settings-budgets h3 { margin-bottom: var(--space-3); }
+      #app-settings-budgets .budget { display: grid; grid-template-columns: minmax(0, 1fr) 14ch 17ch; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+      #app-settings-budgets .budget-head { margin-bottom: var(--space-2); }
+      #app-settings-budgets .budget-name { min-width: 0; font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; }
+      #app-settings-budgets .budget-dollars { display: flex; align-items: center; gap: var(--space-2); }
+      #app-settings-budgets .budget-dollar { flex: none; font-family: var(--font-fact); color: var(--ink-muted); }
+      #app-settings-budgets .budget-field { flex: 1; min-width: 0; font-family: var(--font-fact); }
+      #app-settings-budgets-says { font-size: var(--size-caption); }
+      /* With the budgets the dialog is taller than the window, so its buttons stay at the foot of the window, on the dialog's ground, and the rest of the dialog scrolls above them. */
+      #app-settings-form > .row.end { position: sticky; bottom: calc(-1 * var(--space-7)); margin: 0 calc(-1 * var(--space-7)) calc(-1 * var(--space-7)); padding: var(--space-4) var(--space-7) var(--space-7); background: var(--ground-raised); }
       #machine-caps .cap { margin-bottom: var(--space-5); }
       #machine-caps label { margin-bottom: 0; }
       #machine-caps input { flex: none; width: 8ch; }
@@ -1593,6 +1605,13 @@
         <!-- A row for each stage, drawn from the daemon's `stageModels`, with the menus of its range where the daemon keeps one, and the sentence under them. A daemon that sends none draws neither. -->
         <div id="app-settings-stages" hidden></div>
         <p id="app-settings-stages-says" class="says" hidden></p>
+        <!-- The budgets of each stage and of each work item, drawn from the daemon's `budgets`, a field of tokens and a field of dollars on each row. A daemon that sends none draws no part. -->
+        <div id="app-settings-budgets" hidden>
+          <h3 class="caption">Budgets</h3>
+          <div class="budget budget-head" aria-hidden="true"><span></span><span class="caption">Tokens</span><span class="caption">Dollars</span></div>
+          <div id="app-settings-budget-rows"></div>
+          <p id="app-settings-budgets-says" class="says"></p>
+        </div>
         <p id="app-settings-error" class="refusal" role="alert"></p>
         <div class="row end">
           <button type="button" id="app-settings-cancel" class="quiet">Cancel</button>

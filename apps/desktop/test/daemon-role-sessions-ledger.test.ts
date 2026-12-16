@@ -142,13 +142,13 @@ describe("headless sessions", () => {
       expect(readFileSync(join(runDir, "ledger.jsonl"), "utf8")).toBe(`${JSON.stringify(kept)}\n${JSON.stringify(earlier)}\n{not json\n`);
     });
 
-    it("enters a session its limit stopped with no usage", async () => {
+    it("enters a session its limit stopped before any model call ended with no usage", async () => {
       const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ delayMs: 60_000, usage: () => USAGE }), headlessLimitMs: 150 });
       expect((await ended(d, c, workItem.id, "Q")).stopped).toBe("limit");
       expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [{ stage: PROOFER, state: "failed", stopped: "limit", usage: null }], unread: 0 });
     });
 
-    it("enters a session a request stopped with no usage", async () => {
+    it("enters a session a request stopped before any model call ended with no usage", async () => {
       const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ delayMs: 60_000, usage: () => USAGE }) });
       const headless = await d.startRoleSession(workItem.id, "Q", PROOFER);
       c.send({ type: "stopHeadless", requestId: 2, id: headless.id });
@@ -156,7 +156,7 @@ describe("headless sessions", () => {
       expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [{ stage: PROOFER, state: "failed", stopped: "request", usage: null }], unread: 0 });
     });
 
-    it("enters each session still working when the daemon closes, once, as stopped by the daemon with no usage, though its run's exit follows the stop", async () => {
+    it("enters each session still working when the daemon closes, once, as stopped by the daemon with no usage where no model call ended, though its run's exit follows the stop", async () => {
       const runDir = runFolder();
       const inner = fakeAdapter({ delayMs: 60_000, usage: () => USAGE });
       // The run reports its process's exit as soon as it is stopped, as a process that ends at the signal does.
@@ -210,6 +210,44 @@ describe("headless sessions", () => {
         ],
         unread: 0,
       });
+    });
+
+    it("takes no state from the `used` event of a model call: the session goes on working until its result, which gives the entry its usage and its answer (H3)", async () => {
+      const call = { usage: { costUsd: null, converted: true, models: [{ model: "owl-1", inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, costUsd: null }] }, costUsd: 0.01 };
+      const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ calls: () => [call, call], usage: () => USAGE, pieces: () => ["An owl."] }) });
+      const info = await ended(d, c, workItem.id, "Which owl?");
+      expect(info).toMatchObject({ state: "finished", answer: "An owl.", usage: USAGE });
+      expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [{ state: "finished", stopped: null, usage: USAGE }], unread: 0 });
+    });
+
+    it("enters a session its limit or a request stopped after its model calls with what the calls used, added up by model with no cost (S15, H7)", async () => {
+      const first = { costUsd: null, converted: true, models: [{ model: "owl-1", inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, costUsd: null }] };
+      const second = { ...first, models: [{ ...first.models[0]!, model: "owl-2" }] };
+      // The adapter reports two calls of one model and one of another, then works on with no result until it is stopped.
+      let reported = 0;
+      const roleAdapter: RoleAdapter = {
+        name: "calling",
+        features: ["role-tools", "permission-requests"],
+        notice: () => Promise.resolve(null),
+        start: (_options, listener) => {
+          setTimeout(() => {
+            for (const usage of [first, second, first]) {
+              listener({ type: "used", usage });
+              reported += 1;
+            }
+          }, 0);
+          return Promise.resolve({ stop: () => Promise.resolve(), answer: () => {} });
+        },
+      };
+      const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter, headlessLimitMs: 500 });
+      expect((await ended(d, c, workItem.id, "Q")).stopped).toBe("limit");
+      const headless = await d.startRoleSession(workItem.id, "Q", PROOFER);
+      // The daemon has taken each call of the second session before the request stops it.
+      await c.until(() => (reported === 6 ? true : undefined));
+      c.send({ type: "stopHeadless", requestId: 2, id: headless.id });
+      await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed");
+      const summed = { costUsd: null, converted: true, models: [{ ...first.models[0]!, inputTokens: 2, outputTokens: 4, cacheReadTokens: 6, cacheWriteTokens: 8 }, second.models[0]] };
+      expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [{ stopped: "limit", usage: summed }, { stopped: "request", usage: summed }], unread: 0 });
     });
 
     it("keeps a deleted work item's entries in its file, and answers a read of the deleted work item with an error", async () => {
