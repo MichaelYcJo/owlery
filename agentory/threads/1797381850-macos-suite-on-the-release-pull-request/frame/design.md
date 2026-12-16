@@ -101,10 +101,10 @@ Out, and why:
     | `check` | `ubuntu-latest` | one step that succeeds where `changes` succeeded, and `unit` and `app` either both succeeded under `suite` or were both skipped under `documents` | always, after the others |
     | `slowdowns` | `ubuntu-latest` | `node apps/desktop/scripts/slowdowns.mjs`, which reads the times records of this run's `unit` shards and `app` and of the newest earlier runs, and writes to the job's summary each file and case that ran slower than its usual time by more than the hosted runner's share (*The budget*); its steps fail nothing, so the job fails only where checking out or setting up Node fails | `changes` printed `suite`, after `unit` and `app`, whatever they gave |
   to: | `unit`, one job for each shard | `macos-latest` | the install, Python 3.12 for the pull request check's cases, and the files `changes` dealt to the shard through `pnpm --filter @owlery/desktop run test:unit`, or `--shard=<n>/<count>` where `changes` read no records, with the typecheck before it in the first shard; each `unit` job and `app` keep their times record as an artifact | `changes` printed `suite` and the pull request's base is `main` |
-    check: apps/desktop/test/check-workflow.test.ts apps/desktop/test/check-workflow-result.test.ts
     | `app` | `macos-latest` | the install and `pnpm --filter @owlery/desktop run test:app` | `changes` printed `suite` and the pull request's base is `main` |
     | `check` | `ubuntu-latest` | one step that succeeds where `changes` succeeded, and `unit` and `app` either both succeeded under `suite` into `main`, or were both skipped under `documents` or under `suite` into a release branch | always, after the others |
     | `slowdowns` | `ubuntu-latest` | `node apps/desktop/scripts/slowdowns.mjs`, which reads the times records of this run's `unit` shards and `app` and of the newest earlier runs, and writes to the job's summary each file and case that ran slower than its usual time by more than the hosted runner's share (*The budget*); its steps fail nothing, so the job fails only where checking out or setting up Node fails | `changes` printed `suite` and the pull request's base is `main`, after `unit` and `app`, whatever they gave |
+    check: apps/desktop/test/check-workflow.test.ts apps/desktop/test/check-workflow-result.test.ts
 - change
   file: docs/testing.ko.md
   section: GitHub의 `check`
@@ -113,10 +113,10 @@ Out, and why:
     | `check` | `ubuntu-latest` | `changes`가 성공했고, `unit`과 `app`이 `suite` 아래에서 둘 다 성공했거나 `documents` 아래에서 둘 다 건너뛰었을 때 성공하는 단계 하나 | 늘, 다른 작업들 뒤에 |
     | `slowdowns` | `ubuntu-latest` | 이 실행의 `unit` 샤드와 `app`, 그리고 가장 새로운 앞선 실행들의 시간 기록을 읽어 평소 시간보다 호스팅 러너의 몫 이상 느려진 파일과 테스트를 작업 요약에 적는 `node apps/desktop/scripts/slowdowns.mjs`(*예산*). 그 단계들은 아무것도 실패시키지 않으므로, 체크아웃이나 Node 설정이 실패할 때에만 이 작업이 실패합니다 | `changes`가 `suite`를 찍었을 때, `unit`과 `app`이 무엇을 냈든 그 뒤에 |
   to: | `unit`, 샤드마다 작업 하나 | `macos-latest` | 설치, PR 검사의 테스트를 위한 Python 3.12, `changes`가 그 샤드에 나눈 파일을 `pnpm --filter @owlery/desktop run test:unit`으로, 또는 `changes`가 기록을 읽지 못했을 때 `--shard=<n>/<count>`로 돌리는 것, 그리고 첫 샤드에서는 그 앞의 타입 검사. `unit` 작업과 `app`은 저마다 시간 기록을 아티팩트로 남깁니다 | `changes`가 `suite`를 찍었고 PR의 기준 브랜치가 `main`일 때 |
-    check: apps/desktop/test/check-workflow.test.ts apps/desktop/test/check-workflow-result.test.ts
     | `app` | `macos-latest` | 설치와 `pnpm --filter @owlery/desktop run test:app` | `changes`가 `suite`를 찍었고 PR의 기준 브랜치가 `main`일 때 |
     | `check` | `ubuntu-latest` | `changes`가 성공했고, `unit`과 `app`이 `main`으로 향하는 `suite` 아래에서 둘 다 성공했거나, `documents` 아래에서 또는 릴리스 브랜치로 향하는 `suite` 아래에서 둘 다 건너뛰었을 때 성공하는 단계 하나 | 늘, 다른 작업들 뒤에 |
     | `slowdowns` | `ubuntu-latest` | 이 실행의 `unit` 샤드와 `app`, 그리고 가장 새로운 앞선 실행들의 시간 기록을 읽어 평소 시간보다 호스팅 러너의 몫 이상 느려진 파일과 테스트를 작업 요약에 적는 `node apps/desktop/scripts/slowdowns.mjs`(*예산*). 그 단계들은 아무것도 실패시키지 않으므로, 체크아웃이나 Node 설정이 실패할 때에만 이 작업이 실패합니다 | `changes`가 `suite`를 찍었고 PR의 기준 브랜치가 `main`일 때, `unit`과 `app`이 무엇을 냈든 그 뒤에 |
+    check: apps/desktop/test/check-workflow.test.ts apps/desktop/test/check-workflow-result.test.ts
 - change
   file: docs/testing.md
   section: `check` on GitHub
