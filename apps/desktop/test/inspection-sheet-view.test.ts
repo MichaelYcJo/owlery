@@ -262,6 +262,10 @@ describe("the inspection sheet in the built app", () => {
     expect((await backShown()).shown).toBe(false);
   });
 
+  /** A person's choice in one of the two controls of the sidebar's foot. */
+  const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>
+    app.evaluate(`(() => { const choices = document.getElementById(${JSON.stringify(control)}); choices.value = ${JSON.stringify(choice)}; choices.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+
   it('shows in the column "Limit used", after each stage\'s cost and in the face of the cost, how far the weekly window rose while round 1 ran, leaves that cell empty on every line whose entry keeps no window, and says under the sums what the limit used is (#1101, H2)', async () => {
     // The view is opened once the sidebar's line shows the inspection the daemon read, so the view has its sheet's tab.
     await app.until(`document.querySelector('#repositories button[data-work-item="${cleared.id}"] .mark[data-inspection]')`, "the cleared work item's inspection on its sidebar line");
@@ -280,16 +284,19 @@ describe("the inspection sheet in the built app", () => {
           shown: lines.map((line) => [line.querySelector(".name").textContent, line.querySelector(".limit-used")?.textContent ?? null]).filter(([, used]) => used !== ""),
           empty: ["Round 2", "Fix pass on round 1", "Broad gate", "Inspector"].map((name) => lines.find((line) => line.querySelector(".name").textContent === name)?.querySelector(".limit-used")?.textContent ?? null),
           last: cell === round.querySelector(".cost").nextElementSibling && cell.getBoundingClientRect().left >= round.querySelector(".cost").getBoundingClientRect().right && Math.abs(cell.getBoundingClientRect().right - caption.getBoundingClientRect().right) < 1,
-          face: getComputedStyle(cell).fontFamily === getComputedStyle(round.querySelector(".cost")).fontFamily,
           says: document.querySelector("#back .back-foot .limit-used-says")?.textContent ?? null,
         };
       })()`),
-    ).toEqual({ captions: ["Cost", "Limit used"], shown: [["Round 1", "Weekly limit 2%"]], empty: ["", "", "", ""], last: true, face: true, says: LIMIT_USED });
+    ).toEqual({ captions: ["Cost", "Limit used"], shown: [["Round 1", "Weekly limit 2%"]], empty: ["", "", "", ""], last: true, says: LIMIT_USED });
+    // Register sets the facts in the fixed-width face, apart from a stage's name, so there the cell's face is the cost's and not the name's.
+    const theme = await app.evaluate<string>(`document.documentElement.dataset.theme`);
+    await choose("theme", "register");
+    await app.until(`document.documentElement.dataset.theme === "register"`, "the window in Register");
+    const faces = await app.evaluate<string[]>(`(() => { const round = [...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Round 1"); return [".limit-used", ".cost", ".name"].map((part) => getComputedStyle(round.querySelector(part)).fontFamily); })()`);
+    await choose("theme", theme);
+    await app.until(`document.documentElement.dataset.theme === ${JSON.stringify(theme)}`, "the window in its theme again");
+    expect([faces[0] === faces[1], faces[1] === faces[2]]).toEqual([true, false]);
   });
-
-  /** A person's choice in one of the two controls of the sidebar's foot. */
-  const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>
-    app.evaluate(`(() => { const choices = document.getElementById(${JSON.stringify(control)}); choices.value = ${JSON.stringify(choice)}; choices.dispatchEvent(new Event("change", { bubbles: true })); })()`);
 
   /** The marked line of round 1 on the sheet, its own and not its fix pass's. */
   const ROUND_LINE = `[...document.querySelectorAll("#back .round .stage.marked")].find((line) => line.querySelector(".name").textContent === "Round 1")`;
