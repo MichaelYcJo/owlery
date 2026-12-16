@@ -32,6 +32,7 @@ import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
 import type { UpdateView } from "./screenshots-update";
 import { checkViews } from "./screenshots-check";
 import { commentViews } from "./screenshots-comments";
+import { wayBackViews } from "./screenshots-way-back";
 import { adoptionViews } from "./screenshots-adoptions";
 import type { UsageView } from "./screenshots-usage";
 import { hotfixCountSays } from "../src/renderer/view/open-pull-request";
@@ -323,6 +324,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<v
   ...release.show,
   ...checkViews.show,
   ...commentViews.show,
+  ...wayBackViews.show,
   ...adoptions.show,
   lapsed: async () => {
     await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
@@ -682,6 +684,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   ...release.leave,
   ...checkViews.leave,
   ...commentViews.leave,
+  ...wayBackViews.leave,
   ...adoptions.leave,
   drafts: async () => {
     // The inbox's list is scrolled back to its top, as every other view draws it.
