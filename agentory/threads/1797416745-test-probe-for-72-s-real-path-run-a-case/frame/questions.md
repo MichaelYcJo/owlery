@@ -5,7 +5,7 @@ The tree answered these judgments the issue left open:
 - Which layer the case runs in: `logic`, by `frame/design.md` *Grounding*, the row of `docs/testing.md` *The layers*.
 - Whether the case fails on any value of the variable or on `true` alone: any value, by `frame/plan.md` *Alternatives considered*.
 - Where the case stands: a file of its own, by `frame/plan.md` *Alternatives considered*.
-- Whether the documents' leg's refusal also reaches the broad gate's run of the leg: it does, by `frame/plan.md` *Alternatives considered*.
+- Whether the documents' leg's refusal also reached the broad gate's run of the leg while it stood, from `f481cc9f8` until `74199ea87`: it did, by `frame/plan.md` *Alternatives considered*.
 
 | # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|---|

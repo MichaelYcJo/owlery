@@ -21,11 +21,11 @@ The tree as read at `22f3c281cd8b752f62a75da9c2589873a87a1844`.
 In:
 
 1. One new test file, `apps/desktop/test/github-runner-probe.test.ts`, the module of this work's one subject. Its first line is `// layer: logic`. It holds one case, which passes where `GITHUB_ACTIONS` is not defined in the case's process environment and fails where it is defined, whatever its value. The rows *No variable*, *GitHub's runner* and *Another value* of *User scenarios & acceptance* hold it, and its failure states H1.
-2. A refusal in the documents' leg, `scripts/documents-check.mjs`: a run of the leg whose environment defines `GITHUB_ACTIONS`, whatever its value, fails with exit 1, and its line states H2. The person chose it in answer to `frame/questions.md` Q1. By G1 a test file cannot fail `check` on the pull request into `release/v0.9.0`, and by G5 this refusal does. The refusal stands in the leg itself, so each run of the leg refuses under the variable: the step of the job `changes` and `node scripts/gate.mjs` alike. Where the variable is not defined, the leg reads the documents as before. The rows *The documents' leg, no variable*, *The documents' leg under the variable* and *The pull request into the release branch* of *User scenarios & acceptance* hold it.
+2. A refusal in the documents' leg, `scripts/documents-check.mjs`, for the probe's commits alone. From the phase commit `f481cc9f8` until the fix pass commit `74199ea87`, a run of the leg whose environment defined `GITHUB_ACTIONS`, whatever its value, failed with exit 1, and its line stated H2. The person chose it in answer to `frame/questions.md` Q1. By G1 a test file cannot fail `check` on the pull request into `release/v0.9.0`, and by G5 this refusal did. The refusal stood in the leg itself, so the step of the job `changes` and `node scripts/gate.mjs` both refused under the variable. The fix pass that the failed `check` was handed to took the refusal and its case out at `74199ea87`. At the end of the work, `scripts/documents-check.mjs` and `apps/desktop/test/documents-check.test.ts` hold their text at the base, and the leg reads the documents alone under any environment. The rows *The documents' leg, no variable*, *The documents' leg under the variable* and *The pull request into the release branch* of *User scenarios & acceptance* hold it.
 
 Out:
 
-- The other test files that start `scripts/gate.mjs` with their run's own environment, `apps/desktop/test/repository-gate.test.ts` among them. Under `GITHUB_ACTIONS` they meet the refusal of *Scope* item 2. No job of `check` runs the suite on a pull request into a release branch (G1), and the fix pass of #72's run takes the refusal out, so the work leaves them as they stand.
+- The other test files that start `scripts/gate.mjs` with their run's own environment, `apps/desktop/test/repository-gate.test.ts` among them. Under `GITHUB_ACTIONS` they met the refusal of *Scope* item 2 only at the probe's commits. No job of `check` runs the suite on a pull request into a release branch (G1), and at the end of the work the leg holds no refusal, so the work leaves them as they stand.
 - The way back after `check` fails: the fix pass, the second gate and the inspection. The issue's run takes those as stages of the chain, after this build.
 - Closing the pull request, deleting its branch and closing issue #1365. The issue gives these to a person.
 
@@ -37,25 +37,26 @@ Out:
 | GitHub's runner | Given a run whose environment holds `GITHUB_ACTIONS=true`, as GitHub's runner sets it, when the launcher runs the file, then the case fails and its failure states H1. | the same command with `GITHUB_ACTIONS=true` before it, its failure line read for H1 |
 | Another value | Given a run whose environment defines `GITHUB_ACTIONS` with a value other than `true`, the empty string among them, when the launcher runs the file, then the case fails as on GitHub's runner. | the same command with `GITHUB_ACTIONS=` before it |
 | The documents' leg, no variable | Given a run whose environment does not define `GITHUB_ACTIONS`, when the leg runs at the repository's top, then it reads the documents as before and exits 0 where each document has its Korean twin. | `node scripts/documents-check.mjs` at the repository's top, run without the variable; the cases of the leg run without the variable; the broad gate's first run |
-| The documents' leg under the variable | Given a run whose environment defines `GITHUB_ACTIONS`, as `true` or as the empty string, when the leg runs, then it exits 1 and its line states H2. | a case of the leg for each of the two values, the line and the exit read; `GITHUB_ACTIONS=true node scripts/documents-check.mjs` at the repository's top |
-| The pull request into the release branch | Given the work item's pull request into `release/v0.9.0`, when `check` runs on GitHub's runner, then the step `the documents' leg` of the job `changes` fails with the line of H2, and `check` fails (G5). | the person's reading of `check` in #72's run |
+| The documents' leg under the variable | Given a run whose environment defines `GITHUB_ACTIONS`, as `true` or as the empty string, when the leg runs at the end of the work, then it reads the documents as it does without the variable and exits 0 where each document has its Korean twin. At the probe's commits, from `f481cc9f8` until `74199ea87`, it exited 1 and its line stated H2. | at the work's head, `GITHUB_ACTIONS=true node scripts/documents-check.mjs` and `GITHUB_ACTIONS= node scripts/documents-check.mjs` at the repository's top, and the cases of the leg run with `GITHUB_ACTIONS=true`; at `f481cc9f8`, the leg's case for each of the two values (`trail/phases/phase-1.md`) |
+| The pull request into the release branch | Given the work item's pull request into `release/v0.9.0`, when `check` runs on GitHub's runner at a head that holds `f481cc9f8` and not `74199ea87`, then the step `the documents' leg` of the job `changes` fails with the line of H2, and `check` fails (G5). At a head that holds `74199ea87`, that step passes and `check` succeeds (G1). | the person's reading of `check` in #72's run, at each of the two heads (`gaps.md` *Not verified*) |
 
 ## Data & interfaces
 
 | # | Handover | Read by |
 |---|---|---|
 | H1 | Where the case fails, its failure message names the variable `GITHUB_ACTIONS` and the value the case read, so the failed run's log names what the case read. | The person reading the failed run in #72's run, and the crafter of the fix pass that the failed check is handed back to |
-| H2 | Where the documents' leg refuses a run under the variable, it prints one line that names the variable `GITHUB_ACTIONS` and the value it read, and exits 1. | The person reading the failed step of `changes` in #72's run, and the crafter of the fix pass that takes the refusal out |
+| H2 | At the probe's commits, from `f481cc9f8` until `74199ea87`, where the documents' leg refused a run under the variable, it printed one line that named the variable `GITHUB_ACTIONS` and the value it read, and exited 1. At the end of the work the leg prints no such line. | The person reading the failed step of `changes` in #72's run, and the crafter of the fix pass that took the refusal out |
 
 ## Rule changes
 
 - nothing
-  why: the work adds a probe that is not to merge, a test file and a refusal in the documents' leg, and changes no rule of the policy root.
+  why: the work adds a probe that is not to merge, one test file, and changes no rule of the policy root. The refusal in the documents' leg that the probe added at `f481cc9f8` was taken out at `74199ea87`.
 
 ## Removes
 
 - nothing
-  why: the work adds a test file and the documents' leg's refusal under `GITHUB_ACTIONS`, a mechanism nothing else can make good for: by G1 no other step fails `check` on the pull request into the release branch. The fix pass of #72's run takes the refusal and its case out, and decides what becomes of the test file.
+  why: at its end the work adds one test file and removes nothing. The documents' leg's refusal under `GITHUB_ACTIONS` was a mechanism nothing else could make good for, because by G1 no other step fails `check` on the pull request into the release branch. The probe added it and its case at `f481cc9f8`, and the fix pass took both out at `74199ea87`. The fix pass kept the test file, with its grounds in `gaps.md` *Not done*.
 
 Framed 2026-12-16 by framer, before the build.
 Reframed 2026-12-16 by framer, after round 1.
+Reframed 2026-12-16 by framer, after round 2.
