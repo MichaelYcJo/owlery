@@ -7,7 +7,7 @@
 // when it starts. `held` is that work item's view with the dialog of "Start
 // now" open over it, which lists the second account the run hands over
 // as one with room, and `machine-hold` is the Machine dialog scrolled to its row "Hold
-// runs at usage", opened after the view `machine` turned the ready worktree off.
+// runs at usage", whole above the foot, opened after the view `machine` turned the ready worktree off.
 import { app, HELD_ID } from "./screenshots-app";
 import { HANDED, HELD, HELD_AT, HOME } from "./screenshots-scene";
 
@@ -28,8 +28,8 @@ export function heldViews(inbox: () => Promise<void>): { show: Record<HeldView, 
         await inbox();
         await app.click("#machine-button");
         await app.until(`document.getElementById("machine-dialog").open && document.getElementById("machine-usageHold")?.value === ${JSON.stringify(String(HELD_AT))} && document.querySelectorAll("#machine-caps .heavy-ran li").length === 3 && document.querySelectorAll("#machine-caps .worktrees-left li").length === 1`, `the field "Hold runs at usage" at ${String(HELD_AT)}, under the heavy commands that ran and the ready worktree the daemon could not remove`);
-        // The dialog stands taller than the window, so the row is scrolled into sight as a person scrolls to it, once the lists above it are drawn: a list drawn after the scroll moves the row below the fold.
-        await app.evaluate(`document.querySelector('#machine-caps [data-cap="usageHold"]').scrollIntoView({ block: "end" })`);
+        // The dialog stands taller than the window, so the row is scrolled into sight as a person scrolls to it, once the lists above it are drawn: a list drawn after the scroll moves the row below the fold. The foot stands over the dialog's lower edge, so the row is centred and stands whole above it.
+        await app.evaluate(`document.querySelector('#machine-caps [data-cap="usageHold"]').scrollIntoView({ block: "center" })`);
       },
     },
     leave: {
@@ -39,8 +39,7 @@ export function heldViews(inbox: () => Promise<void>): { show: Record<HeldView, 
         await app.until(`!document.getElementById("usage-hold-dialog").open && !document.getElementById("view-usage-hold").hidden`, "the dialog of Start now closed over the place of the hold");
       },
       "machine-hold": async () => {
-        // A cancel keeps every cap as the run set it. It leaves the ready worktree as it stands, which the leave of the view `machine` turned off, and the dialog's buttons stand below the fold until the dialog is scrolled to them.
-        await app.evaluate(`document.getElementById("machine-cancel").scrollIntoView({ block: "nearest" })`);
+        // A cancel keeps every cap as the run set it. It leaves the ready worktree as it stands, which the leave of the view `machine` turned off.
         await app.click("#machine-cancel");
         await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
       },
