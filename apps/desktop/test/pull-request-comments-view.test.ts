@@ -140,6 +140,8 @@ describe("what others wrote on a work item's pull request, in the built app", ()
 
     // "Hand to the crafter" on the review set aside writes it as batch 1 of the work item's comments, committed alone, which waits for the pane's chain since the daemon ran none; the part says so, and the row says it was handed.
     await app.click(LINE);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector('${PART} li[data-event="review:401"] input[type="checkbox"]')`, "the work item's view with its rows of what others wrote");
+    await app.evaluate(`document.querySelector('${PART} li[data-event="review:401"] input[type="checkbox"]').scrollIntoView({ block: "nearest" })`);
     await app.click(`${PART} li[data-event="review:401"] input[type="checkbox"]`);
     await app.until(`!document.querySelector("${PART} button.hand").disabled`, "Hand to the crafter pressable once a row is picked");
     await app.evaluate(`document.querySelector("${PART} button.hand").scrollIntoView({ block: "nearest" })`);
@@ -149,6 +151,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     const [a] = built.workItems;
     expect(git(a!.worktree, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n").at(-1)).toMatch(/\/trail\/comments\/batch-1\.md$/u);
     // A second hand while batch 1 stands open is refused in the daemon's words under the buttons, with the pick kept and the buttons pressable again.
+    await app.evaluate(`document.querySelector('${PART} li[data-event="conversation:302"] input[type="checkbox"]').scrollIntoView({ block: "nearest" })`);
     await app.click(`${PART} li[data-event="conversation:302"] input[type="checkbox"]`);
     await app.evaluate(`document.querySelector("${PART} button.hand").scrollIntoView({ block: "nearest" })`);
     await app.click(`${PART} button.hand`);
