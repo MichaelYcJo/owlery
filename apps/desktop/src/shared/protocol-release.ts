@@ -6,11 +6,14 @@
 import type { ListedIssue } from "./protocol-github";
 import type { RouteChoice } from "./protocol-route";
 
-/** The states an opening gives a release: `opening` from the press until its last step held, and `open` after it. */
-export type ReleaseState = "opening" | "open";
+/** The states a release is given: `opening` from the press until its last step held, `open` after it, `closing` from the moment its close opens or takes the pull request into the default branch, and `closed` once that pull request has merged and the remote holds the release's tag on the merge commit. Nothing moves a release back (issue #1107, `frame/design.md` H1). */
+export type ReleaseState = "opening" | "open" | "closing" | "closed";
 
 /** The states this build gives a release. A release a later build kept in another state is listed with it and offers no control. */
-export const RELEASE_STATES: readonly ReleaseState[] = ["opening", "open"];
+export const RELEASE_STATES: readonly ReleaseState[] = ["opening", "open", "closing", "closed"];
+
+/** The states a close gives a release, which only a close moves it to. */
+export type CloseState = "closing" | "closed";
 
 /** The steps of an opening, in the order they run: the fetch of the remote's default branch, the push of the release branch, the take or the make of the milestone, the move of the picked issues into it, and the hand-over of the issues. */
 export type OpeningStep = "fetch" | "push" | "milestone" | "issues" | "hand-over";
@@ -47,6 +50,23 @@ export interface OpeningStop {
 }
 
 /**
+ * A release's close as `releases.json` keeps it (issue #1107, `frame/design.md`
+ * H1): the release's pull request into the default branch, once the close
+ * opened or took it, or null; its merge commit's full id, once the close read
+ * the pull request merged, or null; whether the remote holds the release's tag
+ * on that commit; the one sentence of what the close waits for or why it
+ * stopped, or null where nothing holds it; and the daemon's clock at the last
+ * read, in milliseconds.
+ */
+export interface ReleaseClose {
+  pullRequest: { number: number; url: string } | null;
+  mergeCommit: string | null;
+  tagged: boolean;
+  says: string | null;
+  readAt: number;
+}
+
+/**
  * A release as the daemon keeps it (`frame/design.md` H1 of #919): its id,
  * which only rises; its repository's id in `repositories.json`; the version
  * the person typed (`isReleaseVersion`); its branch (`releaseBranch`); the
@@ -57,7 +77,9 @@ export interface OpeningStop {
  * the version; the order the person gave for the milestone's description;
  * the answers; the hand-over's request, or null until the hand-over; its
  * state, one of `RELEASE_STATES` or a state a later build gave it; why its
- * opening stopped, or null; and the daemon's clock at the press. The work
+ * opening stopped, or null; the daemon's clock at the press; and its close,
+ * or null until the daemon first reads it, as a file that holds none reads.
+ * The work
  * items of a release are the repository's work items whose base branch,
  * without a remote's name, is its branch, and no field names them.
  */
@@ -78,6 +100,7 @@ export interface Release {
   state: string;
   stopped: OpeningStop | null;
   openedAt: number;
+  close: ReleaseClose | null;
 }
 
 /** A release as the messages `ready` and `inbox` carry it: as the daemon keeps it, with its repository's folder, or null where the daemon keeps no repository of its `repositoryId`, a release that then offers no control. */
@@ -163,6 +186,24 @@ export interface OpenRelease {
   setupCommand?: string | null;
 }
 
+/**
+ * A person's answer again, in the dialog "Open a release", on who merges the
+ * release of that id into the default branch and tags it, where the release
+ * reads `open` or `closing` and its answer gave Owlery that merge under words
+ * that do not grant it (`releaseMergeOf` reads `asked`): who merges, and the
+ * words of the option the dialog showed (`releaseMergeWords`). The daemon
+ * answers with the lists that carry the release, and with an `error` that
+ * holds its sentence where the release asks no answer. A daemon of an
+ * earlier build answers with an `error` that carries `unknown`.
+ */
+export interface AnswerReleaseMerge {
+  type: "answerReleaseMerge";
+  requestId: number;
+  release: number;
+  releaseMerge: "person" | "owlery";
+  words: string;
+}
+
 /** A person's press that continues the opening of the release of that id, with the setup command as the dialog showed it. */
 export interface ContinueRelease {
   type: "continueRelease";
@@ -191,6 +232,37 @@ export function isReleaseVersion(text: string): boolean {
 /** The branch a release of the version is built on: `release/v<version>`. */
 export function releaseBranch(version: string): string {
   return `release/v${version}`;
+}
+
+/** The tag a release of the version is tagged with, which the remote holds once the release was made: `v<version>`. */
+export function releaseTag(version: string): string {
+  return `v${version}`;
+}
+
+/**
+ * The words of each answer on who merges the release into the default branch
+ * `into` and tags it, as the dialog "Open a release" shows them and the
+ * release keeps them with the answer. Owlery's grants the merge of the
+ * release's pull request and its tag in the release's close (issue #1107,
+ * `frame/design.md` A14).
+ */
+export function releaseMergeWords(by: "person" | "owlery", into: string): string {
+  return by === "person" ? `I merge it into ${into} and tag it` : `Owlery merges it into ${into} and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them`;
+}
+
+/**
+ * Who merges the release into its default branch and tags it, as its close
+ * reads the answer it keeps: `owlery` where the answer gave Owlery the merge
+ * with the words of Owlery's answer for that branch (`releaseMergeWords`);
+ * `asked` where it gave Owlery the merge under other words, as an earlier
+ * build's answer that said Owlery closes no release, so the close leaves the
+ * merge and the tag to the person and the dialog asks the answer again; and
+ * `person` where the person kept them.
+ */
+export function releaseMergeOf(release: Pick<Release, "answers" | "defaultBranch">): "person" | "owlery" | "asked" {
+  const { by, words } = release.answers.releaseMerge;
+  if (by === "person") return "person";
+  return words === releaseMergeWords("owlery", release.defaultBranch) ? "owlery" : "asked";
 }
 
 /** The title of a release's milestone: `release: <version>`. */

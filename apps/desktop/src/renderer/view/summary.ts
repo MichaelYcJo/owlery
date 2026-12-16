@@ -50,7 +50,7 @@ function madeWithoutAsking(decided: number): string {
  * the daemon had read no branch for it, as just after it started, or that a
  * build before the look kept the inspection wrote the look, and where the inspection
  * lapsed on a work item whose pull request merged, since the merged pull
- * request says more than a lapsed inspection on the line (`line-state.ts#lineState`, rows 12 and 15).
+ * request says more than a lapsed inspection on the line (`line-state.ts#lineState`, rows 13 and 17).
  */
 export function inspectionSinceLook(before: WorkItem | undefined, workItem: WorkItem): InspectionSince | null {
   const inspection = workItem.inspection;
@@ -138,12 +138,12 @@ function stateThen(look: Look, before: WorkItem, workItem: WorkItem, paneKinds: 
  * rule's with the other side's. Where the present work item carries none, as
  * one the daemon has read no branch for since it started, the rule's over the
  * present work item with the look's inspection, so its request and its pane's
- * stage are read as the look's kept state read them. Rows 5 and 19 read the
+ * stage are read as the look's kept state read them. Rows 5 and 21 read the
  * branch's reading, `took` and `reviewed`, which such a work item does not
  * carry: a state the look kept from row 5 stands while the present pull
  * request has not merged, since row 5 holds only then and rows 1 to 4 before
- * it wait as it does, and one kept from row 19 stands where the rule finds no
- * row, since only row 20, which finishes as it does, and row 21 come after it.
+ * it wait as it does, and one kept from row 21 stands where the rule finds no
+ * row, since only row 22, which finishes as it does, and row 23 come after it.
  */
 function stateNow(before: WorkItem, workItem: WorkItem, line: InboxLine, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): LineIs | null {
   if (before.inspection === undefined) return inboxLine(ruleOnly({ ...workItem, inspection: workItem.inspection ?? before.inspection }), sessions, paneKinds, workItems).state;

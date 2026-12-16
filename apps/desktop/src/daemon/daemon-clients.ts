@@ -20,6 +20,7 @@ import type { AccountsSubject } from "./daemon-accounts";
 import type { BudgetsSubject } from "./daemon-budgets";
 import type { DraftsSubject } from "./daemon-drafts";
 import type { ReleasesSubject } from "./daemon-releases";
+import type { ReleaseCloseSubject } from "./daemon-release-close";
 import { type Handlers, dispatch } from "./daemon-handlers";
 import type { MachineSubject } from "./daemon-machine";
 import type { Session } from "./daemon-panes";
@@ -86,6 +87,8 @@ export interface ClientsUses {
   drafts: Pick<DraftsSubject, "look">;
   /** The releases the lists carry, and what the store did with a file it could not read. */
   releases: Pick<ReleasesSubject, "listed" | "notice">;
+  /** The releases' close, which reads a release again once the store records a merge of one of its work items. */
+  releaseClose: Pick<ReleaseCloseSubject, "storeChanged">;
 }
 
 export class ClientsSubject {
@@ -123,6 +126,7 @@ export class ClientsSubject {
   private readonly resume: ClientsUses["resume"];
   private readonly drafts: ClientsUses["drafts"];
   private readonly releases: ClientsUses["releases"];
+  private readonly releaseClose: ClientsUses["releaseClose"];
 
   constructor(private readonly options: ClientsOptions, uses: ClientsUses) {
     this.store = uses.store;
@@ -147,6 +151,7 @@ export class ClientsSubject {
     this.resume = uses.resume;
     this.drafts = uses.drafts;
     this.releases = uses.releases;
+    this.releaseClose = uses.releaseClose;
     const setAside = this.store.setAside();
     this.storeNotice = setAside === null ? null : setAsideNotice(setAside);
   }
@@ -343,6 +348,8 @@ export class ClientsSubject {
     this.machine.agentsCounted();
     // A creation, a hand-over, a restore, a rename and a branch taken up send the lists once the store holds the change, so a work item one of them made followed or looked for is read or looked for from that change, and not at the next hello or `readLists` (`daemon-pull-request.ts#PullRequestSubject.scheduleWatch`).
     this.pullRequest.scheduleWatch();
+    // A merge of a release's work item that the store now holds owes that release's close a read (`daemon-release-close.ts#ReleaseCloseSubject.storeChanged`).
+    this.releaseClose.storeChanged();
     for (const ask of [...this.idleWaits]) ask();
   }
 
@@ -383,8 +390,8 @@ export class ClientsSubject {
 
   checkIdle(): void {
     clearTimeout(this.idleTimer);
-    // A running chain keeps the daemon between two stages too, when no session of it works.
-    const busy = this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working") || this.chains.size > 0;
+    // A running chain keeps the daemon between two stages too, when no session of it works, and so does a chain that rests on its account's usage limit, which only this daemon's turn starts at the reset (`daemon-usage-hold.ts`).
+    const busy = this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working") || this.chains.size > 0 || this.store.workItems().some(({ item }) => item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "usage");
     if (busy || !this.options.onIdle) return;
     this.idleTimer = setTimeout(() => this.options.onIdle?.(), this.options.idleExitMs ?? 60_000);
   }

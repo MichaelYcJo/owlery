@@ -15,6 +15,7 @@ import { GATE_HEAD } from "./stages";
 import { ageOf, asSentence, counted } from "./words";
 import { chainOf, pullRequestOf, runningStage } from "../../shared/work-item-reads";
 import { issueMark } from "./work-item";
+import { usageHoldPlace } from "./usage-hold";
 
 /**
  * How far a work item's branch is ahead of its base and behind it: as the
@@ -305,10 +306,14 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
  * item offers a new or a first inspection (./new-inspection). While the session of the stage a running chain
  * begins waits for the machine, `ahead` counts the sessions before it
  * (`stageAhead`), and the foot says so; a waiting session of the work item
- * that no stage of its chain names leaves the stage's sentence.
+ * that no stage of its chain names leaves the stage's sentence. It is empty
+ * too while the chain rests on its account's usage limit, whose place above
+ * the list of the daemon's chain says the sentence with "Start now"
+ * (./usage-hold, `usageHoldPlace`).
  */
 export function chainSays(workItem: WorkItem, ahead: number | null = null): string {
   const chain = chainOf(workItem);
+  if (usageHoldPlace(workItem) !== null) return "";
   return chain?.state === "running" && ahead !== null ? machineWaits(ahead) : (chain?.says ?? "");
 }
 
@@ -322,8 +327,11 @@ export function withoutHeadless(held: readonly HeadlessInfo[], id: number): Head
   return held.filter((info) => info.id !== id);
 }
 
-/** The mark a headless session's line is drawn with: its state, and `no-agent` while it waits for the machine, as it runs no process yet. */
-export type HeadlessMark = Exclude<HeadlessState, "queued"> | "no-agent";
+/** The mark a headless session's line is drawn with: its state, `no-agent` while it waits for the machine, as it runs no process yet, and `waiting` where it was the session of a stage that ended at its account's usage limit, for whose reset the chain waits. */
+export type HeadlessMark = Exclude<HeadlessState, "queued"> | "no-agent" | "waiting";
+
+/** The words of a headless session's line, beside its mark, where it was the session of a stage of the work item's chain that ended at its account's usage limit (`ChainStage.reached`), which is no failure of the stage's work. */
+export const USAGE_LIMIT_WORDS = "Usage limit";
 
 export interface HeadlessLine {
   id: number;
@@ -331,7 +339,7 @@ export interface HeadlessLine {
   state: HeadlessState;
   /** The mark the line is drawn with (`HeadlessMark`). */
   mark: HeadlessMark;
-  /** The state in words beside the mark: the state's own word, or "Queued" while the session waits for the machine. */
+  /** The state in words beside the mark: the state's own word, "Queued" while the session waits for the machine, or `USAGE_LIMIT_WORDS` for the session of a stage that ended at its account's usage limit. */
   words: string;
   /** The answer as far as it has arrived, or the error of a session that failed. */
   text: string;
@@ -341,23 +349,25 @@ export interface HeadlessLine {
   stop: boolean;
 }
 
-/** The lines of one work item's headless sessions, the most recent first. */
+/** The lines of one work item's headless sessions, the most recent first. A session that failed as the session of a stage of the work item's chain that ended at its account's usage limit says `USAGE_LIMIT_WORDS` with the mark of a wait, since the limit is no failure of its work, and its error stands under it as any failed session's does. */
 export function headlessLines(held: readonly HeadlessInfo[], workItem: WorkItem): HeadlessLine[] {
+  const limitEnded = new Set((chainOf(workItem)?.stages ?? []).flatMap((stage) => (stage.reached === "usage" && stage.headlessId !== null ? [stage.headlessId] : [])));
   return held
     .filter((info) => info.workItemId === workItem.id)
     .sort((a, b) => b.id - a.id)
-    .map(
-      (info): HeadlessLine => ({
+    .map((info): HeadlessLine => {
+      const limit = info.state === "failed" && limitEnded.has(info.id);
+      return {
         id: info.id,
         prompt: info.prompt,
         state: info.state,
-        mark: info.state === "queued" ? "no-agent" : info.state,
-        words: info.state === "queued" ? "Queued" : info.state,
+        mark: limit ? "waiting" : info.state === "queued" ? "no-agent" : info.state,
+        words: limit ? USAGE_LIMIT_WORDS : info.state === "queued" ? "Queued" : info.state,
         text: info.state === "failed" ? (info.error ?? "") : info.answer,
         errorOutput: info.state === "failed" ? info.errorOutput : "",
         stop: info.state === "working" || info.state === "queued",
-      }),
-    );
+      };
+    });
 }
 
 /** The words of the button on the gate's line that shows what the check's command printed. */

@@ -176,7 +176,7 @@ function textOf(file: string): string | null {
 }
 
 /** Whether a `README.md` of that text is a records root's: its first line is the marker, its line end taken off, as `pr-check/lib/optin.py` reads it. Null is a file that does not stand. */
-function opensWithMarker(text: string | null): boolean {
+export function opensWithMarker(text: string | null): boolean {
   return text?.split("\n", 1)[0]?.replace(/\r+$/, "") === MARKER;
 }
 

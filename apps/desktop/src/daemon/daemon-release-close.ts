@@ -1,0 +1,341 @@
+// The daemon's subject that reads and runs each release's close (issue #1107,
+// `frame/design.md` *Scope* items 1 to 4, A1 to A16): once a release that
+// reads `open` owes its close (`release-close.ts#closeOwed`), it opens or
+// takes the release's pull request into the default branch and moves the
+// release to `closing`; where the person gave Owlery the release's merge, it
+// merges that pull request once the close, read again, is still owed and
+// `release-close.ts#closeMergeOwed` owes the merge, in
+// its turn of the merges into that base (`merge-turns.ts`), and tags the merge
+// commit (`release-close-github.ts#tagRelease`); and it moves the release to
+// `closed` once the pull request reads merged and the remote holds the tag on
+// its merge commit, whoever merged and tagged. Each step holds where it is
+// already done, so a read that a failure or the daemon's end cut goes on at
+// the next read. What it found is kept in the release's close
+// (`releases.ts#ReleaseStore.setClose`), and every client is sent the lists
+// where that changed.
+//
+// It reads each release that reads `open` or `closing` at the daemon's start
+// (`start`), after the store records a merge of one of a release's work items
+// (`storeChanged`, which the lists' send calls), and every
+// `RELEASE_CLOSE_EVERY_MS`, whether or not a window is connected. It reads one
+// release at a time, and never two reads of one release at once. It runs only
+// in a daemon whose options turn it on (`ReleaseCloseOptions.releaseClose`).
+// The daemon's close ends each git and `gh` under way, starts no step after
+// it, and waits for the read under way (`close`).
+import { join } from "node:path";
+import { type Release, ofRelease, releaseMergeOf } from "../shared/protocol-release";
+import type { GhRead } from "./check-output";
+import { readBaseTip } from "./base-tip";
+import { workItemDirectory } from "./decision-record";
+import { type GitHubCli, type Viewed, ghCall, mergePullRequest, repositoryFacts, viewPullRequest } from "./github";
+import { readHeadRuns } from "./head-runs";
+import { ISSUE_FILE, readIssueRecord } from "./issue-record";
+import { readMergeMethod } from "./merge-method";
+import type { MergeTurns } from "./merge-turns";
+import { mergeRefusedSays } from "./pull-request-watch";
+import { type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf } from "./release-close";
+import { type ReleaseGit, fetchTip, findReleasePullRequest, openReleasePullRequest, readPullRequestsInto, releaseGit, remoteTagCommit, tagRelease } from "./release-close-github";
+import type { ReleaseStore } from "./releases";
+import type { RepositoryStore } from "./repositories";
+import { repositoryFileText } from "./repository-file";
+import { readSettledAt } from "./settle";
+
+/** How long the daemon waits between two timed reads of the releases' closes, where the options name no time. A read of an open release asks GitHub once for each page of its pull requests, and one of a closing release about six times, so a release read every two minutes asks under 200 of the person's 5,000 requests an hour (`frame/design.md` G13). */
+export const RELEASE_CLOSE_EVERY_MS = 2 * 60_000;
+
+/** The options of the daemon the close reads, each as `daemon.ts#DaemonOptions` states it. */
+export interface ReleaseCloseOptions {
+  /** Whether the daemon reads and runs the close of its releases. A daemon given none reads none. The daemon's entry (`main.ts`) turns it on. */
+  releaseClose?: boolean;
+  /** How long the daemon waits between two timed reads of the releases' closes; `RELEASE_CLOSE_EVERY_MS` of `daemon-release-close.ts` when absent. */
+  releaseCloseMs?: number;
+  /** The clock a read's time is taken from, as `daemon.ts#DaemonOptions.now` states it. */
+  now?: () => number;
+}
+
+/** The state of the daemon the close reads, and the acts of other subjects it calls, each by name. */
+export interface ReleaseCloseUses {
+  /** The repositories and their work items, each work item's stored pull request among it. */
+  store: Pick<RepositoryStore, "repositories" | "workItems">;
+  /** The releases, which the opening's subject holds (`daemon-releases.ts#ReleasesSubject.releases`). */
+  releases: Pick<ReleaseStore, "releases" | "release" | "setClose">;
+  /** The environment the person's git and `gh` run with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`). */
+  commandEnvironment: () => Promise<Record<string, string>>;
+  /** The person's `gh` in a folder, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
+  githubCli: (env: Record<string, string>, folder: string, does: "close the release") => GitHubCli;
+  /** The turns of the merges into each base, which the watch's merges and a person's press of "Merge" take too (`daemon-pull-request.ts#PullRequestSubject.mergeTurns`). */
+  mergeTurns: Pick<MergeTurns, "take">;
+  /** Sends every client the lists, which carry the releases. */
+  broadcastInbox: () => void;
+}
+
+/** What one read of a release's close reaches: the repository's folder, the person's `gh` and git there. */
+interface Reach {
+  folder: string;
+  cli: GitHubCli;
+  git: ReleaseGit;
+}
+
+export class ReleaseCloseSubject {
+  private readonly closing = new AbortController();
+  // The read of each release under way or waiting for its turn, by the release's id, and whether it has started.
+  private readonly reading = new Map<number, { done: Promise<void>; started: boolean }>();
+  // The end of the last read queued: the next read starts once it has ended, so the reads run one release after another.
+  private tail: Promise<void> = Promise.resolve();
+  // The next timed read, or undefined where none is arranged.
+  private timer: NodeJS.Timeout | undefined;
+  // The work items of each release whose stored pull request read merged at the last look, by the release's id, as a key.
+  private readonly merges = new Map<number, string>();
+  private started = false;
+
+  constructor(
+    private readonly options: ReleaseCloseOptions,
+    private readonly uses: ReleaseCloseUses,
+  ) {}
+
+  /** Whether the daemon runs the close at all, and whether it is still open to. */
+  private get on(): boolean {
+    return this.options.releaseClose === true && !this.closing.signal.aborted;
+  }
+
+  /** Reads the close of each release that reads `open` or `closing`, at the daemon's start, and arranges the timed reads. */
+  start(): void {
+    if (!this.on) return;
+    this.started = true;
+    for (const release of this.closable()) {
+      this.merges.set(release.id, this.mergesOf(release));
+      void this.queue(release.id);
+    }
+    this.arm();
+  }
+
+  /** Reads the close of each release one of whose work items' stored pull requests now reads merged where it did not at the last look. The lists' send calls it at each change of the store (`daemon-clients.ts#ClientsSubject.broadcastInbox`), and it reads the store alone. */
+  storeChanged(): void {
+    if (!this.on || !this.started) return;
+    for (const release of this.closable()) {
+      const now = this.mergesOf(release);
+      const before = this.merges.get(release.id);
+      this.merges.set(release.id, now);
+      if (before !== now) void this.queue(release.id);
+    }
+  }
+
+  /** Ends each git and `gh` under way, starts none afterwards, stops the timer, and resolves once each read queued has ended. */
+  async close(): Promise<void> {
+    this.closing.abort();
+    clearTimeout(this.timer);
+    await this.tail;
+  }
+
+  /** The releases whose close a read may change. */
+  private closable(): Release[] {
+    return this.uses.releases.releases().filter((release) => release.state === "open" || release.state === "closing");
+  }
+
+  /** The ids of the release's work items whose stored pull request reads merged, as one key. */
+  private mergesOf(release: Release): string {
+    return this.workItemsOf(release)
+      .filter(({ item }) => item.pullRequest?.state === "merged")
+      .map(({ item }) => item.id)
+      .join(",");
+  }
+
+  /** The work items of the release (`protocol-release.ts#ofRelease`), the archived among them. */
+  private workItemsOf(release: Release): ReturnType<RepositoryStore["workItems"]> {
+    return this.uses.store.workItems().filter(({ repository, item }) => repository.id === release.repositoryId && ofRelease(item.baseBranch, release.branch));
+  }
+
+  /** Arranges the next timed read, where none is arranged. The timer holds neither the daemon nor the Mac. */
+  private arm(): void {
+    if (!this.on || this.timer !== undefined) return;
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      for (const release of this.closable()) void this.queue(release.id);
+      this.arm();
+    }, this.options.releaseCloseMs ?? RELEASE_CLOSE_EVERY_MS);
+    this.timer.unref();
+  }
+
+  /** The read of a release, after every read queued before it. A read that waits for its turn takes a later ask, and one whose read has started queues one more behind it. */
+  private queue(id: number): Promise<void> {
+    const pending = this.reading.get(id);
+    if (pending !== undefined && !pending.started) return pending.done;
+    const entry = { done: Promise.resolve(), started: false };
+    entry.done = this.tail
+      .then(() => {
+        entry.started = true;
+        return this.read(id);
+      })
+      .catch((error: unknown) => console.error(`the close of release ${String(id)} was not read: ${error instanceof Error ? error.message : String(error)}`))
+      .then(() => {
+        if (this.reading.get(id) === entry) this.reading.delete(id);
+      });
+    this.reading.set(id, entry);
+    this.tail = entry.done;
+    return entry.done;
+  }
+
+  /**
+   * Reads one release's close and keeps what it found: a release that reads
+   * `open` is read for its close (`openClose`), and one that reads `closing`
+   * for its pull request (`followClose`), in the same read where the first
+   * moved it to `closing`. A call that fails keeps its sentence with the
+   * call's words (A13), and the next read tries again. A read the daemon's
+   * close ended keeps nothing.
+   */
+  private async read(id: number): Promise<void> {
+    const release = this.uses.releases.release(id);
+    if (!this.on || release === undefined || (release.state !== "open" && release.state !== "closing")) return;
+    const repository = this.uses.store.repositories().find((each) => each.id === release.repositoryId);
+    if (repository === undefined) return;
+    try {
+      const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), repository.folder, "close the release"), ended: this.closing.signal };
+      const reach: Reach = { folder: repository.folder, cli, git: releaseGit(repository.folder, cli) };
+      const opened = release.state === "open" ? await this.openClose(release, reach) : release;
+      if (opened !== null) await this.followClose(opened, reach);
+    } catch (error) {
+      this.keep(id, { says: closeSays.failed(release.version, error instanceof Error ? error.message : String(error)) });
+    }
+  }
+
+  /**
+   * Reads whether a release owes its close (`release-close.ts#closeOwed`)
+   * from its work items as the store holds them, the pull requests into its
+   * branch on GitHub and its branch's tip as a fetch of its remote reads it,
+   * read settled or not at that commit (`settle.ts#readSettledAt`). Where the
+   * close is owed and the release reads `open`, it takes the release's pull
+   * request from the branch into the default branch, an open or a merged one,
+   * or opens it with the title and the body of `release-close.ts`, and moves
+   * the release to `closing` with it. A release that reads `closing` is read
+   * again before its merge (`merge`), since work may have come to its branch
+   * after its pull request opened. It gives the release as it then stands, or
+   * null where its close waits.
+   */
+  private async openClose(release: Release, { folder, cli, git }: Reach): Promise<Release | null> {
+    const tip = await fetchTip(git, release.remote, release.branch);
+    const pulls = await readPullRequestsInto(cli, release.branch);
+    const workItems: CloseWorkItem[] = this.workItemsOf(release).map(({ item }) => {
+      const directory = workItemDirectory(item.worktree, item.branch);
+      const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
+      const pullRequest = item.pullRequest === null ? null : { number: item.pullRequest.number, state: item.pullRequest.state };
+      return { issue: text === null ? null : (readIssueRecord(text)?.number ?? null), branch: item.branch, archived: item.archivedAt !== null, pullRequest };
+    });
+    const owed = closeOwed({ branch: release.branch, workItems, openPullRequests: pulls.open, unsettled: readSettledAt(folder, tip).unsettled });
+    if (!owed.owed) {
+      this.keep(release.id, { says: owed.says });
+      return null;
+    }
+    if (release.state !== "open") return release;
+    const found = (await findReleasePullRequest(cli, release.branch, release.defaultBranch)) ?? (await openReleasePullRequest(cli, { branch: release.branch, base: release.defaultBranch, title: pullRequestTitle(release.version), body: pullRequestBody(release, pulls.repository ?? "", pulls.merged) }));
+    this.keep(release.id, { pullRequest: { number: found.number, url: found.url }, says: null }, "closing");
+    return this.uses.releases.release(release.id) ?? null;
+  }
+
+  /**
+   * Follows a `closing` release's pull request, read again through the
+   * person's `gh` (`github.ts#viewPullRequest`). One closed without a merge
+   * stops the close until it is open again (A9). An open one waits for the
+   * person's merge where the person kept it (A8), and otherwise is merged by
+   * `merge` where the close owes the merge. A merged one keeps its merge
+   * commit, and the release reads `closed` once the remote holds the tag on
+   * it: the daemon tags it where the person gave Owlery the merge and its
+   * tag (`release-close-github.ts#tagRelease`), and reads the remote's tag
+   * where the person kept them.
+   */
+  private async followClose(release: Release, reach: Reach): Promise<void> {
+    const stored = release.close?.pullRequest;
+    if (stored === null || stored === undefined) return;
+    const { cli, git } = reach;
+    const { name } = releaseTagOf(release.version);
+    // An answer that gave Owlery the merge under words that do not grant it, as an earlier build's did, leaves the merge and the tag to the person until the person answers again (`protocol-release.ts#releaseMergeOf`).
+    const owlery = releaseMergeOf(release) === "owlery";
+    let viewed = await viewPullRequest(cli, stored.url);
+    if (viewed.state === "closed") return this.keep(release.id, { says: closeSays.closed(stored.number) });
+    if (viewed.state === "open") {
+      if (!owlery) return this.keep(release.id, { says: closeSays.personMerges(stored.number, release.defaultBranch, name) });
+      const merged = await this.merge(release, viewed, reach);
+      if (merged === null) return;
+      viewed = merged;
+    }
+    const mergeCommit = viewed.mergeCommit ?? null;
+    if (viewed.state !== "merged" || mergeCommit === null) return this.keep(release.id, { says: closeSays.noMergeCommit(stored.number) });
+    this.keep(release.id, { mergeCommit });
+    let says: string | null = null;
+    if (owlery) {
+      const end = await tagRelease(git, { remote: release.remote, defaultBranch: release.defaultBranch, version: release.version, mergeCommit });
+      says = end.tagged ? null : end.says;
+    } else {
+      const at = await remoteTagCommit(git, release.remote, name);
+      says = at === mergeCommit ? null : at === null ? closeSays.tagWaits(stored.number, mergeCommit, name) : closeSays.tagElsewhere(name, `on the remote ${release.remote}`, at, mergeCommit);
+    }
+    if (says === null) this.keep(release.id, { tagged: true, says: null }, "closed");
+    else this.keep(release.id, { says });
+  }
+
+  /**
+   * Merges the release's open pull request (`viewed`) where the close owes
+   * the merge (`release-close.ts#closeMergeOwed`): it first reads again
+   * whether the close is owed (`openClose`), so a work item or a pull request
+   * into the branch that came after the release's pull request opened holds
+   * the merge, and that read fetches the release's branch, so the clone holds
+   * the head; it reads the head settled or not
+   * (`settle.ts#readSettledAt`), and, where the merge is owed on every other
+   * condition, takes its turn of the merges into the pull request's base and
+   * reads in it the method the base's rules allow, the runs of GitHub's
+   * Actions at the head and whether the head holds the base's tip (#918's H1,
+   * H3 and H4). Where all hold, it calls `gh pr merge` with that method and
+   * `--match-head-commit` at the head it read (`github.ts#mergePullRequest`),
+   * and reads the pull request again. It gives the pull request merged, or
+   * null where the merge waits or GitHub refused it, whose sentence it keeps
+   * with GitHub's words.
+   */
+  private async merge(release: Release, viewed: Viewed, reach: Reach): Promise<Viewed | null> {
+    const { folder, cli } = reach;
+    const number = viewed.number;
+    if ((await this.openClose(release, reach)) === null) return null;
+    const given = { defaultBranch: release.defaultBranch, pullRequest: viewed, unsettled: readSettledAt(folder, viewed.head).unsettled };
+    const first = closeMergeOwed({ ...given, reads: null });
+    if (first.owed === false) {
+      this.keep(release.id, { says: first.says });
+      return null;
+    }
+    const { methods } = await repositoryFacts(cli);
+    const ask: GhRead = (group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd);
+    const turn = this.uses.mergeTurns.take(folder, viewed.base);
+    try {
+      await turn.ready;
+      if (this.closing.signal.aborted) return null;
+      const [method, runs, tip] = await Promise.all([readMergeMethod(ask, viewed.base, methods), readHeadRuns(ask, viewed.head), readBaseTip(ask, viewed.base, viewed.head)]);
+      const owing = closeMergeOwed({ ...given, reads: { method, runs, tip } });
+      if (owing.owed !== true) {
+        this.keep(release.id, { says: owing.owed === false ? owing.says : null });
+        return null;
+      }
+      try {
+        await mergePullRequest(cli, viewed.url, owing.method, viewed.head);
+      } catch (error) {
+        this.keep(release.id, { says: mergeRefusedSays(error) });
+        return null;
+      }
+    } finally {
+      turn.end();
+    }
+    const after = await viewPullRequest(cli, viewed.url);
+    if (after.state !== "merged") {
+      this.keep(release.id, { says: closeSays.noMergeCommit(number) });
+      return null;
+    }
+    return after;
+  }
+
+  /** Keeps what a read found over the release's close as the store holds it, with the read's time and the state given, and sends every client the lists where that changed more than the time. A read the daemon's close ended keeps nothing. */
+  private keep(id: number, found: Partial<NonNullable<Release["close"]>>, state?: "closing" | "closed"): void {
+    if (this.closing.signal.aborted) return;
+    const before = this.uses.releases.release(id);
+    if (before === undefined) return;
+    const held = before.close ?? { pullRequest: null, mergeCommit: null, tagged: false, says: null, readAt: 0 };
+    const close = { ...held, ...found, readAt: (this.options.now ?? Date.now)() };
+    if (!this.uses.releases.setClose(id, close, state)) return;
+    if (JSON.stringify({ ...held, readAt: 0 }) !== JSON.stringify({ ...close, readAt: 0 }) || (state !== undefined && state !== before.state)) this.uses.broadcastInbox();
+  }
+}

@@ -63,6 +63,7 @@ import { findable, finding, openFind, stepFind } from "./find-bar";
 import { closeFront, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
 import { takeCheckOutput, takeCheckOutputRefusal } from "./check-output";
+import { takePullRequestComments, takePullRequestCommentsChanged, takePullRequestCommentsDone, takePullRequestCommentsHanded, takePullRequestCommentsRefusal } from "./pull-request-comments";
 import { takeMerged, takeMergeRefusal } from "./merge-pull-request";
 import { takeOpened, takeOpenRefused } from "./open-pull-request";
 import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
@@ -377,7 +378,7 @@ function drawLists(): void {
   if (workItemDialog.open) issues.redraw();
 }
 
-/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed, of each pull request that made its work item's line finish and of each check that failed at a pull request's head, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
+/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed, of each pull request that made its work item's line finish, of each check that failed at a pull request's head and of a person's new writing on a pull request, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
 function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repositories?: Repository[]; archived?: WorkItem[] }): void {
   const before = new Map<number, AgentState | null>(held.sessions.map((session) => [session.id, session.state]));
   const heldBefore = [...held.workItems, ...held.archived];
@@ -602,6 +603,8 @@ const HANDLERS: Handlers = {
     if (takeRegistered(message)) return;
     if (answered(message.requestId, null)) return;
     if (takeStageModelAnswer(message.requestId, null)) return;
+    // A press of "Set aside" on what others wrote on a pull request was taken, and the lists that follow carry it.
+    if (takePullRequestCommentsDone(message.requestId)) return;
     if (takeAccountsAnswer(message.requestId, null)) return;
     if (takeUsageAnswer(message.requestId, null)) return;
     // The answers a person sent to a parked work item's questions, or to a request's batch, were taken.
@@ -625,6 +628,12 @@ const HANDLERS: Handlers = {
     // The text of a failed check's output, for the row whose "Show output" asked. An answer to a press a later one replaced is let go.
     takeCheckOutput(message);
   },
+  pullRequestComments(message) {
+    // The texts of what others wrote on the view's work item's pull request, which its section asked for. An answer to an earlier ask is let go.
+    takePullRequestComments(message);
+  },
+  // The daemon's word that a text of what others wrote on a work item's pull request changed, which the section then reads again where it shows that work item.
+  pullRequestCommentsChanged: takePullRequestCommentsChanged,
   backRecords(message) {
     // The records of the inspection of the view's work item, which its back asked for. An answer to an earlier ask is let go.
     takeBackRecords(message.requestId, message.records);
@@ -642,7 +651,10 @@ const HANDLERS: Handlers = {
   worktreeFile: takeWorktreeFile,
   // The answers to the line comments of the Changes tab, and the daemon's word that a work item's comments changed, which reads them again. An answer to a request the tab let go is let go.
   lineComments: takeLineComments,
-  lineCommentsSent: takeLineCommentsSent,
+  lineCommentsSent(message) {
+    // A send of the tab's comments, or a hand of what others wrote on a pull request, which the view's pull request section says.
+    if (!takeLineCommentsSent(message)) takePullRequestCommentsHanded(message);
+  },
   lineCommentsChanged: takeLineCommentsChanged,
   // The answers to a staging control's act and to the commit bar's, after which the tab reads its source again or the bar says what was pushed.
   indexChanged: takeIndexChanged,
@@ -695,6 +707,8 @@ const HANDLERS: Handlers = {
     if (takeRecordFile(message.requestId, { refusal: said })) return;
     // So is the refusal of a failed check's output, under the row whose "Show output" asked for it.
     if (takeCheckOutputRefusal(message.requestId, said)) return;
+    // So is the refusal of a read of what others wrote on a pull request, under its rows, and of a press of its "Hand to the crafter" or "Set aside", under the buttons.
+    if (takePullRequestCommentsRefusal(message.requestId, said)) return;
     // The refusal of a read of the Changes tab is said in its place, or in the place of the file that asked.
     if (takeChangesRefusal(message.requestId, said)) return;
     // So is the refusal of a read of the Files tab, in the place of the folder or the file, with the tab's own sentence for a daemon that reads no worktree's files, and the refusal of a save, in the file's head, with its own sentence for a daemon that saves none.

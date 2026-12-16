@@ -67,6 +67,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-build.png",
       "night-watch-dark-took.png",
       "night-watch-dark-setup-failed.png",
+      "night-watch-dark-held.png",
       "night-watch-dark-resume.png",
       "night-watch-dark-conversations.png",
       "night-watch-dark-menu.png",
@@ -86,6 +87,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-accounts-added.png",
       "night-watch-dark-usage.png",
       "night-watch-dark-machine.png",
+      "night-watch-dark-machine-hold.png",
       "night-watch-dark-app-settings.png",
       "night-watch-dark-delete.png",
       "night-watch-dark-archive.png",
@@ -104,6 +106,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-merge-hotfix.png",
       "night-watch-dark-merged.png",
       "night-watch-dark-check-failed.png",
+      "night-watch-dark-pull-request-comments.png",
       "night-watch-dark-release.png",
       "night-watch-dark-update-notice.png",
       "night-watch-dark-update.png",
@@ -146,6 +149,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-build.png",
       "night-watch-light-took.png",
       "night-watch-light-setup-failed.png",
+      "night-watch-light-held.png",
       "night-watch-light-resume.png",
       "night-watch-light-conversations.png",
       "night-watch-light-menu.png",
@@ -165,6 +169,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-accounts-added.png",
       "night-watch-light-usage.png",
       "night-watch-light-machine.png",
+      "night-watch-light-machine-hold.png",
       "night-watch-light-app-settings.png",
       "night-watch-light-delete.png",
       "night-watch-light-archive.png",
@@ -183,6 +188,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-merge-hotfix.png",
       "night-watch-light-merged.png",
       "night-watch-light-check-failed.png",
+      "night-watch-light-pull-request-comments.png",
       "night-watch-light-release.png",
       "night-watch-light-update-notice.png",
       "night-watch-light-update.png",
@@ -193,9 +199,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-update-waits.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(474);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(474);
-    expect(all[473]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
+    expect(all).toHaveLength(492);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(492);
+    expect(all[491]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {

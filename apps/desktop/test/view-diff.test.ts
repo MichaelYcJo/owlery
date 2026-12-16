@@ -2,9 +2,11 @@
 // The Changes tab apart from the page (`src/renderer/view/diff.ts`): its
 // source's choices, the sentence of its bar, a file's head and the words of a
 // file it does not draw, the key that reads it again, and what a finding's
-// place opens with the words of the finding's file and of the fix beside it.
+// place opens with the words of the finding's file and of the fix beside it,
+// and what the tab says and marks of the place of a comment on the pull
+// request's diff.
 import { describe, expect, it } from "vitest";
-import { changesKey, fileHead, fileNotDrawnSays, filesSays, findingFileNotDrawnSays, findingFileSays, findingOpening, fixElsewhereSays, fixHeadSays, fixSays, placeLines, sourceChoices, sourceKey, sourceSays } from "../src/renderer/view/diff";
+import { changesKey, commentPlaceSays, fileHead, fileNotDrawnSays, filesSays, findingFileNotDrawnSays, findingFileSays, findingOpening, fixElsewhereSays, fixHeadSays, fixSays, placeLines, sourceChoices, sourceKey, sourceSays } from "../src/renderer/view/diff";
 import type { BackFinding, BackRecords } from "../src/shared/protocol-back-records";
 import type { DiffFileEntry, TurnInfo } from "../src/shared/protocol-diff";
 import { LOGIN, session } from "./view-fixtures";
@@ -146,5 +148,28 @@ describe("a finding's place on the inspection sheet", () => {
     expect(fixHeadSays(FIX)).toBe("The fix, `5555555`, as it changed this file.");
     expect(fixElsewhereSays(opening, FIX, [{ path: "a.ts", status: "modified", binary: false, added: 1, removed: 1 }, { path: "b.ts", status: "added", binary: false, added: 2, removed: 0 }])).toBe("The fix, `5555555`, did not change `feature.txt`. It changed `a.ts`, `b.ts`.");
     expect(fixElsewhereSays(opening, FIX, [])).toBe("The fix, `5555555`, did not change `feature.txt`. It changed no file.");
+  });
+});
+
+describe("the place of a comment on the pull request's diff", () => {
+  const PLACE = { path: "src/login.ts", lines: { first: 3, last: 4 }, side: "old" as const, commit: HEAD, outdated: false, resolved: false };
+  const FILES: DiffFileEntry[] = [{ path: "src/login.ts", status: "modified", binary: false, added: 2, removed: 1 }];
+  const answer = (to: string, files = FILES) => ({ files, sides: { to: { commit: to } } });
+
+  it("marks the comment's lines on its side where the branch's head is the commit it was written at and GitHub does not read it as outdated, and says nothing", () => {
+    expect(commentPlaceSays(PLACE, answer(HEAD))).toEqual({ says: "", lines: { side: "old", first: 3, last: 4 } });
+    expect(commentPlaceSays({ ...PLACE, side: "new", lines: { first: 9, last: 9 } }, answer(HEAD))).toEqual({ says: "", lines: { side: "new", first: 9, last: 9 } });
+  });
+
+  it("stands at the file and says that the branch moved since the comment, or that GitHub reads it as outdated, naming the commit it was written at", () => {
+    expect(commentPlaceSays(PLACE, answer(TARGET))).toEqual({ says: "The branch moved since this comment, which was written at `3333333`.", lines: null });
+    expect(commentPlaceSays({ ...PLACE, outdated: true }, answer(HEAD))).toEqual({ says: "GitHub reads this comment as outdated. It was written at `3333333`.", lines: null });
+    // A side that names no commit is no head the comment was written at.
+    expect(commentPlaceSays(PLACE, { files: FILES, sides: { to: "worktree" } }).lines).toBeNull();
+  });
+
+  it("stands at a comment on a file with no line and says nothing, and says where the branch holds no change of the file", () => {
+    expect(commentPlaceSays({ ...PLACE, lines: null }, answer(HEAD))).toEqual({ says: "", lines: null });
+    expect(commentPlaceSays(PLACE, answer(HEAD, []))).toEqual({ says: "The branch holds no change of `src/login.ts`.", lines: null });
   });
 });

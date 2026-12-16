@@ -98,8 +98,10 @@ export function isChain(value: unknown): value is WrittenChain {
  * A chain written with no `since`
  * takes the end of its newest stage, the start of that stage where it did
  * not end, and 0 where it holds no stage. `atEnd` is kept where it is true,
- * `waits` where it is `request` or `prerequisites`, and a stage's `pid` where it is a whole
- * number above 0, and any other value of each is read as none. A chain an
+ * `waits` where it is `request` or `prerequisites`, `waits` with `resumesAt`
+ * where they are `usage` and a finite number, a stage's `pid` where it is a
+ * whole number above 0, and a stage's `reached` where it is `usage` on a
+ * failed stage, and any other value of each is read as none. A chain an
  * earlier build stored
  * `reviewed` or `sealed` is no chain of this build, and is read as none.
  * `reviewed` said that nothing was owed, and an inspection now is. `sealed`
@@ -114,10 +116,11 @@ export function chainOf(chain: WrittenChain): Chain | null {
   return {
     state: chain.state,
     says: chain.says,
-    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}) })),
+    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid, reached }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}), ...(reached === "usage" && state === "failed" ? { reached } : {}) })),
     since: chain.since ?? newest?.endedAt ?? newest?.startedAt ?? 0,
     ...(chain.atEnd === true ? { atEnd: true } : {}),
     ...(chain.waits === "request" || chain.waits === "prerequisites" ? { waits: chain.waits } : {}),
+    ...(chain.waits === "usage" && Number.isFinite(chain.resumesAt) ? { waits: chain.waits, resumesAt: chain.resumesAt } : {}),
   };
 }
 

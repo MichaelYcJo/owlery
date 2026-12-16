@@ -4,9 +4,9 @@
 // lasted, its words, which follow that row, its marks, its badge and its
 // counts, in the inbox, the sidebar and the summary.
 import { openInBatch } from "../../shared/batch";
-import { lineSession, lineStateOf, tookUnmerged } from "../../shared/line-state";
+import { commentsHolding, lineSession, lineStateOf, tookUnmerged } from "../../shared/line-state";
 import type { Look } from "../../shared/protocol";
-import type { PullRequest } from "../../shared/protocol-github";
+import type { CommentEvent, PullRequest } from "../../shared/protocol-github";
 import type { AskedQuestion, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
 import { CLEARED_LINE, INSPECTION_LAPSED, reviewedLine } from "./inspection-words";
@@ -45,6 +45,25 @@ export interface InboxLine {
 /** The words that name a check that failed at a pull request's head, as a line's second row and a notification of its failure say them: "Check failed:" and the check's name. */
 export function checkFailedSays(name: string): string {
   return `Check failed: ${name}`;
+}
+
+/** The author of a comment event as the window names it: the login, or "A deleted account" where GitHub gives none. */
+export function writerOf(author: string | null): string {
+  return author ?? "A deleted account";
+}
+
+/**
+ * The words a line's second row says where a person's writing on the pull
+ * request holds the line (`line-state.ts#commentsHolding`), `holding` being
+ * those events, oldest first: the author of the oldest and "wrote on the
+ * pull request", followed by how many other people wrote such events, as in
+ * "dana wrote on the pull request (and 2 more people)". An author GitHub
+ * gives none for counts as one person.
+ */
+export function wroteSays(holding: readonly Pick<CommentEvent, "author">[]): string {
+  const first = holding[0]?.author ?? null;
+  const others = new Set(holding.map(({ author }) => author).filter((author) => author !== first)).size;
+  return `${writerOf(first)} wrote on the pull request${others > 0 ? ` (and ${String(others)} more ${others === 1 ? "person" : "people"})` : ""}`;
 }
 
 /**
@@ -230,8 +249,10 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * 2 more questions)". Its request ready (`batch`, `request`): "Waiting for
  * answers" with how many questions of its own batch stand open, as in
  * "Waiting for answers (3 questions)", or "Waiting for its request's
- * answers" where none of its own does. Its chain stopped (`stopped`): the
- * chain's sentence, which says the stage and why, as the daemon wrote it.
+ * answers" where none of its own does. Its chain stopped (`stopped`), or
+ * rests on its account's usage limit (`usage`): the chain's sentence, which
+ * says the stage and why, or the account, the window, its share and when it
+ * resets, as the daemon wrote it.
  * Its branch took another work item's unmerged commit (`took`): the
  * sentence the daemon sends of it (`TakenWork.says`). Otherwise, where
  * `ahead` says a headless session or a heavy command of the work item waits
@@ -240,8 +261,10 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * row: a stage its chain runs (`stage`), the stage in short, who runs it
  * and what it is, as in "Proofer, round 2", and "Broad gate" for the broad
  * gate; its request still framed (`framing`), "Its request is still being
- * framed"; its inspection lapsed (`lapsed`), "Inspection lapsed"; its pull
- * request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
+ * framed"; its inspection lapsed (`lapsed`), "Inspection lapsed"; a
+ * person's writing on its pull request that holds the line (`wrote`), who
+ * wrote the oldest of it and how many more people wrote (`wroteSays`); its
+ * pull request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
  * request's words (`pullRequestSays`); its inspection cleared (`cleared`),
  * "Cleared"; a head that owes `reviewed` (`reviewed`), `reviewedLine`'s
  * words. Every other row, a row this build has no words for among them,
@@ -258,7 +281,7 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
     return { says: "batch", text: own > 0 ? `Waiting for answers (${String(own)} ${own === 1 ? "question" : "questions"})` : "Waiting for its request's answers" };
   }
   const chain = chainOf(workItem);
-  if (why === "stopped" && chain) return { says: "chain", text: chain.says };
+  if ((why === "stopped" || why === "usage") && chain) return { says: "chain", text: chain.says };
   const took = why === "took" ? tookUnmerged(workItem) : null;
   if (took) return { says: "took", text: took.says };
   if (ahead !== null) return { says: "machine", text: machineWaits(ahead) };
@@ -268,6 +291,9 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
   if (why === "lapsed") return { says: "inspection", text: INSPECTION_LAPSED };
   if (why === "cleared") return { says: "inspection", text: CLEARED_LINE };
   if (why === "reviewed") return { says: "inspection", text: reviewedLine(workItem) };
+  const wrote = why === "wrote" ? pullRequestOf(workItem) : null;
+  const holding = wrote === null ? [] : commentsHolding(wrote);
+  if (holding.length > 0) return { says: "pull-request", text: wroteSays(holding) };
   const pullRequest = why === "checks" || why === "check" || why === "merged" || why === "closed" || why === "pull-request" ? pullRequestOf(workItem) : null;
   if (pullRequest) return { says: "pull-request", text: pullRequestSays(pullRequest) };
   return paneText(workItem, session);

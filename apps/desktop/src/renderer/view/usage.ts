@@ -2,11 +2,13 @@
 // the page that draws them: the account in front, the fullest window of an
 // account, the meter's share and words, and each account's block of the
 // panel, with its windows, how old its values are, what runs under it and
-// whether "Refresh usage" stands. The words of a window's name, of a value's
-// status and of a refresh are this module's alone, since the Accounts dialog
-// keeps the logins alone. Like every module of this folder, it draws nothing.
+// whether "Refresh usage" stands. The words of a value's status and of a
+// refresh are this module's alone, since the Accounts dialog keeps the logins
+// alone. A window's name and a share are `shared/protocol-accounts.ts`'s,
+// since the daemon's hold on a chain names them as the panel does. Like every
+// module of this folder, it draws nothing.
 import { costWords } from "../../shared/inspection-sheet";
-import { type Account, accountFor, type AccountLimit, type AccountRefresh } from "../../shared/protocol-accounts";
+import { type Account, accountFor, type AccountLimit, type AccountRefresh, shareWords, windowWords } from "../../shared/protocol-accounts";
 import type { Repository } from "../../shared/protocol-repository";
 import type { HeadlessInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
@@ -28,12 +30,6 @@ export const NOT_HANDED_SAYS = "The agent hands over no usage value.";
 /** Whether a headless session runs for whoever would end it, or names the account it runs under: one that works, and one that waits for the machine, which starts once a place frees. */
 export function headlessRuns(session: HeadlessInfo): boolean {
   return session.state === "working" || session.state === "queued";
-}
-
-/** A limit's name as the agent names it, in words where Owlery knows the name, and as the agent wrote it otherwise. */
-function windowWords(window: string | null): string {
-  if (window === null) return "Usage limit";
-  return { five_hour: "5-hour limit", seven_day: "Weekly limit", seven_day_opus: "Weekly Opus limit", seven_day_sonnet: "Weekly Sonnet limit" }[window] ?? window;
 }
 
 /** A limit's status in words. */
@@ -90,11 +86,6 @@ export function fullestLimit(limits: readonly AccountLimit[], now: number): Acco
     if (fullest === null || limit.used > (fullest.used ?? 0)) fullest = limit;
   }
   return fullest;
-}
-
-/** A share as the meter and the panel write it: `57%`. */
-export function shareWords(used: number): string {
-  return `${String(Math.round(used * 100))}%`;
 }
 
 /** Whether a value holds a share or a status, so its window is shown. One that holds neither says nothing of the window. */

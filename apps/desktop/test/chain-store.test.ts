@@ -34,6 +34,21 @@ describe("a chain as the store reads it", () => {
     expect(chainRead(chain({ waits: "prerequisites" }), 9)).toEqual(chain({ waits: "prerequisites", stages: [stage({ headlessId: null })] }));
   });
 
+  it("keeps a chain that rests on its account's usage limit, with the time it goes on, and a stage that ended at that limit, through a restart, and reads a value no build writes as none (#74, H1, H2, S13)", () => {
+    const limited = stage({ kind: "fix-pass", state: "failed", failure: "the usage limit of System default was reached, and it resets at 14:30", reached: "usage" });
+    const held = chain({ waits: "usage", resumesAt: 1000, stages: [limited] });
+    expect(chainRead(held, 9)).toEqual({ ...held, stages: [{ ...limited, headlessId: null }] });
+    // A file a daemon of this build wrote is read whole by the guard an earlier build has, which refuses no field it does not know.
+    expect(isChain(held)).toBe(true);
+    // A hold with no time to go on at, a time with no hold, and a limit no build writes are read as none; a stage that finished keeps no limit it ended at.
+    expect(chainRead(chain({ waits: "usage" }), 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
+    expect(chainRead(chain({ waits: "usage", resumesAt: Number.NaN }), 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
+    expect(chainRead(chain({ waits: "request", resumesAt: 1000 }), 9)).toEqual(chain({ waits: "request", stages: [stage({ headlessId: null })] }));
+    const { reached: _reached, ...unlimited } = limited;
+    expect(chainRead({ ...chain(), stages: [{ ...limited, reached: "budget" }] } as unknown as Chain, 9)).toEqual(chain({ stages: [{ ...unlimited, headlessId: null }] }));
+    expect(chainRead(chain({ stages: [stage({ reached: "usage" })] }), 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
+  });
+
   it("reads a chain written before a chain kept the time of its state as in that state since its newest stage ended, since that stage started where it did not end, and since 0 where it holds no stage", () => {
     const { since: _since, ...written } = chain({ stages: [stage(), stage({ round: 2, startedAt: 3, endedAt: 4 })] });
     expect(isChain(written)).toBe(true);

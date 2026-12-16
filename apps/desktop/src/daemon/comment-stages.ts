@@ -1,4 +1,5 @@
-// The pass of a batch of the person's line comments: the prompt a crafter is
+// The pass of a batch of the person's line comments, or of comments others
+// wrote on the pull request that the person handed over: the prompt a crafter is
 // handed (`commentsStage`) and the commit of the record its answer's closes
 // make (`recordComments`). The daemon's chain
 // (`daemon-chain-run.ts#ChainRunSubject.runChain`) runs the pass as a stage

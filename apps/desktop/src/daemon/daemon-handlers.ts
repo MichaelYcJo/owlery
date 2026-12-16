@@ -31,6 +31,7 @@ import type { RepositoriesSubject } from "./daemon-repositories";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
 import type { SharedGitHubSubject } from "./daemon-shared-github";
 import type { RouteSubject } from "./daemon-route";
+import type { UsageHoldSubject } from "./daemon-usage-hold";
 import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
 
@@ -69,11 +70,13 @@ export interface Subjects {
   openPullRequest: Pick<OpenPullRequestSubject, "openAtRequest">;
   /** The chain's start's handler: the press of the way back to a cleared inspection. */
   chainStart: Pick<ChainStartSubject, "startInspection">;
+  /** The hold's turn on the usage limit's handler: the press of "Start now". */
+  usageHold: Pick<UsageHoldSubject, "startPastHold">;
   reads: ReadsSubject;
   diffs: DiffsSubject;
   mergePullRequest: Pick<MergePullRequestSubject, "mergePullRequest">;
-  /** The watch's handler: the read of a failed check's output, which the root sends the subject's answer to. */
-  pullRequest: { readCheckOutput: Handler<"readCheckOutput"> };
+  /** The watch's handlers: the read of a failed check's output, the read of the texts of what others wrote on the pull request and the set aside of what they wrote, each of which the root sends the subject's answer to. */
+  pullRequest: { readCheckOutput: Handler<"readCheckOutput">; readPullRequestComments: Handler<"readPullRequestComments">; setAsidePullRequestComments: Handler<"setAsidePullRequestComments"> };
   lineComments: LineCommentsSubject;
   handGit: HandGitSubject;
   /** The clients' connection's handlers, which the root builds after the table. */
@@ -81,7 +84,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, reads, diffs, mergePullRequest, pullRequest, lineComments, handGit, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, usageHold, reads, diffs, mergePullRequest, pullRequest, lineComments, handGit, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -141,6 +144,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     planRelease: (socket, message) => releases.planRelease(socket, message),
     openRelease: (socket, message) => releases.openRelease(socket, message),
     continueRelease: (socket, message) => releases.continueRelease(socket, message),
+    answerReleaseMerge: (socket, message) => releases.answerReleaseMerge(socket, message),
     setWorkItem: (socket, message) => workItems.setWorkItem(socket, message),
     planRename: (socket, message) => workItems.planRename(socket, message),
     renameWorkItem: (socket, message) => workItems.renameWorkItem(socket, message),
@@ -155,7 +159,10 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     openPullRequest: (socket, message) => openPullRequest.openAtRequest(socket, message),
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
     readCheckOutput: (socket, message) => pullRequest.readCheckOutput(socket, message),
+    readPullRequestComments: (socket, message) => pullRequest.readPullRequestComments(socket, message),
+    setAsidePullRequestComments: (socket, message) => pullRequest.setAsidePullRequestComments(socket, message),
     startInspection: (socket, message) => chainStart.startInspection(socket, message),
+    startPastHold: (socket, message) => usageHold.startPastHold(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
     readRecordFile: (socket, message) => reads.readRecordFile(socket, message),
     readDiffFiles: (socket, message) => diffs.readDiffFiles(socket, message),
@@ -168,6 +175,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     editLineComment: (socket, message) => lineComments.editLineComment(socket, message),
     removeLineComment: (socket, message) => lineComments.removeLineComment(socket, message),
     sendLineComments: (socket, message) => lineComments.sendLineComments(socket, message),
+    handPullRequestComments: (socket, message) => lineComments.handPullRequestComments(socket, message),
     changeIndex: (socket, message) => handGit.changeIndex(socket, message),
     commitStaged: (socket, message) => handGit.commitStaged(socket, message),
     pushWorkItem: (socket, message) => handGit.pushWorkItem(socket, message),

@@ -44,6 +44,8 @@ export interface FakeAdapterOptions {
   calls?: (prompt: string, role?: RoleStage) => FakeCall[];
   /** The limit values a session's stream hands over, for the prompt and the role it was started with, if any, and whether it was started as a refresh: each is reported as a `limit` event after the pieces of the answer and before its result. None when absent. */
   limits?: (prompt: string, role: RoleStage | undefined, refresh: boolean) => Omit<Extract<RoleEvent, { type: "limit" }>, "type">[];
+  /** The limit value a session's stream hands over as the usage limit ends its turn, for the prompt and the role it was started with, if any: where it gives one, the session does its `work`, reports the value as a `limit` event, and its turn ends with an error, and exit 1, as a turn the usage limit stopped ends; where it gives none, or is absent, the session goes on as the other options say. */
+  limitEnd?: (prompt: string, role?: RoleStage) => Omit<Extract<RoleEvent, { type: "limit" }>, "type"> | null;
   /** The id and the model a session reports as its own, for the prompt and the role it was started with, if any. Without it each session reports the id `fake-<n>`, counted from 1 in each adapter, and the model `fake`. */
   session?: (prompt: string, role?: RoleStage) => { id: string; model: string | null };
   /** The stand-in live listing: the conversations that run under a config folder, asked at each call of `runningConversations`, which rejects with what it throws or rejects with. Without it none runs under any folder; null gives the adapter no live listing, as one that cannot tell. */
@@ -143,6 +145,12 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
             await report({ type: "result", text: "", isError: true, usage: spentBy(made, spent), budget: true });
             return report({ type: "exit", exitCode: 1, errorOutput });
           }
+        }
+        const ending = options.limitEnd?.(prompt, role) ?? null;
+        if (ending !== null) {
+          await report({ type: "limit", ...ending });
+          await report({ type: "result", text: "the usage limit was reached", isError: true, usage: null });
+          return report({ type: "exit", exitCode: 1, errorOutput });
         }
         const pieces = options.pieces?.(prompt, role) ?? [`${role ? `As the ${role.role} at the stage ${role.stage}, you asked: "${prompt}"` : `You asked: "${prompt}"`}${under}`];
         for (const text of pieces) await report({ type: "text", text });

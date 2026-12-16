@@ -1,0 +1,233 @@
+// The decisions of a release's close that read no git, no `gh` and no store
+// (issue #1107, `frame/design.md` *Scope* item 8, A1 to A4, H3 and H4):
+// whether a close is owed and what holds it, the title and the body of the
+// release's pull request into the default branch, whether Owlery merges that
+// pull request and what the merge waits for, the name and the message of its
+// tag, and the sentences of a close that waits. The daemon's subject that
+// runs a close (`daemon-release-close.ts`) reads the facts these take, and
+// does what they decide.
+import type { PullRequest } from "../shared/protocol-github";
+import { type Release, releaseTag } from "../shared/protocol-release";
+import { INSPECTION_CHECK, type MergeMethod, type MergeReads } from "./chain/pull-request";
+import { joinedWithAnd } from "./daemon-text";
+import type { UnsettledDirectory } from "./settle";
+
+/** A work item of a release as the close reads it: its issue's number and its branch where it holds them, whether it is archived, and its stored pull request. */
+export interface CloseWorkItem {
+  issue: number | null;
+  branch: string | null;
+  archived: boolean;
+  pullRequest: { number: number; state: "open" | "merged" | "closed" } | null;
+}
+
+/** A pull request into the release's branch that is open on GitHub. */
+export interface OpenPullRequest {
+  number: number;
+  title: string;
+}
+
+/** What a close is owed from: the release's branch, the work items of the release (`protocol-release.ts#ofRelease`), the pull requests open into that branch, and the directories its tip holds that its settle removes (`settle.ts#readSettledAt`). */
+export interface CloseFacts {
+  branch: string;
+  workItems: readonly CloseWorkItem[];
+  openPullRequests: readonly OpenPullRequest[];
+  unsettled: readonly UnsettledDirectory[];
+}
+
+/** Whether a close is owed, or the one sentence of what holds it. */
+export type CloseOwed = { owed: true } | { owed: false; says: string };
+
+/** A work item by its issue and its branch, as the sentence names it. */
+function named({ issue, branch }: CloseWorkItem): string {
+  const issued = issue === null ? "a work item with no issue" : `#${String(issue)}`;
+  return branch === null ? issued : `${issued} (${branch})`;
+}
+
+/** What holds one work item that has not merged. */
+function holding({ pullRequest }: CloseWorkItem): string {
+  if (pullRequest === null) return "holds no pull request";
+  return pullRequest.state === "open" ? `has its pull request #${String(pullRequest.number)} open` : `has its pull request #${String(pullRequest.number)} closed without a merge`;
+}
+
+/**
+ * Whether the release's close is owed (`frame/design.md` *Scope* item 1):
+ * at least one work item of the release is not archived, each that is not
+ * archived holds a pull request that reads `merged`, no pull request into the
+ * release's branch is open, and no directory stands at the branch's tip that
+ * its settle removes. Where it is not, the sentence says what holds it, and
+ * says the first of these that does not hold, in that order: the work, the
+ * open pull requests, the settle. An archived work item holds nothing.
+ */
+export function closeOwed({ branch, workItems, openPullRequests, unsettled }: CloseFacts): CloseOwed {
+  const live = workItems.filter((item) => !item.archived);
+  if (live.length === 0) return { owed: false, says: "No work item of this release is left that is not archived, so there is nothing to close." };
+  const waiting = live.filter((item) => item.pullRequest?.state !== "merged");
+  if (waiting.length > 0) return { owed: false, says: `Waits for the work to merge: ${joinedWithAnd(waiting.map((item) => `${named(item)} ${holding(item)}`))}.` };
+  if (openPullRequests.length > 0) return { owed: false, says: `Waits for the pull requests open into \`${branch}\` to merge or close: ${joinedWithAnd(openPullRequests.map(({ number, title }) => `#${String(number)} (${title})`))}.` };
+  if (unsettled.length > 0) {
+    const stands = unsettled.map(({ directory, why }) => (why === null ? directory : `${directory} (${why})`));
+    return { owed: false, says: `Waits for the settle of the release: ${joinedWithAnd(stands)} stand${unsettled.length === 1 ? "s" : ""} on \`${branch}\`, and the settle removes them.` };
+  }
+  return { owed: true };
+}
+
+/** A pull request merged into the release's branch, with the description its work item wrote. */
+export interface MergedPullRequest {
+  number: number;
+  title: string;
+  body: string;
+}
+
+/** The title of the release's pull request: `Release <version>`. */
+export function pullRequestTitle(version: string): string {
+  return `Release ${version}`;
+}
+
+/**
+ * A description with each fenced code block and each code span taken out:
+ * a block runs from a line that opens with three or more backticks or tildes,
+ * indented three spaces at most, to a line of the same character at least as
+ * long with nothing after it, or to the text's end; a span runs from a run of
+ * backticks that no backslash precedes to the next run of the same length in
+ * the same block, as GitHub reads a span inside one block: a block ends at a
+ * blank line, at a line a fence left, before a line indented three spaces at
+ * most that opens a list item, a heading, a thematic break or a setext
+ * heading's underline of three marks or more, before the first line of a
+ * block quote, and after a heading. A backtick that opens no span is a mark
+ * of the text. Each part taken out leaves a space, so the words on its two
+ * sides stay apart.
+ */
+export function outsideCode(description: string): string {
+  // A line that opens a block of its own (CommonMark): a list item, an ATX heading, and a thematic break or a setext heading's underline. A block quote opens at its first `>` line.
+  const opensBlock = /^ {0,3}(?:[-+*](?:[ \t]|$)|[0-9]{1,9}[.)](?:[ \t]|$)|#{1,6}(?:[ \t]|$)|(?:[-*_=][ \t]*){3,}$)/u;
+  const heading = /^ {0,3}#{1,6}(?:[ \t]|$)/u;
+  const quote = /^ {0,3}>/u;
+  const kept: string[] = [];
+  let fence: string | null = null;
+  for (const line of description.split("\n")) {
+    const run = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
+    if (fence === null) {
+      // A line that opens a block ends the block before it, so a blank line stands before it here, and after a heading, which is one line long. A fence's line opens none of these.
+      if (opensBlock.test(line) || (quote.test(line) && !quote.test(kept.at(-1) ?? ""))) kept.push("");
+      kept.push(run === undefined ? line : " ");
+      if (heading.test(line)) kept.push("");
+      if (run !== undefined) fence = run;
+    } else if (run !== undefined && run[0] === fence[0] && run.length >= fence.length && line.trim() === run) fence = null;
+  }
+  return kept
+    .join("\n")
+    .split(/\n[ \t]*\n/u)
+    .map((block) => block.replace(/(?<![`\\])(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/gu, " "))
+    .join("\n\n");
+}
+
+/**
+ * The issues a description closes, ascending and once each, as GitHub reads
+ * a closing keyword (`frame/design.md` G7): `close`, `closes`, `closed`,
+ * `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, in any case,
+ * not part of a longer word, followed by a colon or a space and then `#<number>`
+ * or `<owner>/<repository>#<number>` where that names `repository`, as
+ * `<owner>/<repository>`, whatever its case, outside a fenced code block and
+ * a code span (`outsideCode`), where GitHub reads no keyword. It reads no
+ * other Markdown, so a keyword in an indented code block or an HTML comment
+ * counts here.
+ */
+export function closingIssues(description: string, repository: string): number[] {
+  const own = repository.toLowerCase();
+  const found = new Set<number>();
+  for (const match of outsideCode(description).matchAll(/(?<![\p{L}\p{N}_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?::[ \t]*|[ \t]+)(?:([\p{L}\p{N}_.-]+\/[\p{L}\p{N}_.-]+))?#([1-9][0-9]*)(?![\p{L}\p{N}_])/giu)) {
+    const [, named, number] = match as unknown as [string, string | undefined, string];
+    if (named === undefined || named.toLowerCase() === own) found.add(Number(number));
+  }
+  return [...found].sort((a, b) => a - b);
+}
+
+/**
+ * A text as a code span of Markdown: fenced by one more backtick than the
+ * longest run of backticks it holds, with a space inside each fence where it
+ * begins or ends with a backtick, so GitHub reads no keyword and no reference
+ * inside it.
+ */
+export function codeSpan(text: string): string {
+  const longest = Math.max(0, ...[...text.matchAll(/`+/gu)].map(([run]) => run.length));
+  const fence = "`".repeat(longest + 1);
+  const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+  return `${fence}${pad}${text}${pad}${fence}`;
+}
+
+/**
+ * The body of the release's pull request (`frame/design.md` H3): the
+ * paragraph that says who opened it and what it merges, the heading
+ * `## Pull requests of the release` and a line `- #<number> <title>` for each
+ * pull request merged into the release's branch in the order they merged, the
+ * title as a code span (`codeSpan`), so a title that holds a closing keyword
+ * before a reference closes no issue, and, where there is one, the heading
+ * `## Issues it closes` and a line `Closes #<number>` for each issue the pull
+ * requests' descriptions close (`closingIssues`). The heading of the list
+ * stands only where a pull request merged.
+ */
+export function pullRequestBody(release: Pick<Release, "version" | "branch" | "defaultBranch">, repository: string, merged: readonly MergedPullRequest[]): string {
+  const lines = [`Owlery opened this pull request to close release ${release.version}, merging \`${release.branch}\` into \`${release.defaultBranch}\`.`];
+  if (merged.length > 0) lines.push("", "## Pull requests of the release", "", ...merged.map(({ number, title }) => `- #${String(number)} ${codeSpan(title)}`));
+  const closes = [...new Set(merged.flatMap(({ body }) => closingIssues(body, repository)))].sort((a, b) => a - b);
+  if (closes.length > 0) lines.push("", "## Issues it closes", "", ...closes.map((issue) => `Closes #${String(issue)}`));
+  return lines.join("\n");
+}
+
+/** The tag the close makes (`frame/design.md` H4): its name `v<version>` and its message `Release <version>`. */
+export function releaseTagOf(version: string): { name: string; message: string } {
+  return { name: releaseTag(version), message: `Release ${version}` };
+}
+
+/** The release's pull request as `github.ts#viewPullRequest` gives it, with what the merge reads of it. */
+export type ClosePullRequest = Pick<PullRequest, "number" | "state" | "head" | "checks" | "list"> & { base: string; draft: boolean; inspected: boolean };
+
+/** What `closeMergeOwed` answers: the merge owed with its method; none, with the sentence of what it waits for; or, where `reads` was not given, that it is owed on every other condition and waits on `MergeReads`. */
+export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false; says: string } | { owed: "read" };
+
+/**
+ * Whether the close owes Owlery's merge of the release's pull request, which
+ * is open, where the person gave Owlery that merge (`frame/design.md` *Scope*
+ * item 3, A5): it merges into the release's default branch, it is no draft,
+ * every newest run of each check GitHub lists at its head passed with the
+ * check `INSPECTION_CHECK` concluded `SUCCESS` among them (#918's H2, G8), and
+ * its head holds no directory its settle removes (`unsettled`, H2). Where all
+ * of those hold and `reads` is null, it answers `read`, so the reads of GitHub
+ * a merge takes are made only for a merge owed on every other condition.
+ * Given `reads`, it owes the merge with the method the repository and the
+ * base's rules allow (#918's H1), only where the head holds the base's tip
+ * (H4) and every newest run of each workflow of GitHub's Actions at the head
+ * ended and passed (H3). Where it does not, `says` is the first that fails.
+ */
+export function closeMergeOwed({ defaultBranch, pullRequest, unsettled, reads }: { defaultBranch: string; pullRequest: ClosePullRequest; unsettled: readonly UnsettledDirectory[]; reads: MergeReads | null }): CloseMergeOwed {
+  const held = (says: string): { owed: false; says: string } => ({ owed: false, says });
+  const named = `the release's pull request #${String(pullRequest.number)}`;
+  if (pullRequest.base !== defaultBranch) return held(`Owlery merges ${named} only into ${defaultBranch}, the release's default branch, and it merges into ${pullRequest.base}.`);
+  if (pullRequest.draft) return held(`Owlery merges ${named} once it is no draft.`);
+  if (pullRequest.checks === "pending") return held(`A check on the head of ${named} still runs, and Owlery merges once every check has passed.`);
+  const failed = pullRequest.list.find((check) => check.state === "failed");
+  if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the head of ${named}, so Owlery does not merge it.`);
+  if (pullRequest.checks !== "passed" || !pullRequest.inspected) return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the head of ${named}, so Owlery does not merge it.`);
+  if (unsettled.length > 0) return held(`The head of ${named} holds ${joinedWithAnd(unsettled.map(({ directory }) => directory))}, which the settle removes, so Owlery does not merge it.`);
+  if (reads === null) return { owed: "read" };
+  if (reads.method.method === null) return held(reads.method.why);
+  if (!reads.tip.holds) return held(reads.tip.why);
+  if (!reads.runs.ended) return held(reads.runs.why);
+  return { owed: true, method: reads.method.method };
+}
+
+/** The sentences of a close that waits after its pull request opened or stopped (A8, A9, A11). */
+export const closeSays = {
+  /** The person kept the merge, and the pull request is open. */
+  personMerges: (number: number, defaultBranch: string, tag: string): string => `The release's pull request #${String(number)} waits for your merge into \`${defaultBranch}\`, then for the tag \`${tag}\` on its merge commit.`,
+  /** The pull request merged, and the remote holds no tag of the release. */
+  tagWaits: (number: number, commit: string, tag: string): string => `The release's pull request #${String(number)} merged as ${commit.slice(0, 7)}, and the close waits for the tag \`${tag}\` on that commit.`,
+  /** The pull request was closed without a merge. */
+  closed: (number: number): string => `The release's pull request #${String(number)} was closed without a merge, so the close stopped: reopen it to continue the close.`,
+  /** GitHub read the pull request merged and gave no merge commit. */
+  noMergeCommit: (number: number): string => `GitHub reads the release's pull request #${String(number)} as merged and gave no merge commit, so the close reads it again.`,
+  /** A tag of the release's name stands on another commit, on the remote or in the clone. */
+  tagElsewhere: (tag: string, where: string, at: string, merge: string): string => `The tag \`${tag}\` stands ${where} at ${at.slice(0, 7)}, not on the merge commit ${merge.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`,
+  /** A read of the close that failed, with the call's own words. */
+  failed: (version: string, words: string): string => `Owlery could not read the close of release ${version}, and reads it again: ${words.replace(/\.+$/u, "")}.`,
+};
