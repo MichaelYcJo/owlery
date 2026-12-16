@@ -48,6 +48,12 @@ frame/plan.md, the three refusal rows of Alternatives considered, Phases row 1 (
 frame/questions.md:8: Whether the documents' leg's refusal also reached the broad gate's run of the leg, while it stood: it did, by `frame/plan.md` *Alternatives considered*.
 ```
 
+```iadd
+verdict: fixed 98afe049cf096a02e880c0fa475b05da14f0a41e
+answer: The framer's reframe at 98afe049c rewrote each frame line the finding names, plus plan.md lines 10 and 22, so the refusal is stated only for f481cc9f8 until 74199ea87 and the end of the work holds none; this pass read the whole frame, routing.md, gaps.md and changelog.md against HEAD 98afe049c and made no further change, and at HEAD `node scripts/documents-check.mjs` exited 0 with no variable, with GITHUB_ACTIONS=true and with GITHUB_ACTIONS= (executed), and test/documents-check.test.ts passed 7 of 7 with and without GITHUB_ACTIONS=true (executed); the sample search `git grep -n -e 'refus' -e 'exit 1' -e 'exits 1' -e 'H2' -e 'fails with' HEAD -- <thread>/frame <thread>/changelog.md <thread>/gaps.md <thread>/routing.md` printed no present-tense statement of the refusal beyond Q1's option text, which the round said stays, and this sample does not reach sentences in other words, which only the whole read covers; the round's nit, decisions.md step 2 still reading `state: left`, is a file this pass does not write.
+location: `agentory/threads/1797416745-test-probe-for-72-s-real-path-run-a-case/frame/plan.md:10`, `agentory/threads/1797416745-test-probe-for-72-s-real-path-run-a-case/frame/plan.md:22`
+```
+
 ## Confirmations
 
 ```iadd
