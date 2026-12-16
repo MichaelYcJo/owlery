@@ -183,6 +183,16 @@ The daemon outlives the window while a session lives, and holds each work item's
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
   to: **장면에는 다른 사람이 PR에 쓴 것을 실은 작업이 있습니다.** 장면은 끝난 작업의 저장된 PR에 대한 댓글 읽기에 `gh` 대역이 변경을 요청하는 리뷰, 파일의 두 줄에 단 댓글, 대화의 댓글, 봇의 댓글로 답하게 하는 파일을 데몬의 실행 폴더에 두고 새로 고친 뒤, 떠날 때 그 파일을 지우므로 어떤 호출도 GitHub에 닿지 않습니다. 화면 `pull-request-comments`는 그 작업의 작업 화면을 열고 댓글의 글을 보입니다.
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: and its pull request has not merged; it is in progress while its pull request's checks run, and waits where one failed;
+  to: and its pull request has not merged; it waits where its open pull request holds a person's writing that asks something, which the person has neither handed to the crafter nor set aside; it is in progress while its pull request's checks run, and waits where one failed;
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: PR이 머지되지 않았으면 효력을 잃음입니다("Inspection lapsed"). PR의 검사가 도는 동안은 진행 중이고,
+  to: PR이 머지되지 않았으면 효력을 잃음입니다("Inspection lapsed"). 열린 PR에 사람이 무언가를 묻는 글을 썼고 사람이 그것을 crafter에게 넘기지도 치워 두지도 않았으면 기다립니다. PR의 검사가 도는 동안은 진행 중이고,
 
 ## Removes
 
