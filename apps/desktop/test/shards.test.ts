@@ -1,7 +1,7 @@
 // layer: logic
 // The deal of `check`'s shards (`scripts/shards.mjs`): the job `changes`
-// reads the times records the `unit` jobs of the newest earlier run of
-// `check` kept, and deals the test files of the layers before the built app
+// reads the times records the `unit` jobs of the earlier run of `check` of
+// the highest id kept, found through the repository's list of artifacts, and deals the test files of the layers before the built app
 // into the matrix's shards by those times. Each case hands it the files and
 // the records a case gives, and a stand-in for `gh` that answers from a table
 // of the case's own and writes each record it downloads into the case's own
@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { PAGES } from "../scripts/artifact-runs.mjs";
 import { deal, dealtLines, main, newestRecords, timesOf } from "../scripts/shards.mjs";
 
 const cleanups: (() => void)[] = [];
@@ -98,42 +99,47 @@ function ghOf(answers: Record<string, string>, downloads: Record<string, unknown
   return { gh, calls };
 }
 
-const RUNS = "run list --repo=o/r --workflow=check.yml --status=completed --limit=20 --json=databaseId";
+const LIST = "api repos/o/r/actions/artifacts?per_page=100&page=1";
 const jobs = (run: number): string => `api repos/o/r/actions/runs/${run}/jobs --paginate --jq=.jobs[].name`;
-const artifacts = (run: number): string => `api repos/o/r/actions/runs/${run}/artifacts --paginate --jq=.artifacts[] | select(.expired | not) | .name`;
 
-/** The answers of three earlier runs: one of documents alone, one that kept no record of its second shard, and one that kept a record of each shard, its second shard's in two attempts. */
+/** The repository's list of artifacts, one page, holding the artifacts `kept` names by run, and a run's artifact that has expired. */
+const listOf = (kept: [number, string][]): string => JSON.stringify({ total_count: kept.length + 1, artifacts: [...kept.map(([run, name]) => ({ name, expired: false, workflow_run: { id: run } })), { name: "test-times-unit-1-1", expired: true, workflow_run: { id: 950 } }] });
+
+/** The answers over the list of four earlier runs: the current run's and one of a built-app record alone, which the deal passes over, one that kept no record of its second shard, and one that kept a record of each shard, its second shard's in two attempts. Older than twenty runs of check ago, as the list names no run's place. */
 const ANSWERS = {
-  [RUNS]: JSON.stringify([{ databaseId: 900 }, { databaseId: 800 }, { databaseId: 700 }, { databaseId: 600 }]),
-  [jobs(800)]: "changes\ncheck\n",
+  [LIST]: listOf([
+    [900, "test-times-unit-1-1"],
+    [800, "test-times-app-1"],
+    [700, "test-times-unit-1-1"],
+    [700, "test-times-app-1"],
+    [600, "test-times-unit-1-1"],
+    [600, "test-times-unit-2-1"],
+    [600, "test-times-unit-2-2"],
+    [600, "test-times-app-1"],
+  ]),
   [jobs(700)]: "changes\nunit (1)\nunit (2)\napp\ncheck\n",
-  [artifacts(700)]: "test-times-unit-1-1\ntest-times-app-1\n",
   [jobs(600)]: "changes\nunit (1)\nunit (2)\napp\ncheck\n",
-  [artifacts(600)]: "test-times-unit-1-1\ntest-times-unit-2-1\ntest-times-unit-2-2\ntest-times-app-1\n",
 };
 
 const DOWNLOADS = { "test-times-unit-1-1": RECORDS[0], "test-times-unit-2-2": RECORDS[1] };
 
-describe("the records of the newest earlier run", () => {
-  it("reads the newest completed run of check, but this one, that kept a times record for each of its shards, of each shard the latest attempt's (A8)", () => {
+describe("the records of the earlier run of the highest id", () => {
+  it("reads the run of check of the highest id, but this one, that kept a times record for each of its shards, of each shard the latest attempt's, however many runs stand between it and this one (A7, A12)", () => {
     const dir = folder();
     const { gh, calls } = ghOf(ANSWERS, DOWNLOADS);
-    expect(newestRecords({ gh, repo: "o/r", runId: 900, dir })).toEqual({ run: 600, records: [RECORDS[0], RECORDS[1]] });
+    expect(newestRecords({ gh, repo: "o/r", runId: 900, dir })).toEqual({ found: { run: 600, records: [RECORDS[0], RECORDS[1]] }, cut: false });
     expect(calls.map((call) => call.join(" "))).toEqual([
-      RUNS,
-      jobs(800),
+      LIST,
       jobs(700),
-      artifacts(700),
       jobs(600),
-      artifacts(600),
       `run download 600 --repo=o/r --name=test-times-unit-1-1 --dir=${join(dir, "test-times-unit-1-1")}`,
       `run download 600 --repo=o/r --name=test-times-unit-2-2 --dir=${join(dir, "test-times-unit-2-2")}`,
     ]);
   });
 
-  it("gives none where no run among the newest kept a record for each of its shards", () => {
-    const { gh } = ghOf({ [RUNS]: JSON.stringify([{ databaseId: 800 }, { databaseId: 700 }]), [jobs(800)]: ANSWERS[jobs(800)] ?? "", [jobs(700)]: ANSWERS[jobs(700)] ?? "", [artifacts(700)]: ANSWERS[artifacts(700)] ?? "" });
-    expect(newestRecords({ gh, repo: "o/r", runId: 900, dir: folder() })).toBeNull();
+  it("gives none where no run the list names kept a record for each of its shards", () => {
+    const { gh } = ghOf({ [LIST]: listOf([[800, "test-times-app-1"], [700, "test-times-unit-1-1"]]), [jobs(700)]: ANSWERS[jobs(700)] ?? "" });
+    expect(newestRecords({ gh, repo: "o/r", runId: 900, dir: folder() })).toEqual({ found: null, cut: false });
   });
 });
 
@@ -162,7 +168,7 @@ describe("the command", () => {
   it("writes an empty `shards` and says why where no run kept its records, where their records hold no file of the layers, or where the records cannot be read, and still ends with 0 (A8)", () => {
     const [root, out] = [tree(), join(folder(), "output")];
     const printed: string[] = [];
-    const none = ghOf({ [RUNS]: "[]" });
+    const none = ghOf({ [LIST]: listOf([]) });
     const failing = { gh: (): string => { throw new Error("HTTP 403: Resource not accessible by integration"); } };
     // A run whose shards kept records of built-app files alone.
     const builtApp = ghOf(ANSWERS, { "test-times-unit-1-1": record([["a1", "app", 90_000]]), "test-times-unit-2-2": record([]) });
@@ -171,9 +177,23 @@ describe("the command", () => {
     expect([main(words(), { env: {}, gh: none.gh, write }), main(words(), { env: {}, gh: builtApp.gh, write }), main(words(), { env: {}, gh: failing.gh, write })]).toEqual([0, 0, 0]);
     expect(readFileSync(out, "utf8")).toBe("shards=\nshards=\nshards=\n");
     expect(printed).toEqual([
-      "No completed run of check among the newest 20 kept a times record for each of its shards, so each unit job runs vitest's slice of the files.",
+      "No run of check the list of artifacts names kept a times record for each of its shards, so each unit job runs vitest's slice of the files.",
       "The times records of run 600 of check hold no file of the layers before the built app, so each unit job runs vitest's slice of the files.",
       "The shards could not be dealt by an earlier run's times (HTTP 403: Resource not accessible by integration), so each unit job runs vitest's slice of the files.",
+    ]);
+  });
+
+  it("says that it read the first pages of the list alone where the list holds more, ahead of the line that says why it dealt none (A10)", () => {
+    const [root, out] = [tree(), join(folder(), "output")];
+    const printed: string[] = [];
+    // Each page holds a page's artifacts, expired ones of a built-app record alone, so no run is read and the list runs past the pages a finder reads.
+    const full = (page: number): string => JSON.stringify({ total_count: (PAGES + 1) * 100, artifacts: Array.from({ length: 100 }, (_, at) => ({ name: "test-times-app-1", expired: true, workflow_run: { id: page * 1000 + at } })) });
+    const answers: Record<string, string> = {};
+    for (let page = 1; page <= PAGES; page += 1) answers[`api repos/o/r/actions/artifacts?per_page=100&page=${page}`] = full(page);
+    main(["--deal", "--count=2", `--records=${folder()}`, `--out=${out}`, `--root=${root}`, "--repo=o/r", "--run=900"], { env: {}, gh: ghOf(answers).gh, write: (line: string) => printed.push(line) });
+    expect(printed).toEqual([
+      `The list of artifacts holds more than ${PAGES} pages, and only the first ${PAGES} were read.`,
+      "No run of check the list of artifacts names kept a times record for each of its shards, so each unit job runs vitest's slice of the files.",
     ]);
   });
 

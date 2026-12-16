@@ -242,14 +242,16 @@ describe("the command", () => {
       const current = join(dir, "current");
       // The ninth attempt of the shard took 9000 ms; the tenth took 1000 ms, and the tenth is the run's, though its name sorts first.
       artifacts(current, { "case-times-unit-1-9": caseTimes({ "test/a.test.ts > one": 9000 }), "case-times-unit-1-10": caseTimes({ "test/a.test.ts > one": 1000 }), "case-times-app-1": caseTimes({ "test/z.test.ts > app": 30_000 }) });
-      const runs = [100, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90];
+      // The list names this run's artifacts, one more run than eight that kept records, a run whose artifacts have expired or stand outside the four kinds, and a run far past the newest twenty; the page's order is no run's order.
+      const runs = [100, 98, 97, 96, 95, 94, 93, 92, 91, 5];
+      const listed = ["case-times-app-1", "case-times-unit-1-1", "case-times-unit-1-10", "test-times-unit-1-10", "notes"];
       const calls: string[][] = [];
       const gh = (args: string[]): string => {
         calls.push(args);
-        if (args[0] === "run" && args[1] === "list") return JSON.stringify([{ databaseId: 101 }, ...runs.map((databaseId) => ({ databaseId }))]);
-        const run = Number(/runs\/([0-9]+)\/artifacts/u.exec(args[1] ?? "")?.[1]);
-        const listed = ["case-times-app-1", "case-times-unit-1-1", "case-times-unit-1-10", "test-times-unit-1-10", "notes"];
-        if (args[0] === "api") return run === 99 ? "" : `${listed.join("\n")}\n`;
+        if (args[0] === "api") {
+          const artifacts = [...runs, 101].toReversed().flatMap((run) => listed.map((name) => ({ name, expired: false, workflow_run: { id: run } })));
+          return JSON.stringify({ total_count: artifacts.length + 2, artifacts: [{ name: "case-times-app-1", expired: true, workflow_run: { id: 99 } }, { name: "notes", expired: false, workflow_run: { id: 99 } }, ...artifacts] });
+        }
         // One download of the run writes each artifact the pattern takes, of every attempt, into a folder of its name.
         const into = (args.find((arg) => arg.startsWith("--dir=")) ?? "").slice(6);
         for (const name of listed.filter((each) => each.includes("-times-"))) {
@@ -264,9 +266,8 @@ describe("the command", () => {
       const lines = ["slower than usual on hosted, past a share of 10 %, against 8 earlier runs", "slower\ttest/z.test.ts\tapp\t30000\t10000\t8\t200"];
       expect(out).toBe(`${lines.join("\n")}\n`);
       expect(readFileSync(summary, "utf8")).toBe(summaryOf(lines));
-      // No artifact of this run is downloaded, the run with no records is passed over, and the ninth run that kept them is not read.
-      const read = calls.filter((args) => args[0] === "api").map((args) => Number(/runs\/([0-9]+)\//u.exec(args[1] ?? "")?.[1]));
-      expect(read).toEqual([100, 99, 98, 97, 96, 95, 94, 93, 92]);
+      // The list is read once, no artifact of this run is downloaded, the runs with no records are passed over, and the ninth run that kept them is not read, though a run stands far past the newest twenty.
+      expect(calls.filter((args) => args[0] === "api").map((args) => args.join(" "))).toEqual(["api repos/owner/name/actions/artifacts?per_page=100&page=1"]);
       expect(calls.filter((args) => args[0] === "run" && args[1] === "download")).toEqual([100, 98, 97, 96, 95, 94, 93, 92].map((run) => ["run", "download", String(run), "--repo=owner/name", "--pattern=*-times-*", `--dir=${join(dir, "earlier", String(run))}`]));
     });
 
@@ -277,10 +278,10 @@ describe("the command", () => {
       const limits: (number | undefined)[] = [];
       const gh = (args: string[], limit?: number): string => {
         limits.push(limit);
-        if (args[0] === "run" && args[1] === "list") return JSON.stringify([100, 99, 98, 97, 96, 95, 94, 93, 92].map((databaseId) => ({ databaseId })));
         if (args[0] === "api") {
-          act({ kind: "api", run: /runs\/([0-9]+)\//u.exec(args[1] ?? "")?.[1] ?? "" }, limit);
-          return "case-times-app-1\n";
+          act({ kind: "api", run: "" }, limit);
+          const artifacts = [100, 99, 98, 97, 96, 95, 94, 93, 92].map((run) => ({ name: "case-times-app-1", expired: false, workflow_run: { id: run } }));
+          return JSON.stringify({ total_count: artifacts.length, artifacts });
         }
         act({ kind: "download", run: args[2] ?? "" }, limit);
         artifacts((args.find((arg) => arg.startsWith("--dir=")) ?? "").slice(6), { "case-times-app-1": caseTimes({ "test/z.test.ts > app": 10_000 }) });
@@ -300,18 +301,18 @@ describe("the command", () => {
     ];
 
     it("gives each call of gh 60 s, or the time left before two minutes from the start where less is left, makes no call once none is left, and lists against the runs it read, saying so in the summary", () => {
-      // Each call of `api` takes 10 s and each download 30 s: the third run's calls are given the 40 s and then the 30 s left, and the fourth run's call none.
+      // The call of the list takes 10 s and each download 30 s: the third download is given the 50 s left, the fourth the 20 s, and a fifth none.
       let clock = 0;
       const { out, summary, limits } = read(({ kind }) => void (clock += kind === "api" ? 10_000 : 30_000), () => clock);
-      expect(limits).toEqual([60_000, 60_000, 60_000, 60_000, 60_000, 40_000, 30_000]);
-      const lines = ended(3, "it reached its deadline of 120 s");
+      expect(limits).toEqual([60_000, 60_000, 60_000, 50_000, 20_000]);
+      const lines = ended(4, "it reached its deadline of 120 s");
       expect(out).toBe(`${lines.join("\n")}\n`);
       expect(summary).toBe(summaryOf(lines));
       expect(summary).toContain(`\n${lines[0] ?? ""}\n`);
     });
 
     it("reads a call of gh that runs out the time left before the deadline as the deadline, and one that runs out its own 60 s as the call's", () => {
-      // The third run's call of `api` is given the 20 s left, and runs it out.
+      // The third run's download is given the 20 s left, and runs it out.
       let clock = 0;
       const atDeadline = read(({ kind }, limit) => {
         if (limit !== undefined && limit < 60_000) throw Object.assign(new Error("spawnSync gh ETIMEDOUT"), { code: "ETIMEDOUT" });
@@ -326,6 +327,25 @@ describe("the command", () => {
       expect(ownLimit.out).toBe(`${lines.join("\n")}\n`);
       expect(ownLimit.summary).toBe(summaryOf(lines));
       expect(ownLimit.summary).toContain(`\n${lines[0] ?? ""}\n`);
+    });
+
+    it("gives each call of the list of artifacts the same time as any call, and says that it read the first pages alone where the list holds more (A10)", () => {
+      const dir = folder();
+      artifacts(join(dir, "current"), { "case-times-app-1": caseTimes({ "test/z.test.ts > app": 30_000 }) });
+      const pages: string[] = [];
+      const gh = (args: string[], limit?: number): string => {
+        if (args[0] === "run") {
+          artifacts((args.find((arg) => arg.startsWith("--dir=")) ?? "").slice(6), { "case-times-app-1": caseTimes({ "test/z.test.ts > app": 10_000 }) });
+          return "";
+        }
+        pages.push(`${args[1] ?? ""} ${String(limit)}`);
+        const at = pages.length;
+        return JSON.stringify({ total_count: 1100, artifacts: Array.from({ length: 100 }, (_, i) => ({ name: "case-times-app-1", expired: i > 0, workflow_run: { id: 1000 + at * 100 + i } })) });
+      };
+      let out = "";
+      main(["--hosted", `--current=${join(dir, "current")}`, `--records=${join(dir, "earlier")}`, "--repo=owner/name", "--run=101"], { gh, write: (line: string) => void (out += `${line}\n`), shares: GIVEN });
+      expect(pages).toEqual(Array.from({ length: 10 }, (_, at) => `repos/owner/name/actions/artifacts?per_page=100&page=${at + 1} 60000`));
+      expect(out.split("\n")[0]).toBe("The reading of earlier runs ended after 8 runs that kept records, since it read 10 pages of the list of artifacts and stopped, so the list compares against those.");
     });
 
     it("writes to the summary, and exits 0, where this run kept no record, where no earlier run kept one, and where gh fails", () => {
