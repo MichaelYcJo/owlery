@@ -34,8 +34,6 @@ let planRequest: number | undefined;
 let planTimer: ReturnType<typeof setTimeout> | undefined;
 // The presses of "Open the release" and "Continue" the daemon has not answered.
 const presses = new Set<number>();
-// The answers again on who merges a release that the daemon has not refused: the lists it sends carry one it kept.
-const answers = new Set<number>();
 
 /** The folder of the repository the dialog is open on, or nothing where the window's lists no longer hold it. */
 const folder = (): string | undefined => repositoryOf(repositoryId)?.folder;
@@ -105,15 +103,12 @@ export function showRelease(): void {
         });
         item.append(button);
       }
-      // A release whose kept answer gave Owlery its merge under words that do not grant it offers the two answers again, each sent with its words; the lists the daemon sends then carry the answer, and a refusal is said in the dialog's error.
+      // A release whose kept answer gave Owlery its merge under words that do not grant it offers the two answers again, each sent with its words; the lists the daemon sends then carry the answer, and the window tells a refusal as it tells any other.
       item.classList.toggle("asks", row.asks.length > 0);
       for (const { value, label } of row.asks) {
         const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: label });
         button.addEventListener("click", () => {
-          const requestId = request();
-          answers.add(requestId);
-          RELEASE.error.textContent = "";
-          send({ type: "answerReleaseMerge", requestId, release: row.id, releaseMerge: value, words: label });
+          send({ type: "answerReleaseMerge", requestId: request(), release: row.id, releaseMerge: value, words: label });
         });
         item.append(button);
       }
@@ -175,7 +170,6 @@ export function openRelease(id: number): void {
   issuesRequests.clear();
   planRequest = undefined;
   presses.clear();
-  answers.clear();
   versionField.value = "";
   orderField.value = "";
   milestonesRequest = request();
@@ -258,10 +252,6 @@ export function takeReleaseRefusal(refusal: { requestId?: number; message: strin
   if (requestId === planRequest) {
     dialog = { ...dialog, plan: { version: versionField.value.trim(), answer: { error: refusedList(refusal).says } } };
     showRelease();
-    return true;
-  }
-  if (answers.delete(requestId)) {
-    RELEASE.error.textContent = refusedList(refusal).says;
     return true;
   }
   presses.delete(requestId);
