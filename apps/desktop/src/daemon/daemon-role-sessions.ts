@@ -31,6 +31,7 @@ import type { Held, RepositoryStore } from "./repositories";
 import { checkRoleStart, commandPlaces, grantOf, noGitFolderSays, verdictOn, writableFolder } from "./role-grants";
 import { type Rung, type StageModelsStore, modelFor, routedModels } from "./stage-models";
 import type { StageRangesStore } from "./stage-ranges";
+import { type LimitValue, stageWindows } from "./stage-windows";
 import { type Stage, type Workflow, stageFor } from "./workflow";
 import type { WorkflowReader } from "./workflow-choice";
 import { gitFolderOf, worktreeHead } from "./commit-reads";
@@ -165,6 +166,8 @@ export interface HeadlessSession {
   calls: Usage | null;
   /** Whether the session's turn reached its `result`, whose usage then stands in its entry of the ledger in place of `calls`. */
   resulted: boolean;
+  /** The limit values the session handed over, in the order they arrived, from which its entry of the ledger takes its windows (`stage-windows.ts#stageWindows`). */
+  limits: LimitValue[];
 }
 
 /** A headless session that waits for a place under the cap on agents: what it waits as, the order it joined in, and what starts it. */
@@ -393,6 +396,8 @@ export class RoleSessionsSubject {
     const onEvent = (event: RoleEvent): void => {
       // What a session says of its account's limit is kept whenever it says it, so an account that runs sessions shows its values with no refresh.
       if (event.type === "limit") {
+        // The session keeps the value too, for the windows of its own entry.
+        session.limits.push({ window: event.window, used: event.used, resetsAt: event.resetsAt });
         // A session launched under none ran under the default login, whose values these are.
         if (this.accounts.setLimit(session.account?.id ?? SYSTEM_DEFAULT_ID, event, (this.options.now ?? Date.now)())) this.accountsSubject.broadcastAccounts();
         return;
@@ -570,6 +575,7 @@ export class RoleSessionsSubject {
       hold: hold.cap,
       calls: null,
       resulted: false,
+      limits: [],
     };
     const start = (): void => {
       session.limit = setTimeout(() => void this.stopHeadless(session, "the session reached its time limit and was stopped", "limit"), this.options.headlessLimitMs ?? HEADLESS_LIMIT_MS);
@@ -643,14 +649,15 @@ export class RoleSessionsSubject {
    * that ended with no result what its model calls used, added up with no
    * cost, and null where none reported any, the model it was launched
    * on, which is null for the CLI's own default, the head its run started
-   * on, its own id as its agent named it, and what its stage of the
-   * workflow gave its launch.
+   * on, its own id as its agent named it, what its stage of the workflow
+   * gave its launch, and the windows of its account judged from the limit
+   * values it handed over before it ended (`stage-windows.ts#stageWindows`).
    */
   enter(session: HeadlessSession, state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void {
     if (session.entered) return;
     session.entered = true;
     const { info } = session;
-    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: session.resulted ? info.usage : session.calls, account: session.account, model: session.launchedOn.model, head: session.head, session: session.named?.id ?? null, given: session.given });
+    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: session.resulted ? info.usage : session.calls, account: session.account, model: session.launchedOn.model, head: session.head, session: session.named?.id ?? null, given: session.given, windows: stageWindows(session.limits) });
   }
 
   /** The ids of the sessions that wait for the machine, in the order they start (`agent-queue.ts#queueOrder`). */

@@ -25,8 +25,10 @@ describe("headless sessions", () => {
   describe("the ledger", () => {
     type Client = Awaited<ReturnType<typeof client>>;
     const USAGE: Usage = { costUsd: 0.25, converted: true, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 20, cacheReadTokens: 30, cacheWriteTokens: 40, costUsd: 0.25 }] };
-    const ENTRY_FIELDS = ["account", "branch", "chain", "endedAt", "given", "head", "model", "repo", "session", "stage", "startedAt", "state", "stopped", "usage", "workItemId"];
+    const ENTRY_FIELDS = ["account", "branch", "chain", "endedAt", "given", "head", "model", "repo", "session", "stage", "startedAt", "state", "stopped", "usage", "windows", "workItemId"];
     const INSPECTOR = { role: "inspector", stage: "inspection" } as const;
+    /** The reset time of the seven-day window the cases' sessions hand over values of, on the daemon's clock in milliseconds. */
+    const WEEK_RESET = 1_797_775_200_000;
 
     /** A run folder the case's daemons share, removed after the case. */
     function runFolder(): string {
@@ -50,7 +52,7 @@ describe("headless sessions", () => {
       return (await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state !== "working")).headless;
     }
 
-    it("keeps one entry for each session that ends: its work item, its repository and branch, its stage, no chain's stage, since no chain started it, its two times, how it ended, the usage its result reported, the head its worktree named as its run started and its session's own id, and nothing given where the daemon loaded no workflow", async () => {
+    it("keeps one entry for each session that ends: its work item, its repository and branch, its stage, no chain's stage, since no chain started it, its two times, how it ended, the usage its result reported, the head its worktree named as its run started and its session's own id, nothing given where the daemon loaded no workflow, and no windows where its session handed over no limit value", async () => {
       let clock = 1000;
       // The clock moves on while each turn runs, so a session's end is read after its start.
       // A proofer's and an inspector's prompt reach the adapter with the paragraph that names the scratch folder after them.
@@ -65,7 +67,7 @@ describe("headless sessions", () => {
       await ended(d, c, workItem.id, "And you?", INSPECTOR);
       const answer = await ledgerOf(c, workItem.id);
       const head = git(workItem.worktree, "rev-parse", "HEAD").trim();
-      const kept = { workItemId: workItem.id, repo: workItem.repo, branch: workItem.branch, state: "finished", stopped: null, account: { id: 0, name: "System default" }, model: null, head, given: null };
+      const kept = { workItemId: workItem.id, repo: workItem.repo, branch: workItem.branch, state: "finished", stopped: null, account: { id: 0, name: "System default" }, model: null, head, given: null, windows: null };
       expect(answer).toEqual({
         type: "ledger",
         requestId: answer.requestId,
@@ -127,7 +129,7 @@ describe("headless sessions", () => {
       const status = () => [git(workItem.worktree, "status", "--porcelain", "--ignored"), git(workItem.repo, "status", "--porcelain", "--ignored")];
       const before = status();
       await ended(first, c, workItem.id, "Which owl?");
-      const kept = { workItemId: 1, repo: workItem.repo, branch: workItem.branch, stage: PROOFER, chain: null, startedAt: 1234, endedAt: 1234, state: "finished", stopped: null, usage: USAGE, account: { id: 0, name: "System default" }, model: null, head: git(workItem.worktree, "rev-parse", "HEAD").trim(), session: "fake-1", given: null };
+      const kept = { workItemId: 1, repo: workItem.repo, branch: workItem.branch, stage: PROOFER, chain: null, startedAt: 1234, endedAt: 1234, state: "finished", stopped: null, usage: USAGE, account: { id: 0, name: "System default" }, model: null, head: git(workItem.worktree, "rev-parse", "HEAD").trim(), session: "fake-1", given: null, windows: null };
       expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [kept], unread: 0 });
       expect(status()).toEqual(before);
       await first.close();
@@ -140,6 +142,47 @@ describe("headless sessions", () => {
       await later.message("ready");
       expect(await ledgerOf(later, workItem.id)).toMatchObject({ workItemId: 1, entries: [kept], unread: 1 });
       expect(readFileSync(join(runDir, "ledger.jsonl"), "utf8")).toBe(`${JSON.stringify(kept)}\n${JSON.stringify(earlier)}\n{not json\n`);
+    });
+
+    it("enters in a session's entry how far each window of its account rose, from the limit values the session handed over, for a session a person started outside the chain (S1, S9)", async () => {
+      const limits = () => [
+        { status: "ok" as const, used: 0.5, resetsAt: WEEK_RESET, window: "seven_day" },
+        // A value with no share is not used, so its window has no item.
+        { status: "ok" as const, used: null, resetsAt: WEEK_RESET, window: "five_hour" },
+        { status: "ok" as const, used: 0.52, resetsAt: WEEK_RESET, window: "seven_day" },
+      ];
+      const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ usage: () => USAGE, limits }) });
+      expect((await ended(d, c, workItem.id, "Which owl?")).state).toBe("finished");
+      expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [{ stage: PROOFER, chain: null, state: "finished", windows: [{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: WEEK_RESET }] }], unread: 0 });
+    });
+
+    it("enters the windows of the values a session handed over before it ended, where a request stopped it or its turn failed at the usage limit (S8)", async () => {
+      // The adapter hands over two values, then works on with no result until it is stopped.
+      let reported = 0;
+      const roleAdapter: RoleAdapter = {
+        name: "limited",
+        features: ["role-tools", "permission-requests", "limits"],
+        notice: () => Promise.resolve(null),
+        start: (_options, listener) => {
+          setTimeout(() => {
+            for (const used of [0.5, 0.6]) {
+              listener({ type: "limit", status: "ok", used, resetsAt: WEEK_RESET, window: "seven_day" });
+              reported += 1;
+            }
+          }, 0);
+          return Promise.resolve({ stop: () => Promise.resolve(), answer: () => {} });
+        },
+      };
+      const stopping = await withWorkItem({ roleAdapter });
+      const headless = await stopping.daemon.startRoleSession(stopping.workItem.id, "Q", PROOFER);
+      // The daemon has taken each value before the request stops the session.
+      await stopping.c.until(() => (reported === 2 ? true : undefined));
+      stopping.c.send({ type: "stopHeadless", requestId: 2, id: headless.id });
+      await stopping.c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed");
+      expect(await ledgerOf(stopping.c, stopping.workItem.id)).toMatchObject({ entries: [{ state: "failed", stopped: "request", windows: [{ window: "seven_day", from: 0.5, to: 0.6, resetsAt: WEEK_RESET }] }], unread: 0 });
+      const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ limitEnd: () => ({ status: "reached", used: 1, resetsAt: WEEK_RESET, window: "seven_day" }) }) });
+      expect((await ended(d, c, workItem.id, "Q")).state).toBe("failed");
+      expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [{ state: "failed", stopped: null, windows: [{ window: "seven_day", from: 1, to: 1, resetsAt: WEEK_RESET }] }], unread: 0 });
     });
 
     it("enters a session its limit stopped before any model call ended with no usage", async () => {
