@@ -39,6 +39,12 @@ it("gives each page of the list of artifacts the time left before the deadline, 
 });
 ```
 
+```iadd
+verdict: fixed cac1d9e31
+answer: Added the case "gives each page of the list of artifacts the time left before the deadline, and makes no call of a page once none is left (A8)" beside the deadline cases, as the record proposed it with `_args` for the unused parameter. Shown red with `apps/desktop/scripts/slowdowns.mjs` handing the module `call: (args) => gh(args, 60_000)`: 1 of 19 cases of `test/slowdowns.test.ts` failed, that case alone; green with the code as it stands. The seam is one path, the page call, and the case holds it; no other path changed.
+location: `apps/desktop/test/slowdowns.test.ts`, `apps/desktop/scripts/slowdowns.mjs`
+```
+
 ### 2. `slowdowns` says its reading ended because it read 10 pages of the list, where it ended because it had read 8 runs
 
 ```iadd
@@ -70,6 +76,12 @@ Why it matters: `earlierRuns` sets `ended` to "it read 10 pages of the list of a
 ```
 
 The `earlierRuns` docstring at `apps/desktop/scripts/slowdowns.mjs:245-257` should then name `cut` among what the function returns. The header comment at `:44-46` still holds as written, since a call that runs out its time still ends the reading with a line that says why. The phase record and `changelog.md` quote the old wording. The changelog bullet "its summary says where it read 10 pages of the list and stopped" stays true under the fix.
+
+```iadd
+verdict: fixed cac1d9e31
+answer: `earlierRuns` returns `cut` on both its returns, the timeout one included, and keeps `ended` for the reading's own stops, so a cut list that also hit a deadline says both; `main` prints the line "The list of artifacts holds more than 10 pages, and only the first 10 were read." after the runs' own lines and before the ended line, as `shards.mjs` does. The docstring names the cut. The case of A10 now expects that line first; shown red against the code at the target (1 of 19 cases failed, that case alone). The phase record's sentence on the old wording stays as it reads, since it states the phase at its commit; at HEAD `slowdowns` prints the separate line and `ended` holds the two timeouts only. The changelog bullet stays true. `git grep -n -F 'pages of the list of artifacts and stopped'` now prints only the phase record and the round record. Files read for the changed paths: the nine of `node apps/desktop/scripts/tests-reading.mjs apps/desktop/scripts/slowdowns.mjs apps/desktop/test/slowdowns.test.ts` passed in one run, and `pnpm run typecheck` in `apps/desktop` exited 0. No document changed, so `documents-check` was not run.
+location: `apps/desktop/scripts/slowdowns.mjs`, `apps/desktop/test/slowdowns.test.ts`
+```
 
 ## Confirmations
 
