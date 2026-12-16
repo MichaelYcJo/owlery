@@ -15,6 +15,7 @@ import type { RecordRead } from "./daemon-record";
 import { COMMIT_CLOSE_WAIT_MS } from "./daemon-word";
 import type { WordTries } from "./word-tries";
 import type { DraftsOptions } from "./daemon-drafts";
+import type { ReleaseCloseOptions } from "./daemon-release-close";
 import type { BranchReading } from "./daemon-work-items";
 import type { StopCounts } from "./stop-record";
 import { SourceReads } from "./source-reads";
@@ -29,7 +30,7 @@ import { wireChanges } from "./daemon-wiring-changes";
 import { wirePullRequest } from "./daemon-wiring-pull-request";
 import { wireChain } from "./daemon-wiring-chain";
 import { wireClients } from "./daemon-wiring-clients";
-export interface DaemonOptions extends DraftsOptions {
+export interface DaemonOptions extends DraftsOptions, ReleaseCloseOptions {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */
   paneKinds: readonly PaneKindInfo[];
@@ -41,7 +42,7 @@ export interface DaemonOptions extends DraftsOptions {
   ports?: PortsOptions;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
-  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, each work item's pending line comments, in `line-comments.json`, the pane records, in `panes.json` (`pane-records.ts`), the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, with what the failed run its newest failure record names printed and the notes it left, in `gate-output/`, the text of what GitHub gave of each check failed at a work item's pull request's head, in `check-output/`, and what each heavy command took, in `heavy-runs.jsonl`, the scratch folder of each headless session whose commands write in one, in `scratch/`, the index file of each snapshot of a pane's turn while it is written, in `snapshots/`, and the store of each work item whose folder an archive removed, in `archives/`; without it the first thirteen are in memory alone, no heavy command's run is kept, each scratch folder and each snapshot's index file is made under the system's temporary folder, and no archive removes a folder. */
+  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, each work item's pending line comments, in `line-comments.json`, the pane records, in `panes.json` (`pane-records.ts`), the cost ledger, in `ledger.jsonl`, the releases the daemon opened with the person's answers and the close of each, in `releases.json` (`releases.ts`), each work item that cleared with the model it ran under, in `model-outcomes.jsonl`, the measures of the agents' resident memory, in `agent-memory.json`, which repositories keep a ready worktree and the one each holds, in `ready-worktrees.json`, what each work item's newest gate printed, with what the failed run its newest failure record names printed and the notes it left, in `gate-output/`, the text of what GitHub gave of each check failed at a work item's pull request's head, in `check-output/`, and what each heavy command took, in `heavy-runs.jsonl`, the scratch folder of each headless session whose commands write in one, in `scratch/`, the index file of each snapshot of a pane's turn while it is written, in `snapshots/`, and the store of each work item whose folder an archive removed, in `archives/`; without it what the stores named up to `check-output/` keep is in memory alone, no heavy command's run is kept, each scratch folder and each snapshot's index file is made under the system's temporary folder, and no archive removes a folder. */
   runDir?: string;
   /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no check's run as over the machine's load by its load. */
   load?: () => number | null;
@@ -263,6 +264,7 @@ export class Daemon {
         for (const { id } of this.parts.accounts.adding()) void this.parts.accountsSubject.endAdd(id);
         // Each followed pull request is read, and each work item's pull request looked for, whether or not a client ever connects.
         this.parts.pullRequest.scheduleWatch();
+        this.parts.releaseClose.start();
         resolve((server.address() as AddressInfo).port);
       });
     });
@@ -369,7 +371,7 @@ export class Daemon {
     // The fetches under way are ended now, and the close waits for their git to exit.
     const fetched = this.parts.fetches.close();
     const sourcesRead = this.sources.close();
-    const githubAsked = Promise.all([this.parts.sharedGitHub.close(), this.parts.drafts.close(), this.parts.releases.close()]);
+    const githubAsked = Promise.all([this.parts.sharedGitHub.close(), this.parts.drafts.close(), this.parts.releases.close(), this.parts.releaseClose.close()]);
     // A press of "Merge" under way is ended with its calls of gh, and stores nothing.
     const merging = this.parts.mergePullRequest.close();
     // The reads of a Changes tab under way are waited for, so the close leaves no git of theirs at work.

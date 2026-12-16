@@ -37,7 +37,7 @@ import type { LineComment, SpanEnd } from "./protocol-line-comments";
 import type { HeavyRan, KeepAwake, KeepAwakeChoice, Machine, PlanDisk } from "./protocol-machine";
 import type { OpenPullRequest, PullRequestOpened } from "./protocol-open-pull-request";
 import type { BaseFetch, RecordsPlan, Repository } from "./protocol-repository";
-import type { ContinueRelease, ListMilestoneIssues, ListMilestones, ListedRelease, MilestoneIssues, Milestones, OpenRelease, PlanRelease, ReleaseOpened, ReleasePlan } from "./protocol-release";
+import type { AnswerReleaseMerge, ContinueRelease, ListMilestoneIssues, ListMilestones, ListedRelease, MilestoneIssues, Milestones, OpenRelease, PlanRelease, ReleaseOpened, ReleasePlan } from "./protocol-release";
 import type { RouteChoice } from "./protocol-route";
 import type { AgentEvent, HeadlessInfo, PaneKind, PaneKindInfo, Running, SessionInfo, TabColour } from "./protocol-sessions";
 import type { ArchivePlan, RestorePlan, WorkItem, WorkItemLoss } from "./protocol-work-item";
@@ -169,12 +169,13 @@ export type ClientMessage =
   | { type: "stopGate"; requestId: number; workItemId: number }
   // A person's press of "Open pull request" in a work item's view (H4 of #64, `daemon/daemon-open-pull-request.ts`). The daemon reads the work item's inspection at its branch's head and the base's hotfix prefix again, and opens the pull request at a cleared head, or on a hotfix branch without one, or ties the branch's one open pull request, through the person's `gh`. It answers with `pullRequestOpened` once the pull request is stored with the work item, and with an `error` that holds its sentence where `pull-request-offer.ts#pullRequestOffer` offers nothing or a refusal, where the work item is archived, being deleted or lost its folder, where its daemon's chain runs or a pane's stage stands, and where git or `gh` refused. A daemon of an earlier build answers with an `error` that carries `unknown`.
   | OpenPullRequest
-  // The dialog "Open a release" of a repository (#919, `protocol-release.ts`): the reads of its open milestones and of a milestone's open issues, the plan of an opening, the press that opens a release, and the press that continues an opening that stopped (`daemon/daemon-releases.ts`). A daemon of an earlier build answers each with an `error` that carries `unknown: true`.
+  // The dialog "Open a release" of a repository (#919, `protocol-release.ts`): the reads of its open milestones and of a milestone's open issues, the plan of an opening, the press that opens a release, the press that continues an opening that stopped, and the answer again on who merges a release that asks it (#1107) (`daemon/daemon-releases.ts`). A daemon of an earlier build answers each with an `error` that carries `unknown: true`.
   | ListMilestones
   | ListMilestoneIssues
   | PlanRelease
   | OpenRelease
   | ContinueRelease
+  | AnswerReleaseMerge
   // Asks for what the command of the work item's newest gate, the run of one check of its inspector module, printed, of a run that ended. The daemon answers with a `gateOutput`, and with an `error` for an id it lists no work item under and for a work item with no kept output: one no gate ran for, one whose newest gate still runs or was running when its daemon ended, and one whose newest gate's command printed nothing.
   | { type: "readGateOutput"; requestId: number; workItemId: number }
   // Asks for the text the daemon keeps of what GitHub gave of a check that failed at the head of a work item's pull request, by the check's name as the work item's pull request lists it among its `failedChecks` (`protocol-github.ts#FailedCheck`). The daemon answers with a `checkOutput`, and with an `error` that holds its sentence for an id it lists no work item under, for a work item whose stored pull request holds no failed check of that name, and for a failed check whose `output` is not `kept` or whose text is gone. A daemon of an earlier build answers with an `error` that carries `unknown`.
