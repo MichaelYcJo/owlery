@@ -3,11 +3,12 @@
 // wrote on its pull request (`src/renderer/view/pull-request-comments.ts`,
 // `frame/design.md` C6 and C8 of #71): the people's rows and the bots', each
 // with its author, what it is, its place, its age, its address, its text and
-// what the person did with it, the sentence of the read of the texts, and the
-// picks a press of "Set aside" sends.
+// what the person did with it, the sentence of the read of the texts, the
+// pick of each check that failed at the pull request's head (#72 W1), and the
+// picks a press of "Hand to the crafter" or "Set aside" sends.
 import { describe, expect, it } from "vitest";
 import { commentsFacts, type CommentTextsRead, NO_WORDS, pickedEvents, placeLabel, TEXT_NOT_KEPT, TEXTS_READING } from "../src/renderer/view/pull-request-comments";
-import type { CommentEvent, CommentPlace, PullRequest } from "../src/shared/protocol-github";
+import type { CommentEvent, CommentPlace, FailedCheck, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { HOUR, LOGIN, MINUTE, NOW } from "./view-fixtures";
 
@@ -55,6 +56,21 @@ describe("commentsFacts", () => {
   it("shows nothing for a work item with no pull request, a pull request with no event, and one a daemon of an earlier build sent", () => {
     expect([commentsFacts(LOGIN, TEXTS, NOW), commentsFacts(withComments([]), TEXTS, NOW), commentsFacts(withComments(undefined), TEXTS, NOW)]).toEqual([null, null, null]);
   });
+
+  it("offers each check that failed at the pull request's head a pick, in the order the pull request lists them, says a handed one's batch with no pick, lists none of another head, and stands with checks alone, reading no text (#72 W1)", () => {
+    const failed = (name: string, more: Partial<FailedCheck> = {}): FailedCheck => ({ name, link: null, head: pullRequest.head, since: NOW, output: "kept", ...more });
+    const failedChecks = [failed("build"), failed("lint", { taken: 3 }), failed("records", { output: "none", taken: null }), failed("docs", { head: "0d1e2f3" })];
+    const facts = commentsFacts({ ...LOGIN, pullRequest: { ...pullRequest, failedChecks } }, null, NOW);
+    expect(facts).toEqual({ people: [], bots: [], says: "", checks: [
+      { key: "check:build", check: { kind: "check", name: "build" }, name: "build", state: "", pickable: true },
+      { key: "check:lint", check: { kind: "check", name: "lint" }, name: "lint", state: "Handed in batch 3", pickable: false },
+      { key: "check:records", check: { kind: "check", name: "records" }, name: "records", state: "", pickable: true },
+    ] });
+    const both = commentsFacts({ ...LOGIN, pullRequest: { ...pullRequest, comments: [REQUEST], failedChecks } }, TEXTS, NOW);
+    expect([both?.people.length, both?.checks.length, both?.says]).toEqual([1, 3, ""]);
+    expect(commentsFacts(withComments(ALL), TEXTS, NOW)?.checks).toEqual([]);
+    expect(commentsFacts({ ...LOGIN, pullRequest: { ...pullRequest, failedChecks: [failed("docs", { head: "0d1e2f3" })] } }, null, NOW)).toBeNull();
+  });
 });
 
 describe("placeLabel", () => {
@@ -67,5 +83,11 @@ describe("pickedEvents", () => {
   it("sends the picks of events the person can pick, in the rows' order, and lets go a pick of an event handed since or no longer held", () => {
     const facts = commentsFacts(withComments(ALL), TEXTS, NOW + MINUTE);
     expect(facts && pickedEvents(facts, new Set(["conversation:3", "line:5", "review:1", "review:99"]))).toEqual([{ kind: "review", id: 1 }, { kind: "conversation", id: 3 }]);
+  });
+
+  it("sends the picked failed checks after the picked comments, and lets go a pick of a check handed since or no longer failed (#72 W1)", () => {
+    const failedChecks: FailedCheck[] = [{ name: "build", link: null, head: pullRequest.head, since: NOW, output: "kept" }, { name: "lint", link: null, head: pullRequest.head, since: NOW, output: "none", taken: 2 }];
+    const facts = commentsFacts({ ...LOGIN, pullRequest: { ...pullRequest, comments: ALL, failedChecks } }, TEXTS, NOW);
+    expect(facts && pickedEvents(facts, new Set(["check:build", "check:lint", "check:gone", "review:1"]))).toEqual([{ kind: "review", id: 1 }, { kind: "check", name: "build" }]);
   });
 });

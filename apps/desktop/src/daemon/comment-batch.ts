@@ -1,10 +1,11 @@
 // The record of a batch of the person's line comments, or of comments others
-// wrote on the work item's pull request that the person handed over: the file
-// `trail/comments/batch-<N>.md` of a work item's directory
-// (`chain/record-names.ts#COMMENTS_FOLDER`), written from the work item's
-// pending comments when the person sends them, or from the comment events the
-// person hands (`frame/design.md` H4 of #71), and read back into its
-// comments and their closes. Its findings and close blocks keep a round
+// wrote on the work item's pull request and checks that failed on it that the
+// person handed over: the file `trail/comments/batch-<N>.md` of a work item's
+// directory (`chain/record-names.ts#COMMENTS_FOLDER`), written from the work
+// item's pending comments when the person sends them, or from the comment
+// events and the failed-check events the person hands (`frame/design.md` H4
+// of #71, H2 of #72), and read back into its comments and their closes. A
+// failed check stands in it as one comment's section. Its findings and close blocks keep a round
 // record's grammar, read through `round-record.ts#readFindings`, with a block
 // of its own (`record-blocks.ts#COMMENT_BATCH_BLOCK`) in the round block's
 // place. The order owes a crafter's pass on the lowest batch that holds a
@@ -16,7 +17,7 @@
 //
 // It reads no file, so a test and the daemon read alike.
 import type { DiffLine, DiffSide, DiffSource } from "../shared/protocol-diff";
-import type { CommentEvent } from "../shared/protocol-github";
+import type { CommentEvent, FailedCheck } from "../shared/protocol-github";
 import { findingSections, readFindings, type Close, type Finding } from "./round-record";
 import { type Fence, fenceCloses, fenceOpener, gfmLines } from "./markdown-walk";
 import { CLOSE_BLOCK, COMMENT_BATCH_BLOCK, FINDING_BLOCK, type Kind, field, read } from "./record-blocks";
@@ -59,6 +60,18 @@ export interface HandedComment {
   hunk: string | null;
 }
 
+/**
+ * One failed-check event of the work item's pull request as the writer takes
+ * it when the person hands it to the crafter: the check's name, the head it
+ * failed at, whole, and its address, or null where GitHub gave none
+ * (`protocol-github.ts#FailedCheck`). The writer takes none of the failure's
+ * text, which can hold a secret of the person's environment and which no
+ * commit carries (`frame/design.md` H2 of #72).
+ */
+export interface HandedCheck {
+  check: Pick<FailedCheck, "name" | "head" | "link">;
+}
+
 /** How many characters of a comment's first line its heading holds before it is cut. */
 export const HEADING_CHARS = 80;
 
@@ -95,14 +108,59 @@ export function locatable(path: string): boolean {
   return LOCATED.test(path);
 }
 
-/** The heading of a batch's record: of line comments, or of comments handed from the pull request where every comment of the batch is one. */
-export function batchHeading(batch: number, workItem: string, handed = false): string {
-  return `# ${handed ? "Comments from the pull request" : "Line comments"}, batch ${String(batch)}: ${workItem}`;
+/** The heading of a batch's record: of line comments; of comments handed from the pull request where every comment of the batch is one; and of what came back from the pull request where every comment of the batch was handed from it and one is a failed check. */
+export function batchHeading(batch: number, workItem: string, handed: false | "comments" | "checks" = false): string {
+  return `# ${handed === "checks" ? "What came back from the pull request" : handed === "comments" ? "Comments from the pull request" : "Line comments"}, batch ${String(batch)}: ${workItem}`;
 }
 
-/** Whether a comment the writer takes was handed from the pull request. */
-function isHanded(comment: BatchComment | HandedComment): comment is HandedComment {
+/** Whether a comment the writer takes is a comment handed from the pull request. */
+function isHanded(comment: BatchComment | HandedComment | HandedCheck): comment is HandedComment {
   return "event" in comment;
+}
+
+/** Whether a comment the writer takes is a failed check handed from the pull request. */
+function isCheck(comment: BatchComment | HandedComment | HandedCheck): comment is HandedCheck {
+  return "check" in comment;
+}
+
+/** A text as an inline code span holds it: between single backticks where it holds none, and otherwise between runs of backticks longer than every run it holds, with a space inside each, which the reader takes off again (`checkOf`). */
+function codeSpan(text: string): string {
+  const longest = Math.max(0, ...[...text.matchAll(/`+/gu)].map(([run]) => run.length));
+  if (longest === 0) return `\`${text}\``;
+  const fence = "`".repeat(longest + 1);
+  return `${fence} ${text} ${fence}`;
+}
+
+/** The words a failed check's line opens with before its name. */
+const CHECK_OPENS = "The check ";
+
+/** The line of a handed check's section after its finding block: its name, the head it failed at, whole, and its address, or that GitHub gave none (`frame/design.md` H2 of #72). */
+export function checkSays(check: HandedCheck["check"]): string {
+  const opens = `${CHECK_OPENS}${codeSpan(check.name)} failed on the pull request at its head \`${check.head}\``;
+  return check.link === null ? `${opens}, and GitHub gave no address of it.` : `${opens}: ${check.link}`;
+}
+
+/** A failed check's line as `checkSays` writes it: the run of backticks that opens its name, its name, its head, and its address or none. */
+const CHECK_LINE = /^The check (`+)(.*?)\1 failed on the pull request at its head `([0-9a-f]{40}|[0-9a-f]{64})`(?:: (\S+)|, and GitHub gave no address of it\.)$/u;
+
+/** What a section's line of a failed check names, read from the lines of its text outside its fenced blocks, or null where none is such a line. */
+function checkOf(lines: readonly string[]): BatchCommentRead["check"] {
+  for (const line of lines) {
+    const [, fence = "", named = "", head = "", address] = CHECK_LINE.exec(line) ?? [];
+    if (head === "") continue;
+    return { name: fence.length > 1 ? named.slice(1, -1) : named, head, address: address ?? null };
+  }
+  return null;
+}
+
+/** Why a handed check cannot be written into a batch's record, or null where it can. */
+function checkUnwritable({ check }: HandedCheck, number: number): string | null {
+  const which = `comment ${String(number)}`;
+  if (check.name.trim() === "") return `${which} names no check`;
+  if (/[\r\n]/u.test(`${check.name}${check.link ?? ""}`)) return `${which} holds a line end in its check's name or its address, which its line cannot hold`;
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(check.head)) return `${which} names the head \`${check.head}\`, and a check's section names a commit whole`;
+  if (check.link !== null && /\s/u.test(check.link)) return `${which} names an address with white space in it, which its line cannot hold`;
+  return null;
 }
 
 /** What an event is, as the line of a handed comment names it. */
@@ -227,18 +285,26 @@ function unwritable(comment: BatchComment, number: number): string | null {
  * out (`lineWritten`), and the person's words in a fenced block of their own
  * under `WORDS_LINE`. A comment handed from the pull request holds the
  * `location:` of `handedLocation` and the lines of `handedLines` in their
- * place, its words with each line end written as `\n`, and a record whose
+ * place, its words with each line end written as `\n`. A failed check
+ * handed from the pull request opens with the heading `### <n>. The check
+ * <name> failed` and holds a finding block whose `location:` names
+ * `WHOLE_PULL_REQUEST`, then the line of `checkSays`. A record whose
  * comments are all handed takes the heading of `batchHeading` for them.
  * Each fence is longer than every run of backticks the
  * block holds, so every other character of the lines and the words stands
  * as given. It throws an error that names the first comment it
- * cannot write (`unwritable`, `handedUnwritable`), where it is given none, and where the reader
+ * cannot write (`unwritable`, `handedUnwritable`, `checkUnwritable`), where it is given none, and where the reader
  * would refuse the record, as it refuses a day or a head that does not read.
  */
-export function batchRecordText(given: { workItem: string; batch: number; sent: string; head: string; comments: readonly (BatchComment | HandedComment)[] }): string {
+export function batchRecordText(given: { workItem: string; batch: number; sent: string; head: string; comments: readonly (BatchComment | HandedComment | HandedCheck)[] }): string {
   if (given.comments.length === 0) throw new Error("a batch holds one comment or more, and it was given none");
   const sections = given.comments.flatMap((comment, index) => {
     const number = index + 1;
+    if (isCheck(comment)) {
+      const why = checkUnwritable(comment, number);
+      if (why !== null) throw new Error(why);
+      return [`### ${String(number)}. The check ${comment.check.name} failed`, "", "```iadd", "severity: must", `location: \`${WHOLE_PULL_REQUEST}\``, "```", "", checkSays(comment.check), ""];
+    }
     if (isHanded(comment)) {
       const why = handedUnwritable(comment, number);
       if (why !== null) throw new Error(why);
@@ -265,14 +331,15 @@ export function batchRecordText(given: { workItem: string; batch: number; sent: 
       "",
     ];
   });
-  const text = [batchHeading(given.batch, given.workItem, given.comments.every(isHanded)), "", "```iadd", `batch: ${String(given.batch)}`, `sent: ${given.sent}`, `head: ${given.head}`, "by: the person", "```", "", "## Findings", "", ...sections].join("\n");
+  const handed = !given.comments.every((comment) => isHanded(comment) || isCheck(comment)) ? false : given.comments.some(isCheck) ? "checks" : "comments";
+  const text = [batchHeading(given.batch, given.workItem, handed), "", "```iadd", `batch: ${String(given.batch)}`, `sent: ${given.sent}`, `head: ${given.head}`, "by: the person", "```", "", "## Findings", "", ...sections].join("\n");
   const back = readBatchRecord(text);
   const [refused] = back.refusals;
   if (refused !== undefined) throw new Error(`the reader refuses line ${String(refused.line)} of the batch's record: ${refused.why}`);
   return text;
 }
 
-/** One comment of a batch as its record holds it: its number and heading, the place its `location:` names with the span's first and last line, or null for each where it names none, as a comment handed from the pull request may, the side its section's sentence names, or null where the sentence names none, whether it was handed from the pull request, the section's text outside its blocks, and its close, null while it is open. */
+/** One comment of a batch as its record holds it: its number and heading, the place its `location:` names with the span's first and last line, or null for each where it names none, as a comment handed from the pull request may, the side its section's sentence names, or null where the sentence names none, whether it was handed from the pull request, the failed check its section's line names with the head it failed at and its address, or null where it is no failed check (`checkSays`), the section's text outside its blocks, and its close, null while it is open. */
 export interface BatchCommentRead {
   number: number;
   heading: string;
@@ -281,6 +348,7 @@ export interface BatchCommentRead {
   last: number | null;
   side: "old" | "new" | null;
   handed: boolean;
+  check: { name: string; head: string; address: string | null } | null;
   body: string;
   close: Close | null;
 }
@@ -311,14 +379,16 @@ function unfenced(text: string): string[] {
   return kept;
 }
 
-/** A comment as its finding gives it, with its section's text outside its blocks, or the refusal of a finding whose `location:` names more than one place, or names no span where the section is the person's own and not one handed from the pull request, whose text holds `HANDED_WORDS_LINE` outside its fenced blocks. */
+/** A comment as its finding gives it, with its section's text outside its blocks, or the refusal of a finding whose `location:` names more than one place, or names no span where the section is the person's own and not one handed from the pull request, whose text holds `HANDED_WORDS_LINE` or the line of a failed check (`checkOf`) outside its fenced blocks. */
 function commentOf(finding: Finding, body: string): BatchCommentRead | { line: number; why: string } {
-  const handed = unfenced(body).includes(HANDED_WORDS_LINE);
+  const outside = unfenced(body);
+  const check = checkOf(outside);
+  const handed = check !== null || outside.includes(HANDED_WORDS_LINE);
   const [place, ...more] = finding.places;
   const [, first, last] = /^([0-9]+)(?:-([0-9]+))?$/u.exec(place?.lines ?? "") ?? [];
   if (place === undefined || more.length > 0 || (first === undefined && !handed)) return { line: finding.line, why: `${finding.heading} — a comment's \`location:\` names one path with the line or the span of lines it is on, and one handed from the pull request may name its path alone or \`${WHOLE_PULL_REQUEST}\`` };
   const [, side] = /^The (old|new) side's /u.exec(body) ?? [];
-  return { number: finding.number, heading: finding.heading, path: place.path, first: first === undefined ? null : Number(first), last: first === undefined ? null : Number(last ?? first), side: side === "old" || side === "new" ? side : null, handed, body, close: finding.close };
+  return { number: finding.number, heading: finding.heading, path: place.path, first: first === undefined ? null : Number(first), last: first === undefined ? null : Number(last ?? first), side: side === "old" || side === "new" ? side : null, handed, check, body, close: finding.close };
 }
 
 /**
@@ -331,7 +401,8 @@ function commentOf(finding: Finding, body: string): BatchCommentRead | { line: n
  * comment whose `location:` names more than one place, or a comment of the
  * person's own whose `location:` names no line, is refused and not returned;
  * a comment handed from the pull request may name a path with no line, or
- * the pull request as a whole (`WHOLE_PULL_REQUEST`).
+ * the pull request as a whole (`WHOLE_PULL_REQUEST`), as a failed check
+ * handed from it does.
  */
 export function readBatchRecord(text: string): BatchRecord {
   const got = readFindings(text, BATCH_RECORD);

@@ -4,13 +4,16 @@
 // daemon stores, which events stand after the read, each keeping its `since`
 // and its `taken`, and which are new; the pull request with its events; the
 // person's set aside of events; which events a hand to the crafter takes, and
-// the mark of each handed in its batch; and how the store reads an event. The
+// the mark of each handed in its batch; the comment events and the failed
+// checks one hand takes together (`frame/design.md` H3 of #72); and how the
+// store reads an event. The
 // comments reads' subject (`daemon-pull-request-comments.ts`) calls these,
 // stores, and removes the text of each event that no longer stands
 // (`comment-texts.ts`). Nothing here calls git or `gh`, stores, logs or sends
 // a message.
-import type { CommentEvent, CommentPlace, PullRequest } from "../shared/protocol-github";
-import { type HandedComment, locatable } from "./comment-batch";
+import type { CommentEvent, CommentPlace, FailedCheck, FailedCheckRef, PullRequest } from "../shared/protocol-github";
+import { checksPicked } from "./check-failures";
+import { type HandedCheck, type HandedComment, locatable } from "./comment-batch";
 import type { CommentText, ReadEvent } from "./pull-request-comments";
 
 /** An event as a client names it: its kind and its whole id. */
@@ -75,7 +78,7 @@ export function setAside(pullRequest: PullRequest | null, workItemId: number, ev
 }
 
 /** The sentence a hand that names no event is refused with. */
-export const NOTHING_PICKED = "Pick at least one comment to hand to the crafter.";
+export const NOTHING_PICKED = "Pick at least one comment or failed check to hand to the crafter.";
 
 /**
  * The events a hand to the crafter names (`frame/design.md` H5 and C9 of
@@ -106,6 +109,28 @@ export function handPicked(pullRequest: PullRequest | null, workItemId: number, 
     const text = events.some((ref) => sameComment(event, ref)) ? textOf(event) : null;
     return text === null ? [] : [{ event, comment: { event, text: text.text, hunk: text.hunk } }];
   });
+}
+
+/**
+ * What one hand to the crafter takes (`frame/design.md` H3 and W4 of #72): the
+ * comment events its entries name (`handPicked`), in the pull request's
+ * order, and the failed checks they name by the kind `check`
+ * (`check-failures.ts#checksPicked`), in the order the pull request lists
+ * them, which a batch writes after the comments; or the sentence that refuses
+ * the hand, with nothing handed: `NOTHING_PICKED` where the entries name
+ * neither, and otherwise the first refusal of the comments' pick, then of
+ * the checks'.
+ */
+export function handTakes(pullRequest: PullRequest | null, workItemId: number, entries: readonly unknown[], textOf: (event: CommentRef) => CommentText | null): { comments: { event: CommentEvent; comment: HandedComment }[]; checks: { event: FailedCheck; check: HandedCheck }[] } | string {
+  const isCheck = (entry: unknown): entry is FailedCheckRef => isRecord(entry) && entry.kind === "check";
+  const checkRefs = entries.filter(isCheck);
+  const commentRefs = entries.filter((entry) => !isCheck(entry)) as CommentRef[];
+  if (checkRefs.length === 0 && commentRefs.length === 0) return NOTHING_PICKED;
+  const comments = commentRefs.length === 0 ? [] : handPicked(pullRequest, workItemId, commentRefs, textOf);
+  if (typeof comments === "string") return comments;
+  const checks = checkRefs.length === 0 ? [] : checksPicked(pullRequest, workItemId, checkRefs);
+  if (typeof checks === "string") return checks;
+  return { comments, checks };
 }
 
 /** The pull request with each event named marked handed in the batch given, an event it no longer holds left out, as one a comments read let go while the batch was committed. */

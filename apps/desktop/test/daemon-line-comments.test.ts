@@ -5,8 +5,9 @@
 // daemon on the same run folder reads, the send that commits them as one
 // batch and starts the daemon's chain or leaves the batch for a pane's
 // chain, the send's refusals, the comments a delete drops, and the hand of
-// what others wrote on the work item's pull request to the crafter, which
-// takes the send's path as a batch of its own (#71 H5). Every daemon
+// what others wrote on the work item's pull request, and of the checks that
+// failed on it, to the crafter, which takes the send's path as a batch of its
+// own (#71 H5, #72 H3). Every daemon
 // runs on the fake adapter, on a copy of a world of real git whose work item
 // stands built or cleared, and no case starts an agent. Starting a `Daemon`
 // needs this layer. Whether a send is refused, from what the daemon reads,
@@ -18,7 +19,7 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
-import { HANDED_SAYS, NOTHING_ON_GITHUB } from "../src/daemon/chain/comments-prompt";
+import { CHECK_HANDED_SAYS, FAILURES_FOLLOW, HANDED_SAYS, NOTHING_ON_GITHUB, failureSays } from "../src/daemon/chain/comments-prompt";
 import { batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
 import { NOTHING_PICKED } from "../src/daemon/comment-events";
 import { CHAIN_RUNS, DIRECT_ROUTE, NOTHING_PENDING, NO_RECORDS, SESSION_WORKS, batchOpenSays, looseSays, noFixPassSays, paneStageSays } from "../src/daemon/comment-send";
@@ -489,14 +490,22 @@ describe("the hand of what others wrote on the pull request to the crafter over 
     return typeof got === "string" || got.type === "lineCommentsSent" ? got : `an answer of the kind ${got.type}`;
   }
 
+  /** A check of the view's rollup, failed where `conclusion` says so, whose address is `CHECK_LINK` for build. */
+  const run = (name: string, conclusion = "FAILURE") => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, detailsUrl: name === "build" ? CHECK_LINK : `https://github.com/owner/project/runs/${name}`, workflowName: "check" });
+  const CHECK_LINK = "https://github.com/owner/project/actions/runs/7/job/21";
+  /** What GitHub gives of build's failure, through its check run and the log of its failed steps, as the daemon keeps it. */
+  const BUILD_FAILURE = "Tests failed\n\nFAIL test/a.test.ts\n";
+
   /**
    * The work item `Cleared work` built, with its records, a pending line
    * comment of the person's, and an open pull request at its head that the
    * daemon follows: the first daemon is closed, the store gains the pull
    * request, and a second daemon on the same run folder reads it at its start
-   * through the stand-in for gh, then reads what others wrote on it.
+   * through the stand-in for gh, then reads what others wrote on it. Where
+   * `rollup` names checks, the read gives them, and the case waits for the
+   * events of those that failed, build's text kept and lint's none.
    */
-  async function followed(adapter?: ReturnType<typeof roles>) {
+  async function followed(adapter?: ReturnType<typeof roles>, rollup: unknown[] = []) {
     const { c, d, gh, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, ...(adapter === undefined ? {} : { roleAdapter: adapter }) });
     const a = workItems[0]!;
     withRecords(a.worktree, branchOf(a));
@@ -508,12 +517,16 @@ describe("the hand of what others wrote on the pull request to the crafter over 
     const pullRequest: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
     stored.repositories[0]!.workItems[0] = { ...stored.repositories[0]!.workItems[0], pullRequest };
     writeFileSync(file, JSON.stringify(stored));
-    gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [], updatedAt: "2026-12-16T10:00:00Z" }) });
+    const view = (more: Record<string, unknown> = {}) => gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: rollup, updatedAt: "2026-12-16T10:00:00Z" }), ...more });
+    view();
     gh.answer(COMMENTS_CALL, { out: WRITING(at) });
+    gh.answer("checks", { out: JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: CHECK_LINK, html_url: null, app: { slug: "github-actions" }, output: { title: "Tests failed", summary: null, text: null, annotations_count: 0 } }] }) });
+    gh.answer("log", { out: "FAIL test/a.test.ts\n" });
     const again = await client(await start(), cleanups);
     await again.message("ready");
-    await again.until(() => (again.workItem(a.id)?.pullRequest?.comments?.length === 3 ? true : undefined));
-    return { c: again, gh, a };
+    const failed = (rollup as { conclusion?: string }[]).filter(({ conclusion }) => conclusion === "FAILURE").length;
+    await again.until(() => (again.workItem(a.id)?.pullRequest?.comments?.length === 3 && (again.workItem(a.id)?.pullRequest?.failedChecks ?? []).filter(({ output }) => output !== "unread").length === failed ? true : undefined));
+    return { c: again, gh, a, at, view, runDir };
   }
 
   it("writes the picked comments as one batch of their own, in the pull request's order, commits it alone, marks each handed in the batch, keeps the pending line comment pending, writes nothing to GitHub, and refuses a pick the send or the events refuse (C9, C14)", async () => {
@@ -553,6 +566,71 @@ describe("the hand of what others wrote on the pull request to the crafter over 
     expect(gh.calls().filter(([group, call]) => !(group === "pr" && (call === "view" || call === "list")))).toEqual([]);
     expect(gh.commentReads().length).toBeGreaterThan(0);
     for (const read of gh.commentReads()) expect(read.find((arg) => arg.startsWith("query="))).toMatch(/^query=query\(/u);
+  });
+
+  it("writes picked failed checks after the picked comments as one batch, each with its name, its head and its address and none of the failure's text, marks each handed, refuses a check handed already or not failed at the head, and keeps a hand that lands while the watch reads the pull request (#72 W1, W2, W4, W10)", async () => {
+    const { c, gh, a, at, view, runDir } = await followed(undefined, [run("build"), run("lint"), run("docs", "SUCCESS")]);
+    expect(c.workItem(a.id)?.pullRequest?.failedChecks?.map(({ name, output, taken }) => [name, output, taken ?? null])).toEqual([
+      ["build", "kept", null],
+      ["lint", "none", null],
+    ]);
+    const answer = await handed(c, a.id, [{ kind: "check", name: "build" }, { kind: "review", id: 1 }]);
+    expect(answer).toEqual({ type: "lineCommentsSent", requestId: expect.any(Number) as unknown, workItemId: a.id, batch: 1, commit: head(a.worktree), to: "pane", started: null });
+    expect(commitsAfterMain(a.worktree).at(-1)).toEqual({ subject: "chore: record the person's line comments, batch 1", body: TRAILER, paths: [RECORD] });
+    const text = git(a.worktree, "show", `HEAD:${RECORD}`);
+    expect(text.split("\n")[0]).toBe(`# What came back from the pull request, batch 1: ${NAME}`);
+    const record = readBatchRecord(text);
+    expect(record.refusals).toEqual([]);
+    expect(record.comments.map(({ number, heading, path, check }) => [number, heading, path, check])).toEqual([
+      [1, "### 1. Please rename it.", ".", null],
+      [2, "### 2. The check build failed", ".", { name: "build", head: at, address: CHECK_LINK }],
+    ]);
+    // No line of the record holds what the check printed, which can hold a secret of the person's environment.
+    expect(text).not.toContain("FAIL test/a.test.ts");
+    expect(text).not.toContain("Tests failed");
+    await c.until(() => (c.workItem(a.id)?.pullRequest?.failedChecks?.map(({ taken }) => taken ?? null).join() === "1," && c.workItem(a.id)?.pullRequest?.comments?.map(({ taken }) => taken).join() === "1,," ? true : undefined));
+
+    // A hand of a check handed already, or of one that did not fail at the head, is refused with nothing written; a passed check is no event.
+    expect(await handed(c, a.id, [{ kind: "check", name: "build" }])).toBe('The check "build" was handed to the crafter in batch 1 already.');
+    expect(await handed(c, a.id, [{ kind: "check", name: "docs" }])).toBe(`The pull request of work item ${String(a.id)} holds no check "docs" that failed at its head.`);
+    expect(await handed(c, a.id, [{ kind: "check", name: "lint" }])).toBe(batchOpenSays(1));
+    expect(git(a.worktree, "rev-parse", "HEAD").trim()).toBe(typeof answer === "string" ? "" : answer.commit);
+
+    // The batch is closed by hand, and the next read of the watch is held while the person hands lint: the read stores after the hand, and the hand stands.
+    write(a.worktree, RECORD, closed(text, { 1: close("rejected", "The name stays."), 2: close("rejected", "The case fails on the base too.") }));
+    commitAll(a.worktree, "chore: record the fix pass of line comments, batch 1");
+    const calls = gh.calls().length;
+    view({ held: true });
+    c.send({ type: "readLists", requestId: 7001 });
+    await c.until(() => (gh.calls().length > calls && gh.heldBy(gh.calls().length) !== null ? true : undefined));
+    expect(await handed(c, a.id, [{ kind: "check", name: "lint" }])).toMatchObject({ batch: 2, to: "pane" });
+    gh.release("view");
+    await c.message("done", (m) => m.requestId === 7001);
+    await c.until(() => (c.workItem(a.id)?.pullRequest?.failedChecks?.map(({ taken }) => taken ?? null).join() === "1,2" ? true : undefined));
+    const store = JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; pullRequest: PullRequest }[] }[] };
+    expect(store.repositories[0]?.workItems.find(({ id }) => id === a.id)?.pullRequest.failedChecks?.map(({ name, taken }) => [name, taken])).toEqual([
+      ["build", 1],
+      ["lint", 2],
+    ]);
+  });
+
+  it("starts the daemon's chain on a batch of a failed check, whose crafter is handed the check at the pull request as a whole with what GitHub gave of its failure after the prompt (#72 W1, W3)", async () => {
+    const closing = (number: number, ...lines: string[]): string => ["```iadd", `closes: ${String(number)}`, ...lines, "```", ""].join("\n");
+    const { adapter, started } = noted(roles({ proofer: clean, crafter: (cwd) => closing(1, `verdict: fixed ${commitFix(cwd)}`) }));
+    const { c, a, at } = await followed(adapter, [run("build")]);
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (c.workItem(a.id)?.chain?.says === reviewedSays(1) ? true : undefined));
+    expect(await handed(c, a.id, [{ kind: "check", name: "build" }])).toMatchObject({ type: "lineCommentsSent", batch: 1, to: "chain", started: null });
+    await c.until(() => (c.workItem(a.id)?.chain?.says === reviewedSays(2) ? true : undefined));
+    const crafters = started.filter(({ role }) => role?.role === "crafter");
+    expect(crafters).toHaveLength(1);
+    const prompt = crafters[0]?.prompt ?? "";
+    expect(prompt).toContain("The fix pass of the failed checks handed from the pull request, batch 1");
+    expect(prompt).toContain(`### 1. The check build failed\n\nPlace: the pull request as a whole, \`.\`\n\n${CHECK_HANDED_SAYS}\n\nThe check \`build\` failed on the pull request at its head \`${at}\`: ${CHECK_LINK}\n\n${failureSays({ text: BUILD_FAILURE, cut: false }, CHECK_LINK)}\n`);
+    expect(prompt).toContain(FAILURES_FOLLOW);
+    expect(prompt).toContain(`The failure of the check \`build\` at \`${at}\`, as GitHub gave it:\n\n\`\`\`text\n${BUILD_FAILURE}\`\`\`\n`);
+    expect(readBatchRecord(git(a.worktree, "show", `HEAD~1:${RECORD}`)).comments.map(({ close: closedBy }) => closedBy?.verdict)).toEqual(["fixed"]);
+    expect(status(a.worktree)).toEqual([]);
   });
 
   it("starts the daemon's chain on the batch, whose crafter is handed each comment as written on the pull request and handed by the person, and commits the record of the pass's closes (C9)", async () => {

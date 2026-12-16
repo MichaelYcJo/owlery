@@ -1,11 +1,12 @@
 // layer: logic
-// The record of a batch of the person's line comments, or of comments handed
-// from the pull request (`src/daemon/comment-batch.ts`): the text the writer makes of the comments
+// The record of a batch of the person's line comments, or of comments and
+// failed checks handed from the pull request (`src/daemon/comment-batch.ts`):
+// the text the writer makes of the comments
 // it is given, which the reader reads back to the same comments with every
 // character of their lines and words, the comments the writer refuses, the
 // records the reader refuses, and the comments a pass leaves open.
 import { describe, expect, it } from "vitest";
-import { type BatchComment, HANDED_WORDS_LINE, HEADING_CHARS, type HandedComment, WORDS_LINE, batchRecordText, handedSays, openComments, readBatchRecord } from "../src/daemon/comment-batch";
+import { type BatchComment, HANDED_WORDS_LINE, HEADING_CHARS, type HandedCheck, type HandedComment, WORDS_LINE, batchRecordText, checkSays, handedSays, openComments, readBatchRecord } from "../src/daemon/comment-batch";
 
 const HEAD = "c".repeat(40);
 const F = "```";
@@ -49,7 +50,7 @@ const COMMENTS: BatchComment[] = [
 ];
 
 /** The record of `COMMENTS` as batch 2 of the work item `1-x`. */
-const written = (comments: readonly (BatchComment | HandedComment)[] = COMMENTS): string => batchRecordText({ workItem: "1-x", batch: 2, sent: "2026-12-05", head: HEAD, comments });
+const written = (comments: readonly (BatchComment | HandedComment | HandedCheck)[] = COMMENTS): string => batchRecordText({ workItem: "1-x", batch: 2, sent: "2026-12-05", head: HEAD, comments });
 
 describe("the record of a batch of line comments", () => {
   it("reads back to the comments it was written from: its block, each comment's number, place, side and span, the span's lines each with its mark, and the person's words, Korean, backticks, a fence and an HTML opener among them, character for character (acceptance row 14)", () => {
@@ -217,6 +218,41 @@ describe("the record of a batch of line comments", () => {
     for (const [comment, says] of refused) expect(() => written([review, comment]), says).toThrow(says);
     const mine = written([{ ...COMMENTS[1]!, text: `See:\n${HANDED_WORDS_LINE}` }]).replace("location: `src/greet.ts:9`", "location: `src/greet.ts`");
     expect(readBatchRecord(mine).refusals.map(({ why }) => why)).toEqual([expect.stringContaining("a comment's `location:` names one path with the line or the span of lines it is on")]);
+  });
+
+  it("writes a failed check handed from the pull request as a section headed with its name, at the pull request as a whole, with the line of its name, its head whole and its address and none of the failure's text, after the comments, and reads it back as a handed check (#72 H2, W2)", () => {
+    const review: HandedComment = { event: { kind: "review", author: "lee", bot: false, review: "changes-requested", place: null, url: "https://github.com/o/p/pull/1#pullrequestreview-9" }, text: "Rename it.", hunk: null };
+    const build: HandedCheck = { check: { name: "check (macos-14)", head: HEAD, link: "https://github.com/o/p/actions/runs/7/job/21" } };
+    const lint: HandedCheck = { check: { name: "lint `strict`", head: HEAD, link: null } };
+    const text = written([review, build, lint]);
+    expect(text.split("\n")[0]).toBe("# What came back from the pull request, batch 2: 1-x");
+    expect(text).toContain(`### 2. The check check (macos-14) failed\n\n${F}iadd\nseverity: must\nlocation: \`.\`\n${F}\n\nThe check \`check (macos-14)\` failed on the pull request at its head \`${HEAD}\`: https://github.com/o/p/actions/runs/7/job/21\n`);
+    expect(text).toContain(`### 3. The check lint \`strict\` failed\n\n${F}iadd\nseverity: must\nlocation: \`.\`\n${F}\n\nThe check \`\` lint \`strict\` \`\` failed on the pull request at its head \`${HEAD}\`, and GitHub gave no address of it.\n`);
+    const record = readBatchRecord(text);
+    expect(record.refusals).toEqual([]);
+    expect(record.comments.map(({ number, heading, path, first, side, handed, check }) => ({ number, heading, path, first, side, handed, check }))).toEqual([
+      { number: 1, heading: "### 1. Rename it.", path: ".", first: null, side: null, handed: true, check: null },
+      { number: 2, heading: "### 2. The check check (macos-14) failed", path: ".", first: null, side: null, handed: true, check: { name: "check (macos-14)", head: HEAD, address: "https://github.com/o/p/actions/runs/7/job/21" } },
+      { number: 3, heading: "### 3. The check lint `strict` failed", path: ".", first: null, side: null, handed: true, check: { name: "lint `strict`", head: HEAD, address: null } },
+    ]);
+    expect(record.comments[1]?.body).toBe(checkSays(build.check));
+    // A batch of failed checks alone takes the same heading, and a batch of comments alone keeps its own.
+    expect(written([build]).split("\n")[0]).toBe("# What came back from the pull request, batch 2: 1-x");
+    expect(written([review]).split("\n")[0]).toBe("# Comments from the pull request, batch 2: 1-x");
+    // The line of a check inside a comment's fenced words is no check.
+    expect(readBatchRecord(written([{ ...review, text: checkSays(build.check) }])).comments[0]?.check).toBeNull();
+  });
+
+  it("refuses to write a failed check its record cannot hold: a name that is empty or holds a line end, a head that is no whole commit, and an address that holds a line end or white space", () => {
+    const build: HandedCheck = { check: { name: "build", head: HEAD, link: "https://github.com/o/p/runs/1" } };
+    const refused: [HandedCheck, string][] = [
+      [{ check: { ...build.check, name: " " } }, "comment 1 names no check"],
+      [{ check: { ...build.check, name: "build\nlint" } }, "comment 1 holds a line end in its check's name or its address"],
+      [{ check: { ...build.check, head: "c".repeat(7) } }, "comment 1 names the head `ccccccc`, and a check's section names a commit whole"],
+      [{ check: { ...build.check, link: "https://github.com/o/p/runs/1\r" } }, "comment 1 holds a line end in its check's name or its address"],
+      [{ check: { ...build.check, link: "https://github.com/o/p/runs 1" } }, "comment 1 names an address with white space in it"],
+    ];
+    for (const [check, says] of refused) expect(() => written([check]), says).toThrow(says);
   });
 
   it("leaves open each comment with no close block, and reads a close block appended under a comment as its close", () => {

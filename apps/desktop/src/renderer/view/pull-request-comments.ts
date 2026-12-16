@@ -3,10 +3,12 @@
 // the page that draws it: the people's events and then the bots', each with
 // its author, what it is, its place on the diff's lines, its age, its
 // address, its text and what the person did with it, and the sentence under
-// them. The texts come from the daemon's answer to `readPullRequestComments`,
-// which ../pull-request-comments asks for and holds. Like every module of
-// this folder, it draws nothing.
-import type { CommentEvent, CommentPlace } from "../../shared/protocol-github";
+// them; and the pick of each check that failed at its head, which the hand
+// takes with the comments (`frame/design.md` W1 of #72). The texts come from
+// the daemon's answer to `readPullRequestComments`, which
+// ../pull-request-comments asks for and holds. Like every module of this
+// folder, it draws nothing.
+import type { CommentEvent, CommentPlace, FailedCheckRef } from "../../shared/protocol-github";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { pullRequestOf } from "../../shared/work-item-reads";
 import { writerOf } from "./line";
@@ -55,19 +57,38 @@ export interface CommentRow {
   pickable: boolean;
 }
 
+/** The pick of one check that failed at the pull request's head, which its row in the checks' list draws. */
+export interface CheckPick {
+  /** The check's name as one text (`checkKey`), which a pick holds. */
+  key: string;
+  check: FailedCheckRef;
+  name: string;
+  /** What the person did with it: "Handed in batch" and the batch's number, or nothing for an open check. */
+  state: string;
+  /** Whether the person can pick it: every check but one handed to the crafter. */
+  pickable: boolean;
+}
+
 /** What the view's pull request section shows of the events of its work item's pull request. */
 export interface CommentsFacts {
   /** The people's events, oldest first. */
   people: CommentRow[];
   /** The bots' events, oldest first, which stand under `FROM_BOTS`. */
   bots: CommentRow[];
-  /** The sentence under the events: `TEXTS_READING` until the window holds an answer of this work item's texts, the daemon's refusal of the read in its words, or nothing. */
+  /** The sentence under the events: `TEXTS_READING` until the window holds an answer of this work item's texts, the daemon's refusal of the read in its words, or nothing, and nothing where no comment event stands. */
   says: string;
+  /** The pick of each check that failed at the pull request's head, in the order the pull request lists them. */
+  checks: CheckPick[];
 }
 
 /** An event's kind and id as one text, which tells two events apart. */
 export function eventKey(event: Pick<CommentEvent, "kind" | "id">): string {
   return `${event.kind}:${String(event.id)}`;
+}
+
+/** A failed check's name as one text, which no comment event's key is. */
+export function checkKey(name: string): string {
+  return `check:${name}`;
 }
 
 const REVIEW_SAYS: Record<NonNullable<CommentEvent["review"]>, string> = { approved: "approved", "changes-requested": "requested changes", commented: "reviewed" };
@@ -87,8 +108,8 @@ export function placeLabel(place: CommentPlace): string {
 }
 
 /** What an event's row shows of what the person did with it. */
-function stateOf(taken: CommentEvent["taken"]): string {
-  if (taken === null) return "";
+function stateOf(taken: CommentEvent["taken"] | undefined): string {
+  if (taken === null || taken === undefined) return "";
   return taken === "set aside" ? SET_ASIDE : `Handed in batch ${String(taken)}`;
 }
 
@@ -105,22 +126,26 @@ function rowOf(event: CommentEvent, texts: CommentTextsRead | null, now: number)
  * them, `read` being what the window last read of the texts and `now` the
  * time the ages are counted to: the people's events and then the bots', each
  * group in the order of GitHub's times, oldest first, as the pull request
- * holds them. Null where the work item has no pull request or its pull
- * request holds no event, as one a daemon of an earlier build sent.
+ * holds them, and the pick of each check that failed at its head. Null where
+ * the work item has no pull request or its pull request holds neither, as
+ * one a daemon of an earlier build sent.
  */
 export function commentsFacts(workItem: WorkItem, read: CommentTextsRead | null, now: number): CommentsFacts | null {
-  const events = pullRequestOf(workItem)?.comments ?? [];
-  if (events.length === 0) return null;
+  const pullRequest = pullRequestOf(workItem);
+  const events = pullRequest?.comments ?? [];
+  const failed = (pullRequest?.failedChecks ?? []).filter((event) => event.head === pullRequest?.head);
+  if (events.length === 0 && failed.length === 0) return null;
   const ours = read !== null && read.workItemId === workItem.id ? read : null;
   const rows = events.map((event) => ({ bot: event.bot, row: rowOf(event, ours, now) }));
   return {
     people: rows.filter(({ bot }) => !bot).map(({ row }) => row),
     bots: rows.filter(({ bot }) => bot).map(({ row }) => row),
-    says: ours === null ? TEXTS_READING : "refusal" in ours ? ours.refusal : "",
+    says: events.length === 0 ? "" : ours === null ? TEXTS_READING : "refusal" in ours ? ours.refusal : "",
+    checks: failed.map(({ name, taken }) => ({ key: checkKey(name), check: { kind: "check", name }, name, state: stateOf(taken), pickable: typeof taken !== "number" })),
   };
 }
 
-/** The picks, by `eventKey`, that still name an event of `facts` the person can pick, in the order of the rows: a pick of an event the lists no longer hold, or one handed since, is let go. */
-export function pickedEvents(facts: CommentsFacts, picked: ReadonlySet<string>): Pick<CommentEvent, "kind" | "id">[] {
-  return [...facts.people, ...facts.bots].filter((row) => row.pickable && picked.has(row.key)).map((row) => row.event);
+/** The picks, by `eventKey` and `checkKey`, that still name an event of `facts` the person can pick: the comments in the order of the rows, then the failed checks in theirs. A pick of an event the lists no longer hold, or one handed since, is let go. */
+export function pickedEvents(facts: CommentsFacts, picked: ReadonlySet<string>): (Pick<CommentEvent, "kind" | "id"> | FailedCheckRef)[] {
+  return [...[...facts.people, ...facts.bots].filter((row) => row.pickable && picked.has(row.key)).map((row) => row.event), ...facts.checks.filter((pick) => pick.pickable && picked.has(pick.key)).map((pick) => pick.check)];
 }

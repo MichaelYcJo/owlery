@@ -127,7 +127,10 @@ export interface CommentPlace {
  * the daemon holds of what GitHub gives of the failure
  * (`daemon/check-output.ts`): `kept` where it keeps its text, which a client
  * asks for with `readCheckOutput`, `none` where GitHub gave no text, and
- * `unread` where no read of its text has succeeded.
+ * `unread` where no read of its text has succeeded. `taken` is the number of
+ * the batch the person handed it to the crafter in, once that batch's commit
+ * stands, and is absent or null while it is open; a daemon of an earlier
+ * build, and a store it wrote, hold none, which a reader reads as open.
  */
 export interface FailedCheck {
   name: string;
@@ -135,6 +138,13 @@ export interface FailedCheck {
   head: string;
   since: number;
   output: "kept" | "none" | "unread";
+  taken?: number | null;
+}
+
+/** A failed-check event as a client names it in a hand to the crafter: the kind `check` and the check's name, which names the event of that name at the stored pull request's head (`frame/design.md` H3 of #72). */
+export interface FailedCheckRef {
+  kind: "check";
+  name: string;
 }
 
 /** What `gh pr view` gives of whether a pull request can merge: its `mergeable` and its `mergeStateStatus`, each value GitHub sends that is none of these read as `UNKNOWN`. The window says it beside the merge button, and no merge reads it. */

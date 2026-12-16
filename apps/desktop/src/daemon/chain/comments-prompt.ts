@@ -1,13 +1,17 @@
 // What the crafter of the pass of a batch of the person's line comments, or
-// of comments others wrote on the pull request that the person handed over,
-// is given: the one message that carries every open comment of the batch, read
-// from the batch's record at the head (`comment-batch.ts#readBatchRecord`),
-// with the rules a fix pass's prompt carries (`prompts.ts#fixPassPrompt`).
-// `comment-stages.ts#commentsStage` builds it for the daemon's chain and for
-// the chain command.
+// of comments others wrote on the pull request and checks that failed on it
+// that the person handed over, is given: the one message that carries every
+// open comment of the batch, read from the batch's record at the head
+// (`comment-batch.ts#readBatchRecord`), with the rules a fix pass's prompt
+// carries (`prompts.ts#fixPassPrompt`), and, in the daemon's chain, what the
+// daemon keeps of each handed check's failure after it (`frame/design.md` W3
+// of #72). `comment-stages.ts#commentsStage` builds it for the daemon's chain
+// and for the chain command.
+import type { HandedFailure } from "../check-output";
 import { RECORD_FILE } from "../decision-record";
 import { shellQuote } from "../hooks";
 import { type BatchCommentRead, WHOLE_PULL_REQUEST } from "../comment-batch";
+import { fenced } from "../issue-record";
 import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, closesForm, heavyRunsLines, openingLine, stoppedLine } from "./prompts";
 import { COMMENTS_FOLDER, batchFile } from "./record-names";
 import { listed } from "./says";
@@ -22,6 +26,45 @@ export const HANDED_SAYS = "From the pull request: another login wrote this ther
 
 /** What the prompt of a batch that holds a comment handed from the pull request says of GitHub. */
 export const NOTHING_ON_GITHUB = "Write nothing on GitHub: no reply, no review, no resolve of a thread and no reaction. Your close block is the answer, and the person answers the author on GitHub.";
+
+/** The line under the place of a failed check the person handed from the pull request. */
+export const CHECK_HANDED_SAYS = "From the pull request: this check failed there at the head the line below names, and the person handed it to you. Fix in the code what made it fail, or answer why no change of the work does.";
+
+/** What the prompt of a batch that holds a failed check says of the check's runs, after `NOTHING_ON_GITHUB`. */
+export const NO_RERUN = "Rerun no check on GitHub and push nothing: the checks run again on the head Owlery pushes once a new inspection clears.";
+
+/** What the prompt says where the daemon's chain gives the text of a handed check's failure after it. */
+export const FAILURES_FOLLOW = "What GitHub gave of each failure Owlery keeps follows this prompt. No commit holds it, and it can hold a secret of the person's environment: write no more of it into a file you commit than a case's name.";
+
+/**
+ * The line after a handed check's section that says what the prompt carries
+ * of its failure (`failure`, `check-output.ts#HandedFailure`), or, where the
+ * prompt is a pane's chain command's and given none (null), that it carries
+ * none of it. Each but a kept text names where the crafter reads it: the
+ * check's `address`, or the pull request's checks where GitHub gave none.
+ */
+export function failureSays(failure: HandedFailure | null, address: string | null): string {
+  const readAt = address === null ? "read it from the pull request's checks on GitHub, since GitHub gave no address of it" : `read it at the check's address, ${address}`;
+  if (failure === null) return `This prompt carries none of what the check printed: ${readAt}.`;
+  if (typeof failure === "object") return "What GitHub gave of this failure follows this prompt, under the line that names the check.";
+  if (failure === "none") return `GitHub gave no text of this failure: ${readAt}.`;
+  if (failure === "unread") return `Owlery read no text of this failure from GitHub: ${readAt}.`;
+  if (failure === "gone") return `The check no longer reads failed at that head, as after it passed or ran again, so Owlery holds no text of it: ${readAt}.`;
+  return `Owlery no longer keeps the text of this failure: ${readAt}.`;
+}
+
+/** What is handed from the pull request, as the prompt's first line names it: the comments, the failed checks, or both. */
+function handedWhat(comments: boolean, checks: boolean): string {
+  return `${comments && checks ? "the comments and the failed checks" : checks ? "the failed checks" : "the comments"} handed from the pull request`;
+}
+
+/** The sentence over the findings: who left them, and how they reached the crafter. */
+function cameSays(mine: boolean, comments: boolean, checks: boolean): string {
+  if (!comments && !checks) return "The person left these comments on the work item's lines and sent them together.";
+  if (mine) return `The person left some of these comments on the work item's lines, and handed the others from what ${checks ? "came back on" : "other people wrote on"} its pull request, and sent them together.`;
+  if (checks && comments) return "Other people wrote these comments on the work item's pull request, these checks failed on it, and the person handed them to you together.";
+  return checks ? "These checks failed on the work item's pull request, and the person handed them to you together." : "Other people wrote these comments on the work item's pull request, and the person handed them to you together.";
+}
 
 /** A comment's place as the prompt names it: its path and its line or its span, its path alone where it names no line, and the pull request as a whole for `.` (`comment-batch.ts#WHOLE_PULL_REQUEST`). */
 function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first" | "last">): string {
@@ -60,14 +103,39 @@ function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first
  * the worktree's (`rewritten`, `comment-stages.ts#commentsStage`), a line
  * after it says so and that any close block the worktree's text held was
  * never committed.
+ *
+ * A failed check the person handed from the pull request
+ * (`comment-batch.ts#HandedCheck`) stands at the pull request as a whole,
+ * with `CHECK_HANDED_SAYS` under its place and, after its section, the line
+ * of `failureSays`, of what the daemon's chain holds of its failure at the
+ * pass's start (`failureOf`, `check-output.ts#handedFailure`), or that the
+ * prompt carries none of it where no `failureOf` is given, as in a pane's
+ * chain command, which reads no run folder. The prompt then names the
+ * failed checks in its first line, says `NO_RERUN` after
+ * `NOTHING_ON_GITHUB`, and, where the chain keeps a text of an open check's
+ * failure, says `FAILURES_FOLLOW`; each such text, the end alone where the
+ * daemon cut its start, is the part the agent is given after what a window
+ * shows (`prompts.ts#StagePrompt.diff`), in the record's order, as the pass
+ * of a failure record of a check carries what its run printed
+ * (`gate-failure-stages.ts#failurePrompt`), so the window that shows the
+ * prompt holds none of it.
  */
-export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; runs: HeavyRuns }): StagePrompt {
+export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; runs: HeavyRuns; failureOf?: (check: { name: string; head: string }) => HandedFailure }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const record = batchRecordPath(given.directory, given.batch);
   const open = given.comments.filter(({ close }) => close === null);
   const handed = given.comments.some((comment) => comment.handed);
   const mine = given.comments.some((comment) => !comment.handed);
-  const what = !handed ? "the person's line comments" : mine ? "the person's line comments and the comments handed from the pull request" : "the comments handed from the pull request";
+  const comments = given.comments.some((comment) => comment.handed && comment.check === null);
+  const checks = given.comments.some((comment) => comment.check !== null);
+  const what = !handed ? "the person's line comments" : mine ? `the person's line comments and ${handedWhat(comments, checks)}` : handedWhat(comments, checks);
+  const failures = open.flatMap(({ check }) => (check === null ? [] : [{ check, failure: given.failureOf === undefined ? null : given.failureOf(check) }]));
+  const kept = failures.flatMap(({ check, failure }) => (failure !== null && typeof failure === "object" ? [{ check, failure }] : []));
+  const said = (comment: BatchCommentRead): string[] => {
+    if (comment.check === null) return [`Place: ${placeSaid(comment)}`, ...(comment.handed ? ["", HANDED_SAYS] : []), "", comment.body, ""];
+    const failure = failures.find(({ check }) => check === comment.check)?.failure ?? null;
+    return [`Place: ${placeSaid(comment)}`, "", CHECK_HANDED_SAYS, "", comment.body, "", failureSays(failure, comment.check.address), ""];
+  };
   const shown = [
     openingLine(`The fix pass of ${what}, batch ${String(given.batch)}, of the work item \`${workItem}\``, given.worktree),
     "",
@@ -77,18 +145,20 @@ export function commentsPrompt(given: { batch: number; worktree: string; directo
     ...stoppedLine(given.stopped ?? null),
     ...(given.rewritten === true ? ["- The worktree did not hold the batch's record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each comment you answer."] : []),
     "",
-    `${!handed ? "The person left these comments on the work item's lines and sent them together." : mine ? "The person left some of these comments on the work item's lines, and handed the others from what other people wrote on its pull request, and sent them together." : "Other people wrote these comments on the work item's pull request, and the person handed them to you together."} Each is a finding of the record, as the record holds it:`,
+    `${cameSays(mine, handed && comments, checks)} Each is a finding of the record, as the record holds it:`,
     "",
-    ...open.flatMap((comment) => [comment.heading, "", `Place: ${placeSaid(comment)}`, ...(comment.handed ? ["", HANDED_SAYS] : []), "", comment.body, ""]),
+    ...open.flatMap((comment) => [comment.heading, "", ...said(comment)]),
     `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one \`closes:\` block for every comment of the record, in this form: \`verdict: fixed <commit>\` with the commit that made the change, or \`verdict: rejected\` with an \`answer:\` line that says why, where you do not make the change the person asked. A block may leave out its \`location:\` line, and the \`answer:\` line of a fix.`,
     "",
     ...closesForm("comment", "`fixed <commit>` or `rejected`"),
     "",
-    ...(handed ? [NOTHING_ON_GITHUB, ""] : []),
+    ...(handed ? [checks ? `${NOTHING_ON_GITHUB} ${NO_RERUN}` : NOTHING_ON_GITHUB, ""] : []),
+    ...(kept.length === 0 ? [] : [FAILURES_FOLLOW, ""]),
     "Edit no line of the batch's record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its comment's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, only once every comment holds a close block. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one comment, and where a block closes a comment the record does not hold open.",
     "",
     ...(given.drafts.length === 0 ? [] : ["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
     ...heavyRunsLines(given.runs),
   ].join("\n");
-  return { shown, diff: "" };
+  const diff = kept.map(({ check, failure }) => [`The failure of the check \`${check.name}\` at \`${check.head}\`${failure.cut ? `, its last ${String(failure.text.length)} characters: GitHub gave more before them.` : ", as GitHub gave it:"}`, "", fenced(failure.text, "text")].join("\n")).join("\n");
+  return { shown, diff };
 }

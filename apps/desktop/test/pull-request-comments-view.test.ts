@@ -14,7 +14,9 @@
 // picked writing lets the line go, and "Hand to the crafter" on a picked row
 // commits it as a batch of its own. A text its author edited on GitHub shows
 // in the view, and a press answered after the person moved to the other work
-// item's view says nothing there. The app starts in the background, so the
+// item's view says nothing there. A check that failed at the head opens its
+// row with a box, and "Hand to the crafter" hands it as a batch of its own
+// once the batch before it is closed (#72 W1). The app starts in the background, so the
 // page keeps its notifications in place of the system's, on the stand-in for
 // `gh` the case names to the start, which puts its folder first on the `PATH`
 // the login shell answers with (`built-app.ts#BuiltApp.start`), so nothing
@@ -208,6 +210,36 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     // A wait that measures time on purpose: the daemon's word of the changed text reaches the window just after the write, and a read it made the window ask would follow at once.
     await pause(1000, "no read of the first work item's texts");
     expect(await app.evaluate("window.__textReads")).toBe(0);
+  });
+
+  it("opens a failed check's row with the box that picks it, hands the picked check to the crafter with the press under the lists once batch 1 is closed, and says the batch on the row in place of the box (#72 W1)", async () => {
+    const ROW = "#pull-request-list li.failed-check";
+    const [a] = built.workItems;
+    // GitHub reads the check build failed at the head.
+    at = head(a!.worktree);
+    gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T13:00:00Z")) as Record<string, unknown>), statusCheckRollup: [{ __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/owner/project/runs/build", workflowName: "check" }] }) });
+    await app.click(LINE);
+    await app.click("#refresh-lists");
+    await app.until(`document.querySelector("${ROW} .name")?.textContent === "build" && document.querySelector("${ROW} input.check-pick") !== null`, "the failed check's row with its box");
+    // Batch 1, the review handed in the first case, is closed by a commit of the person's, so a hand is not refused for it.
+    const record = join(a!.worktree, dirname(routing), "trail", "comments", "batch-1.md");
+    writeFileSync(record, `${readFileSync(record, "utf8").replace(/\n*$/u, "\n")}\n\`\`\`iadd\nverdict: rejected\nanswer: The rows stay as they are.\n\`\`\`\n`);
+    git(a!.worktree, "commit", "--quiet", "-am", "chore: record the fix pass of line comments, batch 1");
+    // The pick of the bot's comment the first case's refused hand kept is let go, so the check is picked alone.
+    await app.evaluate(`(() => { const box = document.querySelector('${PART} li[data-event="conversation:302"] input[type="checkbox"]'); if (box.checked) box.click(); })()`);
+    await app.evaluate(`document.querySelector("${ROW} input.check-pick").scrollIntoView({ block: "nearest" })`);
+    await app.click(`${ROW} input.check-pick`);
+    await app.until(`!document.querySelector("${PART} button.hand").disabled && document.querySelector("${PART} button.set-aside").disabled`, "Hand to the crafter pressable, and Set aside not, once the check alone is picked");
+    await app.evaluate(`document.querySelector("${PART} button.hand").scrollIntoView({ block: "nearest" })`);
+    await app.click(`${PART} button.hand`);
+    await app.until(`document.querySelector("${PART} .comments-handed")?.textContent === ${JSON.stringify(sentSays({ batch: 2, to: "pane", started: null }))}`, "the sentence of the hand of the check");
+    await app.until(`document.querySelector("${ROW} .check-state")?.textContent === "Handed in batch 2" && !document.querySelector("${ROW} input.check-pick")`, "the check's row handed in batch 2, with no box");
+    const text = git(a!.worktree, "show", "HEAD:" + join(dirname(routing), "trail", "comments", "batch-2.md"));
+    expect(text).toContain(`The check \`build\` failed on the pull request at its head \`${at}\`: https://github.com/owner/project/runs/build`);
+    // The check passes again, so its row stands no more and the part holds what was written alone.
+    gh.answer("view", { out: viewed("2026-12-16T13:30:00Z") });
+    await app.click("#refresh-lists");
+    await app.until(`!document.querySelector("${ROW}")`, "no failed check's row once the check passed");
   });
 
   it("says nothing in another work item's view of a press answered after the person moved to it, and keeps the picks there (C8, C9)", async () => {

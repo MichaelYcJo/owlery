@@ -2,10 +2,13 @@
 // The failed-check events of a followed pull request, judged from values
 // (`src/daemon/check-failures.ts`): which events stand after a read of the
 // watch, which owe a read of their output, the pull request with a read
-// output, and how the store reads an event. The events read through a daemon,
-// with a stand-in for `gh`, stand in `daemon-pull-request.test.ts`.
+// output, the events a store of a read takes from the pull request stored
+// meanwhile, the failed checks a hand to the crafter takes and their mark
+// once handed, and how the store reads an event. The events read through a
+// daemon, with a stand-in for `gh`, stand in `daemon-pull-request.test.ts`,
+// and the hand through a daemon in `daemon-line-comments.test.ts`.
 import { describe, expect, it } from "vitest";
-import { failedCheckOf, failuresAfter, isFailedCheck, withFailures, withOutput } from "../src/daemon/check-failures";
+import { checksHandedIn, checksPicked, failedCheckOf, failuresAfter, failuresKept, isFailedCheck, withFailures, withOutput } from "../src/daemon/check-failures";
 import type { FailedCheck, PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 
 const HEAD = "a".repeat(40);
@@ -36,6 +39,12 @@ describe("which events stand after a read", () => {
   it("lets an event go where the read no longer lists its check failed at its head, as a pass, a run again or a moved head, and makes a new one of the same name at a new head (P5)", () => {
     const stored = [event("build"), event("lint")];
     expect(failuresAfter({ head: HEAD, list: [{ name: "build", state: "passed", link: null }, { name: "lint", state: "pending", link: null }] }, stored, reads()).events).toEqual([]);
+    expect(failuresAfter({ head: NEW_HEAD, list: [failed("build")] }, stored, reads()).events).toEqual([{ ...event("build"), head: NEW_HEAD, since: 9, output: "unread" }]);
+  });
+
+  it("keeps a stored event's hand to the crafter across a read that keeps the event, and none on a new event of the same name at a new head (#72 H1)", () => {
+    const stored = [event("build", { taken: 3 }), event("lint")];
+    expect(failuresAfter({ head: HEAD, list: [failed("build"), failed("lint")] }, stored, reads()).events).toEqual([event("build", { taken: 3 }), event("lint")]);
     expect(failuresAfter({ head: NEW_HEAD, list: [failed("build")] }, stored, reads()).events).toEqual([{ ...event("build"), head: NEW_HEAD, since: 9, output: "unread" }]);
   });
 
@@ -71,10 +80,51 @@ describe("the pull request with its events", () => {
   });
 });
 
+describe("the events a read stores beside the pull request stored meanwhile", () => {
+  it("takes the output a read of it stored for an event the read gives unread, and the hand stored meanwhile for each event that stands in both, and leaves the rest as the read gave them (#72 W10)", () => {
+    const read = [event("build", { output: "unread" }), event("lint", { output: "none" }), event("test", { output: "unread" })];
+    const current = [event("build", { taken: 4 }), event("lint", { output: "kept", taken: 4 }), event("docs", { taken: 2 })];
+    expect(failuresKept(read, current)).toEqual([event("build", { taken: 4 }), event("lint", { output: "none", taken: 4 }), event("test", { output: "unread" })]);
+    expect(failuresKept(read, undefined)).toEqual(read);
+    expect(failuresKept([event("build", { taken: 1 })], [event("build", { taken: null })])).toEqual([event("build", { taken: null })]);
+  });
+});
+
+describe("the failed checks a hand to the crafter takes", () => {
+  const held: PullRequest = { number: 1, url: "https://github.com/owner/project/pull/1", state: "open", head: HEAD, pushed: HEAD, checks: "failed", list: [], listCount: 3, readAt: 9, failure: null, failedChecks: [event("build"), event("lint", { link: null, taken: null }), event("test", { taken: 4 }), event("docs", { head: NEW_HEAD })] };
+
+  it("takes each named check with its name, its head and its address, in the order the pull request lists them, once where it is named twice (#72 H3)", () => {
+    const picked = checksPicked(held, 1, [{ kind: "check", name: "lint" }, { kind: "check", name: "build" }, { kind: "check", name: "lint" }]);
+    expect(picked).toEqual([
+      { event: event("build"), check: { check: { name: "build", head: HEAD, link: "https://github.com/owner/project/runs/build" } } },
+      { event: event("lint", { link: null, taken: null }), check: { check: { name: "lint", head: HEAD, link: null } } },
+    ]);
+  });
+
+  it("refuses an entry that names no check, a check the pull request does not hold failed at its head, and one handed already, taking nothing (#72 W4)", () => {
+    expect(checksPicked(held, 1, [{ kind: "check", name: 3 } as unknown as { kind: "check"; name: string }])).toBe("Name each failed check to hand by its name.");
+    expect(checksPicked(held, 1, [{ kind: "check", name: "build" }, { kind: "check", name: "deploy" }])).toBe('The pull request of work item 1 holds no check "deploy" that failed at its head.');
+    expect(checksPicked(held, 1, [{ kind: "check", name: "docs" }])).toBe('The pull request of work item 1 holds no check "docs" that failed at its head.');
+    expect(checksPicked(null, 1, [{ kind: "check", name: "build" }])).toBe('The pull request of work item 1 holds no check "build" that failed at its head.');
+    expect(checksPicked(held, 1, [{ kind: "check", name: "test" }])).toBe('The check "test" was handed to the crafter in batch 4 already.');
+  });
+
+  it("marks each named event handed in the batch, leaves the others as they were, lets go a name of an event the pull request no longer holds, and adds no events to a pull request that holds none (#72 H1)", () => {
+    expect(checksHandedIn(held, [{ name: "build", head: HEAD }, { name: "docs", head: HEAD }, { name: "gone", head: HEAD }], 7).failedChecks?.map(({ taken }) => taken)).toEqual([7, null, 4, undefined]);
+    const none: PullRequest = { ...held, failedChecks: undefined };
+    delete none.failedChecks;
+    expect(checksHandedIn(none, [{ name: "build", head: HEAD }], 7)).toEqual(none);
+  });
+});
+
 describe("an event as the store reads it", () => {
-  it("reads an event with its five fields, a null address among them, copies only those, and refuses one whose field is of another kind", () => {
+  it("reads an event with its five fields, a null address among them, and its hand where it holds one, copies only those, and refuses one whose field is of another kind", () => {
     expect(isFailedCheck(event("build", { link: null }))).toBe(true);
+    expect(isFailedCheck(event("build", { taken: 3 }))).toBe(true);
+    expect(isFailedCheck(event("build", { taken: null }))).toBe(true);
     expect(failedCheckOf({ ...event("build"), extra: 1 } as FailedCheck)).toEqual(event("build"));
-    for (const wrong of [null, "build", { ...event("build"), name: 1 }, { ...event("build"), link: undefined }, { ...event("build"), head: null }, { ...event("build"), since: "5" }, { ...event("build"), output: "read" }]) expect(isFailedCheck(wrong), JSON.stringify(wrong)).toBe(false);
+    expect(failedCheckOf(event("build", { taken: 3 }))).toEqual(event("build", { taken: 3 }));
+    expect("taken" in failedCheckOf(event("build", { taken: null }))).toBe(false);
+    for (const wrong of [null, "build", { ...event("build"), name: 1 }, { ...event("build"), link: undefined }, { ...event("build"), head: null }, { ...event("build"), since: "5" }, { ...event("build"), output: "read" }, { ...event("build"), taken: "set aside" }, { ...event("build"), taken: 1.5 }]) expect(isFailedCheck(wrong), JSON.stringify(wrong)).toBe(false);
   });
 });
