@@ -44,3 +44,29 @@ The audited commit is `bd0cffbc0`, the branch's HEAD after the orchestrator merg
 target: bd0cffbc0 against 28108f734
 Verdict: withheld reason: gaps.md `## Not verified` rows 3 and 4, the closing memo's (builder's rows, the orchestrator's to close), stand open and give the promise's run to the orchestrator, which none of the three kinds of an open row allows (skills/implement/orchestration.md *Orchestrator: the order inside a ticket*): row 3, what `gh pr view` prints as `startedAt` for a check run waiting for a runner, which any pull request of the repository whose check queues answers before this one opens; row 4, a failed `push` run beside a passing `pull_request` run of one workflow on one head, which the orchestrator takes or puts to a person as a row of `frame/questions.md`, and no such row stands
 ```
+
+## Run of 3714ee47c, after the block of bd0cffbc0
+
+This run audits what came after the block above, as `agents/inspector.md` *The inspection covers HEAD, and a re-run audits what came after* gives. `git log --ignore-submodules=none --no-merges --name-only bd0cffbc0..HEAD ^28108f734` lists one commit, `3714ee47c`, which touches `frame/questions.md`, `gaps.md`, `inspection.md` and `trail/gate.md` of this work item alone. It brings no merge and changes no round record. The base still resolves to `28108f734`.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| A check run that waits for a runner carries its queueing time as its start: the job `app` of `check`'s fourth attempt on #1331's head waited with no runner from 21:52:47 to its cancel at 22:07:49, and its `started_at` is 2026-12-15T21:52:47Z | `gaps.md` `## Not verified`, the closed row on `startedAt` | `gh api "repos/{owner}/{repo}/commits/<head>/check-runs?filter=all&per_page=100"` for #1331's `headRefOid`; `gh api repos/{owner}/{repo}/actions/jobs/152943544587`; `gh api graphql` of that check run's `node_id` for `startedAt`, the field `gh pr view`'s `statusCheckRollup` prints | holds: check run `152943544587` is `completed` `cancelled`, `started_at` 21:52:47Z and `completed_at` 22:07:49Z. The job reads `run_attempt` 4, `runner_name` empty, 0 steps, and `created_at` equal to `started_at`. GraphQL's `startedAt` reads `2026-12-15T21:52:47Z` too, later than the three earlier cancelled `app` runs of that head (20:59:35Z, 21:15:05Z, 21:30:30Z), so it reads as their newest |
+| The gate's newest run stands at a commit only this work item's records follow | `trail/gate.md` at HEAD | `git log --ignore-submodules=none --no-merges --name-only bd0cffbc0..3714ee47c ^28108f734` | holds: `run: bd0cffbc0 against 28108f734`, passed, followed by `3714ee47c` alone, whose paths all stand under `agentory/threads/1797363384-merge-delegated-cleared-pull-request/`. No line names a file failing in one run of two, and no `on-base:` line stands |
+| This repository's workflows that run on a pull request's head run for `pull_request` alone (Q3) | `frame/questions.md` Q3; `gaps.md`, the row on two events | `grep -n -A4 '^on:' .github/workflows/*.yml` | holds: `check.yml` and `owlery-inspection.yml` run on `pull_request`. `package.yml` runs on a tag's push and by dispatch, and `rerun-unstarted.yml` on `workflow_run`, and none of these runs on a pull request's head |
+| A stand-in case holds the two-event rule until Q3 is run | `frame/questions.md` Q3, its default | the mutation of the block above, the event dropped from `newestRuns`' key | holds: "reads a failed run and a later passing run of one check whose workflow runs differ in event" fails on it, as the row above records |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| The newest block's reason, `gaps.md` row 3 on `startedAt`, now closed | the settle, which reads the row as closed by the run its second cell names | the reads above; `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*, the orchestrator's run of a claim handed back `unverified` | holds: the row is closed by the orchestrator's executed run, and the second cell names the head, the job, the times and the field, which GitHub's answers above confirm. The reason is settled |
+| The newest block's reason, `gaps.md` row 4 on two events, now given to a person through Q3 | the person, through the pull request body; the settle | `skills/implement/orchestration.md` lines 108-111, a run whose platform the orchestrator's machine lacks too is a person's, held as a `frame/questions.md` row; `frame/questions.md` Q3 | holds: the run needs a repository whose workflow runs for both `push` and `pull_request`. This repository has none, and making one is a person's act. Q3 names `a person` and is open, and the row names that person through Q3. This is the first kind of open row, and the reason is settled |
+| `frame/questions.md` Q3 | the person, who answers it through the pull request body | the workflows' triggers; the cases its default names | holds: as the claims above show |
+
+```iadd
+target: 3714ee47c against 28108f734
+Verdict: cleared
+```
