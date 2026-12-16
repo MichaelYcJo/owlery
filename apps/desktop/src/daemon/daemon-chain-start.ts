@@ -321,15 +321,19 @@ export class ChainStartSubject {
    * (`daemon-usage-hold.ts#UsageHoldSubject`), in the step of the queue of
    * changes that asks, so it takes no step of its own. It throws,
    * with nothing started, where nothing runs in the work item
-   * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`) and where the start is
-   * refused as any start is (`whyNoChain`), and the asker stores or answers
-   * the refusal.
+   * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), where the work
+   * item's pull request merged while the chain rested, since a merged pull
+   * request leaves no step of the route to run (`chain-restart.ts#restartsFrom`,
+   * `route-change.ts#changeTaken`), and where the start is refused as any
+   * start is (`whyNoChain`), and the asker stores or answers the refusal.
    */
   async startResting(workItemId: number): Promise<void> {
     const gone = this.workItems.whyNoRun(workItemId);
     if (gone !== null) throw new Error(gone);
     const held = this.store.workItem(workItemId);
     if (!held) return;
+    const merged = held.item.pullRequest;
+    if (merged?.state === "merged") throw new Error(`The work item's pull request #${String(merged.number)} merged, so no step of its route is left to run.`);
     await this.beginChain(workItemId, held.item.worktree, false);
     this.broadcastInbox();
   }

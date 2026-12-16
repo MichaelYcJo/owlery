@@ -4,14 +4,15 @@
 // (`src/daemon/daemon-usage-hold.ts`): the start at a change of the share a
 // person set, of the values a refresh reads and of the account the work item
 // takes, the write of a later reset where another window holds, a start
-// refused, a person's "Start now" and the run it starts, and a chain stored
+// refused, a chain whose pull request merged while it rested, which neither
+// start starts, a person's "Start now" and the run it starts, and a chain stored
 // resting at the next daemon's start, which starts it where nothing holds and
 // otherwise waits for the reset. What holds a chain and what a read owes it
 // are decided in `src/daemon/usage-hold.ts`, whose cases are calls in
 // `usage-hold.test.ts`, and the read before each stage stands in
 // `chain-usage-hold.test.ts`. Every session runs on the fake adapter, on a
 // temporary repository, and no case starts an agent or a pane.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOT_HELD_SAYS } from "../src/daemon/daemon-usage-hold";
@@ -37,6 +38,8 @@ const NEAR = { status: "ok" as const, used: 0.95, resetsAt: RESETS, window: "fiv
 const HELD_SAYS = `The chain waits for the usage limit of System default: 5-hour limit at 95%. It goes on once it resets, ${timeWords(RESETS, NOW)}.`;
 /** Why a start is refused while the worktree holds the file `loose.txt` that no commit holds. */
 const LOOSE_REFUSED = "The worktree holds a change no commit holds, at loose.txt. A round reads a committed tree: commit the change or remove it first.";
+/** Why a start is refused where the work item's pull request #7 merged, in the words a change of the route is refused with (`route-change.ts#changeTaken`). */
+const MERGED_SAYS = "The work item's pull request #7 merged, so no step of its route is left to run.";
 /** A reader of a machine of twelve cores, so the daemon keeps the caps a person sets. */
 const machine: MachineReader = { read: () => ({ memoryBytes: 36 * 1024 ** 3, cores: 12, performanceCores: 6, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
 
@@ -117,6 +120,24 @@ describe("the turn of a chain that rests on its account's usage limit", () => {
     expect(await c.asked({ type: "setCaps", requestId: 1, usageHold: 96 })).toMatchObject({ type: "done" });
     const stopped = await c.chain(id, "stopped");
     expect([stopped.says, stopped.stages]).toEqual([`The chain did not start again once the usage limit no longer held it. ${LOOSE_REFUSED}`, []]);
+  });
+
+  it("refuses \"Start now\" and stops the chain once nothing holds it, with no session started, where its pull request merged while it rested (S6)", async () => {
+    const stood = await held(heldWork, ["Held work"], { machine });
+    const { id } = stood.workItems[0]!;
+    await stood.d.close();
+    // The watch stores a pull request a person merged while the chain rested; a daemon whose store holds it merged reads it no more.
+    const file = join(stood.runDir, "repositories.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number }[] }[] };
+    Object.assign(stored.repositories[0]?.workItems.find((item) => item.id === id) ?? {}, { pullRequest: { number: 7, url: "https://github.com/owner/project/pull/7", state: "merged", head: "a".repeat(40), pushed: "a".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } });
+    writeFileSync(file, JSON.stringify(stored));
+    const c = await client(await stood.start(), cleanups);
+    await c.message("ready");
+    expect(await c.asked({ type: "startPastHold", requestId: 1, workItemId: id })).toEqual({ type: "error", requestId: 1, message: MERGED_SAYS });
+    expect(c.workItem(id)?.chain).toMatchObject({ state: "rested", waits: "usage", says: HELD_SAYS });
+    expect(await c.asked({ type: "setCaps", requestId: 2, usageHold: 96 })).toMatchObject({ type: "done" });
+    const stopped = await c.chain(id, "stopped");
+    expect([stopped.says, stopped.stages, stood.started]).toEqual([`The chain did not start again once the usage limit no longer held it. ${MERGED_SAYS}`, [], []]);
   });
 });
 

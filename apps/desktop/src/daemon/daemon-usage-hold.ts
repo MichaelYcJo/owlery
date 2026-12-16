@@ -6,7 +6,10 @@
 // step of the queue of changes starts each chain nothing holds any more and
 // writes again each that rests on another time or sentence
 // (`usage-hold.ts#heldAgain`); and it answers a person's "Start now"
-// (`startPastHold`), whose run reads no hold. What holds a chain is read as
+// (`startPastHold`), whose run reads no hold. A start of either refused, as
+// one is where the work item's pull request merged while the chain rested
+// (`daemon-chain-start.ts#ChainStartSubject.startResting`), stops the chain
+// or answers the press with why. What holds a chain is read as
 // the chain's stage reads it before a stage
 // (`daemon-chain-stage.ts#ChainStageSubject.usageHoldOf`). The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
