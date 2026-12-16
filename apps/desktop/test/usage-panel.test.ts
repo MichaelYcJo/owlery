@@ -102,12 +102,23 @@ describe("the usage meter and its panel in the built app", () => {
       return at;
     };
     const stored = Date.now();
-    const account = (id: number, name: string, limits: unknown[]) => ({ id, name, adapter: "claude", folder: folder(name), made: false, signedIn: null, loginEndsAt: null, limits });
+    const account = (id: number, name: string, limits: unknown[], history: unknown[] = []) => ({ id, name, adapter: "claude", folder: folder(name), made: false, signedIn: null, loginEndsAt: null, limits, history });
     const accounts = [
-      account(1, "Work", [
-        { status: "ok", used: 0.42, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 },
-        { status: "ok", used: 0.18, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 20 * 60_000 },
-      ]),
+      // Work's 5-hour window rose from 20% to 42% in an hour, so at that rate it reaches its limit a little over two hours on, before its reset in three; its weekly window rose from 17.8% to 18% in an hour, which reaches its limit long after its reset in four days.
+      account(
+        1,
+        "Work",
+        [
+          { status: "ok", used: 0.42, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 },
+          { status: "ok", used: 0.18, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 20 * 60_000 },
+        ],
+        [
+          { status: "ok", used: 0.2, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 80 * 60_000 },
+          { status: "ok", used: 0.178, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 80 * 60_000 },
+          { status: "ok", used: 0.42, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 },
+          { status: "ok", used: 0.18, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 20 * 60_000 },
+        ],
+      ),
       account(2, "Home", [{ status: "near", used: 0.73, resetsAt: stored + 2 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 }]),
       account(3, "Spare", []),
     ];
@@ -156,15 +167,17 @@ describe("the usage meter and its panel in the built app", () => {
     await meterOf("Work");
   });
 
-  it("lists in its panel the account in front first, marked so, then every other with its windows, its values' age, what runs under it with its work item, and \"Refresh usage\" where nothing runs under it; draws a refresh's end, says a refused refresh and drops an account removed while it is open (S2, S7, S8, S9, S14)", async () => {
+  it("lists in its panel the account in front first, marked so, then every other with its windows, its values' age, what runs under it with its work item, and \"Refresh usage\" where nothing runs under it; says in a window's row when it would reach its limit where its forecast falls before its reset, and nothing of one where it falls after it; draws a refresh's end, says a refused refresh and drops an account removed while it is open (S2, S7, S8, S9, S11, S12, S14)", async () => {
     await app.click(`#repositories button[data-work-item]`);
     await meterOf("Home");
     await openPanel();
     const age = expect.stringMatching(/^As of 2\d min ago$/);
+    // Work's 5-hour row says when it would reach its limit and the time its rate was read from; its weekly row, whose forecast falls after its reset, says nothing of one.
+    const forecastSays = expect.stringMatching(/^resets in 2 h 5\d min, would reach its limit at \d\d:\d\d(?: on \d{4}-\d\d-\d\d)? by the rate since the value at \d\d:\d\d(?: on \d{4}-\d\d-\d\d)?$/);
     expect(await blocks()).toEqual([
       { account: "2", words: ["Home", "In front", age, "5-hour limit", expect.stringMatching(/^resets in 1 h 5\d min$/), "73%", "1 pane runs under it", "Alpha"] },
       { account: "0", words: ["System default", NO_VALUE_SAYS, REFRESH_SAYS, "Refresh usage"] },
-      { account: "1", words: ["Work", age, "5-hour limit", expect.stringMatching(/^resets in 2 h 5\d min$/), "42%", "Weekly limit", "resets in 3 days", "18%", "1 pane runs under it", "Alpha"] },
+      { account: "1", words: ["Work", age, "5-hour limit", forecastSays, "42%", "Weekly limit", "resets in 3 days", "18%", "1 pane runs under it", "Alpha"] },
       { account: "3", words: ["Spare", NO_VALUE_SAYS, REFRESH_SAYS, "Refresh usage"] },
     ]);
     // A double press sends two refreshes before the daemon's answer to the first draws the block again: the daemon starts the first and refuses the second, which the panel says, open.

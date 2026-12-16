@@ -15,8 +15,8 @@
 // the machine's caps.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { type Hold, heldAgain, holds, limitEnd, limitEndFailure, limitEndSays, timeWords, usageHold } from "../src/daemon/usage-hold";
-import type { AccountLimit } from "../src/shared/protocol-accounts";
+import { type Hold, heldAgain, holds, limitEnd, limitEndFailure, limitEndSays, usageHold } from "../src/daemon/usage-hold";
+import { type AccountLimit, timeWords } from "../src/shared/protocol-accounts";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { USAGE_HOLD_DEFAULT, USAGE_HOLD_MOST } from "../src/shared/machine";
 import { ownPath } from "./own-repository";

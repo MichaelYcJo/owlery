@@ -12,7 +12,7 @@
 // chain's run takes (`daemon-chain-run.ts#ChainRunSubject.runChain`), and the
 // hold's turn (`daemon-usage-hold.ts#UsageHoldSubject`) starts a chain or
 // writes it again.
-import { type AccountLimit, shareWords, windowWords } from "../shared/protocol-accounts";
+import { type AccountLimit, shareWords, timeWords, windowWords } from "../shared/protocol-accounts";
 import type { Chain, ChainStageKind } from "../shared/protocol-chain";
 import { stageName } from "./chain/says";
 
@@ -93,20 +93,6 @@ export function heldAgain(resting: Pick<Chain, "says" | "resumesAt" | "stages">,
   const limitEnded = resting.stages.at(-1)?.reached === "usage";
   if (hold.resumesAt === resting.resumesAt && (limitEnded || hold.says === resting.says)) return null;
   return { says: hold.says, resumesAt: hold.resumesAt };
-}
-
-/** Two digits of a clock's hour, minute, month or day. */
-function twoDigits(part: number): string {
-  return String(part).padStart(2, "0");
-}
-
-/** The daemon's clock `at` as a sentence says when something happens, by the machine's own time: `at 14:30` on the day of `now`, and `at 14:30 on 2026-12-18` on another day. */
-export function timeWords(at: number, now: number): string {
-  const when = new Date(at);
-  const today = new Date(now);
-  const clock = `at ${twoDigits(when.getHours())}:${twoDigits(when.getMinutes())}`;
-  const sameDay = when.getFullYear() === today.getFullYear() && when.getMonth() === today.getMonth() && when.getDate() === today.getDate();
-  return sameDay ? clock : `${clock} on ${String(when.getFullYear())}-${twoDigits(when.getMonth() + 1)}-${twoDigits(when.getDate())}`;
 }
 
 /** A value that holds, in words: its window as the usage panel names it (`windowWords`), and its share where the agent gave one, or that its limit is reached. */

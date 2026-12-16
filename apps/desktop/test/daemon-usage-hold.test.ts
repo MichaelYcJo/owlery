@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOT_HELD_SAYS } from "../src/daemon/daemon-usage-hold";
 import type { MachineReader } from "../src/daemon/machine";
-import { timeWords } from "../src/daemon/usage-hold";
+import { timeWords } from "../src/shared/protocol-accounts";
 import type { Chain } from "../src/shared/protocol-chain";
 import { clean, noted, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";

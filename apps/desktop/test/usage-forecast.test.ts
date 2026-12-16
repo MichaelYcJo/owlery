@@ -3,11 +3,14 @@
 // rate its share rose since the window's last reset, decided from values
 // alone (`src/daemon/usage-forecast.ts`). The values a window keeps stand in
 // `usage-history.test.ts`, and the forecasts a running daemon sends with
-// each account in `daemon-accounts.test.ts`.
+// each account in `daemon-accounts.test.ts`. One case reads the rule's
+// paragraph of `docs/architecture.md`.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { forecastsOf } from "../src/daemon/usage-forecast";
 import type { HistoryValue } from "../src/daemon/usage-history";
 import type { AccountLimit } from "../src/shared/protocol-accounts";
+import { ownPath } from "./own-repository";
 
 const HOUR = 60 * 60_000;
 const RESETS = 5 * HOUR;
@@ -49,5 +52,17 @@ describe("the forecast of a window", () => {
       { window: "seven_day", from: 0, at: 2 * HOUR, used: 0.15, resetsAt: 101 * HOUR },
     ]);
     expect(forecasts.map((forecast) => forecast.perHour)).toEqual([expect.closeTo(0.2, 10), expect.closeTo(0.025, 10)]);
+  });
+});
+
+describe("the rule in the document", () => {
+  it("states the forecast in the section Reading usage limits of docs/architecture.md, with this file on the check line that follows it (the issue's third Done when item)", () => {
+    const text = readFileSync(ownPath("docs/architecture.md", __filename), "utf8");
+    const section = text.split("\n### ").find((part) => part.startsWith("Reading usage limits"));
+    const lines = (section ?? "").split("\n");
+    const at = lines.findIndex((line) => line.startsWith("**The usage panel says when a window of an account would reach its limit"));
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(lines[at]).toContain("The rate is the rise of the share between the first value and the newest");
+    expect(lines[at + 1]).toMatch(/^check: .*apps\/desktop\/test\/usage-forecast\.test\.ts/);
   });
 });

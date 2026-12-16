@@ -8,7 +8,7 @@
 // since the daemon's hold on a chain names them as the panel does. Like every
 // module of this folder, it draws nothing.
 import { costWords } from "../../shared/inspection-sheet";
-import { type Account, accountFor, type AccountLimit, type AccountRefresh, shareWords, windowWords } from "../../shared/protocol-accounts";
+import { type Account, accountFor, type AccountLimit, type AccountRefresh, shareWords, timeWords, type WindowForecast, windowWords } from "../../shared/protocol-accounts";
 import type { Repository } from "../../shared/protocol-repository";
 import type { HeadlessInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
@@ -125,7 +125,7 @@ export function usageMeter(held: HeldAccounts | null, front: number, now: number
   return { share: fullest.used, status: fullest.status, says: `Usage of ${account.name}: ${windowWords(fullest.window)}, ${shareWords(fullest.used)} used, as of ${ageOf(fullest.at, now)} ago` };
 }
 
-/** A window's row of an account's block: its name, its share and status where a track is drawn, and its words: the time until it resets or that it has reset, its status where it holds no share, and its own age where its value is older than the account's newest. */
+/** A window's row of an account's block: its name, its share and status where a track is drawn, and its words: the time until it resets or that it has reset, when it would reach its limit where its forecast says, its status where it holds no share, and its own age where its value is older than the account's newest. */
 export interface UsageWindow {
   name: string;
   share: number | null;
@@ -153,13 +153,30 @@ export interface UsageBlock {
   offersRefresh: boolean;
 }
 
-/** An account's windows as its block draws them, `now` being the window's clock, with the time its newest value arrived. */
-function windowRows(limits: readonly AccountLimit[], now: number): UsageWindow[] {
+/**
+ * What a window's row says of its forecast, `now` being the window's clock:
+ * the time the window would reach its limit at the rate of its values, or
+ * would have reached it where that time has passed, with the time of the
+ * first value the rate was read from. Nothing where the window has no
+ * forecast or none with a time, where that time falls at or after the
+ * window's reset, where the window has reset, or where it is at its limit.
+ */
+function forecastWords(limit: AccountLimit, forecasts: readonly WindowForecast[], now: number): string | null {
+  const forecast = forecasts.find((item) => item.window === limit.window);
+  if (forecast === undefined || forecast.reachesAt === null || forecast.reachesAt >= forecast.resetsAt) return null;
+  if (hasReset(limit, now) || forecast.resetsAt <= now || forecast.used >= 1 || limit.status === "reached") return null;
+  return `${forecast.reachesAt <= now ? "would have reached" : "would reach"} its limit ${timeWords(forecast.reachesAt, now)} by the rate since the value ${timeWords(forecast.from, now)}`;
+}
+
+/** An account's windows as its block draws them, `now` being the window's clock, with the time its newest value arrived and the account's forecasts. */
+function windowRows(limits: readonly AccountLimit[], forecasts: readonly WindowForecast[], now: number): UsageWindow[] {
   const newest = Math.max(...limits.map((limit) => limit.at));
   return limits.map((limit) => {
     const reset = hasReset(limit, now);
+    const forecast = forecastWords(limit, forecasts, now);
     const said = [
       ...(reset ? ["has reset since this value arrived"] : limit.resetsAt === null ? [] : [`resets in ${ageOf(now, limit.resetsAt)}`]),
+      ...(forecast === null ? [] : [forecast]),
       ...(!reset && limit.used === null && limit.status !== null ? [statusWords(limit.status)] : []),
       ...(limit.at < newest ? [`as of ${ageOf(limit.at, now)} ago`] : []),
     ];
@@ -200,7 +217,7 @@ export function usageBlocks(held: HeldAccounts | null, front: number, now: numbe
       inFront: account.id === front,
       age: shown ? `As of ${ageOf(Math.max(...account.limits.map((limit) => limit.at)), now)} ago` : null,
       says: shown ? null : (reason ?? NO_VALUE_SAYS),
-      windows: shown ? windowRows(account.limits, now) : [],
+      windows: shown ? windowRows(account.limits, account.forecasts ?? [], now) : [],
       runs: runsWords(panes.length, working.length),
       workItems: ids.flatMap((id) => workItems.filter((workItem) => workItem.id === id).map((workItem) => ({ id: workItem.id, title: workItem.title }))),
       refreshed: refreshWords(account.refresh, now),

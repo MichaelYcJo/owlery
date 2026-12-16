@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { HeldAccounts } from "../src/renderer/view/accounts";
 import { frontAccount, fullestLimit, KEYED_SAYS, NO_VALUE_SAYS, NOT_HANDED_SAYS, REFRESH_SAYS, usageBlocks, usageMeter } from "../src/renderer/view/usage";
-import type { Account, AccountLimit, AccountRefresh } from "../src/shared/protocol-accounts";
+import { type Account, type AccountLimit, type AccountRefresh, timeWords, type WindowForecast } from "../src/shared/protocol-accounts";
 import { headless, LOGIN, NOW, PROJECT, SEARCH, session } from "./view-fixtures";
 
 const MINUTE = 60_000;
@@ -65,6 +65,46 @@ describe("the usage meter and its panel", () => {
       ["an_hourly", "resets in 2 h"],
       ["Usage limit", "resets in 2 h"],
     ]);
+  });
+
+  /** A forecast of `window`, read from a first value that arrived two hours ago at 20% and a newest that arrived five minutes ago at 40%, so it would reach its limit at the rate of 0.2 per 115 minutes about 2.4 hours on, with the fields given over those. */
+  function forecast(window: string | null, fields: Partial<WindowForecast> = {}): WindowForecast {
+    return { window, from: NOW - 2 * HOUR, at: NOW - 5 * MINUTE, used: 0.4, perHour: 0.2 / (115 / 60), reachesAt: NOW - 5 * MINUTE + 3.1 * HOUR, resetsAt: NOW + 4 * HOUR, ...fields };
+  }
+  const said = (held: HeldAccounts): string[] | undefined => block(held, 1)?.windows.map(({ says }) => says);
+
+  it("says in a window's row when it would reach its limit at the rate its values rose, with the time from which the rate was read, where that time falls before the window's reset and the window is below its limit; and when that time has passed by the window's clock, that it would have reached its limit then (S11, S13)", () => {
+    const first = NOW - 2 * HOUR;
+    const reaches = NOW - 5 * MINUTE + 3.1 * HOUR;
+    const held = withLimits(1, [limit("five_hour", 0.4, { resetsAt: NOW + 4 * HOUR })], { forecasts: [forecast("five_hour")] });
+    expect(said(held)).toEqual([`resets in 4 h, would reach its limit ${timeWords(reaches, NOW)} by the rate since the value ${timeWords(first, NOW)}`]);
+    // The forecast stands as old as its values: the row's own age follows it where this window's value is older than the account's newest.
+    const older = withLimits(1, [limit("five_hour", 0.4, { resetsAt: NOW + 4 * HOUR, at: NOW - 3 * HOUR }), limit("seven_day", 0.1, { resetsAt: NOW + 4 * 24 * HOUR })], { forecasts: [forecast("five_hour", { reachesAt: NOW - HOUR })] });
+    expect(said(older)).toEqual([`resets in 4 h, would have reached its limit ${timeWords(NOW - HOUR, NOW)} by the rate since the value ${timeWords(first, NOW)}, as of 3 h ago`, "resets in 4 days"]);
+  });
+
+  it("says nothing of a forecast for a window with none, with no time, whose time falls at or after its reset, that has reset, that is at its limit by its share or its status, or whose forecast names another window, and draws no forecast against a daemon that sends none or a block that shows no window (S12, S14)", () => {
+    const row = (forecasts: WindowForecast[] | undefined, fields: Partial<AccountLimit> = {}, used = 0.4): string | undefined => {
+      const held = withLimits(1, [limit("five_hour", used, { resetsAt: NOW + 4 * HOUR, ...fields })], forecasts === undefined ? {} : { forecasts });
+      return said(held)?.[0];
+    };
+    const none = "resets in 4 h";
+    expect(row([forecast("five_hour")])).toContain("would reach its limit");
+    expect(row(undefined)).toBe(none);
+    expect(row([])).toBe(none);
+    expect(row([forecast("five_hour", { reachesAt: null, perHour: 0 })])).toBe(none);
+    expect(row([forecast("five_hour", { reachesAt: NOW + 4 * HOUR })])).toBe(none);
+    expect(row([forecast("five_hour", { reachesAt: NOW + 5 * HOUR })])).toBe(none);
+    expect(row([forecast("seven_day")])).toBe(none);
+    expect(row([forecast(null)])).toBe(none);
+    expect(row([forecast("five_hour", { used: 1, reachesAt: NOW - 5 * MINUTE })], {}, 1)).toBe(none);
+    expect(row([forecast("five_hour")], { status: "reached" })).toBe(none);
+    // A window that has reset by the window's clock says it has, and a forecast whose reset has passed says nothing.
+    expect(row([forecast("five_hour", { resetsAt: NOW - MINUTE, reachesAt: NOW - HOUR })], { resetsAt: NOW - MINUTE })).toBe("has reset since this value arrived");
+    expect(row([forecast("five_hour", { resetsAt: NOW - MINUTE, reachesAt: NOW - HOUR })])).toBe(none);
+    // A window of no name is matched by a forecast of no name, and a block that shows no window shows no forecast.
+    expect(said(withLimits(1, [limit(null, 0.4, { resetsAt: NOW + 4 * HOUR })], { forecasts: [forecast(null)] }))?.[0]).toContain("would reach its limit");
+    expect(block(withLimits(1, [limit("five_hour", 0.4)], { keyed: true, forecasts: [forecast("five_hour")] }), 1)?.windows).toEqual([]);
   });
 
   it("shows no number for an account whose latest turn reported a cost billed to its login, which runs under an API key, and shows its kept values again once a turn reports a converted cost; an account that carries no such word reads as one with none (S5, S12)", () => {

@@ -119,6 +119,20 @@ export function shareWords(used: number): string {
   return `${String(Math.round(used * 100))}%`;
 }
 
+/** Two digits of a clock's hour, minute, month or day. */
+function twoDigits(part: number): string {
+  return String(part).padStart(2, "0");
+}
+
+/** The daemon's clock `at` as a sentence says when something happens, which the daemon's hold on a chain and the usage panel's forecast both write, by the machine's own time: `at 14:30` on the day of `now`, and `at 14:30 on 2026-12-18` on another day. */
+export function timeWords(at: number, now: number): string {
+  const when = new Date(at);
+  const today = new Date(now);
+  const clock = `at ${twoDigits(when.getHours())}:${twoDigits(when.getMinutes())}`;
+  const sameDay = when.getFullYear() === today.getFullYear() && when.getMonth() === today.getMonth() && when.getDate() === today.getDate();
+  return sameDay ? clock : `${clock} on ${String(when.getFullYear())}-${twoDigits(when.getMonth() + 1)}-${twoDigits(when.getDate())}`;
+}
+
 /** A refresh of an account's usage: running since the daemon's clock `startedAt`, or ended at `at`, with how many limit values its session handed over, what its turn reported it used, and why it failed, or null where it gave its result. */
 export type AccountRefresh = { state: "running"; startedAt: number } | { state: "ended"; at: number; handed: number; usage: Usage | null; error: string | null };
 
