@@ -163,11 +163,17 @@ describe("the daemon's reads of the drafts", () => {
     expect(failed.drafts).toEqual([BOTH[0]]);
     expect(failed.draftsReadAt).toBe(kept.clock.now);
     expect("draftsFailure" in failed).toBe(false);
-    // The drafts' read fails too, and the tags are still read, since the daemon still holds that the person can push.
-    kept.clock.now += 60_000;
+    // The drafts' read fails too, and the tags are still read, since the daemon still holds that the person can push; both keep what their last read that succeeded gave.
     kept.gh.answer("api graphql", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
-    kept.gh.answer("api graphql tags", { out: tagsText([], []) });
+    kept.gh.answer("api graphql tags", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
     kept.c.send({ type: "readLists", requestId: 4 });
+    const both = await repositoryWhere(kept.c, (r) => r.draftsFailure !== undefined && r.failedTagsFailure === "gh api graphql exited with code 1: HTTP 502: Bad Gateway");
+    expect(both.failedTags).toEqual([FAILED]);
+    expect(both.failedTagsReadAt).toBe(readAt);
+    expect(both.drafts).toEqual([BOTH[0]]);
+    kept.clock.now += 60_000;
+    kept.gh.answer("api graphql tags", { out: tagsText([], []) });
+    kept.c.send({ type: "readLists", requestId: 5 });
     const healed = await repositoryWhere(kept.c, (r) => r.failedTagsReadAt === kept.clock.now);
     expect(healed.failedTags).toEqual([]);
     expect("failedTagsFailure" in healed).toBe(false);
