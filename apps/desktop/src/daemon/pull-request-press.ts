@@ -100,7 +100,8 @@ export type PressSends = { head: string; from: string } & ({ under: "cleared"; d
  * reading of the branch under that prefix, and the commits the daemon's last
  * reading of the branch names only where that reading stands at the same
  * head. It refuses where the offer gives nothing, naming the stored pull
- * request where one stands and otherwise that the work item offers none, and
+ * request where one stands open or merged and otherwise that the work item
+ * offers none, as where it offers its stopped pull request stage again, and
  * where the offer refuses, with the offer's sentence; and refuses a cleared
  * head whose worktree holds no one directory of its records for the branch.
  * It sends from the base branch where git names a commit for it, otherwise
@@ -112,8 +113,8 @@ export async function pressPlan(item: PressedItem, branch: string, reads: PlanRe
   const [inspection, prefix] = await Promise.all([reads.inspection(head), reads.prefix()]);
   const reading = reads.reading();
   const offer = pullRequestOffer({ ...reads.listed(), inspection, hotfix: hotfixBranch(prefix, branch), commitMarks: reading?.head === head ? reading.marks : [] });
-  // The offer gives nothing here only for a stored pull request that is open or merged: the press read the inspection, and the work item stands, not archived, with its branch.
-  if (offer === null) return { refused: pressSays(item.pullRequest === null ? `work item ${String(item.id)} offers no pull request` : `pull request #${String(item.pullRequest.number)} of work item ${String(item.id)} is ${item.pullRequest.state}`) };
+  // The press read the inspection, and the work item stands, not archived, with its branch, so the offer gives nothing here for a stored pull request that is open or merged, and where the work item offers its stopped pull request stage again, with no pull request stored or a closed one.
+  if (offer === null) return { refused: pressSays(item.pullRequest === null || item.pullRequest.state === "closed" ? `work item ${String(item.id)} offers no pull request` : `pull request #${String(item.pullRequest.number)} of work item ${String(item.id)} is ${item.pullRequest.state}`) };
   if (offer.offers === "refused") return { refused: offer.says };
   const directory = reads.directory();
   const under = offer.offers === "hotfix" ? ({ under: "hotfix", prefix: offer.prefix } as const) : directory === null ? null : ({ under: "cleared", directory } as const);

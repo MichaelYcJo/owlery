@@ -66,6 +66,7 @@ import { takeCheckOutput, takeCheckOutputRefusal } from "./check-output";
 import { takePullRequestComments, takePullRequestCommentsChanged, takePullRequestCommentsDone, takePullRequestCommentsHanded, takePullRequestCommentsRefusal } from "./pull-request-comments";
 import { takeMerged, takeMergeRefusal } from "./merge-pull-request";
 import { takeOpened, takeOpenRefused } from "./open-pull-request";
+import { takePullRequestRetryDone, takePullRequestRetryRefusal } from "./pull-request-retry";
 import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
@@ -603,6 +604,8 @@ const HANDLERS: Handlers = {
     if (takeRegistered(message)) return;
     if (answered(message.requestId, null)) return;
     if (takeStageModelAnswer(message.requestId, null)) return;
+    // A press of "Retry pull request" started the chain, which the `inbox` that follows carries running.
+    if (takePullRequestRetryDone(message.requestId)) return;
     // A press of "Set aside" on what others wrote on a pull request was taken, and the lists that follow carry it.
     if (takePullRequestCommentsDone(message.requestId)) return;
     if (takeAccountsAnswer(message.requestId, null)) return;
@@ -699,8 +702,8 @@ const HANDLERS: Handlers = {
     if (takeArchivePlanRefused(message.requestId, said, message.unknown === true) || takeRestorePlanRefused(message.requestId, said)) return;
     // The refusal of the answers to a parked work item's questions is its view's section's to show, the refusal of a pane's new name the rename dialog's, and the refusal of a press of "New inspection" or "First inspection" stands under its button.
     if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said) || takeInspectionRefusal(message.requestId, said)) return;
-    // The refusal of a press of "Merge" stands under the button.
-    if (takeMergeRefusal(message.requestId, said)) return;
+    // The refusal of a press of "Merge" stands under the button, and so does the refusal of a press of "Retry pull request" under its own.
+    if (takeMergeRefusal(message.requestId, said) || takePullRequestRetryRefusal(message.requestId, said)) return;
     // The refusal of a read of the records or of the ledger is the back's to show, in its place.
     if (takeBackRefusal(message.requestId, said)) return;
     // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.

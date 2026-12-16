@@ -4,7 +4,7 @@
 // (./usage-hold), the list of the daemon's chain with the line of
 // the check its chain ran last, the inspection's place with the sentence of the work
 // item's chain and the control of the way back to a cleared inspection
-// (./new-inspection), and its pull request with a failed check's output (./check-output), what others wrote on it (./pull-request-comments) and its merge button. What each says is a function of a
+// (./new-inspection), and its pull request with a failed check's output (./check-output), what others wrote on it (./pull-request-comments), the control that retries its stopped pull request stage (./pull-request-retry) and its merge button. What each says is a function of a
 // module of ./view/. The column's facts and its detail above them are drawn
 // by ./work-item-view, `showView`.
 import type { HeadlessInfo } from "../shared/protocol-sessions";
@@ -17,6 +17,7 @@ import { type CheckPick, commentsFacts } from "./view/pull-request-comments";
 import { initMerge, showMerge } from "./merge-pull-request";
 import { untakenSays } from "./view/inspection";
 import { showOpenPullRequest } from "./open-pull-request";
+import { initPullRequestRetry, showPullRequestRetry } from "./pull-request-retry";
 import { inspectionShown } from "./view/inspection-words";
 import { drawNewInspection, newInspectionControl } from "./new-inspection";
 import { drawUsageHold, initUsageHold } from "./usage-hold";
@@ -369,26 +370,29 @@ function checkItem(workItemId: number, { name, mark, words, link, output }: Pull
 
 /**
  * Draws the view's work item's pull request under the inspection's place (./view/facts,
- * `pullRequestFacts`), and the control that opens one where the press offers
- * it (`./open-pull-request.ts`), or hides the section where it has neither: its number
+ * `pullRequestFacts`), the control that retries its stopped pull request
+ * stage where the work item offers it (./pull-request-retry), and the control
+ * that opens one where the press offers it (`./open-pull-request.ts`), or
+ * hides the section where it has none of them: its number
  * and its state on a row that opens it, the result of its checks, a row for
  * each check (`checkItem`), which opens the check where GitHub gave it an
  * address and shows a failed check's output, how
  * many more checks GitHub listed, what logins other than the person's own
  * wrote on it (./pull-request-comments, `showPullRequestComments`), why
  * Owlery holds a merge it was delegated,
- * why the last read failed, and after them, in the elements the two share,
- * the control or the merge button (./merge-pull-request, `showMerge`). Each address
+ * why the last read failed, and after them the control that retries the
+ * stage, then, in the elements the two share, the control or the merge button (./merge-pull-request, `showMerge`). Each address
  * goes to the main process, which opens an `http` or `https` one alone, and
  * none in an app started in the background.
  */
 export function showPullRequest(workItem: WorkItem): void {
-  // The control that opens the pull request and the merge button stand in the same elements, the merge's where the pull request is open or merged and the control's where none is stored open or merged, and the section shows while either does.
+  // The control that opens the pull request and the merge button stand in the same elements, the merge's where the pull request is open or merged and the control's where none is stored open or merged and no retry of the stopped pull request stage stands, which stands in an element of its own before them; the section shows while any of them does.
+  const retried = showPullRequestRetry(workItem);
   const offered = showOpenPullRequest(workItem);
   const merging = showMerge(workItem);
   byId("pull-request-offer").hidden = !offered && !merging;
   const facts = pullRequestFacts(workItem, checkOutputRead());
-  pullRequestSection.hidden = facts === null && !offered && !merging;
+  pullRequestSection.hidden = facts === null && !offered && !merging && !retried;
   pullRequestUrl = facts?.url;
   for (const part of [byId("pull-request-open"), byId("pull-request-checks")]) part.hidden = facts === null;
   if (facts === null) {
@@ -447,7 +451,7 @@ export function requestRefused(requestId: number): void {
   if (requestId === gateRequest?.requestId) gateRequest = undefined;
 }
 
-/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot with the control of the way back after its words, and wires the buttons of the hold on the usage limit and its dialog, of the pull request, its merge button among them, of the questions and of the batch. */
+/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot with the control of the way back after its words, and wires the buttons of the hold on the usage limit and its dialog, of the pull request, its merge button and the retry of its stopped stage among them, of the questions and of the batch. */
 export function initColumn(answerBatch: (batch: number) => void): void {
   openQuestions = answerBatch;
   byId("view-inspection-place").replaceWith(viewMark);
@@ -457,6 +461,7 @@ export function initColumn(answerBatch: (batch: number) => void): void {
     if (pullRequestUrl !== undefined) void window.owlery.openLink(pullRequestUrl);
   });
   initMerge();
+  initPullRequestRetry();
   // An answer to a press of a failed check's "Show output" draws the section of the work item in view again, which places the text under the row of the event it was read of.
   initCheckOutput(() => {
     const workItem = viewed();

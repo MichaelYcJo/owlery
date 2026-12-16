@@ -3,9 +3,11 @@
 // pull request (`src/shared/pull-request-offer.ts`, H5 of #64): nothing, a
 // cleared head, a hotfix branch, or a refusal with its sentence and the way
 // back #66's control offers beside it, read from the work item as the daemon
-// lists it alone.
+// lists it alone, and nothing where the retry of a stopped pull request stage
+// stands in its place (#1374).
 import { describe, expect, it } from "vitest";
 import { pullRequestOffer } from "../src/shared/pull-request-offer";
+import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { LOGIN } from "./view-fixtures";
@@ -67,5 +69,16 @@ describe("what the press offers for a work item's pull request", () => {
     expect(pullRequestOffer(item({ ...cleared, pullRequest: { ...STORED, state: "closed" } }))).toEqual({ offers: "cleared", commit: CLEARED });
     const { inspection: _unread, ...unread } = item({ hotfix: { prefix: "hotfix/" } });
     expect(pullRequestOffer(unread)).toBeNull();
+  });
+
+  it("offers nothing where the work item offers its stopped pull request stage again, with no pull request stored or a closed one, on a hotfix branch too, and offers the cleared head again once its chain no longer stands stopped at that stage (#1374, S10)", () => {
+    const failed: ChainStage = { kind: "pull-request", round: 1, state: "failed", failure: "git push to origin failed: refused", startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null };
+    const stopped: Chain = { state: "stopped", says: "The pull request stage failed: git push to origin failed: refused.", stages: [failed], since: 2 };
+    const retried = item({ inspection: { state: "cleared", commit: CLEARED, why: null }, chain: stopped });
+    for (const pullRequest of [null, { ...STORED, state: "closed" as const }]) {
+      expect(pullRequestOffer({ ...retried, pullRequest }), String(pullRequest?.state)).toBeNull();
+      expect(pullRequestOffer({ ...retried, pullRequest, hotfix: { prefix: "hotfix/" } }), String(pullRequest?.state)).toBeNull();
+    }
+    expect(pullRequestOffer({ ...retried, chain: { ...stopped, state: "rested" } })).toEqual({ offers: "cleared", commit: CLEARED });
   });
 });

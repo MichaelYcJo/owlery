@@ -6,9 +6,12 @@
 // or a refusal. Owlery's chain opens no pull request without a
 // cleared inspection; a person's press opens one at a cleared head, and on a
 // hotfix branch (`daemon/hotfix-prefix.ts`) without one. Beside a refusal
-// stands the way back that #66's control offers (`./new-inspection.ts`).
+// stands the way back that #66's control offers (`./new-inspection.ts`). Where
+// the work item offers its stopped pull request stage again
+// (`./pull-request-retry.ts`, #1374), the press yields to that one.
 import { type InspectionOffer, inspectionOffer } from "./new-inspection";
 import type { WorkItem } from "./protocol-work-item";
+import { pullRequestRetry } from "./pull-request-retry";
 
 /** What the press offers: the cleared head by its commit, the hotfix branch by its prefix, or a refusal with the sentence that says why and the inspection #66's control offers beside it, null where it offers none. */
 export type PullRequestOffer = { offers: "cleared"; commit: string } | { offers: "hotfix"; prefix: string } | { offers: "refused"; says: string; wayBack: InspectionOffer | null };
@@ -21,8 +24,9 @@ const short = (commit: string): string => commit.slice(0, 7);
 
 /**
  * What the press offers for the work item: nothing where it is archived,
- * has no branch, its stored pull request is open or merged, or the daemon
- * holds no reading of its branch (`inspection` absent); the cleared head
+ * has no branch, its stored pull request is open or merged, the daemon
+ * holds no reading of its branch (`inspection` absent), or it offers its
+ * stopped pull request stage again (`pullRequestRetry`); the cleared head
  * where its head holds a cleared inspection; otherwise the hotfix branch
  * where `hotfix` reads one, and a refusal where it does not, an absent
  * `hotfix` read as none. The refusal names the commit that lapsed the
@@ -34,6 +38,7 @@ const short = (commit: string): string => commit.slice(0, 7);
 export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "hotfix" | "commitMarks" | "chain"> & Partial<Pick<WorkItem, "recorded" | "reviewed" | "route">>): PullRequestOffer | null {
   if (item.archivedAt !== null || item.branch === null || item.inspection === undefined) return null;
   if (item.pullRequest !== null && item.pullRequest.state !== "closed") return null;
+  if ("commit" in pullRequestRetry(item)) return null;
   const { inspection } = item;
   if (inspection?.state === "cleared") return { offers: "cleared", commit: inspection.commit };
   if (item.hotfix) return { offers: "hotfix", prefix: item.hotfix.prefix };

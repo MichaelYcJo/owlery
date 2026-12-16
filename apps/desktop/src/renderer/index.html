@@ -828,6 +828,13 @@
       #pull-request-failure { padding: var(--space-3) var(--space-2) 0; color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
       #pull-request-held { padding: var(--space-3) var(--space-2) 0; color: var(--ink); overflow-wrap: anywhere; user-select: text; }
       #pull-request-more:empty, #pull-request-held:empty, #pull-request-failure:empty { display: none; }
+      /* The control that retries a stopped pull request stage, after the pull request's rows and before the places of the control that opens a pull request and of the merge button: its one sentence, the main button at the end of the line, and the daemon's refusal of a press. */
+      #pull-request-retry { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-2) 0; }
+      #pull-request-retry[hidden] { display: none; }
+      #pull-request-retry [data-retry-says] { color: var(--ink); overflow-wrap: anywhere; user-select: text; }
+      #pull-request-retry-act { align-self: flex-end; }
+      #pull-request-retry [data-retry-refused] { color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
+      #pull-request-retry [data-retry-refused]:empty { display: none; }
       /* The control that opens the work item's pull request, where the press offers it, or the merge button, where the pull request is open or merged, after the pull request's rows: their one sentence, the place of the way back to a cleared inspection, the button at the end of the line, the main one or the merge's, and the daemon's refusal of a press. */
       #pull-request-offer { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-2) 0; }
       #pull-request-offer[hidden] { display: none; }
@@ -1330,6 +1337,11 @@
           <p id="pull-request-more" class="hint"></p>
           <p id="pull-request-held"></p>
           <p id="pull-request-failure" role="alert"></p>
+          <div id="pull-request-retry" hidden>
+            <p data-retry-says></p>
+            <button type="button" id="pull-request-retry-act" class="primary">Retry pull request</button>
+            <p data-retry-refused role="alert"></p>
+          </div>
           <div id="pull-request-offer" hidden>
             <p data-pull-request-says></p>
             <div data-way-back></div>
