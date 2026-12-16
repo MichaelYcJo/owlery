@@ -7,7 +7,7 @@
 // pick of each check that failed at the pull request's head (#72 W1), and the
 // picks a press of "Hand to the crafter" or "Set aside" sends.
 import { describe, expect, it } from "vitest";
-import { commentsFacts, type CommentTextsRead, NO_WORDS, pickedEvents, placeLabel, TEXT_NOT_KEPT, TEXTS_READING } from "../src/renderer/view/pull-request-comments";
+import { actsOf, commentsFacts, type CommentTextsRead, NO_WORDS, pickedEvents, placeLabel, TEXT_NOT_KEPT, TEXTS_READING } from "../src/renderer/view/pull-request-comments";
 import type { CommentEvent, CommentPlace, FailedCheck, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { HOUR, LOGIN, MINUTE, NOW } from "./view-fixtures";
@@ -69,6 +69,8 @@ describe("commentsFacts", () => {
     const both = commentsFacts({ ...LOGIN, pullRequest: { ...pullRequest, comments: [REQUEST], failedChecks } }, TEXTS, NOW);
     expect([both?.people.length, both?.checks.length, both?.says]).toEqual([1, 3, ""]);
     expect(commentsFacts(withComments(ALL), TEXTS, NOW)?.checks).toEqual([]);
+    // "Set aside" stands where an event stands, and "Hand to the crafter" wherever the part does, since a failed check is not set aside.
+    expect([facts && actsOf(facts), both && actsOf(both), actsOf(commentsFacts(withComments([BOT]), TEXTS, NOW)!)]).toEqual([["hand"], ["hand", "set-aside"], ["hand", "set-aside"]]);
     expect(commentsFacts({ ...LOGIN, pullRequest: { ...pullRequest, failedChecks: [failed("docs", { head: "0d1e2f3" })] } }, null, NOW)).toBeNull();
   });
 });

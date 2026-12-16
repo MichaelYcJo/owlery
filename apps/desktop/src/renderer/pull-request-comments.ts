@@ -23,7 +23,7 @@ import { pullRequestOf } from "../shared/work-item-reads";
 import { openCommentPlace } from "./diff-view";
 import { byId, held, part, request, send } from "./shared";
 import { sentSays } from "./view/line-comments";
-import { type CheckPick, type CommentRow, type CommentTextsRead, commentsFacts, FROM_BOTS, HAND, pickedEvents, SET_ASIDE } from "./view/pull-request-comments";
+import { actsOf, type CheckPick, type CommentRow, type CommentTextsRead, commentsFacts, FROM_BOTS, HAND, pickedEvents, SET_ASIDE } from "./view/pull-request-comments";
 
 // The read of the texts the part waits on: its request, the work item and the key of the events it was asked at.
 let asked: { requestId: number; workItemId: number; key: string } | undefined;
@@ -182,17 +182,17 @@ function actButton(className: string, words: string, title: string, act: () => v
  * at its head: the people's rows, then under "From bots" the bots' rows, the
  * sentence of the read of the texts, and "Hand to the crafter", with "Set
  * aside" where an event stands, and what the last hand did and the refusal of
- * the last press. Where failed checks stand alone, the part holds that button
- * alone with those two sentences, and the checks' boxes stand on their rows
- * (`checkPickBox`). It asks the daemon for the texts where an event stands,
- * the window holds no read of the events as the lists carry them, and no
- * read of them waits.
+ * the last press (./view/pull-request-comments, `actsOf`). Where failed
+ * checks stand alone, the part holds that button alone with those two
+ * sentences, and the checks' boxes stand on their rows (`checkPickBox`). It
+ * asks the daemon for the texts where the window holds no read of the events
+ * as the lists carry them, and no read of them waits.
  */
 export function showPullRequestComments(workItem: WorkItem): void {
   const events = pullRequestOf(workItem)?.comments ?? [];
   picksOn(workItem.id);
   const key = eventsKey(workItem.id, events);
-  if (events.length > 0 && read?.key !== key && asked?.key !== key) {
+  if (read?.key !== key && asked?.key !== key) {
     asked = { requestId: request(), workItemId: workItem.id, key };
     send({ type: "readPullRequestComments", requestId: asked.requestId, workItemId: workItem.id });
   }
@@ -215,8 +215,7 @@ export function showPullRequestComments(workItem: WorkItem): void {
     };
     const acts = document.createElement("div");
     acts.className = "comments-acts";
-    acts.append(actButton("hand", HAND, "Hand the picked writing and failed checks to the crafter as one batch, which the crafter's pass answers", () => hand(workItem.id)));
-    if (events.length > 0) acts.append(actButton("set-aside", SET_ASIDE, "Set the picked writing aside, so it holds the line no more", () => setAside(workItem.id)));
+    acts.append(...actsOf(facts).map((act) => (act === "hand" ? actButton("hand", HAND, "Hand the picked writing and failed checks to the crafter as one batch, which the crafter's pass answers", () => hand(workItem.id)) : actButton("set-aside", SET_ASIDE, "Set the picked writing aside, so it holds the line no more", () => setAside(workItem.id)))));
     element.replaceChildren(
       ...(facts.people.length > 0 ? [list(facts.people, "comments-people")] : []),
       ...(facts.bots.length > 0 ? [part("comments-bots-head", FROM_BOTS), list(facts.bots, "comments-bots")] : []),

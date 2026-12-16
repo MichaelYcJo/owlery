@@ -145,6 +145,11 @@ export function commentsFacts(workItem: WorkItem, read: CommentTextsRead | null,
   };
 }
 
+/** The buttons under the lists, by their class: "Hand to the crafter" wherever the part stands, and "Set aside" where an event stands, since a failed check is not set aside (`frame/plan.md` row A11 of #72). */
+export function actsOf(facts: CommentsFacts): ("hand" | "set-aside")[] {
+  return facts.people.length + facts.bots.length === 0 ? ["hand"] : ["hand", "set-aside"];
+}
+
 /** The picks, by `eventKey` and `checkKey`, that still name an event of `facts` the person can pick: the comments in the order of the rows, then the failed checks in theirs. A pick of an event the lists no longer hold, or one handed since, is let go. */
 export function pickedEvents(facts: CommentsFacts, picked: ReadonlySet<string>): (Pick<CommentEvent, "kind" | "id"> | FailedCheckRef)[] {
   return [...[...facts.people, ...facts.bots].filter((row) => row.pickable && picked.has(row.key)).map((row) => row.event), ...facts.checks.filter((pick) => pick.pickable && picked.has(pick.key)).map((pick) => pick.check)];
