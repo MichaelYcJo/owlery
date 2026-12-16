@@ -39,3 +39,11 @@ grounds: Neither signal holds: round-2#1, the one open finding of round 2, names
 by: orchestrator
 state: decided
 ```
+
+```iadd
+decision: 5 fold
+decided: Finding 1 of round 2 changes the design, so the framer reframes it.
+grounds: round-2#1 can only be fixed by rewriting the frame's promises to match the code, since commit 74199ea87 took the refusal out of scripts/documents-check.mjs and the leg now exits 0 under GITHUB_ACTIONS. Parts of the frame that change: Scope In item 2 and Out item 1; the rows "The documents' leg under the variable" and "The pull request into the release branch" of User scenarios & acceptance; handover H2 of Data & interfaces; the why lines of Rule changes and Removes; the three chosen refusal rows of Alternatives considered in frame/plan.md; the Delivers and Verified by cells of Phases row 1, whose Verified by command still expects exit 1; Operational impact; and the answered line at frame/questions.md:8.
+by: orchestrator
+state: decided
+```
