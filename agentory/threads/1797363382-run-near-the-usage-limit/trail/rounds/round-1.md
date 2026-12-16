@@ -31,6 +31,12 @@ const account = failure === null || session.info.stopped !== null ? undefined : 
 
 The same commit owes these statements of the fact, found by `git grep -n -F "ended other than finished" -- docs apps/desktop/src agentory/threads/1797363382-run-near-the-usage-limit`, which is a sample since a statement in other words escapes it: `apps/desktop/src/daemon/daemon-chain-stage.ts:200` and `:259`, `apps/desktop/src/daemon/usage-hold.ts:5` and `:126`, `docs/architecture.md:174`, `docs/architecture.ko.md:174` (the clause "세션이 끝남(finished)이 아닌 채로 끝난 단계에서"), and `changelog.md:8`. Each gains "and no person and no time limit stopped it", or the Korean "사람이나 시간 한도가 멈추지 않았고". The frame's S9 and its `## Rule changes` text take a correction row. The case belongs in `apps/desktop/test/chain-usage-hold.test.ts`: the probe of `## Probes` holds it, with its expected state `stopped` and the stop's sentence.
 
+```iadd
+verdict: fixed b84e193d0
+answer: The fix pass read the paste-ready guard against the correction row of `frame/plan.md` *Judgments of the run* dated 2026-12-16 that rewrites S9, and against `HeadlessInfo.stopped` (`apps/desktop/src/shared/protocol-sessions.ts`), which `stopHeadless` sets to `request` or `limit` and nothing else sets on a stage's session, and applied it as written: `runStage` now asks for no limit end where `session.info.stopped !== null`, so a stop by a person or by the session's time limit stays a failure and the chain stops. The fix adds a guard and replaces no mechanism, and the finding carries no `recurs:` line. Two cases in `apps/desktop/test/chain-usage-hold.test.ts` hold it, each with a round's session that the fake adapter's `work` holds open until the case's cleanups, so only the stop ends it: a person's stop of one work item's round after the other work item's round handed over a `reached` value under System default, which is the round's probe, and a round started by "Start now" past a `reached` value kept at the daemon's clock that then reaches its time limit. Commit `a02d10a98` gave the cases that hold: the forms of `b84e193d0` timed the round with the adapter's delay, and in the run of the listed files on a loaded machine the person's round finished before the stop and the case failed with the chain rested. Each case at `a02d10a98` was seen red at `290130ddc` with `agentic red`, its failing line the assertion that reads `rested` and `usage` where `stopped` was expected. `agentic mutate` turned three mutants of the guard red: the guard taken out (both cases), `stopped === "request"` (the time-limit case) and `stopped === "limit"` (the person's case); none survived. A break of the seam, `stopHeadless` no longer setting `info.stopped` in `apps/desktop/src/daemon/daemon-role-sessions.ts`, turned both cases red. A crash under a reached account still rests, as the correction row decides. Comments of `daemon-chain-stage.ts` and `usage-hold.ts`, `docs/architecture.md:174` and `docs/architecture.ko.md:174` now name the condition and its reason, and `changelog.md` names the stop. The evidence's `git grep -n -F "ended other than finished" -- docs apps/desktop/src agentory/threads/1797363382-run-near-the-usage-limit`, run again at `e372e2f08`, prints `changelog.md:8`, `daemon-chain-stage.ts:200` and `:262`, `usage-hold.ts:5` and `:127` and `docs/architecture.md:174`, each now carrying the condition; `trail/rounds/round-1.md:32`, which is this finding; and `frame/design.md:123`, the `add` whose new `to:` the orchestrator writes from the fix pass's hand-back.
+location: `apps/desktop/src/daemon/usage-hold.ts`, `agentory/threads/1797363382-run-near-the-usage-limit/changelog.md`
+```
+
 ### 2. The Korean approval-line row now gives the broad gate's reason after the usage-limit sentences, where it reads as the reason of the limit
 
 ```iadd
@@ -49,6 +55,11 @@ docs/design.ko.md:488, in the row 승인 줄, the passage as it should read:
 frame/design.md:136-139, the operation's from: and to: then take the reason sentence too:
   from: 전체 검사가 실패한 검수자의 자리는 기다림의 표시를 씁니다. 그 실패는 검수자의 실패가 아니기 때문입니다.
   to: (the passage above)
+```
+
+```iadd
+verdict: fixed 4f7354fc8
+answer: `docs/design.ko.md:488` now gives the gate's reason, "그 실패는 검수자의 실패가 아니기 때문입니다", right after the gate's own sentence, and the usage-limit sentences follow it, as the round's passage reads. The evidence's `git grep -n -F "그 실패는 검수자의 실패가 아니기 때문입니다" -- docs agentory/threads/1797363382-run-near-the-usage-limit`, run again at `e372e2f08`, prints `docs/design.ko.md:488`, which now reads in that order, and lines of `trail/rounds/round-1.md`, which is this finding. The frame's operation at `frame/design.md:136-139` takes its new `from:` and `to:` from the fix pass's hand-back, which the orchestrator writes.
 ```
 
 ### 3. The rule in `docs/architecture.md` and the row in `docs/design.md` each state what the dialog of "Start now" says, so the fact has two homes
@@ -70,6 +81,11 @@ docs/architecture.ko.md:174, the same sentence:
 작업 화면의 "Start now"는 사람이 다시 채워지기 전에 시작하면 어떻게 되는지 읽은 뒤 붙잡힌 체인을 바로 시작하고(`docs/design.ko.md` 「부분과 그 상태」의 "사용 한도의 붙잡기"), 그 누름이 시작한 실행은 붙잡기를 읽지 않습니다.
 
 frame/design.md:123 and :128, the `to:` texts of the two `add` operations, take the same sentences, by a correction row.
+```
+
+```iadd
+verdict: fixed b84e193d0
+answer: `docs/architecture.md:174` no longer says what the dialog of "Start now" says: its sentence now starts the held chain once the person has read what a start before the reset does, and links `docs/design.md` *Components and their states* for *The hold on the usage limit*; `docs/architecture.ko.md:174` does the same with `docs/design.ko.md` 「부분과 그 상태」 and "사용 한도의 붙잡기". The evidence's `git grep -n -F "that a stage that reaches the limit ends, and that the chain then waits for" -- docs agentory/threads/1797363382-run-near-the-usage-limit`, run again at `e372e2f08`, prints `docs/design.md:507`, the one home; `frame/design.md:90`, S8, a scenario and no copy; `frame/design.md:123` and `:163`, the `add` operations whose new `to:` the orchestrator writes from the fix pass's hand-back; and lines of `trail/rounds/round-1.md`, which is this finding. The Korean words, `git grep -n -F "한도에 이른 단계는 끝나" -- docs agentory/threads/1797363382-run-near-the-usage-limit`, print `docs/design.ko.md:507`, the Korean home, and `frame/design.md:128` and `:167`, the Korean `add` operations, `:128` among those the orchestrator rewrites. The chain check's two notices on `frame/design.md:123` and `:163` stand until that rewrite of the `to:` text of line 123.
 ```
 
 ## Confirmations
