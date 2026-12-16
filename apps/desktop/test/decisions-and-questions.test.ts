@@ -21,7 +21,10 @@
 // that names no CLI, and the case opens no pane. The second case archives the
 // second work item as a second client of the daemon. The case before the
 // last sets the words of the first work item's line to the issue's, then to
-// the widest its second row's rule bounds, and measures the row each time.
+// the widest its second row's rule bounds, each without and then with the
+// words of a spend expected past a budget, then to the shape of the
+// screenshot scene's line whose setup failed with those words, and measures
+// the row each time.
 // The case before the last writes a step left for the person into the
 // third work item's record, as a judgment of direct leaves it, and presses
 // its "Mark taken" in the work item's view. The last commits a routing in
@@ -33,6 +36,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
+import { EXPECTED_WORDS } from "../src/renderer/view/expected-spend";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
@@ -354,13 +358,13 @@ describe("the decisions and the questions in the built app", () => {
     expect(await app.evaluate(`document.activeElement === document.querySelector('${delta}')`)).toBe(true);
   });
 
-  it("keeps the decision mark whole on the issue's line while the agent's words stand above the floor of a line's second row, and on a line crowded past it keeps that floor for the agent's words, cuts the decision mark alone, from its end with an ellipsis and its count in view, keeps the setup's words and the badge whole, and ends each line in the inspection's place", async () => {
+  it("keeps the decision mark whole on the issue's line while the agent's words stand above the floor of a line's second row, and on a line crowded past it keeps that floor for the agent's words, gives way first with the words of a spend expected past a budget, from their end with an ellipsis, then with the decision mark alone, from its end with an ellipsis and its count in view, keeps the setup's words and the badge whole, and ends each line in the inspection's place", async () => {
     const line = `#inbox-lines button[data-work-item="1"]`;
     await app.click("#nav-inbox");
     await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('${line} .second .decided') !== null`, "the inbox with the first work item's line");
-    // Two lines set on the parts of a line the inbox drew, each with the agent's words longer than the row and a failed setup: the issue's, with two decisions and a reversal and no badge, and the widest the rule bounds, with two counts of two figures, the word not committed and a badge of two figures. The words are set and the row measured in one turn of the page, so no list the daemon sends draws the line again in between. A part's whole width is a copy of it set beside the row's flow, which takes no room of the row.
-    type Drawn = { says: number; saysCut: boolean; decided: number; count: number; decidedWhole: number; ellipsis: boolean; setup: number; badge: number; markInside: boolean; markAtEnd: number };
-    const [floor, issue, crowded] = await app.evaluate<[number, Drawn, Drawn]>(`(() => {
+    // Lines set on the parts of a line the inbox drew, each with the agent's words longer than the row and a failed setup: the issue's, with two decisions and a reversal and no badge, and the widest the rule bounds, with two counts of two figures, the word not committed and a badge of two figures, each without and then with "Likely over budget"; and the screenshot scene's line whose setup failed, with two decisions and a reversal, "Likely over budget" and a badge of one figure. The words are set and the row measured in one turn of the page, so no list the daemon sends draws the line again in between. A part's whole width is a copy of it set beside the row's flow, which takes no room of the row.
+    type Drawn = { says: number; saysCut: boolean; decided: number; count: number; decidedWhole: number; ellipsis: boolean; setup: number; over: number; overWhole: number; overEllipsis: boolean; badge: number; markInside: boolean; markAtEnd: number };
+    const [floor, issue, crowded, issueOver, crowdedOver, scene] = await app.evaluate<[number, Drawn, Drawn, Drawn, Drawn, Drawn]>(`(() => {
       const second = document.querySelector('${line} .second');
       const part = (name) => second.querySelector(name);
       const whole = (element, words) => {
@@ -374,15 +378,17 @@ describe("the decisions and the questions in the built app", () => {
         return width;
       };
       const width = (name) => part(name).getBoundingClientRect().width;
-      const drawn = (decided, badge) => {
+      const drawn = (decided, badge, over) => {
         part(".says").textContent = "The crafter reads the frame, builds the phase against it and commits each case it has seen fail.";
         part(".decided").textContent = decided;
         part(".setup").textContent = "Setup failed";
         part(".setup").className = "setup failed";
+        part(".expected").textContent = over;
         part(".badge").textContent = badge;
         const row = second.getBoundingClientRect();
         const mark = part(".mark").getBoundingClientRect();
         const style = getComputedStyle(part(".decided"));
+        const overStyle = getComputedStyle(part(".expected"));
         return {
           says: width(".says"),
           saysCut: part(".says").scrollWidth > part(".says").clientWidth,
@@ -391,12 +397,23 @@ describe("the decisions and the questions in the built app", () => {
           decidedWhole: whole(part(".decided"), decided),
           ellipsis: style.overflowX === "hidden" && style.textOverflow === "ellipsis",
           setup: width(".setup") - whole(part(".setup"), "Setup failed"),
+          over: width(".expected"),
+          overWhole: over === "" ? 0 : whole(part(".expected"), over),
+          overEllipsis: overStyle.overflowX === "hidden" && overStyle.textOverflow === "ellipsis",
           badge: width(".badge") - whole(part(".badge"), badge),
           markInside: mark.left >= row.left && mark.right <= row.right + 0.5,
           markAtEnd: row.right - mark.right,
         };
       };
-      return [parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-says-least")), drawn("2 decided, 1 reversed", ""), drawn("12 decided, 3 reversed, word not committed", "12 new")];
+      const over = ${JSON.stringify(EXPECTED_WORDS)};
+      return [
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-says-least")),
+        drawn("2 decided, 1 reversed", "", ""),
+        drawn("12 decided, 3 reversed, word not committed", "12 new", ""),
+        drawn("2 decided, 1 reversed", "", over),
+        drawn("12 decided, 3 reversed, word not committed", "12 new", over),
+        drawn("2 decided, 1 reversed", "1 new", over),
+      ];
     })()`);
     expect(floor).toBeGreaterThan(0);
     // On the issue's line the agent's words take what the marks leave, more than the floor, and nothing else gives way.
@@ -409,7 +426,19 @@ describe("the decisions and the questions in the built app", () => {
     expect(crowded.decided).toBeLessThan(crowded.decidedWhole);
     expect(crowded.decided).toBeGreaterThanOrEqual(crowded.count);
     expect(crowded.ellipsis).toBe(true);
-    for (const drawn of [issue, crowded]) {
+    // With "Likely over budget" on the issue's line those words give way first: the agent's words keep the floor, the decision mark stays whole and the words are cut from their end.
+    expect(issueOver.says).toBeGreaterThanOrEqual(floor);
+    expect(issueOver.overWhole).toBeGreaterThan(0);
+    expect(issueOver.over).toBeLessThan(issueOver.overWhole);
+    expect(issueOver.overEllipsis).toBe(true);
+    expect(Math.abs(issueOver.decided - issueOver.decidedWhole)).toBeLessThan(0.5);
+    // On the widest line and on the scene's, past what those words can give, the decision mark gives way after them, its first count in view.
+    for (const drawn of [crowdedOver, scene]) {
+      expect(drawn.says).toBeGreaterThanOrEqual(floor);
+      expect(drawn.over).toBeLessThan(drawn.overWhole);
+      expect(drawn.decided).toBeGreaterThanOrEqual(drawn.count);
+    }
+    for (const drawn of [issue, crowded, issueOver, crowdedOver, scene]) {
       expect(Math.abs(drawn.setup)).toBeLessThan(0.5);
       expect(Math.abs(drawn.badge)).toBeLessThan(0.5);
       expect(drawn.markInside).toBe(true);
