@@ -211,8 +211,10 @@ describe("the record of a batch of line comments", () => {
     const bot: HandedComment = { ...lee, event: { ...lee.event, author: "coverage[bot]", bot: true } };
     const gone: HandedComment = { ...lee, event: { ...lee.event, author: null } };
     const quoted: HandedComment = { ...gone, text: handedSays(lee.event) };
-    const record = readBatchRecord(written([lee, bot, gone, quoted]));
-    expect(record.comments.map(({ body }) => handedAuthor(body))).toEqual(["lee", "coverage[bot]", null, null]);
+    // A comment on lines opens its section with the sentence of its side, so its author's line stands second.
+    const onLines: HandedComment = { ...lee, event: { ...lee.event, kind: "line", author: "kim", review: null, place: { path: "src/greet.ts", lines: { first: 3, last: 4 }, side: "new", commit: HEAD, outdated: false, resolved: false } } };
+    const record = readBatchRecord(written([lee, bot, gone, quoted, onLines]));
+    expect(record.comments.map(({ body }) => handedAuthor(body))).toEqual(["lee", "coverage[bot]", null, null, "kim"]);
     expect(readBatchRecord(written()).comments.map(({ body }) => handedAuthor(body))).toEqual([null, null, null]);
   });
 
