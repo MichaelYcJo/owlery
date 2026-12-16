@@ -164,7 +164,7 @@ export function pullRequestNotifications(before: readonly WorkItem[], workItems:
     const earlier = before.find((item) => item.id === workItem.id);
     const why = lineStateOf(workItem, workItems, sessions, paneKinds).why;
     const cleared = workItem.cameBack?.cleared ?? null;
-    const ending = cleared !== null && wayBackEnds(earlier, earlier ? lineStateOf(earlier, before, sessions, paneKinds).why : null, workItem, why);
+    const ending = wayBackEnds(earlier, earlier ? lineStateOf(earlier, before, sessions, paneKinds).why : null, workItem, why);
     const ends = ending && workItem.cameBack && endsTold.get(workItem.id) !== cleared ? workItem.cameBack : null;
     if (ends !== null && cleared !== null) endsTold.set(workItem.id, cleared);
     if (workItem.muted || workItem.id === inFront) return [];
