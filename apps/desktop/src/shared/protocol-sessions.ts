@@ -119,7 +119,7 @@ export interface HeadlessInfo {
   queuedAt?: number | null;
   /** The last of what the agent's process printed on its error stream, once the process has exited; empty until then and where it printed nothing there. */
   errorOutput: string;
-  /** What stopped a `failed` session before it ended by itself: its time limit, or a request, a client's `stopHeadless` or an archive, a delete or a removal that ended it. Null where the session ended by itself or still works. */
+  /** What stopped a `failed` session before it ended by itself: its time limit or its budget, or a request, a client's `stopHeadless` or an archive, a delete or a removal that ended it. Null where the session ended by itself or still works. */
   stopped: "limit" | "request" | null;
   /** The role the session was launched as. A daemon before release 0.0.5 also started a session with no role at a person's request, and sends it with null, so a client still reads null as a session of no chain's stage. */
   role: RoleStage | null;

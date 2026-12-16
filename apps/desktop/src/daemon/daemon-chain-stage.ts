@@ -273,8 +273,8 @@ export class ChainStageSubject {
     let marked = false;
     let failure = sessionFailure(session.info.state, session.info.error);
     const endedAt = (this.options.now ?? Date.now)();
-    // A session that ended other than finished, and that no person and no time limit stopped, where the account it ran under now keeps a value that names the limit reached and arrived at or after the stage's start, ended at that account's usage limit, which is no failure of its work.
-    // A stop by a person, by the session's time limit or by its budget stays a failure: the stop is the person's word or the daemon's own bound, and the account's values, kept per account, may be another session's.
+    // A session that ended other than finished, and that no person, no time limit and no budget stopped, where the account it ran under now keeps a value that names the limit reached and arrived at or after the stage's start, ended at that account's usage limit, which is no failure of its work.
+    // A stop by a person, by the session's time limit or by its budget stays a failure: the stop is the person's word, the daemon's own bound or the spend the person allowed, and the account's values, kept per account, may be another session's.
     const account = failure === null || session.info.stopped !== null ? undefined : this.heldAccount(session.info.accountId ?? SYSTEM_DEFAULT_ID);
     const reached = account === undefined ? null : limitEnd(account.limits, working.startedAt, this.handsLimits);
     const limited = reached === null || account === undefined ? null : { name: account.name, value: reached };
