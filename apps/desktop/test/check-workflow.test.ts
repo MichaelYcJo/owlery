@@ -2,122 +2,15 @@
 // The bound of the install in `.github/workflows/check.yml`: each job that
 // runs `pnpm install` runs it in a step named `install` with a
 // `timeout-minutes` of its own, under its job's, so a download that stalls
-// with its connection open ends the step and not the job (#719). The suite
-// holds no YAML parser, so `jobsOf` reads the block style the file is
-// written in: a job's name two spaces in, its keys and `steps:` four, each
-// step's `- ` six and its keys eight, and a `run: |` block deeper. It refuses
-// a step's line that is no key and a `timeout-minutes` that is no whole
-// number, and passes over a line at another depth. It also keeps each key of
-// a job outside its steps, and each key of a step, by its path, as
-// `permissions.actions` or `with.name`. The case of the tree asks for the
+// with its connection open ends the step and not the job (#719). The workflow
+// is read by `check-workflow-reader.ts`. The case of the tree asks for the
 // jobs `unit` and `app` among those that run `pnpm install`, so a change of
 // the file's style that hides their steps from the reader fails it. The
-// cases of the times records and the deal of the shards (issue #1030) read
-// the same jobs.
+// cases of the times records and the deal of the shards (issue #1030) and of
+// where the suite runs (issue #1334) read the same jobs.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ownPath } from "./own-repository";
-
-const CHECK = ownPath(".github/workflows/check.yml", __filename);
-
-/** A step of a job, with the keys the bound reads, and the value of each of its keys by its path. */
-type Step = { name?: string; run?: string; timeout?: number; values: Record<string, string> };
-/** A job of the workflow, with its own timeout, its steps, and the value of each key outside its steps by its path. */
-type Job = { name: string; timeout?: number; steps: Step[]; values: Record<string, string> };
-
-/** The key and the value of a line `<key>: <value>`, or null where the line is no key. */
-const keyOf = (text: string): [string, string] | null => {
-  const key = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(text);
-  return key === null ? null : [key[1] as string, key[2] as string];
-};
-
-/** The value of a key `timeout-minutes`, refused where it is no whole number of minutes. */
-function minutes(value: string, where: string): number {
-  if (!/^[1-9][0-9]*$/.test(value)) throw new Error(`${where}: timeout-minutes is ${JSON.stringify(value)}, which is no whole number of minutes.`);
-  return Number(value);
-}
-
-/** The jobs under `jobs:` of a workflow's text, read by the indentation of its block style. */
-function jobsOf(text: string): Job[] {
-  const lines = text.split("\n");
-  const start = lines.indexOf("jobs:");
-  if (start === -1) throw new Error("The workflow holds no line `jobs:`.");
-  const jobs: Job[] = [];
-  let job: Job | undefined;
-  let step: Step | undefined;
-  let inSteps = false;
-  // The keys of the job, outside its steps, that the line read last stands under, by its depth.
-  let jobPath: string[] = [];
-  // The key of the step a line two spaces deeper stands under.
-  let stepParent: string | undefined;
-  // The indentation a `run: |` block's lines stand deeper than, while one is read.
-  let block: number | undefined;
-  for (const [index, line] of lines.slice(start + 1).entries()) {
-    const where = `line ${start + 2 + index}`;
-    const trimmed = line.trim();
-    if (trimmed === "" || trimmed.startsWith("#")) continue;
-    const indent = line.length - line.trimStart().length;
-    if (indent === 0) break;
-    if (block !== undefined && step !== undefined && indent > block) {
-      step.run = `${step.run ?? ""}${trimmed}\n`;
-      continue;
-    }
-    block = undefined;
-    const named = /^ {2}([A-Za-z0-9_-]+):$/.exec(line);
-    if (named !== null) {
-      job = { name: named[1] as string, steps: [], values: {} };
-      jobs.push(job);
-      step = undefined;
-      inSteps = false;
-      jobPath = [];
-      continue;
-    }
-    if (job === undefined) throw new Error(`${where} stands under jobs: before any job: ${JSON.stringify(line)}`);
-    if (indent === 4) {
-      inSteps = trimmed === "steps:";
-      const timeout = /^timeout-minutes:\s*(.*)$/.exec(trimmed);
-      if (timeout !== null) job.timeout = minutes(timeout[1] as string, where);
-    }
-    if (!inSteps) {
-      const key = keyOf(trimmed);
-      if (key !== null && indent % 2 === 0) {
-        jobPath = [...jobPath.slice(0, (indent - 4) / 2), key[0]];
-        job.values[jobPath.join(".")] = key[1];
-      }
-      continue;
-    }
-    if (indent === 10 && step !== undefined && stepParent !== undefined) {
-      const key = keyOf(trimmed);
-      if (key !== null) step.values[`${stepParent}.${key[0]}`] = key[1];
-      continue;
-    }
-    let pair = trimmed;
-    if (indent === 6 && trimmed.startsWith("- ")) {
-      step = { values: {} };
-      job.steps.push(step);
-      pair = trimmed.slice(2);
-    } else if (indent !== 8) {
-      continue;
-    }
-    if (step === undefined) throw new Error(`${where} stands under steps: of job ${job.name} before any step: ${JSON.stringify(line)}`);
-    const key = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(pair);
-    if (key === null) throw new Error(`${where} of job ${job.name} is no key of a step: ${JSON.stringify(line)}`);
-    const [, name, value] = key as unknown as [string, string, string];
-    step.values[name] = value;
-    stepParent = value === "" ? name : undefined;
-    if (name === "name") step.name = value;
-    if (name === "timeout-minutes") step.timeout = minutes(value, where);
-    if (name === "run") {
-      if (value === "|" || value === ">") {
-        step.run = "";
-        block = 8;
-      } else {
-        step.run = value;
-      }
-    }
-  }
-  return jobs;
-}
+import { CHECK, jobOf, jobsOf, stepOf, type Job } from "./check-workflow-reader";
 
 /** Each job whose steps run `pnpm install`, by its name. */
 const installing = (jobs: Job[]): string[] => jobs.filter((job) => job.steps.some((step) => step.run?.includes("pnpm install") === true)).map((job) => job.name);
@@ -213,20 +106,6 @@ describe("the install's own bound", () => {
   });
 });
 
-/** The job of that name in the tree's `check.yml`. */
-function jobOf(name: string): Job {
-  const job = jobsOf(readFileSync(CHECK, "utf8")).find((one) => one.name === name);
-  if (job === undefined) throw new Error(`check.yml holds no job ${name}.`);
-  return job;
-}
-
-/** The step of `job` whose name opens with `name`. */
-function stepOf(job: Job, name: string): Step {
-  const step = job.steps.find((one) => one.name?.startsWith(name) === true);
-  if (step === undefined) throw new Error(`job ${job.name} holds no step named ${name}.`);
-  return step;
-}
-
 describe("the times records and the deal of the shards", () => {
   it("each shard of unit and the job app names a times record for its test step, and keeps it as an artifact of the run's attempt whether the step passed or failed (A7)", () => {
     const kept = (jobName: string, stepName: string): unknown => {
@@ -270,7 +149,7 @@ describe("the times records and the deal of the shards", () => {
     expect(macOS, "the macOS jobs of one run of check").toBeLessThanOrEqual(5);
     // A deal whose gh stalls ends at its own timeout, under the job's, and a deal that fails or ends there writes no list, so each shard runs vitest's slice.
     expect([deal?.values["continue-on-error"], deal?.values["timeout-minutes"], changes.timeout]).toEqual(["true", "2", 5]);
-    expect([changes.values["permissions.contents"], changes.values["permissions.actions"], changes.values["outputs.shards"], deal?.values.if]).toEqual(["read", "read", "${{ steps.deal.outputs.shards }}", "steps.decide.outputs.decision == 'suite'"]);
+    expect([changes.values["permissions.contents"], changes.values["permissions.actions"], changes.values["outputs.shards"]]).toEqual(["read", "read", "${{ steps.deal.outputs.shards }}"]);
     expect(deal?.run).toContain(`node apps/desktop/scripts/shards.mjs --deal --count=${count} `);
     expect(test.values["env.SHARDS"]).toBe("${{ needs.changes.outputs.shards }}");
     expect(test.run).toContain("node apps/desktop/scripts/shards.mjs --pick=${{ matrix.shard }} --root=apps/desktop");
@@ -281,7 +160,7 @@ describe("the times records and the deal of the shards", () => {
     const job = jobOf("slowdowns");
     const download = job.steps.find((step) => step.values.uses?.startsWith("actions/download-artifact@") === true);
     const list = stepOf(job, "what ran slower than usual");
-    expect([job.values.needs, job.values.if, job.values["runs-on"], job.values["permissions.contents"], job.values["permissions.actions"], job.timeout]).toEqual(["[changes, unit, app]", "always() && needs.changes.outputs.decision == 'suite'", "ubuntu-latest", "read", "read", 5]);
+    expect([job.values.needs, job.values.if, job.values["runs-on"], job.values["permissions.contents"], job.values["permissions.actions"], job.timeout]).toEqual(["[changes, unit, app]", "always() && needs.changes.outputs.decision == 'suite' && github.base_ref == 'main'", "ubuntu-latest", "read", "read", 5]);
     expect([download?.values["continue-on-error"], download?.values["with.pattern"], download?.values["with.path"]]).toEqual(["true", '"*-times-*"', "${{ runner.temp }}/this-run"]);
     expect([list.values["continue-on-error"], list.values["timeout-minutes"], list.values["env.GH_TOKEN"], list.values["env.REPO"], list.values["env.RUN"]]).toEqual(["true", "3", "${{ github.token }}", "${{ github.repository }}", "${{ github.run_id }}"]);
     expect(list.run).toBe('node apps/desktop/scripts/slowdowns.mjs --hosted --current="$RUNNER_TEMP/this-run" --records="$RUNNER_TEMP/earlier-runs" --repo="$REPO" --run="$RUN" --summary="$GITHUB_STEP_SUMMARY"');
@@ -297,5 +176,23 @@ describe("the times records and the deal of the shards", () => {
       [{ name: "keep", if: "always()", with: "", "with.name": "kept" }, { id: "block", run: "|", env: "", "env.SHARDS": "x" }],
       "a: b\n",
     ]);
+  });
+});
+
+describe("where the suite runs (issue #1334)", () => {
+  it("the shards of unit, the job app, the job slowdowns and the step that deals the shards run where changes printed suite and the pull request's base is main, and no other job carries that condition (H1)", () => {
+    const suiteIntoMain = "needs.changes.outputs.decision == 'suite' && github.base_ref == 'main'";
+    const jobs = jobsOf(readFileSync(CHECK, "utf8"));
+    const deal = jobOf("changes").steps.find((step) => step.values.id === "deal");
+    expect([jobOf("unit").values.if, jobOf("app").values.if, jobOf("slowdowns").values.if, deal?.values.if]).toEqual([
+      suiteIntoMain,
+      suiteIntoMain,
+      `always() && ${suiteIntoMain}`,
+      "steps.decide.outputs.decision == 'suite' && github.base_ref == 'main'",
+    ]);
+    // Only the jobs of the suite are skipped by the base: the documents' leg and the one result run on every pull request.
+    expect(jobs.filter((job) => job.values.if?.includes("base_ref") === true).map((job) => job.name)).toEqual(["unit", "app", "slowdowns"]);
+    expect(jobOf("changes").values.if).toBeUndefined();
+    expect(jobOf("check").values.if).toBe("always()");
   });
 });
