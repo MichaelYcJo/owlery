@@ -13,6 +13,7 @@ import type { DaemonOptions } from "./daemon";
 import type { StageModelsStore } from "./stage-models";
 import type { StageRangesStore } from "./stage-ranges";
 import type { BudgetsSubject } from "./daemon-budgets";
+import type { ExpectedSpendSubject } from "./daemon-expected-spend";
 import type { WorkflowReader } from "./workflow-choice";
 import type { LastLook } from "./last-look";
 import type { MachineSubject } from "./daemon-machine";
@@ -81,6 +82,8 @@ export interface DaemonParts {
   stageRanges: StageRangesStore;
   /** The person's budgets of each stage and of each work item: their store, the client's change of them and their send to every client. */
   budgets: BudgetsSubject;
+  /** The expected spend: what each repository's cleared work items spent, read from the ledger and the outcomes only after one of them changed, and the budgets each work item of the lists is expected to pass. */
+  expectedSpend: ExpectedSpendSubject;
   /** The line comments: a work item's pending comments, kept in `line-comments.json` of the run folder, and the send that commits them as one batch. */
   comments: LineCommentStore;
   /** The machine: its caps, the measures of the agents' memory and of the worktrees, the turns of the heavy commands, its reading, and the hold that keeps the Mac awake. */

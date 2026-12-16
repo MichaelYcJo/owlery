@@ -6,6 +6,7 @@
 // sessions (`daemon-role-sessions.ts`) read this before each launch and at
 // each model call a session reports.
 import type { Budget, Budgets } from "../shared/budgets";
+import { type Account, SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
 import type { LedgerEntry, Usage } from "../shared/protocol-ledger";
 import type { StageName } from "../shared/stage-models";
 
@@ -55,6 +56,11 @@ export function workItemSpend(entries: readonly Pick<LedgerEntry, "usage">[]): S
 /** The unit a session's launch is held in: dollars where the latest turn under the account it runs under reported a cost billed for each token (`keyed`), and tokens otherwise. */
 export function launchUnit(keyed: boolean | null): BudgetUnit {
   return keyed === true ? "usd" : "tokens";
+}
+
+/** The unit a session under the account is held in (`launchUnit`), read from the accounts as the store lists them: System default's where the session runs under none, and tokens for an account the list does not hold. */
+export function accountUnit(accounts: readonly Pick<Account, "id" | "keyed">[], accountId: number | null): BudgetUnit {
+  return launchUnit(accounts.find(({ id }) => id === (accountId ?? SYSTEM_DEFAULT_ID))?.keyed ?? null);
 }
 
 /** An amount as a sentence names it: a count of tokens with a comma at each thousand, or dollars with two decimals. */

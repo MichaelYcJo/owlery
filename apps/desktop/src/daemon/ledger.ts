@@ -3,7 +3,8 @@ import { join } from "node:path";
 import type { LedgerEntry, LedgerStage, ModelUsage, Usage } from "../shared/protocol-ledger";
 import { storedKind, storedRoleStage } from "./chain/store";
 
-const FILE = "ledger.jsonl";
+/** The file of the run folder the ledger stands in. */
+export const LEDGER_FILE = "ledger.jsonl";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isCount = (value: unknown): value is number | null => value === null || typeof value === "number";
@@ -124,7 +125,7 @@ export class Ledger {
   private held: LedgerEntry[] = [];
 
   constructor(runDir: string | undefined) {
-    this.file = runDir === undefined ? undefined : join(runDir, FILE);
+    this.file = runDir === undefined ? undefined : join(runDir, LEDGER_FILE);
   }
 
   /** Appends one entry, after the entries held since an append failed. */

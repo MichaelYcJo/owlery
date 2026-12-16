@@ -27,6 +27,7 @@ export function wireClients(root: Wiring): void {
     machine: parts.machine,
     route: parts.route,
     budgets: parts.budgets,
+    expectedSpend: parts.expectedSpend,
     repositories: parts.repositories,
     workItems: parts.workItems,
     reads: parts.reads,

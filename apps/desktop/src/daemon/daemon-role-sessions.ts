@@ -19,7 +19,7 @@ import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { placesFree, type QueueRank, queueOrder } from "./agent-queue";
 import type { AccountStore } from "./accounts";
-import { BudgetReached, type LaunchCap, capReached, launchHold, launchUnit, reachedSays, usageTokens, withCall, workItemSpend } from "./budget-hold";
+import { BudgetReached, type LaunchCap, accountUnit, capReached, launchHold, reachedSays, usageTokens, withCall, workItemSpend } from "./budget-hold";
 import type { BudgetsStore } from "./budgets";
 import type { RefusedCall } from "./chain/answers";
 import type { AccountsSubject } from "./daemon-accounts";
@@ -316,8 +316,7 @@ export class RoleSessionsSubject {
    * the ledger since its creation, as a `readLedger` reads them.
    */
   private holdOf(item: Held["item"], role: RoleStage, accountId: number | null): ReturnType<typeof launchHold> {
-    const keyed = this.accounts.listed().find(({ id }) => id === (accountId ?? SYSTEM_DEFAULT_ID))?.keyed ?? null;
-    return launchHold(this.budgets.get(), role.stage, launchUnit(keyed), () => workItemSpend(this.ledger.read(item.id, item.createdAt).entries));
+    return launchHold(this.budgets.get(), role.stage, accountUnit(this.accounts.listed(), accountId), () => workItemSpend(this.ledger.read(item.id, item.createdAt).entries));
   }
 
   /**
