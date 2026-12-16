@@ -1,0 +1,71 @@
+# Implementation Plan: a release tag whose package run failed shows in the inbox's group of drafts (#1260)
+
+## Technical context
+
+The tree as read at `77ade5581`.
+
+- `apps/desktop/src/daemon/draft-releases.ts` and `apps/desktop/src/daemon/github.ts`: how the daemon runs the person's `gh` in a repository's main checkout, ends a call at its time limit or at the close, and tells a failure apart. The read of `frame/design.md` *Scope* item 1 runs its call the same way (G7, G8).
+- `apps/desktop/src/daemon/daemon-drafts.ts`: the turns of a repository's reads, the timer and the close (G11), which *Scope* item 2 extends.
+- `apps/desktop/src/daemon/head-runs.ts`: what a run passes as (G12).
+- `apps/desktop/src/daemon/daemon-repositories.ts`, `apps/desktop/src/shared/protocol-repository.ts` and `apps/desktop/src/shared/protocol-github.ts`: where each `Repository` is built, and the types of H1.
+- `apps/desktop/src/renderer/view/drafts.ts` and `apps/desktop/src/renderer/drafts.ts`: the group of drafts, which *Scope* item 4 extends.
+- `apps/desktop/test/fixtures/sample-gh/gh` (G15), `apps/desktop/test/screenshots-views.ts` (G13) and `apps/desktop/test/draft-releases-view.test.ts`: the scene's stand-in, the view `drafts`, and the built-app case of the group.
+
+## Alternatives considered
+
+| Approach | Failure scenario | Verdict |
+|---|---|---|
+| 1. The read of the tags' runs runs in a repository's turn of `apps/desktop/src/daemon/daemon-drafts.ts`, after its drafts' read, and its call and judgment stand in `apps/desktop/src/daemon/tag-runs.ts` | A defect in the tags' read holds up the next repository's turn until the call's time limit. | chosen: the judgment of F1 reads the release tags and the permission of the same turn (F8), and the drafts' subject already holds the turns, the timer, the queue of one repository at a time and the close that the tags' read needs (G11). The subject becomes "the reads of a repository's releases and of the runs at its tags", which is one subject, and the call with its judgment is a module of its own. |
+| 1a. A subject of its own for the tags' runs, with its own queue, timer and close | Two queues run two calls of one repository at once and two reads at the same moment of GitHub's limit; the tags' subject has to read the drafts' subject's permission and release tags across subjects, and the root wires one more subject. | rejected |
+| 2. A call of its own, apart from the drafts' call (H2) | Two processes of `gh` a turn for a repository whose person can push, where one could do. | chosen: `gh` exits 1 where GitHub refuses part of a query (G7), so a refusal of the suites, as a fine-grained token might meet (G9), would take the drafts away with it. |
+| 2a. The tags and their suites in the drafts' query | Where GitHub refuses the suites, every read of the drafts fails, and the inbox loses the group it shows today. | rejected |
+| 2b. One REST call of the newest 100 runs of pushes, matched to the tags' names | In a repository whose branches are pushed often, the tag's run leaves the newest 100 within a day, and a run's `head_branch` does not tell a tag from a branch of the same name; the tags take a second call. | rejected |
+| 2c. One REST call of the runs of each tag | Ten calls a read where one does, each on the person's limit of REST calls. | rejected |
+| 3. The newest 10 tags by the date of their commit, and the first 100 suites of each tag's commit (G2, G3) | A repository that pushes more than 10 tags between two reads, or a tag on an old commit, reads past the failed tag; a commit with more than 100 suites before the tag's push hides the tag's suite (F6). | chosen: the call at 10 tags stood well inside the time and the nodes GitHub allows one call, at the cost and the bytes `frame/design.md` G8 measured; 100 is the most a connection gives (G8), and the tag's suite stood among the first suites of each commit (G3). The limits outside the repository that bound both numbers are G8's. |
+| 3a. The newest 100 tags | A call of up to 10,000 suites, about ten times G8's bytes, nearer the 10 s at which GitHub ends a request, for tags whose failure the owner left long ago. | rejected |
+| 3b. Only the tags newer than the newest tag that has a release | A hotfix tag released after a minor tag whose run failed hides the minor's failure, whose build is still missing. | rejected |
+| 4. A tag shows where the newest suite of any workflow at its push ended without passing and no release of the tag stands, draft or published (F1, F2) | A repository that tags without releases, and whose tests run at a tag's push and fail, shows that tag until it leaves the newest 10. | chosen: Owlery reads any repository, which names its workflows as it likes, so the read cannot know which workflow is the package's; the release that stands is what says the build is there, whichever run made it (G5). |
+| 4a. The row goes only when the tag's own run succeeds | A run a person dispatches names no tag (G5), so a tag rebuilt that way keeps its row beside the draft that run left. | rejected |
+| 4b. Only a workflow named `package`, or only tags named `v*` | A repository whose workflow or tags are named otherwise never shows a failure. | rejected |
+| 5. The tags' runs are read in the drafts' turns, with no timer of their own | A run that fails a minute after a read waits up to 15 minutes to show while a window stays open; the refresh shows it at once. | chosen: at the cost of a read that `frame/design.md` G8 measured, each repository whose person can push spends 4 more points an hour at the drafts' interval of G11, and a package run lasts minutes (G10), so a faster timer would mostly read runs still under way. The limits are G8's; the reads run one at a time, so they reach neither GitHub's points a minute nor its requests at once. |
+| 5a. A timer of its own, every minute | 60 points an hour for each repository, spent on the limit the person's own `gh` and the pull request watch share. | rejected |
+| 6. The failed tags' rows stand in the group of drafts, before the drafts (F4) | A person who reads only the group's first rows sees the failures and not the drafts. | chosen: the issue names the group of drafts; a failed run asks the owner to act, where a draft may wait as long as the owner chooses. |
+| 6a. A group of its own after the drafts | Two groups after the states' groups for one question, whether a release's build stands, and a second head and count. | rejected |
+| 6b. Rows mixed with the drafts by time | A failure older than a newer draft stands under it, after a row that asks nothing of the person now. | rejected |
+| 7. Whether the release tags of F1 come from the drafts' read of the same turn or from the tags' call's own query, and the spelling of the call's arguments | | left to the build: phase 2 stands on the spelling, since its stand-in `gh` answers the call by its arguments; phase 1 writes the spelling, and where the release tags come from, in `trail/phases/phase-1.md` under `## What this phase found`, where phase 2's crafter reads them. |
+| 8. The failed read of the tags' runs has fields of its own (H1) | A window draws one more sentence where both reads fail. | chosen: a refusal of the suites under a read of drafts that succeeds would otherwise say that the drafts' read failed (F7). |
+| 8a. The failure in `draftsFailure` | The drafts' sentence says GitHub's latest read failed while the drafts it shows are fresh. | rejected |
+| 9. A run passes where its suite concluded `SUCCESS`, `NEUTRAL` or `SKIPPED`, as `apps/desktop/src/daemon/head-runs.ts` reads a run (G12) | A workflow that skipped its package job by a condition and left no draft shows no row. | chosen: a skipped run built nothing and failed nothing, and the person sees no draft and no failure, which is true. #1375 concerns checks stored as passed, and this read stores no check. |
+| 9a. `SKIPPED` counts as failed | Each tag whose other workflows skip their jobs at a tag's push shows a row with nothing to fix. | rejected |
+| 10. The words of a failed tag's row, of the group's head and of the failed read's sentence | | left to the build: no program reads them, the build writes them into the forms of *Scope* item 5 under `docs/design.md` *The voice of the window's words*, and the round reads the shot against those rows. |
+| 11. The name of the scene's failed tag and the values of its suite | | left to the build: the rule of `## Rule changes` fixes what the view shows, the shot and the built-app case read the stand-in's answer, and no other program reads the name. |
+| 12. Where the content goes if `apps/desktop/test/screenshots-views.ts` (G13) would pass 1,000 lines | | left to the build: no other person, program or later phase breaks on which helper moves to a file beside it; the case of the bound fails the suite where the file passes the limit, and the proofer judges each grown file by `node scripts/file-sizes-notice.mjs --grew <base>`. |
+
+## Phases
+
+| Phase | Stands on | Delivers | Verified by | Status |
+|---|---|---|---|---|
+| 1 | nothing | The daemon reads the runs at each repository's newest tags through the person's `gh` and sends every window the tags whose run failed and that have no release: the read and its failures, when it reads and what it holds, the fields on each repository, the opening comments of the daemon's modules of G14, and the two operations of `## Rule changes` on `docs/architecture.md` and `docs/architecture.ko.md`. *Scope* items 1, 2, 3 and 7. Delivers H1 and H2. | In `apps/desktop`: `node scripts/test-in-electron.mjs` with the test files `node apps/desktop/scripts/tests-reading.mjs <the phase's paths>` prints, each added or changed file of the layers `process` and `daemon` once more under `OWLERY_TEST_SLOW=1`, and `pnpm run typecheck`. The run on the real path, within 2 minutes: a probe under the crafter's scratch folder starts the daemon this phase built with `draftReleases` on and the person's `gh`, adds a clone of this repository, connects as a client, and reads the repository's `failedTags` in the `ready` or the `inbox` it sends. It proves only that the call of H2 goes to GitHub and is read: `failedTags` is `[]` with no `failedTagsFailure`, since every tag of this repository with a run has passed (G6). The failure on the real path is `frame/questions.md` Q1. | |
+| 2 | H1, H2 | A person sees in the inbox's group of drafts each tag whose run failed and that has no release, and opens the run on GitHub with a press: its row before the drafts, the sentence of a read that failed, the forms in both editions of `docs/design.md`, the scene's stand-in that answers the read so the shots show the row, the shots, the opening comments of the window's modules and of the stand-in of G14, and the four operations of `## Rule changes` on `docs/product.md`, `docs/design.md` and their `.ko.md` editions. *Scope* items 4 to 7. | In `apps/desktop`: `node scripts/test-in-electron.mjs` with the listed test files, `apps/desktop/test/view-drafts.test.ts` and `apps/desktop/test/draft-releases-view.test.ts` among them, each added or changed file of the layer `app` once more under `OWLERY_TEST_SLOW=1`, `pnpm run typecheck`, and `pnpm --filter @owlery/desktop run screenshots`, each heavy command through the runner where the session has one. The run on the real path, within 5 minutes: the built app started in the background as the screenshot command starts it, on a clone of this repository with the person's `gh` and its daemon's switch on, with its inbox's page captured. It proves only that the window draws what the real read gives: the group shows the drafts `gh release list` lists at that time, no failed tag's row and no sentence of a failed read. The failure on the real path is `frame/questions.md` Q1. | |
+
+## Overlap with the release
+
+Read on 2026-12-17. #1261's frame was read in its worktree before it was committed; the other items' rows stand on their issues and the milestone's description.
+
+| Work item | Where both change | Merges first | Grounds |
+|---|---|---|---|
+| #1261 | Both read `Repository.drafts` and change the screenshot run, #1261 the view `release` and its scene, this work the stand-in's answer and the view `drafts`. Both change `docs/architecture.md` and `docs/architecture.ko.md` *Code runs the order, the orchestrator judges*, in different paragraphs. #1261's frame adds no daemon read and no field of `Repository`, and keeps the stand-in's answer to the drafts' read. | #1261 | Its diff stands in the dialog alone and is the smaller, so it is likelier cleared first; this work's build meets its scene in its merge of the base, and the settle joins the two operations on the section. |
+| #1375 | No file in common: it changes how the daemon stores a pull request's checks, and this work reads suites of a tag and stores no check (*Alternatives considered* row 9). It carries the release's version move. | #1375 | It is the release's first pull request, and this work's build merges the base after it, as `routing.md` orders. |
+| #1101, #1257, #1100 | They show an account's usage and a work item's expected spend. Where #1100 adds a field of `Repository` or a part of the inbox, the two meet in `apps/desktop/src/shared/protocol-repository.ts` or in the inbox's page, one field or one call apart. | either | Whichever merges second meets one more field or call in its merge of the base. |
+| #1373, #1374, #1377 | No file of this work's *Scope*: the first two change the pull request's checks and stage, and #1377 the dialogs' height. | either | Neither reads the other's change. |
+
+## Operational impact
+
+No migration, no new environment variable and no new dependency. The daemon makes one more call of the person's `gh` for each repository whose person can push to it, in each of the drafts' turns: when a window connects, at the refresh, at a repository's adding, and every 15 minutes while a window is connected. Each costs 1 point of the person's GraphQL limit (`frame/design.md` G8). This pull request carries no version move.
+
+The texts of the follow-up issues of `frame/design.md` *What the daemon could do beyond the issue* stand in the framer's scratch folder, for the orchestrator to file.
+
+## Judgments of the run
+
+| Date | Judgment | Grounds | Judged against |
+|---|---|---|---|
