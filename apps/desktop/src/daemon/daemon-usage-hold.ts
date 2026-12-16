@@ -161,7 +161,9 @@ export class UsageHoldSubject {
    * the hold gives. A chain whose work item's pull request merged while it
    * rested is not written again: its start is asked, which refuses it. A
    * start refused leaves the chain `stopped` as
-   * `chain-restart.ts#restartStopped` gives it. A daemon that closes ends
+   * `chain-restart.ts#restartStopped` gives it where nothing holds it any
+   * more, and with the refusal's sentence alone where a value still holds
+   * it. A daemon that closes ends
    * the turn at its next chain. The timer is set again at the turn's end.
    */
   private async turn(): Promise<void> {
@@ -181,7 +183,10 @@ export class UsageHoldSubject {
       try {
         await this.startResting(item.id);
       } catch (error) {
-        const stopped = restartStopped(this.store.workItem(item.id)?.item.chain, "usage", error instanceof Error ? error.message : String(error), () => this.now());
+        const why = error instanceof Error ? error.message : String(error);
+        const chain = this.store.workItem(item.id)?.item.chain;
+        // A read that still holds the chain did not release it, so the stop says the refusal alone, the merged pull request's sentence (S6), and not that the limit let it go.
+        const stopped = owed === "starts" ? restartStopped(chain, "usage", why, () => this.now()) : chain ? { ...chain, state: "stopped" as const, says: why, since: this.now() } : null;
         if (stopped !== null) this.chainSet(item.id, stopped);
       }
     }

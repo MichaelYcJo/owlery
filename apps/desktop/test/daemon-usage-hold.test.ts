@@ -152,8 +152,8 @@ describe("the turn of a chain that rests on its account's usage limit", () => {
     const c = await mergedMeanwhile(stood, id);
     expect(await c.asked({ type: "refreshUsage", requestId: 1, id: 0 })).toMatchObject({ type: "done" });
     const stopped = await c.chain(id, "stopped");
-    // The refresh runs a session of its own, and no role's session starts.
-    expect([stopped.says, stopped.resumesAt, stopped.stages, stood.started.flatMap(({ role }) => (role ? [role.role] : []))]).toEqual([`The chain did not start again once the usage limit no longer held it. ${MERGED_SAYS}`, RESETS, [], []]);
+    // The refresh runs a session of its own, and no role's session starts. The limit still holds the chain, so its sentence is the refusal alone, and says nothing of the limit letting it go.
+    expect([stopped.says, stopped.resumesAt, stopped.stages, stood.started.flatMap(({ role }) => (role ? [role.role] : []))]).toEqual([MERGED_SAYS, RESETS, [], []]);
   });
 });
 
