@@ -664,7 +664,7 @@ export class PullRequestSubject {
     found = { ...found, ...commentsCarried(current.pullRequest, found.url) };
     this.store.setWorkItem(item.id, { pullRequest: found });
     this.settleFailures(item.id, found.failedChecks ?? [], owed);
-    // A pull request found owes its comments read as at a first read where its address is not the one the last comments read read, and otherwise where its `updatedAt` moved (`daemon-pull-request-comments.ts#commentsDue`).
+    // A pull request found owes its comments read as at a first read where this daemon made no comments read of the work item, or made its last one of another address, and otherwise where its `updatedAt` moved (`daemon-pull-request-comments.ts#commentsDue`).
     this.comments.readStored(item.id, found, item.worktree, updatedAt);
     return true;
   }
