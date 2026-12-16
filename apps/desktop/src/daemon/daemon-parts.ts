@@ -35,6 +35,7 @@ import type { ArchiveSubject } from "./daemon-archive";
 import type { CreationSubject } from "./daemon-creation";
 import type { ReadyKeeper } from "./ready-worktree";
 import type { ReleasesSubject } from "./daemon-releases";
+import type { ReleaseCloseSubject } from "./daemon-release-close";
 import type { ReadsSubject } from "./daemon-reads";
 import type { DiffsSubject } from "./daemon-diffs";
 import type { LineCommentsSubject } from "./daemon-line-comments";
@@ -125,6 +126,8 @@ export interface DaemonParts {
   handGit: HandGitSubject;
   /** The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with. */
   pullRequest: PullRequestSubject;
+  /** Each release's close: its pull request into the default branch, its merge where the person gave it and its tag. */
+  releaseClose: ReleaseCloseSubject;
   /** The press of "Merge" in a work item's view: the person's own merge of its pull request. */
   mergePullRequest: MergePullRequestSubject;
   /** A person's press that opens a work item's pull request (`daemon-open-pull-request.ts`). */

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DAEMON_ENDED, type NewRelease, RELEASES_FILE, ReleaseStore, releaseOf, releasesSetAsideNotice } from "../src/daemon/releases";
-import type { Release } from "../src/shared/protocol-release";
+import type { Release, ReleaseClose } from "../src/shared/protocol-release";
 import { removeFolder } from "./remove-folder";
 
 const cleanups: (() => void)[] = [];
@@ -45,7 +45,7 @@ const ANSWERS: NewRelease["answers"] = {
 };
 const NEW: NewRelease = { repositoryId: 2, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [919, 917, 147], versionMove: 917, order: "Track 1: #919, #917.", answers: ANSWERS };
 /** The release `NEW` adds as the first: H1's fields, nothing cut, taken or handed over yet. */
-const ADDED: Release = { id: 1, ...NEW, branch: "release/v0.8.0", cutFrom: null, milestone: null, request: null, state: "opening", stopped: null, openedAt: PRESS };
+const ADDED: Release = { id: 1, ...NEW, branch: "release/v0.8.0", cutFrom: null, milestone: null, request: null, state: "opening", stopped: null, openedAt: PRESS, close: null };
 const fileOf = (runDir: string): { nextReleaseId: number; releases: Record<string, unknown>[] } & Record<string, unknown> => JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8"));
 
 describe("the releases the daemon keeps", () => {
@@ -130,12 +130,12 @@ describe("the releases the daemon keeps", () => {
 
   it("lists a release of a state a later build gave as it stands, changes it by nothing, and writes back each field it does not know, in a release, inside a field of one, and beside the list (A14)", () => {
     const runDir = runFolder();
-    const later = { ...ADDED, id: 3, state: "closed", closedAt: PRESS + 1, milestone: { number: 33, title: "release: 0.8.0", url: "u", made: false, dueOn: "2027-01-01" } };
+    const later = { ...ADDED, id: 3, state: "paused", closedAt: PRESS + 1, milestone: { number: 33, title: "release: 0.8.0", url: "u", made: false, dueOn: "2027-01-01" } };
     const known = { ...ADDED, id: 4, version: "0.9.0", branch: "release/v0.9.0", state: "open", answers: { ...ANSWERS, releaseMerge: { ...ANSWERS.releaseMerge, by: "owlery", asked: "later" } } };
     writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 5, releases: [later, known], kept: { by: "a later build" } }));
     const store = new ReleaseStore(runDir, () => PRESS);
     expect(store.releases().map(({ id, version, state }) => ({ id, version, state }))).toEqual([
-      { id: 3, version: "0.8.0", state: "closed" },
+      { id: 3, version: "0.8.0", state: "paused" },
       { id: 4, version: "0.9.0", state: "open" },
     ]);
     expect(store.set(3, { state: "open" })).toBe(false);
@@ -199,6 +199,84 @@ describe("the releases the daemon keeps", () => {
       { ...ADDED, openedAt: undefined },
     ];
     expect(broken.map(releaseOf)).toEqual(broken.map(() => null));
+  });
+
+  describe("the close of a release (#1107, H1)", () => {
+    const READ = PRESS + 60_000;
+    const CLOSE: ReleaseClose = { pullRequest: { number: 1330, url: "https://github.com/owner/project/pull/1330" }, mergeCommit: null, tagged: false, says: "waits for its checks", readAt: READ };
+    /** A store with the release `ADDED` made `open`, in a run folder of its own. */
+    function opened(): { runDir: string; store: ReleaseStore } {
+      const runDir = runFolder();
+      const store = new ReleaseStore(runDir, () => PRESS);
+      store.add(NEW);
+      store.set(1, { state: "open" });
+      return { runDir, store };
+    }
+
+    it("reads a release whose file holds no close, or one that is null or not of H1's form, with a null close, and keeps the file's other fields", () => {
+      const { close: _close, ...without } = ADDED;
+      expect(releaseOf(without)).toEqual(ADDED);
+      for (const bad of [null, 5, [], { ...CLOSE, tagged: "yes" }, { ...CLOSE, pullRequest: { number: 0, url: "u" } }, { ...CLOSE, readAt: "now" }, { ...CLOSE, mergeCommit: 7 }]) {
+        expect(releaseOf({ ...ADDED, close: bad })?.close, JSON.stringify(bad)).toBeNull();
+      }
+      expect(releaseOf({ ...ADDED, close: CLOSE })?.close).toEqual(CLOSE);
+      expect(releaseOf({ ...ADDED, close: { ...CLOSE, pullRequest: null, says: null } })?.close).toEqual({ ...CLOSE, pullRequest: null, says: null });
+    });
+
+    it("moves a release from open to closing and from closing to closed, writes its close whole, and a store started on the run folder reads both back", () => {
+      const { runDir, store } = opened();
+      expect(store.setClose(1, { ...CLOSE, pullRequest: null, says: "waits for 1 work item" })).toBe(true);
+      expect(store.release(1)).toMatchObject({ state: "open", close: { pullRequest: null, says: "waits for 1 work item" } });
+      expect(store.setClose(1, CLOSE, "closing")).toBe(true);
+      expect(fileOf(runDir).releases[0]).toMatchObject({ state: "closing", close: CLOSE });
+      expect(store.setClose(1, { ...CLOSE, says: null, readAt: READ + 1 })).toBe(true);
+      expect(store.release(1)?.state).toBe("closing");
+      const closed: ReleaseClose = { pullRequest: CLOSE.pullRequest, mergeCommit: "a".repeat(40), tagged: true, says: null, readAt: READ + 2 };
+      expect(store.setClose(1, closed, "closed")).toBe(true);
+      expect(new ReleaseStore(runDir).release(1)).toEqual({ ...ADDED, state: "closed", close: closed });
+    });
+
+    it("moves nothing back and changes no release that is opening, closed, of another state or unknown", () => {
+      const { runDir, store } = opened();
+      store.add({ ...NEW, version: "0.9.0" });
+      expect(store.setClose(2, CLOSE)).toBe(false);
+      expect(store.setClose(7, CLOSE)).toBe(false);
+      expect(store.setClose(1, { ...CLOSE, tagged: true }, "closed")).toBe(true);
+      expect(store.setClose(1, CLOSE, "closing")).toBe(false);
+      expect(store.release(1)).toMatchObject({ state: "closed", close: { tagged: true } });
+      expect(store.release(2)).toMatchObject({ state: "opening", close: null });
+      writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [{ ...ADDED, state: "paused" }] }));
+      expect(new ReleaseStore(runDir).setClose(1, CLOSE)).toBe(false);
+    });
+
+    it("sets the answer again on who merges the release and tags it of a release that reads open or closing, writes back each field of the answers it does not know, and changes no other release (round 1's finding 5)", () => {
+      const { runDir, store } = opened();
+      store.add({ ...NEW, version: "0.9.0" });
+      const again = { by: "owlery" as const, words: "Owlery merges it into main and tags it", at: PRESS + 1 };
+      writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ ...fileOf(runDir), releases: fileOf(runDir).releases.map((release) => ({ ...release, answers: { ...(release.answers as object), notes: "a later build" } })) }));
+      const read = new ReleaseStore(runDir, () => PRESS);
+      expect(read.answerReleaseMerge(1, again)).toBe(true);
+      expect(new ReleaseStore(runDir).release(1)?.answers).toEqual({ ...ANSWERS, releaseMerge: again });
+      expect(fileOf(runDir).releases[0]?.answers).toMatchObject({ notes: "a later build", releaseMerge: again });
+      expect(read.setClose(1, CLOSE, "closing")).toBe(true);
+      expect(read.answerReleaseMerge(1, { ...again, by: "person" })).toBe(true);
+      expect(read.release(1)?.answers.releaseMerge.by).toBe("person");
+      expect([read.answerReleaseMerge(2, again), read.answerReleaseMerge(7, again)]).toEqual([false, false]);
+      expect(read.release(2)?.answers).toEqual(ANSWERS);
+      expect(read.setClose(1, CLOSE, "closed")).toBe(true);
+      expect(read.answerReleaseMerge(1, again)).toBe(false);
+      expect(store.release(1)?.state).toBe("open");
+    });
+
+    it("lists a release that reads closing or closed as it stands, and writes back each field of its close that it does not know (A12)", () => {
+      const runDir = runFolder();
+      const later = { ...ADDED, state: "closing", close: { ...CLOSE, notes: ["a later build"] } };
+      writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [later] }));
+      const store = new ReleaseStore(runDir, () => PRESS);
+      expect(store.release(1)).toEqual({ ...ADDED, state: "closing", close: CLOSE });
+      expect(store.setClose(1, { ...CLOSE, says: null })).toBe(true);
+      expect(fileOf(runDir).releases[0]?.close).toEqual({ ...CLOSE, says: null, notes: ["a later build"] });
+    });
   });
 
   it("keeps its releases in memory where its file cannot be written, which its log says once", () => {
