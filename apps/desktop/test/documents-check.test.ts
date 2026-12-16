@@ -34,9 +34,15 @@ function tree(files: Record<string, string | null> = {}): string {
   return folder;
 }
 
-/** Runs the command in `folder`, as `node scripts/documents-check.mjs` runs at the repository's top. */
-function check(folder: string): { status: number | null; stdout: string; stderr: string } {
-  const ran = spawnSync(process.execPath, [COMMAND], { cwd: folder, encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
+/**
+ * Runs the command in `folder`, as `node scripts/documents-check.mjs` runs at
+ * the repository's top, in this run's environment without `GITHUB_ACTIONS`
+ * and with each variable of `vars`.
+ */
+function check(folder: string, vars: Record<string, string> = {}): { status: number | null; stdout: string; stderr: string } {
+  const env = { ...process.env };
+  delete env.GITHUB_ACTIONS;
+  const ran = spawnSync(process.execPath, [COMMAND], { cwd: folder, encoding: "utf8", env: { ...env, ELECTRON_RUN_AS_NODE: "1", ...vars } });
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
 }
 
@@ -75,6 +81,13 @@ describe("the documents' leg", () => {
   it("reads the documents of docs/ itself alone, and takes a .ko.md for a twin and never for a document", () => {
     const ran = check(tree({ "docs/notes/c.md": DOCUMENT, "docs/d.ko.md": DOCUMENT }));
     expect(ran).toEqual({ status: 0, stdout: "The documents' leg passed: 2 documents, each with its Korean twin.\n", stderr: "" });
+  });
+
+  it("refuses a run whose environment defines GITHUB_ACTIONS, whatever its value, and names the value it read", () => {
+    for (const value of ["true", ""]) {
+      const ran = check(tree(), { GITHUB_ACTIONS: value });
+      expect(ran).toEqual({ status: 1, stdout: "", stderr: `GITHUB_ACTIONS is defined in this run, as ${JSON.stringify(value)}, and the documents' leg refuses a run where it is defined (the probe of issue #1365).\n` });
+    }
   });
 
   it("refuses a folder with no README.md, so a run from another folder than the repository's top reads nothing and fails", () => {
