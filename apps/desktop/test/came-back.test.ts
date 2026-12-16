@@ -86,7 +86,8 @@ describe("what came back on a way back (#72, H4)", () => {
     writeBatch(made.repo, 1, [LEE]);
     const before = commitAll(made.repo, "chore: hand a comment");
     clearAgain(made.repo, 2, before);
-    writeBatch(made.repo, 3, [OWN]);
+    // Batch 10 stands after batch 2, though git lists its file first.
+    writeBatch(made.repo, 10, [OWN, RECORDS]);
     writeBatch(made.repo, 2, [RECORDS, LEE, OWN, GONE]);
     commitAll(made.repo, "chore: hand what came back from the pull request");
     expect(await made.read(lapsed(before))).toEqual({
@@ -94,6 +95,7 @@ describe("what came back on a way back (#72, H4)", () => {
         { kind: "check", name: "records", batch: 2, close: "open" },
         { kind: "comment", name: "lee", batch: 2, close: "open" },
         { kind: "comment", name: null, batch: 2, close: "open" },
+        { kind: "check", name: "records", batch: 10, close: "open" },
       ],
       cleared: null,
     });
@@ -137,6 +139,29 @@ describe("what came back on a way back (#72, H4)", () => {
     git(made.repo, "checkout", "--quiet", BRANCH);
     expect(await made.read(lapsed(elsewhere))).toBeNull();
     expect(await made.read(lapsed("f".repeat(40)))).toBeNull();
+  });
+
+  it("reads a cleared way back from the newest earlier verdict that cleared a commit the head holds, up to the cleared commit and no further, and a lapse of a commit the head does not hold as nothing (W5)", async () => {
+    const made = clearedBranch();
+    writeBatch(made.repo, 1, [LEE]);
+    const first = commitAll(made.repo, "chore: hand a comment");
+    clearAgain(made.repo, 2, first);
+    writeBatch(made.repo, 2, [RECORDS]);
+    commitAll(made.repo, "chore: hand a failed check");
+    // A verdict that cleared a commit of another line, which holds batch 2 and the head does not.
+    git(made.repo, "checkout", "--quiet", "-b", "elsewhere");
+    write(made.repo, "other.txt", "Other\n");
+    const elsewhere = commitAll(made.repo, "feat: other");
+    git(made.repo, "checkout", "--quiet", BRANCH);
+    clearAgain(made.repo, 3, elsewhere);
+    write(made.repo, "feature.txt", "A greeting.\n");
+    const fixed = commitAll(made.repo, "fix: end the greeting");
+    clearAgain(made.repo, 4, fixed);
+    // A batch handed after the cleared commit is the next way back's.
+    writeBatch(made.repo, 3, [GONE]);
+    commitAll(made.repo, "chore: hand another comment");
+    expect(await made.read(cleared(fixed))).toEqual({ events: [{ kind: "check", name: "records", batch: 2, close: "open" }], cleared: fixed });
+    expect(await made.read(lapsed(elsewhere))).toBeNull();
   });
 
   it("gives no section of a batch record the reader refuses, and says in the log which record and why, while the other batches still read (W5)", async () => {
