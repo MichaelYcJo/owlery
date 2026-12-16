@@ -1,15 +1,17 @@
 // The inspection sheet of a work item's view, in the stage's place behind
 // the back's tab: its drawing from the records
 // and the ledger it asks the daemon for, the records shown under its
-// lines, and the role of the approval line whose stages it marks. What it
-// says is ./view/inspection, and its parts are drawn by ./shared,
-// `backParts`.
+// lines, the role of the approval line whose stages it marks, and the
+// drawing of its parts (`backParts`). What it says is ./view/inspection, and
+// the pieces it draws with are ./shared's.
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import type { BackRecords } from "../shared/protocol-back-records";
 import type { WorkItem } from "../shared/protocol-work-item";
-import type { StageLine } from "../shared/inspection-sheet";
-import { backParts, byId, held, type RecordShown, request, send, stageKey } from "./shared";
-import { BACK_READING, backKey, backShown, noStageSays, untakenSays } from "./view/inspection";
+import type { Inspection } from "../shared/protocol-chain";
+import { STAGE_COLUMNS, type Back, type EarlierPart, type FindingLine, type RoundPart, type StageLine, modelText } from "../shared/inspection-sheet";
+import { byId, held, item, listOf, markPlace, opener, part, request, row, send, withCode } from "./shared";
+import { BACK_READING, backKey, backShown, markedBy, noStageSays, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, untakenSays } from "./view/inspection";
+import { inspectionShown } from "./view/inspection-words";
 import { type Role } from "./view/stages";
 import { viewed, placeInFront, putInFront, showView } from "./screens";
 import { openFinding } from "./diff-view";
@@ -23,14 +25,14 @@ export let backAsked: { workItemId: number; key: string; recordsRequest: number;
 export let picked: Role | null = null;
 // Whether the sheet scrolls to the first part it marks once both readings have answered: a press of a place sets it and that scroll clears it, so a later list keeps the person's scroll.
 let scrollOwed = false;
-// The records the person asked to see under the sheet's lines, by each line's key (./shared, `stageKey`), each path with the daemon's answer, and the requests that wait, each with its line's key and its path. They go with the sheet, and when the sheet is asked for again, since the head they were read at may say otherwise now. A request whose line let it go waits as null until the daemon answers it, so its answer or its refusal is let go and said nowhere else.
+// The records the person asked to see under the sheet's lines, by each line's key (`stageKey`), each path with the daemon's answer, and the requests that wait, each with its line's key and its path. They go with the sheet, and when the sheet is asked for again, since the head they were read at may say otherwise now. A request whose line let it go waits as null until the daemon answers it, so its answer or its refusal is let go and said nowhere else.
 const recordsShown = new Map<string, RecordShown[]>();
 const recordAsks = new Map<number, { key: string; path: string } | null>();
 export const back = byId("back");
 
 /**
  * Draws the inspection sheet of the view's work item in the back's place
- * (./view/inspection, `backShown`; ./shared, `backParts`), and asks the daemon for its
+ * (./view/inspection, `backShown`; `backParts`), and asks the daemon for its
  * records and its ledger, both at once, where nothing was asked for this
  * work item yet or a later list gives another key. While a second ask waits,
  * the back drawn from the first answers stays, and a list that changes
@@ -170,4 +172,208 @@ export function takeBackRefusal(requestId: number, refusal: string): boolean {
 /** Makes a role the one whose place of the approval line was pressed last, or none. */
 export function setPicked(role: Role | null): void {
   picked = role;
+}
+
+/** A record's text as the sheet shows it under a stage's line: its path, and the text with whether the daemon cut it, or the daemon's refusal, or neither while the answer is awaited. */
+interface RecordShown {
+  path: string;
+  text: string | null;
+  cut: boolean;
+  refusal: string | null;
+}
+
+/**
+ * What a work item's view draws its sheet with beyond the back: the role
+ * whose stages are marked, the sentence of a picked role with no stage on
+ * the sheet, the records shown under a line, or nothing where its record is
+ * hidden, and the act a press of a line's "Show the record" calls.
+ */
+interface SheetActs {
+  picked: Role | null;
+  noStage: string | null;
+  shown: (line: StageLine) => readonly RecordShown[] | undefined;
+  show: (line: StageLine) => void;
+  /** Opens the place at `place`, from 0, of the finding of that number of round `round` in the Changes tab. */
+  openPlace: (round: number, finding: number, place: number) => void;
+}
+
+/** A stage line's key in the sheet: its kind and its round, which name the records it left. */
+function stageKey(line: StageLine): string {
+  return `${line.kind} ${String(line.round)}`;
+}
+
+/**
+ * One stage's line of the back: its name, its model, how it ended, its time, its
+ * tokens, its cache and its cost, each in a cell under `STAGE_COLUMNS`, and
+ * under them, spanning them, its second row: the line's facts as sentences
+ * (./view/inspection, `stageFacts`), "Show the record" where the line names a record,
+ * and each record's text the person asked for, under its path where the line
+ * names more than one, whole and plain, never markup. A line of the picked
+ * role's kinds is marked.
+ */
+function stageLine(line: StageLine, acts: SheetActs | undefined): HTMLElement {
+  const cost = part("cost", "");
+  if (line.cost === "none") cost.append("No cost reported");
+  else if (line.cost !== null) cost.append(line.cost.amount, ...(line.cost.converted ? [" ", part("converted", "converted")] : []));
+  const element = item(
+    acts !== undefined && markedBy(line.kind, acts.picked) ? "stage marked" : "stage",
+    part("name", line.name),
+    part("model", modelText(line.model)),
+    part(line.failed ? "ended failed" : "ended", line.ended ?? ""),
+    part("time", line.time ?? ""),
+    part("tokens", line.tokens === null ? "" : `${line.tokens.input} / ${line.tokens.output}`),
+    part("cache", line.tokens === null ? "" : `${line.tokens.cacheRead} / ${line.tokens.cacheWritten}`),
+    cost,
+  );
+  element.dataset.line = stageKey(line);
+  const facts = stageFacts(line);
+  const offers = acts !== undefined && line.record.length > 0;
+  if (facts.length === 0 && !offers) return element;
+  const second = document.createElement("div");
+  second.className = "second";
+  if (facts.length > 0) second.append(withCode("facts", facts.join(" ")));
+  if (offers) {
+    const shown = acts.shown(line);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "quiet show";
+    button.textContent = shown === undefined ? RECORD_SHOWS : RECORD_HIDES;
+    button.title = shown === undefined ? "Show the record this stage left, as the branch's head commit holds it" : "Hide the record this stage left";
+    button.setAttribute("aria-expanded", String(shown !== undefined));
+    button.addEventListener("click", () => acts.show(line));
+    second.append(button);
+    for (const record of shown ?? []) {
+      if (line.record.length > 1) second.append(withCode("record-path", `\`${record.path}\``, "p"));
+      if (record.refusal !== null) second.append(withCode("record-refused", record.refusal, "p"));
+      else if (record.text === null) second.append(part("record-reading", RECORD_READING));
+      else {
+        // The record's text is plain text, never markup, whole, with its line breaks kept by the style.
+        second.append(part("record-text", record.text));
+        if (record.cut) second.append(part("record-cut", recordCutSays(record.text)));
+      }
+    }
+  }
+  element.append(second);
+  return element;
+}
+
+/** A list of stages' lines under the words of their columns, or nothing where there is no stage. Every list of the back sets its cells in the same columns. */
+function stageLines(lines: readonly StageLine[], acts: SheetActs | undefined): HTMLElement[] {
+  if (lines.length === 0) return [];
+  const list = listOf([item("columns", ...STAGE_COLUMNS.map((words) => part("caption", words))), ...lines.map((line) => stageLine(line, acts))]);
+  list.className = "stages";
+  return [list];
+}
+
+/** One finding's line of a round: its number, its symptom and its close on the first row, its severity and its places under them, and the earlier finding or round it names. An open finding's close is drawn as one. Where `open` is given, as a view gives it, each place is a button whose press hands `open` the place's index. */
+function findingLine(line: FindingLine, open?: (place: number) => void): HTMLElement {
+  const places = part("places", "");
+  line.places.forEach((place, at) => {
+    const shown = document.createElement("code");
+    shown.textContent = place;
+    places.append(open ? opener(`Open ${place} in the Changes tab`, () => open(at), [shown]) : shown, " ");
+  });
+  return item("finding", part("number", `${String(line.number)}.`), withCode("says", line.says), withCode(line.open ? "close open" : "close", line.close), row(part("severity", line.severity), places), ...(line.names === null ? [] : [part("names", line.names)]));
+}
+
+/** One round's part of the back: its title with the commit it read, its findings or the sentence of a round with none, the lines of its record not read, and the stages that ran for it. The part is marked where the proofer is picked, since its title and its findings are the round's record. */
+function roundPart(round: RoundPart, acts: SheetActs | undefined): HTMLElement {
+  const element = document.createElement("section");
+  element.className = acts?.picked === "proofer" ? "round marked" : "round";
+  element.append(withCode("caption", round.title, "h3"));
+  if (round.findings.length > 0) {
+    const list = document.createElement("ol");
+    list.className = "findings";
+    list.append(...round.findings.map((finding) => findingLine(finding, acts ? (place) => acts.openPlace(round.round, finding.number, place) : undefined)));
+    element.append(list);
+  }
+  if (round.says !== null) element.append(withCode("round-says", round.says, "p"));
+  if (round.unread !== null) element.append(withCode("unread", round.unread, "p"));
+  element.append(...stageLines(round.stages, acts));
+  return element;
+}
+
+/** The earlier inspections as rows of a list of records, the oldest first, or nothing where none stands: each its run with its commit, the commit that lapsed it with its subject and the words of a commit made outside the chain, what its way back cost, and under it each event that came back on that way back, with the crafter's answer after a rejected one. */
+function earlierList(earlier: readonly EarlierPart[]): HTMLElement[] {
+  if (earlier.length === 0) return [];
+  const list = document.createElement("ol");
+  list.className = "earlier";
+  list.append(...earlier.map(({ run, lapsedBy, cost, cameBack }) => {
+    const lapse = lapsedBy === null ? [] : [withCode("lapse", lapsedBy.says, "p")];
+    if (lapsedBy !== null) lapse[0]?.append(" ", withCode("subject", lapsedBy.subject), ...(lapsedBy.outside === null ? [] : [" ", part("made-outside", lapsedBy.outside)]));
+    const came = document.createElement("ul");
+    came.className = "came-back";
+    came.append(...cameBack.map(({ says, answer }) => item("came-back-event", withCode("event-says", says, "p"), ...(answer === null ? [] : [withCode("answer", answer, "p")]))));
+    return item("earlier-run", withCode("run", run, "p"), ...lapse, ...(cost === null ? [] : [withCode("cost", cost, "p")]), ...(cameBack.length === 0 ? [] : [came]));
+  }));
+  return [list];
+}
+
+/**
+ * The inspection sheet as the window draws it in the back's place
+ * (../shared/inspection-sheet, `Back`), from its top: the large inspection, drawn from
+ * the work item's `inspection` as the lists carry it, or the words of its route
+ * where `untaken` gives them (./view/inspection, `untakenSays`), with the words of its state,
+ * a lapsed inspection's sentence and the commit that lapsed it; the earlier
+ * inspections; the inspection's record;
+ * the head's sentences; each round's part; the stages after the rounds; the
+ * sums; the line of the sessions outside the chain; the sentence on a
+ * converted cost; the refused calls; and the lines not read. Where `back` is
+ * a sentence, as before the answers come and where one was refused, the
+ * place holds that sentence alone. Every text is plain, never markup. A
+ * view's `acts` mark the picked role's stages, put the sentence of a
+ * picked role with no stage first, give each line that names a record its
+ * "Show the record", and make each place of a finding a button that opens
+ * it in the Changes tab.
+ */
+function backParts(back: Back | string, inspection: Inspection | null | undefined, untaken: string | null, acts?: SheetActs): HTMLElement[] {
+  if (typeof back === "string") return [part("back-waits", back)];
+  const shown = inspectionShown(inspection, untaken);
+  const words = part("words", "");
+  words.append(withCode("head", shown.words, "h2"), ...(shown.why === "" ? [] : [withCode("why", shown.why, "p")]));
+  if (back.lapsedBy !== null) {
+    const lapsed = withCode("lapsed-by", back.lapsedBy.says, "p");
+    lapsed.append(" ", withCode("subject", back.lapsedBy.subject));
+    words.append(lapsed);
+  }
+  const head = document.createElement("header");
+  head.className = "back-head";
+  head.append(markPlace("view", inspection, untaken), words);
+  const parts: HTMLElement[] = [...(acts?.noStage ? [withCode("no-stage", acts.noStage, "p")] : []), head, ...earlierList(back.earlier)];
+  if (back.record.length > 0) {
+    const record = document.createElement("dl");
+    record.className = "back-record";
+    for (const { label, value } of back.record) record.append(withCode("", label, "dt"), withCode("", value, "dd"));
+    parts.push(record);
+  }
+  const says = document.createElement("div");
+  says.className = "back-says";
+  says.append(...back.head.map((sentence) => withCode("", sentence, "p")));
+  parts.push(says);
+  if (back.before.length > 0 || back.rounds.length > 0 || back.after.length > 0) {
+    const chain = document.createElement("div");
+    chain.className = "back-chain";
+    if (back.before.length > 0) {
+      const before = document.createElement("section");
+      before.className = "before";
+      before.append(...stageLines(back.before, acts));
+      chain.append(before);
+    }
+    chain.append(...back.rounds.map((round) => roundPart(round, acts)));
+    if (back.after.length > 0) {
+      const after = document.createElement("section");
+      after.className = "after";
+      after.append(...stageLines(back.after, acts));
+      chain.append(after);
+    }
+    parts.push(chain);
+  }
+  const foot = [...back.sums.map((sentence) => withCode("sum", sentence, "p")), ...(back.outside === null ? [] : [withCode("outside", back.outside, "p")]), ...(back.converted === null ? [] : [withCode("converted-says", back.converted, "p")]), ...back.refused.map((line) => withCode("refused", line, "p")), ...back.unread.map((line) => withCode("unread", line, "p"))];
+  if (foot.length > 0) {
+    const element = document.createElement("div");
+    element.className = "back-foot";
+    element.append(...foot);
+    parts.push(element);
+  }
+  return parts;
 }
