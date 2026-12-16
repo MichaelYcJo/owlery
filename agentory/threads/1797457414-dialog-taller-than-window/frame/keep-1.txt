@@ -1,0 +1,3 @@
+apps/desktop/test/screenshots-held.ts:        await app.evaluate(`document.getElementById("machine-cancel").scrollIntoView({ block: "nearest" })`);
+apps/desktop/test/screenshots-views.ts:    await app.evaluate(`document.getElementById("machine-cancel").scrollIntoView({ block: "nearest" })`);
+apps/desktop/test/screenshots-views.ts:    await app.evaluate(`document.getElementById("work-item-cancel").scrollIntoView({ block: "nearest" })`);
