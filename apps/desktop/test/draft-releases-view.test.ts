@@ -185,7 +185,7 @@ describe("the inbox's group of draft releases in the built app", () => {
     await app.until(`document.querySelectorAll("#inbox-lines .draft-note").length === 0`, "the group without the sentence");
   });
 
-  it("says in the dialog Open a release that a closed release's build waits as a draft where the drafts read names its tag, opens that draft's page at its press, keeps both over a read that failed, and takes both away once the draft is published, with the dialog open (#1261 A1, A5, A6)", async () => {
+  it("says in the dialog Open a release that a closed release's build waits as a draft where the drafts read names its tag, opens that draft's page at its press, keeps both over a read that failed, and takes both away once the draft is published, with the dialog open, and the row takes no other repository's draft of the same tag (#1261 A1, A5, A6, A7)", async () => {
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
     await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
@@ -208,7 +208,10 @@ describe("the inbox's group of draft releases in the built app", () => {
     expect(await presses()).toEqual([RELEASE_DRAFT_OPENS]);
     expect(await app.evaluate(`document.getElementById("release-dialog").textContent`)).not.toContain("HTTP 502");
     answer("project", draftsText("ADMIN", [releaseNode("v0.7.0", ago(95 * 60_000), { isDraft: false })]));
+    // The second repository holds a draft of the same tag, which the first repository's row does not take (#1261 A7).
+    answer("second", draftsText("WRITE", [releaseNode("v2.0.0", ago(20 * 60_000), { name: "Second 2.0.0", url: page("second", "v2.0.0") }), releaseNode("v0.7.0", ago(10 * 60_000), { url: page("second", "v0.7.0") })]));
     await refreshBehind();
+    await app.until(`document.querySelector('#inbox-lines button.draft[data-draft="${page("second", "v0.7.0")}"]') !== null`, "the inbox's row of the second repository's draft of the same tag");
     await app.until(`document.querySelectorAll("#release-releases li button").length === 0`, "the row without its press once the release is published");
     expect(await sentence()).toBe("Release 0.7.0, on release/v0.7.0: closed, tagged v0.7.0 on the merge commit 4b825dc.");
     await app.click("#release-cancel");

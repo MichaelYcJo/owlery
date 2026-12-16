@@ -154,7 +154,7 @@ describe("the repository's releases", () => {
     ]);
   });
 
-  it("says of a closed release whose tag a draft names that its build waits as a draft, and holds the newest such draft's address; and of no other release, no other tag, no other repository's draft, and no read before one succeeded, nothing (#1261 A1, A2, A3, A4, A5, A7)", () => {
+  it("says of a closed release whose tag a draft names that its build waits as a draft, and holds the newest such draft's address; and of no other release, no other tag, and no read before one succeeded, nothing (#1261 A1, A2, A3, A4)", () => {
     const close = { pullRequest: null, mergeCommit: null, tagged: true, says: null, readAt: 0 };
     const draft = (tag: string, id: string): DraftRelease => ({ name: tag, tag, url: `https://github.com/owner/project/releases/tag/untagged-${id}`, createdAt: "2026-12-12T10:20:00Z" });
     const closed = release(3, { state: "closed", close });
