@@ -149,7 +149,7 @@ describe("the repository's releases", () => {
     expect(rows).toEqual([
       { id: 1, version: "0.1.0", says: `Release 0.1.0, on release/v0.1.0: open. ${waits}`, ...none },
       { id: 2, version: "0.2.0", says: `Release 0.2.0, on release/v0.2.0: closing through its pull request #80. ${personMerges}`, ...none },
-      { id: 3, version: "0.3.0", says: "Release 0.3.0, on release/v0.3.0: closed, tagged v0.3.0 on the merge commit 4b825dc.", ...none },
+      { id: 3, version: "0.3.0", says: "Release 0.3.0, on release/v0.3.0: closed, tagged `v0.3.0` on the merge commit `4b825dc`.", ...none },
       { id: 4, version: "0.4.0", says: "Release 0.4.0, on release/v0.4.0: closing through its pull request #82.", ...none },
     ]);
   });
@@ -163,7 +163,7 @@ describe("the repository's releases", () => {
       { says: `Release 0.1.0, on release/v0.1.0: open. ${RELEASE_MERGE_ASKED}`, asks: offered },
       { says: `Release 0.2.0, on release/v0.2.0: closing. ${RELEASE_MERGE_ASKED}`, asks: offered },
       { says: "Release 0.3.0, on release/v0.3.0: open.", asks: [] },
-      { says: "Release 0.4.0, on release/v0.4.0: closed, tagged v0.4.0.", asks: [] },
+      { says: "Release 0.4.0, on release/v0.4.0: closed, tagged `v0.4.0`.", asks: [] },
     ]);
     expect(RELEASE_MERGE_ASKED).toContain("answer again who merges it");
   });

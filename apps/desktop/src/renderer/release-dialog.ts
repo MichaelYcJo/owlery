@@ -11,7 +11,7 @@
 // sends the requests.
 import type { ServerMessage } from "../shared/protocol";
 import type { DestinationChoice } from "../shared/protocol-route";
-import { byId, held, request, send } from "./shared";
+import { byId, held, request, send, withCode } from "./shared";
 import { type Asking, ask, answered, opened, PLAN_WAIT_MS, repositoryOf, waiting } from "./dialog";
 import { type ReleaseDialog, type ReleaseMerger, type ReleaseRoute, OPENED, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "./view/release";
 
@@ -83,8 +83,10 @@ export function showRelease(): void {
   byId("release-releases").replaceChildren(
     ...rows.map((row) => {
       const item = document.createElement("li");
-      // What the continue takes and runs follows the release's sentence, where the dialog holds the release's version, typed or put there by the first press of its "Continue".
-      item.append(Object.assign(document.createElement("span"), { textContent: row.planned === "" ? row.says : `${row.says} ${row.planned}` }));
+      // The release's sentence draws each run between backticks in the fixed-width face, with no backtick shown, as the window draws the daemon's other sentences (./shared, `withCode`). What the continue takes and runs follows it as plain text, where the dialog holds the release's version, typed or put there by the first press of its "Continue", so a backtick of the setup command it runs shows as the command holds it.
+      const sentence = withCode("sentence", row.says);
+      if (row.planned !== "") sentence.append(` ${row.planned}`);
+      item.append(sentence);
       if (row.continues) {
         const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: row.sends ? "Continue with this setup" : "Continue" });
         button.disabled = waiting(RELEASE);

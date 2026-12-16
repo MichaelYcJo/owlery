@@ -14,7 +14,9 @@
 // chain of each work item the release hands over stops before any stage, and
 // no agent starts. A second app starts on a run folder that holds a release
 // whose kept answer gave Owlery its merge under an earlier build's words, and
-// the dialog asks that answer again (#1107). Nothing reaches a network.
+// the dialog asks that answer again, and a closed release, whose row draws its
+// tag and its merge commit in the fixed-width face (#1107). Nothing reaches a
+// network.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -170,6 +172,8 @@ describe("a release that asks again who merges it, in the built app (#1107, roun
     git(made.repo, "commit", "--quiet", "-m", "chore: the records place");
     const earlier = { by: "owlery" as const, words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet", at: 0 };
     const release: Release = { id: 1, repositoryId: 1, version: "0.8.0", branch: "release/v0.8.0", remote: "upstream", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: earlier }, request: null, state: "open", stopped: null, openedAt: 0, close: null };
+    // A closed release beside it, whose close no read moves, so its row keeps its tag and its merge commit.
+    const closed: Release = { ...release, id: 2, version: "0.7.0", branch: "release/v0.7.0", answers: { ...release.answers, releaseMerge: { by: "person", words: "I merge it into main and tag it", at: 0 } }, state: "closed", close: { pullRequest: { number: 70, url: "https://github.com/owner/project/pull/70" }, mergeCommit: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", tagged: true, says: null, readAt: 0 } };
     app = await BuiltApp.start(
       { OWLERY_WORKTREES: made.root },
       {
@@ -177,7 +181,7 @@ describe("a release that asks again who merges it, in the built app (#1107, roun
         writeRun: (folder) => {
           runDir = folder;
           writeFileSync(join(folder, "repositories.json"), JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems: [] }] }), { mode: 0o600 });
-          writeFileSync(join(folder, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [release] }), { mode: 0o600 });
+          writeFileSync(join(folder, RELEASES_FILE), JSON.stringify({ nextReleaseId: 3, releases: [release, closed] }), { mode: 0o600 });
         },
       },
     );
@@ -203,6 +207,18 @@ describe("a release that asks again who merges it, in the built app (#1107, roun
     await app.until(`document.querySelectorAll("#release-releases li button").length === 0 && !document.querySelector("#release-releases li span").textContent.includes(${JSON.stringify(RELEASE_MERGE_ASKED)})`, "the release's row once its answer was kept");
     const kept = JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")) as { releases: Release[] };
     expect(kept.releases[0]?.answers.releaseMerge).toMatchObject({ by: "person", words });
+    await app.click("#release-cancel");
+  });
+
+  it("draws the closed release's tag and merge commit in the fixed-width face, each a code element, and shows no backtick of its sentence (round 2's finding 2)", async () => {
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
+    await app.until(`document.querySelectorAll("#release-releases li").length === 2`, "the two releases' rows");
+    const row = `document.querySelectorAll("#release-releases li span")[1]`;
+    expect(await app.evaluate<string>(`${row}.textContent`)).toBe("Release 0.7.0, on release/v0.7.0: closed, tagged v0.7.0 on the merge commit 4b825dc.");
+    expect(await app.evaluate<string[]>(`[...${row}.querySelectorAll("code")].map((code) => code.textContent)`)).toEqual(["v0.7.0", "4b825dc"]);
+    expect(await app.evaluate<string>(`getComputedStyle(${row}.querySelector("code")).fontFamily`)).toBe(await app.evaluate<string>(`getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim()`));
     await app.click("#release-cancel");
   });
 });

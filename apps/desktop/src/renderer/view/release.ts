@@ -77,7 +77,7 @@ export interface ReleaseRow {
   asks: { value: ReleaseMerger; label: string }[];
 }
 
-/** What a release row says of its close (#1107, `frame/design.md` A14): of an open release, the close's sentence where one stands; of a closing one, its pull request's number and what the close waits for; of a closed one, its tag and its merge commit's first seven characters. */
+/** What a release row says of its close (#1107, `frame/design.md` A14): of an open release, the close's sentence where one stands; of a closing one, its pull request's number and what the close waits for; of a closed one, its tag and its merge commit's first seven characters, each between backticks, which the dialog draws in the fixed-width face. */
 function closeSays(release: ListedRelease): string {
   const says = release.close?.says ?? null;
   const waits = says === null ? "" : ` ${says}`;
@@ -87,7 +87,7 @@ function closeSays(release: ListedRelease): string {
     return `${pull === null ? "closing." : `closing through its pull request #${String(pull.number)}.`}${waits}`;
   }
   const merge = release.close?.mergeCommit ?? null;
-  return `closed, tagged ${releaseTag(release.version)}${merge === null ? "" : ` on the merge commit ${merge.slice(0, 7)}`}.`;
+  return `closed, tagged \`${releaseTag(release.version)}\`${merge === null ? "" : ` on the merge commit \`${merge.slice(0, 7)}\``}.`;
 }
 
 /** The sentence of a release whose kept answer gave Owlery its merge under words that do not grant it, which the row asks again. */
