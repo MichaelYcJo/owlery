@@ -275,6 +275,12 @@ describe("RepositoryStore", () => {
     const opened: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 5, failure: null };
     writeFileSync(join(dir, "repositories.json"), file({ ...before, chain: { state: "sealed", says: "The sealer sealed ccccccc, after round 1.", since: 3, stages: [stage] }, pullRequest: opened }));
     expect(new RepositoryStore(dir).workItem(1)?.item).toEqual({ ...before, chain: null, pullRequest: opened });
+    // A pull request whose list holds a check GitHub skipped is read back as stored (#1375, S8), and a check whose state is none of the four refuses the file.
+    const skippedList: PullRequest = { ...opened, list: [{ name: "unit", state: "skipped", link: null }, { name: "inspection", state: "passed", link: null }], listCount: 2 };
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, chain: null, pullRequest: skippedList }));
+    expect(new RepositoryStore(dir).workItem(1)?.item.pullRequest).toEqual(skippedList);
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, chain: null, pullRequest: { ...opened, list: [{ name: "unit", state: "ignored", link: null }] } }));
+    expect(new RepositoryStore(dir).repositories()).toEqual([]);
     // A chain a build before the time of its state wrote is read as in its state since its newest stage ended.
     const { since: _since, ...written } = chain;
     writeFileSync(join(dir, "repositories.json"), file({ ...before, chain: written }));
