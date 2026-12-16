@@ -9,6 +9,7 @@ The judgments the issue left open that the tree answered, each with the row that
 - Whether the tag goes with the merge's answer: `frame/plan.md` *Alternatives considered* row 11.
 - Which issues the release's pull request closes: `frame/design.md` G7, and `frame/plan.md` *Alternatives considered* rows 13 to 15.
 - Whether an archived work item holds the close: `frame/plan.md` *Alternatives considered* row 16.
+- Whether an answer kept under words that said Owlery closes no release grants the close's merge and tag: `frame/plan.md` *Alternatives considered* rows 29 to 31.
 
 | # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|---|

@@ -37,6 +37,12 @@ apps/desktop/test/view-release.test.ts and the screenshot run its Verified by ce
   `closing` and `closed` with this build's sentences.
 ```
 
+```iadd
+verdict: fixed 27b544c4e
+answer: Phase 3 was built from `817ea5299` to `27b544c4e` and closed at `0bdb6986d` (`trail/phases/phase-3.md`). `view/release.ts#releaseRows` says of an open release its close's sentence, of a closing one `closing through its pull request #<number>.` and the close's sentence, and of a closed one its tag and the merge commit's first seven characters; no state this build gives reads as a later build's. The option `owlery` reads `releaseMergeWords("owlery", <branch>)`, which says Owlery merges and tags the release when it closes, and the comment above the answers no longer says Owlery closes no release. The view case of `closing` stands again, in *says of an open release its close's sentence where one stands, of a closing one its pull request ...* of `test/view-release.test.ts`, beside the case of `paused`, which still holds a state a later build kept. The fix also touched the paths of this block's `location:` line beyond the finding's: the words' one source in `protocol-release.ts`, the drawing of the rows in `release-dialog.ts` and `index.html`, the built-app case, the screenshot run's scene and view, and the sentences of `docs/architecture.md` and its Korean edition that state what the dialog lists. Seen red: `agentic red --from e9718b32c --tests "node scripts/test-in-electron.mjs test/view-release.test.ts" src/renderer/view/release.ts src/shared/protocol-release.ts` ended `agentic red: red`, and the mutants of `view/release.ts` (10 of 10 red) and of `protocol-release.ts` (4 of 4 red) stand in the phase record. The screenshot run at `4ac214d82` drew the closed, closing and open release of its scene, and the shots stand in `screenshots/`.
+location: `apps/desktop/src/renderer/view/release.ts`, `apps/desktop/src/renderer/release-dialog.ts`, `apps/desktop/src/renderer/index.html`, `apps/desktop/src/shared/protocol-release.ts`, `apps/desktop/test/view-release.test.ts`, `apps/desktop/test/release-dialog.test.ts`, `apps/desktop/test/screenshots-scene.ts`, `apps/desktop/test/screenshots-release.ts`, `apps/desktop/test/screenshots-app.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 2. A stray or escaped backtick hides a closing keyword in a later paragraph, so the release's pull request leaves that issue open
 
 ```iadd
@@ -78,6 +84,11 @@ expect(closingIssues("A literal \\` mark.\n\nFixes #6 and the `x` path.", "owner
 
 The doc comment of `outsideCode` at `release-close.ts:87-94` says that a span runs "from a run of backticks to the next run of the same length". The fix pass rewrites it to say the span stays within one block and does not open at an escaped backtick.
 
+```iadd
+verdict: fixed c62b15c90
+answer: `outsideCode` replaces a mechanism, the regular expression that paired backticks across the whole description, so the pass listed what those lines handle, read from them: (1) a span of one backtick, held by the assertion of #73 in *reads no keyword inside a code span or a fenced code block*; (2) a span of a longer run holding a shorter one, held by the assertion of #74 there; (3) a closing run of the same length and not part of a longer run, held by the assertion of #88; (4) the space left in place of a span, held by the assertion of #81 there; (5) a span over several lines of one paragraph, held by the assertion of #89 added to that case, green before the change and shown red by breaking the old lines' handling of it alone (`agentic mutate` of `release-close.ts` before the change, with the span's pattern read on one line alone, under `-t "reads no keyword inside a code span"`, printed `red: the cases failed against the mutation`); (6) a backtick with no later run of its length, read as a mark of the text, kept, and held by the new case below; (7) the newlines between paragraphs, which keep a keyword and its reference on two sides of a paragraph's end apart, held by the assertion of #90 added to the same case, green before the change. Dropped: the pairing of a backtick with a run in a later paragraph, the defect, and a backtick after a backslash taken as an opener. The fix scopes each span to its paragraph, which a blank line or a line a fence left ends, and opens no span at a backtick after a backslash; the doc comment of `outsideCode` says so. The new case *reads a keyword after a backtick that opens no code span ...* of `test/release-close.test.ts` holds the finding's two descriptions, an escaped backtick inside the paragraph it would hide a keyword in, and a backtick before a fence with a span after it. Seen red: `agentic red --from a686f2e94 --tests "node scripts/test-in-electron.mjs test/release-close.test.ts" src/daemon/release-close.ts` ended `agentic red: red`. Mutation of the fix: the split taken out and the paragraph split at a blank line alone were red; the backslash's guard taken out and the paragraphs joined by a space survived the first batch, since the finding's escaped backtick stood alone in its paragraph and no case held the join. `c62b15c90` added the assertions of #8, an escaped backtick in the paragraph of the keyword, and of #90, and the batch run again ended `agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict`.
+```
+
 ### 3. The policy documents give the release merge's conditions without the check `inspection`, so a repository without Owlery's check gets no merge that any document explains
 
 ```iadd
@@ -100,6 +111,11 @@ docs/architecture.ko.md:492 and frame/design.md:153:
   ... PR 자신의 head에서 모든 검사와 모든 워크플로의 가장 새 실행이 통과하고, 그 가운데 검사 `inspection`이 `SUCCESS`로 끝났으며, 그 head가 ... 검사 `inspection`을 올리지 않는 저장소에서는 닫는 일이 머지하지 않고, 그 문장이 그렇게 말합니다.
 docs/iadd.ko.md:244 and frame/design.md:129:
   ... PR 자신의 head에서 모든 검사와 모든 워크플로의 가장 새 실행이 통과했으며, 그 가운데 검사 `inspection`이 `SUCCESS`로 끝났고, 그 head가 기본 브랜치의 끝 커밋을 품은 뒤에만 합니다.
+```
+
+```iadd
+verdict: fixed 38120b94a
+answer: `docs/architecture.md` *Code runs the order, the orchestrator judges*, the paragraph that opens **Once every work item of a release that is not archived has merged**, now states the check `inspection` concluded `SUCCESS` among the merge's conditions and that a repository whose workflows post no `inspection` gets no merge from the close, and that the close's sentence says so; `docs/architecture.ko.md` says the same. Following finding 7, item 7 of `docs/iadd.md` and its Korean edition no longer state the conditions and link to that paragraph, so the condition stands in one place in each language. The window says it through the words of Owlery's answer (`protocol-release.ts#releaseMergeWords`, "once every check of its pull request has passed, Owlery's inspection among them") and through `release-close.ts#closeMergeOwed`'s sentence, which `view/release.ts` now shows. The evidence's commands run again at `58b161f5a`: `git grep -n -F "of every workflow at the pull request's own head has passed" -- docs agentory/threads/1797364917-daemon-closes-a-release` prints `docs/architecture.md:492`, which now states the condition; `frame/design.md:114` and `:143`, the `to` lines the orchestrator rewrites from the hand-back; and `trail/rounds/round-1.md`, this record. `git grep -n -F "모든 워크플로의 가장 새 실행이 통과" -- docs agentory/threads/1797364917-daemon-closes-a-release` prints `docs/architecture.ko.md:492`, which states the condition, and `frame/design.md:129` and `:153`, which the orchestrator rewrites. The rule's `check:` line stands; `node scripts/documents-check.mjs` passed at the fix pass's last commit.
 ```
 
 ### 4. Owlery merges the release into the default branch with work of the release unmerged, where that work arrived after the close opened its pull request
@@ -146,6 +162,11 @@ Why it matters: `docs/iadd.md:244` sets Owlery's one merge into the default bran
 
 A case in `daemon-release-close.test.ts` holds it. A release with Owlery's merge reads `closing` with its pull request's check pending. A pull request into the release branch is then listed as open in `pulls-release_v0.8.0`, and the check passes. The close says it waits for that pull request, and no `pr merge` is called. The policy sentence stays as it stands, since the fix makes the code keep it.
 
+```iadd
+verdict: fixed 20ebc7f2c
+answer: `daemon-release-close.ts#merge` first reads again whether the close is owed, through `openClose`, which fetches the release branch's tip, lists the pull requests into the branch and reads the release's work items from the store, and keeps the sentence and merges nothing where the close is no longer owed. `openClose` gives a release that reads `closing` back as it stands where the close is owed, and opens or takes a pull request only for a release that reads `open`. This is the paste-ready fix's read, written into the existing bodies of `openClose` and `merge` in place of a new method, since a new name would be a unit the frame does not hold. The case *reads the release's work and the pull requests open into its branch again before its merge ...* of `test/daemon-release-close.test.ts` opens the race's window: it holds the close in `closing` with the release's pull request's check running (`pending-80`), then lists a pull request opened into the release branch and lets the check pass; the close says it waits for #1050, and no `pr merge`, `pr create` or `pr list` is called. Seen red against the code before the fix: `agentic red --from c62b15c90 --tests "node scripts/test-in-electron.mjs test/daemon-release-close.test.ts -t \"before its merge\"" --timeout 0 src/daemon/daemon-release-close.ts` ended `agentic red: red`, its failing line the wait for the sentence of the open pull request, which the merge that went through never kept. Mutation: the read again taken out of `merge` and the pass-through of a `closing` release taken out of `openClose` ended `agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict`, the second red at the case's assertion of no `pr list`. The policy sentence of `docs/architecture.md` names the read just before the merge (finding 3's commit).
+```
+
 ### 5. An answer of Owlery's merge given under the words "closes no release yet" now grants the merge into the default branch, and the frame does not say whether it should
 
 ```iadd
@@ -165,6 +186,12 @@ close at `daemon-release-close.ts:246`, the window's row of such a release, and 
 of docs/iadd.md item 7.
 ```
 
+```iadd
+verdict: fixed 27b544c4e
+answer: Built in phase 3 as the newest row of `frame/plan.md` *Judgments of the run* decides it. The close reads `protocol-release.ts#releaseMergeOf(release)`, which answers `owlery` only where the answer gave Owlery the merge with the words of Owlery's answer for the release's default branch (`releaseMergeWords`), so an answer kept with phase 1's words reads `asked`: the close opens the pull request, never merges or tags it, and waits for the person, held by *takes the merge as the person's where the answer gave Owlery the merge under words that do not grant it* of `test/daemon-release-close.test.ts`. The dialog's row of such a release says so and offers the two answers again; a press sends `answerReleaseMerge`, which `ReleasesSubject.answerReleaseMerge` keeps through `ReleaseStore.answerReleaseMerge`, held by cases of `test/view-release.test.ts`, `test/daemon-releases.test.ts`, `test/releases.test.ts` and the built-app case of `test/release-dialog.test.ts`. These units are a gap of the frame the build filled, named for the orchestrator's correction row in `trail/phases/phase-3.md`. Each unit's mutants were red, and the break of the close's read of the answer, `release.answers.releaseMerge.by === "owlery"` put back, was red by the daemon case (phase record).
+location: `apps/desktop/src/shared/protocol-release.ts`, `apps/desktop/src/shared/protocol.ts`, `apps/desktop/src/daemon/daemon-releases.ts`, `apps/desktop/src/daemon/daemon-handlers.ts`, `apps/desktop/src/daemon/releases.ts`, `apps/desktop/src/renderer/view/release.ts`, `apps/desktop/src/renderer/release-dialog.ts`, `apps/desktop/test/daemon-release-close.test.ts`, `apps/desktop/test/daemon-releases.test.ts`, `apps/desktop/test/releases.test.ts`, `apps/desktop/test/release-dialog.test.ts`, `apps/desktop/test/view-release.test.ts`
+```
+
 ### 6. The case of the pull request's title fails under no mutant that the daemon's case of the close does not fail under
 
 ```iadd
@@ -178,6 +205,11 @@ Why it matters: `case-candidates.mjs --new` printed this case in a `paired` grou
 
 ```ts
 // apps/desktop/test/release-close.test.ts: remove lines 87-89, and `pullRequestTitle` from the import at line 8.
+```
+
+```iadd
+verdict: fixed a686f2e94
+answer: The case *titles the pull request Release <version>* and `pullRequestTitle` in the import of `test/release-close.test.ts` are removed. The daemon case *opens the release's pull request once its work merged* still matches the `pr create` call's `--title Release 0\.8\.0` exactly, and `test/release-close.test.ts` ran 17 cases passed after the removal.
 ```
 
 ### 7. The release merge's conditions stand in full in two policy documents, so a change of one leaves the other stating the old rule
@@ -206,6 +238,11 @@ docs/iadd.ko.md:244 and frame/design.md:129, the added sentences become:
 ```
 
 With this fix, finding 3 reaches only `docs/architecture.md:492`, `docs/architecture.ko.md:492` and `frame/design.md:143` and `:153`.
+
+```iadd
+verdict: fixed 38120b94a
+answer: Item 7 of `docs/iadd.md` *What holds for every workflow* now reads that Owlery's one merge into a branch the person merges is a release's pull request into the default branch, in the close of a release the person opened with the answer that gave Owlery the merge and its tag, "under the conditions [Code runs the order, the orchestrator judges](architecture.md#code-runs-the-order-the-orchestrator-judges) states"; `docs/iadd.ko.md` has the Korean sentence of the finding. The conditions stand in `docs/architecture.md` and its Korean edition alone, which finding 3's fix changed. The `to` lines of `frame/design.md` that state the old sentences are the orchestrator's to rewrite from the hand-back.
+```
 
 ## Confirmations
 
