@@ -54,3 +54,35 @@ target: efbf4553441dff300076256188f76330702516ea against 91f689363521e207f513348
 confirms: round-1#1
 Verdict: withheld reason: round-1#2, the fix pass's close in trail/rounds/round-1.md: its answer says `earlierRuns` now returns `cut` on its timeout return too, "so a cut list that also hit a deadline says both", a change of what the job's summary tells a person, but with that return's `cut` replaced by `cut: false` at apps/desktop/scripts/slowdowns.mjs:282 all 19 cases of apps/desktop/test/slowdowns.test.ts pass (executed), so no case holds that part of cac1d9e31 and the first judged clause of skills/implement/orchestration.md *A small change* fails for it (contract rule 14); a verifying round reads the pass
 ```
+
+## Run 2: claims re-run
+
+This run audits `194f742fc` against `origin/release/v0.9.0`, which resolved to `91f689363`. Since the block above, `194f742fc` wrote a round record, so this run audits as a first run does, and the rows of run 1 that no later commit touched still stand. `git log --ignore-submodules=none --no-merges --name-only efbf45534..HEAD ^91f689363` lists five commits:
+
+- `40d5d2e53` commits the gate's record and run 1's inspection.
+- `baefc08fa` changes `apps/desktop/test/slowdowns.test.ts`.
+- `b4f69476e` and `39ae12fa6` change `trail/phases/phase-1.md`.
+- `194f742fc` commits `trail/gate.md` and `trail/rounds/round-2.md`.
+
+No merge stands among them. `<scratch>/clone` was moved to `194f742fc`.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The reason of the block above: no case held the `cut` that `earlierRuns` returns when a reading times out | the block above; `baefc08fa`; `trail/rounds/round-2.md` | `node <scratch>/mutate.mjs <scratch>/clone apps/desktop/scripts/slowdowns.mjs 'return { found, cut, ended: limit < 60_000' 'return { found, cut: false, ended: limit < 60_000' test/slowdowns.test.ts` (one literal replacement, asserted to match once; it runs the file in `apps/desktop` and restores the script from HEAD) | holds: exit 1, and only the new case failed (1 of 20): "says both that the list was cut and why the reading ended, where a download after a cut list runs out its limit (A10)". The reason is settled. |
+| `baefc08fa`, read as a fix no round read: the first judged clause of *A small change* | `skills/implement/orchestration.md` *A small change* | read: `git show baefc08fa`, which adds only the case | holds: the change is the case, and it fails with the guard it names removed (the row above). Round 2 read the same commit and confirmed round-1#2. |
+| `baefc08fa`: the second judged clause | the same | read: the diff | holds: it adds a test case and changes no format |
+| The phase record's corrected sentences on run 49692072911 (lines 22 and 60) | `b4f69476e`, `39ae12fa6` | `gh pr view 1340 --json baseRefName,headRefName,isDraft,state`; run 1's `gh run list --workflow=check.yml --limit 200` | holds: #1340 is a draft into `main` from `chore/1334-macos-suite-on-the-release-pull-request`, and the run stood at index 9 |
+| The broad gate at the audited commit | `trail/gate.md` | read the file once, then ran `git -C <root> log --ignore-submodules=none --no-merges --name-only 39ae12fa6..194f742fc ^91f689363` | holds: the newest block reads `run: 39ae12fa6 against 91f689363`, and it "ran the typecheck and 3 test files for the change since its last run at efbf4553441d: passed". The only commit after it is `194f742fc`, which touches only `trail/gate.md` and `trail/rounds/round-2.md` under the work item. The block has no `on-base:` line and no file `failing in one run of two`. |
+| The chain check | `skills/code-review/scripts/chain_check.py` | `python3 <plugin>/skills/code-review/scripts/chain_check.py --baseline 91f689363 --root <root> --inspecting`, exit 0 | holds: round 2, the last record, has no finding, so no close is owed to the inspector. The check named the `confirms: round-1#1` line of the block above, an earlier record's finding, which this block does not repeat. |
+
+## Run 2: the outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/design.md`, `frame/plan.md`, `frame/questions.md`, `changelog.md`, `gaps.md`, `routing.md` | as in run 1's rows | `git diff --stat efbf45534..HEAD` over these files: no change | holds: run 1's rows stand. `baefc08fa` changes no script, so `changelog.md` and the Rule changes still state what HEAD does. |
+| `routing.md`, the `Review` and `Implementation` rows, against the diff at HEAD | the reader of the route | the diff since the block above: one case added to `apps/desktop/test/slowdowns.test.ts` | holds: the route still fits the diff |
+
+```iadd
+target: 194f742fc7baad6f8cffb2732c59fa2fd463bded against 91f689363521e207f51334881abe0af090b2aa1e
+Verdict: cleared
+```
