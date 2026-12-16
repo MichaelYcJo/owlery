@@ -1,11 +1,11 @@
 // layer: logic
-// The record of a batch of the person's line comments
-// (`src/daemon/comment-batch.ts`): the text the writer makes of the comments
+// The record of a batch of the person's line comments, or of comments handed
+// from the pull request (`src/daemon/comment-batch.ts`): the text the writer makes of the comments
 // it is given, which the reader reads back to the same comments with every
 // character of their lines and words, the comments the writer refuses, the
 // records the reader refuses, and the comments a pass leaves open.
 import { describe, expect, it } from "vitest";
-import { type BatchComment, HEADING_CHARS, WORDS_LINE, batchRecordText, openComments, readBatchRecord } from "../src/daemon/comment-batch";
+import { type BatchComment, HANDED_WORDS_LINE, HEADING_CHARS, type HandedComment, WORDS_LINE, batchRecordText, handedSays, openComments, readBatchRecord } from "../src/daemon/comment-batch";
 
 const HEAD = "c".repeat(40);
 const F = "```";
@@ -49,7 +49,7 @@ const COMMENTS: BatchComment[] = [
 ];
 
 /** The record of `COMMENTS` as batch 2 of the work item `1-x`. */
-const written = (comments: readonly BatchComment[] = COMMENTS): string => batchRecordText({ workItem: "1-x", batch: 2, sent: "2026-12-05", head: HEAD, comments });
+const written = (comments: readonly (BatchComment | HandedComment)[] = COMMENTS): string => batchRecordText({ workItem: "1-x", batch: 2, sent: "2026-12-05", head: HEAD, comments });
 
 describe("the record of a batch of line comments", () => {
   it("reads back to the comments it was written from: its block, each comment's number, place, side and span, the span's lines each with its mark, and the person's words, Korean, backticks, a fence and an HTML opener among them, character for character (acceptance row 14)", () => {
@@ -153,6 +153,70 @@ describe("the record of a batch of line comments", () => {
     expect(placed.comments.map(({ number }) => number)).toEqual([1, 3]);
     const lineless = readBatchRecord(text.replace("location: `src/greet.ts:9`", "location: `src/greet.ts`"));
     expect(lineless.comments.map(({ number }) => number)).toEqual([1, 3]);
+  });
+
+  it("writes comments handed from the pull request under the heading of such a batch, a comment on lines at its span with its side, its commit whole, its author's line, GitHub's hunk and the words with their line ends kept, a comment on a file at its path and a review at the pull request as a whole, and reads each back as handed (H4)", () => {
+    const at = "f".repeat(40);
+    const lines: HandedComment = { event: { kind: "line", author: "kim", bot: false, review: null, place: { path: "src/greet.ts", lines: { first: 3, last: 4 }, side: "old", commit: at, outdated: true, resolved: false }, url: "https://github.com/o/p/pull/1#discussion_r7" }, text: "Why ``` here?\r\nAsk lee.", hunk: "@@ -1,4 +1,4 @@\r\n-a\n+b\n" };
+    const file: HandedComment = { event: { kind: "line", author: "kim", bot: true, review: null, place: { path: "docs/notes.md", lines: null, side: "new", commit: at, outdated: false, resolved: false }, url: "https://github.com/o/p/pull/1#discussion_r8" }, text: "Split this file.", hunk: null };
+    const review: HandedComment = { event: { kind: "review", author: null, bot: false, review: "changes-requested", place: null, url: "https://github.com/o/p/pull/1#pullrequestreview-9" }, text: "Rename the module.", hunk: null };
+    const text = written([lines, file, review]);
+    expect(text.split("\n")[0]).toBe("# Comments from the pull request, batch 2: 1-x");
+    // GitHub ends a text's lines with a carriage return and a line feed, and the record keeps each as a line feed.
+    expect(text).not.toContain("\r");
+    expect(text).toContain("severity: must\nlocation: `src/greet.ts:3-4`\n");
+    expect(text).toContain("severity: must\nlocation: `docs/notes.md`\n");
+    expect(text).toContain("severity: must\nlocation: `.`\n");
+    const record = readBatchRecord(text);
+    expect(record.refusals).toEqual([]);
+    expect(record.comments.map(({ number, path, first, last, side, handed }) => ({ number, path, first, last, side, handed }))).toEqual([
+      { number: 1, path: "src/greet.ts", first: 3, last: 4, side: "old", handed: true },
+      { number: 2, path: "docs/notes.md", first: null, last: null, side: null, handed: true },
+      { number: 3, path: ".", first: null, last: null, side: null, handed: true },
+    ]);
+    expect(record.comments[0]?.heading).toBe("### 1. Why ``` here?");
+    expect(record.comments[0]?.body).toBe(
+      [
+        `The old side's lines 3 to 4, at commit \`${at}\`, which GitHub reads as outdated.`,
+        "",
+        "Written on the pull request by `kim` as a comment on lines of the diff: https://github.com/o/p/pull/1#discussion_r7",
+        "",
+        `${F}diff`,
+        "@@ -1,4 +1,4 @@",
+        "-a",
+        "+b",
+        F,
+        "",
+        HANDED_WORDS_LINE,
+        "",
+        "````text",
+        "Why ``` here?",
+        "Ask lee.",
+        "````",
+      ].join("\n"),
+    );
+    expect(record.comments[1]?.body.split("\n")[0]).toBe("Written on the pull request by `kim`, which GitHub names a bot, as a comment on a file of the diff: https://github.com/o/p/pull/1#discussion_r8");
+    expect(record.comments[2]?.body.split("\n")[0]).toBe("Written on the pull request by a deleted account as a request for changes: https://github.com/o/p/pull/1#pullrequestreview-9");
+    expect(handedSays({ ...review.event, author: "lee", review: "approved" })).toBe("Written on the pull request by `lee` as an approval: https://github.com/o/p/pull/1#pullrequestreview-9");
+    expect(handedSays({ ...review.event, author: "lee", review: "commented" })).toContain(" as a review's comment: ");
+    expect(handedSays({ ...review.event, kind: "conversation", author: "lee", review: null })).toContain(" as a comment of the conversation: ");
+    // A one-line comment names its line alone, and a person's own comment keeps its heading of line comments.
+    expect(written([{ ...lines, event: { ...lines.event, place: { ...lines.event.place!, lines: { first: 5, last: 5 }, outdated: false } } }])).toContain(`location: \`src/greet.ts:5\`\n${F}\n\nThe old side's line 5, at commit \`${at}\`.\n`);
+    expect(readBatchRecord(written()).comments.map(({ handed }) => handed)).toEqual([false, false, false]);
+  });
+
+  it("refuses to write a handed comment its record cannot hold, and reads a person's own comment with no line as refused, though its words hold the handed comment's line inside their fence", () => {
+    const review: HandedComment = { event: { kind: "review", author: "lee", bot: false, review: "commented", place: null, url: "https://github.com/o/p/pull/1#pullrequestreview-9" }, text: "Rename it.", hunk: null };
+    const onLine: HandedComment = { ...review, event: { ...review.event, kind: "line", review: null, place: { path: "src/a b.ts", lines: { first: 1, last: 1 }, side: "new", commit: HEAD, outdated: false, resolved: false } } };
+    const refused: [HandedComment, string][] = [
+      [onLine, "comment 2 is on `src/a b.ts`, and a `location:` line takes no path that holds white space"],
+      [{ ...onLine, event: { ...onLine.event, place: { ...onLine.event.place!, path: "src/a.ts", lines: { first: 4, last: 3 } } } }, "comment 2 names the lines 4 to 3"],
+      [{ ...review, text: " \r\n" }, "comment 2 holds no words"],
+      [{ ...review, event: { ...review.event, url: "https://github.com/o/p\n" } }, "comment 2 holds a line end in its author, its address or its commit"],
+    ];
+    for (const [comment, says] of refused) expect(() => written([review, comment]), says).toThrow(says);
+    const mine = written([{ ...COMMENTS[1]!, text: `See:\n${HANDED_WORDS_LINE}` }]).replace("location: `src/greet.ts:9`", "location: `src/greet.ts`");
+    expect(readBatchRecord(mine).refusals.map(({ why }) => why)).toEqual([expect.stringContaining("a comment's `location:` names one path with the line or the span of lines it is on")]);
   });
 
   it("leaves open each comment with no close block, and reads a close block appended under a comment as its close", () => {

@@ -25,7 +25,7 @@ export function wirePullRequest(root: Wiring): void {
     workItems: parts.workItems,
     word: parts.word,
     repositories: parts.repositories,
-    broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
+    broadcastInbox: () => parts.clientsSubject.broadcastInbox(), broadcast: (message) => parts.clientsSubject.broadcast(message),
     chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain),
     inspectionOf: (item, head) => parts.reads.inspectionOf(item, head),
   });
