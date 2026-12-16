@@ -54,7 +54,8 @@ describe("the dialog Open a release in the built app (A1)", () => {
     mkdirSync(join(made.repo, "agentory"));
     writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
     setups = join(made.base, "setups");
-    writeFileSync(join(made.repo, ".worktreesetup"), `basename "$PWD" >> '${setups}'\n`);
+    // The setup holds a pair of backticks, which the release's row shows as the command holds them.
+    writeFileSync(join(made.repo, ".worktreesetup"), `echo \`basename "$PWD"\` >> '${setups}'\n`);
     git(made.repo, "add", "agentory", ".worktreesetup");
     git(made.repo, "commit", "--quiet", "-m", "chore: the records place and the setup");
     remote = join(made.base, "remote.git");
@@ -104,7 +105,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.click("#release-submit");
     await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the milestone.")`, "the release listed stopped at the milestone");
     // With the version still typed, the release's moves drop the plan read before the press pushed the branch, and the dialog asks it again: the row and the plan under the version say what the release takes now.
-    const setup = `Each work item then runs: basename "$PWD" >> '${setups}'`;
+    const setup = `Each work item then runs: echo \`basename "$PWD"\` >> '${setups}'`;
     const pushed = `Takes release/v0.8.0, which origin already holds, as it stands. Makes the milestone "release: 0.8.0". ${setup}`;
     expect(await value<string>(`document.getElementById("release-version").value`)).toBe("0.8.0");
     await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row");
