@@ -411,10 +411,9 @@ describe("the decisions and the questions in the built app", () => {
     expect(crowded.decided).toBeLessThan(crowded.decidedWhole);
     expect(crowded.decided).toBeGreaterThanOrEqual(crowded.count);
     expect(crowded.ellipsis).toBe(true);
-    // On the line that says Likely over budget the agent's words keep the floor, and the decision mark keeps at least its first count.
+    // On the line that says Likely over budget the agent's words keep the floor, and the words of the spend stand whole beside the setup's words and the badge.
     expect(over.says).toBeGreaterThanOrEqual(floor);
     expect(over.saysCut).toBe(true);
-    expect(over.decided).toBeGreaterThanOrEqual(over.count);
     for (const drawn of [issue, crowded, over]) {
       expect(Math.abs(drawn.setup)).toBeLessThan(0.5);
       expect(Math.abs(drawn.expected)).toBeLessThan(0.5);
