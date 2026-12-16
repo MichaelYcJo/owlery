@@ -11,3 +11,5 @@
 ## Not done
 
 Nothing in phase 2. The sentences "Owlery merges once every check has passed" of `apps/desktop/src/daemon/chain/pull-request.ts` and `apps/desktop/src/daemon/release-close.ts` stand, as `frame/design.md` *Scope*, Out, states.
+
+Fix pass 1 of round 1 leaves `releaseMergeWords` in `apps/desktop/src/shared/protocol-release.ts` saying "once every check of its pull request has passed". `releaseMergeOf` reads a stored answer as Owlery's only where its words equal the current label, so a change of the label takes the merge from every release open when the build lands, and keeping the old words readable needs a constant the frame does not name. A fold of the frame decides whether the label changes with a stored reading of the old one.
