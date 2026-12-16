@@ -4,7 +4,7 @@ The judgments the issue left open that the tree answered, each with the row that
 
 - Which party of the daemon takes the settle: `frame/plan.md` *Alternatives considered* rows 2 to 6.
 - Whether the close waits for #239's trigger or reads the release's own record: `frame/plan.md` *Alternatives considered* rows 7 and 8.
-- Whether this pull request closes #1107 while the settle stays #239's: `frame/plan.md` *Alternatives considered* row 6. The orchestrator decides the issue's cut, as `docs/roadmap.md` *Releases and the tracker* gives it the cut.
+- Whether this pull request closes the issue (`#1107`) while the settle stays #239's: `frame/plan.md` *Alternatives considered* row 6. The orchestrator decides the issue's cut, as `docs/roadmap.md` *Releases and the tracker* gives it the cut.
 - Whether the daemon opens the release's pull request where the person kept the merge: `frame/plan.md` *Alternatives considered* row 10.
 - Whether the tag goes with the merge's answer: `frame/plan.md` *Alternatives considered* row 11.
 - Which issues the release's pull request closes: `frame/design.md` G7, and `frame/plan.md` *Alternatives considered* rows 13 to 15.
