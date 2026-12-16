@@ -77,6 +77,8 @@ describe("which cleared work items an expectation reads", () => {
     const history = historyOf(REPO, entries, lines);
     expect(history.tokens.workItems).toEqual([22, 21, ...Array.from({ length: 18 }, (_, index) => 20 - index)]);
     expect(history.tokens.workItems).toHaveLength(20);
+    // A work item's two lines at one time place it by the later of them, after a line of another work item between them.
+    expect(historyOf(REPO, [entry(1, PROOFER, spent(1, 1)), entry(2, PROOFER, spent(2, 2))], [line(1, 5), line(2, 5), line(1, 5)]).tokens.workItems).toEqual([1, 2]);
   });
 });
 
