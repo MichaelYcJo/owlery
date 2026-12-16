@@ -70,7 +70,7 @@ Read on 2026-12-16 with `git fetch --all --prune`, `gh pr list --state open --ba
 |---|---|---|---|
 | #918 | Both change `docs/iadd.md` *What holds for every workflow* item 7 and its Korean edition; this work's `from` quotes the sentence #918's `to` writes. This work's merge reads #918's H1 to H5, and its build waits for #918's merge. | #918 | The close's merge stands on #918's reads, which the build takes by merging the base. |
 | #1098 | Both build a new subject in the daemon's builders, `daemon-wiring-*.ts`, and name it in `daemon-parts.ts#DaemonParts`, since #1345 cut the root, which stood 6 lines under its limit at the read (G12). | #1098 | This build waits for #918's merge, so it is the item likelier to merge later; whichever merges second keeps the root's count by its own row's means (row 24 here). |
-| #74 | As #1098: both build a new subject in `apps/desktop/src/daemon/daemon.ts`. | #74 | As #1098. |
+| #74 | As #1098: both build a new subject in the daemon's builders; #74's hold stands in `daemon-wiring-chain.ts` (#1345's H3). | #74 | As #1098. |
 
 #71 changes the watch of a work item's pull request in `apps/desktop/src/daemon/daemon-pull-request.ts` and `apps/desktop/src/daemon/github.ts`, and its frame says the root takes no line of it; this work changes neither file, so the two do not meet. #72, #1100, #1324, #1327 and #1082 were read from their issues, and none meets this work: they change failed-check events, budgets, an update's unpacking, a ready worktree and two open decisions. #239 and #139, which hold the settle, stand outside the release; #239's frame reads a release branch's tip as this work's H2 does, and the later of the two to be framed reads the other's.
 
