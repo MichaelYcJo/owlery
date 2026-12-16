@@ -102,6 +102,8 @@ describe("the usage meter and its panel", () => {
     // A window that has reset by the window's clock says it has, and a forecast whose reset has passed says nothing.
     expect(row([forecast("five_hour", { resetsAt: NOW - MINUTE, reachesAt: NOW - HOUR })], { resetsAt: NOW - MINUTE })).toBe("has reset since this value arrived");
     expect(row([forecast("five_hour", { resetsAt: NOW - MINUTE, reachesAt: NOW - HOUR })])).toBe(none);
+    // The newest value's forecast may name a reset still to come where the last value of the window says it has passed.
+    expect(row([forecast("five_hour")], { resetsAt: NOW - MINUTE })).toBe("has reset since this value arrived");
     // A window of no name is matched by a forecast of no name, and a block that shows no window shows no forecast.
     expect(said(withLimits(1, [limit(null, 0.4, { resetsAt: NOW + 4 * HOUR })], { forecasts: [forecast(null)] }))?.[0]).toContain("would reach its limit");
     expect(block(withLimits(1, [limit("five_hour", 0.4)], { keyed: true, forecasts: [forecast("five_hour")] }), 1)?.windows).toEqual([]);
