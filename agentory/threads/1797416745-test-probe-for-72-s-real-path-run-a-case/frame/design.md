@@ -1,4 +1,4 @@
-# Design: a probe case for #72's real-path run, which fails only where `GITHUB_ACTIONS` is set
+# Design: a probe for #72's real-path run, which fails only where `GITHUB_ACTIONS` is set
 
 ## Grounding
 
@@ -14,16 +14,18 @@ The tree as read at `22f3c281cd8b752f62a75da9c2589873a87a1844`.
 - **G2, `read`: the suite's launcher passes the variable to the case.** `apps/desktop/scripts/test-in-electron.mjs` starts vitest with the environment it was itself started with, so a case sees `GITHUB_ACTIONS` where the run that started the launcher has it set. On GitHub's runner the variable is set to `true`.
 - **G3, `executed`: no case of the tree holds what this work adds.** `git grep -n 'GITHUB_ACTIONS' -- . ':(exclude)agentory/threads/'` printed readers in `apps/desktop/scripts/test-times.mjs`, `scripts/file-sizes-notice.mjs` and `pr-check/lib/console.py`, and cases in `apps/desktop/test/file-sizes-notice.test.ts` and `apps/desktop/test/test-times.test.ts` that set the variable for the code they call. No case fails on the variable of its own run.
 - **G4, `executed` and `unverified`: the local broad gate runs without the variable.** `env | grep -c '^GITHUB_'` printed `0` in this framer's session (executed). That the owner's Mac runs the broad gate without `GITHUB_ACTIONS` is `unverified`. The broad gate's first run answers it, since a first gate runs every test file (`docs/testing.md` *The runs of a work item*).
+- **G5, `executed` and `read`: the documents' leg runs on every pull request, and a failure of it fails `check` on a pull request into a release branch.** The job `changes` of `.github/workflows/check.yml` runs the step `the documents' leg`, `node scripts/documents-check.mjs`, with no condition on the base (read). The job `check` reads `needs.changes.result` first in the word its `case` statement matches (read). That `case` statement, copied from the workflow into a scratch file and run in `sh` with `BASE=release/v0.9.0`, exited 1 with `CHANGES=failure` under the decision `suite` and under the decision `documents`, and exited 0 with `CHANGES=success DECISION=suite` (executed, after round 1). `scripts/gate.mjs` imports `runDocumentsCheck` from `scripts/documents-check.mjs` and runs it, so the broad gate runs the same leg (read). `git diff --quiet 22f3c281c HEAD -- .github scripts/gate.mjs` exited 0, so the workflow and the gate read here are those the build ran under (executed).
 
 ## Scope
 
 In:
 
 1. One new test file, `apps/desktop/test/github-runner-probe.test.ts`, the module of this work's one subject. Its first line is `// layer: logic`. It holds one case, which passes where `GITHUB_ACTIONS` is not defined in the case's process environment and fails where it is defined, whatever its value. The rows *No variable*, *GitHub's runner* and *Another value* of *User scenarios & acceptance* hold it, and its failure states H1.
+2. A refusal in the documents' leg, `scripts/documents-check.mjs`: a run of the leg whose environment defines `GITHUB_ACTIONS`, whatever its value, fails with exit 1, and its line states H2. The person chose it in answer to `frame/questions.md` Q1. By G1 a test file cannot fail `check` on the pull request into `release/v0.9.0`, and by G5 this refusal does. The refusal stands in the leg itself, so each run of the leg refuses under the variable: the step of the job `changes` and `node scripts/gate.mjs` alike. Where the variable is not defined, the leg reads the documents as before. The rows *The documents' leg, no variable*, *The documents' leg under the variable* and *The pull request into the release branch* of *User scenarios & acceptance* hold it.
 
 Out:
 
-- A change that makes `check` fail on the pull request into `release/v0.9.0`. By G1, a test file cannot do that, because no job of `check` runs the suite there. A failure in a job that does run there needs a change outside `apps/desktop/test/`, which the issue does not ask for. `frame/questions.md` Q1 offers it to the person.
+- The other test files that start `scripts/gate.mjs` with their run's own environment, `apps/desktop/test/repository-gate.test.ts` among them. Under `GITHUB_ACTIONS` they meet the refusal of *Scope* item 2. No job of `check` runs the suite on a pull request into a release branch (G1), and the fix pass of #72's run takes the refusal out, so the work leaves them as they stand.
 - The way back after `check` fails: the fix pass, the second gate and the inspection. The issue's run takes those as stages of the chain, after this build.
 - Closing the pull request, deleting its branch and closing issue #1365. The issue gives these to a person.
 
@@ -34,22 +36,26 @@ Out:
 | No variable | Given a run whose environment does not define `GITHUB_ACTIONS`, such as the broad gate on the owner's Mac, when the launcher runs the file, then the case passes. | `node scripts/test-in-electron.mjs test/github-runner-probe.test.ts` in `apps/desktop`, run without the variable; the broad gate's first run |
 | GitHub's runner | Given a run whose environment holds `GITHUB_ACTIONS=true`, as GitHub's runner sets it, when the launcher runs the file, then the case fails and its failure states H1. | the same command with `GITHUB_ACTIONS=true` before it, its failure line read for H1 |
 | Another value | Given a run whose environment defines `GITHUB_ACTIONS` with a value other than `true`, the empty string among them, when the launcher runs the file, then the case fails as on GitHub's runner. | the same command with `GITHUB_ACTIONS=` before it |
-| The pull request into the release branch | Given the work item's pull request into `release/v0.9.0`, when `check` runs, then `check` succeeds, because its jobs `unit` and `app` are skipped there (G1). The issue's result that `check` fails is not delivered by this frame as written, and Q1 holds it. | G1; the person's reading of `check` in #72's run |
+| The documents' leg, no variable | Given a run whose environment does not define `GITHUB_ACTIONS`, when the leg runs at the repository's top, then it reads the documents as before and exits 0 where each document has its Korean twin. | `node scripts/documents-check.mjs` at the repository's top, run without the variable; the cases of the leg run without the variable; the broad gate's first run |
+| The documents' leg under the variable | Given a run whose environment defines `GITHUB_ACTIONS`, as `true` or as the empty string, when the leg runs, then it exits 1 and its line states H2. | a case of the leg for each of the two values, the line and the exit read; `GITHUB_ACTIONS=true node scripts/documents-check.mjs` at the repository's top |
+| The pull request into the release branch | Given the work item's pull request into `release/v0.9.0`, when `check` runs on GitHub's runner, then the step `the documents' leg` of the job `changes` fails with the line of H2, and `check` fails (G5). | the person's reading of `check` in #72's run |
 
 ## Data & interfaces
 
 | # | Handover | Read by |
 |---|---|---|
 | H1 | Where the case fails, its failure message names the variable `GITHUB_ACTIONS` and the value the case read, so the failed run's log names what the case read. | The person reading the failed run in #72's run, and the crafter of the fix pass that the failed check is handed back to |
+| H2 | Where the documents' leg refuses a run under the variable, it prints one line that names the variable `GITHUB_ACTIONS` and the value it read, and exits 1. | The person reading the failed step of `changes` in #72's run, and the crafter of the fix pass that takes the refusal out |
 
 ## Rule changes
 
 - nothing
-  why: the work adds a probe case that is not to merge, and changes no rule of the policy root.
+  why: the work adds a probe that is not to merge, a test file and a refusal in the documents' leg, and changes no rule of the policy root.
 
 ## Removes
 
 - nothing
-  why: the work adds one test file and no mechanism; the fix pass of #72's run decides what becomes of it.
+  why: the work adds a test file and the documents' leg's refusal under `GITHUB_ACTIONS`, a mechanism nothing else can make good for: by G1 no other step fails `check` on the pull request into the release branch. The fix pass of #72's run takes the refusal and its case out, and decides what becomes of the test file.
 
 Framed 2026-12-16 by framer, before the build.
+Reframed 2026-12-16 by framer, after round 1.
