@@ -36,7 +36,7 @@ import type { ListedRelease } from "../shared/protocol-release";
 import type { Repository } from "../shared/protocol-repository";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { listScreen, type ListScreen } from "./list";
-import { initSettings, readEditorState, showStageModels, takeStageModelAnswer } from "./app-settings";
+import { initSettings, readEditorState, showBudgets, showStageModels, takeStageModelAnswer } from "./app-settings";
 import { initKeepAwake, showKeepAwake } from "./keep-awake";
 import { drawMachineDialog, initMachine, MACHINE, openMachine, showMachine, showMachineEntry } from "./machine";
 import { menuOpen } from "./menu";
@@ -454,6 +454,9 @@ const HANDLERS: Handlers = {
     // A daemon of an earlier build sends no models of the stages, and the Settings dialog then draws no row of a stage.
     held.stageModels = message.stageModels ?? null;
     showStageModels();
+    // A daemon of an earlier build sends no budgets, and the window then holds none.
+    held.budgets = message.budgets ?? null;
+    showBudgets();
     // A window that connected again holds terminals made under what the daemon said before.
     showScrollback();
     // A daemon of an earlier build sends no notice of its agent.
@@ -495,6 +498,11 @@ const HANDLERS: Handlers = {
     // A person's default of a stage changed, here or in another client.
     held.stageModels = message.stageModels;
     showStageModels();
+  },
+  budgets(message) {
+    // A budget changed, here or in another client.
+    held.budgets = message.budgets;
+    showBudgets();
   },
   keepAwake(message) {
     // The daemon's choice changed, here or in another client, or its hold began or ended.

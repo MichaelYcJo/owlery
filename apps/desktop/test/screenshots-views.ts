@@ -580,6 +580,9 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     // The dialog opens from "Settings…" of the application menu, which the main process holds.
     await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
     await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0 && document.getElementById("app-settings-create").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.querySelectorAll("#app-settings-stages .stage").length === ${String(ROLE_STAGES.length)} && document.getElementById("app-settings-round-lowest")?.value === "sonnet" && document.getElementById("app-settings-round-highest")?.value === "opus"`, 'the Settings dialog with its editors and Finder, "Open, with one issue picked" on the remembered "Nothing: Owlery builds it", and a row for each stage, the review rounds\' range on Sonnet to Opus');
+    // The dialog stands taller than the window, so its first screen ends at the row "Review rounds" of the budgets, and a person scrolls to them. The shot starts at the budgets, with the review rounds' 400,000 tokens and each work item's $20.00 the scene's `budgets.json` holds.
+    await app.until(`document.getElementById("app-settings-budgets").hidden === false && document.getElementById("app-settings-budget-round-tokens")?.value === "400,000" && document.getElementById("app-settings-budget-workItem-usd")?.value === "20.00" && document.getElementById("app-settings-budget-build-tokens")?.value === ""`, 'the budgets of the Settings dialog, the review rounds at 400,000 tokens and each work item at $20.00, and the builds with none');
+    await app.evaluate(`document.getElementById("app-settings-budgets").scrollIntoView({ block: "start" })`);
   },
   delete: async () => {
     await show.inbox();

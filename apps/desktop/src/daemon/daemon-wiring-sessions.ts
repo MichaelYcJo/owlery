@@ -92,6 +92,7 @@ export function wireSessions(root: Wiring): void {
     ledger: parts.ledger,
     stageModels: parts.stageModels,
     stageRanges: parts.stageRanges,
+    budgets: parts.budgets.store,
     idleWaits: root.idleWaits,
     accountsSubject: parts.accountsSubject,
     machine: parts.machine,

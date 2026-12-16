@@ -1,12 +1,13 @@
 // The builder of what the daemon loads from its run folder, and of the parts
 // that settle the store as they are built: the store, the accounts, the
 // ledger, the outcomes, the chain's start, the last look, the fetches of the
-// bases, the stages' models and ranges, and the line comments' store. The
-// root (`daemon.ts#Daemon`) calls it before every other builder, since later
-// constructions read the store as these leave it.
+// bases, the stages' models and ranges, the person's budgets, and the line
+// comments' store. The root (`daemon.ts#Daemon`) calls it before every other
+// builder, since later constructions read the store as these leave it.
 import type { Wiring } from "./daemon-parts";
 import { StageModelsStore } from "./stage-models";
 import { StageRangesStore } from "./stage-ranges";
+import { BudgetsSubject } from "./daemon-budgets";
 import { LastLook } from "./last-look";
 import { AccountStore } from "./accounts";
 import { AccountsSubject } from "./daemon-accounts";
@@ -58,5 +59,6 @@ export function wireLoad(root: Wiring): void {
   parts.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now, fetched: (repo) => void parts.ready.refresh(repo) });
   parts.stageModels = new StageModelsStore(options.runDir);
   parts.stageRanges = new StageRangesStore(options.runDir);
+  parts.budgets = new BudgetsSubject(options, { send: (socket, message) => parts.clientsSubject.send(socket, message), broadcast: (message) => parts.clientsSubject.broadcast(message) });
   parts.comments = new LineCommentStore(options.runDir, options.now);
 }
