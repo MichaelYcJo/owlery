@@ -78,7 +78,7 @@ A work item of a repository **counts** toward the repository's expectation where
 | S9 It holds nothing | A work item whose line carries the statement starts and runs as one that carries none. A budget still stops a stage only when it is reached (`launchHold` and `capReached` of `apps/desktop/src/daemon/budget-hold.ts`, G2). | `daemon-expected-spend.test.ts` |
 | S10 Files and builds of another time | An absent `ledger.jsonl` or `model-outcomes.jsonl` gives no expectation. A line either reader cannot read is skipped as that reader skips it, and an entry written before entries named their account or model reads as the ledger reads it. A daemon of an earlier build sends no statement, and a window of this build then draws no words. A window of an earlier build reads a work item that carries H1 as before and draws nothing of it. | `expected-spend.test.ts`; `daemon-expected-spend.test.ts`; `apps/desktop/test/view-line.test.ts` |
 | S11 Several work items at once | Two work items of one repository are judged on the same expectation, each in the unit of its own account. A ledger line appended while the daemon reads the file is read after the file's next change, and a part of a line reads as a line that does not read (S10). | `daemon-expected-spend.test.ts` |
-| S12 Screenshots | The inbox's shot shows, in each theme, the line of the work item whose setup failed with the agent's words, the count of the decisions, "Setup failed", "Likely over budget", the badge and the inspection's place on one line, from a history whose review rounds' sessions spent, at their median, more tokens than the review rounds' budget of the scene, the entries the scene already appends among it (G11). | phase 3's screenshot run |
+| S12 Screenshots | The inbox's shot shows, in each theme, the line of the work item whose setup failed with the agent's words, the count of the decisions, "Setup failed", the badge and the inspection's place on one line, and the line of another work item saying "Likely over budget" whole, from a history whose review rounds' sessions spent, at their median, more tokens than the review rounds' budget of the scene, the entries the scene already appends among it (G11). | phase 3's screenshot run |
 | S13 The rule stands in the documents | The rule of `## Rule changes` stands in `docs/architecture.md` *State lives in three places*, and the rows stand in `docs/design.md`, each in both editions. | `apps/desktop/test/citations.test.ts`; `node scripts/documents-check.mjs` |
 
 ## Data & interfaces
@@ -121,7 +121,7 @@ A work item of a repository **counts** toward the repository's expectation where
   file: docs/design.md
   section: Components and their states
   from: The setup's words, the badge and the inspection's place never give way, and the line ends in the inspection's place.
-  to: The setup's words, the words of a spend expected past a budget, the badge and the inspection's place never give way, and the line ends in the inspection's place.
+  to: The setup's words, the badge and the inspection's place never give way, and the line ends in the inspection's place. The words of a spend expected past a budget give way first, before the count of the decisions, and their full words stay to a pointer and a screen reader.
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
@@ -136,17 +136,17 @@ A work item of a repository **counts** toward the repository's expectation where
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: 작업 트리 준비의 문구, 배지, 검수의 자리는 물러나지 않고, 줄은 검수의 자리로 끝납니다.
-  to: 작업 트리 준비의 문구, 예산을 넘을 것으로 예상되는 지출의 문구, 배지, 검수의 자리는 물러나지 않고, 줄은 검수의 자리로 끝납니다.
+  to: 작업 트리 준비의 문구, 배지, 검수의 자리는 물러나지 않고, 줄은 검수의 자리로 끝납니다. 예산을 넘을 것으로 예상되는 지출의 문구는 결정의 수보다 먼저 물러나고, 그 온전한 문구는 포인터와 화면 낭독기에 남습니다.
 - change
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
   from: with the agent's words, the count of the decisions, "Setup failed", the badge and the inspection's place on one line.
-  to: with the agent's words, the count of the decisions, "Setup failed", "Likely over budget", the badge and the inspection's place on one line.
+  to: with the agent's words, the count of the decisions, "Setup failed", the badge and the inspection's place on one line, and the line of another work item says "Likely over budget" whole.
 - change
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
   from: 한 줄에 에이전트의 말, 결정의 수, "Setup failed", 배지, 검수의 자리가 함께 섭니다.
-  to: 한 줄에 에이전트의 말, 결정의 수, "Setup failed", "Likely over budget", 배지, 검수의 자리가 함께 섭니다.
+  to: 한 줄에 에이전트의 말, 결정의 수, "Setup failed", 배지, 검수의 자리가 함께 서고, 다른 작업의 줄이 "Likely over budget"을 온전히 말합니다.
 - add
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
