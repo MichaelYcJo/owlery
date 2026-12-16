@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { ListedIssue } from "../src/shared/protocol-github";
 import type { ListedRelease, Milestone, ReleasePlan } from "../src/shared/protocol-release";
 import { DESTINATION_LABELS } from "../src/shared/protocol-route";
-import { type ReleaseDialog, OPENED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "../src/renderer/view/release";
+import { type ReleaseDialog, OPENED, RELEASE_MERGE_ASKED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "../src/renderer/view/release";
 
 const REPO = "/work/project";
 const PLAN: ReleasePlan = { type: "releasePlan", requestId: 3, version: "0.8.0", branch: "release/v0.8.0", milestoneTitle: "release: 0.8.0", remote: "origin", defaultBranch: "main", mergeOffered: true, branchStands: false, milestoneStands: false, setupCommand: "pnpm install", includes: true };
@@ -93,7 +93,7 @@ describe("the plan and the answers", () => {
     expect(destinationOptions({ ...READY, route: "review" })).toEqual([{ value: "stop", label: DESTINATION_LABELS.stop }]);
     expect(mergerOptions(READY)).toEqual([
       { value: "person", label: "I merge it into main and tag it" },
-      { value: "owlery", label: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet" },
+      { value: "owlery", label: "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them" },
     ]);
     expect(mergerOptions({ ...READY, plan: null })[0]?.label).toBe("I merge it into the default branch and tag it");
   });
@@ -110,7 +110,7 @@ describe("the press", () => {
       order: "Track 1: #8, #7.",
       route: { route: "whole", destination: "merge" },
       releaseMerge: "owlery",
-      words: { workItemMerges: "Merge into release/v0.8.0", releaseMerge: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet" },
+      words: { workItemMerges: "Merge into release/v0.8.0", releaseMerge: "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them" },
       setupCommand: "pnpm install",
     });
   });
@@ -129,7 +129,7 @@ describe("the repository's releases", () => {
 
   it("lists the repository's releases alone: an open one, one opening now, one stopped with its step and its sentence, which offers Continue, and one a later build kept, which offers nothing (A9, A14)", () => {
     const rows = releaseRows([release(1, { state: "open" }), release(2, {}), release(3, { stopped: { step: "milestone", says: "gh: Validation Failed (HTTP 422)" } }), release(4, { state: "paused" }), release(5, { repo: "/work/other" }), release(6, { repo: null })], REPO);
-    const unasked = { planned: "", sends: false };
+    const unasked = { planned: "", sends: false, asks: [] };
     expect(rows).toEqual([
       { id: 1, version: "0.1.0", says: "Release 0.1.0, on release/v0.1.0: open.", continues: false, ...unasked },
       { id: 2, version: "0.2.0", says: "Release 0.2.0, on release/v0.2.0: opening now.", continues: false, ...unasked },
@@ -137,6 +137,35 @@ describe("the repository's releases", () => {
       { id: 4, version: "0.4.0", says: "Release 0.4.0, on release/v0.4.0: kept by a later build of Owlery as paused, so this window offers nothing for it.", continues: false, ...unasked },
     ]);
     expect(releaseRows([release(3, { stopped: { step: "hand-over", says: "The daemon ended." } })], REPO)[0]?.says).toBe("Release 0.3.0, on release/v0.3.0: stopped at the hand-over of the issues. The daemon ended.");
+  });
+
+  it("says of an open release its close's sentence where one stands, of a closing one its pull request and what its close waits for, and of a closed one its tag and its merge commit, and offers no control for a close (A14)", () => {
+    const close = { pullRequest: null, mergeCommit: null, tagged: false, says: null, readAt: 0 };
+    const waits = "Waits for the settle of the release: agentory/threads/1-a stands on `release/v0.1.0`, and the settle removes them.";
+    const personMerges = "The release's pull request #80 waits for your merge into `main`, then for the tag `v0.2.0` on its merge commit.";
+    const merge = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+    const rows = releaseRows([release(1, { state: "open", close: { ...close, says: waits } }), release(2, { state: "closing", close: { ...close, pullRequest: { number: 80, url: "https://github.com/owner/project/pull/80" }, says: personMerges } }), release(3, { state: "closed", close: { ...close, pullRequest: { number: 81, url: "https://github.com/owner/project/pull/81" }, mergeCommit: merge, tagged: true } }), release(4, { state: "closing", close: { ...close, pullRequest: { number: 82, url: "https://github.com/owner/project/pull/82" } } })], REPO);
+    const none = { continues: false, planned: "", sends: false, asks: [] };
+    expect(rows).toEqual([
+      { id: 1, version: "0.1.0", says: `Release 0.1.0, on release/v0.1.0: open. ${waits}`, ...none },
+      { id: 2, version: "0.2.0", says: `Release 0.2.0, on release/v0.2.0: closing through its pull request #80. ${personMerges}`, ...none },
+      { id: 3, version: "0.3.0", says: "Release 0.3.0, on release/v0.3.0: closed, tagged v0.3.0 on the merge commit 4b825dc.", ...none },
+      { id: 4, version: "0.4.0", says: "Release 0.4.0, on release/v0.4.0: closing through its pull request #82.", ...none },
+    ]);
+  });
+
+  it("says of an open or a closing release whose kept answer gave Owlery its merge under words that do not grant it that its close leaves the merge to the person, and offers the two answers again, which a granting answer, the person's answer and a closed release do not (A14, round 1's finding 5)", () => {
+    const earlier = { by: "owlery" as const, words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet", at: 0 };
+    const answers = (releaseMerge: typeof earlier) => ({ route: { route: "whole" as const, destination: "pull-request" as const }, workItemMerges: { by: "person" as const, words: "w", at: 0 }, releaseMerge });
+    const rows = releaseRows([release(1, { state: "open", answers: answers(earlier) }), release(2, { state: "closing", answers: answers(earlier) }), release(3, { state: "open", answers: answers({ ...earlier, words: mergerOptions(READY)[1]?.label ?? "" }) }), release(4, { state: "closed", answers: answers(earlier) })], REPO);
+    const offered = mergerOptions(READY);
+    expect(rows.map(({ says, asks }) => ({ says, asks }))).toEqual([
+      { says: `Release 0.1.0, on release/v0.1.0: open. ${RELEASE_MERGE_ASKED}`, asks: offered },
+      { says: `Release 0.2.0, on release/v0.2.0: closing. ${RELEASE_MERGE_ASKED}`, asks: offered },
+      { says: "Release 0.3.0, on release/v0.3.0: open.", asks: [] },
+      { says: "Release 0.4.0, on release/v0.4.0: closed, tagged v0.4.0.", asks: [] },
+    ]);
+    expect(RELEASE_MERGE_ASKED).toContain("answer again who merges it");
   });
 
   it("says, on a stopped release whose version the dialog holds, what the plan of that version says the continue takes and runs, and sends only once that plan answered with no refusal (A9)", () => {

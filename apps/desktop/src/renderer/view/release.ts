@@ -1,12 +1,14 @@
 // What the dialog "Open a release" says and sends, from what it holds alone
 // (issue #919, `frame/design.md` *Scope* items 2 and 3, A2, A3, A4, A13 and
-// A14): the repository's releases with the control that continues one, the
+// A14): the repository's releases with the control that continues one and,
+// of #1107's A14, what each says of its close and the answers again of one
+// whose kept answer asks them, the
 // milestones and the issues of the one shown, the picks in their order, what
 // the daemon's plan says an opening of the version takes, the choices of the
 // three answers with their words, and the press's message, or why the press
 // sends none. Like every module of this folder, it draws nothing.
 import type { ListedIssue } from "../../shared/protocol-github";
-import type { ListedRelease, Milestone, OpenRelease, OpeningStep, ReleasePlan } from "../../shared/protocol-release";
+import { type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, releaseMergeOf, releaseMergeWords, releaseTag } from "../../shared/protocol-release";
 import { DESTINATION_LABELS, type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
 
 /** What the dialog says in place of its lists where the daemon does not know a request of it: one of an earlier build, which opens no release. */
@@ -60,9 +62,10 @@ const STEP_WORDS: Readonly<Record<OpeningStep, string>> = { fetch: "the fetch of
  * A release of the repository as the dialog lists it: its id, its version,
  * its sentence, whether it offers the control that continues its opening,
  * what the dialog's plan of its version says the continue takes and runs,
- * empty where the dialog holds another version, and whether the plan
- * answered, so the control sends the setup command the row shows
- * (`frame/design.md` A9).
+ * empty where the dialog holds another version, whether the plan answered,
+ * so the control sends the setup command the row shows (`frame/design.md`
+ * A9 of #919), and the answers it offers on who merges the release and tags
+ * it, where its kept answer asks one again (#1107), and none otherwise.
  */
 export interface ReleaseRow {
   id: number;
@@ -71,14 +74,34 @@ export interface ReleaseRow {
   continues: boolean;
   planned: string;
   sends: boolean;
+  asks: { value: ReleaseMerger; label: string }[];
 }
+
+/** What a release row says of its close (#1107, `frame/design.md` A14): of an open release, the close's sentence where one stands; of a closing one, its pull request's number and what the close waits for; of a closed one, its tag and its merge commit's first seven characters. */
+function closeSays(release: ListedRelease): string {
+  const says = release.close?.says ?? null;
+  const waits = says === null ? "" : ` ${says}`;
+  if (release.state === "open") return `open.${waits}`;
+  if (release.state === "closing") {
+    const pull = release.close?.pullRequest ?? null;
+    return `${pull === null ? "closing." : `closing through its pull request #${String(pull.number)}.`}${waits}`;
+  }
+  const merge = release.close?.mergeCommit ?? null;
+  return `closed, tagged ${releaseTag(release.version)}${merge === null ? "" : ` on the merge commit ${merge.slice(0, 7)}`}.`;
+}
+
+/** The sentence of a release whose kept answer gave Owlery its merge under words that do not grant it, which the row asks again. */
+export const RELEASE_MERGE_ASKED = "You gave Owlery this release's merge under words that said Owlery closes no release, so its close leaves the merge and the tag to you: answer again who merges it.";
 
 /**
  * The releases the daemon keeps for the repository of the folder `repo`, in
- * the daemon's order: an open one; one whose opening runs now; one whose
- * opening stopped, with its step and its sentence, which offers "Continue";
- * and one a later build kept in a state this build does not give, which
- * offers nothing (A14). A stopped one whose version the dialog holds, typed
+ * the daemon's order: an open, a closing and a closed one, each with what it
+ * says of its close (`closeSays`), and an open or a closing one whose kept
+ * answer gave Owlery its merge under words that do not grant it also says
+ * so and offers the two answers again (`protocol-release.ts#releaseMergeOf`);
+ * one whose opening runs now; one whose opening stopped, with its step and
+ * its sentence, which offers "Continue"; and one a later build kept in a
+ * state this build does not give, which offers nothing (A14). A stopped one whose version the dialog holds, typed
  * or put there by the first press of its "Continue", says what the dialog's
  * plan of that version says (`planSays`), and sends once that plan answered
  * with no refusal, so the continue runs the setup command the row shows.
@@ -88,8 +111,12 @@ export function releaseRows(releases: readonly ListedRelease[], repo: string, di
     .filter((release) => release.repo === repo)
     .map((release) => {
       const head = `Release ${release.version}, on ${release.branch}`;
-      const row = { id: release.id, version: release.version, continues: false, planned: "", sends: false };
-      if (release.state === "open") return { ...row, says: `${head}: open.` };
+      const row = { id: release.id, version: release.version, continues: false, planned: "", sends: false, asks: [] };
+      if (release.state === "open" || release.state === "closing") {
+        if (releaseMergeOf(release) !== "asked") return { ...row, says: `${head}: ${closeSays(release)}` };
+        return { ...row, says: `${head}: ${closeSays(release)} ${RELEASE_MERGE_ASKED}`, asks: mergerOptionsInto(release.defaultBranch) };
+      }
+      if (release.state === "closed") return { ...row, says: `${head}: ${closeSays(release)}` };
       if (release.state !== "opening") return { ...row, says: `${head}: kept by a later build of Owlery as ${release.state}, so this window offers nothing for it.` };
       if (release.stopped === null) return { ...row, says: `${head}: opening now.` };
       const asked = dialog.version.trim() === release.version;
@@ -186,14 +213,15 @@ export function destinationOf(dialog: ReleaseDialog): DestinationChoice {
   return offered.some((option) => option.value === dialog.destination) ? dialog.destination : (offered[0]?.value ?? "stop");
 }
 
-/** The two answers on who merges the release into the default branch and tags it, with their words, which name the default branch the plan reads. Owlery's records the answer and closes no release yet (`frame/questions.md` Q2). */
+/** The two answers on who merges the release into the branch `into` and tags it, with their words (`protocol-release.ts#releaseMergeWords`). */
+function mergerOptionsInto(into: string): { value: ReleaseMerger; label: string }[] {
+  return (["person", "owlery"] as const).map((value) => ({ value, label: releaseMergeWords(value, into) }));
+}
+
+/** The two answers on who merges the release into the default branch and tags it, with their words, which name the default branch the plan reads. Owlery's grants the merge of the release's pull request and its tag in the release's close (#1107). */
 export function mergerOptions(dialog: ReleaseDialog): { value: ReleaseMerger; label: string }[] {
   const plan = planOf(dialog);
-  const into = plan !== null && !("error" in plan) && plan.defaultBranch !== null ? plan.defaultBranch : "the default branch";
-  return [
-    { value: "person", label: `I merge it into ${into} and tag it` },
-    { value: "owlery", label: `Owlery merges it into ${into} and tags it: Owlery records this answer, and closes no release yet` },
-  ];
+  return mergerOptionsInto(plan !== null && !("error" in plan) && plan.defaultBranch !== null ? plan.defaultBranch : "the default branch");
 }
 
 /**

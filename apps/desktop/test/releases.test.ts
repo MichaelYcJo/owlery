@@ -249,6 +249,25 @@ describe("the releases the daemon keeps", () => {
       expect(new ReleaseStore(runDir).setClose(1, CLOSE)).toBe(false);
     });
 
+    it("sets the answer again on who merges the release and tags it of a release that reads open or closing, writes back each field of the answers it does not know, and changes no other release (round 1's finding 5)", () => {
+      const { runDir, store } = opened();
+      store.add({ ...NEW, version: "0.9.0" });
+      const again = { by: "owlery" as const, words: "Owlery merges it into main and tags it", at: PRESS + 1 };
+      writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ ...fileOf(runDir), releases: fileOf(runDir).releases.map((release) => ({ ...release, answers: { ...(release.answers as object), notes: "a later build" } })) }));
+      const read = new ReleaseStore(runDir, () => PRESS);
+      expect(read.answerReleaseMerge(1, again)).toBe(true);
+      expect(new ReleaseStore(runDir).release(1)?.answers).toEqual({ ...ANSWERS, releaseMerge: again });
+      expect(fileOf(runDir).releases[0]?.answers).toMatchObject({ notes: "a later build", releaseMerge: again });
+      expect(read.setClose(1, CLOSE, "closing")).toBe(true);
+      expect(read.answerReleaseMerge(1, { ...again, by: "person" })).toBe(true);
+      expect(read.release(1)?.answers.releaseMerge.by).toBe("person");
+      expect([read.answerReleaseMerge(2, again), read.answerReleaseMerge(7, again)]).toEqual([false, false]);
+      expect(read.release(2)?.answers).toEqual(ANSWERS);
+      expect(read.setClose(1, CLOSE, "closed")).toBe(true);
+      expect(read.answerReleaseMerge(1, again)).toBe(false);
+      expect(store.release(1)?.state).toBe("open");
+    });
+
     it("lists a release that reads closing or closed as it stands, and writes back each field of its close that it does not know (A12)", () => {
       const runDir = runFolder();
       const later = { ...ADDED, state: "closing", close: { ...CLOSE, notes: ["a later build"] } };

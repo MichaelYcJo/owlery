@@ -7,10 +7,9 @@
 // runs a close (`daemon-release-close.ts`) reads the facts these take, and
 // does what they decide.
 import type { PullRequest } from "../shared/protocol-github";
-import type { Release } from "../shared/protocol-release";
+import { type Release, releaseTag } from "../shared/protocol-release";
 import { INSPECTION_CHECK, type MergeMethod, type MergeReads } from "./chain/pull-request";
 import { joinedWithAnd } from "./daemon-text";
-import { releaseTag } from "./release-opening";
 import type { UnsettledDirectory } from "./settle";
 
 /** A work item of a release as the close reads it: its issue's number and its branch where it holds them, whether it is archived, and its stored pull request. */

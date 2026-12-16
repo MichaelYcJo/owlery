@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import { ReleaseCloseSubject, type ReleaseCloseUses } from "../src/daemon/daemon-release-close";
 import type { MergeTurns } from "../src/daemon/merge-turns";
 import { RELEASES_FILE } from "../src/daemon/releases";
-import type { ListedRelease, Release } from "../src/shared/protocol-release";
+import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { cleanups, client, daemon } from "./daemon-run";
 import { git, temporaryRepository, writeStore } from "./repositories";
@@ -114,7 +114,7 @@ const releaseOf = (id: number, version: string, by: "person" | "owlery", more: P
   issues: [7],
   versionMove: 7,
   order: "",
-  answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "owlery", words: "Merge each", at: NOW }, releaseMerge: { by, words: by === "owlery" ? "Owlery merges it and tags it" : "I merge it and tag it", at: NOW } },
+  answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "owlery", words: "Merge each", at: NOW }, releaseMerge: { by, words: releaseMergeWords(by, "main"), at: NOW } },
   request: null,
   state: "open",
   stopped: null,
@@ -239,6 +239,17 @@ describe("the daemon's close of a release", () => {
     const closed = await w.release("0.8.0", (release) => release.state === "closed");
     expect(closed.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: merge, tagged: true, says: null, readAt: NOW });
     expect(w.gh.calls().filter((call) => call.startsWith("pr create") || call.startsWith("pr merge") || call.startsWith("merged"))).toEqual([]);
+  });
+
+  it("takes the merge as the person's where the answer gave Owlery the merge under words that do not grant it: opens the pull request, never merges or tags it, and waits for the person (round 1's finding 5)", async () => {
+    const earlier = releaseOf(1, "0.8.0", "owlery");
+    const stored = { ...earlier, answers: { ...earlier.answers, releaseMerge: { by: "owlery" as const, words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet", at: NOW } } };
+    const w = await closing([stored]);
+    const held = await w.release("0.8.0", (release) => release.state === "closing" && release.close?.says !== null);
+    expect(held.close?.says).toBe("The release's pull request #80 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.");
+    expect(w.gh.calls().filter((call) => call.startsWith("pr create"))).toHaveLength(1);
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("repo view") || call.startsWith("merged"))).toEqual([]);
+    expect(w.remoteAt("refs/tags/v0.8.0")).toBe("");
   });
 
   it("stops at its pull request closed without a merge, and goes on once it is open again (A9)", async () => {

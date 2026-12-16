@@ -249,6 +249,20 @@ export class ReleaseStore {
     return true;
   }
 
+  /** Sets the person's answer again on who merges the release into the default branch and tags it, and writes the file, for a release that reads `open` or `closing`. It answers as `setClose` answers. */
+  answerReleaseMerge(id: number, answer: Answer): boolean {
+    const entry = this.closable(id);
+    if (entry === undefined) return false;
+    const answers = isRecord(entry.raw.answers) ? entry.raw.answers : {};
+    const raw = { ...entry.raw, answers: { ...answers, releaseMerge: { ...answer } } };
+    const release = releaseOf(raw);
+    if (release === null) throw new Error(`the answer of release ${String(id)} leaves no release of the file's form`);
+    entry.raw = raw;
+    entry.release = release;
+    this.write();
+    return true;
+  }
+
   /** Marks the step of the release's opening that runs now, or none with null, and writes the file, which states the release stopped at that step until the next mark. It answers as `set` answers. */
   stepping(id: number, step: OpeningStep | null): boolean {
     const entry = this.known(id);

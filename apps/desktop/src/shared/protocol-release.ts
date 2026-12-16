@@ -186,6 +186,24 @@ export interface OpenRelease {
   setupCommand?: string | null;
 }
 
+/**
+ * A person's answer again, in the dialog "Open a release", on who merges the
+ * release of that id into the default branch and tags it, where the release
+ * reads `open` or `closing` and its answer gave Owlery that merge under words
+ * that do not grant it (`releaseMergeOf` reads `asked`): who merges, and the
+ * words of the option the dialog showed (`releaseMergeWords`). The daemon
+ * answers with the lists that carry the release, and with an `error` that
+ * holds its sentence where the release asks no answer. A daemon of an
+ * earlier build answers with an `error` that carries `unknown`.
+ */
+export interface AnswerReleaseMerge {
+  type: "answerReleaseMerge";
+  requestId: number;
+  release: number;
+  releaseMerge: "person" | "owlery";
+  words: string;
+}
+
 /** A person's press that continues the opening of the release of that id, with the setup command as the dialog showed it. */
 export interface ContinueRelease {
   type: "continueRelease";
@@ -214,6 +232,37 @@ export function isReleaseVersion(text: string): boolean {
 /** The branch a release of the version is built on: `release/v<version>`. */
 export function releaseBranch(version: string): string {
   return `release/v${version}`;
+}
+
+/** The tag a release of the version is tagged with, which the remote holds once the release was made: `v<version>`. */
+export function releaseTag(version: string): string {
+  return `v${version}`;
+}
+
+/**
+ * The words of each answer on who merges the release into the default branch
+ * `into` and tags it, as the dialog "Open a release" shows them and the
+ * release keeps them with the answer. Owlery's grants the merge of the
+ * release's pull request and its tag in the release's close (issue #1107,
+ * `frame/design.md` A14).
+ */
+export function releaseMergeWords(by: "person" | "owlery", into: string): string {
+  return by === "person" ? `I merge it into ${into} and tag it` : `Owlery merges it into ${into} and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them`;
+}
+
+/**
+ * Who merges the release into its default branch and tags it, as its close
+ * reads the answer it keeps: `owlery` where the answer gave Owlery the merge
+ * with the words of Owlery's answer for that branch (`releaseMergeWords`);
+ * `asked` where it gave Owlery the merge under other words, as an earlier
+ * build's answer that said Owlery closes no release, so the close leaves the
+ * merge and the tag to the person and the dialog asks the answer again; and
+ * `person` where the person kept them.
+ */
+export function releaseMergeOf(release: Pick<Release, "answers" | "defaultBranch">): "person" | "owlery" | "asked" {
+  const { by, words } = release.answers.releaseMerge;
+  if (by === "person") return "person";
+  return words === releaseMergeWords("owlery", release.defaultBranch) ? "owlery" : "asked";
 }
 
 /** The title of a release's milestone: `release: <version>`. */

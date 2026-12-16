@@ -22,7 +22,7 @@
 // The daemon's close ends each git and `gh` under way, starts no step after
 // it, and waits for the read under way (`close`).
 import { join } from "node:path";
-import { type Release, ofRelease } from "../shared/protocol-release";
+import { type Release, ofRelease, releaseMergeOf } from "../shared/protocol-release";
 import type { GhRead } from "./check-output";
 import { readBaseTip } from "./base-tip";
 import { workItemDirectory } from "./decision-record";
@@ -243,7 +243,8 @@ export class ReleaseCloseSubject {
     if (stored === null || stored === undefined) return;
     const { cli, git } = reach;
     const { name } = releaseTagOf(release.version);
-    const owlery = release.answers.releaseMerge.by === "owlery";
+    // An answer that gave Owlery the merge under words that do not grant it, as an earlier build's did, leaves the merge and the tag to the person until the person answers again (`protocol-release.ts#releaseMergeOf`).
+    const owlery = releaseMergeOf(release) === "owlery";
     let viewed = await viewPullRequest(cli, stored.url);
     if (viewed.state === "closed") return this.keep(release.id, { says: closeSays.closed(stored.number) });
     if (viewed.state === "open") {
