@@ -48,7 +48,8 @@ export function wayBackLine(cameBack: CameBack, stands: string): string {
 
 /** Whether the work item's inspection lapsed on a way back the person's hand started: it lapsed and what came back stands with no cleared commit (#72, W7). No notification is raised for such a lapse, and the summary does not count it as a lapse. */
 export function handMadeLapse(workItem: Pick<WorkItem, "inspection" | "cameBack">): boolean {
-  return workItem.inspection?.state === "lapsed" && (workItem.cameBack ?? null) !== null && workItem.cameBack?.cleared === null;
+  // A null or absent `cameBack` gives `undefined` here, so only what came back with no cleared commit reads as the hand's lapse.
+  return workItem.inspection?.state === "lapsed" && workItem.cameBack?.cleared === null;
 }
 
 /** The rows of the rule of a line's state that a way back ends on: its inspection cleared, and an open pull request whose checks passed (`line-state.ts#lineState`, rows 18 and 19). */
