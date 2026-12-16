@@ -79,14 +79,17 @@ describe("the issues a description closes", () => {
     expect(closingIssues("Press ` here.\n```\ncode\n```\nCloses #7 and `x`.", "owner/project")).toEqual([7]);
   });
 
-  it("reads a keyword after a backtick that opens no code span in its block, where a list item, a heading, a thematic break, a setext heading's underline or a block quote ends that block with no blank line, as GitHub reads a span inside one block (round 2's finding 1)", () => {
-    expect(closingIssues("- Press the ` key\n- Closes #5\n- The `config` file.", "owner/project")).toEqual([5]);
-    expect(closingIssues("## The ` key\nCloses #6 and the `x` path.", "owner/project")).toEqual([6]);
-    expect(closingIssues("A ` mark in a paragraph\n- Fixes #7 and the `x` path.", "owner/project")).toEqual([7]);
-    expect(closingIssues("A ` mark\n1. Fixes #8 and the `x` path.", "owner/project")).toEqual([8]);
-    expect(closingIssues("A ` mark\n***\nFixes #9 and the `x` path.", "owner/project")).toEqual([9]);
-    expect(closingIssues("A ` mark\n===\nFixes #10 and the `x` path.", "owner/project")).toEqual([10]);
-    expect(closingIssues("A ` mark\n> Fixes #11 and the `x` path.", "owner/project")).toEqual([11]);
+  it.each([
+    { block: "a list item after a list item", description: "- Press the ` key\n- Closes #5\n- The `config` file.", closes: [5] },
+    { block: "the line after a heading", description: "## The ` key\nCloses #6 and the `x` path.", closes: [6] },
+    { block: "a list item after a paragraph", description: "A ` mark in a paragraph\n- Fixes #7 and the `x` path.", closes: [7] },
+    { block: "an ordered list item", description: "A ` mark\n1. Fixes #8 and the `x` path.", closes: [8] },
+    { block: "a heading after a paragraph", description: "A ` mark\n## Fixes #14 and the `x` path.", closes: [14] },
+    { block: "the line after a thematic break", description: "A ` mark\n***\nFixes #9 and the `x` path.", closes: [9] },
+    { block: "the line after a setext heading's underline", description: "A ` mark\n===\nFixes #10 and the `x` path.", closes: [10] },
+    { block: "a block quote's first line", description: "A ` mark\n> Fixes #11 and the `x` path.", closes: [11] },
+  ])("reads a keyword in $block after a backtick that opens no code span in the block before it, which that line ends with no blank line, as GitHub reads a span inside one block (round 2's finding 1)", ({ description, closes }) => {
+    expect(closingIssues(description, "owner/project")).toEqual(closes);
   });
 
   it("reads no keyword inside a code span that runs across the lines of one list item or of one block quote, which open no block of their own", () => {
