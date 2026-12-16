@@ -88,8 +88,11 @@ export function pullRequestTitle(version: string): string {
  * a block runs from a line that opens with three or more backticks or tildes,
  * indented three spaces at most, to a line of the same character at least as
  * long with nothing after it, or to the text's end; a span runs from a run of
- * backticks to the next run of the same length. Each part taken out leaves a
- * space, so the words on its two sides stay apart.
+ * backticks that no backslash precedes to the next run of the same length in
+ * the same paragraph, as GitHub reads a span inside one block, a paragraph
+ * ending at a blank line or at a line a fence left. A backtick that opens no
+ * span is a mark of the text. Each part taken out leaves a space, so the
+ * words on its two sides stay apart.
  */
 export function outsideCode(description: string): string {
   const kept: string[] = [];
@@ -101,7 +104,11 @@ export function outsideCode(description: string): string {
       if (run !== undefined) fence = run;
     } else if (run !== undefined && run[0] === fence[0] && run.length >= fence.length && line.trim() === run) fence = null;
   }
-  return kept.join("\n").replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/gu, " ");
+  return kept
+    .join("\n")
+    .split(/\n[ \t]*\n/u)
+    .map((block) => block.replace(/(?<![`\\])(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/gu, " "))
+    .join("\n\n");
 }
 
 /**
