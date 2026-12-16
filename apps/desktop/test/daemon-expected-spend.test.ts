@@ -9,7 +9,7 @@
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { ExpectedSpendSubject } from "../src/daemon/daemon-expected-spend";
 import { Ledger } from "../src/daemon/ledger";
@@ -148,7 +148,7 @@ describe("the daemon's reading of the expected spend", () => {
     expect(read.withExpected(lists)[0]?.expected).toEqual({ unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 2000, budget: 1 }] });
   });
 
-  it("reads the ledger and the record held in memory at each call where no run folder holds them", () => {
+  it("reads the ledger and the record at each call where no run folder holds them, as held in memory, and where the change of a file cannot be read", () => {
     const { read, held, ledger, outcomes } = subject(undefined);
     held.budgets = budgets({ tokens: 1 });
     for (const id of [1, 2, 3]) {
@@ -158,6 +158,17 @@ describe("the daemon's reading of the expected spend", () => {
     expect(read.withExpected([listed(10, REPO, null)])[0]?.expected).toMatchObject({ from: 3 });
     read.withExpected([listed(10, REPO, null)]);
     expect(held.reads).toBe(4);
+
+    // A run folder that is a file: neither file can be read, nor can its change.
+    const notAFolder = join(runFolder(), "not-a-folder");
+    writeFileSync(notAFolder, "");
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => log.mockRestore());
+    const unread = subject(notAFolder);
+    unread.held.budgets = budgets({ tokens: 1 });
+    unread.read.withExpected([listed(10, REPO, null)]);
+    unread.read.withExpected([listed(10, REPO, null)]);
+    expect(unread.held.reads).toBe(4);
   });
 });
 
@@ -175,14 +186,18 @@ async function readLists(c: Client): Promise<[number, unknown][]> {
   return [...(lists?.workItems ?? []), ...(lists?.archived ?? [])].map(({ id, expected }) => [id, expected ?? null]);
 }
 
-/** Sets the budgets at the daemon, as the Settings dialog does, and gives the work items of the lists the change sent, with what each is expected to pass. */
+/** Sets the budgets at the daemon, as the Settings dialog does, and gives the work items of the lists the change sent right after its `budgets`, with what each is expected to pass. */
 async function setBudgets(c: Client, set: Budgets): Promise<[number, unknown][]> {
   const requestId = nextRequest++;
   c.send({ type: "setBudgets", requestId, budgets: set });
   await c.message("done", (m) => m.requestId === requestId);
   const done = c.messages.findIndex((m) => m.type === "done" && m.requestId === requestId);
-  const lists = await c.until(() => c.messages.slice(done).find((m): m is Extract<ServerMessage, { type: "inbox" }> => m.type === "inbox"));
-  return [...lists.workItems, ...lists.archived].map(({ id, expected }) => [id, expected ?? null]);
+  const sent = await c.until(() => {
+    const at = c.messages.findIndex((m, index) => index > done && m.type === "budgets");
+    return at === -1 || c.messages.length <= at + 1 ? undefined : c.messages[at + 1];
+  });
+  if (sent.type !== "inbox") throw new Error(`the budgets were followed by \`${sent.type}\`, not by the lists`);
+  return [...sent.workItems, ...sent.archived].map(({ id, expected }) => [id, expected ?? null]);
 }
 
 /** A repository whose store lists an open work item, 1, and an archived one, 2, before the daemon that reads it. */
