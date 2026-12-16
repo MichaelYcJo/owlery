@@ -59,3 +59,4 @@ None. The work adds no migration, no environment variable, no dependency and no 
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-17 | Which prefix the pull request's title takes: `feat:`, and the pull request carries `Closes #1261` | The work adds a sentence and a press to the dialog of releases, which the dialog did not have. The issue's one *Done when* item, a closed release whose tag's GitHub Release is a draft says its build waits to be published, with a press that opens the draft, is built and held by the built-app case of `test/draft-releases-view.test.ts` and by the crafter's run on the real path (`trail/phases/phase-1.md`). The count of merged work items the issue's opening names is outside its *Done when* and stands as #1393 on Q1's default. | `skills/commit-pr-convention/SKILL.md`, the prefixes; the issue's *Done when* |
