@@ -4,7 +4,7 @@
 // lasted, its words, which follow that row, its marks, its badge and its
 // counts, in the inbox, the sidebar and the summary.
 import { openInBatch } from "../../shared/batch";
-import { commentsHolding, lineSession, lineStateOf, tookUnmerged } from "../../shared/line-state";
+import { commentsHolding, lineSession, lineStateOf, pullRequestRow, tookUnmerged } from "../../shared/line-state";
 import type { Look } from "../../shared/protocol";
 import type { CommentEvent, PullRequest } from "../../shared/protocol-github";
 import type { AskedQuestion, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
@@ -266,15 +266,20 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * words. Every other row, a row this build has no words for among them,
  * says what its pane says (`paneText`). On a way back, where the daemon sent
  * what came back from the pull request (`WorkItem.cameBack`, #72 W6 and
- * W11), what came back goes before the words of a stopped chain, of the wait
- * for the machine, of a stage that runs, of a lapsed inspection and of a
- * pane's stage or a pane (`pane-stage`, `pane`) (`came-back.ts#wayBackLine`),
- * the lapse then said as the batch waiting for its pass while a handed
- * section stands open and as the inspection lapsed once each is closed; a chain that runs
- * between two stages says "Between stages", checks that run say they run on
- * the new head, and a cleared inspection says "Cleared again", since the
- * daemon reads what came back at a cleared head with that cleared commit. A failed check and new writing on the
- * pull request say what they say otherwise. While a search is typed it is
+ * W11), what came back goes before the words of a stopped chain, of a chain
+ * that rests on the usage limit, of the wait for the machine, of a stage that
+ * runs, of a lapsed inspection and of a pane's stage or a pane (`pane-stage`,
+ * `pane`) (`came-back.ts#wayBackLine`), the lapse then said as the batch
+ * waiting for its pass while a handed section stands open and as the
+ * inspection lapsed once each is closed; a chain that runs between two stages
+ * says "Between stages", checks that run say they run on the new head, and a
+ * cleared inspection says "Cleared again", since the daemon reads what came
+ * back at a cleared head with that cleared commit. Once the way back ended,
+ * which is once what came back names that cleared commit and the work item's
+ * pull request is finished, its checks passed or none listed, merged or
+ * closed, or no pull request was read, only the row `cleared` names what came
+ * back, and every other row says what it says otherwise. A failed check and
+ * new writing on the pull request say what they say otherwise. While a search is typed it is
  * the branch, where the letters that match are marked.
  */
 export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, session: SessionInfo | undefined, searching: boolean, ahead: number | null = null): { says: "question" | "batch" | "chain" | "took" | "machine" | "stage" | "state" | "pull-request" | "inspection" | "commit" | "branch"; text: string } {
@@ -287,16 +292,20 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
     return { says: "batch", text: own > 0 ? `Waiting for answers (${String(own)} ${own === 1 ? "question" : "questions"})` : "Waiting for its request's answers" };
   }
   const chain = chainOf(workItem);
-  // What came back on a way back goes before the words of the row it passes through (`came-back.ts#wayBackLine`).
+  // What came back on a way back goes before the words of the row it passes through (`came-back.ts#wayBackLine`), until the
+  // way back ends: its inspection cleared again, and its pull request's row finished or no pull request read. Only the row
+  // `cleared` names what came back after the end.
   const back = workItem.cameBack ?? null;
-  const told = (stands: string): string => (back === null ? stands : wayBackLine(back, stands));
+  const pulled = pullRequestOf(workItem);
+  const over = back !== null && back.cleared !== null && (pulled === null || pullRequestRow(pulled).is === "finished");
+  const told = (stands: string): string => (back === null || over ? stands : wayBackLine(back, stands));
   if ((why === "stopped" || why === "usage") && chain) return { says: "chain", text: told(chain.says) };
   const took = why === "took" ? tookUnmerged(workItem) : null;
   if (took) return { says: "took", text: took.says };
   if (ahead !== null) return { says: "machine", text: told(machineWaits(ahead)) };
   const stage = why === "stage" ? runningStage(workItem) : null;
   if (stage) return { says: "stage", text: told(STAGES[stage.kind].short(stage.round)) };
-  if (why === "between" && back !== null) return { says: "stage", text: wayBackLine(back, BETWEEN_STAGES) };
+  if (why === "between" && back !== null && !over) return { says: "stage", text: wayBackLine(back, BETWEEN_STAGES) };
   if (why === "framing") return { says: "batch", text: "Its request is still being framed" };
   if (why === "lapsed") return { says: "inspection", text: back === null ? INSPECTION_LAPSED : wayBackLine(back, back.events.some(({ close }) => close === "open") ? BATCH_WAITS : INSPECTION_LAPSED) };
   if (why === "cleared") return { says: "inspection", text: back === null ? CLEARED_LINE : wayBackLine(back, CLEARED_AGAIN) };

@@ -344,11 +344,12 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
   const cleared: Inspection = { state: "cleared", commit: AT, why: null };
   const on = (fields: Partial<WorkItem>): WorkItem => ({ ...LOGIN, pullRequest: pullRequest("failed"), ...fields });
 
-  it("keeps the state and the row the rule gives, and names what came back before the words of the stage that runs, of the chain between two stages, of a stopped chain, of the lapse while the batch waits, of the checks on the new head and of the inspection cleared again", () => {
+  it("keeps the state and the row the rule gives, and names what came back before the words of the stage that runs, of the chain between two stages, of a stopped chain, of a chain that rests on the usage limit, of the lapse while the batch waits, of the checks on the new head and of the inspection cleared again", () => {
     const rows: [WorkItem, string, string, string][] = [
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [STAGE]) }), "working", "stage", "Check records came back (and 1 more) · Proofer, round 2"],
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [{ ...STAGE, state: "finished", endedAt: NOW }]) }), "working", "stage", "Check records came back (and 1 more) · Between stages"],
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("stopped", [STAGE], "The pass of batch 1 failed.") }), "waiting", "chain", "Check records came back (and 1 more) · The pass of batch 1 failed."],
+      [on({ inspection: lapsed, cameBack: back(null), chain: { ...chain("rested", [STAGE], "Fix pass of round 1 ended at the usage limit of Work."), waits: "usage", resumesAt: NOW + MINUTE } }), "working", "chain", "Check records came back (and 1 more) · Fix pass of round 1 ended at the usage limit of Work."],
       [on({ inspection: lapsed, cameBack: back(null, false) }), "lapsed", "inspection", "Check records came back · Inspection lapsed, the batch waits for its pass"],
       [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("pending") }), "working", "pull-request", "Check records came back (and 1 more) · Checks running on the new head"],
       [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("passed") }), "cleared", "inspection", "Check records came back (and 1 more) · Cleared again"],
@@ -378,6 +379,30 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
     const closed = (closes: ("open" | "fixed" | "rejected")[]): WorkItem["cameBack"] => ({ events: closes.map((close, at) => ({ kind: "check", name: at === 0 ? "records" : "lint", batch: 1, close })), cleared: null });
     expect(secondRow(on({ inspection: lapsed, cameBack: closed(["fixed", "rejected"]) }), undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Inspection lapsed" });
     expect(secondRow(on({ inspection: lapsed, cameBack: closed(["fixed", "open"]) }), undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Inspection lapsed, the batch waits for its pass" });
+  });
+
+  it("names what came back on no row but the inspection cleared again once the way back ended, with its pull request finished, merged or closed, or none read, and still names it while a check that failed at the new head holds the way open", () => {
+    const working = session(2, { state: "working", stateSince: NOW - MINUTE, stateText: "Running the tests" });
+    const waiting = session(2, { state: "waiting", stateSince: NOW - MINUTE, stateText: "May I run the tests?" });
+    const ends: [string, WorkItem][] = [
+      ["checks passed", on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("passed") })],
+      ["merged", on({ inspection: cleared, cameBack: back(AT), pullRequest: { ...pullRequest("passed"), state: "merged" } })],
+      ["no pull request", on({ inspection: cleared, cameBack: back(AT), pullRequest: null })],
+    ];
+    for (const [end, ended] of ends) {
+      expect(secondRow(ended, working, false), end).toEqual({ says: "state", text: "Running the tests" });
+      expect(secondRow(ended, waiting, false), end).toEqual({ says: "state", text: "May I run the tests?" });
+      expect(secondRow({ ...ended, paneStage: { kind: "fix-pass", round: 1, since: NOW - MINUTE } }, working, false), end).toEqual({ says: "state", text: "Running the tests" });
+      expect(secondRow(ended, undefined, false, 1), end).toEqual({ says: "machine", text: "Waiting for the machine (1 ahead)" });
+      expect(secondRow({ ...ended, chain: chain("running", [STAGE]) }, undefined, false), end).toEqual({ says: "stage", text: "Proofer, round 2" });
+      expect(secondRow({ ...ended, chain: chain("running", [{ ...STAGE, state: "finished", endedAt: NOW }]) }, working, false), end).toEqual({ says: "state", text: "Running the tests" });
+      expect(secondRow({ ...ended, chain: chain("stopped", [STAGE], "The merge failed.") }, undefined, false), end).toEqual({ says: "chain", text: "The merge failed." });
+      expect(secondRow({ ...ended, chain: { ...chain("rested", [STAGE], "Merge ended at the usage limit of Work."), waits: "usage" } }, undefined, false), end).toEqual({ says: "chain", text: "Merge ended at the usage limit of Work." });
+    }
+    expect(secondRow(ends[0]![1], undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Cleared again" });
+    // A check that failed at the new head, or checks that still run there, hold the way back open after the inspection cleared again.
+    expect(secondRow(on({ inspection: cleared, cameBack: back(AT) }), working, false)).toEqual({ says: "state", text: "Check records came back (and 1 more) · Running the tests" });
+    expect(secondRow(on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("pending") }), undefined, false, 1)).toEqual({ says: "machine", text: "Check records came back (and 1 more) · Waiting for the machine (1 ahead)" });
   });
 
   it("says a check that failed at the new head as it says one otherwise, and every row as before where nothing came back", () => {
