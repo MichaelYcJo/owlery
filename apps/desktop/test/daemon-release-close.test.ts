@@ -15,13 +15,14 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ReleaseCloseSubject, type ReleaseCloseUses } from "../src/daemon/daemon-release-close";
+import type { MergeTurns } from "../src/daemon/merge-turns";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import type { ListedRelease, Release } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { cleanups, client, daemon } from "./daemon-run";
 import { git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
-import { until } from "./waits";
+import { pause, until } from "./waits";
 
 /** The 2026-12-16 09:00 of the machine's clock the cases' daemons read. */
 const NOW = new Date(2026, 11, 16, 9).getTime();
@@ -46,9 +47,10 @@ function environment(): Record<string, string> {
  * commit, and open otherwise, its check `inspection` passed or, where
  * `pending-<number>` stands, running; the repository's methods, the rules on
  * a base that allow a merge commit alone, no workflow run, and how many
- * commits of `main` the head lacks on the remote; and `pr merge`, which makes
- * the merge commit on the remote's `main` as GitHub's merge does and notes
- * `merged <number>`. A branch's name stands in a file's name with `_` for each
+ * commits of `main` the head lacks on the remote; and `pr merge`, which
+ * fails with the words `refuse-<number>` holds where it stands, and otherwise
+ * makes the merge commit on the remote's `main` as GitHub's merge does and
+ * notes `merged <number>`. A branch's name stands in a file's name with `_` for each
  * `/`. The next call fails with the words `fail` holds, once. Any other call
  * exits 97.
  */
@@ -73,7 +75,8 @@ function closeGh(base: string, remote: string) {
       '    r=\'"status":"COMPLETED","conclusion":"SUCCESS"\'; [ ! -e "$d/pending-$n" ] || r=\'"status":"IN_PROGRESS","conclusion":null\'',
       '    printf \'{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"mergeCommit":%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n\' "$n" "$3" "$s" "$tip" "$mc" "$r" ;;',
       '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}\' ;;',
-      '  "pr merge") n=${3##*/}; tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")"); main=$(git -C "$R" rev-parse refs/heads/main)',
+      '  "pr merge") n=${3##*/}; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi',
+      '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")"); main=$(git -C "$R" rev-parse refs/heads/main)',
       '    m=$(git -C "$R" commit-tree "$tip^{tree}" -p "$main" -p "$tip" -m "Merge pull request #$n") && git -C "$R" update-ref refs/heads/main "$m" && echo "$m" > "$d/merged-$n" && printf \'merged %s\\n\' "$n" >> "$d/calls" ;;',
       '  "api "*) case "$2" in',
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
@@ -122,14 +125,16 @@ const releaseOf = (id: number, version: string, by: "person" | "owlery", more: P
  * and for each release given its branch on the remote with one commit of
  * work, and, where `unsettled`, the records place with a work item's
  * directory the settle removes; a work item of each release on a worktree of
- * its own whose stored pull request merged into that branch; the releases in
- * `releases.json`; the stand-in `gh`, which lists that pull request as merged
- * into the branch with a description that closes issue 7, and opens the
- * release's pull request under the number 80 for 0.8.0 and 90 for 0.9.0; and
- * a daemon on the run folder that runs the close, every `everyMs`, with a
- * client.
+ * its own whose stored pull request merged into that branch, or reads open
+ * where `open` says, and an archived work item of the first release that
+ * holds no pull request; the releases in `releases.json`; the stand-in `gh`,
+ * which lists that pull request as merged into the branch with a description
+ * that closes issue 7, and opens the release's pull request under the number
+ * 80 for 0.8.0 and 90 for 0.9.0; and a daemon on the run folder that runs the
+ * close, every `everyMs`, with a client. The watch reads an open pull request
+ * of a work item every 200 ms.
  */
-async function closing(releases: readonly Release[], { unsettled = false, everyMs = 60_000, before = () => undefined }: { unsettled?: boolean; everyMs?: number; before?: (gh: ReturnType<typeof closeGh>) => void } = {}) {
+async function closing(releases: readonly Release[], { unsettled = false, everyMs = 60_000, open = false, before = () => undefined }: { unsettled?: boolean; everyMs?: number; open?: boolean; before?: (gh: ReturnType<typeof closeGh>) => void } = {}) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   const remote = join(made.base, "remote.git");
@@ -156,18 +161,24 @@ async function closing(releases: readonly Release[], { unsettled = false, everyM
     gh.set(`pulls-${name}`, JSON.stringify({ number: 1001 + index, title: `feat: the work of ${release.version}`, body: "Closes #7", state: "closed", merged_at: "2026-12-15T10:00:00Z", repository: "owner/project" }));
     gh.set(`number-${name}`, String(number));
     gh.set(`branch-${String(number)}`, release.branch);
+    gh.set(`branch-${String(1001 + index)}`, release.branch);
     return { id: index + 1, title: `The work of ${release.version}`, createdAt: NOW, worktree, baseCommit: git(made.repo, "rev-parse", "main").trim(), baseBranch: `origin/${release.branch}`, branch: `feat/work-${release.version}`, ownsBranch: true };
   });
+  const dropped = join(made.root, "dropped");
+  git(made.repo, "worktree", "add", "--quiet", "-b", "feat/dropped", dropped, "main");
+  const first = releases[0] as Release;
+  places.push({ id: places.length + 1, title: "Dropped work", createdAt: NOW, worktree: dropped, baseCommit: git(made.repo, "rev-parse", "main").trim(), baseBranch: `origin/${first.branch}`, branch: "feat/dropped", ownsBranch: true });
   const runDir = join(made.base, "run");
   mkdirSync(runDir);
   writeStore(runDir, made.repo, places);
   const file = join(runDir, "repositories.json");
   const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-  store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item, index) => ({ ...item, pullRequest: { number: 1001 + index, url: urlOf(1001 + index), state: "merged", head: "0".repeat(40), pushed: "0".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } }));
+  const pullRequest = (index: number) => ({ number: 1001 + index, url: urlOf(1001 + index), state: open ? "open" : "merged", head: "0".repeat(40), pushed: "0".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null });
+  store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item, index) => (index < releases.length ? { ...item, pullRequest: pullRequest(index) } : { ...item, archivedAt: NOW }));
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: releases.length + 1, releases }), { mode: 0o600 });
   before(gh);
-  const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: environment(), now: () => NOW, commitPollMs: 60_000, releaseClose: true, releaseCloseMs: everyMs });
+  const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: environment(), now: () => NOW, commitPollMs: 60_000, releaseClose: true, releaseCloseMs: everyMs, prPollMs: 200, prRestPollMs: 200 });
   const c = await client(url);
   await c.message("ready");
   /** Waits for the lists, in `ready` or in an `inbox`, that carry the release of the version as `where` takes it, and gives it. */
@@ -236,14 +247,43 @@ describe("the daemon's close of a release", () => {
     expect(closed.close?.mergeCommit).toBe(w.remoteAt("refs/tags/v0.8.0"));
   });
 
-  it("keeps the words of a call that failed and reads again, and waits for a check that still runs at the pull request's head (A5, A13)", async () => {
+  it("keeps the words of a call that failed and reads again, waits for a check that still runs at the pull request's head with no read of what a merge takes, and keeps GitHub's words where it refused the merge (A5, A13)", async () => {
     const w = await closing([releaseOf(1, "0.8.0", "owlery")], { everyMs: 200, before: (gh) => (gh.set("fail", "HTTP 502: Bad Gateway"), gh.set("pending-80")) });
     const failed = await w.release("0.8.0", (release) => release.close?.says?.startsWith("Owlery could not read") === true);
     expect(failed.state).toBe("open");
     expect(failed.close?.says).toBe("Owlery could not read the close of release 0.8.0, and reads it again: gh api repos/{owner}/{repo}/pulls?base=release%2Fv0.8.0&state=all&per_page=100 exited with code 1: HTTP 502: Bad Gateway.");
     const waits = await w.release("0.8.0", (release) => release.state === "closing" && release.close?.says?.startsWith("A check") === true);
     expect(waits.close?.says).toBe("A check on the head of the release's pull request #80 still runs, and Owlery merges once every check has passed.");
-    expect(w.gh.calls().filter((call) => call.startsWith("pr merge"))).toEqual([]);
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("repo view"))).toEqual([]);
+    w.gh.set("refuse-80", "GraphQL: Head branch was modified. Review and try the merge again.");
+    w.gh.drop("pending-80");
+    await w.release("0.8.0", (release) => release.close?.says === "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again.");
+    w.gh.drop("refuse-80");
+    await w.release("0.8.0", (release) => release.state === "closed");
+  });
+
+  it("reads a release's close once the watch stores the merge of its work item's pull request, with no timed read between (A1)", async () => {
+    const w = await closing([releaseOf(1, "0.8.0", "person")], { open: true });
+    const waits = await w.release("0.8.0", (release) => release.close?.says?.startsWith("Waits for the work") === true);
+    expect(waits.close?.says).toBe("Waits for the work to merge: a work item with no issue (feat/work-0.8.0) has its pull request #1001 open.");
+    w.gh.set("merged-1001", w.remoteAt("refs/heads/release/v0.8.0"));
+    const opened = await w.release("0.8.0", (release) => release.state === "closing");
+    expect(opened.close?.pullRequest).toEqual({ number: 80, url: urlOf(80) });
+  });
+
+  it("merges into main only in its turn of the merges into main, after a merge that took its turn before it has ended (A16)", async () => {
+    const stored = releaseOf(1, "0.8.0", "owlery", { state: "closing", close: { pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } });
+    const w = await closing([stored], { everyMs: 200, before: (gh) => gh.set("pending-80") });
+    await w.release("0.8.0", (release) => release.close?.says?.startsWith("A check") === true);
+    const turns = (w.d as unknown as { pullRequest: { mergeTurns: MergeTurns } }).pullRequest.mergeTurns;
+    const held = turns.take(w.repo, "main");
+    w.gh.drop("pending-80");
+    await w.c.until(() => (w.gh.calls().includes("repo view --json defaultBranchRef,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod") ? true : undefined));
+    // A wait that measures time on purpose: the close holds no state while it waits for its turn, so the case gives a merge that did not wait the time it takes, then reads that none came.
+    await pause(500, "a merge into main that did not wait for its turn");
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.includes("/compare/"))).toEqual([]);
+    held.end();
+    await w.release("0.8.0", (release) => release.state === "closed");
   });
 
   it("merges two releases of one repository into main one at a time, and the second waits until its head holds the first's merge (A16)", async () => {

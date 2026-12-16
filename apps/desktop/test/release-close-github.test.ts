@@ -165,13 +165,14 @@ describe("the fetch and the tag", () => {
     expect(await tagRelease(w.git, { remote: "origin", defaultBranch: "main", version: "0.8.0", mergeCommit: commit })).toEqual({ tagged: true });
   });
 
-  it("pushes a local tag of the name that stands on the merge commit, and makes none", async () => {
+  it("pushes an annotated local tag of the name that stands on the merge commit, and makes none", async () => {
     const w = world();
     const commit = w.merge();
     git(w.repo, "fetch", "--quiet", "origin", "main");
-    git(w.repo, "tag", "v0.8.0", commit);
+    git(w.repo, "tag", "-a", "-m", "the person's own message", "v0.8.0", commit);
     expect(await tagRelease(w.git, { remote: "origin", defaultBranch: "main", version: "0.8.0", mergeCommit: commit })).toEqual({ tagged: true });
-    expect(git(w.remote, "rev-parse", "refs/tags/v0.8.0").trim()).toBe(commit);
+    expect(git(w.remote, "rev-parse", "refs/tags/v0.8.0^{commit}").trim()).toBe(commit);
+    expect(git(w.remote, "for-each-ref", "--format=%(contents:subject)", "refs/tags/v0.8.0").trim()).toBe("the person's own message");
   });
 
   it("stops at a tag of the name on another commit, on the remote or in the clone, names both commits, and moves nothing (A11)", async () => {
