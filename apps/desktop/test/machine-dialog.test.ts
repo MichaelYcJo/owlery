@@ -7,6 +7,7 @@ import WebSocket from "ws";
 import { readDiscovery } from "../src/daemon/discovery";
 import { READY_REASON } from "../src/daemon/ready-worktree";
 import { readKeepings, READY_FILE } from "../src/daemon/ready-worktrees-file";
+import { LEAST_WIDTH, WINDOW_SIZE } from "../src/main/window-size";
 import { deleteSays } from "../src/renderer/view/removal";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS, untilGone } from "./built-app";
@@ -24,6 +25,8 @@ const PANES_SAYS = "The default is 8, for 36 GB of memory: 4 under 16 GB, 6 from
 const SCROLLBACK_SAYS = "The default is 5,000 lines for each pane. A pane on screen holds 12 bytes for each column of a line, about 6 MB at 5,000 lines of 100 columns, and the daemon keeps up to 256 characters of output for each line.";
 const HEAVY_SAYS = "The default is 1: one for each 8 cores gives 1, one for each 16 GB gives 2, and the fewer is taken.";
 const USAGE_HOLD_SAYS = "The default is 90%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.";
+/** A window's height, in points, under the Machine dialog's height with its six caps, so the dialog scrolls. */
+const SHORT_HEIGHT = 560;
 /** The longest status line the screenshot run draws: the agents against their cap, a stage that waits, and the Mac kept awake. */
 const LONGEST_STATUS = "Daemon running, 3 agents of 3, 1 waiting, keeping the Mac awake";
 
@@ -48,16 +51,15 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     await app.evaluate(`document.getElementById("machine-${cap}").select()`);
     await app.type(`#machine-${cap}`, text);
   };
+  /** A person's press of Save, with no scroll first: the dialog's foot holds Save whole in the window at any scroll. */
   const save = async (): Promise<void> => {
-    // With the row "Hold runs at usage" and the heavy commands listed, the dialog stands taller than the window and scrolls, so Save is scrolled whole into sight first, as a person scrolls to it before pressing it: a press on a Save the dialog's edge cuts moves it by the press's own focus, and the release lands beside it.
-    await app.evaluate(`document.getElementById("machine-submit").scrollIntoView({ block: "nearest" })`);
     await app.click("#machine-submit");
     await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
   };
 
   beforeAll(async () => {
     // `SHELL` is a program that prints nothing, so the daemon's lookup at its start finds no `claude`, and the status line does not depend on the person's Claude Code.
-    app = await BuiltApp.start({ SHELL: "/usr/bin/true" });
+    app = await BuiltApp.start({ SHELL: "/usr/bin/true" }, { inspectMain: true });
     await app.until(`document.getElementById("status")?.textContent === "Daemon running, no agent"`, "the daemon's state in the status line");
   }, 120_000);
 
@@ -121,6 +123,28 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     expect((await shown())[0]?.value).toBe("6");
     await app.click("#machine-cancel");
     await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+  });
+
+  it("keeps a cap a person types and saves with no scroll first, in a window of the least width shorter than the dialog, whose Save stays whole at the window's foot (scenario S1 of #1377)", async () => {
+    const appWindow = "electron.BrowserWindow.getAllWindows()[0]";
+    try {
+      await app.evaluateMain(`${appWindow}.setContentSize(${String(LEAST_WIDTH)}, ${String(SHORT_HEIGHT)})`);
+      await app.until(`innerWidth === ${String(LEAST_WIDTH)} && innerHeight === ${String(SHORT_HEIGHT)}`, "the window at the least width and shorter than the Machine dialog");
+      await open();
+      // The dialog stands taller than its box in this window, at the top of its scroll.
+      expect(await app.evaluate<boolean>(`(() => { const dialog = document.getElementById("machine-dialog"); return dialog.scrollHeight > dialog.clientHeight && dialog.scrollTop === 0; })()`)).toBe(true);
+      await type("agents", "3");
+      await save();
+      expect(limits()).toBe('{"agents":3}');
+    } finally {
+      await app.evaluateMain(`${appWindow}.setContentSize(${String(WINDOW_SIZE.width)}, ${String(WINDOW_SIZE.height)})`);
+      await app.until(`innerWidth === ${String(WINDOW_SIZE.width)} && innerHeight === ${String(WINDOW_SIZE.height)}`, "the window at the app's own size");
+    }
+    // The cap goes back to its default, as the cases after this one find it.
+    await open();
+    await app.click('#machine-caps [data-cap="agents"] button');
+    await save();
+    expect(limits()).toBe("{}");
   });
 
   it("keeps what a person typed where another window changes a cap while the dialog is open, and shows that change in the other rows", async () => {

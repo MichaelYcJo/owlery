@@ -376,6 +376,8 @@
       #accounts-list li .account-sign-in { font-size: var(--size-caption); color: var(--ink-muted); }
       /* The sign-in pane takes the width of eighty columns, so the dialog that holds it is wider than the others. */
       #accounts-dialog { width: min(760px, 92vw); }
+      /* The form "Add an account" draws no box of its own, so its row of buttons, the dialog's foot, stays at the dialog's lower edge while the accounts above the form scroll, as every dialog's foot does. */
+      #accounts-form { display: contents; }
       #accounts-terminal { padding: var(--space-3); border-radius: var(--radius-card); background: var(--terminal-ground); overflow: hidden; }
       /* The Machine dialog: what the daemon read, as a fact, and for each cap its name, its field with "Use the default" beside it, and the default's sentence under them. Under the agent row's sentence, where a session waits, the label "Waiting for the machine" and under it each session that waits: its work item's name, and on the line under it, in the secondary colour, what it waits to run. Under the row of heavy commands, in the same form, the label "Running and waiting" with each heavy command that runs or waits, and the label "What ran" with each command of each repository that ran. */
       #machine-dialog { width: min(560px, 92vw); }
@@ -395,8 +397,6 @@
       #app-settings-budgets .budget-dollar { flex: none; font-family: var(--font-fact); color: var(--ink-muted); }
       #app-settings-budgets .budget-field { flex: 1; min-width: 0; font-family: var(--font-fact); }
       #app-settings-budgets-says { font-size: var(--size-caption); }
-      /* With the budgets the dialog is taller than the window, so its buttons stay at the foot of the window, on the dialog's ground, and the rest of the dialog scrolls above them. */
-      #app-settings-form > .row.end { position: sticky; bottom: calc(-1 * var(--space-7)); margin: 0 calc(-1 * var(--space-7)) calc(-1 * var(--space-7)); padding: var(--space-4) var(--space-7) var(--space-7); background: var(--ground-raised); }
       #machine-caps .cap { margin-bottom: var(--space-5); }
       #machine-caps label { margin-bottom: 0; }
       #machine-caps input { flex: none; width: 8ch; }
@@ -870,6 +870,8 @@
       dialog label { display: block; margin-bottom: var(--space-5); font-size: var(--size-second); color: var(--ink-muted); }
       dialog .row { display: flex; gap: var(--space-3); margin-top: var(--space-3); }
       dialog .row.end { justify-content: flex-end; gap: var(--space-4); margin-top: 0; }
+      /* A dialog's foot: the row of its buttons that is the dialog's last part, or the last part of the form that is the dialog's last part. It stays at the dialog's lower edge at any scroll, so where the dialog is taller than the window the rest of it scrolls behind the foot and the buttons stay whole at the window's foot. The row reaches into the dialog's padding under it and at its sides, on the dialog's own ground, so what scrolls shows above the row and not under it, with room above the buttons, and the buttons keep the padding's distance from the dialog's edge. */
+      dialog > .row.end:last-child, dialog > form:last-child > .row.end:last-child { position: sticky; bottom: calc(-1 * var(--space-7)); margin: 0 calc(-1 * var(--space-7)) calc(-1 * var(--space-7)); padding: var(--space-4) var(--space-7) var(--space-7); background: var(--ground-raised); }
       dialog input, dialog select { flex: 1; min-width: 0; font-size: var(--size-text); }
       /* A choice of a dialog: its box or its mark, then its words, on one line. */
       dialog label.check { display: flex; align-items: center; gap: var(--space-3); color: var(--ink); }
@@ -932,8 +934,6 @@
       #conversations-list .facts > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       /* Its own class, not `.mark`, which draws an inspection's round icon at that icon's width. */
       #conversations-list .flag { flex: none; color: var(--ink); }
-      /* Its buttons stay at its foot while a plan longer than the window scrolls above them. The row reaches into the dialog's padding under it, on the dialog's own ground, so what scrolls shows above the row and not under it, and the buttons keep the padding's distance from the dialog's edge. */
-      #records-dialog .row.end { position: sticky; bottom: calc(-1 * var(--space-7)); margin-bottom: calc(-1 * var(--space-7)); padding: var(--space-4) 0 var(--space-7); background: var(--ground-raised); }
       #records-files pre { max-height: 180px; margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); overflow: auto; border-radius: var(--radius-card); background: var(--ground-raised); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); user-select: text; }
       #records-files .path { display: block; margin-bottom: var(--space-2); }
       #records-files .says { margin-bottom: var(--space-2); }
@@ -944,9 +944,8 @@
       #records-unread .why { font-size: var(--size-second); color: var(--ink-muted); }
       #records-unread .says { margin-bottom: 0; }
       #records-gate-says { margin-top: calc(-1 * var(--space-3)); font-size: var(--size-second); }
-      /* The dialog of a repository's shared workflows: each workflow or module an entry in the form of a row of a list of records, with the theme's `--line-edge` and no rule of its own, of its title, the lines of what it holds in the secondary colour, its sentence and its button, a button that is not the main one, all read whole. A run of its words between backticks is code in the fixed-width face, as the inspection sheet's is. The page's `.detail` is a column of a work item's detail, so a line of the dialog is a block. A file a plan writes is read whole, in the letters a file is read in, each line it adds in the colour of an added line and each it removes in that of a removed one, struck through, and a long one scrolls inside its own box. Its buttons stay at its foot as the records dialog's do. */
+      /* The dialog of a repository's shared workflows: each workflow or module an entry in the form of a row of a list of records, with the theme's `--line-edge` and no rule of its own, of its title, the lines of what it holds in the secondary colour, its sentence and its button, a button that is not the main one, all read whole. A run of its words between backticks is code in the fixed-width face, as the inspection sheet's is. The page's `.detail` is a column of a work item's detail, so a line of the dialog is a block. A file a plan writes is read whole, in the letters a file is read in, each line it adds in the colour of an added line and each it removes in that of a removed one, struck through, and a long one scrolls inside its own box. */
       #adoptions-dialog { width: min(720px, 92vw); }
-      #adoptions-dialog .row.end { position: sticky; bottom: calc(-1 * var(--space-7)); margin-bottom: calc(-1 * var(--space-7)); padding: var(--space-4) 0 var(--space-7); background: var(--ground-raised); }
       #adoptions-dialog .shared { margin-bottom: var(--space-5); }
       #adoptions-dialog section .shared { margin-bottom: 0; }
       #adoptions-dialog .shared li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-3) 0; box-shadow: var(--line-edge); overflow-wrap: anywhere; }
@@ -957,7 +956,6 @@
       #adoptions-dialog .shared .failed { font-size: var(--size-second); color: var(--state-failed); }
       /* The dialog "Open a release" (./release-dialog.ts): its releases, the issues of the milestone shown and the picks, each a row with its control at its end. A run of a release's sentence between backticks is code in the fixed-width face, as the inspection sheet's is. */
       #release-dialog { width: min(720px, 92vw); }
-      #release-dialog .row.end { position: sticky; bottom: calc(-1 * var(--space-7)); margin-bottom: calc(-1 * var(--space-7)); padding: var(--space-4) 0 var(--space-7); background: var(--ground-raised); }
       #release-dialog ul, #release-dialog ol { margin: 0 0 var(--space-4); padding: 0; list-style: none; max-height: 14rem; overflow-y: auto; }
       #release-dialog li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; box-shadow: var(--line-edge); overflow-wrap: anywhere; }
       /* The releases hold a sentence of each close, so their list stands taller than the dialog's other lists before it scrolls. */
@@ -997,7 +995,6 @@
       .menu [role="menuitemradio"]::before { content: ""; box-sizing: border-box; width: 14px; height: 4px; background: var(--colour); }
       .menu [role="menuitemradio"]:not([data-colour])::before { border: 1px solid var(--ink-faint); background: none; }
       #close-pane-sentence, #discard-edit-sentence { margin: 0 0 var(--space-6); overflow-wrap: anywhere; }
-      #close-pane-dialog .row, #discard-edit-dialog .row { display: flex; justify-content: flex-end; gap: var(--space-4); }
       /* The card of the link under the pointer, in a pane. Its place is the window's own, set where it shows. */
       #link-card { position: fixed; z-index: 10; box-sizing: border-box; max-width: var(--link-card-width); padding: var(--space-3); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); }
       #link-card .target { display: block; padding: var(--space-2) var(--space-4) var(--space-3); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
@@ -1936,14 +1933,14 @@
     </dialog>
     <dialog id="discard-edit-dialog" aria-labelledby="discard-edit-sentence">
       <p id="discard-edit-sentence"></p>
-      <div class="row">
+      <div class="row end">
         <button type="button" id="discard-edit-cancel" class="quiet">Cancel</button>
         <button type="button" id="discard-edit-confirm" class="primary"></button>
       </div>
     </dialog>
     <dialog id="close-pane-dialog" aria-labelledby="close-pane-sentence">
       <p id="close-pane-sentence"></p>
-      <div class="row">
+      <div class="row end">
         <button type="button" id="close-pane-cancel" class="quiet">Cancel</button>
         <button type="button" id="close-pane-confirm" class="primary"></button>
       </div>
