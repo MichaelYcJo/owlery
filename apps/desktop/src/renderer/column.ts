@@ -1,6 +1,7 @@
 // The right column of a work item's view, below its facts and its detail:
 // the questions the work item is parked with, which it answers there, the
-// questions of its batch, the list of the daemon's chain with the line of
+// questions of its batch, the hold on its account's usage limit
+// (./usage-hold), the list of the daemon's chain with the line of
 // the check its chain ran last, the inspection's place with the sentence of the work
 // item's chain and the control of the way back to a cleared inspection
 // (./new-inspection), and its pull request with a failed check's output (./check-output), what others wrote on it (./pull-request-comments) and its merge button. What each says is a function of a
@@ -17,6 +18,7 @@ import { untakenSays } from "./view/inspection";
 import { showOpenPullRequest } from "./open-pull-request";
 import { inspectionShown } from "./view/inspection-words";
 import { drawNewInspection, newInspectionControl } from "./new-inspection";
+import { drawUsageHold, initUsageHold } from "./usage-hold";
 import { stageAhead } from "./view/machine";
 import { answersFor, askedSection, batchSection } from "./view/questions";
 import { viewed, screenOf, front } from "./screens";
@@ -298,7 +300,9 @@ function sendAnswers(): void {
  * sentence under its head where the inspection lapsed, and the sentence of the
  * work item's chain (./view/facts, `chainSays`) under them, then, after
  * those words, "New inspection" or "First inspection" where the work item
- * offers one, with the refusal of its last press under it (./new-inspection).
+ * offers one, with the refusal of its last press under it (./new-inspection),
+ * and the hold on its account's usage limit above the list of the daemon's
+ * chain, where its chain rests on that limit (./usage-hold).
  */
 export function showInspection(workItem: WorkItem): void {
   const untaken = untakenSays(workItem);
@@ -309,6 +313,7 @@ export function showInspection(workItem: WorkItem): void {
   inspectionWhy.textContent = shown.why;
   inspectionSays.textContent = chainSays(workItem, stageAhead(workItem, held.machine));
   drawNewInspection(workItem);
+  drawUsageHold(workItem.id);
 }
 
 /**
@@ -431,11 +436,12 @@ export function requestRefused(requestId: number): void {
   if (requestId === gateRequest?.requestId) gateRequest = undefined;
 }
 
-/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot with the control of the way back after its words, and wires the buttons of the pull request, its merge button among them, of the questions and of the batch. */
+/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot with the control of the way back after its words, and wires the buttons of the hold on the usage limit and its dialog, of the pull request, its merge button among them, of the questions and of the batch. */
 export function initColumn(answerBatch: (batch: number) => void): void {
   openQuestions = answerBatch;
   byId("view-inspection-place").replaceWith(viewMark);
   byId("view-inspection").append(newInspectionControl());
+  initUsageHold();
   byId("pull-request-open").addEventListener("click", () => {
     if (pullRequestUrl !== undefined) void window.owlery.openLink(pullRequestUrl);
   });

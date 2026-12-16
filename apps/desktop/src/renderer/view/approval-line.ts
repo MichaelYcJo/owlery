@@ -36,6 +36,9 @@ type Reached = Pick<ApprovalPlace, "state" | "note" | "label" | "since"> & { tex
 
 const NOT_STARTED: Reached = { state: "no-agent", note: "Not started", label: "Not started", since: null, text: null };
 
+/** A place whose role's newest stage ended at its account's usage limit, which is no failure of the role: it waits, as the chain does for the limit's reset. */
+const USAGE_LIMIT: Pick<ApprovalPlace, "state" | "note" | "label"> = { state: "waiting", note: "Usage limit", label: "Ended at the usage limit" };
+
 /** The crafter's place not started where the routing's `Implementation` row names the session: the person's session builds the work, and no crafter of the daemon's starts. It has not started, as `NOT_STARTED` has not. */
 const YOUR_SESSION: Reached = { state: "no-agent", note: "Your session", label: "Your session builds the work", since: null, text: null };
 
@@ -76,12 +79,16 @@ function byRecords(role: Role, workItem: WorkItem, recorded: Recorded): Reached 
  * age counts from, and failed where the stage failed, with the stage's
  * failure as a sentence for its text. A broad gate that failed is no
  * failure of the inspector: its place then waits, and reads "Gate failed".
+ * Nor is a stage that ended at its account's usage limit
+ * (`ChainStage.reached`) a failure of its role: its place waits, and reads
+ * "Usage limit" (`USAGE_LIMIT`), with the stage's clause, which names the
+ * account and when its limit resets, as the sentence under the line.
  */
 function byChain(role: Role, workItem: WorkItem, state: "working" | "failed"): Reached | null {
   const newest = chainOf(workItem)?.stages.at(-1);
   const marks = newest === undefined ? null : STAGES[newest.kind].marks;
   if (newest === undefined || marks === null || marks.role !== role) return null;
-  if (state === "failed" && newest.state === "failed") return { ...(marks.failed ?? { state: "failed", note: "Failed", label: `${marks.label(newest.round)} failed` }), since: null, text: newest.failure === null ? null : asSentence(newest.failure) };
+  if (state === "failed" && newest.state === "failed") return { ...(newest.reached === "usage" ? USAGE_LIMIT : (marks.failed ?? { state: "failed", note: "Failed", label: `${marks.label(newest.round)} failed` })), since: null, text: newest.failure === null ? null : asSentence(newest.failure) };
   if (state === "working" && runningStage(workItem) === newest) return { state: "working", note: marks.note(newest.round), label: marks.label(newest.round), since: newest.startedAt, text: null };
   return null;
 }
@@ -139,7 +146,9 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  * runs a stage of its role, and where the daemon's chain runs no stage and
  * the work item's `paneStage`, the stage a pane's session runs through the
  * chain command, is of its role. It failed where the chain's newest stage
- * is of its role and failed, with the stage's failure under the line. The
+ * is of its role and failed, with the stage's failure under the line, and
+ * waits, with "Usage limit", where that stage ended at its account's usage
+ * limit, with the clause that names the account and the reset under it. The
  * broad gate and the inspection are the inspector's place's: it works while either
  * runs, and waits, with "Gate failed", where the newest stage is a broad
  * gate that failed. Otherwise the records say how far it came, and for the

@@ -82,7 +82,7 @@ function waitedSince(workItem: WorkItem, parked: readonly Question[] | null, wai
 
 /**
  * The state and the row a pull request gives a line where its rows of the
- * rule hold (`lineState`, rows 14 to 17 and 19): an open one works while
+ * rule hold (`lineState`, rows 15 to 18 and 20): an open one works while
  * its checks run, `checks`, and waits where one failed, `check`; a merged
  * one and a closed one finish, `merged` and `closed`; and an open one whose
  * checks passed, or that has none, finishes, `pull-request`. The window's
@@ -99,7 +99,7 @@ export function pullRequestRow(pullRequest: PullRequest): { is: LineIs; why: Lin
 
 /**
  * The comment events of a pull request that hold its work item's line
- * (`lineState`, row 13): each person's event, not a bot's, that the person
+ * (`lineState`, row 14): each person's event, not a bot's, that the person
  * has neither handed to the crafter nor set aside, that is no approval, and
  * whose thread GitHub does not read as resolved, in the order the pull
  * request holds them, oldest first (`protocol-github.ts#CommentEvent`). None
@@ -126,27 +126,29 @@ export function commentsHolding(pullRequest: PullRequest): CommentEvent[] {
  *  6. `waiting`, `pane`: its newest live pane of a kind that reports state waits (`lineSession`);
  *  7. `working`, `stage`: its chain runs and its newest stage works, a stage whose session waits for the machine among them (`runningStage`);
  *  8. `working`, `between`: its chain runs and no stage works;
- *  9. `working`, `pane-stage`: a pane's session runs a stage of its chain through the chain command (`WorkItem.paneStage`);
- * 10. `working`, `framing`: its request is not ready, since a work item of it holds no batch yet;
- * 11. `working`, `pane`: that pane works;
- * 12. `lapsed`, `lapsed`: the inspection its head holds lapsed and its pull request has not merged;
- * 13. `waiting`, `wrote`: its pull request is open and holds a person's writing that asks something and that the person has neither handed to the crafter nor set aside (`commentsHolding`);
- * 14. `working`, `checks`: its pull request is open and its checks run;
- * 15. `waiting`, `check`: its pull request is open and a check failed;
- * 16. `finished`, `merged`: its pull request merged;
- * 17. `finished`, `closed`: its pull request closed;
- * 18. `cleared`, `cleared`: the inspection its head holds is cleared;
- * 19. `finished`, `pull-request`: its pull request is open and its checks passed, or it has none;
- * 20. `finished`, `reviewed`: its route takes no inspection and its head owes the step `reviewed` (`WorkItem.reviewed`);
- * 21. `finished`, `pane`: that pane finished its turn;
- * 22. null, null: none of these, a line asleep.
+ *  9. `working`, `usage`: its chain rests on its account's usage limit (`Chain.waits` `usage`), which starts it again by itself, so nothing waits for the person;
+ * 10. `working`, `pane-stage`: a pane's session runs a stage of its chain through the chain command (`WorkItem.paneStage`);
+ * 11. `working`, `framing`: its request is not ready, since a work item of it holds no batch yet;
+ * 12. `working`, `pane`: that pane works;
+ * 13. `lapsed`, `lapsed`: the inspection its head holds lapsed and its pull request has not merged;
+ * 14. `waiting`, `wrote`: its pull request is open and holds a person's writing that asks something and that the person has neither handed to the crafter nor set aside (`commentsHolding`);
+ * 15. `working`, `checks`: its pull request is open and its checks run;
+ * 16. `waiting`, `check`: its pull request is open and a check failed;
+ * 17. `finished`, `merged`: its pull request merged;
+ * 18. `finished`, `closed`: its pull request closed;
+ * 19. `cleared`, `cleared`: the inspection its head holds is cleared;
+ * 20. `finished`, `pull-request`: its pull request is open and its checks passed, or it has none;
+ * 21. `finished`, `reviewed`: its route takes no inspection and its head owes the step `reviewed` (`WorkItem.reviewed`);
+ * 22. `finished`, `pane`: that pane finished its turn;
+ * 23. null, null: none of these, a line asleep.
  *
  * `since` is, for rows 1, 2 and 4, the earliest of the times the daemon
  * first read each open question of row 1 or 2 and the time a stopped chain
- * stopped (`waitedSince`); for row 7 the stage's start; for row 13 the
- * earliest of the times the daemon first read each event that holds the
- * line (`CommentEvent.since`); for rows 6, 8, 9, 10, 11, 20 and 21 the time
- * of the state of the pane the line reads, where one stands; and null
+ * stopped (`waitedSince`); for row 7 the stage's start; for row 9 the time
+ * the chain took its rest (`Chain.since`); for row 14 the earliest of the
+ * times the daemon first read each event that holds the line
+ * (`CommentEvent.since`); for rows 6, 8, 10, 11, 12, 21 and 22 the time of
+ * the state of the pane the line reads, where one stands; and null
  * otherwise, since the daemon keeps no time of the other rows' readings.
  */
 export function lineState(workItem: WorkItem, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): LineState {
@@ -165,6 +167,7 @@ export function lineState(workItem: WorkItem, workItems: readonly WorkItem[], se
     const stage = runningStage(workItem);
     return stage ? at("working", "stage", stage.startedAt) : at("working", "between", paneSince);
   }
+  if (chain?.state === "rested" && chain.waits === "usage") return at("working", "usage", chain.since);
   if (workItem.paneStage) return at("working", "pane-stage", paneSince);
   if (waits) return at("working", "framing", paneSince);
   if (pane?.state === "working") return at("working", "pane", paneSince);

@@ -52,6 +52,14 @@ describe("the state the window reads", () => {
     // A daemon of a later build may name a row this build's rule does not hold: the line says what its pane says, and no lookup gives it nothing.
     expect(row(is("working", "a row of a later build"))).toEqual({ says: "state", text: "Running the tests" });
   });
+
+  it("says the chain's sentence in the second row of a line whose chain rests on its account's usage limit, under the heading Working, as the daemon wrote it (H5, S1)", () => {
+    const says = "The chain waits for the usage limit of Work: 5-hour limit at 95%. It goes on once it resets, at 14:30.";
+    const held = sent(1, is("working", "usage", NOW), { chain: { state: "rested", says, stages: [], since: NOW, waits: "usage", resumesAt: NOW + 60_000 } });
+    const pane = session(2, { state: "working", stateSince: 40, stateText: "Running the tests" });
+    expect(lineText(held, inboxLine(held, [pane], KINDS), pane, false)).toEqual({ says: "chain", text: says });
+    expect(stateHeading(inboxLine(held, [pane], KINDS).state)).toBe("Working");
+  });
 });
 
 describe("the groups, the sentence, the filter and the history over six states", () => {

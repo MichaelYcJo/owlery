@@ -35,6 +35,12 @@ export const SCROLLBACK_WITHOUT_DAEMON = 1000;
 /** The characters of a pane's output the daemon keeps for each line of the scrollback: the 262,144 characters an earlier build kept for every pane, over 1,000 lines and rounded down. */
 export const CHARS_PER_LINE = 256;
 
+/** The share of a window of an account's usage limit, as a whole percent, at which a chain's next stage waits where no person set another: one stage is left the last tenth of a window, since no run has measured what share one stage takes. */
+export const USAGE_HOLD_DEFAULT = 90;
+
+/** The most a person may set the share at which runs are held to: the whole window. */
+export const USAGE_HOLD_MOST = 100;
+
 /** The bytes a line of history takes in the window for each of its columns: xterm.js keeps three 32-bit numbers a cell. */
 const BYTES_PER_CELL = 12;
 
@@ -45,6 +51,7 @@ export const CAP_NAMES: Record<Cap, { label: string; inSentence: string }> = {
   panes: { label: "Panes side by side", inSentence: "panes side by side" },
   heavyCommands: { label: "Heavy commands at once", inSentence: "heavy commands at once" },
   scrollback: { label: "Scrollback lines", inSentence: "scrollback" },
+  usageHold: { label: "Hold runs at usage", inSentence: "share of a usage limit at which runs are held" },
 };
 
 /** A whole number as the window writes it, its thousands grouped. */
@@ -56,6 +63,11 @@ function grouped(count: number): string {
 export function scrollbackSays(): string {
   const megabytes = Math.round((BYTES_PER_CELL * 100 * SCROLLBACK_DEFAULT) / 1e6);
   return `The default is ${grouped(SCROLLBACK_DEFAULT)} lines for each pane. A pane on screen holds ${String(BYTES_PER_CELL)} bytes for each column of a line, about ${String(megabytes)} MB at ${grouped(SCROLLBACK_DEFAULT)} lines of 100 columns, and the daemon keeps up to ${String(CHARS_PER_LINE)} characters of output for each line.`;
+}
+
+/** The sentence under the row of the share at which runs are held: its default, and what it holds. */
+export function usageHoldSays(): string {
+  return `The default is ${String(USAGE_HOLD_DEFAULT)}%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.`;
 }
 
 /** The cores and the memory one heavy command is given by the proposal of the limit on heavy commands. */
@@ -201,11 +213,15 @@ export function readingSays(reading: MachineReading): string {
   return `${memoryWords(reading.memoryBytes)} of memory, ${cores}, a load of ${trimmed(reading.load)}, and ${disk}.`;
 }
 
-/** Why the daemon refuses a value a person gives a cap, or null where it takes it: a whole number from 1, for the panes to `PANES_MOST`, and for the limit on heavy commands to the machine's cores where `cores` gives them. The scrollback is a whole number from `SCROLLBACK_LEAST` to `SCROLLBACK_MOST`. */
+/** Why the daemon refuses a value a person gives a cap, or null where it takes it: a whole number from 1, for the panes to `PANES_MOST`, for the limit on heavy commands to the machine's cores where `cores` gives them, and for the share at which runs are held to `USAGE_HOLD_MOST`, a whole percent. The scrollback is a whole number from `SCROLLBACK_LEAST` to `SCROLLBACK_MOST`. */
 export function capRefusal(cap: Cap, value: unknown, cores?: number): string | null {
   if (cap === "scrollback") {
     if (typeof value === "number" && Number.isInteger(value) && value >= SCROLLBACK_LEAST && value <= SCROLLBACK_MOST) return null;
     return `The ${CAP_NAMES.scrollback.inSentence} is a whole number from ${grouped(SCROLLBACK_LEAST)} to ${grouped(SCROLLBACK_MOST)}.`;
+  }
+  if (cap === "usageHold") {
+    if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= USAGE_HOLD_MOST) return null;
+    return `The ${CAP_NAMES.usageHold.inSentence} is a whole percent from 1 to ${String(USAGE_HOLD_MOST)}.`;
   }
   const most = cap === "panes" ? PANES_MOST : cap === "heavyCommands" && cores !== undefined ? cores : Number.POSITIVE_INFINITY;
   if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= most) return null;

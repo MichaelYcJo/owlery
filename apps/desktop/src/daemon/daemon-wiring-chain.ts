@@ -1,11 +1,13 @@
 // The builder of the chain: the chain's stage, the gate, the hold of a
-// build on the work it is built after, and the chain's run.
+// build on the work it is built after, the chain's run, and the hold on the
+// usage limit.
 // The root (`daemon.ts#Daemon`) calls it at the place its parts take in the
 // order of construction.
 import type { Wiring } from "./daemon-parts";
 import { ChainStageSubject } from "./daemon-chain-stage";
 import { ChainRunSubject } from "./daemon-chain-run";
 import { PrerequisitesSubject } from "./daemon-prerequisites";
+import { UsageHoldSubject } from "./daemon-usage-hold";
 import { GateSubject } from "./daemon-gate";
 
 /** Builds the chain's parts, in the order the root built them. */
@@ -23,6 +25,8 @@ export function wireChain(root: Wiring): void {
     pullRequest: parts.pullRequest,
     chainStart: parts.chainStart,
     commitBounds: root.commitBounds,
+    accounts: parts.accounts,
+    machine: parts.machine,
   });
   parts.gate = new GateSubject(options, {
     store: parts.store,
@@ -36,7 +40,7 @@ export function wireChain(root: Wiring): void {
     placeOf: (item, directory) => parts.chainStage.placeOf(item, directory),
     turnOf: (item) => parts.chainStage.turnOf(item),
   });
-  parts.prerequisites = new PrerequisitesSubject(options, { store: parts.store, recordsRead: root.recordsRead, chains: root.chains, isClosed: root.isClosed, queueChange: root.queueChange, chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain), startBuiltAfter: (workItemId) => parts.chainStart.startBuiltAfter(workItemId), fetches: parts.fetches });
+  parts.prerequisites = new PrerequisitesSubject(options, { store: parts.store, recordsRead: root.recordsRead, chains: root.chains, isClosed: root.isClosed, queueChange: root.queueChange, chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain), startResting: (workItemId) => parts.chainStart.startResting(workItemId), fetches: parts.fetches });
   parts.chainRun = new ChainRunSubject(options, {
     store: parts.store,
     ledger: parts.ledger,
@@ -61,4 +65,5 @@ export function wireChain(root: Wiring): void {
     prerequisites: parts.prerequisites,
     runGate: (held, directory, standing, round, base, check, run) => parts.gate.runGate(held, directory, standing, round, base, check, run),
   });
+  parts.usageHold = new UsageHoldSubject(options, { store: parts.store, accounts: parts.accounts, machine: parts.machine, chains: root.chains, isClosed: root.isClosed, queueChange: root.queueChange, chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain), startResting: (workItemId) => parts.chainStart.startResting(workItemId), chainStage: parts.chainStage, send: (socket, message) => parts.clientsSubject.send(socket, message) });
 }
