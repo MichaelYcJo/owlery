@@ -24,6 +24,7 @@ import type { PullRequest } from "../src/shared/protocol-github";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { COMMENTS_CALL, PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
+import { batchOpenSays } from "../src/daemon/comment-send";
 import { sentSays } from "../src/renderer/view/line-comments";
 import { git, writeStore } from "./repositories";
 import { removeFolder } from "./remove-folder";
@@ -147,6 +148,11 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.until(`document.querySelector('${PART} li[data-event="review:401"] .comment-state')?.textContent === "Handed in batch 1" && document.querySelector('${PART} li[data-event="review:401"] input[type="checkbox"]').disabled`, "the review's row handed in batch 1");
     const [a] = built.workItems;
     expect(git(a!.worktree, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n").at(-1)).toMatch(/\/trail\/comments\/batch-1\.md$/u);
+    // A second hand while batch 1 stands open is refused in the daemon's words under the buttons, with the pick kept and the buttons pressable again.
+    await app.click(`${PART} li[data-event="conversation:302"] input[type="checkbox"]`);
+    await app.evaluate(`document.querySelector("${PART} button.hand").scrollIntoView({ block: "nearest" })`);
+    await app.click(`${PART} button.hand`);
+    await app.until(`document.querySelector("${PART} .comments-refused")?.textContent === ${JSON.stringify(batchOpenSays(1))} && !document.querySelector("${PART} button.hand").disabled && document.querySelector('${PART} li[data-event="conversation:302"] input[type="checkbox"]').checked`, "the refusal of the second hand, with the pick kept");
     // No call of gh the daemon made wrote to GitHub.
     expect(gh.calls().filter(([group, call]) => group === "pr" && call !== "view" && call !== "list")).toEqual([]);
     expect(gh.commentReads().length).toBeGreaterThan(0);
