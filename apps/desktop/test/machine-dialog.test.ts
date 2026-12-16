@@ -10,7 +10,8 @@ import { readKeepings, READY_FILE } from "../src/daemon/ready-worktrees-file";
 import { LEAST_WIDTH, WINDOW_SIZE } from "../src/main/window-size";
 import { deleteSays } from "../src/renderer/view/removal";
 import { MARKER } from "../src/shared/protocol-repository";
-import { atRestAfterFailure, BuiltApp, STOP_MS, untilGone } from "./built-app";
+import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS, untilGone } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { STATE_MS, until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
@@ -125,7 +126,8 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
   });
 
-  it("keeps a cap a person types and saves with no scroll first, in a window of the least width shorter than the dialog, whose Save stays whole at the window's foot (scenario S1 of #1377)", async () => {
+  /** The window at the least width and shorter than the Machine dialog, the dialog opened in it at the top of its scroll, which `act` then uses as a person does, and the window at the app's own size again whatever `act` gave. */
+  const inShortWindow = async (act: () => Promise<void>): Promise<void> => {
     const appWindow = "electron.BrowserWindow.getAllWindows()[0]";
     try {
       await app.evaluateMain(`${appWindow}.setContentSize(${String(LEAST_WIDTH)}, ${String(SHORT_HEIGHT)})`);
@@ -133,18 +135,69 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
       await open();
       // The dialog stands taller than its box in this window, at the top of its scroll.
       expect(await app.evaluate<boolean>(`(() => { const dialog = document.getElementById("machine-dialog"); return dialog.scrollHeight > dialog.clientHeight && dialog.scrollTop === 0; })()`)).toBe(true);
-      await type("agents", "3");
-      await save();
-      expect(limits()).toBe('{"agents":3}');
+      await act();
     } finally {
       await app.evaluateMain(`${appWindow}.setContentSize(${String(WINDOW_SIZE.width)}, ${String(WINDOW_SIZE.height)})`);
       await app.until(`innerWidth === ${String(WINDOW_SIZE.width)} && innerHeight === ${String(WINDOW_SIZE.height)}`, "the window at the app's own size");
     }
+  };
+
+  /** Whether the point at the middle of the element `id` names stands on that element, and not on the dialog's foot or outside the dialog's box. */
+  const inSight = (id: string): Promise<boolean> =>
+    app.evaluate<boolean>(`(async () => {
+      await ${FRAMES_PAST};
+      const box = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();
+      const view = document.getElementById("machine-dialog").getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return box.top >= view.top && box.bottom <= view.bottom && document.getElementById(${JSON.stringify(id)}).contains(hit);
+    })()`);
+
+  it("keeps a cap a person types and saves with no scroll first, in a window of the least width shorter than the dialog, whose Save stays whole at the window's foot (scenario S1 of #1377)", async () => {
+    await inShortWindow(async () => {
+      await type("agents", "3");
+      await save();
+      expect(limits()).toBe('{"agents":3}');
+    });
     // The cap goes back to its default, as the cases after this one find it.
     await open();
     await app.click('#machine-caps [data-cap="agents"] button');
     await save();
     expect(limits()).toBe("{}");
+  });
+
+  it("shows the refusal of a Save pressed with no scroll first, in a window shorter than the dialog, whole in the dialog above its foot, and moves no scroll where a refusal is taken away (#1377)", async () => {
+    await inShortWindow(async () => {
+      await type("panes", "17");
+      await app.click("#machine-submit");
+      await app.until(`document.getElementById("machine-error").textContent !== ""`, "the refusal");
+      expect(await inSight("machine-error")).toBe(true);
+      // The person scrolls back to the top, and the refusal is taken away, as the page takes one away at a request or while a person types: the dialog stays where the person put it.
+      expect(
+        await app.evaluate<number>(`(async () => {
+          const dialog = document.getElementById("machine-dialog");
+          dialog.scrollTop = 0;
+          document.getElementById("machine-error").textContent = "";
+          await ${FRAMES_PAST};
+          return dialog.scrollTop;
+        })()`),
+      ).toBe(0);
+      await app.click("#machine-cancel");
+      await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+    });
+    expect(limits()).toBe("{}");
+  });
+
+  it("scrolls a field the keyboard's Tab reaches under the foot into sight above it, in a window shorter than the dialog (#1377)", async () => {
+    await inShortWindow(async () => {
+      // In this window "Heavy commands at once", the field after "Scrollback lines", stands under the foot at the top of the scroll.
+      expect(await inSight("machine-heavyCommands")).toBe(false);
+      await app.click("#machine-scrollback");
+      await app.key("#machine-scrollback", KEYS.Tab);
+      await app.until(`document.activeElement?.id === "machine-heavyCommands"`, "the focus on the heavy commands' field");
+      expect(await inSight("machine-heavyCommands")).toBe(true);
+      await app.click("#machine-cancel");
+      await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+    });
   });
 
   it("keeps what a person typed where another window changes a cap while the dialog is open, and shows that change in the other rows", async () => {
