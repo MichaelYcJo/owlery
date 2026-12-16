@@ -157,7 +157,9 @@ export class UsageHoldSubject {
    * reads what holds it (`daemon-chain-stage.ts#ChainStageSubject.usageHoldOf`)
    * and does what `usage-hold.ts#heldAgain` owes: it starts the chain, one
    * start after another, or writes it again with the sentence and the time
-   * the hold gives. A start refused leaves the chain `stopped` as
+   * the hold gives. A chain whose work item's pull request merged while it
+   * rested is not written again: its start is asked, which refuses it. A
+   * start refused leaves the chain `stopped` as
    * `chain-restart.ts#restartStopped` gives it. A daemon that closes ends
    * the turn at its next chain. The timer is set again at the turn's end.
    */
@@ -170,7 +172,8 @@ export class UsageHoldSubject {
       if (held === undefined || !resting || !restsOnHold(held.item) || this.chains.has(item.id)) continue;
       const owed = heldAgain(resting, this.chainStage.usageHoldOf(held));
       if (owed === null) continue;
-      if (owed !== "starts") {
+      // A pull request that merged while the chain rested leaves no step to run, so a read that owes the chain anything stops it, and does not rest it again (S6): the start refuses it.
+      if (owed !== "starts" && held.item.pullRequest?.state !== "merged") {
         this.chainSet(item.id, { ...resting, says: owed.says, resumesAt: owed.resumesAt });
         continue;
       }

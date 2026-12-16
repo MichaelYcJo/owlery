@@ -78,6 +78,18 @@ const atEnd = (c: Awaited<ReturnType<typeof standing>>["c"], id: number): Promis
     return chain?.state === "rested" && chain.atEnd === true ? chain : undefined;
   });
 
+/** A client of a daemon started again on `stood`'s run folder, whose store holds the work item's pull request #7 merged, as the watch stores one a person merged while the chain rested; a daemon reads a merged pull request no more. */
+async function mergedMeanwhile(stood: Awaited<ReturnType<typeof held>>, id: number) {
+  await stood.d.close();
+  const file = join(stood.runDir, "repositories.json");
+  const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number }[] }[] };
+  Object.assign(stored.repositories[0]?.workItems.find((item) => item.id === id) ?? {}, { pullRequest: { number: 7, url: "https://github.com/owner/project/pull/7", state: "merged", head: "a".repeat(40), pushed: "a".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } });
+  writeFileSync(file, JSON.stringify(stored));
+  const c = await client(await stood.start(), cleanups);
+  await c.message("ready");
+  return c;
+}
+
 describe("the turn of a chain that rests on its account's usage limit", () => {
   it("starts it once the person sets a share above its value, and it runs to its end (S7, H3)", async () => {
     const { c, workItems } = await held(heldWork, ["Held work"], { machine });
@@ -125,19 +137,23 @@ describe("the turn of a chain that rests on its account's usage limit", () => {
   it("refuses \"Start now\" and stops the chain once nothing holds it, with no session started, where its pull request merged while it rested (S6)", async () => {
     const stood = await held(heldWork, ["Held work"], { machine });
     const { id } = stood.workItems[0]!;
-    await stood.d.close();
-    // The watch stores a pull request a person merged while the chain rested; a daemon whose store holds it merged reads it no more.
-    const file = join(stood.runDir, "repositories.json");
-    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number }[] }[] };
-    Object.assign(stored.repositories[0]?.workItems.find((item) => item.id === id) ?? {}, { pullRequest: { number: 7, url: "https://github.com/owner/project/pull/7", state: "merged", head: "a".repeat(40), pushed: "a".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } });
-    writeFileSync(file, JSON.stringify(stored));
-    const c = await client(await stood.start(), cleanups);
-    await c.message("ready");
+    const c = await mergedMeanwhile(stood, id);
     expect(await c.asked({ type: "startPastHold", requestId: 1, workItemId: id })).toEqual({ type: "error", requestId: 1, message: MERGED_SAYS });
     expect(c.workItem(id)?.chain).toMatchObject({ state: "rested", waits: "usage", says: HELD_SAYS });
     expect(await c.asked({ type: "setCaps", requestId: 2, usageHold: 96 })).toMatchObject({ type: "done" });
     const stopped = await c.chain(id, "stopped");
     expect([stopped.says, stopped.stages, stood.started]).toEqual([`The chain did not start again once the usage limit no longer held it. ${MERGED_SAYS}`, [], []]);
+  });
+
+  it("stops the chain where its pull request merged while it rested, though a read finds another window that holds it past the first (S6)", async () => {
+    const weekly = { ...NEAR, window: "seven_day", resetsAt: LATER };
+    const stood = await held(heldWork, ["Held work"], { roleAdapter: roles({ proofer: clean }, { limits: (_prompt, _role, refresh) => (refresh ? [NEAR, weekly] : []) }) });
+    const { id } = stood.workItems[0]!;
+    const c = await mergedMeanwhile(stood, id);
+    expect(await c.asked({ type: "refreshUsage", requestId: 1, id: 0 })).toMatchObject({ type: "done" });
+    const stopped = await c.chain(id, "stopped");
+    // The refresh runs a session of its own, and no role's session starts.
+    expect([stopped.says, stopped.resumesAt, stopped.stages, stood.started.flatMap(({ role }) => (role ? [role.role] : []))]).toEqual([`The chain did not start again once the usage limit no longer held it. ${MERGED_SAYS}`, RESETS, [], []]);
   });
 });
 
