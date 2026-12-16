@@ -20,7 +20,7 @@ type ReleaseView = "release";
 const RELEASE_VERSION = "0.3.0";
 const REMOTE_FOLDER = "release-remote.git";
 
-/** How the text of the rows of the stored releases starts once each read of a close kept its sentence, which shows no backtick, since the dialog draws each run between backticks as code:the closed one's tag and merge commit, the closing one's pull request and the wait for the person's merge, and the open one's failed fetch. */
+/** How the text of the rows of the stored releases starts once each read of a close kept its sentence, which shows no backtick, since the dialog draws each run between backticks as code: the closed one's tag and merge commit, the closing one's pull request and the wait for the person's merge, and the open one's failed fetch. */
 const RELEASE_ROWS = ["Release 0.1.0, on release/v0.1.0: closed, tagged v0.1.0 on the merge commit 4b825dc.", "Release 0.2.0, on release/v0.2.0: closing through its pull request #12. The release's pull request #12 waits for your merge into main", "Release 0.2.1, on release/v0.2.1: open. Owlery could not read the close of release 0.2.1"];
 
 /** The ways to the front and back of the view. `inbox` is the view that puts the inbox in front, which ./screenshots-views.ts passes in. */
