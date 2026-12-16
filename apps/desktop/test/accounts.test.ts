@@ -340,6 +340,7 @@ describe("AccountStore", () => {
     store.setLimit(1, { ...five, used: null }, hour / 2);
     store.setLimit(1, { ...five, used: 0.3 }, hour);
     store.setLimit(SYSTEM_DEFAULT_ID, { ...five, used: 0.5 }, 2 * hour);
+    store.setLimit(SYSTEM_DEFAULT_ID, { ...five, used: 0.6 }, 3 * hour);
     store.setLimit(2, five, 0);
     const written = JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8")) as { accounts: { history: unknown }[]; systemHistory: unknown };
     // The value with no share is the window's last value, and no value of its history.
@@ -351,9 +352,14 @@ describe("AccountStore", () => {
       ],
       [{ ...five, at: 0 }],
     ]);
-    expect(written.systemHistory).toEqual([{ ...five, used: 0.5, at: 2 * hour }]);
+    expect(written.systemHistory).toEqual([
+      { ...five, used: 0.5, at: 2 * hour },
+      { ...five, used: 0.6, at: 3 * hour },
+    ]);
     const forecast = { window: "five_hour", from: 0, at: hour, used: 0.3, perHour: expect.closeTo(0.2, 10) as number, reachesAt: expect.closeTo(4.5 * hour, 3) as number, resetsAt: 5 * hour };
-    for (const read of [store, new AccountStore(runDir)]) expect(read.listed().map((account) => account.forecasts)).toEqual([[], [forecast], []]);
+    // System default's rate, 10% an hour, reaches its limit after its reset, and the forecast stands all the same (H2).
+    const system = { window: "five_hour", from: 2 * hour, at: 3 * hour, used: 0.6, perHour: expect.closeTo(0.1, 10) as number, reachesAt: expect.closeTo(7 * hour, 3) as number, resetsAt: 5 * hour };
+    for (const read of [store, new AccountStore(runDir)]) expect(read.listed().map((account) => account.forecasts)).toEqual([[system], [forecast], []]);
     store.remove(1);
     const left = JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8")) as { accounts: { id: number; history: unknown }[] };
     expect(left.accounts.map(({ id, history }) => ({ id, history }))).toEqual([{ id: 2, history: [{ ...five, at: 0 }] }]);
