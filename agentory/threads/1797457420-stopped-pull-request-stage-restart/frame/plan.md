@@ -63,3 +63,4 @@ The window and the daemon gain one request (H1). A daemon of an earlier build an
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-17 | Which frame statement this corrects: *Scope* item 5 named "the comment of the client messages in `apps/desktop/src/shared/protocol.ts` that names the presses which start a chain". In their place: "the comment of the new member `startPullRequestStage` and the module list at the head of `apps/desktop/src/shared/protocol.ts`". | Phase 1's crafter found no such comment at `f61859ae9` or at HEAD, and wrote the new member's comment and the file's module list in its place (`trail/phases/phase-1.md`, `f5a17690b`). | `frame/design.md` *Scope* item 5; `git grep` at `f61859ae9` |
