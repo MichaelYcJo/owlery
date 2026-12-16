@@ -1,0 +1,38 @@
+// The builder of the clients: the table of the handlers, then the clients'
+// connection. The root (`daemon.ts#Daemon`) calls it after every other
+// builder, since the table and the connection take most parts as values.
+import type { Wiring } from "./daemon-parts";
+import { handlerTable } from "./daemon-handlers";
+import { ClientsSubject } from "./daemon-clients";
+
+/** Builds the table of the handlers and the clients' connection, in the order the root built them. */
+export function wireClients(root: Wiring): void {
+  const { options, parts } = root;
+  // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
+  parts.handlers = handlerTable({ machine: parts.machine, accounts: parts.accountsSubject, panes: parts.panes, resume: parts.resume, conversations: parts.conversations, roleSessions: parts.roleSessions, word: parts.word, route: parts.route, repositories: parts.repositories, adoptions: parts.adoptions, sharedGitHub: parts.sharedGitHub, workItems: parts.workItems, archive: parts.archive, creation: parts.creation, releases: parts.releases, gate: parts.gate, openPullRequest: parts.openPullRequest, chainStart: parts.chainStart, reads: parts.reads, diffs: parts.diffs, mergePullRequest: parts.mergePullRequest, pullRequest: { readCheckOutput: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerCheckOutput(message)), readPullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerComments(message)), setAsidePullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.setAsideComments(message)) }, lineComments: parts.lineComments, handGit: parts.handGit, clients: { looked: () => parts.clientsSubject.looked(), readLists: (socket, message) => parts.clientsSubject.readLists(socket, message) } });
+  // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
+  parts.clientsSubject = new ClientsSubject(options, {
+    store: parts.store,
+    clients: root.clients,
+    sessions: root.sessions,
+    headless: root.headless,
+    chains: root.chains,
+    idleWaits: root.idleWaits,
+    lastLook: parts.lastLook,
+    pullRequestDue: root.pullRequestDue,
+    turnWaits: root.turnWaits,
+    handlers: parts.handlers,
+    isClosed: root.isClosed,
+    accountsSubject: parts.accountsSubject,
+    machine: parts.machine,
+    route: parts.route,
+    repositories: parts.repositories,
+    workItems: parts.workItems,
+    reads: parts.reads,
+    pullRequest: parts.pullRequest,
+    resume: parts.resume,
+    drafts: parts.drafts,
+    releases: parts.releases,
+    releaseClose: parts.releaseClose,
+  });
+}

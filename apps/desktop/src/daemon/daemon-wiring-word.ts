@@ -1,0 +1,74 @@
+// The builder of the record and the person's word: the record, the route
+// and the word.
+// The root (`daemon.ts#Daemon`) calls it at the place its parts take in the
+// order of construction.
+import type { Wiring } from "./daemon-parts";
+import { bundleWorkflow } from "./workflow-choice";
+import { RecordSubject } from "./daemon-record";
+import { WordSubject } from "./daemon-word";
+import { RouteSubject } from "./daemon-route";
+
+/** Builds the record, the route and the person's word, in the order the root built them. */
+export function wireWord(root: Wiring): void {
+  const { options, parts } = root;
+  parts.record = new RecordSubject(options, { store: parts.store, recordsRead: root.recordsRead, times: parts.times, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.route = new RouteSubject(options, {
+    store: parts.store,
+    stageModels: parts.stageModels,
+    stageRanges: parts.stageRanges,
+    ledger: parts.ledger,
+    outcomes: parts.outcomes,
+    routeTries: root.routeTries,
+    routeHeld: root.routeHeld,
+    routeRunning: root.routeRunning,
+    chains: root.chains,
+    branches: root.branches,
+    ending: root.ending,
+    isClosed: root.isClosed,
+    send: (socket, message) => parts.clientsSubject.send(socket, message),
+    broadcast: (message) => parts.clientsSubject.broadcast(message),
+    broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
+    queueChange: root.queueChange,
+    resumeChain: (workItemId, from) => parts.chainStart.resumeChain(workItemId, from),
+    readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
+    whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId),
+    works: (workItemId) => parts.workItems.works(workItemId),
+    paneStageOf: (item) => parts.workItems.paneStageOf(item),
+    batchItemOf: (held) => parts.chainStart.batchItemOf(held),
+    mergeBase: (repo, asked, naming) => parts.repositories.mergeBase(repo, asked, naming),
+    commitBounds: root.commitBounds,
+    workflowNow: () => bundleWorkflow(options.bundleDir),
+    workflowOf: root.workflowOf,
+    armWordPass: () => parts.word.armWordPass(),
+    inWorktree: (worktree, act) => parts.word.inWorktree(worktree, act),
+  });
+  parts.word = new WordSubject(options, {
+    store: parts.store,
+    words: root.words,
+    wordCommits: root.wordCommits,
+    routeTries: root.routeTries,
+    routeHeld: root.routeHeld,
+    routeRunning: root.routeRunning,
+    chains: root.chains,
+    branches: root.branches,
+    ending: root.ending,
+    isClosed: root.isClosed,
+    send: (socket, message) => parts.clientsSubject.send(socket, message),
+    broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
+    queueChange: root.queueChange,
+    resumeChain: (workItemId, from) => parts.chainStart.resumeChain(workItemId, from),
+    startRequest: (request) => parts.chainStart.startRequest(request),
+    whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId),
+    works: (workItemId) => parts.workItems.works(workItemId),
+    paneStageOf: (item) => parts.workItems.paneStageOf(item),
+    batchItemOf: (held) => parts.chainStart.batchItemOf(held),
+    commitBounds: root.commitBounds,
+    readRecord: (held) => parts.record.readRecord(held),
+    flushTimes: () => parts.record.flushTimes(),
+    routeOwedOf: (item) => parts.route.routeOwedOf(item),
+    reroutingOf: (directory, label, day) => parts.route.reroutingOf(directory, label, day),
+    modelsAnsweredOf: (worktree, directory, before, answered) => parts.route.modelsAnsweredOf(worktree, directory, before, answered),
+    routingTextOf: (held) => parts.route.routingTextOf(held),
+    tryRoute: (held) => parts.route.tryRoute(held),
+  });
+}
