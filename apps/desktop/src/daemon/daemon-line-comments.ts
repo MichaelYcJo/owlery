@@ -298,8 +298,8 @@ export class LineCommentsSubject {
    * are written and committed as a send writes and commits its batch
    * (`commitBatch`). Once the commit stands each event the stored pull
    * request still holds is marked handed in the batch
-   * (`comment-events.ts#handedIn`), and every client is sent the lists; the
-   * branch is read again, and the chain is started, as after a send. The
+   * (`comment-events.ts#handedIn`), and the branch is read again, which
+   * sends every client the lists, and the chain is started, as after a send. The
    * work item's pending line comments stay pending.
    */
   handPullRequestComments(socket: WebSocket, message: Extract<ClientMessage, { type: "handPullRequestComments" }>): void {
@@ -312,7 +312,6 @@ export class LineCommentsSubject {
       const { batch, commit } = await this.commitBatch(held, picked.map(({ comment }) => comment));
       const stored = this.uses.store.workItem(id)?.item.pullRequest;
       if (stored) this.uses.store.setWorkItem(id, { pullRequest: handedIn(stored, picked.map(({ event }) => event), batch) });
-      this.uses.broadcastInbox();
       this.uses.readBranchNow(id);
       return { type: "lineCommentsSent", requestId: message.requestId, workItemId: id, batch, commit, ...(await this.chainStarted(held)) };
     });

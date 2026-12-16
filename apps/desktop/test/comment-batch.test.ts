@@ -162,6 +162,8 @@ describe("the record of a batch of line comments", () => {
     const review: HandedComment = { event: { kind: "review", author: null, bot: false, review: "changes-requested", place: null, url: "https://github.com/o/p/pull/1#pullrequestreview-9" }, text: "Rename the module.", hunk: null };
     const text = written([lines, file, review]);
     expect(text.split("\n")[0]).toBe("# Comments from the pull request, batch 2: 1-x");
+    // GitHub ends a text's lines with a carriage return and a line feed, and the record keeps each as a line feed.
+    expect(text).not.toContain("\r");
     expect(text).toContain("severity: must\nlocation: `src/greet.ts:3-4`\n");
     expect(text).toContain("severity: must\nlocation: `docs/notes.md`\n");
     expect(text).toContain("severity: must\nlocation: `.`\n");

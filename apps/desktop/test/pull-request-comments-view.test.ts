@@ -119,9 +119,12 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.until(`document.querySelector("#place-tabs .tab.changes.active") && [...document.querySelectorAll('#changes .diff-file[data-path="${routing}"] .cm-line.diff-marked')].length === 2`, "the routing's two lines marked in the Changes tab");
     expect(await app.evaluate(`document.querySelector("#changes .changes-comment")`)).toBeNull();
 
-    // "Set aside" stays off until a row is picked; once the review and the comment on lines are set aside, the line no longer waits on them.
+    // "Hand to the crafter" and "Set aside" stay off until a row is picked; once the review and the comment on lines are set aside, the line no longer waits on them.
     await app.click("#place-tabs .tab.back .label");
-    expect(await app.evaluate(`document.querySelector("${PART} button.set-aside").disabled`)).toBe(true);
+    expect(await app.evaluate(`[...document.querySelectorAll("${PART} .comments-acts button")].map((button) => [button.textContent, button.disabled])`)).toEqual([
+      ["Hand to the crafter", true],
+      ["Set aside", true],
+    ]);
     for (const event of ["review:401", "line:501"]) await app.click(`${PART} li[data-event="${event}"] input[type="checkbox"]`);
     await app.until(`!document.querySelector("${PART} button.set-aside").disabled`, "Set aside pressable once rows are picked");
     // The pull request section scrolls its own rows, so the button is scrolled into sight before the click, as a person scrolls to it.
