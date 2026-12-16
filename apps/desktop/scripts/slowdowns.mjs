@@ -247,7 +247,7 @@ function latestRecords(/** @type {string} */ dir) {
  * other than the run `runId`, among the runs the repository's list of
  * artifacts names, that kept artifacts of records, `EARLIER_RUNS` at most,
  * each run's as one list of each job's latest attempt, downloaded under
- * `dir`, with why the reading ended before them, or null. The job's step has three minutes, so no call
+ * `dir`, whether the list of artifacts was cut at `PAGES` pages, and why the reading ended before them, or null. The job's step has three minutes, so no call
  * of `gh` runs past two minutes from the start by `now`: each is given 60 s,
  * or the time left where less is left, and none is made once none is left. A
  * call that runs out the time left ends the reading at its deadline, one
@@ -279,9 +279,9 @@ function earlierRuns({ gh, repo, runId, dir, now }) {
     }
   } catch (error) {
     if (/** @type {{ code?: unknown }} */ (error)?.code !== "ETIMEDOUT") throw error;
-    return { found, ended: limit < 60_000 ? "it reached its deadline of 120 s" : "a call of gh ran past its 60 s" };
+    return { found, cut, ended: limit < 60_000 ? "it reached its deadline of 120 s" : "a call of gh ran past its 60 s" };
   }
-  return { found, ended: cut ? `it read ${String(PAGES)} pages of the list of artifacts and stopped` : null };
+  return { found, cut, ended: null };
 }
 
 /** The value of the word `--<name>=<value>` among `words`, or undefined. */
@@ -371,10 +371,11 @@ export function main(words, { gh, write, shares = SHARES, now: clock = Date.now 
     else {
       try {
         const now = readable(records);
-        const { found, ended } = earlierRuns({ gh, repo: option(words, "repo") ?? "", runId: Number(option(words, "run")), dir: option(words, "records") ?? "", now: clock });
+        const { found, cut, ended } = earlierRuns({ gh, repo: option(words, "repo") ?? "", runId: Number(option(words, "run")), dir: option(words, "records") ?? "", now: clock });
         const earlier = found.map((paths) => readable(paths));
+        const listCut = cut ? [`The list of artifacts holds more than ${String(PAGES)} pages, and only the first ${String(PAGES)} were read.`] : [];
         const stopped = ended === null ? [] : [`The reading of earlier runs ended after ${String(found.length)} run${found.length === 1 ? "" : "s"} that kept records, since ${ended}, so the list compares against those.`];
-        lines = [...now.said, ...earlier.flatMap((run) => run.said), ...stopped, ...slower({ machine: "hosted", share: shares.hosted?.percent ?? null, current: now.records, earlier: earlier.map((run) => run.records).filter((run) => run.length > 0) })];
+        lines = [...now.said, ...earlier.flatMap((run) => run.said), ...listCut, ...stopped, ...slower({ machine: "hosted", share: shares.hosted?.percent ?? null, current: now.records, earlier: earlier.map((run) => run.records).filter((run) => run.length > 0) })];
       } catch (error) {
         lines = [`The earlier runs' records could not be read (${error instanceof Error ? error.message : String(error)}), so nothing is compared.`];
       }

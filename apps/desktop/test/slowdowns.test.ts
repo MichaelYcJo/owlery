@@ -345,7 +345,24 @@ describe("the command", () => {
       let out = "";
       main(["--hosted", `--current=${join(dir, "current")}`, `--records=${join(dir, "earlier")}`, "--repo=owner/name", "--run=101"], { gh, write: (line: string) => void (out += `${line}\n`), shares: GIVEN });
       expect(pages).toEqual(Array.from({ length: 10 }, (_, at) => `repos/owner/name/actions/artifacts?per_page=100&page=${at + 1} 60000`));
-      expect(out.split("\n")[0]).toBe("The reading of earlier runs ended after 8 runs that kept records, since it read 10 pages of the list of artifacts and stopped, so the list compares against those.");
+      expect(out.split("\n")[0]).toBe("The list of artifacts holds more than 10 pages, and only the first 10 were read.");
+    });
+
+    it("gives each page of the list of artifacts the time left before the deadline, and makes no call of a page once none is left (A8)", () => {
+      const dir = folder();
+      artifacts(join(dir, "current"), { "case-times-app-1": caseTimes({ "test/z.test.ts > app": 30_000 }) });
+      let clock = 0;
+      const limits: (number | undefined)[] = [];
+      const gh = (_args: string[], limit?: number): string => {
+        limits.push(limit);
+        // Each page takes 50 s and holds a full page, so the list asks for a fourth.
+        clock += 50_000;
+        return JSON.stringify({ total_count: 400, artifacts: Array.from({ length: 100 }, (_, i) => ({ name: "case-times-app-1", expired: true, workflow_run: { id: 1000 + i } })) });
+      };
+      let out = "";
+      main(["--hosted", `--current=${join(dir, "current")}`, `--records=${join(dir, "earlier")}`, "--repo=owner/name", "--run=101"], { gh, write: (line: string) => void (out += `${line}\n`), shares: GIVEN, now: () => clock });
+      expect(limits).toEqual([60_000, 60_000, 20_000]);
+      expect(out.split("\n")[0]).toBe("The reading of earlier runs ended after 0 runs that kept records, since it reached its deadline of 120 s, so the list compares against those.");
     });
 
     it("writes to the summary, and exits 0, where this run kept no record, where no earlier run kept one, and where gh fails", () => {
