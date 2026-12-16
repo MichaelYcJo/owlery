@@ -133,9 +133,10 @@ export function handTakes(pullRequest: PullRequest | null, workItemId: number, e
   return { comments, checks };
 }
 
-/** The pull request with each event named marked handed in the batch given, an event it no longer holds left out, as one a comments read let go while the batch was committed. */
+/** The pull request with each event named marked handed in the batch given, an event it no longer holds left out, as one a comments read let go while the batch was committed, and with no events where it holds none, as a hand of failed checks alone leaves it. */
 export function handedIn(pullRequest: PullRequest, events: readonly CommentRef[], batch: number): PullRequest {
-  return { ...pullRequest, comments: (pullRequest.comments ?? []).map((each) => (events.some((ref) => sameComment(each, ref)) ? { ...each, taken: batch } : each)) };
+  if (pullRequest.comments === undefined) return pullRequest;
+  return { ...pullRequest, comments: pullRequest.comments.map((each) => (events.some((ref) => sameComment(each, ref)) ? { ...each, taken: batch } : each)) };
 }
 
 const KINDS: readonly unknown[] = ["review", "line", "conversation"];

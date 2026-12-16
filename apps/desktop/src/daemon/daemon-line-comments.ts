@@ -314,8 +314,7 @@ export class LineCommentsSubject {
       if (why !== null) throw new Error(why);
       const { batch, commit } = await this.commitBatch(held, [...taken.comments.map(({ comment }) => comment), ...taken.checks.map(({ check }) => check)]);
       const stored = this.uses.store.workItem(id)?.item.pullRequest;
-      const comments = taken.comments.map(({ event }) => event);
-      if (stored) this.uses.store.setWorkItem(id, { pullRequest: checksHandedIn(comments.length === 0 ? stored : handedIn(stored, comments, batch), taken.checks.map(({ event }) => event), batch) });
+      if (stored) this.uses.store.setWorkItem(id, { pullRequest: checksHandedIn(handedIn(stored, taken.comments.map(({ event }) => event), batch), taken.checks.map(({ event }) => event), batch) });
       this.uses.readBranchNow(id);
       return { type: "lineCommentsSent", requestId: message.requestId, workItemId: id, batch, commit, ...(await this.chainStarted(held)) };
     });

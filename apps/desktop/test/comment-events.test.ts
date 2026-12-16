@@ -100,9 +100,10 @@ describe("the person's hand to the crafter", () => {
     expect(handPicked(spaced, 1, [{ kind: "line", id: 7 }], textOf)).toBe("Owlery cannot hand the comment on the diff 7: it is on `src/a b.ts`, and a review finding's location cannot name a path that holds white space, a colon, a `#` or a backtick, or that opens with `/`.");
   });
 
-  it("marks each named event handed in the batch, leaves the others as they were, and lets go a name of an event the pull request no longer holds (H5)", () => {
+  it("marks each named event handed in the batch, leaves the others as they were, lets go a name of an event the pull request no longer holds, and adds no events to a pull request that holds none (H5, #72 H3)", () => {
     expect(handedIn(held, [{ kind: "review", id: 1 }, { kind: "line", id: 2 }, { kind: "review", id: 9 }], 7).comments?.map(({ taken }) => taken)).toEqual([7, 7, 4, null, null]);
-    expect(handedIn(pullRequest, [{ kind: "review", id: 1 }], 7).comments).toEqual([]);
+    expect(handedIn(pullRequest, [{ kind: "review", id: 1 }], 7)).toEqual(pullRequest);
+    expect("comments" in handedIn(pullRequest, [], 7)).toBe(false);
   });
 });
 
