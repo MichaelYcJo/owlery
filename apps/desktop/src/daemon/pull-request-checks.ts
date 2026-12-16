@@ -96,7 +96,7 @@ export function newestRuns(rollup: readonly unknown[], events: ReadonlyMap<strin
   });
 }
 
-/** The order the kept checks are listed in: the failed ones first, so the first the line names is among the kept, then the pending ones, then the skipped ones, so the line's count of them is whole. */
+/** The order the kept checks are listed in: the failed ones first, so the first the line names is among the kept, then the pending ones, then the skipped ones, so the line's count of them is whole wherever 50 or fewer are skipped. */
 const LISTED_FIRST: Record<PullRequestCheck["state"], number> = { failed: 0, pending: 1, skipped: 2, passed: 3 };
 
 /**

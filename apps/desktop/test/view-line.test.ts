@@ -731,7 +731,7 @@ describe("a work item's pull request", () => {
     expect(secondRow({ ...LOGIN, chain: RESTS }, undefined, false)).toEqual({ says: "branch", text: LOGIN.branch });
   });
 
-  it("says in the line and in the view how many kept checks GitHub skipped, \"Skipped\" with the mark no-agent on each such row, and \"Checks skipped\" where none passed (#1375, S5, S6)", () => {
+  it("says in the line and in the view how many kept checks GitHub skipped, \"Skipped\" with the mark no-agent on each such row, and \"Checks skipped\" where every check GitHub listed is skipped (#1375, S5, S6)", () => {
     const skipped = (name: string) => ({ name, state: "skipped", link: `https://github.com/owner/project/runs/${name}` }) as const;
     const said = (workItem: WorkItem) => secondRow({ ...workItem, commits: [{ hash: "a".repeat(40), subject: "feat: greet", at: 1, added: null, removed: null } as CommitInfo] }, undefined, false).text;
     const some = with_({ checks: "passed", list: [skipped("unit"), skipped("app"), INSPECTION_PASSED], listCount: 3 });
@@ -746,6 +746,10 @@ describe("a work item's pull request", () => {
     // A skipped check beside a running or a failed one leaves the words of that result.
     expect(said(with_({ checks: "pending", list: [{ name: "build", state: "pending", link: null }, skipped("unit")], listCount: 2 }))).toBe("Checks running");
     expect(said(with_({ checks: "failed", list: [BUILD_FAILED, skipped("unit")], listCount: 2 }))).toBe("Check failed: build");
+    // A list cut at 50 whose every kept check is skipped may have left a passed one out, so it says no check passed.
+    const cut = with_({ checks: "passed", list: Array.from({ length: 50 }, (_, index) => skipped(`skipped-${String(index)}`)), listCount: 51 });
+    expect(said(cut)).toBe("50 or more checks skipped");
+    expect(pullRequestFacts(cut)?.checks).toBe("50 or more checks skipped");
   });
 
   it("lists in the view the pull request's number with its address, its state, the result of its checks, each check with its mark, its state's word and its address, how many more checks there are, why Owlery held a merge it was delegated, and why the last read failed", () => {

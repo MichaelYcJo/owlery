@@ -63,15 +63,19 @@ export function wroteSays(holding: readonly Pick<CommentEvent, "author">[]): str
 }
 
 /**
- * What a result `passed` says of the kept checks: "Checks passed" where none
- * is skipped, "Checks passed, 2 skipped" where some are and one passed, and
- * "Checks skipped" where every kept check is, since a job GitHub left out ran
- * nothing and is never said to have passed.
+ * What a result `passed` says of the kept checks, `listCount` being how many
+ * GitHub listed: "Checks passed" where none is skipped, "Checks passed, 2
+ * skipped" where some are and one passed, "Checks skipped" where every check
+ * GitHub listed was kept and skipped, and "50 or more checks skipped" where
+ * every kept check is skipped but the daemon kept fewer than GitHub listed,
+ * since a check it left out may have passed. A job GitHub left out ran nothing
+ * and is never said to have passed.
  */
-export function checksPassedSays(list: readonly PullRequestCheck[]): string {
+export function checksPassedSays(list: readonly PullRequestCheck[], listCount: number): string {
   const skipped = list.filter((check) => check.state === "skipped").length;
   if (skipped === 0) return "Checks passed";
-  return skipped === list.length ? "Checks skipped" : `Checks passed, ${String(skipped)} skipped`;
+  if (skipped < list.length) return `Checks passed, ${String(skipped)} skipped`;
+  return list.length === listCount ? "Checks skipped" : `${String(skipped)} or more checks skipped`;
 }
 
 /**
@@ -86,7 +90,7 @@ export function pullRequestSays(pullRequest: PullRequest): string {
   if (pullRequest.state !== "open") return pullRequest.state === "merged" ? "Merged" : "Closed";
   if (pullRequest.checks === "pending") return "Checks running";
   if (pullRequest.checks === "failed") return checkFailedSays(pullRequest.list.find((check) => check.state === "failed")?.name ?? "");
-  return pullRequest.checks === "passed" ? checksPassedSays(pullRequest.list) : "Pull request open";
+  return pullRequest.checks === "passed" ? checksPassedSays(pullRequest.list, pullRequest.listCount) : "Pull request open";
 }
 
 /**
