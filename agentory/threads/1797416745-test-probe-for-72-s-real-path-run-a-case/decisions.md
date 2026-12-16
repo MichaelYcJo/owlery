@@ -14,3 +14,12 @@ default: `case as asked`
 state: answered
 answer: documents-leg refusal too
 ```
+
+```iadd
+step: 2
+does: Read `check` on the work item's pull request into `release/v0.9.0` and confirm the step `the documents' leg` of the job `changes` failed with the line that names `GITHUB_ACTIONS` and its value.
+how: Open the pull request's checks on GitHub once Owlery has opened it, and read the log of `changes`.
+grounds: The run is on GitHub's runner, which a role session cannot reach, and `frame/plan.md` *Phases* row 1 gives this row to the person.
+by: crafter
+state: left
+```
