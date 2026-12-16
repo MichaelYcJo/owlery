@@ -268,8 +268,8 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * that runs and of a lapsed inspection (`came-back.ts#wayBackLine`), the
  * lapse then said as the batch waiting for its pass; a chain that runs
  * between two stages says "Between stages", checks that run say they run on
- * the new head, and a cleared inspection says "Cleared again" where what
- * came back names its cleared commit. A failed check and new writing on the
+ * the new head, and a cleared inspection says "Cleared again", since the
+ * daemon reads what came back at a cleared head with that cleared commit. A failed check and new writing on the
  * pull request say what they say otherwise. While a search is typed it is
  * the branch, where the letters that match are marked.
  */
@@ -295,7 +295,7 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
   if (why === "between" && back !== null) return { says: "stage", text: wayBackLine(back, BETWEEN_STAGES) };
   if (why === "framing") return { says: "batch", text: "Its request is still being framed" };
   if (why === "lapsed") return { says: "inspection", text: back === null ? INSPECTION_LAPSED : wayBackLine(back, BATCH_WAITS) };
-  if (why === "cleared") return { says: "inspection", text: back?.cleared ? wayBackLine(back, CLEARED_AGAIN) : CLEARED_LINE };
+  if (why === "cleared") return { says: "inspection", text: back === null ? CLEARED_LINE : wayBackLine(back, CLEARED_AGAIN) };
   if (why === "checks" && back !== null) return { says: "pull-request", text: wayBackLine(back, CHECKS_ON_NEW_HEAD) };
   if (why === "reviewed") return { says: "inspection", text: reviewedLine(workItem) };
   const wrote = why === "wrote" ? pullRequestOf(workItem) : null;
