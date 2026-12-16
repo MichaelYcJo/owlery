@@ -122,12 +122,19 @@ describe("what came back on a way back (#72, H4)", () => {
 
   it("lists, where the newest verdict withheld or left undecided and so no inspection stands, the handed sections added after the commit the verdict before it cleared, with no cleared commit, and null where no verdict before it cleared (W11)", async () => {
     const made = clearedBranch();
+    const withVerdict = (run: number, target: string, verdict: string): void => {
+      write(made.repo, `${DIRECTORY}/inspection.md`, inspectionWith(git(made.repo, "show", `HEAD:${DIRECTORY}/inspection.md`), NAME, run, `${target} against main`, verdict));
+      commitAll(made.repo, "chore: record the inspector's verdict");
+    };
+    // A verdict that withheld on a way back that handed nothing gives nothing.
+    write(made.repo, "feature.txt", "A greeting!\n");
+    withVerdict(2, commitAll(made.repo, "fix: greet louder"), "withheld reason: The greeting is too loud.");
+    expect(await made.read(null)).toBeNull();
     writeBatch(made.repo, 1, [RECORDS, OWN]);
     const handed = commitAll(made.repo, "chore: hand a failed check");
     const listed = { events: [{ kind: "check", name: "records", batch: 1, close: "open" }], cleared: null };
-    for (const [run, verdict] of [[2, "withheld reason: The check still fails."], [3, "undecided question: Does the check run here?"]] as const) {
-      write(made.repo, `${DIRECTORY}/inspection.md`, inspectionWith(git(made.repo, "show", `HEAD:${DIRECTORY}/inspection.md`), NAME, run, `${handed} against main`, verdict));
-      commitAll(made.repo, "chore: record the inspector's verdict");
+    for (const [run, verdict] of [[3, "withheld reason: The check still fails."], [4, "undecided question: Does the check run here?"]] as const) {
+      withVerdict(run, handed, verdict);
       expect(await made.read(null), verdict).toEqual(listed);
     }
     // A first verdict that withheld had no inspection that cleared before it.

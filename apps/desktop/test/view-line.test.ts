@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { decisionLines, decisionMark } from "../src/renderer/view/decisions";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
-import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, setupMark, stateHeading, stateSays, stateWithAge, workItemEntries } from "../src/renderer/view/line";
+import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, lineText, setupMark, stateHeading, stateSays, stateWithAge, workItemEntries } from "../src/renderer/view/line";
 import { lineSession, tookUnmerged } from "../src/shared/line-state";
 import { stageAhead } from "../src/renderer/view/machine";
 import { chainSays, headlessLines, pullRequestFacts } from "../src/renderer/view/facts";
@@ -356,6 +356,8 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
       expect(inboxLine(workItem, [pane], KINDS).why, why).toBe(why);
       expect(secondRow(workItem, pane, false), why).toEqual({ says: "state", text: `Check records came back (and 1 more) · ${pane.stateText ?? ""}` });
     }
+    // A row this build has no words for says what its pane says, and nothing of a way back it cannot place.
+    expect(lineText(on({ inspection: lapsed, cameBack: back(null) }), { why: "a-later-row" }, working, false)).toEqual({ says: "state", text: "Running the tests" });
     const closed = (closes: ("open" | "fixed" | "rejected")[]): WorkItem["cameBack"] => ({ events: closes.map((close, at) => ({ kind: "check", name: at === 0 ? "records" : "lint", batch: 1, close })), cleared: null });
     expect(secondRow(on({ inspection: lapsed, cameBack: closed(["fixed", "rejected"]) }), undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Inspection lapsed" });
     expect(secondRow(on({ inspection: lapsed, cameBack: closed(["fixed", "open"]) }), undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Inspection lapsed, the batch waits for its pass" });
