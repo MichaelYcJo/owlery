@@ -4,8 +4,8 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite, the files the listing does not name among them, over the tree after the build and the rounds | the orchestrator, by the broad gate (`skills/verify/orchestration.md` *The broad gate*) |
-| The issue's third *Done when* item, that this work merges before the second of #74, #1107 and #71 | the orchestrator, by its merge order, which `frame/plan.md` *Overlap with the release* states (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) |
+| closed The whole suite, the files the listing does not name among them, over the tree after the build and the rounds | answered by the broad gate's passing run at `6b127088b` in `trail/gate.md`, which ran the typecheck and every test file, and by the jobs of `check` on pull request #1353, which passed before its merge |
+| closed The issue's third *Done when* item, that this work merges before the second of #74, #1107 and #71 | answered by the first-parent log of `release/v0.9.0`: #1349 (#71) merged at `7c697dc82`, this work's #1353 at `a4625dfdb`, then #1355 (#1107) at `28943e6eb` and #1366 (#74) at `d37f987c6`, so it merged before the second of the three |
 
 ## Not done
 
