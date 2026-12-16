@@ -278,6 +278,20 @@ describe("the daemon's close of a release", () => {
     await w.release("0.8.0", (release) => release.state === "closed");
   });
 
+  it("reads the release's work and the pull requests open into its branch again before its merge, and merges nothing while a pull request opened into the branch after the release's own is open (round 1's finding 4)", async () => {
+    const stored = releaseOf(1, "0.8.0", "owlery", { state: "closing", close: { pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } });
+    const w = await closing([stored], { everyMs: 200, before: (gh) => gh.set("pending-80") });
+    await w.release("0.8.0", (release) => release.close?.says?.startsWith("A check") === true);
+    // While the release's pull request waits for its check, a work item's pull request opens into the release branch, and then the check passes.
+    const merged = { number: 1001, title: "feat: the work of 0.8.0", body: "Closes #7", state: "closed", merged_at: "2026-12-15T10:00:00Z", repository: "owner/project" };
+    w.gh.set("pulls-release_v0.8.0", [merged, { number: 1050, title: "feat: late work", body: "", state: "open", merged_at: null, repository: "owner/project" }].map((pull) => JSON.stringify(pull)).join("\n"));
+    w.gh.drop("pending-80");
+    const waits = await w.release("0.8.0", (release) => release.close?.says?.startsWith("Waits for the pull requests") === true);
+    expect(waits.state).toBe("closing");
+    expect(waits.close?.says).toBe("Waits for the pull requests open into `release/v0.8.0` to merge or close: #1050 (feat: late work).");
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("merged") || call.startsWith("pr create") || call.startsWith("pr list"))).toEqual([]);
+  });
+
   it("reads a release's close once the watch stores the merge of its work item's pull request, with no timed read between (A1)", async () => {
     const w = await closing([releaseOf(1, "0.8.0", "person")], { open: true });
     const waits = await w.release("0.8.0", (release) => release.close?.says?.startsWith("Waits for the work") === true);

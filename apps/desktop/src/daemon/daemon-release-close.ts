@@ -3,7 +3,8 @@
 // reads `open` owes its close (`release-close.ts#closeOwed`), it opens or
 // takes the release's pull request into the default branch and moves the
 // release to `closing`; where the person gave Owlery the release's merge, it
-// merges that pull request once `release-close.ts#closeMergeOwed` owes it, in
+// merges that pull request once the close, read again, is still owed and
+// `release-close.ts#closeMergeOwed` owes the merge, in
 // its turn of the merges into that base (`merge-turns.ts`), and tags the merge
 // commit (`release-close-github.ts#tagRelease`); and it moves the release to
 // `closed` once the pull request reads merged and the remote holds the tag on
@@ -198,15 +199,17 @@ export class ReleaseCloseSubject {
   }
 
   /**
-   * Reads whether an `open` release owes its close (`release-close.ts#closeOwed`)
+   * Reads whether a release owes its close (`release-close.ts#closeOwed`)
    * from its work items as the store holds them, the pull requests into its
    * branch on GitHub and its branch's tip as a fetch of its remote reads it,
    * read settled or not at that commit (`settle.ts#readSettledAt`). Where the
-   * close is owed, it takes the release's pull request from the branch into
-   * the default branch, an open or a merged one, or opens it with the title
-   * and the body of `release-close.ts`, and moves the release to `closing`
-   * with it. It gives the release as it then stands, or null where its close
-   * waits.
+   * close is owed and the release reads `open`, it takes the release's pull
+   * request from the branch into the default branch, an open or a merged one,
+   * or opens it with the title and the body of `release-close.ts`, and moves
+   * the release to `closing` with it. A release that reads `closing` is read
+   * again before its merge (`merge`), since work may have come to its branch
+   * after its pull request opened. It gives the release as it then stands, or
+   * null where its close waits.
    */
   private async openClose(release: Release, { folder, cli, git }: Reach): Promise<Release | null> {
     const tip = await fetchTip(git, release.remote, release.branch);
@@ -222,6 +225,7 @@ export class ReleaseCloseSubject {
       this.keep(release.id, { says: owed.says });
       return null;
     }
+    if (release.state !== "open") return release;
     const found = (await findReleasePullRequest(cli, release.branch, release.defaultBranch)) ?? (await openReleasePullRequest(cli, { branch: release.branch, base: release.defaultBranch, title: pullRequestTitle(release.version), body: pullRequestBody(release, pulls.repository ?? "", pulls.merged) }));
     this.keep(release.id, { pullRequest: { number: found.number, url: found.url }, says: null }, "closing");
     return this.uses.releases.release(release.id) ?? null;
@@ -270,8 +274,11 @@ export class ReleaseCloseSubject {
 
   /**
    * Merges the release's open pull request (`viewed`) where the close owes
-   * the merge (`release-close.ts#closeMergeOwed`): it fetches the release's
-   * branch so the clone holds the head, reads the head settled or not
+   * the merge (`release-close.ts#closeMergeOwed`): it first reads again
+   * whether the close is owed (`openClose`), so a work item or a pull request
+   * into the branch that came after the release's pull request opened holds
+   * the merge, and that read fetches the release's branch, so the clone holds
+   * the head; it reads the head settled or not
    * (`settle.ts#readSettledAt`), and, where the merge is owed on every other
    * condition, takes its turn of the merges into the pull request's base and
    * reads in it the method the base's rules allow, the runs of GitHub's
@@ -282,9 +289,10 @@ export class ReleaseCloseSubject {
    * null where the merge waits or GitHub refused it, whose sentence it keeps
    * with GitHub's words.
    */
-  private async merge(release: Release, viewed: Viewed, { folder, cli, git }: Reach): Promise<Viewed | null> {
+  private async merge(release: Release, viewed: Viewed, reach: Reach): Promise<Viewed | null> {
+    const { folder, cli } = reach;
     const number = viewed.number;
-    await fetchTip(git, release.remote, release.branch);
+    if ((await this.openClose(release, reach)) === null) return null;
     const given = { defaultBranch: release.defaultBranch, pullRequest: viewed, unsettled: readSettledAt(folder, viewed.head).unsettled };
     const first = closeMergeOwed({ ...given, reads: null });
     if (first.owed === false) {
