@@ -107,10 +107,10 @@ export function outsideCode(description: string): string {
   for (const line of description.split("\n")) {
     const run = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
     if (fence === null) {
-      // A line that opens a block ends the block before it, so a blank line stands before it here, and after a heading, which is one line long.
-      if (run === undefined && (opensBlock.test(line) || (quote.test(line) && !quote.test(kept.at(-1) ?? "")))) kept.push("");
+      // A line that opens a block ends the block before it, so a blank line stands before it here, and after a heading, which is one line long. A fence's line opens none of these.
+      if (opensBlock.test(line) || (quote.test(line) && !quote.test(kept.at(-1) ?? ""))) kept.push("");
       kept.push(run === undefined ? line : " ");
-      if (run === undefined && heading.test(line)) kept.push("");
+      if (heading.test(line)) kept.push("");
       if (run !== undefined) fence = run;
     } else if (run !== undefined && run[0] === fence[0] && run.length >= fence.length && line.trim() === run) fence = null;
   }
