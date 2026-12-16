@@ -11,5 +11,6 @@ asked: batch
 option: `case as asked` the work adds the case alone, as the frame is written. `check` succeeds on the pull request into `release/v0.9.0`, so #72's run reaches no failed check there, unless you retarget the pull request to `main` on GitHub, where `unit` runs the case and fails, at the cost of a pull request listing every commit of the release not yet in `main` and of a wait for GitHub's macOS runners.
 option: `documents-leg refusal too` the work also makes `scripts/documents-check.mjs` fail where `GITHUB_ACTIONS` is set. The job `changes` runs it on every pull request, so `check` fails on the pull request into `release/v0.9.0`, and the local broad gate, which runs the same leg without the variable, passes. It changes a script of the broad gate and of `check` in a pull request that is not to merge, and the fix pass of #72's run has to take that refusal out.
 default: `case as asked`
-state: open
+state: answered
+answer: documents-leg refusal too
 ```
