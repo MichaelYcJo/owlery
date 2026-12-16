@@ -223,16 +223,15 @@ export class MergePullRequestSubject {
   /**
    * Stores the pull request with the work item, where the daemon has not
    * closed and the work item is still listed, and sends every client the
-   * lists where it changed and `lists` is true. Where the store still holds
-   * the same pull request, by its address, the comment events go as the store
-   * holds them now, and not as the press copied them before it asked `gh`: a
-   * comments read, a set aside or a hand may have stored them meanwhile
-   * (`daemon-pull-request-comments.ts`, `daemon-line-comments.ts`).
+   * lists where it changed and `lists` is true. The comment events go as the
+   * store holds them now, and not as the press copied them before it asked
+   * `gh`: a comments read, a set aside or a hand may have stored them
+   * meanwhile (`daemon-pull-request-comments.ts`, `daemon-line-comments.ts`),
+   * as the watch's read keeps them (`daemon-pull-request.ts#PullRequestSubject.readPullRequest`).
    */
   private store(workItemId: number, pullRequest: PullRequest, lists = true): void {
     if (this.closing.signal.aborted) return;
     const current = this.uses.store.workItem(workItemId)?.item.pullRequest;
-    const stored = current?.url === pullRequest.url ? withComments(pullRequest, current.comments ?? []) : pullRequest;
-    if (this.uses.store.setWorkItem(workItemId, { pullRequest: stored }) === true && lists) this.uses.broadcastInbox();
+    if (this.uses.store.setWorkItem(workItemId, { pullRequest: withComments(pullRequest, current?.comments ?? []) }) === true && lists) this.uses.broadcastInbox();
   }
 }
