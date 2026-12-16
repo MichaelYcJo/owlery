@@ -195,6 +195,16 @@ The threshold is the share H3 holds, 90% unless the person set another. A value 
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
   from: 준비된 worktree의 셋업이 자리 `ready`에서 기다리는 Machine 대화 상자,
   to: 준비된 worktree의 셋업이 자리 `ready`에서 기다리는 Machine 대화 상자, "Hold runs at usage" 행까지 내린 Machine 대화 상자,
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: and starts the build with no person's act, a local base's at the next read of the hold.
+  to: and starts the build with no person's act, a local base's at the next read of the hold. Where the work item's own pull request merged while its chain rested, that read stops the chain instead, since a merged pull request leaves no step of its route to run.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 로컬 base는 붙잡음을 다음에 읽을 때 시작합니다.
+  to: 로컬 base는 붙잡음을 다음에 읽을 때 시작합니다. 체인이 쉬는 동안 작업 자신의 PR이 머지되었으면, 그 읽기는 구현을 시작하는 대신 체인을 멈춥니다. 머지된 PR에는 경로에서 돌 단계가 남지 않기 때문입니다.
 
 ## Removes
 
