@@ -36,11 +36,12 @@
 //
 // is the job `slowdowns` of `.github/workflows/check.yml`: `<folder>` holds
 // this run's artifacts `test-times-*` and `case-times-*`, one folder each, as
-// `actions/download-artifact` leaves them, and the newest earlier completed
-// runs of `check` that kept such artifacts, `EARLIER_RUNS` at most, found as
+// `actions/download-artifact` leaves them, and the earlier runs of `check` of
+// the highest ids that kept such artifacts, `EARLIER_RUNS` at most, found
+// through the repository's list of artifacts (`artifact-runs.mjs`) as
 // `shards.mjs` finds an earlier run, are downloaded under `--records` with
 // GitHub's `gh`, one download for each run. The step has three minutes, so
-// each call of `gh` is given 60 s, or the time left before two minutes from
+// each call of `gh`, a page of the list among them, is given 60 s, or the time left before two minutes from
 // the reading's start where less is left, and none is made once none is left;
 // a call that runs out its time ends the reading, and the list is then of the
 // runs read, after a line that says why the reading ended. It prints the list
@@ -56,6 +57,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { ARTIFACT, artifactRuns, PAGES } from "./artifact-runs.mjs";
 
 /**
  * Each machine's share, in whole percent, as `--share` (`shareOf`) prints it
@@ -83,12 +85,6 @@ export const LEAST_EARLIER = 3;
 
 /** How many earlier runs the list reads, and how many runs of every test file the broad gate keeps. */
 export const EARLIER_RUNS = 8;
-
-/** How many of the newest completed runs of `check` are read for those that kept records. */
-const RUNS_READ = 20;
-
-/** An artifact of a run's records, its kind, its job and its attempt. */
-const ARTIFACT = /^(test|case)-times-(unit-[0-9]+|app)-([0-9]+)$/u;
 
 /** The name of a record the broad gate keeps: its run's start, its process and its kind. */
 const KEPT = /^([0-9]{8}T[0-9]{6}Z-[0-9]+)-(test|case)-times\.json$/u;
@@ -247,11 +243,11 @@ function latestRecords(/** @type {string} */ dir) {
 }
 
 /**
- * The records of the newest earlier completed runs of `check` in `repo`,
- * other than the run `runId`, among the newest `RUNS_READ`, that kept
- * artifacts of records, `EARLIER_RUNS` at most, each run's as one list of
- * each job's latest attempt, downloaded under `dir`, with why the reading
- * ended before them, or null. The job's step has three minutes, so no call
+ * The records of the earlier runs of `check` in `repo` of the highest ids,
+ * other than the run `runId`, among the runs the repository's list of
+ * artifacts names, that kept artifacts of records, `EARLIER_RUNS` at most,
+ * each run's as one list of each job's latest attempt, downloaded under
+ * `dir`, whether the list of artifacts was cut at `PAGES` pages, and why the reading ended before them, or null. The job's step has three minutes, so no call
  * of `gh` runs past two minutes from the start by `now`: each is given 60 s,
  * or the time left where less is left, and none is made once none is left. A
  * call that runs out the time left ends the reading at its deadline, one
@@ -264,6 +260,7 @@ function earlierRuns({ gh, repo, runId, dir, now }) {
   const until = now() + 120_000;
   /** @type {string[][]} */
   const found = [];
+  let cut = false;
   let limit = 60_000;
   const call = (/** @type {string[]} */ args) => {
     limit = Math.min(60_000, until - now());
@@ -271,12 +268,10 @@ function earlierRuns({ gh, repo, runId, dir, now }) {
     return gh(args, limit);
   };
   try {
-    const runs = /** @type {{ databaseId: number }[]} */ (JSON.parse(call(["run", "list", `--repo=${repo}`, "--workflow=check.yml", "--status=completed", `--limit=${String(RUNS_READ)}`, "--json=databaseId"])));
-    for (const { databaseId: run } of runs) {
-      if (run === runId) continue;
+    const listed = artifactRuns({ call, repo, runId });
+    cut = listed.cut;
+    for (const { run } of listed.runs) {
       if (found.length === EARLIER_RUNS) break;
-      const names = latestOf(call(["api", `repos/${repo}/actions/runs/${String(run)}/artifacts`, "--paginate", "--jq=.artifacts[] | select(.expired | not) | .name"]).split("\n"));
-      if (names.length === 0) continue;
       const into = join(dir, String(run));
       // One download of the run: each artifact of records lands in a folder of its name, every attempt's, and `latestRecords` takes each job's latest.
       call(["run", "download", String(run), `--repo=${repo}`, "--pattern=*-times-*", `--dir=${into}`]);
@@ -284,9 +279,9 @@ function earlierRuns({ gh, repo, runId, dir, now }) {
     }
   } catch (error) {
     if (/** @type {{ code?: unknown }} */ (error)?.code !== "ETIMEDOUT") throw error;
-    return { found, ended: limit < 60_000 ? "it reached its deadline of 120 s" : "a call of gh ran past its 60 s" };
+    return { found, cut, ended: limit < 60_000 ? "it reached its deadline of 120 s" : "a call of gh ran past its 60 s" };
   }
-  return { found, ended: null };
+  return { found, cut, ended: null };
 }
 
 /** The value of the word `--<name>=<value>` among `words`, or undefined. */
@@ -376,10 +371,11 @@ export function main(words, { gh, write, shares = SHARES, now: clock = Date.now 
     else {
       try {
         const now = readable(records);
-        const { found, ended } = earlierRuns({ gh, repo: option(words, "repo") ?? "", runId: Number(option(words, "run")), dir: option(words, "records") ?? "", now: clock });
+        const { found, cut, ended } = earlierRuns({ gh, repo: option(words, "repo") ?? "", runId: Number(option(words, "run")), dir: option(words, "records") ?? "", now: clock });
         const earlier = found.map((paths) => readable(paths));
+        const listCut = cut ? [`The list of artifacts holds more than ${String(PAGES)} pages, and only the first ${String(PAGES)} were read.`] : [];
         const stopped = ended === null ? [] : [`The reading of earlier runs ended after ${String(found.length)} run${found.length === 1 ? "" : "s"} that kept records, since ${ended}, so the list compares against those.`];
-        lines = [...now.said, ...earlier.flatMap((run) => run.said), ...stopped, ...slower({ machine: "hosted", share: shares.hosted?.percent ?? null, current: now.records, earlier: earlier.map((run) => run.records).filter((run) => run.length > 0) })];
+        lines = [...now.said, ...earlier.flatMap((run) => run.said), ...listCut, ...stopped, ...slower({ machine: "hosted", share: shares.hosted?.percent ?? null, current: now.records, earlier: earlier.map((run) => run.records).filter((run) => run.length > 0) })];
       } catch (error) {
         lines = [`The earlier runs' records could not be read (${error instanceof Error ? error.message : String(error)}), so nothing is compared.`];
       }
