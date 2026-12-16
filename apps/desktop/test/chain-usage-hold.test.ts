@@ -5,8 +5,9 @@
 // that runs whatever they hold, the ruling that runs whatever they hold, the
 // first stage of a later start, an adapter
 // that hands over no values, and a stage whose session the limit ended, told
-// apart from one that failed and from one a person or the time limit stopped. Which value holds, the sentences and the read
-// of a limit end are decided in `src/daemon/usage-hold.ts`, whose cases are
+// apart from one that failed and from one a person or the time limit
+// stopped. Which value holds, the sentences and the read of a limit end are
+// decided in `src/daemon/usage-hold.ts`, whose cases are
 // calls in `usage-hold.test.ts`; the cases here keep what only a running
 // daemon shows: the values a session hands over, the stages listed, the
 // sessions started and the chain's rest. Every session runs on the fake
