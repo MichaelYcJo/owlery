@@ -5,11 +5,6 @@
 // seal the documents rule out. `scripts/gate.mjs` runs it first, and so does
 // the job `changes` of `.github/workflows/check.yml`.
 //
-// It also refuses a run whose environment defines `GITHUB_ACTIONS`, whatever
-// its value: a probe of issue #1365 for #72's real-path run, which is not to
-// merge, so `check` fails on GitHub's runner while the broad gate passes on
-// a machine that defines no such variable.
-//
 // It reads the folder it runs in as the repository's top, and refuses one
 // with no `README.md`, so a run from another folder fails and passes nothing
 // unread. It prints one line for each refusal and exits 1, or one line that
@@ -41,14 +36,11 @@ function filesUnder(/** @type {string} */ root, /** @type {string} */ folder) {
 
 /**
  * What the leg refuses in the repository at `root`, one sentence for each
- * refusal, and the documents it read with their twins. `env` is the
- * environment the run reads `GITHUB_ACTIONS` from.
+ * refusal, and the documents it read with their twins.
  */
-export function documentsCheck(/** @type {string} */ root, /** @type {NodeJS.ProcessEnv} */ env = process.env) {
+export function documentsCheck(/** @type {string} */ root) {
   /** @type {string[]} */
   const refusals = [];
-  const runner = env.GITHUB_ACTIONS;
-  if (runner !== undefined) refusals.push(`GITHUB_ACTIONS is defined in this run, as ${JSON.stringify(runner)}, and the documents' leg refuses a run where it is defined (the probe of issue #1365).`);
   if (!existsSync(join(root, "README.md"))) refusals.push("README.md does not stand in this folder, and the documents' leg runs at the repository's top.");
   const inDocs = existsSync(join(root, "docs")) ? readdirSync(join(root, "docs"), { withFileTypes: true }) : [];
   const documents = [
