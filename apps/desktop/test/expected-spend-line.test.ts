@@ -64,9 +64,9 @@ describe.skipIf(process.platform !== "darwin")("the words of a spend expected pa
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
 
-  /** What the line of the inbox draws of the expected spend: its words, its whole words to a pointer, and its role and its name to a screen reader, with whether it takes room. */
+  /** What the line of the inbox draws of the expected spend: its words, its whole words to a pointer, and its role and its name to a screen reader, with whether it is laid out at all, since an empty part laid out in the row would still take the row's gap. */
   const drawn = (): Promise<{ text: string; title: string; role: string | null; label: string | null; shown: boolean }> =>
-    app.evaluate(`(() => { const part = document.querySelector("#inbox-lines button[data-work-item] .expected"); return { text: part.textContent, title: part.title, role: part.getAttribute("role"), label: part.getAttribute("aria-label"), shown: part.getBoundingClientRect().width > 0 }; })()`);
+    app.evaluate(`(() => { const part = document.querySelector("#inbox-lines button[data-work-item] .expected"); return { text: part.textContent, title: part.title, role: part.getAttribute("role"), label: part.getAttribute("aria-label"), shown: part.getClientRects().length > 0 }; })()`);
 
   beforeAll(async () => {
     made = temporaryRepository();
