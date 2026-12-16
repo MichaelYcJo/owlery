@@ -40,14 +40,18 @@ const BASE = "release/x";
 const urlOf = (number: number): string => `https://github.com/owner/project/pull/${String(number)}`;
 
 /**
- * Two work items of one repository whose stored route is the whole Owl Chain
- * with the merge into `release/x`, a branch the default patterns do not
- * match, and whose chains the daemon's own chain ran on the fake adapter with
- * the proofer that finds nothing: each cleared, wrote `Merge` `Owlery` into
- * its routing, and stopped at the pull request stage, which found no `gh`.
- * The run folder then holds the store as it was before the chains, so a
- * case's daemon starts with no chain and reads the cleared inspection from
- * the records.
+ * Two work items of one repository whose stored route is the inspection
+ * alone with the merge into `release/x`, a branch the default patterns do
+ * not match, and whose chains the daemon's own chain ran on the fake
+ * adapter, the two at once: each cleared, wrote `Merge` `Owlery` into its
+ * routing, and stopped at the pull request stage, which found no `gh`. The
+ * run folder then holds the store as it was before the chains, so a case's
+ * daemon starts with no chain and reads the cleared inspection from the
+ * records. No case reads a review round, so the route runs none, and the
+ * chains run at once, as no case reads their order: on 2026-12-16, in a run
+ * of this file alone under `OWLERY_TEST_SLOW=1`, the build of the whole
+ * chain run one work item after the other took 9.6 s, 8 s of it in the two
+ * chains, where Vitest's hook limit is 10 s, and this build 4.5 s.
  */
 async function delegatedCleared(): Promise<StandingWorld> {
   const built = await standingWorld(TITLES);
@@ -58,7 +62,7 @@ async function delegatedCleared(): Promise<StandingWorld> {
     writeStore(built.runDir, built.made.repo, built.workItems);
     const file = join(built.runDir, "repositories.json");
     const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-    store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item) => ({ ...item, baseBranch: BASE, route: { route: "whole", destination: "merge", answeredAt: NOW } }));
+    store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item) => ({ ...item, baseBranch: BASE, route: { route: "inspection", destination: "merge", answeredAt: NOW } }));
     writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
     const kept = readFileSync(file);
     const d = new Daemon({ token: TOKEN, paneKinds: PANE_KINDS, roleAdapter: roles({ proofer: clean }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }), runDir: built.runDir, worktreesRoot: built.made.root, now: () => NOW, version: VERSION, gateEnv: { PATH: "/bin" } });
@@ -66,8 +70,8 @@ async function delegatedCleared(): Promise<StandingWorld> {
     ends.push(() => d.close());
     const c = await client({ url: `ws://127.0.0.1:${String(port)}`, d }, ends);
     await c.message("ready");
+    for (const { id } of built.workItems) if ((await c.startChain(id)) !== "done") throw new Error(`The chain of work item ${String(id)} did not start.`);
     for (const { id } of built.workItems) {
-      if ((await c.startChain(id)) !== "done") throw new Error(`The chain of work item ${String(id)} did not start.`);
       const says = (await c.chain(id, "stopped")).says;
       if (!says.startsWith("The pull request stage failed: no gh stands on the PATH")) throw new Error(`The chain of work item ${String(id)} stopped with "${says}", and the world's chains stop at the pull request stage.`);
     }
