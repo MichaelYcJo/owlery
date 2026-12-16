@@ -50,6 +50,8 @@ describe("which cleared work items an expectation reads", () => {
       entry(1, FRAMER, used([100, 20, null, 5], 1.5, false)),
       entry(1, PROOFER, used([200, 0, 0, 0], 2, true)),
       entry(1, GATE, null),
+      // A session of no stage, which a daemon before release 0.0.5 entered, adds to the sum and to no stage.
+      entry(1, null, spent(7, 0.5)),
       // A stopped stage: its tokens and no cost, so the work item counts in tokens alone.
       entry(2, PROOFER, spent(400, null)),
       // A pane's stage enters no usage, so the work item counts in neither unit.
@@ -57,8 +59,8 @@ describe("which cleared work items an expectation reads", () => {
       entry(3, FRAMER, null),
     ];
     const history = historyOf(REPO, entries, [line(1, 10), line(2, 20), line(3, 30), line(4, 40)]);
-    expect(history.tokens).toEqual({ workItems: [400, 325], stages: { round: [400, 200], frame: [125] } });
-    expect(history.usd).toEqual({ workItems: [3.5], stages: { frame: [1.5], round: [2] } });
+    expect(history.tokens).toEqual({ workItems: [400, 332], stages: { round: [400, 200], frame: [125] } });
+    expect(history.usd).toEqual({ workItems: [4], stages: { frame: [1.5], round: [2] } });
   });
 
   it("counts a work item that cleared at several commits once, placed by its newest line, and counts nothing of another repository's lines and entries, nor of a line whose work item holds no entry (S5)", () => {
