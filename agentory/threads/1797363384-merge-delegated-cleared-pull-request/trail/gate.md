@@ -8,3 +8,10 @@ The gate at bd0cffbc0117 ran the typecheck and every test file for the change si
 run: bd0cffbc0 against 28108f734
 plugin: 0.60.2
 ```
+
+The gate at 5e54634f4dad ran the typecheck and 3 test files for the change since its last run at bd0cffbc0117: passed. The 1-minute load was 3.12 when the run started and 3.02 when it ended, on 12 cores.
+
+```iadd
+run: 5e54634f4 against 28108f734
+plugin: 0.60.2
+```

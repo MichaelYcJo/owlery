@@ -70,3 +70,40 @@ This run audits what came after the block above, as `agents/inspector.md` *The i
 target: 3714ee47c against 28108f734
 Verdict: cleared
 ```
+
+## Run of 5e54634f4, after the block of 3714ee47c
+
+This run audits what came after the block above, as `agents/inspector.md` *The inspection covers HEAD, and a re-run audits what came after* gives. `git log --ignore-submodules=none --no-merges --name-only 3714ee47c..HEAD ^28108f734` lists three commits and no merge:
+
+- `7b682d9d0`: `inspection.md`, a closing record.
+- `fcd8dafdd`: `apps/desktop/test/watch-merge.test.ts`, a fix that no round read.
+- `5e54634f4`: `trail/phases/fix-ci.md`, its record.
+
+No commit touches a round record, and the base still resolves to `28108f734`. `fcd8dafdd` is read here as a fix no round read: against the issue, the frame and the two judged clauses of `skills/implement/orchestration.md` *A small change*. Its case drives a daemon it does not own, so it is also read by `skills/code-review/when-a-case-acts.md`.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate ran at the audited commit and passed | `trail/gate.md` in the worktree, read once after the gate's PID had ended | `git log --ignore-submodules=none --no-merges --name-only 5e54634f4..5e54634f4 ^28108f734` | holds: the newest block reads `run: 5e54634f4 against 28108f734`. It ran the typecheck and the three test files the change since `bd0cffbc0` reaches, and it passed. No commit follows it, and no line names a file failing in one run of two |
+| The world build before `fcd8dafdd` passes Vitest's hook limit when slowed. This is the first judged clause: the file fails with the change taken out | `trail/phases/fix-ci.md`, *Failure 1*; the commit message of `fcd8dafdd` | in `<clone>` at `5e54634f4`, `apps/desktop/test/watch-merge.test.ts` taken from `bd0cffbc0`, then `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs test/watch-merge.test.ts` in `apps/desktop` | holds: exit 1, `Error: Hook timed out in 10000ms.` at the `beforeAll` of `test/worlds.ts:127`, 9 cases skipped |
+| The world after `fcd8dafdd` builds within the limit, slowed, and its nine cases pass | `trail/phases/fix-ci.md`, *Before and after* | in `<clone>` at `5e54634f4`, `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs test/watch-merge.test.ts` | holds: exit 0, 9 of 9 passed |
+| The nine cases are still red at their own guards against the code before the work, now on the inspection route's world | `trail/phases/phase-2.md`, *Seen red*, whose world `fcd8dafdd` changed | in `<clone>`, `git checkout 28108f734 -- apps/desktop/src`, `node scripts/test-in-electron.mjs test/watch-merge.test.ts`, then `git checkout HEAD -- apps/desktop/src` | holds: exit 1, 9 of 9 failed, none at an import. In A1, A2, A5, A7 and the turn cases, the `held` sentence never came. A9 fails at `watch-merge.test.ts:233`. A10's wait at `:248` for the rules read times out, since the old code reads no rules. The last values read show each work item cleared with `"rounds":0`, the world the new build makes |
+| The failure of `daemon-prerequisites.test.ts` on the hosted job is a race that the base holds too | `trail/phases/fix-ci.md`, *Failure 2* | in `<clone>`, `apps/desktop/src` and `apps/desktop/test` taken from `28108f734`, the fix pass's probe `test_tmp_race.test.ts` copied in from its scratch directory, then `PROBE_COMMIT_POLL_MS=5 node scripts/test-in-electron.mjs test/test_tmp_race.test.ts -t "builds the second once"`, to the first failure and at most three runs, then the probe removed and both folders restored to HEAD | holds: the first run failed with `expected [ true, false ] to deeply equal [ false, true ]`, the hosted job's line, at the base's code. `git status --porcelain` of the clone is empty after the run |
+| The work's diff touches none of the code the race runs through | `trail/phases/fix-ci.md`, *What produces it* | `git diff --name-only 28108f734...HEAD -- apps/desktop/src \| grep -E 'daemon-(archive\|reads\|record\|prerequisites\|clients)\.ts'` | holds: the search prints nothing (exit 1) |
+| The chain check names no close that owes a confirmation, and no round for the commits after the last round record | the orchestrator's message; `skills/code-review/scripts/chain_check.py` | `python3 <plugin>/skills/code-review/scripts/chain_check.py --baseline 28108f734 --root <root> --inspecting` | holds: exit 0. It names `trail/gate.md` as committed behind HEAD, and the worktree's uncommitted record holds the run at `5e54634f4`. It names `inspection.md` as lapsed, which this block answers. It names no finding |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `fcd8dafdd`, a fix no round read, against the issue and the frame | the pull request's reader and the settle | issue #918's *Done when*; `frame/design.md` A1 to A10, which `watch-merge.test.ts` holds; *Scope* item 8 | holds: the commit changes the build of the file's world alone, the route `inspection` in place of `whole` and both chains started before either is awaited. No case's act or assertion changes. Each work item still clears, writes `Merge` `Owlery` into its routing, and stops at the pull request stage, which the build checks |
+| `fcd8dafdd`, the first judged clause | the orchestrator, who opens the pull request on it | the slowed runs above | holds: with the change taken out, the file fails at its hook. With it, the nine cases pass slowed |
+| `fcd8dafdd`, the second judged clause | the same | the diff | holds: a test file alone changes. No message, stored file or field another program reads changes |
+| `fcd8dafdd`, by `skills/code-review/when-a-case-acts.md` | the same | `watch-merge.test.ts:73-77` at HEAD | holds: the build sends each `startChain` and takes its `done` answer. It then waits for each chain to stand `stopped` through the client's wait on that state (`c.chain(id, "stopped")`) before it reads `says`. No act or read stands on a state the daemon has not reached, and no span of time replaces a wait |
+| `trail/phases/fix-ci.md` | the orchestrator, who files the race as an issue; the settle | the re-runs above | holds: its claims re-run as it states them. The race stands at the base's code, and the work's diff touches none of its files |
+
+```iadd
+target: 5e54634f4 against 28108f734
+Verdict: cleared
+```
