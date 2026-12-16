@@ -15,3 +15,12 @@ The gate at 5e54634f4dad ran the typecheck and 3 test files for the change since
 run: 5e54634f4 against 28108f734
 plugin: 0.60.2
 ```
+
+The gate at e8d3518641f1 ran the typecheck and 521 test files for the change since its last run at 5e54634f4dad: failed in `apps/desktop/test/ready-setup-run-pty.test.ts`. The 1-minute load was 4.13 when the run started and 5.68 when it ended, on 12 cores.
+
+The gate at e8d3518641f1 ran 1 test file again, since the run before failed: passed. The 1-minute load was 5.31 when the run started and 5.31 when it ended, on 12 cores.
+
+```iadd
+run: e8d351864 against 91f689363
+plugin: 0.60.2
+```
