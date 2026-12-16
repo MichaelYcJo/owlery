@@ -191,14 +191,15 @@ function actButton(className: string, words: string, title: string, act: () => v
  * the last press (./view/pull-request-comments, `actsOf`). Where failed
  * checks stand alone, the part holds that button alone with those two
  * sentences, and the checks' boxes stand on their rows (`checkPickBox`). It
- * asks the daemon for the texts where the window holds no read of the events
- * as the lists carry them, and no read of them waits.
+ * asks the daemon for the texts where an event stands, the window holds no
+ * read of the events as the lists carry them, and no read of them waits.
  */
 export function showPullRequestComments(workItem: WorkItem): void {
   const events = pullRequestOf(workItem)?.comments ?? [];
   picksOn(workItem.id);
   const key = eventsKey(workItem.id, events);
-  if (read?.key !== key && asked?.key !== key) {
+  // A pull request with no event has no text to read, and the daemon refuses the ask.
+  if (events.length > 0 && read?.key !== key && asked?.key !== key) {
     asked = { requestId: request(), workItemId: workItem.id, key };
     send({ type: "readPullRequestComments", requestId: asked.requestId, workItemId: workItem.id });
   }

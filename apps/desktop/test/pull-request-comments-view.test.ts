@@ -2,7 +2,7 @@
 // What others wrote on a work item's pull request, in the built app
 // (`src/renderer/pull-request-comments.ts`, `frame/design.md` C4 to C9 of
 // #71): on a cleared work item whose stored pull request is open with nothing
-// written on it, a refresh after the window holds it has the daemon read it
+// written on it, whose view asks the daemon for no text, a refresh after the window holds it has the daemon read it
 // again through a stand-in for `gh` the case gives, whose `updatedAt` moved,
 // and read its comments, which the stand-in answers with a review of a
 // person's that requests changes, a comment of a person's on two lines of the
@@ -109,6 +109,12 @@ describe("what others wrote on a work item's pull request, in the built app", ()
   it("makes the line wait naming who wrote, keeps a notification, lists the people's writing and the bot's with their texts, opens a comment's lines in the Changes tab marked, lets the line go once the person sets the writing aside, and hands a comment to the crafter as a batch, writing nothing to GitHub (C4 to C9)", async () => {
     await app.until(`document.querySelector('${SAYS}')?.textContent === "Cleared" && document.querySelector("#refresh-lists")`, "the cleared line, with nothing written on its pull request");
     await until(() => (gh.commentReads().length > 0 ? true : undefined), "the daemon's first comments read", { read: () => gh.commentReads() });
+    // The view of the work item, whose pull request holds no event yet, asks the daemon for no text, which it would refuse. The part asks, where it asks, in the same draw that writes the pull request's number.
+    await app.evaluate(`void (window.__textReads = 0, (() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (String(data).includes('"readPullRequestComments"')) window.__textReads++; return send.call(this, data); }; })())`);
+    await app.click(LINE);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("pull-request-number").textContent !== ""`, "the view of the work item, its pull request drawn");
+    expect(await app.evaluate("window.__textReads")).toBe(0);
+    await app.click("#nav-inbox");
     // GitHub moves the pull request's `updatedAt` as people write on it, and the refresh has the daemon read the pull request and then its comments again.
     gh.answer("view", { out: viewed("2026-12-16T10:00:00Z") });
     gh.answer(COMMENTS_CALL, { out: written("2026-12-16T10:00:00Z", routing, 1, 2) });
