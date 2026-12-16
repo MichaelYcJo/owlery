@@ -85,18 +85,41 @@ export function pullRequestTitle(version: string): string {
 }
 
 /**
+ * A description with each fenced code block and each code span taken out:
+ * a block runs from a line that opens with three or more backticks or tildes,
+ * indented three spaces at most, to a line of the same character at least as
+ * long with nothing after it, or to the text's end; a span runs from a run of
+ * backticks to the next run of the same length. Each part taken out leaves a
+ * space, so the words on its two sides stay apart.
+ */
+export function outsideCode(description: string): string {
+  const kept: string[] = [];
+  let fence: string | null = null;
+  for (const line of description.split("\n")) {
+    const run = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
+    if (fence === null) {
+      kept.push(run === undefined ? line : " ");
+      if (run !== undefined) fence = run;
+    } else if (run !== undefined && run[0] === fence[0] && run.length >= fence.length && line.trim() === run) fence = null;
+  }
+  return kept.join("\n").replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/gu, " ");
+}
+
+/**
  * The issues a description closes, ascending and once each, as GitHub reads
  * a closing keyword (`frame/design.md` G7): `close`, `closes`, `closed`,
  * `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, in any case,
  * not part of a longer word, followed by a colon or a space and then `#<number>`
  * or `<owner>/<repository>#<number>` where that names `repository`, as
- * `<owner>/<repository>`, whatever its case. It does not read Markdown, so a
- * keyword in a code block counts here where GitHub would not read it.
+ * `<owner>/<repository>`, whatever its case, outside a fenced code block and
+ * a code span (`outsideCode`), where GitHub reads no keyword. It reads no
+ * other Markdown, so a keyword in an indented code block or an HTML comment
+ * counts here.
  */
 export function closingIssues(description: string, repository: string): number[] {
   const own = repository.toLowerCase();
   const found = new Set<number>();
-  for (const match of description.matchAll(/(?<![\p{L}\p{N}_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?::[ \t]*|[ \t]+)(?:([\p{L}\p{N}_.-]+\/[\p{L}\p{N}_.-]+))?#([1-9][0-9]*)(?![\p{L}\p{N}_])/giu)) {
+  for (const match of outsideCode(description).matchAll(/(?<![\p{L}\p{N}_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?::[ \t]*|[ \t]+)(?:([\p{L}\p{N}_.-]+\/[\p{L}\p{N}_.-]+))?#([1-9][0-9]*)(?![\p{L}\p{N}_])/giu)) {
     const [, named, number] = match as unknown as [string, string | undefined, string];
     if (named === undefined || named.toLowerCase() === own) found.add(Number(number));
   }

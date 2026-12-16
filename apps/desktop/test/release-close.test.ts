@@ -58,6 +58,15 @@ describe("the issues a description closes", () => {
     expect(closingIssues("Closes other/place#5, closes Owner/Project#6, fixes owner/project#7 and resolves owner/project-two#8", "owner/project")).toEqual([6, 7]);
   });
 
+  it("reads no keyword inside a code span or a fenced code block, as GitHub reads none there, and reads one after either", () => {
+    const quoted = "The pull request carries `Closes #73` where each item is met, and ``fixes `#74` `` too.";
+    expect(closingIssues(quoted, "owner/project")).toEqual([]);
+    const fenced = ["Before.", "```text", "Closes #75", "~~~", "fixes #76", "````", "Closes #77", "~~~", "fixes #78", "~~~~", "Resolves #79"].join("\n");
+    expect(closingIssues(fenced, "owner/project")).toEqual([77, 79]);
+    expect(closingIssues("```\nCloses #80", "owner/project")).toEqual([]);
+    expect(closingIssues("`a`closes #81 and `b`\nFixes #82", "owner/project")).toEqual([81, 82]);
+  });
+
   it("reads no keyword that is part of a longer word, none without a number after it, and the first reference alone of a list", () => {
     expect(closingIssues("The prefix #3, disclose #4 and closes the gap, then enclosed #5, fixes #", "owner/project")).toEqual([]);
     expect(closingIssues("Part of #10. Closes #11, #12", "owner/project")).toEqual([11]);
