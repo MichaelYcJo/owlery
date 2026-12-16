@@ -104,7 +104,13 @@ async function clearedBefore(worktree: string, place: string, head: string): Pro
  * there (`inspection-state.ts#workItemInspection`), read by the first of
  * these that holds (#72, H4, W5):
  *
- * - No inspection stands: null.
+ * - No inspection stands, as where the newest verdict withheld or left
+ *   undecided: the handed sections of the batch records a commit added after
+ *   the commit that the newest of the earlier verdicts clearing a commit the
+ *   head holds names (`clearedBefore`), and `cleared` null, so the line of a
+ *   way back whose new inspection stopped its chain still names what came
+ *   back (W11). Null where no such verdict stands, as where the head holds no
+ *   inspection or no verdict before the newest cleared.
  * - The inspection lapsed: the handed sections of the batch records a commit
  *   after its cleared commit added (`handedBetween`), and `cleared` null.
  *   Null where the repository or the head does not hold that commit.
@@ -117,8 +123,13 @@ async function clearedBefore(worktree: string, place: string, head: string): Pro
  * Null as well where no handed section stands. It throws what git throws.
  */
 export async function cameBackAt(worktree: string, directory: string, head: string, inspection: Inspection | null): Promise<CameBack | null> {
-  if (inspection === null) return null;
   const place = relative(worktree, directory);
+  if (inspection === null) {
+    const from = await clearedBefore(worktree, place, head);
+    if (from === null) return null;
+    const events = (await handedBetween(worktree, place, from, head)).map(eventOf);
+    return events.length === 0 ? null : { events, cleared: null };
+  }
   const commit = await commitNamed(worktree, inspection.commit);
   if (commit === null || !(await holdsCommit(worktree, head, commit))) return null;
   if (inspection.state === "lapsed") {

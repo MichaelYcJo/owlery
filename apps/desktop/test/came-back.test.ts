@@ -120,6 +120,27 @@ describe("what came back on a way back (#72, H4)", () => {
     expect(await made.read(lapsed(passed))).toBeNull();
   });
 
+  it("lists, where the newest verdict withheld or left undecided and so no inspection stands, the handed sections added after the commit the verdict before it cleared, with no cleared commit, and null where no verdict before it cleared (W11)", async () => {
+    const made = clearedBranch();
+    writeBatch(made.repo, 1, [RECORDS, OWN]);
+    const handed = commitAll(made.repo, "chore: hand a failed check");
+    const listed = { events: [{ kind: "check", name: "records", batch: 1, close: "open" }], cleared: null };
+    for (const [run, verdict] of [[2, "withheld reason: The check still fails."], [3, "undecided question: Does the check run here?"]] as const) {
+      write(made.repo, `${DIRECTORY}/inspection.md`, inspectionWith(git(made.repo, "show", `HEAD:${DIRECTORY}/inspection.md`), NAME, run, `${handed} against main`, verdict));
+      commitAll(made.repo, "chore: record the inspector's verdict");
+      expect(await made.read(null), verdict).toEqual(listed);
+    }
+    // A first verdict that withheld had no inspection that cleared before it.
+    const first = temporaryRepository();
+    cleanups.push(first.remove);
+    write(first.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+    const base = commitAll(first.repo, "chore: add the place for work records");
+    git(first.repo, "checkout", "--quiet", "-b", BRANCH);
+    writeBatch(first.repo, 1, [RECORDS]);
+    commitInspection(first.repo, { workItem: NAME, branch: BRANCH, base, verdict: "withheld reason: The check still fails." });
+    expect(await cameBackAt(first.repo, join(first.repo, DIRECTORY), head(first.repo), null)).toBeNull();
+  });
+
   it("gives null where no inspection stands, where the way back holds no handed section, as a batch of the person's own or a commit by hand, where no earlier verdict cleared a commit the head holds, and where the head does not hold the cleared commit (W5)", async () => {
     const made = clearedBranch();
     expect(await made.read(null)).toBeNull();
