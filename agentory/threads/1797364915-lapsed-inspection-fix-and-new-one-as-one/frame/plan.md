@@ -68,3 +68,4 @@ Each row was read on 2026-12-16 with `git show` on the item's branch, for a fram
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-16 | Which frame statement this corrects: `frame/design.md` H5, whose `cameBack?: CameBackEvent[]` holds no commit and no answer, while W9 and the `## Rule changes` operation on `docs/product.md` *The inspection* have the sheet show each fixed section with its commit and each rejected one with the crafter's answer. In their place: H5 rewritten in place to `CameBackFix`, H4's event with the close's `commit` and `answer`, which `comment-batch.ts#BatchCommentRead.close` already reads; H4 stays as phase 2 built it. | The phase 3 crafter's read before it built, at `fcf7b025a`. | `frame/design.md` W9; `docs/product.md` *The inspection*. |
