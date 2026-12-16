@@ -365,6 +365,20 @@ describe("the command", () => {
       expect(out.split("\n")[0]).toBe("The reading of earlier runs ended after 0 runs that kept records, since it reached its deadline of 120 s, so the list compares against those.");
     });
 
+    it("says both that the list was cut and why the reading ended, where a download after a cut list runs out its limit (A10)", () => {
+      const dir = folder();
+      artifacts(join(dir, "current"), { "case-times-app-1": caseTimes({ "test/z.test.ts > app": 30_000 }) });
+      let page = 0;
+      const gh = (args: string[]): string => {
+        if (args[0] === "run") throw Object.assign(new Error("spawnSync gh ETIMEDOUT"), { code: "ETIMEDOUT" });
+        page += 1;
+        return JSON.stringify({ total_count: 1100, artifacts: Array.from({ length: 100 }, (_, i) => ({ name: "case-times-app-1", expired: false, workflow_run: { id: 1000 + page * 100 + i } })) });
+      };
+      let out = "";
+      main(["--hosted", `--current=${join(dir, "current")}`, `--records=${join(dir, "earlier")}`, "--repo=owner/name", "--run=101"], { gh, write: (line: string) => void (out += `${line}\n`), shares: GIVEN });
+      expect(out.split("\n").slice(0, 2)).toEqual(["The list of artifacts holds more than 10 pages, and only the first 10 were read.", "The reading of earlier runs ended after 0 runs that kept records, since a call of gh ran past its 60 s, so the list compares against those."]);
+    });
+
     it("writes to the summary, and exits 0, where this run kept no record, where no earlier run kept one, and where gh fails", () => {
       const dir = folder();
       const current = join(dir, "current");
