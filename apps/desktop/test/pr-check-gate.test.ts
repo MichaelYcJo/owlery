@@ -13,9 +13,11 @@ import { workItemInspection } from "../src/daemon/inspection-state";
 import { gateHolds, stepOwed } from "../src/daemon/chain/step";
 import { standingOf } from "../src/daemon/chain/standing";
 import { gateText } from "../src/daemon/inspection-records";
+import { workflowText } from "../src/daemon/records-place";
 import { commitInspection, inspectionWith, roundRecord } from "./chain-roles";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
+import { VERSION } from "./records-place-cases";
 import { world } from "./worlds";
 import { check, cleanups, commitAll, DAEMONS_LINES, featureBuild, gated, inspected, mergeMain, nine, REFUSED_CALLS, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
 
@@ -297,7 +299,33 @@ describe("the pull request check", () => {
     }
   });
 
-  it("keeps the inspection and owes no round at the test merge GitHub checks out, the base's tip merged with the head as its first parent, where the base moved a file the branch changed and git merged the two, and fails the gate arm where the base moved at the gate's input after the newest run (S7)", async () => {
+  /**
+   * The commit the workflow's checkout step names in `text` for a pull request of `feature` into `main`: the head where the step asks for the event's head commit, and otherwise GitHub's own default, the test merge of the head into the base's tip. The repository is left at it.
+   */
+  const checkedOut = (repo: string, text: string): void => {
+    if (text.includes("ref: ${{ github.event.pull_request.head.sha }}\n")) {
+      git(repo, "checkout", "--quiet", "--detach", "feature");
+      return;
+    }
+    git(repo, "checkout", "--quiet", "--detach", "main");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", "feature");
+  };
+
+  it("passes the check at the commit the workflow's checkout names where the base gained a change to `agentory/config.json` and to a source file after the gate's run and the inspection, and the branch has not merged it, as the check ran at GitHub's merge of #1367 did not (S1)", async () => {
+    const made = await clearedHistory();
+    const head = git(made.repo, "rev-parse", "HEAD").trim();
+    git(made.repo, "checkout", "--quiet", "main");
+    write(made.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Heavy commands": { test: "true" } }, null, 2)}\n`);
+    write(made.repo, "other.txt", "Another file\n");
+    commitAll(made.repo, "chore: the base moves a config key and a source file");
+    git(made.repo, "checkout", "--quiet", "feature");
+    checkedOut(made.repo, workflowText(VERSION));
+    const checked = await run(made, { body: null, payload: { head: { sha: head } }, env: { GITHUB_HEAD_REF: "feature" } });
+    expect(checked.output.split("\n").filter((said) => said.startsWith("agentory/"))).toEqual([]);
+    expect(checked.exit, checked.output).toBe(0);
+  });
+
+  it("keeps the inspection and owes no round at the test merge GitHub prepares for a pull request, the base's tip merged with the head as its first parent, where the base moved a file the branch changed and git merged the two, and fails the gate arm where the base moved at the gate's input after the newest run (S7)", async () => {
     const made = await clearedHistory();
     git(made.repo, "checkout", "--quiet", "main");
     write(made.repo, "shared.txt", nine("one", "nine, on the base"));

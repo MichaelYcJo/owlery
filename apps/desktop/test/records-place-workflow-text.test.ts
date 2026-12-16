@@ -46,6 +46,8 @@ describe("the records place", () => {
     expect(existsSync(join(PR_CHECK, "..", script ?? "missing"))).toBe(true);
     expect(text).toContain('--baseline "origin/${{ github.base_ref }}" \\\n            --post\n');
     expect(text).toContain("fetch-depth: 0");
+    // The job checks out the head commit the check posts on, which GitHub's own default, the merge of it into the base, is not.
+    expect(text).toContain("      - uses: actions/checkout@v4\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n          fetch-depth: 0 # the check reads the commits since the base branch\n");
     // The job may read the code and write a check, and nothing else; its step is handed the run's token.
     expect(text).toContain("\npermissions:\n  contents: read\n  checks: write\n\n");
     expect(text).toContain("        env:\n          GITHUB_TOKEN: ${{ github.token }}\n");

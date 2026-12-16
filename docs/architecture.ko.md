@@ -359,8 +359,8 @@ check: apps/desktop/test/records-migration.test.ts apps/desktop/test/records-dia
 
 그래서 작업 기록을 트리에 둘 수 없는 저장소(회사 규칙으로 막힌 저장소, 남의 프로젝트에 기여하는 저장소)는 Owlery의 대상이 아닙니다. 앱은 무엇을 쓰기 전에 이 점을 먼저 말합니다. 앱이 쓰려는 파일이나, 작업마다 기록이 놓일 뿌리의 `threads/` 폴더와 그 아래 기록을 git이 무시하고 있으면 앱은 기록 자리를 만들지 않습니다.
 
-**PR의 검사는 앱 없이 GitHub에서 돌고, 작업을 선언한 PR만 판정합니다.** 워크플로는 PR을 체크아웃하고, 그 워크플로를 마지막으로 쓴 릴리스의 태그에서 Owlery 저장소의 `pr-check/`를 받아, Python 3.12 이상에서 `chain_check.py`를 기준 브랜치에 대해 실행합니다. 그 태그가 생기기 전에는 그 릴리스의 브랜치에서 받습니다. 기록의 어느 `routing.md`도 가리키지 않는 브랜치의 PR은 아무것도 선언하지 않은 것입니다. 검사는 아무것도 살피지 않고 그 PR을 통과시킵니다.
-check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-folder.test.ts apps/desktop/test/records-place-workflow-text.test.ts
+**PR의 검사는 앱 없이 GitHub에서 돌고, 작업을 선언한 PR만 판정합니다.** 워크플로는 PR의 head 커밋을 체크아웃합니다. 검사가 판정을 올리는 바로 그 커밋이고, GitHub가 PR마다 마련하는, 그 커밋을 기준 브랜치에 합친 머지 커밋은 체크아웃하지 않습니다. 그리고 그 워크플로를 마지막으로 쓴 릴리스의 태그에서 Owlery 저장소의 `pr-check/`를 받아, Python 3.12 이상에서 `chain_check.py`를 기준 브랜치에 대해 실행합니다. 그 태그가 생기기 전에는 그 릴리스의 브랜치에서 받습니다. 기록의 어느 `routing.md`도 가리키지 않는 브랜치의 PR은 아무것도 선언하지 않은 것입니다. 검사는 아무것도 살피지 않고 그 PR을 통과시킵니다. 그래서 검사는 데몬이 판정하는 커밋을 판정합니다. 브랜치의 가장 새 게이트 실행 뒤에 기준 브랜치가 얻었고 브랜치가 아직 머지하지 않은 변경은 그 실행도 검수도 무효로 만들지 않습니다. 브랜치가 커밋한 기준 브랜치의 머지는 [Owlery가 읽는 세 상태](iadd.ko.md#owlery가-읽는-세-상태)가 정한 대로 읽습니다. #1373 전까지 워크플로는 GitHub의 머지 커밋을 체크아웃했고, 2026-12-16 검사는 기준 브랜치만 바꾼 `agentory/config.json` 때문에 #1367의 게이트 실행을 거절했습니다.
+check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-folder.test.ts apps/desktop/test/records-place-workflow-text.test.ts apps/desktop/test/pr-check-gate.test.ts
 
 **작업의 기록은 묻지 않고 내린 결정, 그 작업의 묶음에 든 질문, 그리고 앞선 빌드가 그 작업을 멈춰 둔 질문이 있는 단 하나의 자리입니다.** 모두 작업 폴더의 `decisions.md`에 `iadd` 블록으로 하나씩 둡니다. 묶음의 질문은 블록에 그렇다고 적고, 묶음에 사람에게 물을 질문이 없었던 기록은 그 사실을 블록 하나에 적습니다. 결정에는 번호, 종류(경로, 기본값을 택함, 범위를 정함, 트리가 답한 질문), 정한 내용, 근거, 상태가 있습니다. 질문에는 번호, 묻는 내용, 근거, 선택지, 기본값, 상태가 있습니다. 데몬은 작업의 워크트리에서 이 파일을 커밋 여부와 상관없이 읽고, 읽지 못한 블록은 읽지 못했다고 밝힐 뿐 그 블록의 값은 하나도 쓰지 않습니다. 사람이 무엇을 보았는지는 데몬의 상태이고, 어떤 기록에도 두지 않습니다.
 check: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts
