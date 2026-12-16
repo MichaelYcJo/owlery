@@ -141,15 +141,15 @@ export interface GhAnswer {
 /** How long the stand-in's call that `hangs` sleeps, which a case's bound reads: a close or a stop that waited for the call's own end would take this long from before the call started. */
 export const HANG_MS = 30_000;
 
-/** The calls Owlery makes of `gh`, each named as the stand-in keys its answer: a `pr` subcommand, `repo` for `gh repo view`, and the reads of a failed check's output (`src/daemon/check-output.ts#readCheckOutput`): `checks` for the `gh api` of a commit's check runs, `annotations` for that of a check run's annotations, `status` for that of a commit's statuses, and `log` for `gh run view`. */
-export const GH_CALLS = ["list", "create", "edit", "view", "merge", "repo", "checks", "annotations", "status", "log"] as const;
+/** The calls Owlery makes of `gh`, each named as the stand-in keys its answer: a `pr` subcommand, `repo` for `gh repo view`, the reads of a failed check's output (`src/daemon/check-output.ts#readCheckOutput`): `checks` for the `gh api` of a commit's check runs, `annotations` for that of a check run's annotations, `status` for that of a commit's statuses, and `log` for `gh run view`, and the reads a merge takes: `rules` for the `gh api` of the rules on a branch (`src/daemon/merge-method.ts`), `runs` for that of a commit's workflow runs (`src/daemon/head-runs.ts`) and `compare` for that of a commit's comparison with a branch (`src/daemon/base-tip.ts`). */
+export const GH_CALLS = ["list", "create", "edit", "view", "merge", "repo", "checks", "annotations", "status", "log", "rules", "runs", "compare"] as const;
 
 /** The kind a call of `gh` is keyed by (`GH_CALLS`), or null for a call that is none of them: `gh api graphql`, the read of the draft releases, among them. */
 export function callKind(args: readonly string[]): (typeof GH_CALLS)[number] | null {
   const [group = "", call = ""] = args;
   if (group === "repo") return call === "view" ? "repo" : null;
   if (group === "run") return call === "view" ? "log" : null;
-  if (group === "api") return /\/annotations(\?|$)/u.test(call) ? "annotations" : /\/check-runs(\?|$)/u.test(call) ? "checks" : /\/status(\?|$)/u.test(call) ? "status" : null;
+  if (group === "api") return /\/annotations(\?|$)/u.test(call) ? "annotations" : /\/check-runs(\?|$)/u.test(call) ? "checks" : /\/status(\?|$)/u.test(call) ? "status" : /\/rules\/branches\//u.test(call) ? "rules" : /\/actions\/runs\?/u.test(call) ? "runs" : /\/compare\//u.test(call) ? "compare" : null;
   return group === "pr" && (["list", "create", "edit", "view", "merge"] as readonly string[]).includes(call) ? (call as (typeof GH_CALLS)[number]) : null;
 }
 
@@ -182,8 +182,11 @@ export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
  * case set no answer, `pr list` lists no pull request, `pr create` and `pr
  * edit` print the address `PULL_REQUEST_URL`, `pr view` answers that pull
  * request open into `main`, no draft, with the worktree's head as its head
- * and no check, `pr merge` prints nothing and exits with 0, and `repo view`
- * names `main` as the default branch and squash as the merge method, the
+ * and no check, `pr merge` prints nothing and exits with 0, `repo view`
+ * names `main` as the default branch, every merge method as allowed and
+ * squash as the person's default, the reads a merge takes answer that no rule
+ * holds the branch, that no workflow run stands on the commit and that the
+ * commit holds the branch's tip, the
  * reads of a failed check's output answer that the commit holds no check run,
  * no status and the check run no annotation, and `run view` prints nothing.
  * Owlery
@@ -214,7 +217,7 @@ function writeGhStandIn(folder: string): void {
       `d='${folder}'`,
       // A call's answer is keyed by its `pr` subcommand, `gh repo view`'s by `repo`, and the reads of a failed check's output by their kind (`GH_CALLS`).
       'k=$2; if [ "$1" = repo ]; then k=repo; elif [ "$1" = run ]; then k=log; fi',
-      'if [ "$1" = api ]; then case "$2" in */annotations\\?*|*/annotations) k=annotations ;; */check-runs\\?*|*/check-runs) k=checks ;; */status\\?*|*/status) k=status ;; esac; fi',
+      'if [ "$1" = api ]; then case "$2" in */annotations\\?*|*/annotations) k=annotations ;; */check-runs\\?*|*/check-runs) k=checks ;; */status\\?*|*/status) k=status ;; */rules/branches/*) k=rules ;; */actions/runs\\?*) k=runs ;; */compare/*) k=compare ;; esac; fi',
       'a="$d/answer-$k"',
       // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count names it once its arguments are noted. A call fails once this stand-in is gone, with the folder of a case that ended while the call waited.
       'until mkdir "$d/lock" 2>/dev/null; do [ -e "$0" ] || exit 1; sleep 0.01; done',
@@ -227,7 +230,7 @@ function writeGhStandIn(folder: string): void {
       'rmdir "$d/lock"',
       'prev=""',
       'for arg in "$@"; do if [ "$prev" = "--body-file" ]; then cat "$arg" > "$d/body-$n"; fi; prev=$arg; done',
-      'case "$1 $2" in "pr list"|"pr create"|"pr edit"|"pr view"|"pr merge"|"repo view"|"api graphql"|"run view") ;; "api "*) case "$k" in checks|annotations|status) ;; *) exit 97 ;; esac ;; *) exit 97 ;; esac',
+      'case "$1 $2" in "pr list"|"pr create"|"pr edit"|"pr view"|"pr merge"|"repo view"|"api graphql"|"run view") ;; "api "*) case "$k" in checks|annotations|status|rules|runs|compare) ;; *) exit 97 ;; esac ;; *) exit 97 ;; esac',
       // A held call takes the release, and also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
       'if [ -e "$d/held-$n" ]; then while [ ! -e "$d/released-$k" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$k"; fi',
       'if [ -e "$a.stubborn" ]; then trap "" TERM; exec sleep 30; fi',
@@ -239,10 +242,13 @@ function writeGhStandIn(folder: string): void {
       'elif [ "$k" = list ] || [ "$k" = annotations ]; then echo "[]"',
       `elif [ "$k" = checks ]; then echo '{"total_count":0,"check_runs":[]}'`,
       `elif [ "$k" = status ]; then echo '{"state":"pending","statuses":[]}'`,
+      `elif [ "$k" = rules ]; then echo "[]"`,
+      `elif [ "$k" = runs ]; then echo '{"total_count":0,"workflow_runs":[]}'`,
+      `elif [ "$k" = compare ]; then echo '{"behind_by":0}'`,
       'elif [ "$k" = log ]; then :',
       `elif [ "$k" = view ]; then printf '${view}\\n' "$(git rev-parse HEAD)"`,
       'elif [ "$k" = merge ]; then :',
-      `elif [ "$k" = repo ]; then echo '{"defaultBranchRef":{"name":"main"},"viewerDefaultMergeMethod":"SQUASH"}'`,
+      `elif [ "$k" = repo ]; then echo '{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}'`,
       `else echo '${PULL_REQUEST_URL}'`,
       "fi",
       'exit "$(cat "$a.exit" 2>/dev/null || echo 0)"',
@@ -265,7 +271,7 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
   const calls = (): string[][] => {
     const all = noted();
     const other = all.find((args) => callKind(args) === null);
-    if (other !== undefined) throw new Error(`gh was called with ${other.join(" ")}, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view and the gh api of a commit's check runs or statuses or of a check run's annotations`);
+    if (other !== undefined) throw new Error(`gh was called with ${other.join(" ")}, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view, the gh api of a commit's check runs or statuses or of a check run's annotations, and the gh api of a branch's rules, of a commit's workflow runs or of its comparison with a branch`);
     return all;
   };
   cleanups.push(() => void calls());

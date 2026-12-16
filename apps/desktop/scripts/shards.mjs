@@ -1,7 +1,10 @@
 // The deal of `check`'s shards. The job `changes` of
 // `.github/workflows/check.yml` runs it with `--deal`: it reads the times
-// records (`test-times.mjs`) that the `unit` jobs of the newest earlier run of
-// `check` kept as artifacts, one for each of that run's shards, and deals the
+// records (`test-times.mjs`) that the `unit` jobs of the earlier run of
+// `check` of the highest id kept as artifacts, one for each of that run's
+// shards, found through the repository's list of artifacts
+// (`artifact-runs.mjs`) and not among a count of the newest runs, since only
+// a run into `main` keeps records, and deals the
 // test files of the layers before the built app at the head into the
 // matrix's count of shards by those times, so no shard holds the heaviest
 // files by the chance of vitest's own slices (issue #1030). Each `unit` job
@@ -16,13 +19,11 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { artifactRuns, PAGES } from "./artifact-runs.mjs";
 import { filesByLayer } from "./layers.mjs";
 
 /** The layers whose files the shards of `unit` run. */
 const UNIT_LAYERS = /** @type {const} */ (["logic", "process", "daemon", "pty"]);
-
-/** How many of the newest completed runs of `check` are read for one that kept its records. */
-const RUNS_READ = 20;
 
 /** Milliseconds as seconds with one decimal. */
 const seconds = (/** @type {number} */ ms) => `${(ms / 1000).toFixed(1)} s`;
@@ -94,22 +95,23 @@ export function dealtLines(/** @type {FilesByLayer} */ files, /** @type {Map<str
 const linesOf = (/** @type {string} */ text) => text.split("\n").filter((line) => line !== "");
 
 /**
- * The times records of the newest completed run of `check` in `repo`, other
- * than the run `runId`, among the newest `RUNS_READ`, that kept an artifact
- * `test-times-unit-<shard>-<attempt>` for each of its jobs `unit (<shard>)`,
- * of each shard the latest attempt's, with the run's id; or null where no
- * such run stands. `gh` runs GitHub's command line with the words it is
- * given and gives what it printed; each record is downloaded into `dir`.
+ * The times records of the run of the highest id, other than the run
+ * `runId`, among the runs the repository's list of artifacts names, that kept
+ * an artifact `test-times-unit-<shard>-<attempt>` for each of its jobs
+ * `unit (<shard>)`, of each shard the latest attempt's, with the run's id, as
+ * `found`, or null where no such run stands; and `cut`, whether the list
+ * holds more pages than were read. `gh` runs GitHub's command line with the
+ * words it is given and gives what it printed; each record is downloaded into
+ * `dir`.
  */
 export function newestRecords(/** @type {{ gh: (args: string[]) => string, repo: string, runId: number, dir: string }} */ { gh, repo, runId, dir }) {
-  const runs = /** @type {{ databaseId: number }[]} */ (JSON.parse(gh(["run", "list", `--repo=${repo}`, "--workflow=check.yml", "--status=completed", `--limit=${RUNS_READ}`, "--json=databaseId"])));
-  for (const { databaseId: run } of runs) {
-    if (run === runId) continue;
+  const { runs, cut } = artifactRuns({ call: gh, repo, runId });
+  for (const { run, names } of runs) {
+    if (!names.some((name) => name.startsWith("test-times-unit-"))) continue;
     const shards = linesOf(gh(["api", `repos/${repo}/actions/runs/${run}/jobs`, "--paginate", "--jq=.jobs[].name"]))
       .map((name) => /^unit \(([0-9]+)\)$/u.exec(name)?.[1])
       .filter((shard) => shard !== undefined);
     if (shards.length === 0) continue;
-    const names = linesOf(gh(["api", `repos/${repo}/actions/runs/${run}/artifacts`, "--paginate", "--jq=.artifacts[] | select(.expired | not) | .name"]));
     /** The latest attempt's artifact of each shard. */
     const latest = shards.map((shard) => {
       const attempts = names.map((name) => new RegExp(`^test-times-unit-${shard}-([0-9]+)$`, "u").exec(name)).filter((match) => match !== null);
@@ -122,9 +124,9 @@ export function newestRecords(/** @type {{ gh: (args: string[]) => string, repo:
       const file = readdirSync(into).find((entry) => entry.endsWith(".json"));
       return /** @type {TimesRecord} */ (JSON.parse(readFileSync(join(into, file ?? ""), "utf8")));
     });
-    return { run, records };
+    return { found: { run, records }, cut };
   }
-  return null;
+  return { found: null, cut };
 }
 
 /** The value of the word `--<name>=<value>` among `words`, or undefined. */
@@ -138,7 +140,7 @@ const SLICES = "so each unit job runs vitest's slice of the files.";
 /**
  * The command. `--deal --count=<n> --records=<dir> --out=<file> --root=<app>
  * --repo=<owner/name> --run=<id>` deals the files of the tree at `<app>` into
- * `<n>` shards by the newest earlier run's records, prints the deal's lines
+ * `<n>` shards by the records of the earlier run of the highest id, prints the deal's lines
  * and appends `shards=<lists by shard as JSON>` to `<file>`, the step's
  * output, or `shards=` and the line that says why where it deals none.
  * `--pick=<shard> --root=<app>` prints each file `SHARDS` of `env` dealt to
@@ -156,11 +158,12 @@ export function main(/** @type {readonly string[]} */ words, /** @type {{ env: R
   const out = option(words, "out") ?? "";
   let lists = "";
   try {
-    const found = newestRecords({ gh, repo: option(words, "repo") ?? "", runId: Number(option(words, "run")), dir: option(words, "records") ?? "" });
+    const { found, cut } = newestRecords({ gh, repo: option(words, "repo") ?? "", runId: Number(option(words, "run")), dir: option(words, "records") ?? "" });
+    if (cut) write(`The list of artifacts holds more than ${PAGES} pages, and only the first ${PAGES} were read.`);
     const files = filesByLayer(root);
     const times = timesOf(found?.records ?? []);
     const shards = deal(files, times, count);
-    if (found === null) write(`No completed run of check among the newest ${RUNS_READ} kept a times record for each of its shards, ${SLICES}`);
+    if (found === null) write(`No run of check the list of artifacts names kept a times record for each of its shards, ${SLICES}`);
     else if (shards === null) write(`The times records of run ${found.run} of check hold no file of the layers before the built app, ${SLICES}`);
     else {
       for (const line of dealtLines(files, times, count, found.run)) write(line);

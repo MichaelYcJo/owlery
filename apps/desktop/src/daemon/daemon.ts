@@ -361,6 +361,7 @@ export class Daemon {
       headlessList: () => this.clientsSubject.headlessList(),
       worktreeNamed: (folder) => this.workItems.worktreeNamed(folder),
       readyWorktrees: () => this.ready.readyWorktrees(),
+      leftWorktrees: () => this.ready.leftWorktrees(),
     });
     this.ready = new ReadyKeeper(options, { store: this.store, turnGiver: () => this.machine.turnGiver(), planDisk: (repo) => this.machine.planDisk(repo), measureFolder: (folder, keep) => this.machine.measureFolder(folder, keep), worktreesCounted: () => this.machine.worktreesCounted(), chosenBase: (repo) => this.repositories.chosenBase(repo), queueChange: (step) => this.queueChange(step), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.times = new RecordTimes(options.runDir);
@@ -643,7 +644,7 @@ export class Daemon {
       chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain),
       inspectionOf: (item, head) => this.reads.inspectionOf(item, head),
     });
-    this.mergePullRequest = new MergePullRequestSubject(options, { store: this.store, chains: this.chains, branches: this.branches, workItems: this.workItems, inspectionOf: (item, head) => this.reads.inspectionOf(item, head), commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, worktree, does) => this.pullRequest.githubCli(env, worktree, does), send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
+    this.mergePullRequest = new MergePullRequestSubject(options, { store: this.store, chains: this.chains, branches: this.branches, workItems: this.workItems, inspectionOf: (item, head) => this.reads.inspectionOf(item, head), commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, worktree, does) => this.pullRequest.githubCli(env, worktree, does), send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox(), mergeTurns: this.pullRequest.mergeTurns });
     this.openPullRequest = new OpenPullRequestSubject(options, { store: this.store, ledger: this.ledger, chains: this.chains, branches: this.branches, pullRequestDue: this.pullRequestDue, ending: this.ending, isClosed: () => this.closed, workItems: this.workItems, pullRequest: this.pullRequest, inspectionOf: (item, head) => this.reads.inspectionOf(item, head), send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.chainStage = new ChainStageSubject(options, {
       store: this.store,

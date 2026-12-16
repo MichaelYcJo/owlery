@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { capChanges, type CapRow, heavyQueue, heavyRanRows, keepAwakeControl, machineAhead, machineDialog, machineQueue, queuedAhead } from "../src/renderer/view/machine";
+import { capChanges, type CapRow, heavyQueue, heavyRanRows, keepAwakeControl, leftWorktreeRows, machineAhead, machineDialog, machineQueue, queuedAhead } from "../src/renderer/view/machine";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { Cap, Machine } from "../src/shared/protocol-machine";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -72,6 +72,32 @@ describe("machineDialog", () => {
 
   it("shows nothing against a daemon that sent no `machine`: one of an earlier build, or one given no reader, and the Machine button is then hidden (scenario 10)", () => {
     expect(machineDialog(null)).toBeNull();
+  });
+});
+
+describe("the ready worktrees the daemon could not remove", () => {
+  const BY_HAND = "Once you remove this folder by hand, the daemon's next start stops naming it and, where it can read the repository, removes any record git still keeps of it.";
+  const left = (entries: { folder: string; why: string }[]): Machine => ({ ...MACHINE, worktrees: { ...MACHINE.worktrees, left: entries } });
+
+  it("lists each by its folder and, on the line under it, why it was not removed and that once the person removes the folder by hand the daemon's next start stops naming it and removes any record git still keeps where it can read the repository, in the order the daemon sent them (scenario Said in the Machine dialog)", () => {
+    expect(
+      leftWorktreeRows(
+        left([
+          { folder: "/wts/repo/.owlery-ready-a1b2c3", why: "fatal: validation failed, cannot remove working tree: '/wts/repo/.owlery-ready-a1b2c3/.git' is not a .git file, error code 10" },
+          { folder: "/wts/repo/.owlery-ready-d4e5f6", why: "git no longer lists it as a worktree of /repo, and its folder still stands." },
+        ]),
+      ),
+    ).toEqual([
+      { title: "/wts/repo/.owlery-ready-a1b2c3", detail: `fatal: validation failed, cannot remove working tree: '/wts/repo/.owlery-ready-a1b2c3/.git' is not a .git file, error code 10. ${BY_HAND}` },
+      { title: "/wts/repo/.owlery-ready-d4e5f6", detail: `git no longer lists it as a worktree of /repo, and its folder still stands. ${BY_HAND}` },
+    ]);
+  });
+
+  it("lists none where the daemon sent none, sent no `left` as a daemon of an earlier build does, or sent no `machine`, and the dialog then shows no caption (scenario Older builds)", () => {
+    expect(leftWorktreeRows(left([]))).toEqual([]);
+    expect(leftWorktreeRows(MACHINE)).toEqual([]);
+    expect(MACHINE.worktrees.left).toBeUndefined();
+    expect(leftWorktreeRows(null)).toEqual([]);
   });
 });
 

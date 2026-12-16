@@ -47,6 +47,12 @@ export interface MachineReading {
   disk: { freeBytes: number; totalBytes: number } | null;
 }
 
+/** A ready worktree the daemon tried to remove and whose folder still stands: the folder, and why it was not removed, in git's first line of refusal or in the daemon's sentence. */
+export interface LeftWorktree {
+  folder: string;
+  why: string;
+}
+
 /**
  * The caps the daemon keeps on this machine, with what each proposal came
  * from. A cap's `set` is the value a person set, or null where the cap
@@ -55,12 +61,15 @@ export interface MachineReading {
  * agent is taken to use, and `measured` how many agents the daemon measured
  * on this machine. `running` counts the agents that run, and `queue` holds
  * the ids of the headless sessions that wait, in the order they will start.
- * The worktree cap's `proposed` is null until a worktree is measured.
+ * The worktree cap's `proposed` is null until a worktree is measured, and its
+ * `left` lists the ready worktrees the daemon could not remove, which a daemon
+ * of this build always sends, empty where there are none, and one of an
+ * earlier build sends none.
  */
 export interface Machine {
   reading: MachineReading;
   agents: { proposed: number; byCores: number; byMemory: number; set: number | null; running: number; perAgentBytes: number; measured: number; queue: number[] };
-  worktrees: { proposed: number | null; set: number | null; standing: number; perWorktreeBytes: number | null; keepFreeBytes: number };
+  worktrees: { proposed: number | null; set: number | null; standing: number; perWorktreeBytes: number | null; keepFreeBytes: number; left?: LeftWorktree[] };
   panes: { proposed: number; set: number | null };
   /** The limit on heavy commands that hold a turn at once: its proposal, one for each 8 cores (`byCores`) or each 16 GiB of memory (`byMemory`), whichever gives fewer and never under 1, the value a person set, and the heavy commands that run and wait, in the queue's order. */
   heavy: { proposed: number; byCores: number; byMemory: number; set: number | null; queue: HeavyQueued[] };

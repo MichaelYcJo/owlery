@@ -1,11 +1,11 @@
 // The reach to GitHub of the pull request stage and of the watch: the remote
 // the cleared branch is pushed to with the person's git, the calls of the
-// person's `gh` that list, open, edit, read and merge a pull request and read
-// the repository's default branch and merge method, the body composed from
+// person's `gh` that list, open, edit, read and merge a pull request, and read
+// the repository's default branch and the merge methods it allows, the body composed from
 // the records the branch's head commit holds, which opens with the inspection
 // section and the inspection sheet, followed by the section of the
 // screenshots' links where the work item committed screenshots
-// (`shot-links.ts`), and the pull request's checks read into three states.
+// (`shot-links.ts`).
 // This module reads no stored state and writes none: `daemon-pull-request.ts#PullRequestSubject.runPullRequest`
 // and `daemon-pull-request.ts#PullRequestSubject.readPullRequest` store what it gives, and the daemon arranges
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
@@ -19,7 +19,10 @@
 // a milestone's issues, make the release's milestone or change its
 // description, and set it on an issue, which are `milestones.ts`'s, and the
 // calls that read what GitHub gives of a check that failed at a pull
-// request's head, which are `check-output.ts`'s: it writes no review, and it merges a pull request only where
+// request's head, which are `check-output.ts`'s, and the reads a merge takes
+// of the rules on a branch, of the workflow runs of a head and of how a head
+// compares with its base, which are `merge-method.ts`'s, `head-runs.ts`'s and
+// `base-tip.ts`'s: it writes no review, and it merges a pull request only where
 // `chain/pull-request.ts#mergeOwed` owes Owlery's own merge, or at a person's
 // press of "Merge" in a work item's view, the person's own merge, where
 // `../shared/merge-offer.ts#mergeOffer` offers it at the head the daemon read
@@ -36,7 +39,8 @@ import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
 import type { MergeState, PullRequest, PullRequestCheck } from "../shared/protocol-github";
 import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText, modelText } from "../shared/inspection-sheet";
-import { INSPECTION_CHECK, type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
+import { type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
+import { METHOD_FIELDS, repositoryMethods } from "./merge-method";
 import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { readDecisionRecord } from "./decision-record-text";
 import { gfmLines } from "./markdown-walk";
@@ -46,6 +50,8 @@ import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
 import { failedCheckOf, isFailedCheck } from "./check-failures";
+import { isRecord, json } from "./json-values";
+import { checksOf, inspectedIn, readCheckEvents } from "./pull-request-checks";
 
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
 export const GITHUB_LIMIT_MS = 60_000;
@@ -55,9 +61,6 @@ export const PR_POLL_MS = 30_000;
 
 /** How long the watch waits between two reads of any other open pull request, after a read that failed, and between two looks for the pull requests of a repository's work items (`pull-request-find.ts#PullRequestFind`), where the options name no time. */
 export const PR_REST_POLL_MS = 5 * 60_000;
-
-/** How many of a pull request's checks the daemon keeps and sends. */
-export const CHECKS_KEPT = 50;
 
 /** How long a pull request's body may be, in UTF-16 code units, as GitHub counts a body's characters. */
 export const BODY_LIMIT = 65_536;
@@ -343,17 +346,6 @@ function pr(cli: GitHubCli, call: "list" | "create" | "edit" | "view" | "merge",
   return ghCall(cli, "pr", call, args);
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
-
-/** A value of JSON, or undefined where the text is none. */
-function json(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
 /** An open pull request of the branch, as `gh pr list` gives it. */
 export interface Listed {
   number: number;
@@ -391,8 +383,9 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
  * is a draft, its checks, what GitHub says of its merge where `gh` sent
  * it (`mergeStateOf`), and the id of its merge commit where it reads
  * `merged` and `gh` sent one; and `inspected`, which they do not store:
- * whether a check `INSPECTION_CHECK` that GitHub lists on the head, among
- * all it lists and not only the kept ones, concluded `SUCCESS`, which
+ * whether the newest run of the check `INSPECTION_CHECK` that GitHub lists on
+ * the head, read by its name alone (`inspectedIn`), among all it lists and
+ * not only the kept ones, concluded `SUCCESS`, which
  * `chain/pull-request.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED`
  * one, such as the check's "Draft: judged when it is ready", passes the line's
  * mark and judged nothing.
@@ -416,27 +409,32 @@ export function mergeStateOf(value: { mergeable?: unknown; mergeStateStatus?: un
 /** Whether a value is what GitHub says of a merge, as the store writes it. */
 const isMergeState = (value: unknown): value is MergeState => isRecord(value) && MERGEABLE.includes(value.mergeable as MergeState["mergeable"]) && MERGE_STATUSES.includes(value.status as MergeState["status"]);
 
-/** Reads a pull request by its address, through `gh pr view`. It throws where the call fails or its answer does not read, a `statusCheckRollup` that is no list, a `baseRefName` that is no text and an `isDraft` that is no boolean among it. */
+/**
+ * Reads a pull request by its address, through `gh pr view`. It throws where
+ * the call fails or its answer does not read, a `statusCheckRollup` that is
+ * no list, a `baseRefName` that is no text and an `isDraft` that is no
+ * boolean among it. The checks and `inspected` are read by `pull-request-checks.ts`,
+ * with the events of the head's workflow runs that `readCheckEvents` reads.
+ */
 export async function viewPullRequest(cli: GitHubCli, url: string): Promise<Viewed> {
   const value = json(await pr(cli, "view", [url, "--json", VIEW_FIELDS]));
   const state = isRecord(value) && typeof value.state === "string" ? STATES[value.state] : undefined;
   if (!isRecord(value) || typeof value.number !== "number" || typeof value.url !== "string" || typeof value.headRefOid !== "string" || typeof value.baseRefName !== "string" || typeof value.isDraft !== "boolean" || state === undefined || !Array.isArray(value.statusCheckRollup)) throw new Error("gh pr view printed no pull request Owlery reads");
-  const inspected = value.statusCheckRollup.some((entry) => isRecord(entry) && ((entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK && entry.status === "COMPLETED" && entry.conclusion === "SUCCESS") || (entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS")));
+  const rollup: readonly unknown[] = value.statusCheckRollup;
+  const events = await readCheckEvents((args) => ghCall(cli, "api", "graphql", args), url, value.headRefOid, rollup);
+  const inspected = inspectedIn(rollup);
   const mergeState = mergeStateOf(value);
   const mergeCommit = state === "merged" && isRecord(value.mergeCommit) && typeof value.mergeCommit.oid === "string" ? value.mergeCommit.oid : undefined;
-  return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(value.statusCheckRollup), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
+  return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(rollup, events), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
 }
 
-/** The merge methods as `gh repo view` names the one GitHub's merge button offers the person first. */
-const METHODS: Record<string, MergeMethod> = { SQUASH: "squash", MERGE: "merge", REBASE: "rebase" };
-
-/** Reads the repository's default branch on GitHub and the method its merge button offers the person first, through one `gh repo view` in the worktree. It throws where the call fails or its answer does not read. */
+/** Reads the repository's default branch on GitHub, the merge methods it allows and the person's default method, through one `gh repo view` in the worktree (`merge-method.ts#repositoryMethods`). It throws where the call fails or its answer does not read. */
 export async function repositoryFacts(cli: GitHubCli): Promise<RepositoryFacts> {
-  const value = json(await ghCall(cli, "repo", "view", ["--json", "defaultBranchRef,viewerDefaultMergeMethod"]));
+  const value = json(await ghCall(cli, "repo", "view", ["--json", `defaultBranchRef,${METHOD_FIELDS}`]));
   const branch = isRecord(value) && isRecord(value.defaultBranchRef) ? value.defaultBranchRef.name : undefined;
-  const method = isRecord(value) && typeof value.viewerDefaultMergeMethod === "string" ? METHODS[value.viewerDefaultMergeMethod] : undefined;
-  if (typeof branch !== "string" || branch === "" || method === undefined) throw new Error("gh repo view printed no default branch and merge method Owlery reads");
-  return { defaultBranch: branch, method };
+  const methods = repositoryMethods(value);
+  if (typeof branch !== "string" || branch === "" || methods === null) throw new Error("gh repo view printed no default branch and merge methods Owlery reads");
+  return { defaultBranch: branch, methods };
 }
 
 /**
@@ -448,55 +446,6 @@ export async function repositoryFacts(cli: GitHubCli): Promise<RepositoryFacts> 
  */
 export async function mergePullRequest(cli: GitHubCli, url: string, method: MergeMethod, head: string): Promise<void> {
   await pr(cli, "merge", [url, `--${method}`, "--match-head-commit", head]);
-}
-
-/** The conclusions of a completed check run that pass it. */
-const PASSING_CONCLUSIONS: ReadonlySet<unknown> = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
-
-/** The states of a status context that is still pending. */
-const PENDING_CONTEXTS: ReadonlySet<unknown> = new Set(["PENDING", "EXPECTED"]);
-
-/** A text value, or null where the value is none. */
-const textOr = (value: unknown): string | null => (typeof value === "string" ? value : null);
-
-/**
- * One entry of a `statusCheckRollup` as a check, `place` being its place in
- * the list from 1. A `CheckRun` is named by its `name` and links to its
- * `detailsUrl`; it is pending until its `status` is `COMPLETED`, then passed
- * for the conclusions `SUCCESS`, `NEUTRAL` and `SKIPPED`, and failed for
- * every other. A `StatusContext` is named by its `context` and links to its
- * `targetUrl`; it is pending for the state `PENDING` or `EXPECTED`, passed
- * for `SUCCESS`, and failed for every other. An entry that is neither, or
- * lacks its name or its status or state, is a failed check named by its
- * place, with no link.
- */
-function checkOf(entry: unknown, place: number): PullRequestCheck {
-  if (isRecord(entry) && entry.__typename === "CheckRun" && typeof entry.name === "string" && typeof entry.status === "string") {
-    return { name: entry.name, state: entry.status !== "COMPLETED" ? "pending" : PASSING_CONCLUSIONS.has(entry.conclusion) ? "passed" : "failed", link: textOr(entry.detailsUrl) };
-  }
-  if (isRecord(entry) && entry.__typename === "StatusContext" && typeof entry.context === "string" && typeof entry.state === "string") {
-    return { name: entry.context, state: PENDING_CONTEXTS.has(entry.state) ? "pending" : entry.state === "SUCCESS" ? "passed" : "failed", link: textOr(entry.targetUrl) };
-  }
-  return { name: `Check ${String(place)}`, state: "failed", link: null };
-}
-
-/** The order the kept checks are listed in: the failed ones first, so the first the line names is among the kept, then the pending ones. */
-const LISTED_FIRST: Record<PullRequestCheck["state"], number> = { failed: 0, pending: 1, passed: 2 };
-
-/**
- * A pull request's checks, as `gh pr view` gives them in its
- * `statusCheckRollup`: each entry read by `checkOf`, the result `none`
- * where the list is empty, `failed` where one check failed, `pending` where
- * none failed and one is pending, and `passed` otherwise. `CHECKS_KEPT` of
- * them are kept, the failed ones first and the pending ones next, each kind
- * in the order GitHub lists them, with the count of them all.
- */
-export function checksOf(rollup: readonly unknown[]): Pick<PullRequest, "checks" | "list" | "listCount"> {
-  const all = rollup.map((entry, index) => checkOf(entry, index + 1));
-  const has = (state: PullRequestCheck["state"]): boolean => all.some((check) => check.state === state);
-  const checks = all.length === 0 ? "none" : has("failed") ? "failed" : has("pending") ? "pending" : "passed";
-  const list = all.map((check, index) => ({ check, index })).sort((a, b) => LISTED_FIRST[a.check.state] - LISTED_FIRST[b.check.state] || a.index - b.index);
-  return { checks, list: list.slice(0, CHECKS_KEPT).map(({ check }) => check), listCount: all.length };
 }
 
 // ---------------------------------------------------------------------------
