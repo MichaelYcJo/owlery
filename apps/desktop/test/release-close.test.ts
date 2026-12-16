@@ -64,6 +64,9 @@ describe("the issues a description closes", () => {
     const fenced = ["Before.", "```text", "Closes #75", "~~~", "fixes #76", "````", "Closes #77", "~~~", "fixes #78", "~~~~", "Resolves #79"].join("\n");
     expect(closingIssues(fenced, "owner/project")).toEqual([77, 79]);
     expect(closingIssues("```\nCloses #80", "owner/project")).toEqual([]);
+    expect(closingIssues(["````", "```", "Closes #83", "````", "Fixes #84"].join("\n"), "owner/project")).toEqual([84]);
+    expect(closingIssues(["```", "```js", "Closes #85", "```", "```closes #86", "```"].join("\n"), "owner/project")).toEqual([]);
+    expect(closingIssues("``closes #88 `x``", "owner/project")).toEqual([]);
     expect(closingIssues("`a`closes #81 and `b`\nFixes #82", "owner/project")).toEqual([81, 82]);
   });
 
