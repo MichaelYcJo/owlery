@@ -51,6 +51,11 @@ import { withComments } from "./comment-events";
   }
 ```
 
+```iadd
+verdict: fixed c7e59aa7f
+answer: Both stores of the press now go through `MergePullRequestSubject.store`, which writes the press's read with the comment events the store holds at the write (`withComments(pullRequest, current?.comments ?? [])`), as the watch's read keeps them, and takes `lists` so the store after the merge still sends no lists before the answer (f57ec81ed, then c7e59aa7f, which dropped an address check whose other arm no reachable store gives). The fix adds a carry to the write and replaces no way of deciding. It is a race's fix, and the new case "keeps the person's set aside that lands while the press asks gh" of `apps/desktop/test/daemon-merge-pull-request.test.ts` opens the window twice: the stand-in holds the press's `gh pr view` while the review is set aside, and then holds `gh pr merge` while dana's comment is set aside; it was shown red by `agentic red --from 2f75fac6a` on `expected [ null, null ] to deeply equal [ 'set aside', null ]`. `agentic mutate` on the press: the store after the merge put back to a direct `setWorkItem` failed the same case on `[ 'set aside', null ]` against `[ 'set aside', 'set aside' ]`; the carry taken out failed it on `[ null, null ]`; `&& lists` taken out failed "merges at a cleared head into the default branch" on the order of the answer and the lists; 3 mutants, 3 red, none survived. A mutant of the dropped address check survived the first run, and the check went with c7e59aa7f. The evidence's `git grep -n -E "setWorkItem\(.*pullRequest"` at HEAD prints one store of the press, `daemon-merge-pull-request.ts:235`, and the others the finding read. Left out of the fix, and named for a follow-up: the press's copy also carries the failed checks' `output` (#70) and `pushed`, which a read of a check's output or a stage may store while the press waits, a defect the base holds without this work.
+```
+
 ### 2. The view keeps showing a comment's old text after the daemon kept the new one, and a hand sends a text the person never saw
 
 ```iadd
@@ -85,6 +90,12 @@ export function takePullRequestCommentsChanged(message: Extract<ServerMessage, {
   read = null;
   redraw();
 }
+```
+
+```iadd
+verdict: fixed d9b2363e0
+answer: The daemon sends every client `pullRequestCommentsChanged { workItemId }` where a comments read wrote a new text for an event the stored pull request already held, whether or not the events changed, since the window's key holds only each event's kind, id and `words`; `KeptComments.keep` answers `same`, `written` or `failed`; the window's `takePullRequestCommentsChanged` lets go of its read of that work item's texts and draws again, which asks for them; H2 of `frame/design.md` holds the message and the handler, as the correction row of `frame/plan.md` *Judgments of the run* allows (e8c4842fc). Cases: "tells every client to read the texts again" and the case "reads the comments again where the view's updatedAt moved" of `apps/desktop/test/daemon-pull-request-comments.test.ts`, the keep's answers in `apps/desktop/test/comment-texts.test.ts`, and "shows a comment's new text once its author edited it on GitHub" of `apps/desktop/test/pull-request-comments-view.test.ts`, each shown red by `agentic red --from c7e59aa7f` (the built-app case on "the window never showed the review's text as lee edited it"). `agentic mutate`: the keep's four answers, 4 red; the subject's broadcast taken out, sent for any answer, and sent for a new event, 3 red; the root's and the watch's `broadcast` seams and the window's table entry, each red; the window's `read = null` taken out, red. The guard on the work item survived its first run, and 71dc6c1c1 added to the built-app case a text written for the second work item alone, under which the window sends no `readPullRequestComments`; the mutant then failed on `expected 1 to be +0`. Phase 2's record (`trail/phases/phase-2.md`) says "the view shows the new text at its next opening", which was false at its own commit as the finding showed; HEAD shows the new text once the daemon keeps it.
+location: `apps/desktop/src/daemon/comment-texts.ts`, `apps/desktop/src/shared/protocol.ts`, `apps/desktop/src/renderer/renderer.ts`, `apps/desktop/src/daemon/daemon-pull-request.ts`, `apps/desktop/src/daemon/daemon.ts`, `apps/desktop/test/comment-texts.test.ts`, `apps/desktop/test/daemon-pull-request-comments.test.ts`, `agentory/threads/1797363381-others-writing-on-the-pull-request/frame/design.md`
 ```
 
 ### 3. The sentence of a hand, or the refusal of a press, lands in another work item's view where the person moved to it before the answer came
@@ -137,6 +148,11 @@ export function takePullRequestCommentsHanded(message: Extract<ServerMessage, { 
   return true;
 ```
 
+```iadd
+verdict: fixed bbf7e3960
+answer: The press the comments part waits on now holds the work item it was pressed on (`settingAside` and `handing` hold `{ requestId, workItemId }`), and its answer clears the picks and writes the hand's sentence or the refusal only where `pickedOn` is still that work item; the rest of the part's state was already keyed (`asked`, `read`, `pickedOn`), and a move to another view already cleared `handed` and `refused`. No new name was added. The race's window is opened by the new case "says nothing in another work item's view of a press answered after the person moved to it" of `apps/desktop/test/pull-request-comments-view.test.ts`: the press, the move to the first work item's view and its pick run in one turn of the page, so the answer can only come after the move; the case takes each arm, a hand that goes through, a hand refused while the batch stands open, and a set aside. It was shown red by `agentic red --from d9b2363e0` on `expected [ false, …(2) ] to deeply equal [ true, '', '' ]`. `agentic mutate`, 6 mutants, 6 red: each guard made always true failed the new case at its arm (picks cleared, the sentence shown, the refusal shown), and each made always false failed "makes the line wait naming who wrote" where the press's own view lets go of the picks, says the hand and says the refusal.
+```
+
 ### 4. A hand refused for a text Owlery keeps none of tells the person to refresh, and nothing then writes the text again
 
 ```iadd
@@ -156,6 +172,12 @@ Why it matters: `handPicked` refuses an event whose text the daemon keeps none o
 
 // apps/desktop/src/daemon/comment-events.ts:102
     if (textOf(event) === null) return `Owlery keeps no text of the ${named(ref)}, so it cannot hand it. Owlery reads it from GitHub again at a later read of the pull request; hand it once the view shows its text.`;
+```
+
+```iadd
+verdict: fixed d9b2363e0
+answer: The comments read records itself as failed for `commentsDue` where a text's write answered `failed`, so the next read of the watch owes another after the rest wait though `updatedAt` stands, and the events it stored stand; the hand's refusal now reads "Owlery keeps no text of the …, so it cannot hand it. Owlery reads the text from GitHub again at a later read of the pull request; hand it once the view shows it.", pinned in `apps/desktop/test/comment-events.test.ts` in the same commit, and the window shows the text once written through finding 2's message. The case "owes a read again where a text's write failed, though GitHub's updatedAt stands, and none once the text is written" of `apps/desktop/test/daemon-pull-request-comments.test.ts` was shown red by `agentic red --from c7e59aa7f`, at its wait for the second read; `agentic mutate` of `failed: kept.some(…)` to `failed: false` failed it. The evidence's `git grep -n -F "Refresh, and hand it"` at HEAD over `apps` and `docs` prints none. A text lost from the run folder after a read that succeeded is read again only at the next read something makes due, as `frame/plan.md` row A3 states.
+location: `apps/desktop/src/daemon/comment-texts.ts`, `apps/desktop/test/comment-texts.test.ts`, `apps/desktop/test/daemon-pull-request-comments.test.ts`
 ```
 
 ## Confirmations
