@@ -9,8 +9,8 @@
 // routing and its frame stage's prompt (#919, `frame/design.md` A4, A7, A8,
 // H2, H4, H5 and H6).
 import { describe, expect, it } from "vitest";
-import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, openingParagraph, paragraphLead, releaseTag, routingSays, standingRefusal, versionMoveSays } from "../src/daemon/release-opening";
-import { type Release, isReleaseVersion, ofRelease, releaseBranch, releaseMilestoneTitle } from "../src/shared/protocol-release";
+import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, openingParagraph, paragraphLead, routingSays, standingRefusal, versionMoveSays } from "../src/daemon/release-opening";
+import { type Release, isReleaseVersion, ofRelease, releaseBranch, releaseMilestoneTitle, releaseTag } from "../src/shared/protocol-release";
 import { DEFAULT_BRANCH_PATTERN } from "../src/shared/protocol-route";
 
 /** The 2026-12-15 09:00 of the machine's own clock, the day the paragraph names. */
@@ -42,6 +42,7 @@ const RELEASE: Release = {
   state: "opening",
   stopped: null,
   openedAt: PRESS,
+  close: null,
 };
 
 describe("the names a version gives", () => {

@@ -1,8 +1,9 @@
 // The daemon's subject of releases (issue #919, `frame/design.md` H1 to H4):
 // the dialog "Open a release"'s reads of a repository's milestones and of
 // what an opening would take, the press that opens a release and the one
-// that continues an opening that stopped, and the releases every client is
-// sent in `ready` and `inbox`. An opening is a row of steps
+// that continues an opening that stopped, the answer again on who merges a
+// release whose kept answer asks it (#1107), and the releases every client
+// is sent in `ready` and `inbox`. An opening is a row of steps
 // (`../shared/protocol-release.ts#OPENING_STEPS`), each passed over where it
 // already holds: the fetch of the remote's default branch, the push of the
 // release branch at the commit the fetch read, by its id and never by force,
@@ -24,14 +25,14 @@
 import { join } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import { type ListedRelease, OPENING_STEPS, type OpeningStep, type Release, isReleaseVersion, ofRelease, releaseBranch, releaseMilestoneTitle } from "../shared/protocol-release";
+import { type ListedRelease, OPENING_STEPS, type OpeningStep, type Release, isReleaseVersion, ofRelease, releaseBranch, releaseMergeOf, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
 import { wholeFolder } from "./creation-checks";
 import type { HandOverGiven } from "./daemon-creation";
 import { workItemDirectory } from "./decision-record";
 import { type GitHubCli, runProcess, whyFailed } from "./github";
 import { readIssueRecord, ISSUE_FILE } from "./issue-record";
 import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones, makeMilestone, milestoneTitled, setIssueMilestone } from "./milestones";
-import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, releaseTag, standingRefusal } from "./release-opening";
+import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, standingRefusal } from "./release-opening";
 import { ReleaseStore, releasesSetAsideNotice } from "./releases";
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositoryFileText } from "./repository-file";
@@ -242,6 +243,26 @@ export class ReleasesSubject {
       if (release.state !== "opening") throw new Error(`Release ${release.version} was kept by a later build of Owlery as ${release.state}, which this build does not continue`);
       return this.run(socket, release.id, message);
     });
+  }
+
+  /**
+   * Keeps, at a client's `answerReleaseMerge`, the person's answer again on
+   * who merges the release it names into the default branch and tags it, with
+   * the words the dialog showed and the daemon's clock, and sends every client
+   * the lists, from which its close reads the answer at its next read. Only a
+   * release that reads `open` or `closing` and whose answer asks it again
+   * (`protocol-release.ts#releaseMergeOf`) takes one: any other is refused with
+   * a sentence, and nothing is changed.
+   */
+  answerReleaseMerge(socket: WebSocket, message: Extract<ClientMessage, { type: "answerReleaseMerge" }>): void {
+    const { release: id, releaseMerge: by, words } = message as Partial<Record<"release" | "releaseMerge" | "words", unknown>>;
+    const release = typeof id === "number" ? this.releases.release(id) : undefined;
+    const refused = (says: string): void => this.uses.send(socket, { type: "error", requestId: message.requestId, message: says });
+    if (release === undefined) return refused(`Owlery keeps no release ${JSON.stringify(id) ?? "of no id"}`);
+    if ((release.state !== "open" && release.state !== "closing") || releaseMergeOf(release) !== "asked") return refused(`Release ${release.version} asks no answer on who merges it and tags it`);
+    if ((by !== "person" && by !== "owlery") || typeof words !== "string") return refused("Say who merges the release into the default branch and tags it");
+    this.releases.answerReleaseMerge(release.id, { by, words, at: (this.options.now ?? Date.now)() });
+    this.uses.broadcastInbox();
   }
 
   /** Ends each git and `gh` of an opening under way, starts none afterwards, and resolves once every request asked before has ended. */

@@ -33,5 +33,6 @@ export function wireClients(root: Wiring): void {
     resume: parts.resume,
     drafts: parts.drafts,
     releases: parts.releases,
+    releaseClose: parts.releaseClose,
   });
 }

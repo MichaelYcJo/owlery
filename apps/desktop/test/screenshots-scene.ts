@@ -312,6 +312,27 @@ export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDI
 export const PULL_REQUEST_NUMBER = 12;
 export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";
 export const PULL_REQUEST = `Pull request #${String(PULL_REQUEST_NUMBER)}`;
+/**
+ * The releases of the scene repository the run stores in the daemon's
+ * `releases.json` before the app starts, which the dialog "Open a release"
+ * lists (#1107, `frame/design.md` A14): one closed, with its pull request,
+ * its merge commit and its tag; one closing through the stored pull request,
+ * whose answer gave Owlery its merge under the words of an earlier build, so
+ * its close reads the pull request open through the stand-in for `gh` and
+ * waits for the person's merge, and the dialog asks the answer again; and one
+ * open whose remote the repository does not hold, so each read of its close
+ * fails at the fetch with git's words, the same at every read.
+ */
+export const SCENE_RELEASES = (() => {
+  const answers = (releaseMerge: { by: "person" | "owlery"; words: string }) => ({ route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open the pull request", at: 0 }, releaseMerge: { ...releaseMerge, at: 0 } });
+  const release = (id: number, version: string, more: Record<string, unknown>) => ({ id, repositoryId: 1, version, branch: `release/v${version}`, remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [41], versionMove: 41, order: "", answers: answers({ by: "person", words: "I merge it into main and tag it" }), request: null, state: "open", stopped: null, openedAt: 0, close: null, ...more });
+  const close = { pullRequest: null, mergeCommit: null, tagged: false, says: null, readAt: 0 };
+  return [
+    release(1, "0.1.0", { state: "closed", close: { ...close, pullRequest: { number: 7, url: "https://github.com/owner/project/pull/7" }, mergeCommit: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", tagged: true } }),
+    release(2, "0.2.0", { state: "closing", answers: answers({ by: "owlery", words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet" }), close: { ...close, pullRequest: { number: PULL_REQUEST_NUMBER, url: PULL_REQUEST_ADDRESS } } }),
+    release(3, "0.2.1", { remote: "upstream" }),
+  ];
+})();
 export const CHECKS = ["records", "inspection"];
 export const FINISHED_RECORDS = "1795396352-add-an-export-of-the-history";
 /** The files the finished work item's first commit adds beside `export.ts`, by path: the greeting its round's finding names at `feature.txt:1`, which the fix ends with a full stop, and a file of Korean lines, which its Changes tab draws as written. */
