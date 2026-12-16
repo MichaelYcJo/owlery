@@ -26,9 +26,9 @@ let read: (CommentTextsRead & { key: string }) | null = null;
 // The events the person picked, by their key, and the work item they were picked on: a pick does not pass to another work item's view.
 const picked = new Set<string>();
 let pickedOn: number | undefined;
-// The press the part waits on, of "Set aside" or of "Hand to the crafter", one at a time; what the last hand did, as the Changes tab's send says it; and the daemon's refusal of the last press. Each is nothing where none stands.
-let settingAside: number | undefined;
-let handing: number | undefined;
+// The press the part waits on, of "Set aside" or of "Hand to the crafter", one at a time, with the work item it was pressed on; what the last hand did, as the Changes tab's send says it; and the daemon's refusal of the last press. Each is nothing where none stands. A press's answer clears the picks and speaks only where the view still shows the work item it was pressed on, since a view of another work item has its own picks and says nothing of that press.
+let settingAside: { requestId: number; workItemId: number } | undefined;
+let handing: { requestId: number; workItemId: number } | undefined;
 let handed = "";
 let refused = "";
 // The key of the rows as they are drawn: they are drawn again only where it differs, so a selection in a text and the keyboard on a box stay through every `inbox` that changes none of them.
@@ -112,22 +112,22 @@ function pickable(workItemId: number): Pick<CommentEvent, "kind" | "id">[] {
 function setAside(workItemId: number): void {
   const events = pickable(workItemId);
   if (settingAside !== undefined || handing !== undefined || events.length === 0) return;
-  settingAside = request();
+  settingAside = { requestId: request(), workItemId };
   handed = "";
   refused = "";
   showActs(workItemId);
-  send({ type: "setAsidePullRequestComments", requestId: settingAside, workItemId, events });
+  send({ type: "setAsidePullRequestComments", requestId: settingAside.requestId, workItemId, events });
 }
 
 /** Hands the picked events of the work item to the crafter as one batch, as a press of "Hand to the crafter" does: one press waits at a time. */
 function hand(workItemId: number): void {
   const events = pickable(workItemId);
   if (settingAside !== undefined || handing !== undefined || events.length === 0) return;
-  handing = request();
+  handing = { requestId: request(), workItemId };
   handed = "";
   refused = "";
   showActs(workItemId);
-  send({ type: "handPullRequestComments", requestId: handing, workItemId, events });
+  send({ type: "handPullRequestComments", requestId: handing.requestId, workItemId, events });
 }
 
 /** A button under the rows that acts on the picked events. */
@@ -215,28 +215,30 @@ export function takePullRequestCommentsChanged(message: Extract<ServerMessage, {
   redraw();
 }
 
-/** Takes the daemon's `done`, and answers whether it answered the press of "Set aside" the part waits on: the picks are let go, and the lists that follow carry each event set aside. */
+/** Takes the daemon's `done`, and answers whether it answered the press of "Set aside" the part waits on: the picks are let go where the view still shows the work item it was pressed on, and the lists that follow carry each event set aside. */
 export function takePullRequestCommentsDone(requestId: number): boolean {
-  if (requestId !== settingAside) return false;
+  if (requestId !== settingAside?.requestId) return false;
+  if (pickedOn === settingAside.workItemId) picked.clear();
   settingAside = undefined;
-  picked.clear();
   drawn = undefined;
   redraw();
   return true;
 }
 
-/** Takes the daemon's `lineCommentsSent`, and answers whether it answered the press of "Hand to the crafter" the part waits on: the picks are let go, the part says what the hand did, and the lists that follow carry each event handed. */
+/** Takes the daemon's `lineCommentsSent`, and answers whether it answered the press of "Hand to the crafter" the part waits on: where the view still shows the work item it was pressed on, the picks are let go and the part says what the hand did; the lists that follow carry each event handed. */
 export function takePullRequestCommentsHanded(message: Extract<ServerMessage, { type: "lineCommentsSent" }>): boolean {
-  if (message.requestId !== handing) return false;
+  if (message.requestId !== handing?.requestId) return false;
   handing = undefined;
-  picked.clear();
-  handed = sentSays(message);
+  if (pickedOn === message.workItemId) {
+    picked.clear();
+    handed = sentSays(message);
+  }
   drawn = undefined;
   redraw();
   return true;
 }
 
-/** Takes the daemon's refusal `said` of the request `requestId`, and answers whether it refused a request of the part: the read of the texts, whose refusal stands under the rows in place of the texts, or a press of "Hand to the crafter" or "Set aside", whose refusal stands under the buttons with the picks kept. */
+/** Takes the daemon's refusal `said` of the request `requestId`, and answers whether it refused a request of the part: the read of the texts, whose refusal stands under the rows in place of the texts, or a press of "Hand to the crafter" or "Set aside", whose refusal stands under the buttons with the picks kept where the view still shows the work item it was pressed on. */
 export function takePullRequestCommentsRefusal(requestId: number, said: string): boolean {
   if (requestId === asked?.requestId) {
     read = { workItemId: asked.workItemId, refusal: said, key: asked.key };
@@ -244,10 +246,11 @@ export function takePullRequestCommentsRefusal(requestId: number, said: string):
     redraw();
     return true;
   }
-  if (requestId !== settingAside && requestId !== handing) return false;
+  const pressed = [settingAside, handing].find((press) => press?.requestId === requestId);
+  if (pressed === undefined) return false;
   settingAside = undefined;
   handing = undefined;
-  refused = said;
+  if (pickedOn === pressed.workItemId) refused = said;
   drawn = undefined;
   redraw();
   return true;
