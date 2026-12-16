@@ -305,7 +305,7 @@ describe("the daemon's close of a release", () => {
     const stored = releaseOf(1, "0.8.0", "owlery", { state: "closing", close: { pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } });
     const w = await closing([stored], { everyMs: 200, before: (gh) => gh.set("pending-80") });
     await w.release("0.8.0", (release) => release.close?.says?.startsWith("A check") === true);
-    const turns = (w.d as unknown as { pullRequest: { mergeTurns: MergeTurns } }).pullRequest.mergeTurns;
+    const turns = (w.d as unknown as { parts: { pullRequest: { mergeTurns: MergeTurns } } }).parts.pullRequest.mergeTurns;
     const held = turns.take(w.repo, "main");
     w.gh.drop("pending-80");
     await w.c.until(() => (w.gh.calls().includes("repo view --json defaultBranchRef,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod") ? true : undefined));
