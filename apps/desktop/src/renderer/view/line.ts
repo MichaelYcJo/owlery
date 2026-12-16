@@ -6,7 +6,7 @@
 import { openInBatch } from "../../shared/batch";
 import { commentsHolding, lineSession, lineStateOf, pullRequestRow, tookUnmerged } from "../../shared/line-state";
 import type { Look } from "../../shared/protocol";
-import type { CommentEvent, PullRequest } from "../../shared/protocol-github";
+import type { CommentEvent, PullRequest, PullRequestCheck } from "../../shared/protocol-github";
 import type { AskedQuestion, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
 import { BATCH_WAITS, BETWEEN_STAGES, CHECKS_ON_NEW_HEAD, CLEARED_AGAIN, wayBackLine, writerOf } from "./came-back";
@@ -63,10 +63,22 @@ export function wroteSays(holding: readonly Pick<CommentEvent, "author">[]): str
 }
 
 /**
+ * What a result `passed` says of the kept checks: "Checks passed" where none
+ * is skipped, "Checks passed, 2 skipped" where some are and one passed, and
+ * "Checks skipped" where every kept check is, since a job GitHub left out ran
+ * nothing and is never said to have passed.
+ */
+export function checksPassedSays(list: readonly PullRequestCheck[]): string {
+  const skipped = list.filter((check) => check.state === "skipped").length;
+  if (skipped === 0) return "Checks passed";
+  return skipped === list.length ? "Checks skipped" : `Checks passed, ${String(skipped)} skipped`;
+}
+
+/**
  * The words a pull request gives a line's second row: "Merged" and
  * "Closed"; for an open one "Checks running" while its checks run, "Check
  * failed:" with the first failed check's name where one failed
- * (`checkFailedSays`), "Checks passed" where they passed, and "Pull request
+ * (`checkFailedSays`), "Checks passed" where they passed (`checksPassedSays`), and "Pull request
  * open" where it has none. The state it gives the line is the rule's
  * (`line-state.ts#pullRequestRow`).
  */
@@ -74,7 +86,7 @@ export function pullRequestSays(pullRequest: PullRequest): string {
   if (pullRequest.state !== "open") return pullRequest.state === "merged" ? "Merged" : "Closed";
   if (pullRequest.checks === "pending") return "Checks running";
   if (pullRequest.checks === "failed") return checkFailedSays(pullRequest.list.find((check) => check.state === "failed")?.name ?? "");
-  return pullRequest.checks === "passed" ? "Checks passed" : "Pull request open";
+  return pullRequest.checks === "passed" ? checksPassedSays(pullRequest.list) : "Pull request open";
 }
 
 /**
