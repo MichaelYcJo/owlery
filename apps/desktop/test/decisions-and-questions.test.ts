@@ -358,7 +358,7 @@ describe("the decisions and the questions in the built app", () => {
     const line = `#inbox-lines button[data-work-item="1"]`;
     await app.click("#nav-inbox");
     await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('${line} .second .decided') !== null`, "the inbox with the first work item's line");
-    // Two lines set on the parts of a line the inbox drew, each with the agent's words longer than the row, a failed setup and "Likely over budget": the issue's, with two decisions and a reversal and no badge, and the widest the rule bounds, with two counts of two figures, the word not committed and a badge of two figures. The words are set and the row measured in one turn of the page, so no list the daemon sends draws the line again in between. A part's whole width is a copy of it set beside the row's flow, which takes no room of the row.
+    // Two lines set on the parts of a line the inbox drew, each with the agent's words longer than the row and a failed setup: the issue's, with two decisions and a reversal and no badge, and the widest the rule bounds, with two counts of two figures, the word not committed, "Likely over budget" and a badge of two figures. The words are set and the row measured in one turn of the page, so no list the daemon sends draws the line again in between. A part's whole width is a copy of it set beside the row's flow, which takes no room of the row.
     type Drawn = { says: number; saysCut: boolean; decided: number; count: number; decidedWhole: number; ellipsis: boolean; setup: number; expected: number; badge: number; markInside: boolean; markAtEnd: number };
     const [floor, issue, crowded] = await app.evaluate<[number, Drawn, Drawn]>(`(() => {
       const second = document.querySelector('${line} .second');
@@ -374,12 +374,12 @@ describe("the decisions and the questions in the built app", () => {
         return width;
       };
       const width = (name) => part(name).getBoundingClientRect().width;
-      const drawn = (decided, badge) => {
+      const drawn = (decided, expected, badge) => {
         part(".says").textContent = "The crafter reads the frame, builds the phase against it and commits each case it has seen fail.";
         part(".decided").textContent = decided;
         part(".setup").textContent = "Setup failed";
         part(".setup").className = "setup failed";
-        part(".expected").textContent = "Likely over budget";
+        part(".expected").textContent = expected;
         part(".badge").textContent = badge;
         const row = second.getBoundingClientRect();
         const mark = part(".mark").getBoundingClientRect();
@@ -392,13 +392,13 @@ describe("the decisions and the questions in the built app", () => {
           decidedWhole: whole(part(".decided"), decided),
           ellipsis: style.overflowX === "hidden" && style.textOverflow === "ellipsis",
           setup: width(".setup") - whole(part(".setup"), "Setup failed"),
-          expected: width(".expected") - whole(part(".expected"), "Likely over budget"),
+          expected: width(".expected") - whole(part(".expected"), expected),
           badge: width(".badge") - whole(part(".badge"), badge),
           markInside: mark.left >= row.left && mark.right <= row.right + 0.5,
           markAtEnd: row.right - mark.right,
         };
       };
-      return [parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-says-least")), drawn("2 decided, 1 reversed", ""), drawn("12 decided, 3 reversed, word not committed", "12 new")];
+      return [parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-says-least")), drawn("2 decided, 1 reversed", "", ""), drawn("12 decided, 3 reversed, word not committed", "Likely over budget", "12 new")];
     })()`);
     expect(floor).toBeGreaterThan(0);
     // On the issue's line the agent's words take what the marks leave, more than the floor, and nothing else gives way.
