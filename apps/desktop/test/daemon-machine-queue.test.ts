@@ -265,7 +265,7 @@ describe("the caps on the machine", () => {
     c.send({ type: "input", id: workItem.setup!.paneId!, data: "\n" });
     const measured = await c.message("machine", (m) => m.machine.worktrees.perWorktreeBytes !== null);
     // The 15.1 GB free past the 10 GB kept free holds 34 more worktrees at 440 MB.
-    expect(measured.machine.worktrees).toEqual({ proposed: 35, set: null, standing: 1, perWorktreeBytes: MEASURED_KB * 1024, keepFreeBytes: 10_000_000_000 });
+    expect(measured.machine.worktrees).toEqual({ proposed: 35, set: null, standing: 1, perWorktreeBytes: MEASURED_KB * 1024, keepFreeBytes: 10_000_000_000, left: [] });
     expect(sized).toEqual([workItem.worktree]);
     expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems[0].worktreeSize).toEqual({ kilobytes: MEASURED_KB, measuredAt: 1234 });
     // A client is not sent the size with the work item.
