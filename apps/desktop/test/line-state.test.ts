@@ -6,10 +6,10 @@
 // queue, of a request, of what changes no state, and of the lists the
 // daemon fills.
 import { describe, expect, it } from "vitest";
-import { lineState, withLineStates } from "../src/shared/line-state";
+import { commentsHolding, lineState, withLineStates } from "../src/shared/line-state";
 import type { Chain, ChainStage, Inspection, TakenWork } from "../src/shared/protocol-chain";
 import type { Decision, LeftStep, Question } from "../src/shared/protocol-decisions";
-import type { PullRequest } from "../src/shared/protocol-github";
+import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
 import type { LineState, LineWhy, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, MINUTE, NOW, SEARCH, session } from "./view-fixtures";
@@ -21,6 +21,10 @@ const STAGE: ChainStage = { kind: "round", round: 1, state: "working", failure: 
 const ENDED: ChainStage = { ...STAGE, state: "finished", startedAt: NOW - 30 * MINUTE, endedAt: NOW - 20 * MINUTE };
 const chain = (state: Chain["state"], stages: ChainStage[] = [], since = NOW - 4 * MINUTE): Chain => ({ state, says: "", stages, since });
 const pullRequest = (state: PullRequest["state"], checks: PullRequest["checks"] = "passed"): PullRequest => ({ number: 12, url: "https://github.com/o/r/pull/12", state, head: "3f2a9c1", pushed: "3f2a9c1", checks, list: [], listCount: 0, readAt: 10, failure: null });
+/** A comment event of a person's on the pull request, open, read at `since`. */
+const wrote = (id: number, since: number, fields: Partial<CommentEvent> = {}): CommentEvent => ({ kind: "conversation", id, author: "dana", bot: false, review: null, place: null, url: `https://github.com/o/r/pull/12#issuecomment-${String(id)}`, written: "2026-12-15T09:00:00Z", since, words: true, taken: null, ...fields });
+/** An open pull request whose check failed, holding the events given. */
+const writtenOn = (comments: CommentEvent[]): PullRequest => ({ ...pullRequest("open", "failed"), comments });
 const CLEARED: Inspection = { state: "cleared", commit: "1a2b3c4", why: null };
 const LAPSED: Inspection = { state: "lapsed", commit: "1a2b3c4", why: "A commit after it changed the code." };
 const TOOK: TakenWork = { at: "9f8e7d6", commit: "5a4b3c2", workItem: "1784780439-center-list-sort", says: "The branch took 5a4b3c2 of another work item before its base held it." };
@@ -57,7 +61,8 @@ const ORDER: Row[] = [
   { says: "a pane runs a stage of its chain, over a pane that works", workItem: { ...LOGIN, paneStage: { kind: "fix-pass", round: 1, since: NOW - 7 * MINUTE } }, sessions: [working], gives: state("working", "pane-stage", NOW - 40 * MINUTE) },
   { says: "its request is not ready while a work item of it is being framed, over a pane that works", workItem: ASKING, beside: [ASKING, FRAMING], sessions: [working], gives: state("working", "framing", NOW - 40 * MINUTE) },
   { says: "its pane works, over a lapsed inspection", workItem: { ...LOGIN, inspection: LAPSED }, sessions: [working], gives: state("working", "pane", NOW - 40 * MINUTE) },
-  { says: "the inspection its head holds lapsed, over an open pull request whose check failed", workItem: { ...LOGIN, inspection: LAPSED, pullRequest: pullRequest("open", "failed") }, gives: state("lapsed", "lapsed") },
+  { says: "the inspection its head holds lapsed, over an open pull request whose check failed and that holds a person's writing", workItem: { ...LOGIN, inspection: LAPSED, pullRequest: writtenOn([wrote(1, NOW - 9 * MINUTE)]) }, gives: state("lapsed", "lapsed") },
+  { says: "a person's writing that asks something on its open pull request, over a failed check and a cleared inspection, since the earliest such event", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: writtenOn([wrote(1, NOW - 9 * MINUTE), wrote(2, NOW - 14 * MINUTE, { kind: "review", review: "changes-requested" })]) }, gives: state("waiting", "wrote", NOW - 14 * MINUTE) },
   { says: "its open pull request's checks run, over a cleared inspection", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("open", "pending") }, gives: state("working", "checks") },
   { says: "a check of its open pull request failed, over a cleared inspection", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("open", "failed") }, gives: state("waiting", "check") },
   { says: "its pull request merged, over a lapsed inspection", workItem: { ...LOGIN, inspection: LAPSED, pullRequest: pullRequest("merged") }, gives: state("finished", "merged") },
@@ -91,6 +96,24 @@ describe("lineState", () => {
     const resting = (waits: Chain["waits"]): WorkItem => ({ ...LOGIN, chain: { ...chain("rested", [ENDED]), ...(waits === undefined ? {} : { waits }) } });
     expect([resting("request"), resting("prerequisites"), resting(undefined)].map((item) => lineState(item, [item], [working], KINDS))).toEqual([0, 1, 2].map(() => state("working", "pane", NOW - 40 * MINUTE)));
     expect(lineState(resting("usage"), [resting("usage")], [working], KINDS)).toEqual(state("working", "usage", NOW - 4 * MINUTE));
+  });
+
+  it("holds the line on a person's open writing that asks something alone: an approval, a bot's writing, writing set aside or handed to the crafter, a comment on a thread GitHub reads as resolved and writing on a pull request that is not open hold nothing, and a comment on lines whose thread stands open holds it", () => {
+    const place = (resolved: boolean): CommentEvent["place"] => ({ path: "src/login.ts", lines: { first: 3, last: 4 }, side: "new", commit: "3f2a9c1", outdated: false, resolved });
+    const nothing = [
+      wrote(1, NOW, { kind: "review", review: "approved" }),
+      wrote(2, NOW, { bot: true }),
+      wrote(3, NOW, { taken: "set aside" }),
+      wrote(4, NOW, { taken: 2 }),
+      wrote(5, NOW, { kind: "line", place: place(true) }),
+    ];
+    const open = { ...LOGIN, inspection: CLEARED, pullRequest: writtenOn(nothing) };
+    expect(lineState(open, [open], [], KINDS)).toEqual(state("waiting", "check"));
+    const line = wrote(6, NOW - MINUTE, { kind: "line", place: place(false) });
+    expect(commentsHolding(writtenOn([...nothing, line]))).toEqual([line]);
+    for (const shut of ["merged", "closed"] as const) expect(commentsHolding({ ...pullRequest(shut), comments: [line] })).toEqual([]);
+    // A pull request a daemon of an earlier build sent holds no events.
+    expect(commentsHolding(pullRequest("open"))).toEqual([]);
   });
 
   it("never gives a route that takes no inspection, or a direct work item, the state cleared, and gives a stage that waits for the machine the state working", () => {
@@ -130,7 +153,7 @@ describe("lineState", () => {
 
 describe("LineState", () => {
   /** A reader's table of this build's rows, each to the words it says, as a window keeps one. */
-  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", stage: "stage", between: "between", usage: "usage", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", checks: "checks", check: "check", merged: "merged", closed: "closed", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
+  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", stage: "stage", between: "between", usage: "usage", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", wrote: "wrote", checks: "checks", check: "check", merged: "merged", closed: "closed", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
 
   it("hands `why` over as any name, so a window that reads a later daemon's row it has no words for names what it does with it, and no lookup gives it undefined in silence", () => {
     // A daemon of a later build may send a row this build's rule does not hold (H1 hands `why` over as a string).

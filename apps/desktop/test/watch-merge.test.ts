@@ -22,7 +22,7 @@ import { VIEW_FIELDS } from "../src/daemon/github";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { clean, roles } from "./chain-roles";
-import { type StandingWorld, TOKEN, client, standing, standingWorld } from "./chain-run";
+import { NO_WRITING, type StandingWorld, TOKEN, client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, VERSION, head } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
 import { git, writeStore } from "./repositories";
@@ -108,6 +108,12 @@ const delegatedWork = world(delegatedCleared);
  * `rules` holds; the workflow runs of a head are none, or what `runs` holds;
  * and the head lacks as many commits of the base as `behind` holds, or as
  * many as went through `pr merge`, as GitHub's base moves with each merge.
+ * The comments read of a pull request (`src/daemon/pull-request-comments.ts`),
+ * told from the read of the draft releases by its query's text, answers that
+ * nothing was written (`chain-run.ts#NO_WRITING`) and is noted nowhere, as
+ * `chain-run.ts`'s stand-in leaves it out of its calls: the watch owes it
+ * after each first read, at the end of its turn, so it would come among the
+ * calls a case lists after a merge as late as the turn's end.
  */
 function mergeGh(base: string) {
   const folder = join(base, "merge-gh");
@@ -117,6 +123,7 @@ function mergeGh(base: string) {
     gh,
     [
       `d='${folder}'`,
+      `if [ "$1 $2" = "api graphql" ]; then case "$*" in *reviewThreads*) echo '${NO_WRITING}'; exit 0 ;; esac; fi`,
       'printf \'%s %s\\n\' "$(basename "$PWD")" "$*" >> "$d/calls"',
       'case "$1 $2" in',
       '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',

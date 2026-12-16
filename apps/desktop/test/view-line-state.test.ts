@@ -3,13 +3,14 @@
 // over `src/shared/line-state.ts`): the state the daemon sent, read over the
 // rule's, the second row that follows its row, the six groups with their
 // headings, the inbox's sentence, the filter with the bell's choice, the
-// history, and the pull request's notification, which reads the line's row.
+// history, the pull request's notification, which reads the line's row, and
+// the notification of a person's writing on a pull request.
 // The rule itself stands in `line-state.test.ts`.
 import { describe, expect, it } from "vitest";
 import { inboxGroups, inboxLine, inboxSummary, lineText, stateHeading, workItemEntries } from "../src/renderer/view/line";
 import { BELL_CHOICE, filterChoices, filterMark, historyLines, matchWorkItems } from "../src/renderer/view/lists";
 import { pullRequestNotifications } from "../src/renderer/view/notifications";
-import type { PullRequest } from "../src/shared/protocol-github";
+import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { LineState, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, NOW, session } from "./view-fixtures";
 
@@ -17,6 +18,8 @@ import { KINDS, LOGIN, NOW, session } from "./view-fixtures";
 const sent = (id: number, state: LineState, fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, id, title: `Work item ${id}`, branch: `owlery/work-item-${id}`, state, ...fields });
 const is = (state: LineState["is"], why: LineState["why"], since: number | null = null): LineState => ({ is: state, why, since });
 const pullRequest = (checks: PullRequest["checks"]): PullRequest => ({ number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: "3f2a9c1", pushed: "3f2a9c1", checks, list: [], listCount: 0, readAt: 10, failure: null });
+/** A person's open comment event on the pull request, by `author`. */
+const wrote = (id: number, author: string | null, fields: Partial<CommentEvent> = {}): CommentEvent => ({ kind: "conversation", id, author, bot: false, review: null, place: null, url: `https://github.com/o/r/pull/12#issuecomment-${String(id)}`, written: "2026-12-15T09:00:00Z", since: NOW, words: true, taken: null, ...fields });
 
 describe("the state the window reads", () => {
   it("reads the state the daemon sent over what the rule would give, with its row and its time, and runs the rule on a work item that carries none", () => {
@@ -38,6 +41,14 @@ describe("the state the window reads", () => {
     expect(row(is("finished", "reviewed"), { route: { route: "review", destination: "stop" } })).toEqual({ says: "inspection", text: "Reviewed: the route takes no inspection" });
     expect(row(is("working", "checks"), { pullRequest: pullRequest("pending") })).toEqual({ says: "pull-request", text: "Checks running" });
     expect(row(is("working", "framing"))).toEqual({ says: "batch", text: "Its request is still being framed" });
+    // A person's writing that holds the line names who wrote the oldest of it and how many more people wrote such events; an approval, a bot's writing and writing set aside count for no one.
+    const writing = (...comments: CommentEvent[]) => row(is("waiting", "wrote", NOW), { pullRequest: { ...pullRequest("passed"), comments } });
+    expect(writing(wrote(1, "dana"))).toEqual({ says: "pull-request", text: "dana wrote on the pull request" });
+    expect(writing(wrote(1, "dana"), wrote(2, "dana"), wrote(3, "lee"), wrote(4, "kim", { kind: "review", review: "approved" }), wrote(5, "bot", { bot: true }), wrote(6, "ana", { taken: "set aside" }))).toEqual({ says: "pull-request", text: "dana wrote on the pull request (and 1 more person)" });
+    expect(writing(wrote(1, null), wrote(2, "lee"), wrote(3, "kim"))).toEqual({ says: "pull-request", text: "A deleted account wrote on the pull request (and 2 more people)" });
+    // The row a daemon sent that the pull request in the lists no longer holds says what its pane says, and so does another row the daemon sent over a pull request that holds writing.
+    expect(writing()).toEqual({ says: "state", text: "Running the tests" });
+    expect(row(is("waiting", "pane", NOW), { pullRequest: { ...pullRequest("passed"), comments: [wrote(1, "dana")] } })).toEqual({ says: "state", text: "Running the tests" });
     // A daemon of a later build may name a row this build's rule does not hold: the line says what its pane says, and no lookup gives it nothing.
     expect(row(is("working", "a row of a later build"))).toEqual({ says: "state", text: "Running the tests" });
   });
@@ -92,6 +103,27 @@ describe("the pull request's notification", () => {
     const notified = (state: LineState) => pullRequestNotifications([before], [sent(1, state, { pullRequest: pullRequest("passed") })], [], KINDS, undefined);
     expect(notified(is("cleared", "cleared"))).toEqual([{ workItemId: 1, title: "Work item 1", body: "Finished" }]);
     expect(notified(is("finished", "pull-request"))).toEqual([{ workItemId: 1, title: "Work item 1", body: "Finished" }]);
-    for (const state of [is("waiting", "pane", NOW), is("working", "stage", NOW), is("lapsed", "lapsed"), is("waiting", "question", NOW)]) expect(notified(state), state.why ?? "").toEqual([]);
+    for (const state of [is("waiting", "pane", NOW), is("working", "stage", NOW), is("lapsed", "lapsed"), is("waiting", "question", NOW), is("waiting", "wrote", NOW)]) expect(notified(state), state.why ?? "").toEqual([]);
+  });
+
+  it("tells once, for each work item, the person's writing the window did not hold, naming who wrote the first of it and how many came, beside a check's failure, and tells no bot's writing, none set aside or handed, and none of a muted work item or the one in front", () => {
+    const writtenOn = (comments: CommentEvent[], fields: Partial<WorkItem> = {}) => sent(1, is("waiting", "wrote", NOW), { pullRequest: { ...pullRequest("passed"), comments }, ...fields });
+    const notified = (before: WorkItem[], now: WorkItem, inFront: number | undefined = undefined) => pullRequestNotifications(before, [now], [], KINDS, inFront);
+    const told = (body: string) => [{ workItemId: 1, title: "Work item 1", body }];
+    const dana = wrote(1, "dana", { kind: "review", review: "changes-requested" });
+    expect(notified([writtenOn([])], writtenOn([dana]))).toEqual(told("dana wrote on the pull request"));
+    // A window that first holds the pull request, as at its start, tells what it holds that the person has not handed or set aside; an approval is a person's writing too.
+    expect(notified([], writtenOn([wrote(2, "lee", { taken: "set aside" }), dana, wrote(3, "kim", { kind: "review", review: "approved" }), wrote(4, "lee")]))).toEqual(told("dana wrote on the pull request (3 new)"));
+    // Writing the window held is told no more, and an event is one by its kind and its id.
+    expect(notified([writtenOn([dana])], writtenOn([dana, wrote(5, "lee")]))).toEqual(told("lee wrote on the pull request"));
+    expect(notified([writtenOn([])], writtenOn([dana, wrote(5, "lee")]))).toEqual(told("dana wrote on the pull request (2 new)"));
+    expect(notified([writtenOn([dana])], writtenOn([{ ...dana, words: false, since: NOW + 1 }]))).toEqual([]);
+    expect(notified([writtenOn([dana])], writtenOn([dana, { ...dana, kind: "line" }]))).toEqual(told("dana wrote on the pull request"));
+    for (const quiet of [wrote(6, "bot", { bot: true }), wrote(7, "lee", { taken: 2 })]) expect(notified([writtenOn([])], writtenOn([quiet])), String(quiet.id)).toEqual([]);
+    expect(notified([writtenOn([])], writtenOn([dana], { muted: true }))).toEqual([]);
+    expect(notified([writtenOn([])], writtenOn([dana]), 1)).toEqual([]);
+    // A check that failed at the head is told first, then the writing.
+    const failing = writtenOn([dana], { pullRequest: { ...pullRequest("failed"), comments: [dana], failedChecks: [{ name: "build", link: null, head: "3f2a9c1", since: NOW, output: "kept" }] } });
+    expect(notified([writtenOn([])], failing).map(({ body }) => body)).toEqual(["Check failed: build", "dana wrote on the pull request"]);
   });
 });

@@ -1,6 +1,6 @@
 // What the daemon reads from GitHub through the person's `gh`: an issue,
-// and a work item's pull request with its checks and what GitHub says of its
-// merge.
+// and a work item's pull request with its checks, what GitHub says of its
+// merge, and what logins other than the person's own wrote on it.
 
 /** One check of a pull request, as GitHub last listed it: its name, its state read into one of three, and its address, or null where GitHub gave none. */
 export interface PullRequestCheck {
@@ -65,6 +65,56 @@ export interface PullRequest {
   failedChecks?: FailedCheck[];
   /** The whole id of the commit GitHub gives as the merge commit of a pull request that reads `merged`, set by a read that found it merged, which the hold of a work item built after this one reads (`daemon/prerequisite-hold.ts`). Absent on any other, and on one a daemon of an earlier build stored. */
   mergeCommit?: string;
+  /** One event for each review, comment on the diff and comment of the conversation that a login other than the person's own wrote, as the last comments read that succeeded gave them, oldest first (`daemon/comment-events.ts#commentsAfter`). It carries no text, which a client asks for with `readPullRequestComments`. It is absent where no such event stands, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */
+  comments?: CommentEvent[];
+}
+
+/**
+ * What a login other than the person's own wrote on a followed pull request,
+ * as the daemon stores it: one event while its `kind` and its `id` are the
+ * same across reads. `kind` is `review` for a review, `line` for a comment on
+ * a line or a file of the diff, and `conversation` for a comment of the pull
+ * request's conversation; `id` the whole number GitHub gives it as its
+ * `databaseId`; `author` the author's login, or null where GitHub gives none,
+ * as for a deleted account; `bot` whether GitHub names the author's type
+ * `Bot`; `review` what a review says, and null for the other kinds; `place`
+ * where a comment on the diff stands, and null for the other kinds; `url` its
+ * address on GitHub; `written` GitHub's time of it in ISO 8601; `since` the
+ * daemon's clock in milliseconds at the first comments read that listed it;
+ * `words` whether its text holds more than white space; and `taken` null while
+ * the person has neither handed it to the crafter nor set it aside,
+ * `set aside`, or the number of the batch it was handed in.
+ */
+export interface CommentEvent {
+  kind: "review" | "line" | "conversation";
+  id: number;
+  author: string | null;
+  bot: boolean;
+  review: "approved" | "changes-requested" | "commented" | null;
+  place: CommentPlace | null;
+  url: string;
+  written: string;
+  since: number;
+  words: boolean;
+  taken: null | "set aside" | number;
+}
+
+/**
+ * Where a comment on the diff stands: the file's `path`; its `lines`, the
+ * first and the last, from GitHub's `startLine` and `line`, or from
+ * `originalStartLine` and `originalLine` where GitHub reads the thread as
+ * outdated, and null for a comment on a file with no line; its `side`, `old`
+ * for GitHub's `LEFT` and `new` for `RIGHT`; `commit`, the whole id of the
+ * commit GitHub gives the comment, or its original commit where the thread is
+ * outdated; and `outdated` and `resolved` as GitHub reads the thread.
+ */
+export interface CommentPlace {
+  path: string;
+  lines: { first: number; last: number } | null;
+  side: "old" | "new";
+  commit: string;
+  outdated: boolean;
+  resolved: boolean;
 }
 
 /**

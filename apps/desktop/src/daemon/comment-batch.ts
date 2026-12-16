@@ -1,7 +1,9 @@
-// The record of a batch of the person's line comments: the file
+// The record of a batch of the person's line comments, or of comments others
+// wrote on the work item's pull request that the person handed over: the file
 // `trail/comments/batch-<N>.md` of a work item's directory
 // (`chain/record-names.ts#COMMENTS_FOLDER`), written from the work item's
-// pending comments when the person sends them, and read back into its
+// pending comments when the person sends them, or from the comment events the
+// person hands (`frame/design.md` H4 of #71), and read back into its
 // comments and their closes. Its findings and close blocks keep a round
 // record's grammar, read through `round-record.ts#readFindings`, with a block
 // of its own (`record-blocks.ts#COMMENT_BATCH_BLOCK`) in the round block's
@@ -14,8 +16,9 @@
 //
 // It reads no file, so a test and the daemon read alike.
 import type { DiffLine, DiffSide, DiffSource } from "../shared/protocol-diff";
+import type { CommentEvent } from "../shared/protocol-github";
 import { findingSections, readFindings, type Close, type Finding } from "./round-record";
-import { gfmLines } from "./markdown-walk";
+import { type Fence, fenceCloses, fenceOpener, gfmLines } from "./markdown-walk";
 import { CLOSE_BLOCK, COMMENT_BATCH_BLOCK, FINDING_BLOCK, type Kind, field, read } from "./record-blocks";
 
 /** The kinds a batch's record holds. */
@@ -42,11 +45,31 @@ export interface BatchComment {
   text: string;
 }
 
+/**
+ * One comment event of the work item's pull request as the writer takes it
+ * when the person hands it to the crafter: what the event holds of its
+ * author, what it is, its place on the diff and its address
+ * (`protocol-github.ts#CommentEvent`), its text, and GitHub's diff hunk of a
+ * comment on the diff, or null, as the daemon keeps them
+ * (`pull-request-comments.ts#CommentText`).
+ */
+export interface HandedComment {
+  event: Pick<CommentEvent, "kind" | "author" | "bot" | "review" | "place" | "url">;
+  text: string;
+  hunk: string | null;
+}
+
 /** How many characters of a comment's first line its heading holds before it is cut. */
 export const HEADING_CHARS = 80;
 
 /** The line that stands above the person's words in each comment's section. */
 export const WORDS_LINE = "The person's words:";
+
+/** The line that stands above the words of a comment handed from the pull request, which also tells its section from one of the person's own (`readBatchRecord`). */
+export const HANDED_WORDS_LINE = "The words on the pull request:";
+
+/** The place a `location:` line names for a review or a conversation comment, which is on the pull request as a whole. */
+export const WHOLE_PULL_REQUEST = ".";
 
 /** What a line's kind is written with in front of its text: `+`, `-` or a space. */
 const MARK: Record<DiffLine["kind"], string> = { added: "+", removed: "-", context: " " };
@@ -72,9 +95,75 @@ export function locatable(path: string): boolean {
   return LOCATED.test(path);
 }
 
-/** The heading of a batch's record. */
-export function batchHeading(batch: number, workItem: string): string {
-  return `# Line comments, batch ${String(batch)}: ${workItem}`;
+/** The heading of a batch's record: of line comments, or of comments handed from the pull request where every comment of the batch is one. */
+export function batchHeading(batch: number, workItem: string, handed = false): string {
+  return `# ${handed ? "Comments from the pull request" : "Line comments"}, batch ${String(batch)}: ${workItem}`;
+}
+
+/** Whether a comment the writer takes was handed from the pull request. */
+function isHanded(comment: BatchComment | HandedComment): comment is HandedComment {
+  return "event" in comment;
+}
+
+/** What an event is, as the line of a handed comment names it. */
+function handedWhat(event: HandedComment["event"]): string {
+  if (event.kind === "review") return event.review === "approved" ? "an approval" : event.review === "changes-requested" ? "a request for changes" : "a review's comment";
+  if (event.kind === "line") return event.place?.lines ? "a comment on lines of the diff" : "a comment on a file of the diff";
+  return "a comment of the conversation";
+}
+
+/** The line of a handed comment's section that names its author, or a deleted account, whether GitHub names the author a bot, what it is and its address on GitHub. */
+export function handedSays(event: HandedComment["event"]): string {
+  const who = event.author === null ? "a deleted account" : `\`${event.author}\``;
+  return `Written on the pull request by ${who}${event.bot ? ", which GitHub names a bot," : ""} as ${handedWhat(event)}: ${event.url}`;
+}
+
+/** The place a handed comment's `location:` names: its path and its lines, its path where it has no line, and the pull request as a whole for a review or a conversation comment. */
+function handedLocation(event: HandedComment["event"]): string {
+  const place = event.place;
+  if (place === null) return WHOLE_PULL_REQUEST;
+  if (place.lines === null) return place.path;
+  return place.lines.first === place.lines.last ? `${place.path}:${String(place.lines.first)}` : `${place.path}:${String(place.lines.first)}-${String(place.lines.last)}`;
+}
+
+/** A text from GitHub with each line end written as `\n`, as a person's words are kept (`daemon-line-comments.ts#wordsOf`). */
+const lineEnds = (text: string): string => text.replace(/\r\n?/gu, "\n");
+
+/** Why a handed comment cannot be written into a batch's record, or null where it can. */
+function handedUnwritable(comment: HandedComment, number: number): string | null {
+  const which = `comment ${String(number)}`;
+  const place = comment.event.place;
+  if (place !== null && !locatable(place.path)) return `${which} is on \`${place.path}\`, and a \`location:\` line takes no path that holds white space, a colon, a \`#\` or a backtick, or that opens with \`/\``;
+  const lines = place?.lines ?? null;
+  if (lines !== null && (!Number.isSafeInteger(lines.first) || !Number.isSafeInteger(lines.last) || lines.first < 1 || lines.last < lines.first)) return `${which} names the lines ${String(lines.first)} to ${String(lines.last)}, and a span runs from a line of 1 or more to one no lower`;
+  if (comment.text.trim() === "") return `${which} holds no words`;
+  if (/[\r\n]/u.test(`${comment.event.author ?? ""}${comment.event.url}${place?.commit ?? ""}`)) return `${which} holds a line end in its author, its address or its commit, which its line cannot hold`;
+  return null;
+}
+
+/**
+ * The lines of a handed comment's section after its finding block: where it
+ * has lines, the sentence of its side, its lines and its commit whole, and
+ * whether GitHub reads it as outdated; the line of its author, what it is and
+ * its address (`handedSays`); GitHub's diff hunk where it has one, in a fenced
+ * block of the info string `diff`; and its words under `HANDED_WORDS_LINE` in
+ * a fenced block of the info string `text`.
+ */
+function handedLines(comment: HandedComment): string[] {
+  const place = comment.event.place;
+  const lines = place?.lines ?? null;
+  const span = lines === null ? "" : lines.first === lines.last ? `line ${String(lines.first)}` : `lines ${String(lines.first)} to ${String(lines.last)}`;
+  const hunk = comment.hunk === null ? "" : lineEnds(comment.hunk).replace(/\n+$/u, "");
+  return [
+    ...(place === null || lines === null ? [] : [`The ${place.side} side's ${span}, at commit \`${place.commit}\`${place.outdated ? ", which GitHub reads as outdated" : ""}.`, ""]),
+    handedSays(comment.event),
+    "",
+    ...(hunk === "" ? [] : [...fenced("diff", hunk.split("\n")), ""]),
+    HANDED_WORDS_LINE,
+    "",
+    ...fenced("text", lineEnds(comment.text).trim().split("\n")),
+    "",
+  ];
 }
 
 /** A side of a source as a sentence names it. */
@@ -136,16 +225,25 @@ function unwritable(comment: BatchComment, number: number): string | null {
  * (`spanSaid`), a fenced block of the span's lines, each opened by `+`, `-`
  * or a space as its kind is and with the carriage return at its end left
  * out (`lineWritten`), and the person's words in a fenced block of their own
- * under `WORDS_LINE`. Each fence is longer than every run of backticks the
+ * under `WORDS_LINE`. A comment handed from the pull request holds the
+ * `location:` of `handedLocation` and the lines of `handedLines` in their
+ * place, its words with each line end written as `\n`, and a record whose
+ * comments are all handed takes the heading of `batchHeading` for them.
+ * Each fence is longer than every run of backticks the
  * block holds, so every other character of the lines and the words stands
  * as given. It throws an error that names the first comment it
- * cannot write (`unwritable`), where it is given none, and where the reader
+ * cannot write (`unwritable`, `handedUnwritable`), where it is given none, and where the reader
  * would refuse the record, as it refuses a day or a head that does not read.
  */
-export function batchRecordText(given: { workItem: string; batch: number; sent: string; head: string; comments: readonly BatchComment[] }): string {
+export function batchRecordText(given: { workItem: string; batch: number; sent: string; head: string; comments: readonly (BatchComment | HandedComment)[] }): string {
   if (given.comments.length === 0) throw new Error("a batch holds one comment or more, and it was given none");
   const sections = given.comments.flatMap((comment, index) => {
     const number = index + 1;
+    if (isHanded(comment)) {
+      const why = handedUnwritable(comment, number);
+      if (why !== null) throw new Error(why);
+      return [commentHeading(number, lineEnds(comment.text).trim()), "", "```iadd", "severity: must", `location: \`${handedLocation(comment.event)}\``, "```", "", ...handedLines(comment)];
+    }
     const why = unwritable(comment, number);
     if (why !== null) throw new Error(why);
     const location = comment.first === comment.last ? `${comment.path}:${String(comment.first)}` : `${comment.path}:${String(comment.first)}-${String(comment.last)}`;
@@ -167,21 +265,22 @@ export function batchRecordText(given: { workItem: string; batch: number; sent: 
       "",
     ];
   });
-  const text = [batchHeading(given.batch, given.workItem), "", "```iadd", `batch: ${String(given.batch)}`, `sent: ${given.sent}`, `head: ${given.head}`, "by: the person", "```", "", "## Findings", "", ...sections].join("\n");
+  const text = [batchHeading(given.batch, given.workItem, given.comments.every(isHanded)), "", "```iadd", `batch: ${String(given.batch)}`, `sent: ${given.sent}`, `head: ${given.head}`, "by: the person", "```", "", "## Findings", "", ...sections].join("\n");
   const back = readBatchRecord(text);
   const [refused] = back.refusals;
   if (refused !== undefined) throw new Error(`the reader refuses line ${String(refused.line)} of the batch's record: ${refused.why}`);
   return text;
 }
 
-/** One comment of a batch as its record holds it: its number and heading, the place its `location:` names with the span's first and last line, the side its section's sentence names, or null where the sentence names none, the section's text outside its blocks, and its close, null while it is open. */
+/** One comment of a batch as its record holds it: its number and heading, the place its `location:` names with the span's first and last line, or null for each where it names none, as a comment handed from the pull request may, the side its section's sentence names, or null where the sentence names none, whether it was handed from the pull request, the section's text outside its blocks, and its close, null while it is open. */
 export interface BatchCommentRead {
   number: number;
   heading: string;
   path: string;
-  first: number;
-  last: number;
+  first: number | null;
+  last: number | null;
   side: "old" | "new" | null;
+  handed: boolean;
   body: string;
   close: Close | null;
 }
@@ -197,13 +296,29 @@ export interface BatchRecord {
 const NO_BATCH_BLOCK = "no batch block: a batch's record opens with one `iadd` block that holds `batch:`, `sent:`, `head:` and `by:`, outside every comment";
 const SECOND_BATCH = "a second batch block: a batch's record holds one, outside every comment";
 
-/** A comment as its finding gives it, with its section's text outside its blocks, or the refusal of a finding whose `location:` names more than one place or no span. */
+/** The lines of a text that stand outside every fenced block of it, the fences' own lines left out too. */
+function unfenced(text: string): string[] {
+  const kept: string[] = [];
+  let open: Fence | null = null;
+  for (const line of gfmLines(text)) {
+    if (open !== null) {
+      if (fenceCloses(line, open)) open = null;
+      continue;
+    }
+    open = fenceOpener(line);
+    if (open === null) kept.push(line);
+  }
+  return kept;
+}
+
+/** A comment as its finding gives it, with its section's text outside its blocks, or the refusal of a finding whose `location:` names more than one place, or names no span where the section is the person's own and not one handed from the pull request, whose text holds `HANDED_WORDS_LINE` outside its fenced blocks. */
 function commentOf(finding: Finding, body: string): BatchCommentRead | { line: number; why: string } {
+  const handed = unfenced(body).includes(HANDED_WORDS_LINE);
   const [place, ...more] = finding.places;
   const [, first, last] = /^([0-9]+)(?:-([0-9]+))?$/u.exec(place?.lines ?? "") ?? [];
-  if (place === undefined || more.length > 0 || first === undefined) return { line: finding.line, why: `${finding.heading} — a comment's \`location:\` names one path with the line or the span of lines it is on` };
+  if (place === undefined || more.length > 0 || (first === undefined && !handed)) return { line: finding.line, why: `${finding.heading} — a comment's \`location:\` names one path with the line or the span of lines it is on, and one handed from the pull request may name its path alone or \`${WHOLE_PULL_REQUEST}\`` };
   const [, side] = /^The (old|new) side's /u.exec(body) ?? [];
-  return { number: finding.number, heading: finding.heading, path: place.path, first: Number(first), last: Number(last ?? first), side: side === "old" || side === "new" ? side : null, body, close: finding.close };
+  return { number: finding.number, heading: finding.heading, path: place.path, first: first === undefined ? null : Number(first), last: first === undefined ? null : Number(last ?? first), side: side === "old" || side === "new" ? side : null, handed, body, close: finding.close };
 }
 
 /**
@@ -213,8 +328,10 @@ function commentOf(finding: Finding, body: string): BatchCommentRead | { line: n
  * lines at both ends left out, and the one batch block outside every
  * comment. A record with no batch block and no other refusal is refused with
  * that sentence alone, and a second batch block is refused at its line. A
- * comment whose `location:` names more than one place, or no line, is
- * refused and not returned.
+ * comment whose `location:` names more than one place, or a comment of the
+ * person's own whose `location:` names no line, is refused and not returned;
+ * a comment handed from the pull request may name a path with no line, or
+ * the pull request as a whole (`WHOLE_PULL_REQUEST`).
  */
 export function readBatchRecord(text: string): BatchRecord {
   const got = readFindings(text, BATCH_RECORD);

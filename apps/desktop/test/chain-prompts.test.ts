@@ -10,7 +10,7 @@ import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "
 import { rulingPrompt } from "../src/daemon/chain/judgments";
 import { takenWorkSays } from "../src/daemon/chain/standing";
 import { undecidedAsk } from "../src/daemon/chain/answers";
-import { commentsPrompt } from "../src/daemon/chain/comments-prompt";
+import { HANDED_SAYS, NOTHING_ON_GITHUB, commentsPrompt } from "../src/daemon/chain/comments-prompt";
 import { givenInspection, givenQuestions } from "./chain-roles";
 import { A, B, DIRECTORY, HEADING, NAME } from "./chain-work-item";
 
@@ -353,7 +353,7 @@ describe("a stage's prompt", () => {
   });
 
   it("gives the pass of a batch of line comments the form of a `closes:` block for every comment, says that it edits no line of the batch's record, and names the sentence the chain's last pass stopped with where one is given (#869 Scope items 6 and 8)", () => {
-    const comment = { number: 1, heading: "### 1. End the greeting", path: "feature.txt", first: 1, last: 1, side: "new" as const, body: "The person's words: End it.", close: null };
+    const comment = { number: 1, heading: "### 1. End the greeting", path: "feature.txt", first: 1, last: 1, side: "new" as const, handed: false, body: "The person's words: End it.", close: null };
     const given = { batch: 1, worktree: WORKTREE, directory: DIRECTORY, comments: [comment], drafts: [], runs: NO_RUNS };
     const lines = commentsPrompt(given).shown.split("\n");
     const at = lines.findIndex((line) => line.startsWith("Make each fix in that worktree"));
@@ -377,6 +377,28 @@ describe("a stage's prompt", () => {
     expect(commentsPrompt(given).shown).not.toContain("last pass stopped");
     expect(commentsPrompt({ ...given, rewritten: true }).shown).toContain(`- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\`\n${REWRITTEN("the batch's record", "comment")}\n`);
     expect(commentsPrompt(given).shown).not.toContain("wrote it back");
+  });
+
+  it("names a batch of comments handed from the pull request as such, each with its place as its location names it and the line that says another login wrote it there and the person handed it, and has the pass write nothing on GitHub (#71 Scope item 10)", () => {
+    const handed = (number: number, path: string, first: number | null) => ({ number, heading: `### ${String(number)}. Rename it`, path, first, last: first, side: null, handed: true, body: "Written on the pull request by `lee` as a request for changes: https://github.com/o/p/pull/1#pullrequestreview-9", close: null });
+    const given = { batch: 2, worktree: WORKTREE, directory: DIRECTORY, comments: [handed(1, ".", null), handed(2, "docs/notes.md", null), handed(3, "src/a.ts", 4)], drafts: [], runs: NO_RUNS };
+    const shown = commentsPrompt(given).shown;
+    expect(shown.split("\n")[0]).toContain("The fix pass of the comments handed from the pull request, batch 2, of the work item");
+    expect(shown).toContain("Other people wrote these comments on the work item's pull request, and the person handed them to you together. Each is a finding of the record, as the record holds it:");
+    expect(shown).toContain(`### 1. Rename it\n\nPlace: the pull request as a whole, \`.\`\n\n${HANDED_SAYS}\n\nWritten on the pull request by \`lee\``);
+    expect(shown).toContain(`### 2. Rename it\n\nPlace: \`docs/notes.md\`\n\n${HANDED_SAYS}\n\n`);
+    expect(shown).toContain(`### 3. Rename it\n\nPlace: \`src/a.ts:4\`\n\n${HANDED_SAYS}\n\n`);
+    expect(shown).toContain(`\n${NOTHING_ON_GITHUB}\n`);
+    // A batch of the person's own comments says neither, and one that holds both names both.
+    const mine = { ...handed(4, "src/a.ts", 4), handed: false };
+    const alone = commentsPrompt({ ...given, comments: [mine] }).shown;
+    expect(alone.split("\n")[0]).toContain("The fix pass of the person's line comments, batch 2");
+    expect(alone).toContain("The person left these comments on the work item's lines and sent them together.");
+    for (const said of [HANDED_SAYS, NOTHING_ON_GITHUB]) expect(alone).not.toContain(said);
+    const both = commentsPrompt({ ...given, comments: [mine, handed(5, ".", null)] }).shown;
+    expect(both.split("\n")[0]).toContain("The fix pass of the person's line comments and the comments handed from the pull request, batch 2");
+    expect(both).toContain("The person left some of these comments on the work item's lines, and handed the others from what other people wrote on its pull request, and sent them together.");
+    expect(both).toContain(`### 4. Rename it\n\nPlace: \`src/a.ts:4\`\n\nWritten on`);
   });
 
   it("gives a fix pass after the orchestrator's settlement each open finding it left to fix with the settlement's grounds and its decision, and none it rejected or deferred or that the record holds closed (#538 scenario 6)", () => {

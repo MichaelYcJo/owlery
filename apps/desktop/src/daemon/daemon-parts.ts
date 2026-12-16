@@ -1,0 +1,189 @@
+// The record of the parts the daemon's root builds, and what the root hands
+// each builder of its own. The root (`daemon.ts#Daemon`) holds every part in
+// one record, each under its name, and calls the builders
+// (`daemon-wiring-*.ts`) in the order the parts are built, since a part's
+// construction can read or write what an earlier one left. Each builder puts
+// its group's parts into the record, and a part's arrow reaches another part
+// through the record when it is called, so a part a later builder puts in is
+// read only after it stands. A new subject's name and its description go into
+// `DaemonParts`, and its construction into its group's builder
+// (docs/architecture.md *Overall layout*).
+import type { WebSocket } from "ws";
+import type { DaemonOptions } from "./daemon";
+import type { StageModelsStore } from "./stage-models";
+import type { StageRangesStore } from "./stage-ranges";
+import type { WorkflowReader } from "./workflow-choice";
+import type { LastLook } from "./last-look";
+import type { MachineSubject } from "./daemon-machine";
+import type { Handlers } from "./daemon-handlers";
+import type { AccountStore } from "./accounts";
+import type { AccountsSubject } from "./daemon-accounts";
+import type { PanesSubject, Session } from "./daemon-panes";
+import type { ResumeSubject } from "./daemon-resume";
+import type { ConversationsSubject } from "./daemon-conversations";
+import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
+import type { RecordRead, RecordSubject } from "./daemon-record";
+import type { WordSubject } from "./daemon-word";
+import type { WordTries } from "./word-tries";
+import type { RouteSubject } from "./daemon-route";
+import type { RepositoriesSubject } from "./daemon-repositories";
+import type { AdoptionsSubject } from "./daemon-adoptions";
+import type { SharedGitHubSubject } from "./daemon-shared-github";
+import type { DraftsSubject } from "./daemon-drafts";
+import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
+import type { ArchiveSubject } from "./daemon-archive";
+import type { CreationSubject } from "./daemon-creation";
+import type { ReadyKeeper } from "./ready-worktree";
+import type { ReleasesSubject } from "./daemon-releases";
+import type { ReadsSubject } from "./daemon-reads";
+import type { DiffsSubject } from "./daemon-diffs";
+import type { LineCommentsSubject } from "./daemon-line-comments";
+import type { LineCommentStore } from "./line-comments";
+import type { HandGitSubject } from "./daemon-hand-git";
+import type { TurnBounds } from "./turn-bounds";
+import type { PullRequestSubject } from "./daemon-pull-request";
+import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
+import type { OpenPullRequestSubject } from "./daemon-open-pull-request";
+import type { ChainStartSubject } from "./daemon-chain-start";
+import type { ChainStageSubject } from "./daemon-chain-stage";
+import type { ChainRunSubject } from "./daemon-chain-run";
+import type { PrerequisitesSubject } from "./daemon-prerequisites";
+import type { UsageHoldSubject } from "./daemon-usage-hold";
+import type { GateSubject } from "./daemon-gate";
+import type { ClientsSubject } from "./daemon-clients";
+import type { Ledger } from "./ledger";
+import type { ModelOutcomes } from "./model-outcomes";
+import type { RecordTimes } from "./record-times";
+import type { RepositoryStore } from "./repositories";
+import type { BaseFetches } from "./worktree-bases";
+import type { SourceReads } from "./source-reads";
+import type { CommitBounds } from "./worktree-stands";
+
+/** Every part the root builds, each under its name, in the order the builders build them. */
+export interface DaemonParts {
+  store: RepositoryStore;
+  /** The logins of the person's agent and the default one. */
+  accounts: AccountStore;
+  /** The accounts: their adds and sign-ins, their removal, the default one and their names, the read of their logins, the config folders a launch under one is given, and the refresh of their usage. */
+  accountsSubject: AccountsSubject<Session>;
+  /** The cost ledger: one entry for each headless session that ended and for each run of a check that ended. Between two reads it holds in memory only the entries whose append failed. */
+  ledger: Ledger;
+  /** The work items that cleared, one line for each commit an inspection cleared at, in the run folder beside the ledger, which the routing's recommendation of a model reads. */
+  outcomes: ModelOutcomes;
+  /** The chain's start: the start of a work item's chain, after a creation and by a hand-over among it, the resume of a chain that rests, the start again of a chain the daemon's end cut, the hold of a request's batch, why a chain cannot start, and the write of a chain's state. */
+  chainStart: ChainStartSubject;
+  lastLook: LastLook;
+  /** The fetches of the bases work items start from: a form's and a creation's of one branch are one fetch. */
+  fetches: BaseFetches;
+  stageModels: StageModelsStore;
+  stageRanges: StageRangesStore;
+  /** The line comments: a work item's pending comments, kept in `line-comments.json` of the run folder, and the send that commits them as one batch. */
+  comments: LineCommentStore;
+  /** The machine: its caps, the measures of the agents' memory and of the worktrees, the turns of the heavy commands, its reading, and the hold that keeps the Mac awake. */
+  machine: MachineSubject;
+  /** The ready worktrees: the switch of each repository, the worktree made ahead with its setup run at the machine's last place, its refresh, and the ones it finds again at the daemon's start. */
+  ready: ReadyKeeper;
+  /** When the daemon first read each block of each work item's record in its state. The record holds no clock. */
+  times: RecordTimes;
+  /** The bounds of the panes' turns, from each prompt to the turn's end, and each work item's last turn, which the diffs read. */
+  turns: TurnBounds;
+  /** The panes: a pane's start and its process, the change of a running pane's account, the setup of a new worktree in a pane, the session log of a pane's agent, and the events and the state of that agent. */
+  panes: PanesSubject;
+  /** The resume: the pane records that outlive the daemon, the ended panes listed again from them, and the start of an ended pane's agent again on its conversation. */
+  resume: ResumeSubject;
+  /** The conversations of a repository: the list of the conversations the agent's CLI keeps for its folders, and the bring-in of one into a work item. */
+  conversations: ConversationsSubject;
+  /** The role sessions: a headless session's start, its time limit and its stop, its scratch folder and what it may write, the queue for a place under the cap on agents, and its entry of the ledger. */
+  roleSessions: RoleSessionsSubject;
+  /** The record: the decisions, the questions and the steps of a work item's record, its read for the lists, and the times of its blocks. */
+  record: RecordSubject;
+  /** The route: the person's change of a work item's route in its view and its commit, the models a routing names and the person's default and range of each stage, and what the chain command asks and keeps of a route. */
+  route: RouteSubject;
+  /** The person's word: a reversal, an answer, a step marked taken and the batch of a request's answers, and the commit of the person's words with its pass and its retries. */
+  word: WordSubject;
+  /** The work items: what a person sets on one, its rename and deletion, the end of its sessions, why nothing runs in it, the stage a pane told of it, and a work item as the lists carry it. */
+  workItems: WorkItemsSubject;
+  /** The archive and the restore: the plan and the act of an archive that removes a work item's folder and keeps its work in a store of the run folder, the archive that keeps the folder, the plan and the act of a restore, and the stores the daemon finds at its start. */
+  archive: ArchiveSubject;
+  /** The draft releases of the repositories: when the daemon reads each one's through the person's `gh`, and what it holds of what it read. */
+  drafts: DraftsSubject;
+  /** The repositories: adding, setting and removing one, its groups, its records place, and a repository as the lists carry it. */
+  repositories: RepositoriesSubject;
+  /** The shared workflows and inspector modules of a repository: the listing of a source, the repository's own files and its copies with each one's state, and the plan and the commit of an adoption or an update. */
+  adoptions: AdoptionsSubject;
+  /** The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for. */
+  sharedGitHub: SharedGitHubSubject;
+  /** The creation of a work item, from issues and by hand-over among it, its plan, the fetch of its base, and the reads of the issues it picks from. */
+  creation: CreationSubject;
+  /** The releases: the dialog that opens one from a milestone's issues, its opening's steps, and the releases the lists carry, kept in `releases.json` of the run folder. */
+  releases: ReleasesSubject;
+  /** The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet. */
+  reads: ReadsSubject;
+  /** The diffs: a client's reads of a work item's Changes tab, a source's files, one file's hunks and a file as a commit holds it. */
+  diffs: DiffsSubject;
+  lineComments: LineCommentsSubject;
+  /** The person's own git acts in the Changes tab: a file or a hunk staged or unstaged, in the worktree's turn of the commits of a person's words (`wordCommits`), which the close waits for. */
+  handGit: HandGitSubject;
+  /** The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with. */
+  pullRequest: PullRequestSubject;
+  /** The press of "Merge" in a work item's view: the person's own merge of its pull request. */
+  mergePullRequest: MergePullRequestSubject;
+  /** A person's press that opens a work item's pull request (`daemon-open-pull-request.ts`). */
+  openPullRequest: OpenPullRequestSubject;
+  /** The chain's stage: one stage of a chain as a headless session of its role, the commit of its records, where they are written, and the listing a crafter's stage runs. */
+  chainStage: ChainStageSubject;
+  /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
+  gate: GateSubject;
+  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at each write of the store, and the pull requests the watch reads for it. */
+  prerequisites: PrerequisitesSubject;
+  /** The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs. */
+  chainRun: ChainRunSubject;
+  /** The hold on the usage limit: its turn at a reset, at each change of the values, the share or an account, and at the daemon's start, and the press of "Start now". */
+  usageHold: UsageHoldSubject;
+  /** The handler of each kind of message a client sends after its hello. */
+  handlers: Handlers;
+  /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit. */
+  clientsSubject: ClientsSubject;
+}
+
+/**
+ * What the root hands each builder of its own: its options, the record the
+ * builder puts its parts into, the state the parts share, which the root
+ * holds and describes, and the root's own uses.
+ */
+export interface Wiring {
+  readonly options: DaemonOptions;
+  readonly parts: DaemonParts;
+  /** The one reader of a work item's workflow the parts that launch a stage and that say its model share. */
+  readonly workflowOf: WorkflowReader;
+  readonly sessions: Map<number, Session>;
+  readonly clients: Map<WebSocket, Set<number>>;
+  readonly headless: Map<number, HeadlessSession>;
+  readonly chainStaged: Set<number>;
+  readonly idleWaits: Set<() => void>;
+  readonly recordsRead: Map<number, RecordRead>;
+  readonly sources: SourceReads;
+  readonly commitCounts: Map<number, number | null>;
+  readonly aheadCounts: Map<number, { ahead: number; behind: number } | null>;
+  readonly wordCommits: Map<string, Promise<void>>;
+  readonly words: Map<string, Promise<void>>;
+  readonly ending: AbortController;
+  readonly routeTries: Map<number, WordTries>;
+  readonly routeHeld: Set<number>;
+  readonly routeRunning: Set<number>;
+  readonly branches: Map<number, BranchReading>;
+  readonly renaming: Set<number>;
+  readonly archiving: Set<number>;
+  readonly deleting: Set<number>;
+  readonly chains: Map<number, Promise<void>>;
+  readonly closes: Promise<void>;
+  readonly branchReads: Set<Promise<void>>;
+  readonly pullRequestDue: Map<number, number>;
+  readonly turnWaits: (() => void)[];
+  /** Whether the root has closed. */
+  readonly isClosed: () => boolean;
+  /** The root's queue of what takes or gives up a folder or a branch (`daemon.ts#Daemon.queueChange`). */
+  readonly queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */
+  readonly commitBounds: () => CommitBounds;
+}
