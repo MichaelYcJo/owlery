@@ -522,6 +522,10 @@
       #back .earlier-run .run { font-family: var(--font-fact); }
       #back .earlier-run .lapse, #back .earlier-run .cost { overflow-wrap: anywhere; }
       #back .earlier-run .subject, #back .earlier-run .made-outside { color: var(--ink-muted); }
+      /* What came back on an earlier inspection's way back stands under its cost, one sentence for each failed check and comment, with the crafter's answer to a rejected one under it in the muted ink. */
+      #back .earlier-run .came-back { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+      #back .earlier-run .came-back p { overflow-wrap: anywhere; }
+      #back .earlier-run .came-back .answer { color: var(--ink-muted); white-space: pre-wrap; user-select: text; }
       #back .back-record { display: grid; grid-template-columns: var(--fact-label) minmax(0, 1fr); gap: var(--space-2) var(--space-5); margin: var(--space-7) 0 0; }
       #back .back-record dt { color: var(--ink-muted); }
       #back .back-record dd { margin: 0; overflow-wrap: anywhere; }
@@ -794,9 +798,12 @@
       #pull-request-list .words { flex: none; font-size: var(--size-caption); }
       #pull-request-list li.failed-check { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
       #pull-request-list li.failed-check > .row { flex: 1; width: auto; min-width: 0; }
+      /* A failed check's box that picks it for the hand to the crafter stands before its row, and a handed check's batch stands after it in the muted ink. */
+      #pull-request-list .check-pick { flex: none; margin: 0 0 0 var(--space-2); }
+      #pull-request-list .check-state { flex: none; font-size: var(--size-caption); color: var(--ink-muted); }
       #pull-request-list .check-says, #pull-request-list .output-note { flex-basis: 100%; padding: 0 var(--space-2); font-size: var(--size-caption); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
       #pull-request-list .check-output { flex-basis: 100%; box-sizing: border-box; padding: 0 var(--space-2) var(--space-2); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      /* What others wrote on the pull request, under the checks' rows: a row for each event, the people's first and the bots' under their label, each with its box, its author, what it is, its place as a button in the fixed-width face, its age, its text whole and selectable, and what the person did with it beside the link to GitHub; then "Set aside" and its refusal. */
+      /* What others wrote on the pull request, under the checks' rows: a row for each event, the people's first and the bots' under their label, each with its box, its author, what it is, its place as a button in the fixed-width face, its age, its text whole and selectable, and what the person did with it beside the link to GitHub; then "Hand to the crafter", which hands the picked failed checks too, "Set aside" where an event stands, and the refusal. */
       #pull-request-comments { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0 0; }
       #pull-request-comments[hidden] { display: none; }
       #pull-request-comments ul { display: flex; flex-direction: column; gap: var(--space-2); }

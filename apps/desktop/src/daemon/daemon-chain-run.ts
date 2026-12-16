@@ -83,7 +83,7 @@ export interface ChainRunUses {
   word: Pick<WordSubject, "inWorktree">;
   machine: Pick<MachineSubject, "settleHold">;
   reads: Pick<ReadsSubject, "readBranchNow">;
-  pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch">;
+  pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch" | "handedFailure">;
   chainStart: Pick<ChainStartSubject, "chainSet" | "batchOwedBeforeBuild" | "batchHeld" | "startRequest">;
   /** Writes a decision into a work item's record (`daemon.ts#Daemon.decided`). */
   decided: RecordSubject["decided"];
@@ -398,10 +398,10 @@ export class ChainRunSubject {
           const asks = await this.runRound(held, directory, standing, step, base);
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "round", step.round, asks);
         } else if (step.is === "comments") {
-          // The pass of a batch of the person's line comments runs as a fix pass of the newest round, or of round 0 (`comment-stages.ts`).
+          // The pass of a batch of the person's line comments runs as a fix pass of the newest round, or of round 0 (`comment-stages.ts`), and carries what the daemon keeps of each handed check's failure.
           const place = this.placeOf(held.item, directory);
           const round = commentsRound(standing);
-          const { prompt, committed } = await commentsStage(place, standing, step, base, this.listing(), failedPass(held.item.chain?.stages ?? [], round));
+          const { prompt, committed } = await commentsStage(place, standing, step, base, this.listing(), failedPass(held.item.chain?.stages ?? [], round), (check) => this.pullRequest.handedFailure(held.item.id, check));
           const { asks } = await this.runStage(held.item.id, "fix-pass", round, { role: "crafter", stage: "fix-pass" }, worktree, prompt, (answer, refused, named, left) => recordComments({ ...place, left }, standing, step, { committed, answer, builtBy: named?.id ?? null, refused }, this.turnOf(held.item)));
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", round, asks);
         } else {

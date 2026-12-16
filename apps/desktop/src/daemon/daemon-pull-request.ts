@@ -24,10 +24,10 @@ import { join, relative } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 import type { FailedCheck, PullRequest } from "../shared/protocol-github";
-import { failuresAfter, sameEvent, withFailures, withOutput } from "./check-failures";
+import { failuresAfter, failuresKept, sameEvent, withFailures, withOutput } from "./check-failures";
 import { commentsCarried, withComments } from "./comment-events";
 import { PullRequestCommentsSubject } from "./daemon-pull-request-comments";
-import { type GhRead, KeptOutputs, checkOutputAnswer, outputFileName, readCheckOutput } from "./check-output";
+import { type GhRead, type HandedFailure, KeptOutputs, checkOutputAnswer, handedFailure, outputFileName, readCheckOutput } from "./check-output";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop, StageStopped, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
@@ -416,9 +416,11 @@ export class PullRequestSubject {
    * request, stored the work item's pull request and set its next read
    * meanwhile, that time stands. A read of an output that stored meanwhile
    * (`readOutput`) changed the stored pull request in its events' outputs
-   * alone, and a comments read or a set aside that stored meanwhile in its
-   * comment events alone, so the read takes each output that read gave and
-   * the comment events stored, and stores. A work
+   * alone, a hand to the crafter in its events' `taken` alone, and a comments
+   * read or a set aside that stored meanwhile in its comment events alone, so
+   * the read takes each output that read gave, each hand
+   * (`check-failures.ts#failuresKept`) and the comment events stored, and
+   * stores. A work
    * item that left the watch while `gh` was
    * asked, or whose pull request a stage or a press replaced, keeps what it
    * holds. It answers whether the stored pull request changed in more than
@@ -455,12 +457,11 @@ export class PullRequestSubject {
     if (this.closed) return false;
     // The read asked GitHub, so its wait counts from it whether or not it stores. A hello or a `readLists` that came while gh was asked made the pull request due after this read began, and a stage, or the press that opens a pull request, set its next read where it stored one meanwhile, so either stands.
     if (asks === this.pullRequestAsks && this.pullRequestDue.get(item.id) === due) this.pullRequestDue.set(item.id, Date.now() + wait);
-    // A read of an output stores the pull request with that event's output alone changed (`readOutput`), and a comments read or a set aside with its comment events alone changed, so the pull request this read began from is still the one stored where the two differ in nothing but their failed checks' outputs and their comment events. Any other store, a stage's or a press's, replaced it.
+    // A read of an output stores the pull request with that event's output alone changed (`readOutput`), a hand with its events' `taken` alone changed, and a comments read or a set aside with its comment events alone changed, so the pull request this read began from is still the one stored where the two differ in nothing but their failed checks' outputs and hands and their comment events. Any other store, a stage's or a press's, replaced it.
     const current = this.watched().find((each) => each.item.id === item.id)?.item.pullRequest;
-    const unread = (pullRequest: PullRequest): string => JSON.stringify(withComments(withFailures(pullRequest, (pullRequest.failedChecks ?? []).map((event) => ({ ...event, output: "unread" as const }))), []));
+    const unread = (pullRequest: PullRequest): string => JSON.stringify(withComments(withFailures(pullRequest, (pullRequest.failedChecks ?? []).map(({ taken: _, ...event }) => ({ ...event, output: "unread" as const }))), []));
     if (current == null || unread(current) !== unread(before)) return false;
-    const given = (event: FailedCheck): FailedCheck["output"] => current.failedChecks?.find((each) => sameEvent(each, event))?.output ?? event.output;
-    read = withComments(withFailures(read, (read.failedChecks ?? []).map((event) => (event.output === "unread" ? { ...event, output: given(event) } : event))), current.comments ?? []);
+    read = withComments(withFailures(read, failuresKept(read.failedChecks ?? [], current.failedChecks)), current.comments ?? []);
     this.store.setWorkItem(item.id, { pullRequest: read });
     this.settleFailures(item.id, read.failedChecks ?? [], owed);
     if (updatedAt !== undefined) this.comments.readStored(item.id, read, item.worktree, updatedAt);
@@ -773,6 +774,11 @@ export class PullRequestSubject {
   answerCheckOutput(message: Extract<ClientMessage, { type: "readCheckOutput" }>): ServerMessage {
     const held = this.store.workItem(message.workItemId);
     return checkOutputAnswer(message, held === undefined ? undefined : held.item.pullRequest, (event) => this.outputs.read(message.workItemId, event));
+  }
+
+  /** What the daemon holds of the failure of a check a batch of the work item handed at the head given, which the pass of that batch's prompt carries (`check-output.ts#handedFailure`). */
+  handedFailure(workItemId: number, check: { name: string; head: string }): HandedFailure {
+    return handedFailure(this.store.workItem(workItemId)?.item.pullRequest, check, (event) => this.outputs.read(workItemId, event));
   }
 
   /** The answer to a client's `readPullRequestComments` (`daemon-pull-request-comments.ts#PullRequestCommentsSubject.answerTexts`). */

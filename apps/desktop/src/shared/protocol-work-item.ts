@@ -2,6 +2,7 @@
 // branch, what a delete of it would lose, the setup of its worktree, and
 // the work item itself, with the stage a pane runs and what the commit of
 // a word of the person's or a heavy command waits for.
+import type { CameBackEvent } from "./protocol-back-records";
 import type { Chain, Inspection, Recorded, TakenWork } from "./protocol-chain";
 import type { Decision, LeftStep, Question, Unread } from "./protocol-decisions";
 import type { PullRequest, WorkItemIssue } from "./protocol-github";
@@ -26,6 +27,12 @@ export type CommitMark =
   | { commit: string; by: "gate" }
   | { commit: string; by: "verdict"; is: "cleared" | "withheld" | "undecided" }
   | { commit: string; by: "lapse" };
+
+/** What came back from a work item's pull request on its way back (#72, H4): each event handed in a batch of the way back, the lowest batch first and each batch in its record's order, and the commit the inspection cleared again at, whole, or null while the way back runs or stands stopped before a cleared verdict. */
+export interface CameBack {
+  events: CameBackEvent[];
+  cleared: string | null;
+}
 
 /** One file a work item's branch changed. A file that was moved is two: one removed, one added. */
 export interface FileChange {
@@ -238,6 +245,8 @@ export interface WorkItem {
   took?: TakenWork | null;
   /** The commits the records at its branch's head name, as `daemon/inspection-sheet-records.ts#commitMarks` reads them with the inspection at that head, which the work item's commits mark. Absent where the daemon holds no reading of the branch, where the reading holds no mark, as for a work item whose worktree holds no directory of its own, and from a daemon of an earlier build: a client reads its absence as no mark. The look keeps none. */
   commitMarks?: CommitMark[];
+  /** What came back from its pull request on its way back, as `daemon/came-back.ts#cameBackAt` reads it at its branch's head with the inspection there (#72, H4). Where no inspection stands because the newest verdict withheld or left undecided, it reads the way back from the newest earlier verdict that cleared a commit the head holds, with no cleared commit (W11). Null where no handed section stands on the way back, and where no inspection stands and no earlier verdict cleared such a commit. Absent where the daemon holds no reading of the branch, as for `inspection`, and from a daemon of an earlier build: a client reads its absence as null. The look keeps none. */
+  cameBack?: CameBack | null;
   /** The setup of its worktree, the last one run, or null where its repository named neither file. */
   setup: WorktreeSetup | null;
   /** The ports it holds, which its setup and its panes receive, or null where it holds none, as where every block was held or had a port in use when the daemon chose, and where an archive removed its folder, until its restore takes a block. The look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */

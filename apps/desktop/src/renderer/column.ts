@@ -12,7 +12,8 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import { byId, drawMark, headlessIcon, held, part, request, row, markPlace, send } from "./shared";
 import { chainList, chainSays, CHECK_OUTPUT_SHOWS, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, type PullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
 import { askCheckOutput, checkOutputRead, initCheckOutput } from "./check-output";
-import { initPullRequestComments, showPullRequestComments } from "./pull-request-comments";
+import { checkPickBox, initPullRequestComments, showPullRequestComments } from "./pull-request-comments";
+import { type CheckPick, commentsFacts } from "./view/pull-request-comments";
 import { initMerge, showMerge } from "./merge-pull-request";
 import { untakenSays } from "./view/inspection";
 import { showOpenPullRequest } from "./open-pull-request";
@@ -323,9 +324,13 @@ export function showInspection(workItem: WorkItem): void {
  * keeps text of the failure, which asks the daemon for it
  * (./check-output, `askCheckOutput`), and under it stand the sentence of
  * its output (./view/facts, `CheckRowOutput`) and the text the window read,
- * whole and wrapped, with the note of a cut start above it.
+ * whole and wrapped, with the note of a cut start above it. A check that
+ * failed at the head opens its row with the box that picks it for the hand
+ * to the crafter (./pull-request-comments, `checkPickBox`), and a check
+ * handed already ends it with the batch it was handed in, in place of the
+ * box (`pick`).
  */
-function checkItem(workItemId: number, { name, mark, words, link, output }: PullRequestFacts["rows"][number]): HTMLLIElement {
+function checkItem(workItemId: number, { name, mark, words, link, output }: PullRequestFacts["rows"][number], pick: CheckPick | undefined): HTMLLIElement {
   const item = document.createElement("li");
   const check = document.createElement(link === null ? "div" : "button");
   check.className = "row check";
@@ -337,6 +342,11 @@ function checkItem(workItemId: number, { name, mark, words, link, output }: Pull
     check.addEventListener("click", () => void window.owlery.openLink(link));
   }
   item.append(check);
+  if (pick !== undefined) {
+    item.classList.add("failed-check");
+    if (pick.pickable) item.prepend(checkPickBox(workItemId, pick));
+    else item.append(part("check-state", pick.state));
+  }
   if (output === undefined) return item;
   item.classList.add("failed-check");
   if (output.offer) {
@@ -391,11 +401,12 @@ export function showPullRequest(workItem: WorkItem): void {
   byId("pull-request-state").textContent = facts.state;
   byId("pull-request-open").title = `Open ${facts.head} on GitHub`;
   byId("pull-request-checks").textContent = facts.checks;
-  const key = JSON.stringify([workItem.id, facts.rows]);
-  // The rows are drawn again only where they differ, so a selection in a failed check's output and the keyboard on its button stay through every `inbox` that changes none of them.
+  const picks = commentsFacts(workItem, null, 0)?.checks ?? [];
+  const key = JSON.stringify([workItem.id, facts.rows, picks]);
+  // The rows are drawn again only where they differ, so a selection in a failed check's output and the keyboard on its button and its box stay through every `inbox` that changes none of them.
   if (key !== checksDrawn) {
     checksDrawn = key;
-    pullRequestList.replaceChildren(...facts.rows.map((row) => checkItem(workItem.id, row)));
+    pullRequestList.replaceChildren(...facts.rows.map((row) => checkItem(workItem.id, row, row.mark === "failed" ? picks.find((pick) => pick.name === row.name) : undefined)));
   }
   showPullRequestComments(workItem);
   byId("pull-request-more").textContent = facts.foot;

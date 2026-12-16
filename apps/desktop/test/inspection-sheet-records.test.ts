@@ -1,7 +1,7 @@
 // layer: process
 // What the committed records of a work item say for the inspection sheet,
 // as the daemon reads them at the branch's head commit: the inspection's record,
-// the earlier inspections, the rounds with their findings, the commit that lapsed a lapsed inspection,
+// the earlier inspections with what came back on each one's way back, the rounds with their findings, the commit that lapsed a lapsed inspection,
 // the refused calls, and each stage the records say ran with the records it
 // left; and the commits those records name, which the work
 // item's commits mark. Each case commits the records to a temporary
@@ -10,9 +10,11 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { refusalsText } from "../src/daemon/chain/answers";
+import { type HandedCheck, type HandedComment, batchRecordText } from "../src/daemon/comment-batch";
 import { MARKER } from "../src/shared/protocol-repository";
 import { backRecords, commitMarks } from "../src/daemon/inspection-sheet-records";
 import type { Inspection } from "../src/shared/protocol-chain";
+import { withCloses } from "./batch-closes";
 import { commitClearedAfterAFix, commitInspection, inspectionWith, roundRecord } from "./chain-roles";
 import { type Cleanups, commitAll, head, VERSION, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
@@ -394,9 +396,9 @@ describe("the earlier inspections of the inspection sheet (#66, H3)", () => {
     const run6 = appendRun(made.repo, 6, earlierBuild);
     const got = await made.read({ state: "cleared", commit: earlierBuild, why: null });
     expect(got.earlier).toEqual([
-      { run: 1, commit: made.gate, lapsedBy: { commit: hand, subject: "fix: end the greeting", outsideChain: true }, wayBack: [hand, run2, run3, run4] },
-      { run: 4, commit: hand, lapsedBy: { commit: routed, subject: "feat: another file", outsideChain: false }, wayBack: [routed, run5] },
-      { run: 5, commit: routed, lapsedBy: { commit: earlierBuild, subject: "fix: greet louder", outsideChain: false }, wayBack: [earlierBuild, run6] },
+      { run: 1, commit: made.gate, lapsedBy: { commit: hand, subject: "fix: end the greeting", outsideChain: true }, wayBack: [hand, run2, run3, run4], cameBack: [] },
+      { run: 4, commit: hand, lapsedBy: { commit: routed, subject: "feat: another file", outsideChain: false }, wayBack: [routed, run5], cameBack: [] },
+      { run: 5, commit: routed, lapsedBy: { commit: earlierBuild, subject: "fix: greet louder", outsideChain: false }, wayBack: [earlierBuild, run6], cameBack: [] },
     ]);
     // The newest block is no earlier inspection, whatever its word.
     appendRun(made.repo, 7, earlierBuild, "withheld reason: The suite failed.");
@@ -406,7 +408,7 @@ describe("the earlier inspections of the inspection sheet (#66, H3)", () => {
   it("gives an earlier inspection no lapse and no commits of its way back where only closing records follow it or the head does not hold its commit, and gives none where one block stands, no `inspection.md` stands or the reader refuses a line of it (acceptance row 11)", async () => {
     const again = clearedBranch();
     appendRun(again.repo, 2, again.gate);
-    expect((await again.read(null)).earlier).toEqual([{ run: 1, commit: again.gate, lapsedBy: null, wayBack: [] }]);
+    expect((await again.read(null)).earlier).toEqual([{ run: 1, commit: again.gate, lapsedBy: null, wayBack: [], cameBack: [] }]);
     // A cleared commit of the base after the branch left it, which the head's line does not hold.
     const elsewhere = clearedBranch();
     git(elsewhere.repo, "checkout", "--quiet", "main");
@@ -416,7 +418,7 @@ describe("the earlier inspections of the inspection sheet (#66, H3)", () => {
     write(elsewhere.repo, `${DIRECTORY}/inspection.md`, inspectionWith(null, NAME, 1, `${based} against main`));
     commitAll(elsewhere.repo, "chore: record a verdict of the base's commit");
     appendRun(elsewhere.repo, 2, elsewhere.gate);
-    expect((await elsewhere.read(null)).earlier).toEqual([{ run: 1, commit: based, lapsedBy: null, wayBack: [] }]);
+    expect((await elsewhere.read(null)).earlier).toEqual([{ run: 1, commit: based, lapsedBy: null, wayBack: [], cameBack: [] }]);
 
     expect((await clearedBranch().read(null)).earlier).toEqual([]);
     expect((await clearedBranch({ inspection: false }).read(null)).earlier).toEqual([]);
@@ -437,8 +439,8 @@ describe("the earlier inspections of the inspection sheet (#66, H3)", () => {
     const round2 = commitWith(made.repo, "chore: record review round 2", `IADD-Routing: ${NAME}`);
     const run3 = appendRun(made.repo, 3, round2);
     expect((await made.read({ state: "cleared", commit: round2, why: null })).earlier).toEqual([
-      { run: 1, commit: made.gate, lapsedBy: null, wayBack: [] },
-      { run: 2, commit: made.gate, lapsedBy: { commit: hand, subject: "fix: end the greeting", outsideChain: true }, wayBack: [hand, round2, run3] },
+      { run: 1, commit: made.gate, lapsedBy: null, wayBack: [], cameBack: [] },
+      { run: 2, commit: made.gate, lapsedBy: { commit: hand, subject: "fix: end the greeting", outsideChain: true }, wayBack: [hand, round2, run3], cameBack: [] },
     ]);
 
     // A later run that cleared a commit of the base after the branch left it, which the head's line does not hold, cleared the branch nowhere: run 1 keeps its lapse.
@@ -454,8 +456,47 @@ describe("the earlier inspections of the inspection sheet (#66, H3)", () => {
     const reviewed = commitWith(apart.repo, "chore: record review round 2", `IADD-Routing: ${NAME}`);
     const cleared = appendRun(apart.repo, 3, reviewed);
     expect((await apart.read({ state: "cleared", commit: reviewed, why: null })).earlier).toEqual([
-      { run: 1, commit: apart.gate, lapsedBy: { commit: byHand, subject: "fix: greet louder", outsideChain: true }, wayBack: [byHand, reviewed, cleared] },
-      { run: 2, commit: based, lapsedBy: null, wayBack: [] },
+      { run: 1, commit: apart.gate, lapsedBy: { commit: byHand, subject: "fix: greet louder", outsideChain: true }, wayBack: [byHand, reviewed, cleared], cameBack: [] },
+      { run: 2, commit: based, lapsedBy: null, wayBack: [], cameBack: [] },
     ]);
+  });
+
+  it("gives each earlier inspection what came back on its way back: each handed section of the batch records a commit of that way back added, with its close, the commit a fixed close names and the answer a rejected close gives, and none of a batch of another way back (#72, H5, W9)", async () => {
+    const made = clearedBranch();
+    const AT = "a".repeat(40);
+    const records: HandedCheck = { check: { name: "records", head: AT, link: "https://github.com/o/p/actions/runs/7/job/21" } };
+    const lee: HandedComment = { event: { kind: "review", author: "lee", bot: false, review: "changes-requested", place: null, url: "https://github.com/o/p/pull/1#pullrequestreview-9" }, text: "Rename it.", hunk: null };
+    const batchPath = (batch: number): string => `${DIRECTORY}/trail/comments/batch-${String(batch)}.md`;
+    const hand = (batch: number, comments: readonly (HandedCheck | HandedComment)[]): string => {
+      write(made.repo, batchPath(batch), batchRecordText({ workItem: NAME, batch, sent: "2026-12-16", head: AT, comments }));
+      return commitWith(made.repo, `chore: record the person's line comments, batch ${String(batch)}`, `IADD-Routing: ${NAME}`);
+    };
+    // Run 1's way back: a batch that hands a failed check and a comment, the fix, and the pass that closes the batch, which run 2 clears.
+    const handed = hand(1, [records, lee]);
+    write(made.repo, "feature.txt", "A greeting.\n");
+    const fix = commitWith(made.repo, "fix: end the greeting", `IADD-Routing: ${NAME}`);
+    write(made.repo, batchPath(1), withCloses(git(made.repo, "show", `HEAD:${batchPath(1)}`), [`verdict: fixed ${fix}`, "verdict: rejected\nanswer: The name stands."]));
+    const passed = commitWith(made.repo, "chore: record the pass of batch 1", `IADD-Routing: ${NAME}`);
+    const run2 = appendRun(made.repo, 2, passed);
+    // Run 2's way back: a batch left open, which run 3 clears.
+    const second = hand(2, [{ ...records, check: { ...records.check, name: "inspection" } }]);
+    const run3 = appendRun(made.repo, 3, second);
+    expect((await made.read({ state: "cleared", commit: second, why: null })).earlier).toEqual([
+      {
+        run: 1,
+        commit: made.gate,
+        lapsedBy: { commit: handed, subject: "chore: record the person's line comments, batch 1", outsideChain: false },
+        wayBack: [handed, fix, passed, run2],
+        cameBack: [
+          { kind: "check", name: "records", batch: 1, close: "fixed", commit: fix, answer: null },
+          { kind: "comment", name: "lee", batch: 1, close: "rejected", commit: null, answer: "The name stands." },
+        ],
+      },
+      { run: 2, commit: passed, lapsedBy: { commit: second, subject: "chore: record the person's line comments, batch 2", outsideChain: false }, wayBack: [second, run3], cameBack: [{ kind: "check", name: "inspection", batch: 2, close: "open", commit: null, answer: null }] },
+    ]);
+    // A close written after the way back's last commit is read as the head holds it.
+    write(made.repo, batchPath(2), withCloses(git(made.repo, "show", `HEAD:${batchPath(2)}`), ["verdict: rejected\nanswer: A runner was missing."]));
+    commitWith(made.repo, "chore: record the pass of batch 2", `IADD-Routing: ${NAME}`);
+    expect((await made.read(null)).earlier?.[1]?.cameBack).toEqual([{ kind: "check", name: "inspection", batch: 2, close: "rejected", commit: null, answer: "A runner was missing." }]);
   });
 });

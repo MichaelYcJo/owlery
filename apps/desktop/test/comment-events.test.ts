@@ -3,15 +3,16 @@
 // values (`src/daemon/comment-events.ts`): which events stand after a
 // comments read, the pull request with its events, the events a store of
 // the same pull request carries, the person's set aside, the events a hand
-// to the crafter takes and their mark once handed, and how the store
+// to the crafter takes and their mark once handed, the comments and failed
+// checks one hand takes together (#72 H3), and how the store
 // reads an event and a pull request that holds them (`src/daemon/github.ts`).
 // The events read through a daemon stand in
 // `daemon-pull-request-comments.test.ts`.
 import { describe, expect, it } from "vitest";
-import { NOTHING_PICKED, commentEventOf, commentsAfter, commentsCarried, handPicked, handedIn, isCommentEvent, sameComment, setAside, withComments } from "../src/daemon/comment-events";
+import { NOTHING_PICKED, commentEventOf, commentsAfter, commentsCarried, handPicked, handTakes, handedIn, isCommentEvent, sameComment, setAside, withComments } from "../src/daemon/comment-events";
 import { isPullRequest, pullRequestOf } from "../src/daemon/github";
 import type { ReadEvent } from "../src/daemon/pull-request-comments";
-import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
+import type { CommentEvent, FailedCheck, PullRequest } from "../src/shared/protocol-github";
 
 const URL = "https://github.com/owner/project/pull/1";
 const HEAD = "a".repeat(40);
@@ -99,9 +100,32 @@ describe("the person's hand to the crafter", () => {
     expect(handPicked(spaced, 1, [{ kind: "line", id: 7 }], textOf)).toBe("Owlery cannot hand the comment on the diff 7: it is on `src/a b.ts`, and a review finding's location cannot name a path that holds white space, a colon, a `#` or a backtick, or that opens with `/`.");
   });
 
-  it("marks each named event handed in the batch, leaves the others as they were, and lets go a name of an event the pull request no longer holds (H5)", () => {
+  it("marks each named event handed in the batch, leaves the others as they were, lets go a name of an event the pull request no longer holds, and adds no events to a pull request that holds none (H5, #72 H3)", () => {
     expect(handedIn(held, [{ kind: "review", id: 1 }, { kind: "line", id: 2 }, { kind: "review", id: 9 }], 7).comments?.map(({ taken }) => taken)).toEqual([7, 7, 4, null, null]);
-    expect(handedIn(pullRequest, [{ kind: "review", id: 1 }], 7).comments).toEqual([]);
+    expect(handedIn(pullRequest, [{ kind: "review", id: 1 }], 7)).toEqual(pullRequest);
+    expect("comments" in handedIn(pullRequest, [], 7)).toBe(false);
+  });
+});
+
+describe("one hand of comments and failed checks to the crafter (#72 H3)", () => {
+  const failed = (name: string, more: Partial<FailedCheck> = {}): FailedCheck => ({ name, link: `${URL}/checks/${name}`, head: HEAD, since: 5, output: "kept", ...more });
+  const held: PullRequest = { ...pullRequest, comments: [stored("review", 1), stored("conversation", 2)], failedChecks: [failed("build"), failed("lint", { taken: 3 })] };
+  const textOf = (event: { id: number }) => ({ text: `Text ${String(event.id)}.`, hunk: null });
+
+  it("takes the comments the entries name in the pull request's order and then the failed checks in its order, from entries in any order, and either alone", () => {
+    const taken = handTakes(held, 1, [{ kind: "check", name: "build" }, { kind: "conversation", id: 2 }, { kind: "review", id: 1 }], textOf);
+    expect(typeof taken === "string" ? taken : [...taken.comments.map(({ event }) => `${event.kind} ${String(event.id)}`), ...taken.checks.map(({ event }) => `check ${event.name}`)]).toEqual(["review 1", "conversation 2", "check build"]);
+    expect(handTakes(held, 1, [{ kind: "check", name: "build" }], textOf)).toEqual({ comments: [], checks: [{ event: failed("build"), check: { check: { name: "build", head: HEAD, link: `${URL}/checks/build` } } }] });
+    const comments = handTakes(held, 1, [{ kind: "review", id: 1 }], textOf);
+    expect(typeof comments === "string" ? comments : [comments.comments.length, comments.checks.length]).toEqual([1, 0]);
+  });
+
+  it("refuses a hand that names nothing with the sentence that asks for a pick of either, and a hand whose comment or check is refused with that refusal, taking nothing", () => {
+    expect(NOTHING_PICKED).toBe("Pick at least one comment or failed check to hand to the crafter.");
+    expect(handTakes(held, 1, [], textOf)).toBe(NOTHING_PICKED);
+    expect(handTakes(held, 1, [{ kind: "check", name: "build" }, { kind: "review", id: 9 }], textOf)).toBe("The pull request of work item 1 holds no review 9.");
+    expect(handTakes(held, 1, [{ kind: "review", id: 1 }, { kind: "check", name: "lint" }], textOf)).toBe('The check "lint" was handed to the crafter in batch 3 already.');
+    expect(handTakes(held, 1, [null], textOf)).toBe("Name each comment to hand by its kind and its id.");
   });
 });
 

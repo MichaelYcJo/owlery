@@ -3,14 +3,15 @@
 // (`src/daemon/check-output.ts`): the reads of it through `gh`, given here as
 // a function that answers each call and notes it, so no case starts a
 // command; the text they compose and its bound; its keeping in a run folder
-// and in memory; and the answer to a client's `readCheckOutput`. The reads
+// and in memory; the answer to a client's `readCheckOutput`; and what the
+// daemon holds of a check handed to the crafter at the pass's start. The reads
 // run through a daemon with a stand-in for `gh` stand in
 // `daemon-pull-request.test.ts`.
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CHECK_OUTPUT_CHARS, CHECK_OUTPUT_FOLDER, type GhRead, KeptOutputs, checkOutputAnswer, composed, lastChars, outputFileName, plainText, readCheckOutput, repositoryOf } from "../src/daemon/check-output";
+import { CHECK_OUTPUT_CHARS, CHECK_OUTPUT_FOLDER, type GhRead, KeptOutputs, checkOutputAnswer, composed, handedFailure, lastChars, outputFileName, plainText, readCheckOutput, repositoryOf } from "../src/daemon/check-output";
 import type { FailedCheck, PullRequest } from "../src/shared/protocol-github";
 
 const HEAD = "a".repeat(40);
@@ -188,5 +189,23 @@ describe("the answer to a readCheckOutput (H2)", () => {
     expect(checkOutputAnswer(message, pullRequest([event("none")]), () => "text")).toEqual(refused('GitHub gave no text of the failed check "build".'));
     expect(checkOutputAnswer(message, pullRequest([event("unread")]), () => "text")).toEqual(refused('Owlery has not read the text of the failed check "build" yet.'));
     expect(checkOutputAnswer(message, pullRequest([event("kept")]), () => null)).toEqual(refused('Owlery no longer keeps the text of the failed check "build".'));
+  });
+});
+
+describe("what the daemon holds of a handed check's failure at the pass's start (#72 W3)", () => {
+  const event = (output: FailedCheck["output"], more: Partial<FailedCheck> = {}): FailedCheck => ({ name: "build", link: null, head: HEAD, since: 5, output, taken: 2, ...more });
+  const pullRequest = (events?: FailedCheck[]): PullRequest => ({ number: 1, url: URL, state: "open", head: HEAD, pushed: HEAD, checks: "failed", list: [], listCount: 0, readAt: 5, failure: null, ...(events === undefined ? {} : { failedChecks: events }) });
+  const build = { name: "build", head: HEAD };
+
+  it("gives the text kept of the event of the check's name at the head it was handed at, cut where it is as long as the bound", () => {
+    expect(handedFailure(pullRequest([event("kept", { name: "lint" }), event("kept")]), build, (read) => `text of ${read.name}`)).toEqual({ text: "text of build", cut: false });
+    expect(handedFailure(pullRequest([event("kept")]), build, () => "x".repeat(CHECK_OUTPUT_CHARS))).toMatchObject({ cut: true });
+  });
+
+  it("says why it holds none: GitHub gave none, no read succeeded, the event left the pull request or stands at another head, and the text is kept no more", () => {
+    expect(handedFailure(pullRequest([event("none")]), build, () => "text")).toBe("none");
+    expect(handedFailure(pullRequest([event("unread")]), build, () => "text")).toBe("unread");
+    for (const stored of [undefined, null, pullRequest(), pullRequest([event("kept", { head: "d".repeat(40) })])]) expect(handedFailure(stored, build, () => "text")).toBe("gone");
+    expect(handedFailure(pullRequest([event("kept")]), build, () => null)).toBe("lost");
   });
 });

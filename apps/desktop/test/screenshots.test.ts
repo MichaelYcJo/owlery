@@ -48,7 +48,11 @@
 // text shown under that check's row (./screenshots-check.ts), and once other
 // people and a bot wrote on its pull request, with their texts shown
 // (./screenshots-comments.ts), each taken
-// back after its shot, and the summary with the status line's notice of a
+// back after its shot, the inbox with the line of the work item cleared with
+// no pull request on its way back from a failed check it handed, and that
+// work item's sheet once the way back cleared again, which lists the check
+// under its earlier inspection with the commit that fixed it
+// (./screenshots-way-back.ts), each taken back after its shot, and the summary with the status line's notice of a
 // newer release, the update's dialog at "Check for Updates…", that dialog
 // offering the download, the status line saying how far the download is,
 // and that dialog saying the update's failure) in each

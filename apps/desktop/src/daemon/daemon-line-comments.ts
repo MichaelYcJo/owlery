@@ -4,9 +4,9 @@
 // record (`comment-batch.ts`), commits it in the work item's worktree and
 // starts the daemon's chain for it, or leaves the batch at the head for the
 // next `owed` a session of the work item runs, typing nothing into any pane.
-// The hand of comments others wrote on the work item's pull request to the
-// crafter takes the same path, as a batch of its own (`frame/design.md` H5
-// of #71).
+// The hand of comments others wrote on the work item's pull request, and of
+// checks that failed on it, to the crafter takes the same path, as a batch of
+// its own (`frame/design.md` H5 of #71, H3 of #72).
 // The pass the batch owes is the order's (`chain/step.ts#stepOwed`), run in
 // both chains by `comment-stages.ts`. Whether a send is refused, its
 // sentences and its batch's number are decided from what this subject reads
@@ -25,8 +25,9 @@ import type { PaneStage } from "../shared/protocol-work-item";
 import { COMMENTS_FOLDER, ROUTING_TRAILER, commentsSubject } from "./chain/record-names";
 import { dayOf } from "./chain/routing";
 import { batchesOwed } from "./chain/standing";
-import { type BatchComment, type HandedComment, batchRecordText, lineWritten, locatable } from "./comment-batch";
-import { type CommentRef, handPicked, handedIn } from "./comment-events";
+import { checksHandedIn } from "./check-failures";
+import { type BatchComment, type HandedCheck, type HandedComment, batchRecordText, lineWritten, locatable } from "./comment-batch";
+import { type CommentRef, handTakes, handedIn } from "./comment-events";
 import { NO_RECORDS, type RunsReads, type SendReads, nextBatch, runsSays, sendRefused } from "./comment-send";
 import { filesAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import type { DiffsSubject } from "./daemon-diffs";
@@ -290,28 +291,30 @@ export class LineCommentsSubject {
   }
 
   /**
-   * Hands comment events of a work item's pull request to the crafter as one
-   * batch at a client's `handPullRequestComments` (`frame/design.md` H5 of
-   * #71): the events named, with the text the daemon keeps of each
-   * (`LineCommentsUses.commentText`), where `comment-events.ts#handPicked`
-   * refuses none of them and `comment-send.ts#sendRefused` refuses no send,
-   * are written and committed as a send writes and commits its batch
-   * (`commitBatch`). Once the commit stands each event the stored pull
-   * request still holds is marked handed in the batch
-   * (`comment-events.ts#handedIn`), and the branch is read again, which
-   * sends every client the lists, and the chain is started, as after a send. The
-   * work item's pending line comments stay pending.
+   * Hands comment events and failed-check events of a work item's pull
+   * request to the crafter as one batch at a client's
+   * `handPullRequestComments` (`frame/design.md` H5 of #71, H3 of #72): the
+   * comment events named, with the text the daemon keeps of each
+   * (`LineCommentsUses.commentText`), and then the failed checks named, where
+   * `comment-events.ts#handTakes` refuses none of them and
+   * `comment-send.ts#sendRefused` refuses no send, are written and committed
+   * as a send writes and commits its batch (`commitBatch`). Once the commit
+   * stands each event of either kind the stored pull request still holds is
+   * marked handed in the batch (`comment-events.ts#handedIn`,
+   * `check-failures.ts#checksHandedIn`), and the branch is read again, which
+   * sends every client the lists, and the chain is started, as after a send.
+   * The work item's pending line comments stay pending.
    */
   handPullRequestComments(socket: WebSocket, message: Extract<ClientMessage, { type: "handPullRequestComments" }>): void {
     this.answer(socket, message.requestId, message.workItemId, async (held) => {
       const { id } = held.item;
-      const picked = handPicked(held.item.pullRequest, id, Array.isArray(message.events) ? message.events : [], (event) => this.uses.commentText(id, event));
-      if (typeof picked === "string") throw new Error(picked);
-      const why = await sendRefused(held.item, picked.length, this.sendReads(held));
+      const taken = handTakes(held.item.pullRequest, id, Array.isArray(message.events) ? message.events : [], (event) => this.uses.commentText(id, event));
+      if (typeof taken === "string") throw new Error(taken);
+      const why = await sendRefused(held.item, taken.comments.length + taken.checks.length, this.sendReads(held));
       if (why !== null) throw new Error(why);
-      const { batch, commit } = await this.commitBatch(held, picked.map(({ comment }) => comment));
+      const { batch, commit } = await this.commitBatch(held, [...taken.comments.map(({ comment }) => comment), ...taken.checks.map(({ check }) => check)]);
       const stored = this.uses.store.workItem(id)?.item.pullRequest;
-      if (stored) this.uses.store.setWorkItem(id, { pullRequest: handedIn(stored, picked.map(({ event }) => event), batch) });
+      if (stored) this.uses.store.setWorkItem(id, { pullRequest: checksHandedIn(handedIn(stored, taken.comments.map(({ event }) => event), batch), taken.checks.map(({ event }) => event), batch) });
       this.uses.readBranchNow(id);
       return { type: "lineCommentsSent", requestId: message.requestId, workItemId: id, batch, commit, ...(await this.chainStarted(held)) };
     });
@@ -327,7 +330,7 @@ export class LineCommentsSubject {
    * there. Where the commit fails, the record is removed. It gives the
    * batch's number and the commit.
    */
-  private async commitBatch(held: Held, comments: readonly (BatchComment | HandedComment)[]): Promise<{ batch: number; commit: string }> {
+  private async commitBatch(held: Held, comments: readonly (BatchComment | HandedComment | HandedCheck)[]): Promise<{ batch: number; commit: string }> {
     const { worktree, branch } = held.item;
     const directory = workItemDirectory(worktree, branch);
     if (directory === null || branch === null) throw new Error(NO_RECORDS);

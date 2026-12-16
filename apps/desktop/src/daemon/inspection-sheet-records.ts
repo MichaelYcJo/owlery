@@ -1,6 +1,7 @@
 // What a work item's committed records say for its inspection sheet, read
 // at the branch's head commit: the inspection's record, the earlier
-// inspections that cleared with the commit that lapsed each, each round with
+// inspections that cleared with the commit that lapsed each and what came
+// back from the pull request on each one's way back, each round with
 // its findings, the commit that lapsed a lapsed inspection, the refused calls,
 // and each stage the records say ran with the records it left and the
 // commit its record says it read; and the commits those records name, which
@@ -27,6 +28,7 @@ import { declaredBranch } from "./routing-declaration";
 import { type Finding, readRoundRecord } from "./round-record";
 import { GATE_FILE, INSPECTION_FILE, readInspection } from "./inspection-records";
 import { carriesTrailer, commitNamed, commitsNamed, fileAt, filesAt, firstCommitOutside, holdsCommit, lineSubjects } from "./commit-reads";
+import { handedBetween } from "./came-back";
 
 /** What a work item holds for the back where its worktree holds no directory of its own, or two: no record, no round and no stage, read at the head. */
 export function noBackRecords(head: string): BackRecords {
@@ -117,9 +119,11 @@ async function lapsedByOf(worktree: string, place: string, head: string, inspect
  * `lapsedByOf` takes, whether git reads neither routing trailer in that
  * commit's message (`commit-reads.ts#carriesTrailer`), and the commits of its
  * way back: those on the head's own line from that commit on, up to the one
- * before the next later lapse on that line, or to the head. A block that the
+ * before the next later lapse on that line, or to the head; and what came
+ * back from the pull request on that way back, read at the head
+ * (`came-back.ts#handedBetween`, #72 H5). A block that the
  * next later block clearing a commit the head holds cleared again before its
- * lapse has no lapse and no way back: that lapse is the later block's. None
+ * lapse has no lapse, no way back and nothing that came back: that lapse is the later block's. None
  * where no inspection stands and where the reader refuses a line of it, as
  * no record is given there (`recordOf`). It throws what git throws.
  */
@@ -143,14 +147,18 @@ async function earlierOf(worktree: string, place: string, head: string, text: st
     const again = cleared.slice(at + 1).find((later) => later.held);
     const superseded = lapse !== null && again !== undefined && !(await holdsCommit(worktree, again.commit, lapse.commit));
     if (lapse === null || superseded) {
-      earlier.push({ run, commit, lapsedBy: null, wayBack: [] });
+      earlier.push({ run, commit, lapsedBy: null, wayBack: [], cameBack: [] });
       continue;
     }
     const line = (await lineSubjects(worktree, commit, head)).map((each) => each.commit).reverse();
     const from = line.indexOf(lapse.commit);
     const next = cleared.slice(at + 1).map((later) => (later.lapse === null ? -1 : line.indexOf(later.lapse.commit))).find((index) => index > from);
     const outsideChain = !(await carriesTrailer(worktree, lapse.commit, [ROUTING_TRAILER, EARLIER_ROUTING_TRAILER]));
-    earlier.push({ run, commit, lapsedBy: { ...lapse, outsideChain }, wayBack: line.slice(from, next) });
+    const wayBack = line.slice(from, next);
+    // The commits before the lapse change closing records alone, so the batches the way back's last commit holds and the cleared commit does not are the ones its commits added.
+    const last = wayBack.at(-1);
+    const cameBack = last === undefined ? [] : await handedBetween(worktree, place, commit, last, head);
+    earlier.push({ run, commit, lapsedBy: { ...lapse, outsideChain }, wayBack, cameBack });
   }
   return earlier;
 }
