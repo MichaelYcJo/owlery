@@ -263,7 +263,10 @@ describe("the inspection sheet in the built app", () => {
   });
 
   it('shows in the column "Limit used", after each stage\'s cost and in the face of the cost, how far the weekly window rose while round 1 ran, leaves that cell empty on every line whose entry keeps no window, and says under the sums what the limit used is (#1101, H2)', async () => {
+    // The view is opened once the sidebar's line shows the inspection the daemon read, so the view has its sheet's tab.
+    await app.until(`document.querySelector('#repositories button[data-work-item="${cleared.id}"] .mark[data-inspection]')`, "the cleared work item's inspection on its sidebar line");
     await openView(cleared);
+    await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#back .round .stage")`, "the cleared work item's stages drawn");
     expect(
       await app.evaluate(`(() => {
