@@ -381,7 +381,7 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
     expect(secondRow(on({ inspection: lapsed, cameBack: closed(["fixed", "open"]) }), undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Inspection lapsed, the batch waits for its pass" });
   });
 
-  it("names what came back on no row but the inspection cleared again once the way back ended, with its pull request finished, merged or closed, or none read, and still names it while a check that failed at the new head holds the way open", () => {
+  it("names what came back on no row but the inspection cleared again once the way back ended, with its pull request finished, merged or closed, or none read, and still names it before the inspection cleared again whatever the pull request's checks say, and while a check that failed at the new head holds the way open", () => {
     const working = session(2, { state: "working", stateSince: NOW - MINUTE, stateText: "Running the tests" });
     const waiting = session(2, { state: "waiting", stateSince: NOW - MINUTE, stateText: "May I run the tests?" });
     const ends: [string, WorkItem][] = [
@@ -400,6 +400,8 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
       expect(secondRow({ ...ended, chain: { ...chain("rested", [STAGE], "Merge ended at the usage limit of Work."), waits: "usage" } }, undefined, false), end).toEqual({ says: "chain", text: "Merge ended at the usage limit of Work." });
     }
     expect(secondRow(ends[0]![1], undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Cleared again" });
+    // A comment that came back lapses the inspection while the pull request's checks passed, and the way back runs until it clears again.
+    expect(secondRow(on({ inspection: lapsed, cameBack: back(null), pullRequest: pullRequest("passed"), chain: chain("running", [STAGE]) }), undefined, false)).toEqual({ says: "stage", text: "Check records came back (and 1 more) · Proofer, round 2" });
     // A check that failed at the new head, or checks that still run there, hold the way back open after the inspection cleared again.
     expect(secondRow(on({ inspection: cleared, cameBack: back(AT) }), working, false)).toEqual({ says: "state", text: "Check records came back (and 1 more) · Running the tests" });
     expect(secondRow(on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("pending") }), undefined, false, 1)).toEqual({ says: "machine", text: "Check records came back (and 1 more) · Waiting for the machine (1 ahead)" });
