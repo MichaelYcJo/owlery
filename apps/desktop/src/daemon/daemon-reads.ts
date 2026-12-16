@@ -13,8 +13,9 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
-import type { Changes, CommitMark, WorkItemRoles } from "../shared/protocol-work-item";
+import type { CameBack, Changes, CommitMark, WorkItemRoles } from "../shared/protocol-work-item";
 import { branchReadChange } from "./branch-read-change";
+import { cameBackAt } from "./came-back";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, headCounts, readBranches } from "./branch-since-base";
 import { EARLIER_ROUTING_TRAILER, ROUTING_TRAILER } from "./chain/record-names";
 import { takenWorkSays } from "./chain/standing";
@@ -229,7 +230,7 @@ export class ReadsSubject {
    * base branch and behind it is counted at every read, since the base moves
    * by itself, and a base that moved while the head stayed is a change. The
    * commits, the changed files, the inspection the head holds
-   * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many of its commits are not the records' alone (`builtOf`) are read only where the head is another
+   * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), what came back from its pull request on its way back, read after the inspection too (`cameBackOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many of its commits are not the records' alone (`builtOf`) are read only where the head is another
    * commit than the one they were last read at, and so once for each branch
    * after the daemon starts, and so is the base's hotfix prefix
    * (`hotfix-prefix.ts#basePrefix`); the changed files and that prefix are read again too where the
@@ -287,9 +288,9 @@ export class ReadsSubject {
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
     const inspected = this.inspectionOf(item, moved);
-    const [commits, changes, inspection, marks, { route, reviewed, roles, skeleton }, took, built, prefix] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count), basePrefix(item.worktree, item.baseBranch)]);
+    const [commits, changes, inspection, marks, cameBack, { route, reviewed, roles, skeleton }, took, built, prefix] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), inspected.then((read) => this.cameBackOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count), basePrefix(item.worktree, item.baseBranch)]);
     // The count is kept here, with what was read at its head, and not before the reading: a client told of another change while git answered is sent the count and the reading of one head.
-    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, route, reviewed, roles, skeleton, took, buildCommits: built, prefix });
+    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, cameBack, route, reviewed, roles, skeleton, took, buildCommits: built, prefix });
     this.commitCounts.set(item.id, count);
     if (inspection?.state === "cleared") this.noteCleared(item, repo, inspection.commit);
     return true;
@@ -366,6 +367,17 @@ export class ReadsSubject {
       return inspection?.why ? { ...inspection, why: cutText(inspection.why) } : inspection;
     } catch (error) {
       console.error(`the inspection of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
+
+  /** What came back from the work item's pull request on its way back, read at a head of its branch with the inspection the daemon read there (`came-back.ts#cameBackAt`), in the work item's own directory, the one `decision-record.ts#workItemDirectory` finds for the branch in its worktree. Null where the worktree holds no such directory, and where git could not say, which the log then says. */
+  private async cameBackOf(item: Held["item"], head: string, inspection: Inspection | null): Promise<CameBack | null> {
+    try {
+      const directory = workItemDirectory(item.worktree, item.branch);
+      return directory === null ? null : await cameBackAt(item.worktree, directory, head, inspection);
+    } catch (error) {
+      console.error(`what came back on the way back of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     }
   }

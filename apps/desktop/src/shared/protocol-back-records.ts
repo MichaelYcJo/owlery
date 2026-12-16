@@ -49,6 +49,14 @@ export interface InspectionRecord {
   rules: string | null;
 }
 
+/** One event that came back from the work item's pull request and was handed to the crafter, as a handed section of a batch's record holds it (#72, H4): a failed check or a comment, the check's name or the login of the comment's author, null for a deleted account, the batch's number, and the section's close, `open` where it holds none. A close `deferred`, which no pass of a batch is asked to write, reads as `rejected`, since the change was not made. */
+export interface CameBackEvent {
+  kind: "check" | "comment";
+  name: string | null;
+  batch: number;
+  close: "open" | "fixed" | "rejected";
+}
+
 /** An inspection before the newest that cleared, as the head's `inspection.md` holds its verdict block (#66, H3). */
 export interface EarlierInspection {
   /** Its run's number, counted from 1 in the file's order of verdict blocks. */

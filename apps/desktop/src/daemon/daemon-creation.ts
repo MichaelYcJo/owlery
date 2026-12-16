@@ -240,7 +240,7 @@ export class CreationSubject {
           this.commitCounts.set(stored.item.id, 0);
           if (place.baseBranch !== null) this.aheadCounts.set(stored.item.id, { ahead: 0, behind: 0 });
           const prefix = await basePrefix(place.worktree, place.baseBranch);
-          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], route: null, reviewed: null, roles: null, skeleton: null, took: null, buildCommits: 0, prefix });
+          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], cameBack: null, route: null, reviewed: null, roles: null, skeleton: null, took: null, buildCommits: 0, prefix });
         } else {
           // A branch the person picked holds whatever commits it holds, so git is asked, for its inspection too.
           await this.readBranch(stored);

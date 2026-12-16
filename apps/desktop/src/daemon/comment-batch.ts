@@ -176,6 +176,14 @@ export function handedSays(event: HandedComment["event"]): string {
   return `Written on the pull request by ${who}${event.bot ? ", which GitHub names a bot," : ""} as ${handedWhat(event)}: ${event.url}`;
 }
 
+/** The line of `handedSays` up to its author: the login in a code span, or a deleted account. */
+const HANDED_BY = /^Written on the pull request by (?:`([^`]+)`|a deleted account)[,\s]/mu;
+
+/** The login of a handed comment's author, as the line of `handedSays` in its section's text names it, or null where the line names a deleted account or the text holds no such line. */
+export function handedAuthor(body: string): string | null {
+  return HANDED_BY.exec(body)?.[1] ?? null;
+}
+
 /** The place a handed comment's `location:` names: its path and its lines, its path where it has no line, and the pull request as a whole for a review or a conversation comment. */
 function handedLocation(event: HandedComment["event"]): string {
   const place = event.place;

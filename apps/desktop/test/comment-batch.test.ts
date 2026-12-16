@@ -6,7 +6,7 @@
 // character of their lines and words, the comments the writer refuses, the
 // records the reader refuses, and the comments a pass leaves open.
 import { describe, expect, it } from "vitest";
-import { type BatchComment, HANDED_WORDS_LINE, HEADING_CHARS, type HandedCheck, type HandedComment, WORDS_LINE, batchRecordText, checkSays, handedSays, openComments, readBatchRecord } from "../src/daemon/comment-batch";
+import { type BatchComment, HANDED_WORDS_LINE, HEADING_CHARS, type HandedCheck, type HandedComment, WORDS_LINE, batchRecordText, checkSays, handedAuthor, handedSays, openComments, readBatchRecord } from "../src/daemon/comment-batch";
 
 const HEAD = "c".repeat(40);
 const F = "```";
@@ -204,6 +204,16 @@ describe("the record of a batch of line comments", () => {
     // A one-line comment names its line alone, and a person's own comment keeps its heading of line comments.
     expect(written([{ ...lines, event: { ...lines.event, place: { ...lines.event.place!, lines: { first: 5, last: 5 }, outdated: false } } }])).toContain(`location: \`src/greet.ts:5\`\n${F}\n\nThe old side's line 5, at commit \`${at}\`.\n`);
     expect(readBatchRecord(written()).comments.map(({ handed }) => handed)).toEqual([false, false, false]);
+  });
+
+  it("reads the login of a handed comment's author from its section, a bot's among them, and none for a deleted account, for a person's own comment and for the line inside a comment's fenced words (#72 H4)", () => {
+    const lee: HandedComment = { event: { kind: "review", author: "lee", bot: false, review: "changes-requested", place: null, url: "https://github.com/o/p/pull/1#pullrequestreview-9" }, text: "Rename it.", hunk: null };
+    const bot: HandedComment = { ...lee, event: { ...lee.event, author: "coverage[bot]", bot: true } };
+    const gone: HandedComment = { ...lee, event: { ...lee.event, author: null } };
+    const quoted: HandedComment = { ...gone, text: handedSays(lee.event) };
+    const record = readBatchRecord(written([lee, bot, gone, quoted]));
+    expect(record.comments.map(({ body }) => handedAuthor(body))).toEqual(["lee", "coverage[bot]", null, null]);
+    expect(readBatchRecord(written()).comments.map(({ body }) => handedAuthor(body))).toEqual([null, null, null]);
   });
 
   it("refuses to write a handed comment its record cannot hold, and reads a person's own comment with no line as refused, though its words hold the handed comment's line inside their fence", () => {
