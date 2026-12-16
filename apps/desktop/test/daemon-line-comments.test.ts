@@ -4,7 +4,9 @@
 // lines again from git, the edit and the removal, the comments a second
 // daemon on the same run folder reads, the send that commits them as one
 // batch and starts the daemon's chain or leaves the batch for a pane's
-// chain, the send's refusals, and the comments a delete drops. Every daemon
+// chain, the send's refusals, the comments a delete drops, and the hand of
+// what others wrote on the work item's pull request to the crafter, which
+// takes the send's path as a batch of its own (#71 H5). Every daemon
 // runs on the fake adapter, on a copy of a world of real git whose work item
 // stands built or cleared, and no case starts an agent. Starting a `Daemon`
 // needs this layer. Whether a send is refused, from what the daemon reads,
@@ -16,17 +18,20 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
+import { HANDED_SAYS, NOTHING_ON_GITHUB } from "../src/daemon/chain/comments-prompt";
 import { batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
+import { NOTHING_PICKED } from "../src/daemon/comment-events";
 import { CHAIN_RUNS, DIRECT_ROUTE, NOTHING_PENDING, NO_RECORDS, SESSION_WORKS, batchOpenSays, looseSays, noFixPassSays, paneStageSays } from "../src/daemon/comment-send";
 import { ACROSS_HUNKS, CARRIAGE_RETURN, LINES_GONE, NO_SPAN, NO_WORDS, notPendingSays, tooManyChars, unlocatableSays } from "../src/daemon/daemon-line-comments";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { LINE_COMMENTS_FILE } from "../src/daemon/line-comments";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import type { DiffSource } from "../src/shared/protocol-diff";
+import type { PullRequest } from "../src/shared/protocol-github";
 import { LINE_COMMENT_CHARS, type LineComment } from "../src/shared/protocol-line-comments";
 import { REVIEW_ALONE, clean, commitFix, noted, roles } from "./chain-roles";
 import { writeAlone } from "./chain-command-run";
-import { client, heldGit, stageWorld, standing } from "./chain-run";
+import { COMMENTS_CALL, PULL_REQUEST_URL, client, heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { BUNDLE } from "./daemon-role-sessions-cases";
 import { branchOf, git } from "./repositories";
@@ -458,5 +463,128 @@ describe("the pending line comments over the daemon's socket", () => {
     expect((await c.asked({ type: "deleteWorkItem", requestId: nextRequest++, id: a.id, stamp, force: true, running: NONE_RUNNING })).type).toBe("done");
     expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toBe(`no work item ${String(a.id)}`);
     expect(JSON.parse(readFileSync(join(runDir, LINE_COMMENTS_FILE), "utf8"))).toEqual({ workItems: {} });
+  });
+});
+
+describe("the hand of what others wrote on the pull request to the crafter over the daemon's socket (#71 H5)", () => {
+  /** What the stand-in for gh prints for the comments read: the viewer `person`, lee's request for changes, kim's comment on the lines 1 and 2 of `docs/notes.md` and dana's conversation comment. */
+  const WRITING = (head: string): string =>
+    JSON.stringify({
+      data: {
+        viewer: { login: "person" },
+        repository: {
+          pullRequest: {
+            updatedAt: "2026-12-16T10:00:00Z",
+            comments: { nodes: [{ databaseId: 3, url: `${PULL_REQUEST_URL}#issuecomment-3`, body: "Could you split this?\r\nIt is long.", createdAt: "2026-12-16T09:03:00Z", author: { __typename: "User", login: "dana" } }] },
+            reviews: { nodes: [{ databaseId: 1, url: `${PULL_REQUEST_URL}#pullrequestreview-1`, body: "Please rename it.", state: "CHANGES_REQUESTED", submittedAt: "2026-12-16T09:01:00Z", author: { __typename: "User", login: "lee" } }] },
+            reviewThreads: { nodes: [{ isResolved: false, isOutdated: false, path: "docs/notes.md", line: 2, startLine: 1, originalLine: 2, originalStartLine: 1, diffSide: "RIGHT", subjectType: "LINE", comments: { nodes: [{ databaseId: 2, url: `${PULL_REQUEST_URL}#discussion_r2`, body: "Why two lines?", createdAt: "2026-12-16T09:02:00Z", diffHunk: "@@ -0,0 +1,2 @@\n+# Notes\n+The greeting greets.", commit: { oid: head }, originalCommit: { oid: head }, author: { __typename: "User", login: "kim" } }] } }] },
+          },
+        },
+      },
+    });
+
+  /** The hand's answer, or the error's sentence. */
+  async function handed(c: Client, id: number, events: unknown): Promise<Extract<ServerMessage, { type: "lineCommentsSent" }> | string> {
+    const got = await asked(c, { type: "handPullRequestComments", workItemId: id, events });
+    return typeof got === "string" || got.type === "lineCommentsSent" ? got : `an answer of the kind ${got.type}`;
+  }
+
+  /**
+   * The work item `Cleared work` built, with its records, a pending line
+   * comment of the person's, and an open pull request at its head that the
+   * daemon follows: the first daemon is closed, the store gains the pull
+   * request, and a second daemon on the same run folder reads it at its start
+   * through the stand-in for gh, then reads what others wrote on it.
+   */
+  async function followed(adapter?: ReturnType<typeof roles>) {
+    const { c, d, gh, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, ...(adapter === undefined ? {} : { roleAdapter: adapter }) });
+    const a = workItems[0]!;
+    withRecords(a.worktree, branchOf(a));
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    await d.close();
+    const at = head(a.worktree);
+    const file = join(runDir, "repositories.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+    const pullRequest: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+    stored.repositories[0]!.workItems[0] = { ...stored.repositories[0]!.workItems[0], pullRequest };
+    writeFileSync(file, JSON.stringify(stored));
+    gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [], updatedAt: "2026-12-16T10:00:00Z" }) });
+    gh.answer(COMMENTS_CALL, { out: WRITING(at) });
+    const again = await client(await start(), cleanups);
+    await again.message("ready");
+    await again.until(() => (again.workItem(a.id)?.pullRequest?.comments?.length === 3 ? true : undefined));
+    return { c: again, gh, a };
+  }
+
+  it("writes the picked comments as one batch of their own, in the pull request's order, commits it alone, marks each handed in the batch, keeps the pending line comment pending, writes nothing to GitHub, and refuses a pick the send or the events refuse (C9, C14)", async () => {
+    const { c, gh, a } = await followed();
+    const before = head(a.worktree);
+    const answer = await handed(c, a.id, [{ kind: "conversation", id: 3 }, { kind: "line", id: 2 }]);
+    expect(answer).toEqual({ type: "lineCommentsSent", requestId: expect.any(Number) as unknown, workItemId: a.id, batch: 1, commit: head(a.worktree), to: "pane", started: null });
+    expect(git(a.worktree, "rev-parse", "HEAD~1").trim()).toBe(before);
+    expect(commitsAfterMain(a.worktree).at(-1)).toEqual({ subject: "chore: record the person's line comments, batch 1", body: TRAILER, paths: [RECORD] });
+    const text = git(a.worktree, "show", `HEAD:${RECORD}`);
+    expect(text.split("\n")[0]).toBe(`# Comments from the pull request, batch 1: ${NAME}`);
+    const record = readBatchRecord(text);
+    expect(record.refusals).toEqual([]);
+    expect(record.comments.map(({ path, first, last, side, handed: from }) => [path, first, last, side, from])).toEqual([
+      ["docs/notes.md", 1, 2, "new", true],
+      [".", null, null, null, true],
+    ]);
+    expect(record.comments[0]?.body).toContain(`Written on the pull request by \`kim\` as a comment on lines of the diff: ${PULL_REQUEST_URL}#discussion_r2\n\n\`\`\`diff\n@@ -0,0 +1,2 @@\n+# Notes\n+The greeting greets.\n\`\`\`\n\nThe words on the pull request:\n\n\`\`\`text\nWhy two lines?\n\`\`\``);
+    expect(record.comments[1]?.body).toContain("```text\nCould you split this?\nIt is long.\n```");
+    await c.until(() => (c.workItem(a.id)?.pullRequest?.comments?.map(({ taken }) => taken).join() === ",1,1" ? true : undefined));
+    expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHaveLength(1);
+    expect(status(a.worktree)).toEqual([]);
+
+    // A hand is refused, with nothing written, for the events it names and for each refusal of a send: an event handed already, an empty pick, and the batch the hand committed, which stands open.
+    expect(await handed(c, a.id, [{ kind: "line", id: 2 }])).toBe("The comment on the diff 2 was handed to the crafter in batch 1 already.");
+    expect(await handed(c, a.id, [])).toBe(NOTHING_PICKED);
+    expect(await handed(c, a.id, "none")).toBe(NOTHING_PICKED);
+    expect(await handed(c, a.id, [{ kind: "review", id: 1 }])).toBe(batchOpenSays(1));
+    write(a.worktree, RECORD, closed(text, { 1: close("rejected", "Two lines read better."), 2: close("rejected", "It stays one file.") }));
+    commitAll(a.worktree, "chore: record the fix pass of line comments, batch 1");
+    write(a.worktree, "stray.txt", "stray\n");
+    expect(await handed(c, a.id, [{ kind: "review", id: 1 }])).toBe(looseSays(["stray.txt"]));
+    rmSync(join(a.worktree, "stray.txt"));
+    expect(await handed(c, a.id, [{ kind: "review", id: 1 }])).toMatchObject({ batch: 2, to: "pane" });
+    await c.until(() => (c.workItem(a.id)?.pullRequest?.comments?.map(({ taken }) => taken).join() === "2,1,1" ? true : undefined));
+    // Every call of gh the daemon made read: the pull request's view and its comments read, whose query opens with `query`.
+    expect(gh.calls().filter(([group, call]) => !(group === "pr" && (call === "view" || call === "list")))).toEqual([]);
+    expect(gh.commentReads().length).toBeGreaterThan(0);
+    for (const read of gh.commentReads()) expect(read.find((arg) => arg.startsWith("query="))).toMatch(/^query=query\(/u);
+  });
+
+  it("starts the daemon's chain on the batch, whose crafter is handed each comment as written on the pull request and handed by the person, and commits the record of the pass's closes (C9)", async () => {
+    const closing = (number: number, ...lines: string[]): string => ["```iadd", `closes: ${String(number)}`, ...lines, "```", ""].join("\n");
+    const { adapter, started } = noted(
+      roles({
+        proofer: clean,
+        crafter: (cwd) => {
+          const commit = commitFix(cwd);
+          return [closing(1, `verdict: fixed ${commit}`), closing(2, "verdict: rejected", "answer: The review asks for no change of the code.")].join("\n");
+        },
+      }),
+    );
+    const { c, a } = await followed(adapter);
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (c.workItem(a.id)?.chain?.says === reviewedSays(1) ? true : undefined));
+    const answer = await handed(c, a.id, [{ kind: "line", id: 2 }, { kind: "review", id: 1 }]);
+    expect(answer).toMatchObject({ type: "lineCommentsSent", workItemId: a.id, batch: 1, to: "chain", started: null });
+    await c.until(() => (c.workItem(a.id)?.chain?.says === reviewedSays(2) ? true : undefined));
+    const crafters = started.filter(({ role }) => role?.role === "crafter");
+    expect(crafters).toHaveLength(1);
+    const prompt = crafters[0]?.prompt ?? "";
+    expect(prompt).toContain("The fix pass of the comments handed from the pull request, batch 1");
+    expect(prompt).toContain(`Place: the pull request as a whole, \`.\`\n\n${HANDED_SAYS}`);
+    expect(prompt).toContain(`Place: \`docs/notes.md:1-2\`\n\n${HANDED_SAYS}`);
+    expect(prompt).toContain(NOTHING_ON_GITHUB);
+    const fix = git(a.worktree, "rev-list", "--reverse", `${typeof answer === "string" ? "HEAD" : answer.commit}..HEAD`).split("\n")[0]?.trim() ?? "";
+    expect(readBatchRecord(git(a.worktree, "show", `HEAD~1:${RECORD}`)).comments.map(({ number, close: closedBy }) => [number, closedBy?.verdict, closedBy?.commit, closedBy?.answer])).toEqual([
+      [1, "fixed", fix, null],
+      [2, "rejected", null, "The review asks for no change of the code."],
+    ]);
+    expect(commitsAfterMain(a.worktree).at(-2)).toMatchObject({ subject: "chore: record the fix pass of line comments, batch 1", paths: [RECORD] });
+    expect(status(a.worktree)).toEqual([]);
   });
 });

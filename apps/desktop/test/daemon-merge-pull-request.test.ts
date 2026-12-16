@@ -12,7 +12,7 @@ import { DRAFT_SAYS } from "../src/shared/merge-offer";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { repoView } from "./chain-delegated";
-import { PULL_REQUEST_URL } from "./chain-run";
+import { COMMENTS_CALL, PULL_REQUEST_URL } from "./chain-run";
 import { NOW, commitAll, write } from "./chain-work-item";
 import { pressing } from "./merge-pull-request-cases";
 import { git } from "./repositories";
@@ -20,6 +20,21 @@ import { pause } from "./waits";
 
 /** What `gh pr view` answers for the pull request at the head given, open into `main` and no draft, with the fields given. */
 const viewed = (at: string, more: Record<string, unknown> = {}) => ({ out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [], ...more }) });
+
+/** What the comments read answers: lee's review that requests changes and dana's comment of the conversation, neither written by the viewer `me`. */
+const WRITING = JSON.stringify({
+  data: {
+    viewer: { login: "me" },
+    repository: {
+      pullRequest: {
+        updatedAt: "2026-12-16T10:00:00Z",
+        comments: { nodes: [{ databaseId: 302, url: `${PULL_REQUEST_URL}#issuecomment-302`, body: "Could you split this?", createdAt: "2026-12-16T09:03:00Z", author: { __typename: "User", login: "dana" } }] },
+        reviews: { nodes: [{ databaseId: 401, url: `${PULL_REQUEST_URL}#pullrequestreview-401`, body: "Please rename it.", state: "CHANGES_REQUESTED", submittedAt: "2026-12-16T09:01:00Z", author: { __typename: "User", login: "lee" } }] },
+        reviewThreads: { nodes: [] },
+      },
+    },
+  },
+});
 
 /** A branch the base's `config.json`, which names no `Hotfix prefix`, makes a hotfix branch under the default prefix `hotfix/`. */
 const HOTFIX = "hotfix/login";
@@ -164,6 +179,36 @@ describe("the press of Merge", () => {
     // A wait that measures time on purpose: a read that set no next read would be followed at once by another.
     await pause(500, "no read of the watch at once");
     expect(views()).toBe(after);
+  });
+
+  it("keeps the person's set aside that lands while the press asks gh, in what it stores before a refusal and in the merged pull request it stores (C11 of #71)", async () => {
+    const p = await pressing();
+    // GitHub moved the pull request's updatedAt as lee and dana wrote on it, and a read of the lists has the daemon read their writing.
+    p.gh.answer("view", viewed(p.at, { updatedAt: "2026-12-16T10:00:00Z" }));
+    p.gh.answer(COMMENTS_CALL, { out: WRITING });
+    await p.c.asked({ type: "readLists", requestId: 1 });
+    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.comments?.length === 2 ? true : undefined));
+    const taken = (): unknown[] | undefined => p.c.workItem(p.a.id)?.pullRequest?.comments?.map((event) => event.taken);
+    // The press's read of the pull request is held while the review is set aside, and then gives another head, so the press stores what it read and refuses.
+    p.gh.answer("view", { held: true, ...viewed("e".repeat(40)) });
+    const refused = p.press(2);
+    await p.c.until(() => (p.gh.heldBy(p.gh.calls().length) !== null ? true : undefined));
+    expect(await p.c.asked({ type: "setAsidePullRequestComments", requestId: 3, workItemId: p.a.id, events: [{ kind: "review", id: 401 }] })).toEqual({ type: "done", requestId: 3 });
+    p.gh.release("view");
+    expect(await refused).toMatchObject({ type: "error", requestId: 2 });
+    expect(p.c.workItem(p.a.id)?.pullRequest?.head).toBe("e".repeat(40));
+    expect(taken()).toEqual(["set aside", null]);
+    // The merge is held while dana's comment is set aside, and the read after it gives the pull request merged.
+    p.gh.answer("view", viewed(p.at));
+    p.gh.answer("merge", { held: true });
+    const answer = p.press(4);
+    await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
+    expect(await p.c.asked({ type: "setAsidePullRequestComments", requestId: 5, workItemId: p.a.id, events: [{ kind: "conversation", id: 302 }] })).toEqual({ type: "done", requestId: 5 });
+    p.gh.answer("view", viewed(p.at, { state: "MERGED", mergedAt: "2026-12-06T10:00:00Z" }));
+    p.gh.release("merge");
+    expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 4 });
+    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(taken()).toEqual(["set aside", "set aside"]);
   });
 
   it("refuses a pull request GitHub reads as a draft, closed or merged, storing what it read, and calls no gh pr merge (scenarios 3 and 8)", async () => {

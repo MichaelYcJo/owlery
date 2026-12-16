@@ -6,15 +6,19 @@
 // changes its state, as at a turn's end, and at the bar's "Refresh", and lets
 // everything go when the tab leaves the front. In place of a source it shows
 // a finding's file where a place of the inspection sheet opened one
-// (./finding-view). What it says is ./view/diff, and a file's lines are drawn
+// (./finding-view), and it opens the source `branch` at the place of a
+// comment on the pull request's diff that the view's pull request section
+// pressed (./pull-request-comments), its lines marked where they still stand
+// where the comment was written. What it says is ./view/diff, and a file's lines are drawn
 // by ./diff-editor, with the line comments' controls (./line-comments). The
 // staging controls of a file's head and a hunk's head row, where the keyboard
 // stands among them across a read again, and what the bar says of a refused
 // act, are ./stage-controls'.
 import type { ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffFileEntry, DiffHunk, DiffSource } from "../shared/protocol-diff";
+import type { CommentPlace } from "../shared/protocol-github";
 import type { WorkItem } from "../shared/protocol-work-item";
-import { drawHunks, type HunksDrawing } from "./diff-editor";
+import { drawHunks, type HunksDrawing, markedRow } from "./diff-editor";
 import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeFindingAnswer, takeFindingRefusal } from "./finding-view";
 import { openFile } from "./files-view";
 import { commentControls, drawCommented, dropComments } from "./line-comments";
@@ -22,7 +26,7 @@ import { byId, held, openFileButton, part, request, send, withCode } from "./sha
 import { placeInFront, putInFront, showView } from "./screens";
 import { commitBar } from "./commit-bar";
 import { giveHunkKeyboard, giveListKeyboard, indexControls, indexSays, keyboardPlace, type KeyboardPlace } from "./stage-controls";
-import { CHANGES_READING, changesKey, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
+import { CHANGES_READING, changesKey, commentPlaceSays, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, type MarkedLines, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
 import { lineOpenedAt } from "./view/files";
 
 /** How far beyond the screen a file's place counts as on screen, so a file's lines are asked for a moment before they show. */
@@ -41,7 +45,7 @@ interface FilePlace {
   hunks: readonly DiffHunk[] | null;
 }
 
-/** What the tab asked the daemon while it is in front: the work item, the source, the commit the chooser offers, the key it was read at (./view/diff, `changesKey`), the list's request and its answer or refusal, the path to scroll to once the list is drawn, the scroll to keep once a list read again is drawn, the place of the staging control that held the keyboard when it was asked (./stage-controls, `keyboardPlace`), and each file's place. */
+/** What the tab asked the daemon while it is in front: the work item, the source, the commit the chooser offers, the key it was read at (./view/diff, `changesKey`), the list's request and its answer or refusal, the path to scroll to once the list is drawn, the scroll to keep once a list read again is drawn, the place of a comment on the pull request's diff the list was opened at, with whether the tab has scrolled to its lines, the place of the staging control that held the keyboard when it was asked (./stage-controls, `keyboardPlace`), and each file's place. */
 let asked:
   | {
       workItemId: number;
@@ -53,6 +57,7 @@ let asked:
       refusal: string | null;
       scrollTo: string | null;
       keep: number | null;
+      comment: { place: CommentPlace; scrolled: boolean } | null;
       focus: KeyboardPlace | null;
       files: Map<string, FilePlace>;
       observer: IntersectionObserver | null;
@@ -71,11 +76,11 @@ const letGoAsks = new Set<number>();
  * and the ask keeps the place of the staging control that holds the
  * keyboard (./stage-controls, `keyboardPlace`).
  */
-function askList(workItem: WorkItem, source: DiffSource, commit: string | null, scrollTo: string | null, keep: number | null = null): void {
+function askList(workItem: WorkItem, source: DiffSource, commit: string | null, scrollTo: string | null, keep: number | null = null, comment: CommentPlace | null = null): void {
   const focus = keyboardPlace();
   dropFiles();
   if (asked !== undefined && asked.answer === null && asked.refusal === null) letGoAsks.add(asked.listRequest);
-  asked = { workItemId: workItem.id, source, commit, key: changesKey(workItem, held.sessions), listRequest: request(), answer: null, refusal: null, scrollTo, keep, focus, files: new Map(), observer: null };
+  asked = { workItemId: workItem.id, source, commit, key: changesKey(workItem, held.sessions), listRequest: request(), answer: null, refusal: null, scrollTo, keep, comment: comment === null ? null : { place: comment, scrolled: false }, focus, files: new Map(), observer: null };
   send({ type: "readDiffFiles", requestId: asked.listRequest, workItemId: workItem.id, source });
   drawn = undefined;
 }
@@ -177,11 +182,20 @@ function readAgain(workItemId: number): void {
   showView();
 }
 
-/** Draws the source's files: the count and the sums, then each file's place under its head, whose lines are asked for once the place comes near the screen. */
+/** The lines of a file the tab marks and scrolls to: those of the comment's place the list was opened at, on the file the comment names, where they still stand where the comment was written (./view/diff, `commentPlaceSays`), and none otherwise. */
+function commentLines(path: string): MarkedLines | null {
+  const comment = asked?.comment ?? null;
+  const answer = asked?.answer ?? null;
+  return comment === null || answer === null || comment.place.path !== path ? null : commentPlaceSays(comment.place, answer).lines;
+}
+
+/** Draws the source's files: the count and the sums, what the tab says of the place of a comment on the pull request's diff it was opened at, then each file's place under its head, whose lines are asked for once the place comes near the screen. */
 function drawList(workItem: WorkItem, answer: Extract<ServerMessage, { type: "diffFiles" }>): void {
   if (asked === undefined) return;
   const current = asked;
   changes.append(part("changes-sum", filesSays(answer.files)));
+  const commentSays = current.comment === null ? "" : commentPlaceSays(current.comment.place, answer).says;
+  if (commentSays !== "") changes.append(withCode("changes-comment", commentSays, "p"));
   const list = document.createElement("div");
   list.className = "changes-files";
   current.observer = new IntersectionObserver((seen) => {
@@ -270,8 +284,15 @@ function drawBody(workItem: WorkItem, place: FilePlace, body: DiffFileBody): voi
     // A file's place stands only in a list the daemon answered, whose source and sides its comments are matched against.
     const answer = asked?.answer;
     place.hunks = body.hunks;
-    place.drawing = asked === undefined || answer == null ? drawHunks(place.body, body.hunks, { control }) : drawCommented(place.body, workItem, place.entry.path, body.hunks, asked.source, answer.sides.to, control);
+    const marked = commentLines(place.entry.path);
+    place.drawing = asked === undefined || answer == null ? drawHunks(place.body, body.hunks, { control, marked }) : drawCommented(place.body, workItem, place.entry.path, body.hunks, asked.source, answer.sides.to, control, marked);
     if (focus !== null) giveHunkKeyboard(focus, place.element, place.body);
+    // The comment's lines are scrolled to once, when the file is first drawn, so the person's scroll stays through a drawing again as the file comes back on screen.
+    const row = marked === null || asked?.comment?.scrolled !== false ? null : markedRow(body.hunks, marked);
+    if (row !== null) {
+      asked!.comment!.scrolled = true;
+      place.drawing.scrollToLine(row + 1);
+    }
     return;
   }
   place.body.append(part("file-not-drawn", fileNotDrawnSays(body)));
@@ -330,6 +351,24 @@ export function openChanges(workItemId: number, source: DiffSource, path: string
   if (workItem === undefined || held.viewing !== workItemId) return;
   dropFinding();
   askList(workItem, source, source.kind === "commit" ? source.commit : asked?.workItemId === workItemId ? asked.commit : null, path);
+  putInFront("changes");
+  showView();
+}
+
+/**
+ * Opens the Changes tab on the source `branch` at the file of a comment on the
+ * pull request's diff, as a press of its place in the view's pull request
+ * section does (`frame/design.md` C7 of #71): scrolled to the file once its
+ * list is drawn, with what the tab says of the place above the files, and to
+ * the comment's first line on its side, its lines marked, once the file's
+ * lines are drawn, where they still stand where the comment was written
+ * (./view/diff, `commentPlaceSays`).
+ */
+export function openCommentPlace(workItemId: number, place: CommentPlace): void {
+  const workItem = held.workItems.find((item) => item.id === workItemId);
+  if (workItem === undefined || held.viewing !== workItemId) return;
+  dropFinding();
+  askList(workItem, { kind: "branch" }, asked?.workItemId === workItemId ? asked.commit : null, place.path, null, place);
   putInFront("changes");
   showView();
 }

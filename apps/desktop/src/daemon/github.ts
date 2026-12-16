@@ -19,10 +19,12 @@
 // a milestone's issues, make the release's milestone or change its
 // description, and set it on an issue, which are `milestones.ts`'s, and the
 // calls that read what GitHub gives of a check that failed at a pull
-// request's head, which are `check-output.ts`'s, and the reads a merge takes
+// request's head, which are `check-output.ts`'s, the reads a merge takes
 // of the rules on a branch, of the workflow runs of a head and of how a head
 // compares with its base, which are `merge-method.ts`'s, `head-runs.ts`'s and
-// `base-tip.ts`'s: it writes no review, and it merges a pull request only where
+// `base-tip.ts`'s, and the call that reads what logins other than the
+// person's own wrote on a pull request, which is `pull-request-comments.ts`'s:
+// it writes no review, and it merges a pull request only where
 // `chain/pull-request.ts#mergeOwed` owes Owlery's own merge, or at a person's
 // press of "Merge" in a work item's view, the person's own merge, where
 // `../shared/merge-offer.ts#mergeOffer` offers it at the head the daemon read
@@ -50,6 +52,7 @@ import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
 import { failedCheckOf, isFailedCheck } from "./check-failures";
+import { commentEventOf, isCommentEvent } from "./comment-events";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, readCheckEvents } from "./pull-request-checks";
 
@@ -98,7 +101,7 @@ export function markerOf(line: string): string | null {
 }
 
 /** The fields a read of a pull request asks `gh pr view` for. */
-export const VIEW_FIELDS = "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,mergeCommit,statusCheckRollup,mergeable,mergeStateStatus";
+export const VIEW_FIELDS = "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,mergeCommit,statusCheckRollup,mergeable,mergeStateStatus,updatedAt";
 
 /** How much of what one process prints on each stream is kept: its first characters, or its last for a stream read from its end (`runProcess`'s `keepEnd`). A list of open pull requests carries their bodies. */
 export const PRINTED_CHARS = 16 * 1024 * 1024;
@@ -409,14 +412,22 @@ export function mergeStateOf(value: { mergeable?: unknown; mergeStateStatus?: un
 /** Whether a value is what GitHub says of a merge, as the store writes it. */
 const isMergeState = (value: unknown): value is MergeState => isRecord(value) && MERGEABLE.includes(value.mergeable as MergeState["mergeable"]) && MERGE_STATUSES.includes(value.status as MergeState["status"]);
 
-/**
- * Reads a pull request by its address, through `gh pr view`. It throws where
- * the call fails or its answer does not read, a `statusCheckRollup` that is
- * no list, a `baseRefName` that is no text and an `isDraft` that is no
- * boolean among it. The checks and `inspected` are read by `pull-request-checks.ts`,
- * with the events of the head's workflow runs that `readCheckEvents` reads.
- */
+/** Reads a pull request by its address, through `gh pr view` (`viewPullRequestUpdated`). It throws where the call fails or its answer does not read. */
 export async function viewPullRequest(cli: GitHubCli, url: string): Promise<Viewed> {
+  return (await viewPullRequestUpdated(cli, url)).viewed;
+}
+
+/**
+ * Reads a pull request by its address, through one `gh pr view`, with when
+ * GitHub last changed it, its `updatedAt`, which the watch makes the comments
+ * read due from (`daemon-pull-request-comments.ts#commentsDue`) and which no
+ * store keeps: null where `gh` sent none. It throws where the call fails or
+ * its answer does not read, a `statusCheckRollup` that is no list, a
+ * `baseRefName` that is no text and an `isDraft` that is no boolean among it.
+ * The checks and `inspected` are read by `pull-request-checks.ts`, with the
+ * events of the head's workflow runs that `readCheckEvents` reads.
+ */
+export async function viewPullRequestUpdated(cli: GitHubCli, url: string): Promise<{ viewed: Viewed; updatedAt: string | null }> {
   const value = json(await pr(cli, "view", [url, "--json", VIEW_FIELDS]));
   const state = isRecord(value) && typeof value.state === "string" ? STATES[value.state] : undefined;
   if (!isRecord(value) || typeof value.number !== "number" || typeof value.url !== "string" || typeof value.headRefOid !== "string" || typeof value.baseRefName !== "string" || typeof value.isDraft !== "boolean" || state === undefined || !Array.isArray(value.statusCheckRollup)) throw new Error("gh pr view printed no pull request Owlery reads");
@@ -425,7 +436,8 @@ export async function viewPullRequest(cli: GitHubCli, url: string): Promise<View
   const inspected = inspectedIn(rollup);
   const mergeState = mergeStateOf(value);
   const mergeCommit = state === "merged" && isRecord(value.mergeCommit) && typeof value.mergeCommit.oid === "string" ? value.mergeCommit.oid : undefined;
-  return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(rollup, events), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
+  const viewed: Viewed = { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(rollup, events), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
+  return { viewed, updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : null };
 }
 
 /** Reads the repository's default branch on GitHub, the merge methods it allows and the person's default method, through one `gh repo view` in the worktree (`merge-method.ts#repositoryMethods`). It throws where the call fails or its answer does not read. */
@@ -761,12 +773,13 @@ export function isPullRequest(value: unknown): value is PullRequest {
     (value.held === undefined || value.held === null || typeof value.held === "string") &&
     (value.mergeState === undefined || isMergeState(value.mergeState)) &&
     (value.failedChecks === undefined || (Array.isArray(value.failedChecks) && value.failedChecks.every(isFailedCheck))) &&
-    (value.mergeCommit === undefined || typeof value.mergeCommit === "string")
+    (value.mergeCommit === undefined || typeof value.mergeCommit === "string") &&
+    (value.comments === undefined || (Array.isArray(value.comments) && value.comments.every(isCommentEvent)))
   );
 }
 
-/** Only the fields of a pull request, each check and each failed-check event a copy, and the base, the draft, why Owlery holds its merge, what GitHub says of the merge, the events and the merge commit only where they stand, as a store of an earlier build holds none of them. */
+/** Only the fields of a pull request, each check, each failed-check event and each comment event a copy, and the base, the draft, why Owlery holds its merge, what GitHub says of the merge, the events and the merge commit only where they stand, as a store of an earlier build holds none of them. */
 export function pullRequestOf(value: PullRequest): PullRequest {
-  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, base, draft, held, mergeState, failedChecks, mergeCommit } = value;
-  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link }) => ({ name, state: checked, link })), listCount, readAt, failure, ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(mergeCommit === undefined ? {} : { mergeCommit }) };
+  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, base, draft, held, mergeState, failedChecks, mergeCommit, comments } = value;
+  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link }) => ({ name, state: checked, link })), listCount, readAt, failure, ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
 }

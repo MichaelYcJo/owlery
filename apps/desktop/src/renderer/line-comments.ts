@@ -14,6 +14,7 @@ import type { LineComment } from "../shared/protocol-line-comments";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { type DrawnLine, drawHunks, type HunksDrawing } from "./diff-editor";
 import { held, part, request, send, withCode } from "./shared";
+import type { MarkedLines } from "./view/diff";
 import { CANCEL, cardLine, COMMENTS_READING, commentKey, commentLineSays, commentsOn, COMPOSER_PLACEHOLDER, countSays, EDIT, linesSay, NO_COMMENTS, pendingCount, REMOVE, SAVE, SEND, sentSays, spanEnd, spanSays } from "./view/line-comments";
 
 /** A file the tab draws with the controls of its lines: its drawing, and the source and the side `to` it was read at. */
@@ -265,10 +266,10 @@ function openEdit(comment: LineComment, where: "card" | "list"): void {
   takeKeyboard(made);
 }
 
-/** Draws a file's hunks with a control on each line, and the control `control` makes for each hunk at its head where it is given, and puts the composer and the cards of the comments on it under their lines. */
-export function drawCommented(parent: HTMLElement, workItem: WorkItem, path: string, hunks: readonly DiffHunk[], source: DiffSource, to: DiffSide, control?: (hunk: DiffHunk) => HTMLElement): HunksDrawing {
+/** Draws a file's hunks with a control on each line, the control `control` makes for each hunk at its head where it is given, and the lines `marked` names marked where it is given, and puts the composer and the cards of the comments on it under their lines. */
+export function drawCommented(parent: HTMLElement, workItem: WorkItem, path: string, hunks: readonly DiffHunk[], source: DiffSource, to: DiffSide, control?: (hunk: DiffHunk) => HTMLElement, marked: MarkedLines | null = null): HunksDrawing {
   take(workItem);
-  const drawing = drawHunks(parent, hunks, { hook: { says: commentLineSays, press: (line, extend, byArrow) => press(path, line, extend, byArrow) }, control });
+  const drawing = drawHunks(parent, hunks, { hook: { says: commentLineSays, press: (line, extend, byArrow) => press(path, line, extend, byArrow) }, control, marked });
   const file = { drawing, source, to };
   files.set(path, file);
   placeOn(path, file);

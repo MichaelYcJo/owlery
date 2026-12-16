@@ -18,6 +18,7 @@ import type { PullRequest } from "../shared/protocol-github";
 import type { OpenPullRequest, PullRequestOpened } from "../shared/protocol-open-pull-request";
 import type { ServerMessage } from "../shared/protocol";
 import { branchHead } from "./branch-since-base";
+import { commentsCarried } from "./comment-events";
 import { commitNamed } from "./commit-reads";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { ReadsSubject } from "./daemon-reads";
@@ -138,7 +139,8 @@ export class OpenPullRequestSubject {
    * `pull-request-press.ts#pressPlan` refuses from them. At a cleared head
    * it sends the body the chain's pull request stage sends
    * (`pull-request-send.ts#clearedBody`), and on a hotfix branch the hotfix
-   * body. It stores the pull request with the work item, has the watch read
+   * body. It stores the pull request with the work item, with the comment
+   * events of the one it stored where both have one address, has the watch read
    * it again after the shorter wait, and under `hotfix` keeps it with the
    * repository where the repository holds none of its number. A daemon that
    * closed meanwhile stores nothing. It throws the refusal's sentence, and
@@ -176,7 +178,8 @@ export class OpenPullRequestSubject {
     }
     if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
     const now = this.options.now ?? Date.now;
-    const pullRequest: PullRequest = { ...sent.viewed, pushed: head, readAt: now(), failure: null };
+    // Where the work item stores a closed pull request the person reopened on GitHub, `sendHead` finds it at its address, and its comment events stand with the person's set aside and hand (`comment-events.ts#commentsCarried`).
+    const pullRequest: PullRequest = { ...sent.viewed, pushed: head, readAt: now(), failure: null, ...commentsCarried(this.store.workItem(item.id)?.item.pullRequest, sent.viewed.url) };
     this.store.setWorkItem(item.id, { pullRequest });
     // GitHub lists the checks a push starts some seconds after it, so the watch reads the pull request again after the shorter wait.
     this.pullRequestDue.set(item.id, Date.now() + (this.options.prPollMs ?? PR_POLL_MS));
