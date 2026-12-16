@@ -20,7 +20,7 @@
 // the login shell answers with (`built-app.ts#BuiltApp.start`), so nothing
 // reaches GitHub; the login shell is a stand-in, so no shell of the person's
 // or agent starts.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -28,11 +28,12 @@ import { BuiltApp, STOP_MS } from "./built-app";
 import { COMMENTS_CALL, PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
 import { batchOpenSays } from "../src/daemon/comment-send";
+import { COMMENT_TEXTS_FOLDER, commentFileName } from "../src/daemon/comment-texts";
 import { sentSays } from "../src/renderer/view/line-comments";
 import { git, writeStore } from "./repositories";
 import { removeFolder } from "./remove-folder";
 import { standIn } from "./stand-ins";
-import { until } from "./waits";
+import { pause, until } from "./waits";
 
 describe("what others wrote on a work item's pull request, in the built app", () => {
   const cleanups: Cleanups = [];
@@ -41,6 +42,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
   let app: BuiltApp;
   let at = "";
   let routing = "";
+  let runFolder = "";
   const LINE = '#repositories button[data-work-item="1"]';
   const SECOND = '#repositories button[data-work-item="2"]';
   const SAYS = '#inbox-lines button[data-work-item="1"] .says';
@@ -83,6 +85,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
         // The daemon's `gh` is the case's own stand-in, and not the suite's, which answers no call.
         gh: gh.gh[0],
         writeRun: (runDir) => {
+          runFolder = runDir;
           writeStore(runDir, built.made.repo, built.workItems);
           const file = join(runDir, "repositories.json");
           const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
@@ -194,6 +197,17 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     gh.answer(COMMENTS_CALL, { out: written("2026-12-16T12:00:00Z", "notes/long.txt", 250, 251, "Please keep the rows of the last two days.") });
     await app.click("#refresh-lists");
     await app.until(`document.querySelector('${REVIEW_TEXT}')?.textContent === "Please keep the rows of the last two days."`, "the review's text as lee edited it");
+    // A text written again for the second work item alone, whose file the run folder lost, has the window read no texts of the first work item, whose view it shows.
+    const lost = join(runFolder, COMMENT_TEXTS_FOLDER, "2", commentFileName({ kind: "review", id: 401 }));
+    rmSync(lost);
+    await app.evaluate(`void (window.__textReads = 0, (() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (String(data).includes('"readPullRequestComments"')) window.__textReads++; return send.call(this, data); }; })())`);
+    gh.answer("view", { out: viewed("2026-12-16T12:30:00Z") });
+    gh.answer(COMMENTS_CALL, { out: written("2026-12-16T12:30:00Z", "notes/long.txt", 250, 251, "Please keep the rows of the last two days.") });
+    await app.click("#refresh-lists");
+    await until(() => (existsSync(lost) ? true : undefined), "the second work item's review text written again");
+    // A wait that measures time on purpose: the daemon's word of the changed text reaches the window just after the write, and a read it made the window ask would follow at once.
+    await pause(1000, "no read of the first work item's texts");
+    expect(await app.evaluate("window.__textReads")).toBe(0);
   });
 
   it("says nothing in another work item's view of a press answered after the person moved to it, and keeps the picks there (C8, C9)", async () => {
