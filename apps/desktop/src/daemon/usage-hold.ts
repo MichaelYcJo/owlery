@@ -4,8 +4,9 @@
 // it, the time at which every one of them has reset, the sentence the chain
 // rests with, and whether a stage whose session ended other than finished,
 // and that no person and no time limit stopped, ended at that limit, with
-// the clause and the sentence such an end is said in, and what a chain that rests on the hold owes when the hold is read
-// again. It reads no file and starts nothing: the chain's stage
+// the clause and the sentence such an end is said in, and what a chain that
+// rests on the hold owes when the hold is read again. It reads no file and
+// starts nothing: the chain's stage
 // (`daemon-chain-stage.ts#ChainStageSubject.runStage`) reads the values, the
 // threshold and the clock, and throws the rest (`UsageHeld`), which the
 // chain's run takes (`daemon-chain-run.ts#ChainRunSubject.runChain`), and the
@@ -126,8 +127,8 @@ export function heldSays(account: string, values: readonly AccountLimit[], resum
  * where the session ended other than finished and no person and no time
  * limit stopped it, which the caller reads before it asks
  * (`daemon-chain-stage.ts#ChainStageSubject.runStage`): of the values the
- * account keeps at the stage's end, one in which the agent named the limit reached
- * and that arrived at or after `startedAt`, the stage's start. Of several
+ * account keeps at the stage's end, one in which the agent named the limit
+ * reached and that arrived at or after `startedAt`, the stage's start. Of several
  * such values, the one with no reset time, since nothing would start the
  * chain again after it, and otherwise the one that resets last. None where
  * no such value stands, and where the role adapter hands over no limit
