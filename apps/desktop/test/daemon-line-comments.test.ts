@@ -517,7 +517,8 @@ describe("the hand of what others wrote on the pull request to the crafter over 
     const pullRequest: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
     stored.repositories[0]!.workItems[0] = { ...stored.repositories[0]!.workItems[0], pullRequest };
     writeFileSync(file, JSON.stringify(stored));
-    const view = (more: Record<string, unknown> = {}) => gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: rollup, updatedAt: "2026-12-16T10:00:00Z" }), ...more });
+    /** Has gh pr view give the pull request at the head with the rollup and the fields given, with the answer's options given, as `held`. */
+    const view = (more: Record<string, unknown> = {}, fields: Record<string, unknown> = {}) => gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: rollup, updatedAt: "2026-12-16T10:00:00Z", ...fields }), ...more });
     view();
     gh.answer(COMMENTS_CALL, { out: WRITING(at) });
     gh.answer("checks", { out: JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: CHECK_LINK, html_url: null, app: { slug: "github-actions" }, output: { title: "Tests failed", summary: null, text: null, annotations_count: 0 } }] }) });
@@ -596,17 +597,17 @@ describe("the hand of what others wrote on the pull request to the crafter over 
     expect(await handed(c, a.id, [{ kind: "check", name: "lint" }])).toBe(batchOpenSays(1));
     expect(git(a.worktree, "rev-parse", "HEAD").trim()).toBe(typeof answer === "string" ? "" : answer.commit);
 
-    // The batch is closed by hand, and the next read of the watch is held while the person hands lint: the read stores after the hand, and the hand stands.
+    // The batch is closed by hand, and the next read of the watch, which gives a draft that only its store shows, is held while the person hands lint: the read stores after the hand, and the hand stands.
     write(a.worktree, RECORD, closed(text, { 1: close("rejected", "The name stays."), 2: close("rejected", "The case fails on the base too.") }));
     commitAll(a.worktree, "chore: record the fix pass of line comments, batch 1");
     const calls = gh.calls().length;
-    view({ held: true });
+    view({ held: true }, { isDraft: true });
     c.send({ type: "readLists", requestId: 7001 });
     await c.until(() => (gh.calls().length > calls && gh.heldBy(gh.calls().length) !== null ? true : undefined));
     expect(await handed(c, a.id, [{ kind: "check", name: "lint" }])).toMatchObject({ batch: 2, to: "pane" });
     gh.release("view");
     await c.message("done", (m) => m.requestId === 7001);
-    await c.until(() => (c.workItem(a.id)?.pullRequest?.failedChecks?.map(({ taken }) => taken ?? null).join() === "1,2" ? true : undefined));
+    await c.until(() => (c.workItem(a.id)?.pullRequest?.draft === true && c.workItem(a.id)?.pullRequest?.failedChecks?.map(({ taken }) => taken ?? null).join() === "1,2" ? true : undefined));
     const store = JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; pullRequest: PullRequest }[] }[] };
     expect(store.repositories[0]?.workItems.find(({ id }) => id === a.id)?.pullRequest.failedChecks?.map(({ name, taken }) => [name, taken])).toEqual([
       ["build", 1],
