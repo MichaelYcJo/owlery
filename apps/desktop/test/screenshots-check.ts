@@ -24,7 +24,7 @@ import { FINISHED, WORK_ITEMS } from "./screenshots-scene";
 type CheckView = "check-failed";
 
 /** The file whose presence has the stand-in for gh read the check `records` failed at the finished work item's pull request's head. */
-const FAILED_FILE = (): string => join(app.userData, "run", "sample-gh.check-failed");
+export const FAILED_FILE = (): string => join(app.userData, "run", "sample-gh.check-failed");
 const FINISHED_ID = WORK_ITEMS.findIndex(({ title }) => title === FINISHED) + 1;
 /** The row of the failed check in the view's pull request section. */
 const ROW = "#pull-request-list li.failed-check";
@@ -51,7 +51,7 @@ export function readsTheFailure(call: string): boolean {
 export const checkViews: { show: Record<CheckView, () => Promise<void>>; leave: Partial<Record<CheckView, () => Promise<void>>> } = {
   show: {
     "check-failed": async () => {
-      // The finished work item's view once the daemon read its check failed and kept what GitHub gave of the failure: the row ends with "Show output", and its press draws the text under the row.
+      // The finished work item's view once the daemon read its check failed and kept what GitHub gave of the failure: the row opens with the box that picks it for the hand to the crafter (#72) and ends with "Show output", and its press draws the text under the row.
       writeFileSync(FAILED_FILE(), "");
       await app.click(`#repositories button[data-work-item="${String(FINISHED_ID)}"]`);
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${FINISHED} with its inspection sheet drawn`);

@@ -210,6 +210,13 @@ describe("why a work item's chain cannot start", () => {
     expect(await after()).toBe(refused);
   });
 
+  it("takes a change no commit holds after a fix pass that ended at the usage limit, whose draft the next fix pass is given, and refuses it after a round that ended there, whose session writes nothing outside the work item's directory (#74, Scope item 4)", async () => {
+    const limited = (kind: ChainStage["kind"]) => ({ kind, state: "failed" as const, round: 1, failure: "the usage limit of System default was reached, and it resets at 14:30", reached: "usage" as const });
+    const after = async (stage: ReturnType<typeof limited>): Promise<string | null> => (await refusal({ item: { chain: { stages: [stage] } }, uncommitted: ["feature.txt"] }))[0];
+    expect(await after(limited("fix-pass"))).toBeNull();
+    expect(await after(limited("round"))).toBe("The worktree holds a change no commit holds, at feature.txt. A round reads a committed tree: commit the change or remove it first.");
+  });
+
   it("takes the head from where the worktree stands, and reads it on its own only where that read gave nothing", async () => {
     const read: string[] = [];
     const handed: Record<string, unknown[]> = {};

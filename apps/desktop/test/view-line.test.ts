@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { decisionLines, decisionMark } from "../src/renderer/view/decisions";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
-import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, setupMark, stateHeading, stateSays, stateWithAge, workItemEntries } from "../src/renderer/view/line";
+import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, lineText, setupMark, stateHeading, stateSays, stateWithAge, workItemEntries } from "../src/renderer/view/line";
 import { lineSession, tookUnmerged } from "../src/shared/line-state";
 import { stageAhead } from "../src/renderer/view/machine";
 import { chainSays, headlessLines, pullRequestFacts } from "../src/renderer/view/facts";
@@ -280,6 +280,23 @@ describe("a work item's chain", () => {
     expect(chainSays(RUNNING)).toBe("Review round 1 is running.");
   });
 
+  it("leaves the foot's sentence to the place of the usage limit while the chain rests on it, and draws the session of the stage that ended at that limit with the mark of a wait and the words Usage limit, and a failed session of another stage as failed (S9, H1)", () => {
+    const ended: ChainStage = { ...FIX, failure: "the usage limit of Work was reached, and it resets at 14:30", reached: "usage" };
+    const held: WorkItem = { ...LOGIN, chain: chain("rested", { says: "Fix pass of round 1 ended at the usage limit of Work.", stages: [ROUND, ended], waits: "usage", resumesAt: NOW + 60 * MINUTE }) };
+    expect(chainSays(held)).toBe("");
+    // A chain that rests on another hold keeps its sentence at the foot.
+    expect(chainSays({ ...held, chain: { ...chain("rested", { says: "Waits for its request.", waits: "request" }) } })).toBe("Waits for its request.");
+    const sessions = [headless(3, { state: "finished" }), headless(4, { state: "failed", error: "Claude AI usage limit reached" })];
+    expect(headlessLines(sessions, held).map(({ id, mark, words, text }) => [id, mark, words, text])).toEqual([
+      [4, "waiting", "Usage limit", "Claude AI usage limit reached"],
+      [3, "finished", "finished", ""],
+    ]);
+    expect(headlessLines(sessions, STOPPED).map(({ id, mark, words }) => [id, mark, words])).toEqual([
+      [4, "failed", "failed"],
+      [3, "finished", "finished"],
+    ]);
+  });
+
   it("says at the view's foot that a running chain waits for the machine while the session of the stage it begins is queued, with how many go before it, and keeps the stage's sentence while only a session of the work item that no stage of its chain names waits (scenario 4)", () => {
     const queue = (ids: number[]): Machine => ({ ...MACHINE, agents: { ...MACHINE.agents, queue: ids } });
     // The running chain's stage is session 3.
@@ -314,6 +331,88 @@ describe("a work item's chain", () => {
     expect(chainNotifications([EARLIER], [EARLIER], undefined)).toEqual([]);
     expect(chainNotifications([EARLIER], [STOPPED], undefined)).toHaveLength(1);
     expect(chainSays(EARLIER)).toBe("");
+  });
+});
+
+describe("a work item on its way back (#72, W6 and W11)", () => {
+  const AT = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d";
+  const STAGE: ChainStage = { kind: "round", round: 2, state: "working", failure: null, startedAt: NOW - MINUTE, endedAt: null, headlessId: 3, refusals: 0, gate: null };
+  const chain = (state: Chain["state"], stages: ChainStage[], says = ""): Chain => ({ state, says, stages, since: NOW - MINUTE });
+  const pullRequest = (checks: PullRequest["checks"]): PullRequest => ({ number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: AT, pushed: AT, checks, list: checks === "failed" ? [{ name: "lint", state: "failed", link: null }] : [], listCount: 1, readAt: 10, failure: null });
+  const back = (cleared: string | null, more = true): WorkItem["cameBack"] => ({ events: [{ kind: "check", name: "records", batch: 1, close: "open" }, ...(more ? [{ kind: "comment" as const, name: "lee", batch: 1, close: "open" as const }] : [])], cleared });
+  const lapsed: Inspection = { state: "lapsed", commit: AT, why: "The pass of the person's line comments, batch 1, is owed after the cleared commit `9e8d7c6`." };
+  const cleared: Inspection = { state: "cleared", commit: AT, why: null };
+  const on = (fields: Partial<WorkItem>): WorkItem => ({ ...LOGIN, pullRequest: pullRequest("failed"), ...fields });
+
+  it("keeps the state and the row the rule gives, and names what came back before the words of the stage that runs, of the chain between two stages, of a stopped chain, of a chain that rests on the usage limit, of the lapse while the batch waits, of the checks on the new head and of the inspection cleared again", () => {
+    const rows: [WorkItem, string, string, string][] = [
+      [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [STAGE]) }), "working", "stage", "Check records came back (and 1 more) · Proofer, round 2"],
+      [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [{ ...STAGE, state: "finished", endedAt: NOW }]) }), "working", "stage", "Check records came back (and 1 more) · Between stages"],
+      [on({ inspection: lapsed, cameBack: back(null), chain: chain("stopped", [STAGE], "The pass of batch 1 failed.") }), "waiting", "chain", "Check records came back (and 1 more) · The pass of batch 1 failed."],
+      [on({ inspection: lapsed, cameBack: back(null), chain: { ...chain("rested", [STAGE], "Fix pass of round 1 ended at the usage limit of Work."), waits: "usage", resumesAt: NOW + MINUTE } }), "working", "chain", "Check records came back (and 1 more) · Fix pass of round 1 ended at the usage limit of Work."],
+      [on({ inspection: lapsed, cameBack: back(null, false) }), "lapsed", "inspection", "Check records came back · Inspection lapsed, the batch waits for its pass"],
+      [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("pending") }), "working", "pull-request", "Check records came back (and 1 more) · Checks running on the new head"],
+      [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("passed") }), "cleared", "inspection", "Check records came back (and 1 more) · Cleared again"],
+    ];
+    for (const [workItem, state, says, text] of rows) {
+      expect(inboxLine(workItem, [], KINDS).state, text).toBe(state);
+      expect(secondRow(workItem, undefined, false), text).toEqual({ says, text });
+    }
+  });
+
+  it("names what came back before the wait for the machine and before what a pane's stage or a pane says, and says the lapse as the batch waiting for its pass while a handed section stands open and as the inspection lapsed once each is closed (W6)", () => {
+    const pass = on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [STAGE]) });
+    expect(secondRow(pass, undefined, false, 1)).toEqual({ says: "machine", text: "Check records came back (and 1 more) · Waiting for the machine (1 ahead)" });
+    const working = session(2, { state: "working", stateSince: NOW - MINUTE, stateText: "Running the tests" });
+    const waiting = session(2, { state: "waiting", stateSince: NOW - MINUTE, stateText: "May I run the tests?" });
+    const panes: [WorkItem, SessionInfo, string][] = [
+      [on({ inspection: lapsed, cameBack: back(null), paneStage: { kind: "fix-pass", round: 1, since: NOW - MINUTE } }), working, "pane-stage"],
+      [on({ inspection: lapsed, cameBack: back(null) }), working, "pane"],
+      [on({ inspection: lapsed, cameBack: back(null) }), waiting, "pane"],
+    ];
+    for (const [workItem, pane, why] of panes) {
+      expect(inboxLine(workItem, [pane], KINDS).why, why).toBe(why);
+      expect(secondRow(workItem, pane, false), why).toEqual({ says: "state", text: `Check records came back (and 1 more) · ${pane.stateText ?? ""}` });
+    }
+    // A row this build has no words for says what its pane says, and nothing of a way back it cannot place.
+    expect(lineText(on({ inspection: lapsed, cameBack: back(null) }), { why: "a-later-row" }, working, false)).toEqual({ says: "state", text: "Running the tests" });
+    const closed = (closes: ("open" | "fixed" | "rejected")[]): WorkItem["cameBack"] => ({ events: closes.map((close, at) => ({ kind: "check", name: at === 0 ? "records" : "lint", batch: 1, close })), cleared: null });
+    expect(secondRow(on({ inspection: lapsed, cameBack: closed(["fixed", "rejected"]) }), undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Inspection lapsed" });
+    expect(secondRow(on({ inspection: lapsed, cameBack: closed(["fixed", "open"]) }), undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Inspection lapsed, the batch waits for its pass" });
+  });
+
+  it("names what came back on no row but the inspection cleared again once the way back ended, with its pull request finished, merged or closed, or none read, and still names it before the inspection cleared again whatever the pull request's checks say, and while a check that failed at the new head holds the way open", () => {
+    const working = session(2, { state: "working", stateSince: NOW - MINUTE, stateText: "Running the tests" });
+    const waiting = session(2, { state: "waiting", stateSince: NOW - MINUTE, stateText: "May I run the tests?" });
+    const ends: [string, WorkItem][] = [
+      ["checks passed", on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("passed") })],
+      ["merged", on({ inspection: cleared, cameBack: back(AT), pullRequest: { ...pullRequest("passed"), state: "merged" } })],
+      ["no pull request", on({ inspection: cleared, cameBack: back(AT), pullRequest: null })],
+    ];
+    for (const [end, ended] of ends) {
+      expect(secondRow(ended, working, false), end).toEqual({ says: "state", text: "Running the tests" });
+      expect(secondRow(ended, waiting, false), end).toEqual({ says: "state", text: "May I run the tests?" });
+      expect(secondRow({ ...ended, paneStage: { kind: "fix-pass", round: 1, since: NOW - MINUTE } }, working, false), end).toEqual({ says: "state", text: "Running the tests" });
+      expect(secondRow(ended, undefined, false, 1), end).toEqual({ says: "machine", text: "Waiting for the machine (1 ahead)" });
+      expect(secondRow({ ...ended, chain: chain("running", [STAGE]) }, undefined, false), end).toEqual({ says: "stage", text: "Proofer, round 2" });
+      expect(secondRow({ ...ended, chain: chain("running", [{ ...STAGE, state: "finished", endedAt: NOW }]) }, working, false), end).toEqual({ says: "state", text: "Running the tests" });
+      expect(secondRow({ ...ended, chain: chain("stopped", [STAGE], "The merge failed.") }, undefined, false), end).toEqual({ says: "chain", text: "The merge failed." });
+      expect(secondRow({ ...ended, chain: { ...chain("rested", [STAGE], "Merge ended at the usage limit of Work."), waits: "usage" } }, undefined, false), end).toEqual({ says: "chain", text: "Merge ended at the usage limit of Work." });
+    }
+    expect(secondRow(ends[0]![1], undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Cleared again" });
+    // A comment that came back lapses the inspection while the pull request's checks passed, and the way back runs until it clears again.
+    expect(secondRow(on({ inspection: lapsed, cameBack: back(null), pullRequest: pullRequest("passed"), chain: chain("running", [STAGE]) }), undefined, false)).toEqual({ says: "stage", text: "Check records came back (and 1 more) · Proofer, round 2" });
+    // A check that failed at the new head, or checks that still run there, hold the way back open after the inspection cleared again.
+    expect(secondRow(on({ inspection: cleared, cameBack: back(AT) }), working, false)).toEqual({ says: "state", text: "Check records came back (and 1 more) · Running the tests" });
+    expect(secondRow(on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("pending") }), undefined, false, 1)).toEqual({ says: "machine", text: "Check records came back (and 1 more) · Waiting for the machine (1 ahead)" });
+  });
+
+  it("says a check that failed at the new head as it says one otherwise, and every row as before where nothing came back", () => {
+    expect(secondRow(on({ inspection: cleared, cameBack: back(AT) }), undefined, false)).toEqual({ says: "pull-request", text: "Check failed: lint" });
+    expect(secondRow(on({ inspection: lapsed, cameBack: null }), undefined, false)).toEqual({ says: "inspection", text: "Inspection lapsed" });
+    expect(secondRow(on({ inspection: cleared, cameBack: null, pullRequest: pullRequest("passed") }), undefined, false)).toEqual({ says: "inspection", text: "Cleared" });
+    expect(secondRow(on({ inspection: cleared, cameBack: null, pullRequest: pullRequest("pending") }), undefined, false)).toEqual({ says: "pull-request", text: "Checks running" });
+    expect(secondRow(on({ inspection: lapsed, chain: chain("running", [STAGE]) }), undefined, false)).toEqual({ says: "stage", text: "Proofer, round 2" });
   });
 });
 

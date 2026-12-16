@@ -3,7 +3,7 @@
 // control that keeps the Mac awake, and what the Machine dialog shows and
 // what its Save sends. Like every module of this folder, it draws nothing.
 import { KEEP_AWAKE_CHOICES } from "../../shared/keep-awake";
-import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, panesSays, readingSays, scrollbackSays, worktreesSays } from "../../shared/machine";
+import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, panesSays, readingSays, scrollbackSays, usageHoldSays, worktreesSays } from "../../shared/machine";
 import type { Cap, HeavyPlace, HeavyRan, KeepAwake, KeepAwakeChoice, Machine } from "../../shared/protocol-machine";
 import type { HeadlessInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
@@ -60,6 +60,20 @@ export function heavyRanRows(ran: readonly HeavyRan[]): { title: string; detail:
   return ran.map((row) => ({ title: `${row.repoName} · ${row.name}`, detail: heavyRanSays(row, ageOf(0, row.longestMs)) }));
 }
 
+/** What a person does about a ready worktree the daemon could not remove, as the Machine dialog says it under why the worktree was not removed. It holds for each why the keeper gives: git's refusal, a worktree git no longer lists, and a repository git could not list. */
+const LEFT_BY_HAND = "Once you remove this folder by hand, the daemon's next start stops naming it and, where it can read the repository, removes any record git still keeps of it.";
+
+/**
+ * The ready worktrees the daemon could not remove, as the Machine dialog lists
+ * them at the end of the row "Worktrees": each by its folder, and on the line
+ * under it why it was not removed, then what the person does by hand. None
+ * against a daemon that sent no `machine` or none of them, one of an earlier
+ * build among them.
+ */
+export function leftWorktreeRows(machine: Machine | null): { title: string; detail: string }[] {
+  return (machine?.worktrees.left ?? []).map(({ folder, why }) => ({ title: folder, detail: `${/[.!?]$/.test(why) ? why : `${why}.`} ${LEFT_BY_HAND}` }));
+}
+
 /** How many sessions go before the session of the stage a work item's running chain begins, in the daemon's queue, or null where that session does not wait for the machine, where the chain does not run, and against a daemon that keeps no cap. A session of the work item that no stage of its chain names counts for nothing here. */
 export function stageAhead(workItem: WorkItem, machine: Machine | null): number | null {
   const chain = chainOf(workItem);
@@ -102,13 +116,15 @@ export interface CapRow {
  * What the Machine dialog shows: what the daemon read of the machine, in one
  * sentence, and a row for each cap, whose field holds the value a person set or
  * else the proposal. The scrollback's row stands after the panes', and not
- * against a daemon of an earlier build, which sends no scrollback. Nothing
+ * against a daemon of an earlier build, which sends no scrollback. The row of
+ * the share at which runs are held, "Hold runs at usage", stands last, and
+ * not against a daemon of an earlier build, which sends no `usageHold`. Nothing
  * against a daemon that sent no `machine`, one of an earlier build or one
  * given no reader, and the Machine button is then hidden.
  */
 export function machineDialog(machine: Machine | null): { reading: string; rows: CapRow[] } | null {
   if (!machine) return null;
-  const { reading, agents, worktrees, panes, heavy, scrollback } = machine;
+  const { reading, agents, worktrees, panes, heavy, scrollback, usageHold } = machine;
   const row = (cap: Cap, set: number | null, proposed: number | null, says: string): CapRow => ({ cap, label: CAP_NAMES[cap].label, value: set ?? proposed, proposed, isDefault: set === null, says });
   return {
     reading: readingSays(reading),
@@ -118,6 +134,7 @@ export function machineDialog(machine: Machine | null): { reading: string; rows:
       row("panes", panes.set, panes.proposed, panesSays(reading, panes.proposed)),
       ...(scrollback === undefined ? [] : [row("scrollback", scrollback.set, scrollback.proposed, scrollbackSays())]),
       row("heavyCommands", heavy.set, heavy.proposed, heavySays(heavy)),
+      ...(usageHold === undefined ? [] : [row("usageHold", usageHold.set, usageHold.proposed, usageHoldSays())]),
     ],
   };
 }

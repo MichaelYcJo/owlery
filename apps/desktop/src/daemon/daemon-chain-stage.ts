@@ -1,5 +1,8 @@
 // The chain's stage, one part of the chain's run: one stage of a work
-// item's chain as a headless session of its role, with what it changed on
+// item's chain as a headless session of its role, held before it lists the
+// stage where its account is near its usage limit, but for a ruling and a
+// stage of a run a person's "Start now" started, and told apart where the
+// limit ended it (`usage-hold.ts`), with what it changed on
 // the machine, the commit of its records in the worktree's turn, where those
 // records are written, the listing a crafter's stage runs, and the stop of
 // the gate's step and the inspection's under an inspector module that
@@ -12,6 +15,7 @@
 // the gate (`daemon-gate.ts`) call it.
 import type { StageName } from "../shared/stage-models";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
+import { accountFor, SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
 import type { RoleStage } from "../shared/protocol-roles";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import { withNewestStage, withStageReplaced } from "./chain/store";
@@ -34,12 +38,17 @@ import { type Workflow, WorkflowRefusal } from "./workflow";
 import { type WorkflowReader, inspectorChoiceAt } from "./workflow-choice";
 import { moduleChanged, moduleChangedSays } from "./inspector-repository";
 import { acceptedRefusal } from "./accepted-inspectors";
+import { BudgetReached } from "./budget-hold";
 import type { ChainBase } from "./chain/standing";
 import { type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
 import type { Lists } from "./build-stages";
 import type { CommitBounds } from "./worktree-stands";
 import { type BaseReads, ignoredEnvFiles, worktreeHead } from "./commit-reads";
 import { SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
+import type { RoleAdapter } from "./adapters/adapter";
+import type { AccountStore } from "./accounts";
+import type { MachineSubject } from "./daemon-machine";
+import { type Hold, type HeldAccount, UsageHeld, limitEnd, limitEndFailure, limitEndSays, usageHold } from "./usage-hold";
 
 /** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree, and the decision that the rounds are not converging and the `follow-up` of a settlement, from its count of the round records (`daemon-chain-run.ts`). */
 export const OWLERY_DECIDES = "owlery";
@@ -47,6 +56,7 @@ export const OWLERY_DECIDES = "owlery";
 /** The options of the daemon the chain's stage reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ChainStageOptions {
   now?: () => number;
+  roleAdapter: Pick<RoleAdapter, "features">;
 }
 
 /** The state of the daemon the chain's stage reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
@@ -70,9 +80,15 @@ export interface ChainStageUses {
   chainStart: Pick<ChainStartSubject, "chainSet">;
   /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */
   commitBounds: () => CommitBounds;
+  /** The accounts, whose limit values the hold on a stage reads (`usage-hold.ts`). */
+  accounts: Pick<AccountStore, "listed" | "defaultId">;
+  /** The share of a usage limit at which the hold holds a stage (`daemon-machine.ts#MachineSubject.usageHold`). */
+  machine: Pick<MachineSubject, "usageHold">;
 }
 
 export class ChainStageSubject {
+  /** The work items whose running chain a person's "Start now" started, whose stages read no hold on the usage limit until that run ends (`daemon-usage-hold.ts#UsageHoldSubject.startPastHold`, `daemon-chain-run.ts#ChainRunSubject.runChain`). */
+  readonly pastHold = new Set<number>();
   private readonly store: ChainStageUses["store"];
   private readonly chainStaged: ChainStageUses["chainStaged"];
   private readonly closes: ChainStageUses["closes"];
@@ -84,6 +100,8 @@ export class ChainStageSubject {
   private readonly pullRequest: ChainStageUses["pullRequest"];
   private readonly chainStart: ChainStageUses["chainStart"];
   private readonly commitBounds: ChainStageUses["commitBounds"];
+  private readonly accounts: ChainStageUses["accounts"];
+  private readonly machine: ChainStageUses["machine"];
 
   constructor(private readonly options: ChainStageOptions, uses: ChainStageUses) {
     this.store = uses.store;
@@ -97,6 +115,8 @@ export class ChainStageSubject {
     this.pullRequest = uses.pullRequest;
     this.chainStart = uses.chainStart;
     this.commitBounds = uses.commitBounds;
+    this.accounts = uses.accounts;
+    this.machine = uses.machine;
   }
 
   /** Whether the daemon closed (`ChainStageUses.isClosed`). */
@@ -170,7 +190,31 @@ export class ChainStageSubject {
    * with `NO_FRAME_FOLDER`, and the chain lists no stage. Where the work
    * item's `Models` row or its workflow does not read, it starts no session
    * and throws a `StageStopped` with the refusal's sentence (`launchReads`),
-   * so the chain stops on it.
+   * so the chain stops on it. Then, before it lists the stage, it reads the
+   * hold on the usage limit of the account the session would run under
+   * (`usageHoldOf`): where a value holds, it lists no stage,
+   * starts no session and throws a `UsageHeld` with the chain's sentence
+   * and the time every such value has reset, so the chain rests on it. A
+   * ruling reads no hold, since the questions it rules on stand in memory
+   * alone, and neither does any stage of a run a person's "Start now"
+   * started (`pastHold`). Last, the session's launch reads the budgets:
+   * where the work item has nothing left of its budget, it starts no session
+   * and lists no stage, and throws a `StageStopped` whose sentence names the
+   * stage, the work item's budget and what the work item spent
+   * (`budget-hold.ts#launchHold`); a stage that reaches its cap fails as any
+   * stopped session does, with the clause the session ended with
+   * (`daemon-role-sessions.ts#RoleSessionsSubject.beginHeadless`).
+   * Where the session ended other than finished, no person, no time limit
+   * and no budget stopped it (`HeadlessInfo.stopped`), and the account it ran under then
+   * keeps a value that names the limit reached and arrived at or after the
+   * stage's start (`usage-hold.ts#limitEnd`), the stage ended at the usage
+   * limit: it is `failed` with `reached: "usage"` and the clause that names
+   * the account and its reset as its failure, and it throws a `UsageHeld`
+   * until that value's reset time, or a `StageStopped` where the agent named
+   * none, each with the sentence `usage-hold.ts#limitEndSays` gives. A
+   * session a person, its time limit or its budget stopped leaves the stage a failure
+   * whatever the account's values say, so the chain stops and no reset
+   * starts again what the stop ended.
    */
   async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null) => Promise<T>, says: string = runningSays(kind, round)): Promise<T> {
     const directory = workItemDirectory(worktree, this.store.workItem(workItemId)?.item.branch ?? null);
@@ -182,6 +226,10 @@ export class ChainStageSubject {
     if (writable === null) throw new ChainStop(NO_FRAME_FOLDER);
     // A role whose grant writes may edit an ignored `.env` file, which no commit carries: its files are read before the session and after it.
     const envBefore = grantOf(role).writes === "nowhere" ? null : await this.envFiles(worktree);
+    // The hold on the usage limit of the account the session would run under is read before the stage is listed and its session begins, so a held stage lists nothing and starts nothing. The launch reads the budgets after it (`beginHeadless`), so a work item at its budget that is held rests, and stops on its budget at the launch after the reset.
+    // A ruling is read past the hold: the questions it rules on stand in the asking stage's answer in memory alone (`chain/answers.ts#asksOf`), and a start after a rest reads no answer again. A run that "Start now" began is read past it too.
+    const hold = kind === "ruling" || this.pastHold.has(workItemId) ? null : this.usageHoldOf(held);
+    if (hold !== null) throw new UsageHeld(hold.says, hold.resumesAt);
     // A chain's first stage waits for the machine after a stage of a chain that already ran one in its run.
     const rank = stageRank(this.chainStaged.has(workItemId));
     this.chainStaged.add(workItemId);
@@ -195,13 +243,20 @@ export class ChainStageSubject {
       working = { ...was, pid: run.pid };
       this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
     };
-    const session = this.roleSessions.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, read, (info) => {
-      const chain = this.store.workItem(workItemId)?.item.chain;
-      const was = working;
-      working = { ...was, startedAt: info.startedAt };
-      if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
-      void session.started.then(holdsPid);
-    });
+    let session: HeadlessSession;
+    try {
+      session = this.roleSessions.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, read, (info) => {
+        const chain = this.store.workItem(workItemId)?.item.chain;
+        const was = working;
+        working = { ...was, startedAt: info.startedAt };
+        if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
+        void session.started.then(holdsPid);
+      });
+    } catch (error) {
+      // A work item with nothing left of its budget begins no session, and the chain stops with the clause that names the budget, listing no stage.
+      if (error instanceof BudgetReached) throw new StageStopped(stoppedSays(kind, round, error.message));
+      throw error;
+    }
     working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null };
     this.chainStart.chainSet(workItemId, { ...before, says, stages: withNewestStage(before.stages, working) });
     void session.started.then(holdsPid);
@@ -217,6 +272,13 @@ export class ChainStageSubject {
     // Whether the stage's own commit took the decision in: `after` may throw after that commit.
     let marked = false;
     let failure = sessionFailure(session.info.state, session.info.error);
+    const endedAt = (this.options.now ?? Date.now)();
+    // A session that ended other than finished, and that no person, no time limit and no budget stopped, where the account it ran under now keeps a value that names the limit reached and arrived at or after the stage's start, ended at that account's usage limit, which is no failure of its work.
+    // A stop by a person, by the session's time limit or by its budget stays a failure: the stop is the person's word, the daemon's own bound or the spend the person allowed, and the account's values, kept per account, may be another session's.
+    const account = failure === null || session.info.stopped !== null ? undefined : this.heldAccount(session.info.accountId ?? SYSTEM_DEFAULT_ID);
+    const reached = account === undefined ? null : limitEnd(account.limits, working.startedAt, this.handsLimits);
+    const limited = reached === null || account === undefined ? null : { name: account.name, value: reached };
+    if (limited !== null) failure = limitEndFailure(limited.name, limited.value, endedAt);
     if (failure === null) {
       try {
         const change = stageChange(leftStepsOf(session.info.answer), role.role, local, () => {
@@ -229,7 +291,7 @@ export class ChainStageSubject {
       }
     }
     const listed = working;
-    const ended = stageEnded(withoutPid(listed), failure, (this.options.now ?? Date.now)(), session.refusals.length);
+    const ended = stageEnded(withoutPid(listed), failure, endedAt, session.refusals.length, limited === null ? undefined : "usage");
     const chain = this.store.workItem(workItemId)?.item.chain;
     if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, listed, ended) });
     if (left === undefined) {
@@ -240,9 +302,40 @@ export class ChainStageSubject {
           console.error(`the edit of an ignored file by a failed stage of work item ${String(workItemId)} was not recorded: ${error instanceof Error ? error.message : String(error)}`);
         });
       }
+      // A stage that ended at the usage limit rests the chain until the limit resets, and stops it where the agent named no reset time.
+      if (limited !== null) {
+        const says = limitEndSays(kind, round, limited.name, limited.value, endedAt);
+        if (limited.value.resetsAt === null) throw new StageStopped(says);
+        throw new UsageHeld(says, limited.value.resetsAt);
+      }
       throw new StageStopped(stoppedSays(kind, round, failure ?? SESSION_FAILED));
     }
     return left.gave;
+  }
+
+  /**
+   * What holds a stage of the work item's chain on the usage limit
+   * (`usage-hold.ts#usageHold`), or null where nothing does: the values of
+   * the account a stage's session would run under, as
+   * `daemon-role-sessions.ts#RoleSessionsSubject.beginHeadless` resolves it,
+   * under the person's share (`daemon-machine.ts#MachineSubject.usageHold`)
+   * and at the daemon's clock. Through an adapter that declares no accounts a
+   * session runs under none, and its values are kept as System default's. The
+   * hold's turn reads it too (`daemon-usage-hold.ts#UsageHoldSubject`).
+   */
+  usageHoldOf({ item, repository }: Held): Hold | null {
+    const accountId = this.options.roleAdapter.features.includes("accounts") ? accountFor(null, item, repository, this.accounts.defaultId()) : SYSTEM_DEFAULT_ID;
+    return usageHold(this.heldAccount(accountId), this.handsLimits, this.machine.usageHold(), (this.options.now ?? Date.now)());
+  }
+
+  /** What the hold on the usage limit reads of the account `id`, System default among them (`usage-hold.ts#HeldAccount`), or nothing where the daemon keeps no account of it. */
+  private heldAccount(id: number): HeldAccount | undefined {
+    return this.accounts.listed().find((account) => account.id === id);
+  }
+
+  /** Whether the role adapter hands over limit values, without which nothing holds a stage and no stage ends at the usage limit. */
+  private get handsLimits(): boolean {
+    return this.options.roleAdapter.features.includes("limits");
   }
 
   /**

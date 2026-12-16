@@ -401,14 +401,43 @@ describe("the inspection sheet, composed", () => {
       entry(null, { head: C, usage: usage(9) }),
     ];
     expect(composeBack(records([], { earlier }), entries, 0).earlier).toEqual([
-      { run: "Run 1 cleared `3f2a9c1`", lapsedBy: { says: "Lapsed by `c0ffee1`", subject: "fix: by hand", outside: "Made outside the chain" }, cost: "The stages from `c0ffee1` on cost $0.50 converted and $0.25 charged." },
-      { run: "Run 3 cleared `d00d1e5`", lapsedBy: { says: "Lapsed by `e1e2e3e`", subject: "feat: by the chain", outside: null }, cost: "The stages from `e1e2e3e` on ran outside Owlery's daemon, and Owlery read no cost of them." },
-      { run: "Run 4 cleared `e1e2e3e`", lapsedBy: null, cost: null },
+      { run: "Run 1 cleared `3f2a9c1`", lapsedBy: { says: "Lapsed by `c0ffee1`", subject: "fix: by hand", outside: "Made outside the chain" }, cost: "The stages from `c0ffee1` on cost $0.50 converted and $0.25 charged.", cameBack: [] },
+      { run: "Run 3 cleared `d00d1e5`", lapsedBy: { says: "Lapsed by `e1e2e3e`", subject: "feat: by the chain", outside: null }, cost: "The stages from `e1e2e3e` on ran outside Owlery's daemon, and Owlery read no cost of them.", cameBack: [] },
+      { run: "Run 4 cleared `e1e2e3e`", lapsedBy: null, cost: null, cameBack: [] },
     ]);
     // Stages of the way back that reported no cost, the broad gate among them.
     expect(composeBack(records([], { earlier: [earlier[1]!] }), [entry({ kind: "gate", round: 3 }, { head: E }), entry({ kind: "round", round: 3 }, { head: E, usage: null })], 0).earlier[0]?.cost).toBe("The stages from `e1e2e3e` on reported no cost.");
     // A daemon of an earlier build sends no earlier inspection.
     expect(composeBack(records([]), entries, 0).earlier).toEqual([]);
+  });
+
+  it("lists under an earlier inspection each failed check and comment that came back on its way back, in the order the daemon sends them, with its batch and its close: fixed with the commit, rejected with the crafter's answer apart, or open; and none where the daemon sends none, as a daemon of an earlier build (#72, H5, W9)", () => {
+    const C = "c0ffee1".padEnd(40, "c");
+    const earlier: NonNullable<BackRecords["earlier"]> = [
+      {
+        run: 1,
+        commit: A,
+        lapsedBy: { commit: C, subject: "chore: record the person's line comments, batch 1", outsideChain: false },
+        wayBack: [C],
+        cameBack: [
+          { kind: "check", name: "records", batch: 1, close: "fixed", commit: B, answer: null },
+          { kind: "comment", name: "lee", batch: 1, close: "rejected", commit: null, answer: "The name `x` stands." },
+          { kind: "comment", name: null, batch: 2, close: "open", commit: null, answer: null },
+          { kind: "check", name: "inspection", batch: 2, close: "fixed", commit: null, answer: null },
+          // A deferred close comes as rejected, and may give no answer.
+          { kind: "comment", name: "kim", batch: 2, close: "rejected", commit: null, answer: null },
+        ],
+      },
+    ];
+    expect(composeBack(records([], { earlier }), [], 0).earlier[0]?.cameBack).toEqual([
+      { says: "The check `records` came back in batch 1 and was fixed in `86cb04d`.", answer: null },
+      { says: "`lee`'s comment came back in batch 1 and was rejected.", answer: "The name `x` stands." },
+      { says: "A deleted account's comment came back in batch 2 and is open.", answer: null },
+      { says: "The check `inspection` came back in batch 2 and was fixed.", answer: null },
+      { says: "`kim`'s comment came back in batch 2 and was rejected.", answer: null },
+    ]);
+    const { cameBack: _, ...sent } = earlier[0]!;
+    expect(composeBack(records([], { earlier: [sent] }), [], 0).earlier[0]?.cameBack).toEqual([]);
   });
 
   it("words a cost in dollars with two decimals and under a cent, a count of tokens with a comma at each thousand, and a span in minutes and hours", () => {

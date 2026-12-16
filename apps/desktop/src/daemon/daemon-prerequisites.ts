@@ -52,8 +52,8 @@ export interface PrerequisitesUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Stores a work item's chain and sends every client the lists that carry it (`daemon-chain-start.ts#ChainStartSubject.chainSet`). */
   chainSet: (workItemId: number, chain: Chain) => void;
-  /** Starts a chain that rests on the hold, in the step of the queue that asks, and throws the refusal (`daemon-chain-start.ts#ChainStartSubject.startBuiltAfter`). */
-  startBuiltAfter: (workItemId: number) => Promise<void>;
+  /** Starts a chain that rests on the hold, in the step of the queue that asks, and throws the refusal (`daemon-chain-start.ts#ChainStartSubject.startResting`). */
+  startResting: (workItemId: number) => Promise<void>;
   /** The daemon's keeper of the fetches of bases, through which the hold fetches a remote's base (`take-base.ts#baseHoldsRead`). */
   fetches: Pick<BaseFetches, "fetch">;
 }
@@ -71,7 +71,7 @@ export class PrerequisitesSubject {
   private readonly isClosed: PrerequisitesUses["isClosed"];
   private readonly queueChange: PrerequisitesUses["queueChange"];
   private readonly chainSet: PrerequisitesUses["chainSet"];
-  private readonly startBuiltAfter: PrerequisitesUses["startBuiltAfter"];
+  private readonly startResting: PrerequisitesUses["startResting"];
   private readonly fetches: PrerequisitesUses["fetches"];
 
   constructor(
@@ -84,7 +84,7 @@ export class PrerequisitesSubject {
     this.isClosed = uses.isClosed;
     this.queueChange = uses.queueChange;
     this.chainSet = uses.chainSet;
-    this.startBuiltAfter = uses.startBuiltAfter;
+    this.startResting = uses.startResting;
     this.fetches = uses.fetches;
     uses.store.onWrite(() => this.changed());
     // The daemon's start reads each chain that rested on the hold when the daemon before it ended (`frame/design.md` P18 of #917).
@@ -172,7 +172,7 @@ export class PrerequisitesSubject {
    * still rests as it did before the read, is not archived, runs no run and
    * stands in the store, writes it again with the sentence where the hold
    * holds and the sentence is another, and starts it where the hold passes,
-   * one start after another, since `ChainStartSubject.startBuiltAfter` takes
+   * one start after another, since `ChainStartSubject.startResting` takes
    * no step of the queue of its own. A read that throws, a plan whose block
    * does not read among it, starts the chain too, whose run reads the hold
    * again and stops with the sentence (`frame/design.md` P10 of #917). A hold
@@ -210,7 +210,7 @@ export class PrerequisitesSubject {
           continue;
         }
         try {
-          await this.startBuiltAfter(id);
+          await this.startResting(id);
         } catch (error) {
           const chain = this.store.workItem(id)?.item.chain;
           if (chain) this.chainSet(id, { ...chain, state: "stopped", says: notStartedSays(error instanceof Error ? error.message : String(error)), since: (this.options.now ?? Date.now)() });

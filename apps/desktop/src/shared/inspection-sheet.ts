@@ -1,7 +1,8 @@
 // The inspection sheet, composed once for the window and for the pull
 // request's body: from what a work item's committed records say
 // (`BackRecords`) and the ledger's entries of its stages, the earlier
-// inspections with what their ways back cost, the inspection's record
+// inspections with what their ways back cost and what came back on each,
+// the inspection's record
 // as rows, the sentences at its head, one part for each round with its
 // findings and the stages that ran for it, the stages after the rounds, the
 // sums, the sessions outside the chain, the refused calls and the lines not
@@ -25,7 +26,7 @@
 // It reads no file and no clock, and imports nothing of the daemon or the
 // renderer. A text holds a commit, a path or a name between backticks,
 // which the body writes as Markdown and the window draws as code.
-import type { BackFinding, BackRound, BackRecords } from "./protocol-back-records";
+import type { BackFinding, BackRound, BackRecords, CameBackFix } from "./protocol-back-records";
 import type { ChainStageKind } from "./protocol-chain";
 import type { LedgerEntry, Usage } from "./protocol-ledger";
 import { MODEL_WORDS, isModelChoice } from "./stage-models";
@@ -90,11 +91,12 @@ export interface RoundPart {
   stages: StageLine[];
 }
 
-/** An earlier inspection's part: its run with the commit it cleared, the line that names the commit that lapsed it with its subject and the words of a commit made outside the chain, and the sentence on what its way back cost, null where nothing lapsed it. */
+/** An earlier inspection's part: its run with the commit it cleared, the line that names the commit that lapsed it with its subject and the words of a commit made outside the chain, the sentence on what its way back cost, null where nothing lapsed it, and one sentence for each failed check and comment that came back on that way back, with the crafter's answer apart where it rejected one (#72, H5). */
 export interface EarlierPart {
   run: string;
   lapsedBy: { says: string; subject: string; outside: string | null } | null;
   cost: string | null;
+  cameBack: { says: string; answer: string | null }[];
 }
 
 /** The inspection sheet, as plain values. */
@@ -278,7 +280,8 @@ function costsOf(entries: readonly LedgerEntry[]): string | null {
 function earlierPart(earlier: NonNullable<BackRecords["earlier"]>[number], chained: readonly LedgerEntry[]): EarlierPart {
   const run = `Run ${String(earlier.run)} cleared \`${shown(earlier.commit)}\``;
   const { lapsedBy } = earlier;
-  if (lapsedBy === null) return { run, lapsedBy: null, cost: null };
+  // Nothing came back where nothing lapsed it, since it had no way back.
+  if (lapsedBy === null) return { run, lapsedBy: null, cost: null, cameBack: [] };
   const from = `The stages from \`${shown(lapsedBy.commit)}\` on`;
   const ran = chained.filter(({ head }) => head !== undefined && head !== null && earlier.wayBack.includes(head));
   const cost = costsOf(ran);
@@ -286,7 +289,15 @@ function earlierPart(earlier: NonNullable<BackRecords["earlier"]>[number], chain
     run,
     lapsedBy: { says: `Lapsed by \`${shown(lapsedBy.commit)}\``, subject: lapsedBy.subject, outside: lapsedBy.outsideChain ? MADE_OUTSIDE_SAYS : null },
     cost: ran.length === 0 ? `${from} ran outside Owlery's daemon, and Owlery read no cost of them.` : cost === null ? `${from} reported no cost.` : `${from} cost ${cost}.`,
+    cameBack: (earlier.cameBack ?? []).map(cameBackLine),
   };
+}
+
+/** One event that came back on an earlier inspection's way back, as a sentence: the check by its name or the comment by its author, its batch, and its close, with the commit that fixed it; and the crafter's answer apart, which the daemon gives a rejected close alone. */
+function cameBackLine({ kind, name, batch, close, commit, answer }: CameBackFix): EarlierPart["cameBack"][number] {
+  const what = kind === "check" ? `The check \`${name ?? ""}\`` : name === null ? "A deleted account's comment" : `\`${name}\`'s comment`;
+  const closed = close === "open" ? "is open" : close === "fixed" ? (commit === null ? "was fixed" : `was fixed in \`${shown(commit)}\``) : "was rejected";
+  return { says: `${what} came back in batch ${String(batch)} and ${closed}.`, answer };
 }
 
 /** A finding's close in words. */

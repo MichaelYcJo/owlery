@@ -11,7 +11,8 @@ import { openAccounts } from "./accounts";
 import type { DrawHold } from "./press";
 import { byId, held, request, send } from "./shared";
 import { front, viewed, whenFrontMoves } from "./screens";
-import { frontAccount, type Meter, REFRESH_SAYS, shareWords, type UsageBlock, type UsageWindow, usageBlocks, usageMeter } from "./view/usage";
+import { shareWords } from "../shared/protocol-accounts";
+import { frontAccount, type Meter, REFRESH_SAYS, type UsageBlock, type UsageWindow, usageBlocks, usageMeter } from "./view/usage";
 import { openAccount } from "./work-item-dialogs";
 
 const meter = byId<HTMLButtonElement>("usage-meter");

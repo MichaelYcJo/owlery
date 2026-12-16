@@ -1,14 +1,16 @@
 // The notifications, apart from the window that raises them: the ones for a
 // request whose batch became ready, a work item parked with its questions, a
 // chain that stopped, an inspection that lapsed, a pull request that made a
-// line finish, a check that failed at a pull request's head and a session
+// line finish, a way back that ended, a check that failed at a pull
+// request's head, a person's writing on a pull request, and a session
 // whose agent waits or finished, and what a click on a session's
 // notification opens. Like every module of this folder, it draws nothing.
-import type { FailedCheck, PullRequest } from "../../shared/protocol-github";
+import type { CommentEvent, FailedCheck, PullRequest } from "../../shared/protocol-github";
 import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { INSPECTION_LAPSED } from "./inspection-words";
 import { lineStateOf, pullRequestRow } from "../../shared/line-state";
+import { clearedAgainSays, handMadeLapse, wayBackEnds, writerOf } from "./came-back";
 import { checkFailedSays, stateHeading } from "./line";
 import { readyRequests } from "./questions";
 import { tabLabel } from "./words";
@@ -67,24 +69,38 @@ export function chainNotifications(before: readonly WorkItem[], workItems: reado
  * `before`, the work items and the archived ones the window held, held with
  * an inspection that holds. It is titled with the work item's title and says "Inspection
  * lapsed". An inspection the window first holds lapsed, as at its start, raises
- * none, since nothing the window held says when it lapsed. None is given for
- * a work item whose notifications are muted, nor for `inFront`, the work
- * item whose view is in front of a focused window.
+ * none, since nothing the window held says when it lapsed. A lapse the
+ * person's hand of what came back from the pull request made raises none
+ * either (`came-back.ts#handMadeLapse`, #72 W7): the person pressed it, and
+ * the line names what came back. None is given for a work item whose
+ * notifications are muted, nor for `inFront`, the work item whose view is in
+ * front of a focused window.
  */
 export function lapseNotifications(before: readonly WorkItem[], workItems: readonly WorkItem[], inFront: number | undefined): { workItemId: number; title: string; body: string }[] {
   const held = new Set(before.filter((workItem) => workItem.inspection?.state === "cleared").map((workItem) => workItem.id));
   return workItems
-    .filter((workItem) => workItem.inspection?.state === "lapsed" && held.has(workItem.id) && !workItem.muted && workItem.id !== inFront)
+    .filter((workItem) => workItem.inspection?.state === "lapsed" && held.has(workItem.id) && !handMadeLapse(workItem) && !workItem.muted && workItem.id !== inFront)
     .map((workItem) => ({ workItemId: workItem.id, title: workItem.title, body: INSPECTION_LAPSED }));
 }
 
-/** The rows of the rule of a line's state that a work item's branch gives, after its inspection lapsed: its pull request's and a cleared inspection's (`line-state.ts#lineState`, rows 13 to 18). */
+/** The rows of the rule of a line's state that a work item's branch gives, after its inspection lapsed: its pull request's and a cleared inspection's (`line-state.ts#lineState`, rows 15 to 20). */
 const BRANCH_ROWS: readonly string[] = ["checks", "check", "merged", "closed", "cleared", "pull-request"];
 
 /** The failed-check events of `pullRequest` that `was`, the work item's pull request as the window held it before, did not hold: an event is the same while its check's name and its head are (`protocol-github.ts#FailedCheck`). */
 function newFailures(pullRequest: PullRequest, was: PullRequest | null): FailedCheck[] {
   const held = was?.failedChecks ?? [];
   return (pullRequest.failedChecks ?? []).filter((event) => !held.some((earlier) => earlier.name === event.name && earlier.head === event.head));
+}
+
+/** The person's events of `pullRequest`, not a bot's, that the person has neither handed nor set aside and that `was`, the work item's pull request as the window held it before, did not hold: an event is the same while its kind and its id are (`protocol-github.ts#CommentEvent`). */
+function newWriting(pullRequest: PullRequest, was: PullRequest | null): CommentEvent[] {
+  const held = was?.comments ?? [];
+  return (pullRequest.comments ?? []).filter((event) => !event.bot && event.taken === null && !held.some((earlier) => earlier.kind === event.kind && earlier.id === event.id));
+}
+
+/** What the notification of new writing on a pull request says, `events` being the new events, oldest first: the author of the first and "wrote on the pull request", followed by how many came where more than one did, as in "dana wrote on the pull request (3 new)". */
+export function writingSays(events: readonly Pick<CommentEvent, "author">[]): string {
+  return `${writerOf(events[0]?.author ?? null)} wrote on the pull request${events.length > 1 ? ` (${String(events.length)} new)` : ""}`;
 }
 
 /**
@@ -101,6 +117,13 @@ function newFailures(pullRequest: PullRequest, was: PullRequest | null): FailedC
  *   so is each event of a pull request the window first holds, as at its
  *   start. A daemon of an earlier build sends no events, so its failed
  *   checks are told by none;
+ * - then one where the pull request holds a person's events that the work
+ *   item's pull request in `before` did not hold (`newWriting`), which says
+ *   who wrote the first of them and how many came (`writingSays`,
+ *   `frame/design.md` C5 of #71). The events of a pull request the window
+ *   first holds are told, as at its start, but for those the person already
+ *   handed or set aside. A bot's event is told by none, and so is the
+ *   writing a daemon of an earlier build, which sends no events, read;
  * - then one where the pull request made the line finish: its line's state,
  *   as the daemon sent it or the rule gives it with `sessions`
  *   (`line-state.ts#lineStateOf`), comes from one of `BRANCH_ROWS`, and the
@@ -111,26 +134,50 @@ function newFailures(pullRequest: PullRequest, was: PullRequest | null): FailedC
  *   the inspection the branch's head holds lapsed, since the inspection
  *   gives the line then and raised its own notification when it lapsed
  *   (`lapseNotifications`).
+ * - in place of that one, one where the work item's way back ended since
+ *   `before` (`came-back.ts#wayBackEnds`, #72 W7): what came back names a
+ *   cleared commit and its line comes from a cleared inspection or a pull
+ *   request whose checks passed, and in `before` it did not. It says that the
+ *   inspection cleared again and names what came back
+ *   (`came-back.ts#clearedAgainSays`), and the pull request's own
+ *   notification of a finish is not given for the same change. Where
+ *   `endsTold` already names that cleared commit for the work item, neither
+ *   is given.
+ *
+ * `endsTold` is the cleared commit of the last way back's end found for each
+ * work item, by its id, which the caller keeps across the lists: the call
+ * adds each end it finds, a muted work item's and the one in front among
+ * them, so a way back's end is told once. Right after the push GitHub may
+ * list no check of the new head, so the line comes from the cleared
+ * inspection, then from the checks that run, and then from the cleared
+ * inspection again, and two lists alone read an end at the first and the
+ * third.
  *
  * None is given for a work item whose notifications are muted, nor for
  * `inFront`, the work item whose view is in front of a focused window. An
  * archived work item is not among `workItems`, so none is given for one.
  */
-export function pullRequestNotifications(before: readonly WorkItem[], workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[], inFront: number | undefined): { workItemId: number; title: string; body: string }[] {
-  return workItems
-    .filter((workItem) => !workItem.muted && workItem.id !== inFront)
-    .flatMap((workItem) => {
-      const pullRequest = pullRequestOf(workItem);
-      if (pullRequest === null) return [];
-      const told = (body: string) => ({ workItemId: workItem.id, title: workItem.title, body });
-      const earlier = before.find((item) => item.id === workItem.id);
-      const was = earlier ? pullRequestOf(earlier) : null;
-      const failed = newFailures(pullRequest, was).map((event) => told(checkFailedSays(event.name)));
-      const why = lineStateOf(workItem, workItems, sessions, paneKinds).why;
-      const gives = pullRequestRow(pullRequest).is;
-      if (why === null || !BRANCH_ROWS.includes(why) || gives !== "finished") return failed;
-      return was !== null && pullRequestRow(was).is === gives ? failed : [...failed, told(stateHeading(gives))];
-    });
+export function pullRequestNotifications(before: readonly WorkItem[], workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[], inFront: number | undefined, endsTold: Map<number, string> = new Map()): { workItemId: number; title: string; body: string }[] {
+  return workItems.flatMap((workItem) => {
+    const pullRequest = pullRequestOf(workItem);
+    if (pullRequest === null) return [];
+    const earlier = before.find((item) => item.id === workItem.id);
+    const why = lineStateOf(workItem, workItems, sessions, paneKinds).why;
+    const cleared = workItem.cameBack?.cleared ?? null;
+    const ending = wayBackEnds(earlier, earlier ? lineStateOf(earlier, before, sessions, paneKinds).why : null, workItem, why);
+    const ends = ending && workItem.cameBack && endsTold.get(workItem.id) !== cleared ? workItem.cameBack : null;
+    if (ends !== null && cleared !== null) endsTold.set(workItem.id, cleared);
+    if (workItem.muted || workItem.id === inFront) return [];
+    const told = (body: string) => ({ workItemId: workItem.id, title: workItem.title, body });
+    const was = earlier ? pullRequestOf(earlier) : null;
+    const wrote = newWriting(pullRequest, was);
+    const changed = [...newFailures(pullRequest, was).map((event) => told(checkFailedSays(event.name))), ...(wrote.length > 0 ? [told(writingSays(wrote))] : [])];
+    // An end told already, at the same cleared commit, tells nothing more, and no finish of the pull request either.
+    if (ending) return ends === null ? changed : [...changed, told(clearedAgainSays(ends))];
+    const gives = pullRequestRow(pullRequest).is;
+    if (why === null || !BRANCH_ROWS.includes(why) || gives !== "finished") return changed;
+    return was !== null && pullRequestRow(was).is === gives ? changed : [...changed, told(stateHeading(gives))];
+  });
 }
 
 /**

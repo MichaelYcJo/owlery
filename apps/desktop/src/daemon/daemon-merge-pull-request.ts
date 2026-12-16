@@ -7,10 +7,14 @@
 // `../shared/merge-offer.ts#mergeOffer` offers the merge at what it read and
 // the pull request's head on GitHub is the branch's head, and names that head
 // to GitHub with `--match-head-commit`, so GitHub refuses a commit that
-// landed after the read. The routing's `Merge` row, the base the person chose
-// and the branches the person merges do not hold it, and it reads no check
-// GitHub lists: GitHub enforces the base's required checks, and its refusal is
-// the press's answer. A merge on a hotfix branch without a cleared inspection
+// landed after the read. It merges with the method both the repository and
+// the base's rules on GitHub allow, the person's default among them where it
+// is (`merge-method.ts`), and asks the merge in its turn of the base, after
+// every merge into that base the daemon asked before it, the watch's among
+// them (`merge-turns.ts`). The routing's `Merge` row, the base the person
+// chose and the branches the person merges do not hold it, and it reads no
+// check GitHub lists: GitHub enforces the base's required checks, and its
+// refusal is the press's answer. A merge on a hotfix branch without a cleared inspection
 // is kept with the repository before the press answers
 // (`repositories.ts#RepositoryStore.addHotfixMerge`). The root (`daemon.ts#Daemon`) builds it once and passes
 // it the state it reads and the acts of other subjects it calls
@@ -26,11 +30,14 @@ import type { PullRequest } from "../shared/protocol-github";
 import { mergeOffer } from "../shared/merge-offer";
 import type { CommitMark } from "../shared/protocol-work-item";
 import { branchHead } from "./branch-since-base";
+import { withComments } from "./comment-events";
 import { workItemDirectory } from "./decision-record";
 import { commitMarks } from "./inspection-sheet-records";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { type GitHubCli, mergePullRequest, repositoryFacts, viewPullRequest } from "./github";
+import { type GitHubCli, ghCall, mergePullRequest, repositoryFacts, viewPullRequest } from "./github";
 import { basePrefix, hotfixBranch } from "./hotfix-prefix";
+import { readMergeMethod } from "./merge-method";
+import type { MergeTurns } from "./merge-turns";
 import type { Held, RepositoryStore } from "./repositories";
 
 /** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -58,6 +65,8 @@ export interface MergePullRequestUses {
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
+  /** The turns of the daemon's merges into each base, which the watch's merges take too (`daemon-pull-request.ts#PullRequestSubject.mergeTurns`). */
+  mergeTurns: Pick<MergeTurns, "take">;
 }
 
 /** A refusal of the press, whose message is the sentence the window shows under the button. */
@@ -118,9 +127,13 @@ export class MergePullRequestSubject {
    * not to merge, whose sentence names the commit that lapsed the inspection
    * where it lapsed (`lapseMarks`). It then reads the pull request with `gh pr view` and stores what
    * it read, and refuses where GitHub reads it merged, closed or a draft, or
-   * where its head on GitHub is not the branch's head. It reads the default
-   * method with `gh repo view` and merges with `--match-head-commit` at that
-   * head. Where `gh pr merge` fails it refuses with what `gh` printed; where
+   * where its head on GitHub is not the branch's head. It reads the merge
+   * methods the repository allows and the person's default with `gh repo
+   * view`, and the rules on the base with `gh api`, and refuses where no
+   * method stands (`merge-method.ts#readMergeMethod`). It then waits for its
+   * turn of the base (`merge-turns.ts`), and merges with that method and
+   * `--match-head-commit` at that head, ending its turn once the merge has
+   * ended. Where `gh pr merge` fails it refuses with what `gh` printed; where
    * it goes through it stores the pull request as `gh pr view` reads it
    * again, or the one it read with its state `merged` where that read fails,
    * and gives it with the offer it merged under, `cleared` or `hotfix`; a
@@ -147,9 +160,11 @@ export class MergePullRequestSubject {
     const now = this.options.now ?? Date.now;
     const { held: _, mergeState: __, ...kept } = stored;
     let read: PullRequest;
+    let base: string;
     try {
       const { inspected: ___, ...viewed } = await viewPullRequest(cli, stored.url);
       read = { ...kept, ...viewed, readAt: now(), failure: null };
+      base = viewed.base;
     } catch (error) {
       throw new Refused(`Owlery could not read pull request #${String(stored.number)} again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
     }
@@ -158,19 +173,27 @@ export class MergePullRequestSubject {
     if (read.state === "closed") throw new Refused(`Pull request #${String(read.number)} is closed, so it does not merge.`);
     const under = this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: read });
     if (read.head !== head) throw new Refused(`The head of pull request #${String(read.number)} on GitHub is ${short(read.head)}, and the branch's head is ${short(head)}, so Owlery does not merge it. Push the branch, or bring GitHub's head into it.`);
-    let method;
+    let methods;
     try {
-      ({ method } = await repositoryFacts(cli));
+      ({ methods } = await repositoryFacts(cli));
     } catch (error) {
-      throw new Refused(`Owlery does not merge pull request #${String(read.number)}, since gh repo view gave no merge method: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
+      throw new Refused(`Owlery does not merge pull request #${String(read.number)}, since gh repo view gave no merge methods: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
     }
-    // A press the person sent before an archive, a delete or a chain's start that came while GitHub was asked merges nothing.
-    this.runnable(workItemId);
+    const { method, why } = await readMergeMethod((group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd), base, methods);
+    if (method === null) throw new Refused(why);
+    const turn = this.uses.mergeTurns.take(repository.folder, base);
     try {
-      await mergePullRequest(cli, read.url, method, head);
-    } catch (error) {
-      if (this.closing.signal.aborted) throw new Refused("The daemon closed before GitHub answered the merge.");
-      throw new Refused(`GitHub did not merge pull request #${String(read.number)}: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
+      await turn.ready;
+      // A press the person sent before an archive, a delete or a chain's start that came while GitHub was asked, or while an earlier merge into the base took its turn, merges nothing.
+      this.runnable(workItemId);
+      try {
+        await mergePullRequest(cli, read.url, method, head);
+      } catch (error) {
+        if (this.closing.signal.aborted) throw new Refused("The daemon closed before GitHub answered the merge.");
+        throw new Refused(`GitHub did not merge pull request #${String(read.number)}: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
+      }
+    } finally {
+      turn.end();
     }
     let merged: PullRequest;
     try {
@@ -183,7 +206,7 @@ export class MergePullRequestSubject {
     if (this.closing.signal.aborted) throw new Refused("The daemon closed before Owlery stored the merge.");
     // The answer goes before the lists that carry the merge (`mergePullRequest`), and the record of a hotfix merge before the answer.
     if (under === "hotfix") this.uses.store.addHotfixMerge(repository.id, { workItemId: item.id, branch, number: merged.number, url: merged.url, at: now() });
-    this.uses.store.setWorkItem(item.id, { pullRequest: merged });
+    this.store(item.id, merged, false);
     return { merged, under };
   }
 
@@ -219,9 +242,18 @@ export class MergePullRequestSubject {
     return offer.is;
   }
 
-  /** Stores the pull request with the work item, where the daemon has not closed and the work item is still listed, and sends every client the lists where it changed. */
-  private store(workItemId: number, pullRequest: PullRequest): void {
+  /**
+   * Stores the pull request with the work item, where the daemon has not
+   * closed and the work item is still listed, and sends every client the
+   * lists where it changed and `lists` is true. The comment events go as the
+   * store holds them now, and not as the press copied them before it asked
+   * `gh`: a comments read, a set aside or a hand may have stored them
+   * meanwhile (`daemon-pull-request-comments.ts`, `daemon-line-comments.ts`),
+   * as the watch's read keeps them (`daemon-pull-request.ts#PullRequestSubject.readPullRequest`).
+   */
+  private store(workItemId: number, pullRequest: PullRequest, lists = true): void {
     if (this.closing.signal.aborted) return;
-    if (this.uses.store.setWorkItem(workItemId, { pullRequest }) === true) this.uses.broadcastInbox();
+    const current = this.uses.store.workItem(workItemId)?.item.pullRequest;
+    if (this.uses.store.setWorkItem(workItemId, { pullRequest: withComments(pullRequest, current?.comments ?? []) }) === true && lists) this.uses.broadcastInbox();
   }
 }

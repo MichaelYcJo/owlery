@@ -38,7 +38,7 @@ export interface RefusedItem {
   branch: string | null;
   baseBranch: string | null;
   route: Pick<StoredRoute, "route"> | null;
-  chain: { stages: readonly Pick<ChainStage, "kind" | "state" | "round" | "failure">[] } | null;
+  chain: { stages: readonly Pick<ChainStage, "kind" | "state" | "round" | "failure" | "reached">[] } | null;
 }
 
 /** A work item with its repository, as the refusal of its chain's start reads it. */
@@ -114,7 +114,8 @@ export interface StartReads<H extends RefusedHeld> {
  * unless the newest stage of its stored chain is a build stage that did not
  * finish, a ruling during the build, a stage of kind `ruling` and round 0,
  * which follows a build that asked, or a fix pass the daemon's end cut
- * (`chain/store.ts#DAEMON_ENDED`): the next build of the phase, or the next
+ * (`chain/store.ts#DAEMON_ENDED`) or that ended at the usage limit
+ * (`ChainStage.reached`): the next build of the phase, or the next
  * fix pass, is given what it left as its draft, and a finished build stage
  * is refused, so the round after the last phase starts on a clean tree; the
  * branch left the base its chain reads it against
@@ -158,9 +159,9 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   const [directory] = directories;
   const inside = directory === undefined ? null : relative(worktree, directory);
   const loose = (await reads.uncommitted(worktree)).filter((path) => inside === null || !inFolder(path, inside));
-  // A build stage that failed left its draft, and so did a build that asked, whose ruling during the build, round 0, is then the newest stage, and a fix pass the daemon's end cut: the next build of the phase, or the next fix pass, is given those files, and the start goes on from them.
+  // A build stage that failed left its draft, and so did a build that asked, whose ruling during the build, round 0, is then the newest stage, and a fix pass the daemon's end cut or the usage limit ended: the next build of the phase, or the next fix pass, is given those files, and the start goes on from them.
   const newest = held.item.chain?.stages.at(-1);
-  const drafted = newest !== undefined && ((newest.kind === "build" && newest.state !== "finished") || (newest.kind === "ruling" && newest.round === 0) || (newest.kind === "fix-pass" && newest.failure === DAEMON_ENDED));
+  const drafted = newest !== undefined && ((newest.kind === "build" && newest.state !== "finished") || (newest.kind === "ruling" && newest.round === 0) || (newest.kind === "fix-pass" && (newest.failure === DAEMON_ENDED || newest.reached === "usage")));
   if (loose.length > 0 && !drafted) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`;
   const head = stands?.head ?? (await reads.head(worktree));
   const baseReads = reads.baseReads(held, stands);

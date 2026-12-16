@@ -19,8 +19,10 @@
 // item's line of the sidebar and holds the button while the window takes an
 // `inbox`, which the second client asks for by pinning another work item,
 // and then releases at the same point. The last
-// commits the lapsed work item's way back, round 2, the gate's run and a
-// second run that clears, and reads the earlier inspection on its sheet.
+// commits the lapsed work item's way back, a batch that hands a failed check
+// and a comment, the fix, the pass that closes the batch, round 2, the gate's
+// run and a second run that clears, and reads the earlier inspection on its
+// sheet with what came back on that way back.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -31,6 +33,8 @@ import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { gateText } from "../src/daemon/inspection-records";
+import { type HandedCheck, type HandedComment, batchRecordText } from "../src/daemon/comment-batch";
+import { withCloses } from "./batch-closes";
 import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, roundRecord } from "./chain-roles";
 import { commitAll, write } from "./chain-work-item";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
@@ -372,10 +376,18 @@ describe("the inspection sheet in the built app", () => {
     await app.until(pinDrawn, "the pin on the lapsed work item's sidebar line");
   });
 
-  it("shows above the record of an inspection that cleared after a lapse the earlier inspection, as a row of a list of records: its run and its commit, the commit that lapsed it with its subject and, in the muted ink, that it was made outside the chain, and that its way back ran outside the daemon (#66, acceptance rows 11 and 15)", async () => {
-    // The lapsed work item's way back, as a pane's chain commits it: round 2 on the commit by hand, the gate's run on round 2's commit and the second run, which clears that commit.
+  it("shows above the record of an inspection that cleared after a lapse the earlier inspection, as a row of a list of records: its run and its commit, the commit that lapsed it with its subject and, in the muted ink, that it was made outside the chain, that its way back ran outside the daemon, and each failed check and comment that came back on that way back with its fix, the crafter's answer to a rejected one in the muted ink (#66, acceptance rows 11 and 15; #72, W9)", async () => {
+    // The lapsed work item's way back, as a pane's chain commits it: a batch that hands a failed check and a comment, the fix, the pass that closes the batch, round 2 on the fix, the gate's run on round 2's commit and the second run, which clears that commit.
     const directory = `agentory/threads/${LAPSED.records}`;
-    write(lapsed.worktree, `${directory}/trail/rounds/round-2.md`, roundRecord(`# Review round 2: ${LAPSED.records}`, `${lapsedBy} against main`));
+    const batch = `${directory}/trail/comments/batch-1.md`;
+    const records: HandedCheck = { check: { name: "records", head: lapsedBy, link: "https://github.com/o/p/actions/runs/7/job/21" } };
+    const lee: HandedComment = { event: { kind: "review", author: "lee", bot: false, review: "changes-requested", place: null, url: "https://github.com/o/p/pull/1#pullrequestreview-9" }, text: "Rename it.", hunk: null };
+    write(lapsed.worktree, batch, batchRecordText({ workItem: LAPSED.records, batch: 1, sent: "2026-12-16", head: lapsedBy, comments: [records, lee] }));
+    commitAll(lapsed.worktree, "chore: record the person's line comments, batch 1");
+    const fix = commitFile(lapsed.worktree, "records.ts");
+    write(lapsed.worktree, batch, withCloses(readFileSync(join(lapsed.worktree, batch), "utf8"), [`verdict: fixed ${fix}`, "verdict: rejected\nanswer: The name `later` stands."]));
+    commitAll(lapsed.worktree, "chore: record the pass of batch 1");
+    write(lapsed.worktree, `${directory}/trail/rounds/round-2.md`, roundRecord(`# Review round 2: ${LAPSED.records}`, `${fix} against main`));
     const again = commitAll(lapsed.worktree, "chore: record review round 2");
     write(lapsed.worktree, `${directory}/trail/gate.md`, gateText(readFileSync(join(lapsed.worktree, directory, "trail", "gate.md"), "utf8"), LAPSED.records, { head: again, base: lapsed.baseCommit ?? "" }));
     commitAll(lapsed.worktree, "chore: record the broad gate's run");
@@ -390,17 +402,23 @@ describe("the inspection sheet in the built app", () => {
       await app.evaluate(`(() => {
         const list = document.querySelector("#back .earlier");
         const outside = list.querySelector(".made-outside");
+        const muted = getComputedStyle(document.querySelector("#back .back-record dt")).color;
         return {
           rows: [...list.children].map((row) => [row.tagName, ...[".run", ".lapse", ".cost"].map((part) => row.querySelector(part)?.textContent ?? null)]),
+          cameBack: [...list.querySelectorAll(".earlier-run > .came-back > li")].map((event) => [event.querySelector(".event-says")?.textContent ?? null, event.querySelector(".answer")?.textContent ?? null]),
           code: [...list.querySelectorAll("code")].map((code) => [code.textContent, getComputedStyle(code).fontFamily === getComputedStyle(document.querySelector("#back .back-record dd code") ?? code).fontFamily]),
-          muted: getComputedStyle(outside).color === getComputedStyle(document.querySelector("#back .back-record dt")).color,
+          muted: [outside, list.querySelector(".came-back .answer")].map((element) => (element === null ? null : getComputedStyle(element).color === muted)),
           above: list.nextElementSibling?.className ?? null,
         };
       })()`),
     ).toEqual({
       rows: [["LI", `Run 1 cleared ${lapsedCleared.slice(0, 7)}`, `Lapsed by ${lapsedBy.slice(0, 7)} add avatars.ts Made outside the chain`, `The stages from ${lapsedBy.slice(0, 7)} on ran outside Owlery's daemon, and Owlery read no cost of them.`]],
-      code: [[lapsedCleared.slice(0, 7), true], [lapsedBy.slice(0, 7), true], [lapsedBy.slice(0, 7), true]],
-      muted: true,
+      cameBack: [
+        [`The check records came back in batch 1 and was fixed in ${fix.slice(0, 7)}.`, null],
+        ["lee's comment came back in batch 1 and was rejected.", "The name later stands."],
+      ],
+      code: [[lapsedCleared.slice(0, 7), true], [lapsedBy.slice(0, 7), true], [lapsedBy.slice(0, 7), true], ["records", true], [fix.slice(0, 7), true], ["lee", true], ["later", true]],
+      muted: [true, true],
       above: "back-record",
     });
   });

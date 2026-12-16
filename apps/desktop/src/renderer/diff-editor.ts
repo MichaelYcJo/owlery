@@ -22,6 +22,7 @@ import { history, historyKeymap } from "@codemirror/commands";
 import { Compartment, EditorState, type Range, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, keymap, lineNumbers, WidgetType } from "@codemirror/view";
 import type { DiffHunk } from "../shared/protocol-diff";
+import type { MarkedLines } from "./view/diff";
 import { fileTextOf, fileTextParts } from "./view/file-edit";
 
 /** A drawing the page lets go of when its place leaves the screen. */
@@ -87,8 +88,21 @@ class HunkControl extends WidgetType {
   }
 }
 
-/** The marks of each row: its class, the attributes the page reads it by, and a hunk's control at the end of its head where `control` makes one for the hunk at that place in the file's hunks. */
-function rowMarks(rows: readonly Row[], state: EditorState, control?: (at: number) => HTMLElement): DecorationSet {
+/** Whether a row is one of the lines `marked` names on its side, none where `marked` is null. */
+function inMarked(row: Row, marked: MarkedLines | null): boolean {
+  if (marked === null || row.kind === "hunk") return false;
+  const number = row[marked.side];
+  return number !== null && number >= marked.first && number <= marked.last;
+}
+
+/** The place, from 0 among the rows a drawing of `hunks` draws, of the first drawn line of the lines `marked` names on its side, or null where the hunks draw none of them. */
+export function markedRow(hunks: readonly DiffHunk[], marked: MarkedLines): number | null {
+  const at = rowsOf(hunks).findIndex((row) => inMarked(row, marked));
+  return at === -1 ? null : at;
+}
+
+/** The marks of each row: its class, with `diff-marked` for a line `marked` names, the attributes the page reads it by, and a hunk's control at the end of its head where `control` makes one for the hunk at that place in the file's hunks. */
+function rowMarks(rows: readonly Row[], state: EditorState, control?: (at: number) => HTMLElement, marked: MarkedLines | null = null): DecorationSet {
   const marks = new RangeSetBuilder<Decoration>();
   rows.forEach((row, at) => {
     const line = state.doc.line(at + 1);
@@ -101,7 +115,7 @@ function rowMarks(rows: readonly Row[], state: EditorState, control?: (at: numbe
     if (row.old !== null) attributes["data-old"] = String(row.old);
     if (row.new !== null) attributes["data-new"] = String(row.new);
     if (row.noNewline) attributes["data-no-newline"] = "";
-    marks.add(line.from, line.from, Decoration.line({ class: `diff-${row.kind}`, attributes }));
+    marks.add(line.from, line.from, Decoration.line({ class: inMarked(row, marked) ? `diff-${row.kind} diff-marked` : `diff-${row.kind}`, attributes }));
   });
   return marks.finish();
 }
@@ -210,8 +224,8 @@ function drawingOf(view: EditorView): Drawing {
   };
 }
 
-/** Draws a file's hunks in `parent`, as one read-only document with the old and the new numbers of each line in two gutters; where `control` is given, the control it makes for each hunk at the end of the hunk's head; and where `hook` is given, a control for each line in a third gutter. */
-export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hook = null, control }: { hook?: LineHook | null; control?: (hunk: DiffHunk) => HTMLElement } = {}): HunksDrawing {
+/** Draws a file's hunks in `parent`, as one read-only document with the old and the new numbers of each line in two gutters; where `control` is given, the control it makes for each hunk at the end of the hunk's head; where `hook` is given, a control for each line in a third gutter; and where `marked` is given, the lines it names on its side marked. */
+export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hook = null, control, marked = null }: { hook?: LineHook | null; control?: (hunk: DiffHunk) => HTMLElement; marked?: MarkedLines | null } = {}): HunksDrawing {
   const rows = rowsOf(hunks);
   const state = EditorState.create({ doc: rows.map((row) => row.text).join("\n"), extensions: READ_ONLY });
   const numberOn = (side: "old" | "new") =>
@@ -262,7 +276,7 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hoo
     const line = drawnAt(view.state.doc.lineAt(block.from).number - 1);
     return line === null ? null : new CommentMarker(line, hook, keys);
   }, initialSpacer: () => new CommentMarker({ at: -1, old: null, new: null, text: "" }, null, null) }), giveBack];
-  const rowsMarked = rowMarks(rows, state, control === undefined ? undefined : (at) => control(hunks[at]!));
+  const rowsMarked = rowMarks(rows, state, control === undefined ? undefined : (at) => control(hunks[at]!), marked);
   const view = new EditorView({ parent, state: EditorState.create({ doc: state.doc, extensions: [...READ_ONLY, numberOn("old"), numberOn("new"), ...comments, EditorView.decorations.of(rowsMarked), placed] }) });
   if (hook !== null) {
     // The editor hides its gutters from a screen reader, and the line controls stand in one, so a drawing with controls shows the gutters and hides the numbers' two alone, which a control's words already say. The editor sets its gutters' `aria-hidden` once, as it builds them (`@codemirror/view` 6.44.2), and builds them once for a drawing whose gutters do not change.

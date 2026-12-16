@@ -6,6 +6,7 @@ import type { Look } from "../../shared/protocol";
 import type { Inspection } from "../../shared/protocol-chain";
 import type { PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
+import { cameBackSays, handMadeLapse } from "./came-back";
 import { decisionsOf } from "./decisions";
 import { CLEARED_LINE, INSPECTION_LAPSED } from "./inspection-words";
 import { lineSession } from "../../shared/line-state";
@@ -50,14 +51,17 @@ function madeWithoutAsking(decided: number): string {
  * the daemon had read no branch for it, as just after it started, or that a
  * build before the look kept the inspection wrote the look, and where the inspection
  * lapsed on a work item whose pull request merged, since the merged pull
- * request says more than a lapsed inspection on the line (`line-state.ts#lineState`, rows 12 and 15).
+ * request says more than a lapsed inspection on the line (`line-state.ts#lineState`, rows 13 and 17),
+ * and where the inspection lapsed on a way back the person's hand of what
+ * came back from the pull request started (`came-back.ts#handMadeLapse`, #72
+ * W7), which the work item's line tells.
  */
 export function inspectionSinceLook(before: WorkItem | undefined, workItem: WorkItem): InspectionSince | null {
   const inspection = workItem.inspection;
   if (!inspection || (before && before.inspection === undefined)) return null;
   const then = before?.inspection ?? null;
   if (then !== null && then.state === inspection.state && then.commit === inspection.commit) return null;
-  if (inspection.state === "lapsed" && mergedWorkItem(workItem)) return null;
+  if (inspection.state === "lapsed" && (mergedWorkItem(workItem) || handMadeLapse(workItem))) return null;
   return inspection.state === "cleared" ? "cleared" : "lapsed";
 }
 
@@ -65,14 +69,18 @@ export function inspectionSinceLook(before: WorkItem | undefined, workItem: Work
  * The words a change's sentence opens with where its inspection cleared or
  * lapsed: the cleared commit in short and how many review rounds the work
  * item's directory holds, the count left out where the daemon sent none or
- * it is 0, or "Inspection lapsed." and the inspection's own sentence as the daemon sent
+ * it is 0, followed, where what came back from the pull request names that
+ * cleared commit, by what came back (`came-back.ts#cameBackSays`, #72 W8); or
+ * "Inspection lapsed." and the inspection's own sentence as the daemon sent
  * it.
  */
 function inspectionSaid(workItem: WorkItem, since: InspectionSince): string {
   const inspection = workItem.inspection as Inspection;
   if (since === "lapsed") return inspection.why ? `${INSPECTION_LAPSED}. ${inspection.why}` : `${INSPECTION_LAPSED}.`;
   const rounds = workItem.recorded?.rounds ?? 0;
-  return rounds > 0 ? `Cleared at ${shortCommit(inspection.commit)} after ${counted(rounds, "review round", "review rounds")}.` : `Cleared at ${shortCommit(inspection.commit)}.`;
+  const cleared = rounds > 0 ? `Cleared at ${shortCommit(inspection.commit)} after ${counted(rounds, "review round", "review rounds")}.` : `Cleared at ${shortCommit(inspection.commit)}.`;
+  const back = workItem.cameBack ?? null;
+  return back !== null && back.cleared === inspection.commit ? `${cleared} ${cameBackSays(back)}.` : cleared;
 }
 
 /**
@@ -138,12 +146,12 @@ function stateThen(look: Look, before: WorkItem, workItem: WorkItem, paneKinds: 
  * rule's with the other side's. Where the present work item carries none, as
  * one the daemon has read no branch for since it started, the rule's over the
  * present work item with the look's inspection, so its request and its pane's
- * stage are read as the look's kept state read them. Rows 5 and 19 read the
+ * stage are read as the look's kept state read them. Rows 5 and 21 read the
  * branch's reading, `took` and `reviewed`, which such a work item does not
  * carry: a state the look kept from row 5 stands while the present pull
  * request has not merged, since row 5 holds only then and rows 1 to 4 before
- * it wait as it does, and one kept from row 19 stands where the rule finds no
- * row, since only row 20, which finishes as it does, and row 21 come after it.
+ * it wait as it does, and one kept from row 21 stands where the rule finds no
+ * row, since only row 22, which finishes as it does, and row 23 come after it.
  */
 function stateNow(before: WorkItem, workItem: WorkItem, line: InboxLine, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): LineIs | null {
   if (before.inspection === undefined) return inboxLine(ruleOnly({ ...workItem, inspection: workItem.inspection ?? before.inspection }), sessions, paneKinds, workItems).state;

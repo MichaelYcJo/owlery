@@ -13,7 +13,7 @@
 import type { Chain, ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { DAEMON_ENDED } from "./chain/store";
-import { cutNotResumedSays, notResumedSays, notRestartedSays } from "./chain/says";
+import { cutNotResumedSays, notResumedSays, notRestartedSays, usageNotResumedSays } from "./chain/says";
 
 /** A work item as the start again of its chain reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
 export interface RestartedItem {
@@ -34,20 +34,21 @@ export function restartsFrom(item: RestartedItem | undefined, from: "parked" | "
   return from !== "rested" || (item.chain.atEnd === true && item.pullRequest?.state !== "merged");
 }
 
-/** How a chain was started again: from a park, from a rest at the end of its route, or after the daemon's end cut it. */
-export type RestartedFrom = "parked" | "rested" | "cut";
+/** How a chain was started again: from a park, from a rest at the end of its route, after the daemon's end cut it, or from a rest on its account's usage limit once nothing held it. */
+export type RestartedFrom = "parked" | "rested" | "cut" | "usage";
 
 /**
  * The chain stored where its start again is refused: `stopped`, with the
  * sentence of how it was started again and the refusal
- * (`chain/says.ts#notResumedSays`, `#notRestartedSays`, `#cutNotResumedSays`)
+ * (`chain/says.ts#notResumedSays`, `#notRestartedSays`, `#cutNotResumedSays`,
+ * `#usageNotResumedSays`)
  * and the daemon's time, and the rest of the chain as it stands. Null where
  * the work item holds no chain, and the time is read only where one is
  * stored.
  */
 export function restartStopped(chain: Chain | null | undefined, from: RestartedFrom, why: string, now: () => number): Chain | null {
   if (!chain) return null;
-  const says = from === "parked" ? notResumedSays(why) : from === "rested" ? notRestartedSays(why) : cutNotResumedSays(why);
+  const says = from === "parked" ? notResumedSays(why) : from === "rested" ? notRestartedSays(why) : from === "usage" ? usageNotResumedSays(why) : cutNotResumedSays(why);
   return { ...chain, state: "stopped", says, since: now() };
 }
 

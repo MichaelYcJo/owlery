@@ -1,7 +1,7 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with twenty-two work items, one in each state a work item has, one
+// repository with twenty-three work items, one in each state a work item has, one
 // parked with questions, a finished one whose inspection holds, one whose
 // pull request merged, so its view offers "Archive", one whose inspection
 // a later commit lapsed, one whose line carries the count of its
@@ -44,9 +44,15 @@
 // inspectors, the dialog of the records place moving the check under
 // such a list, and the finished work item's view once GitHub reads its pull
 // request as conflicting, once a commit after the cleared one lapsed its
-// inspection and once GitHub reads a check of it failed, with the failure's
-// text shown under that check's row (./screenshots-check.ts), each taken
-// back after its shot, and the summary with the status line's notice of a
+// inspection, once GitHub reads a check of it failed, with the failure's
+// text shown under that check's row (./screenshots-check.ts), and once other
+// people and a bot wrote on its pull request, with their texts shown
+// (./screenshots-comments.ts), each taken
+// back after its shot, the inbox with the line of the work item cleared with
+// no pull request on its way back from a failed check it handed, and that
+// work item's sheet once the way back cleared again, which lists the check
+// under its earlier inspection with the commit that fixed it
+// (./screenshots-way-back.ts), each taken back after its shot, and the summary with the status line's notice of a
 // newer release, the update's dialog at "Check for Updates…", that dialog
 // offering the download, the status line saying how far the download is,
 // and that dialog saying the update's failure) in each
@@ -57,7 +63,8 @@
 // account's block in the usage panel offers no refresh and counts that pane.
 // The person's default model of
 // the review rounds is set to Sonnet, so the Settings dialog shows that stage
-// off its default and the others on the Owl Chain's model. After the view of the
+// off its default and the others on the Owl Chain's model. Two budgets are set, the review rounds' 400,000 tokens
+// and each work item's $20.00, and the view scrolls the dialog to them. After the view of the
 // Accounts dialog the run presses "Add an account" there. The stand-in for
 // the CLI holds the login while the run's file `HOLD_LOGIN` stands, so the
 // next view shows the sign-in pane of the new account. The run then takes
@@ -180,7 +187,7 @@
 // that lapsed it, which the view "commits" scrolls to. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the twenty-two
+// daemon resumes waits for the machine. Once the twenty-three
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -220,7 +227,8 @@
 // stands in ./screenshots-scene.ts, its making in the app in
 // ./screenshots-app.ts, and each view's way to the front in
 // ./screenshots-views.ts, but the usage panel's, which stands in
-// ./screenshots-usage.ts, and the update's, which stand in
+// ./screenshots-usage.ts, the hold on the usage limit's, which stand in
+// ./screenshots-held.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
 // ./screenshots-views.ts stands near its limit of lines. docs/design.md
 // states when a pull request carries the files.
@@ -230,11 +238,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
 import { MILESTONES_ENDPOINT } from "../src/daemon/milestones";
+import { commentsArgs } from "../src/daemon/pull-request-comments";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
 import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN } from "./screenshots-scene";
 import { app, startApp } from "./screenshots-app";
 import { readsTheFailure } from "./screenshots-check";
+import { heldViews } from "./screenshots-held";
 import { updateViews } from "./screenshots-update";
 import { usageViews } from "./screenshots-usage";
 import { leave as leaveViews, show as showViews } from "./screenshots-views";
@@ -246,8 +256,9 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view, and the update's, which stand over the summary.
   const usage = usageViews(() => showViews.parked());
   const update = updateViews(() => showViews.summary());
-  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show };
-  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave };
+  const held = heldViews(() => showViews.inbox());
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave };
 
   /** The page at rest: the pointer on nothing, and the one motion of the layout over. */
   const rest = async (): Promise<void> => {
@@ -294,10 +305,12 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(written.map(pngSize)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
     expect(new Set(written.map((bytes) => createHash("sha256").update(bytes).digest("hex"))).size).toBe(wanted.length);
-    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, and the reads of what GitHub gives of the failed check the view `check-failed` shows. No call wrote to an issue or set a topic, and none reached GitHub.
+    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, the reads of what GitHub gives of the failed check the view `check-failed` shows, and the daemon's read of what other logins wrote on the stored pull request, the one call of `commentsArgs`. No call wrote to an issue or set a topic, and none reached GitHub.
     const DRAFTS_CALL = DRAFTS_ARGS.join(" ");
     /** The start of a read of the repository's milestones, open or all, a page at a time (`src/daemon/milestones.ts`). */
     const MILESTONES_READ = `api ${MILESTONES_ENDPOINT}?state=`;
+    /** The comments read of the stored pull request (`src/daemon/pull-request-comments.ts#readComments`). */
+    const COMMENTS_READ = ["api", "graphql", ...commentsArgs(PULL_REQUEST_ADDRESS, 12)].join(" ");
     const calls = readFileSync(join(app.userData, "run", "sample-gh.calls"), "utf8").split("\n").filter((line) => line !== "");
     expect(calls.filter((call) => call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("issue list ")).length).toBeGreaterThan(0);
@@ -308,6 +321,6 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(calls.filter((call) => call.startsWith(MILESTONES_READ)).length).toBeGreaterThan(0);
     // The view `check-failed` has the daemon read what GitHub gives of the failed check, each a read of its check runs, its annotations and its log.
     expect(calls.filter(readsTheFailure).length).toBeGreaterThan(0);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(MILESTONES_READ) && !readsTheFailure(call))).toEqual([]);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(MILESTONES_READ) && !readsTheFailure(call) && call !== COMMENTS_READ)).toEqual([]);
   }, 300_000);
 });

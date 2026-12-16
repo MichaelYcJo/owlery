@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { placesFree, queueOrder } from "../src/daemon/agent-queue";
 import { AgentMemoryStore, LimitsStore, type MachineProbes, type MachineReader, readMachine, turnReading } from "../src/daemon/machine";
-import { agentsProposal, agentsSays, capRefusal, GIB, heavyProposal, heavySays, MIB, panesProposal, panesSays, readingSays, worktreesProposal, worktreesSays } from "../src/shared/machine";
+import { agentsProposal, agentsSays, capRefusal, GIB, heavyProposal, heavySays, MIB, panesProposal, panesSays, readingSays, usageHoldSays, worktreesProposal, worktreesSays } from "../src/shared/machine";
 import type { MachineReading } from "../src/shared/protocol-machine";
 
 const cleanups: (() => void)[] = [];
@@ -145,6 +145,12 @@ describe("what the window says of the reading, and of a value a person gives a c
     for (const lines of [1000, 5000, 50_000]) expect(capRefusal("scrollback", lines)).toBeNull();
     for (const lines of [999, 50_001, 2500.5, "5000", 1]) expect(capRefusal("scrollback", lines)).toBe("The scrollback is a whole number from 1,000 to 50,000.");
   });
+
+  it("refuses a share of a usage limit at which runs are held that is no whole percent from 1 to 100, with a sentence, and says its default and what it holds (S14)", () => {
+    for (const share of [1, 90, 100]) expect(capRefusal("usageHold", share)).toBeNull();
+    for (const share of [0, 101, 89.5, "90", null]) expect(capRefusal("usageHold", share), String(share)).toBe("The share of a usage limit at which runs are held is a whole percent from 1 to 100.");
+    expect(usageHoldSays()).toBe("The default is 90%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.");
+  });
 });
 
 describe("the reading of the machine", () => {
@@ -251,15 +257,15 @@ describe("the caps a person set", () => {
   it("keeps them in `limits.json` of the run folder, readable by the user alone, where a store started later reads them, and drops a cap returned to its proposal", () => {
     const runDir = folder();
     const store = new LimitsStore(runDir);
-    expect(store.get()).toEqual({ agents: null, worktrees: null, panes: null, heavyCommands: null, scrollback: null });
+    expect(store.get()).toEqual({ agents: null, worktrees: null, panes: null, heavyCommands: null, scrollback: null, usageHold: null });
     store.set({ agents: 3 });
     expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"agents":3}');
     expect(statSync(join(runDir, "limits.json")).mode & 0o777).toBe(0o600);
     store.set({ panes: 12 });
-    expect(new LimitsStore(runDir).get()).toEqual({ agents: 3, worktrees: null, panes: 12, heavyCommands: null, scrollback: null });
+    expect(new LimitsStore(runDir).get()).toEqual({ agents: 3, worktrees: null, panes: 12, heavyCommands: null, scrollback: null, usageHold: null });
     store.set({ agents: null });
     expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"panes":12}');
-    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: 12, heavyCommands: null, scrollback: null });
+    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: 12, heavyCommands: null, scrollback: null, usageHold: null });
   });
 
   it("keeps the limit on heavy commands under its own key beside the caps, where a store started later reads it (scenario E)", () => {
@@ -267,7 +273,7 @@ describe("the caps a person set", () => {
     const store = new LimitsStore(runDir);
     store.set({ agents: 3, heavyCommands: 2 });
     expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"agents":3,"heavyCommands":2}');
-    expect(new LimitsStore(runDir).get()).toEqual({ agents: 3, worktrees: null, panes: null, heavyCommands: 2, scrollback: null });
+    expect(new LimitsStore(runDir).get()).toEqual({ agents: 3, worktrees: null, panes: null, heavyCommands: 2, scrollback: null, usageHold: null });
     store.set({ heavyCommands: null });
     expect(new LimitsStore(runDir).get().heavyCommands).toBeNull();
   });
@@ -275,28 +281,38 @@ describe("the caps a person set", () => {
   it("keeps the scrollback under its own key beside the caps, where a store started later reads it (scenario B2)", () => {
     const runDir = folder();
     const store = new LimitsStore(runDir);
-    store.set({ panes: 2, scrollback: 20_000 });
+    store.set({ panes: 2, scrollback: 20_000, usageHold: null });
     expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"panes":2,"scrollback":20000}');
-    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: 2, heavyCommands: null, scrollback: 20_000 });
-    store.set({ scrollback: null });
+    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: 2, heavyCommands: null, scrollback: 20_000, usageHold: null });
+    store.set({ scrollback: null, usageHold: null });
     expect(new LimitsStore(runDir).get().scrollback).toBeNull();
   });
 
+  it("keeps the share of a usage limit at which runs are held under its own key beside the caps, where a store started later reads it (H3)", () => {
+    const runDir = folder();
+    const store = new LimitsStore(runDir);
+    store.set({ panes: 2, usageHold: 75 });
+    expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"panes":2,"usageHold":75}');
+    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: 2, heavyCommands: null, scrollback: null, usageHold: 75 });
+    store.set({ usageHold: null });
+    expect(new LimitsStore(runDir).get().usageHold).toBeNull();
+  });
+
   it.each([
-    ["values the daemon would refuse", '{"agents":0,"worktrees":2.5,"panes":17,"heavyCommands":0,"scrollback":999}'],
+    ["values the daemon would refuse", '{"agents":0,"worktrees":2.5,"panes":17,"heavyCommands":0,"scrollback":999,"usageHold":101}'],
     ["text that is no JSON", "agents=3"],
     ["JSON that is no object", "null"],
     ["numbers given as text", '{"agents":"3"}'],
   ])("reads a file that holds %s as no cap set", (_, text) => {
     const runDir = folder();
     writeFileSync(join(runDir, "limits.json"), text);
-    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: null, heavyCommands: null, scrollback: null });
+    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: null, heavyCommands: null, scrollback: null, usageHold: null });
   });
 
   it("keeps the caps in memory alone where it is given no run folder", () => {
     const store = new LimitsStore(undefined);
     store.set({ worktrees: 4 });
-    expect(store.get()).toEqual({ agents: null, worktrees: 4, panes: null, heavyCommands: null, scrollback: null });
+    expect(store.get()).toEqual({ agents: null, worktrees: 4, panes: null, heavyCommands: null, scrollback: null, usageHold: null });
   });
 });
 

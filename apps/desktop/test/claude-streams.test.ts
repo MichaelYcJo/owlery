@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent, RoleRun } from "../src/daemon/adapters/adapter";
-import { claudeAdapter, eventsForLine, INITIALIZE_LINE, PERMISSION_CUT_MARK, PERMISSION_TEXT_CHARS, promptLine, roleCheck, sessionOf } from "../src/daemon/adapters/claude";
+import { claudeAdapter, eventsForLine, INITIALIZE_LINE, type OpenCalls, PERMISSION_CUT_MARK, PERMISSION_TEXT_CHARS, promptLine, roleCheck, sessionOf } from "../src/daemon/adapters/claude";
 import { agentOf } from "../src/daemon/adapters/claude-roles";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { cleanups, scratchBundle, script, stageOf, temporaryFolder } from "./claude-adapter-cases";
@@ -373,6 +373,63 @@ describe("the output stream, as one real run printed it", () => {
     // A model's tokens with no cost of the turn, and a cost with no model.
     expect(eventsForLine('{"type":"result","modelUsage":{}}')).toEqual([{ type: "result", text: "", isError: false, usage: { costUsd: null, converted: true, models: [] } }]);
     expect(eventsForLine('{"type":"result","total_cost_usd":0}')).toEqual([{ type: "result", text: "", isError: false, usage: { costUsd: 0, converted: true, models: [] } }]);
+  });
+
+  it("maps a result of the subtype the CLI prints at its dollar cap with `budget` set, an error as any, and a result of any other subtype, an error among them, with no `budget` (S14)", () => {
+    const capped = JSON.stringify({ type: "result", subtype: "error_max_budget_usd", is_error: true, errors: ["Reached maximum budget ($0.01)"], total_cost_usd: 0.6, modelUsage: { owl: { inputTokens: 2, outputTokens: 3, cacheReadInputTokens: 0, cacheCreationInputTokens: 1, costUSD: 0.6 } } });
+    expect(eventsForLine(capped, undefined, true)).toEqual([
+      { type: "result", text: "", isError: true, budget: true, usage: { costUsd: 0.6, converted: false, models: [{ model: "owl", inputTokens: 2, outputTokens: 3, cacheReadTokens: 0, cacheWriteTokens: 1, costUsd: 0.6 }] } },
+    ]);
+    for (const subtype of ["success", "error_max_turns", "error_during_execution", "error_max_budget", 7, null]) {
+      const [event] = eventsForLine(JSON.stringify({ type: "result", subtype, is_error: true }));
+      expect(event, String(subtype)).toEqual({ type: "result", text: "", isError: true, usage: null });
+      expect(event, String(subtype)).not.toHaveProperty("budget");
+    }
+  });
+
+  it("maps each model call to one `used` event as the call ends: its model, input and cache counts from its `message_start`, its final output count from its `message_delta`, no cost, and the cost marked as converted unless the login names a key (S5)", () => {
+    const start = (id: string, model: unknown, usage: unknown): string => JSON.stringify({ type: "stream_event", event: { type: "message_start", message: { id, model, usage } }, api_message_id: id });
+    const delta = (id: string, usage: unknown): string => JSON.stringify({ type: "stream_event", event: { type: "message_delta", delta: { stop_reason: "tool_use" }, usage }, api_message_id: id });
+    const open: OpenCalls = new Map();
+    // The call's opening says nothing yet, and its counts wait.
+    expect(eventsForLine(start("msg_1", "owl-large", { input_tokens: 1000, output_tokens: 1, cache_read_input_tokens: 20, cache_creation_input_tokens: 30 }), undefined, false, open)).toEqual([]);
+    expect(open.size).toBe(1);
+    // The calls are told apart by their ids, and each ends with its own final output count.
+    expect(eventsForLine(start("msg_2", "owl-small", { input_tokens: 5, output_tokens: 1 }), undefined, true, open)).toEqual([]);
+    expect(eventsForLine(delta("msg_1", { output_tokens: 777 }), undefined, false, open)).toEqual([
+      { type: "used", usage: { costUsd: null, converted: true, models: [{ model: "owl-large", inputTokens: 1000, outputTokens: 777, cacheReadTokens: 20, cacheWriteTokens: 30, costUsd: null }] } },
+    ]);
+    expect(eventsForLine(delta("msg_2", { output_tokens: 5 }), undefined, true, open)).toEqual([
+      { type: "used", usage: { costUsd: null, converted: false, models: [{ model: "owl-small", inputTokens: 5, outputTokens: 5, cacheReadTokens: null, cacheWriteTokens: null, costUsd: null }] } },
+    ]);
+    // A call that ended is reported once: its id is no longer open.
+    expect(open.size).toBe(0);
+    expect(eventsForLine(delta("msg_1", { output_tokens: 777 }), undefined, false, open)).toEqual([]);
+    // A call whose opening was not seen, a count that is no number, and a call that names no model are not guessed at.
+    expect(eventsForLine(delta("msg_9", { output_tokens: 3 }), undefined, false, open)).toEqual([]);
+    eventsForLine(start("msg_3", "owl", { input_tokens: "7" }), undefined, false, open);
+    expect(eventsForLine(delta("msg_3", {}), undefined, false, open)).toMatchObject([{ usage: { models: [{ model: "owl", inputTokens: null, outputTokens: null }] } }]);
+    for (const model of [undefined, "", 7]) {
+      eventsForLine(start("msg_4", model, { input_tokens: 1 }), undefined, false, open);
+      expect(eventsForLine(delta("msg_4", { output_tokens: 1 }), undefined, false, open), String(model)).toEqual([]);
+    }
+  });
+
+  it("reads no call's counts without a record of the open calls, from a stream event of another kind, from a line naming no call, or from an `assistant` line, whose output count is the call's as it opened", () => {
+    const delta = JSON.stringify({ type: "stream_event", event: { type: "message_delta", usage: { output_tokens: 777 } }, api_message_id: "msg_1" });
+    expect(eventsForLine(delta)).toEqual([]);
+    const open: OpenCalls = new Map();
+    // A call is open, and only its `message_delta` closes it.
+    eventsForLine(JSON.stringify({ type: "stream_event", event: { type: "message_start", message: { model: "owl", usage: {} } }, api_message_id: "msg_1" }), undefined, false, open);
+    for (const kind of ["content_block_delta", "message_stop", "content_block_start"]) expect(eventsForLine(JSON.stringify({ type: "stream_event", event: { type: kind, usage: { output_tokens: 1 } }, api_message_id: "msg_1" }), undefined, false, open), kind).toEqual([]);
+    expect(open.size).toBe(1);
+    // A line that names no call by `api_message_id` is read as none: neither its opening nor its end is kept or reported.
+    expect(eventsForLine(JSON.stringify({ type: "stream_event", event: { type: "message_delta", usage: { output_tokens: 1 } } }), undefined, false, open)).toEqual([]);
+    expect(eventsForLine(JSON.stringify({ type: "stream_event", event: { type: "message_start", message: { id: "msg_5", model: "owl", usage: {} } } }), undefined, false, open)).toEqual([]);
+    expect(eventsForLine(JSON.stringify({ type: "stream_event", event: { type: "message_delta", usage: { output_tokens: 1 } }, api_message_id: 5 }), undefined, false, open)).toEqual([]);
+    expect(open.size).toBe(1);
+    expect(eventsForLine(JSON.stringify({ type: "stream_event" }), undefined, false, open)).toEqual([]);
+    expect(eventsForLine(JSON.stringify({ type: "assistant", message: { id: "msg_1", model: "owl", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: "a" }] } }), undefined, false, open)).toEqual([{ type: "text", text: "a" }]);
   });
 
   it("maps each text block of a message, and no block of another kind", () => {

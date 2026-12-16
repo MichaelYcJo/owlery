@@ -192,6 +192,22 @@ describe("changesSince", () => {
       expect(merged.map((change) => [change.inspectionSince, change.sentence])).toEqual([[null, "Finished. 1 new commit since you were last here."]]);
     });
 
+    it("counts no lapse the person's hand of what came back made, and stands such a work item in its line's state, and names what came back beside the cleared commit and its rounds once the way back cleared again, and not of an earlier way back (#72, W7 and W8)", () => {
+      const check = { kind: "check" as const, name: "records", batch: 1, close: "open" as const };
+      const before = look([{ ...LOGIN, inspection: clearedAt(OTHER), newCommits: 1 }]);
+      const handed = { ...LOGIN, inspection: lapsedAt(OTHER), cameBack: { events: [check], cleared: null }, newCommits: 2 };
+      expect(inspectionSinceLook(before.workItems[0], handed)).toBeNull();
+      const lapsedNow = changesSince(before, [handed], [], KINDS);
+      expect(lapsedNow.map((change) => [change.inspectionSince, change.line.state, change.sentence])).toEqual([[null, "lapsed", "Inspection lapsed. 1 new commit since you were last here."]]);
+      expect(summarySentence(lapsedNow)).toBe("1 inspection lapsed");
+      // A lapse with no handed section, as a commit by hand, is a lapse since the look as before.
+      expect(inspectionSinceLook(before.workItems[0], { ...handed, cameBack: null })).toBe("lapsed");
+      const again = { ...LOGIN, inspection: clearedAt(COMMIT), recorded: TWO_ROUNDS, newCommits: 2, cameBack: { events: [{ ...check, close: "fixed" as const }, { kind: "comment" as const, name: "lee", batch: 1, close: "rejected" as const }], cleared: COMMIT } };
+      expect(changesSince(before, [again], [], KINDS).map((change) => [change.inspectionSince, change.sentence])).toEqual([["cleared", "Cleared at 3f2a9c1 after 2 review rounds. Check records came back (and 1 more). 1 new commit since you were last here."]]);
+      // What came back on the way back to another cleared commit is no word of this one.
+      expect(changesSince(before, [{ ...again, cameBack: { ...again.cameBack, cleared: OTHER } }], [], KINDS)[0]?.sentence).toBe("Cleared at 3f2a9c1 after 2 review rounds. 1 new commit since you were last here.");
+    });
+
     it("reads a side that carries no inspection with the other side's inspection, so a daemon that has read no branch yet and a look written before the look kept the inspection change nothing of the inspection, and a pane that moved still changes the work item, with no word of the inspection", () => {
       const cleared = { ...LOGIN, inspection: clearedAt(COMMIT) };
       expect(changesSince(look([cleared]), [LOGIN], [], KINDS)).toEqual([]);

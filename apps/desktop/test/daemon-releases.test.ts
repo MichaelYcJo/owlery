@@ -20,12 +20,12 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { ReleasesSubject, type ReleasesUses, remoteReadOf, releaseRemoteOf } from "../src/daemon/daemon-releases";
 import { answersOf, routingSays, versionMoveSays } from "../src/daemon/release-opening";
 import { DAEMON_ENDED, RELEASES_FILE } from "../src/daemon/releases";
-import type { Release } from "../src/shared/protocol-release";
+import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
 import { noted } from "./chain-roles";
 import { cleanups, client, daemon } from "./daemon-run";
-import { git, runs, temporaryRepository } from "./repositories";
+import { git, runs, temporaryRepository, writeStore } from "./repositories";
 import { TITLE, milestone, releaseGh, viewed } from "./release-gh";
 import { until } from "./waits";
 
@@ -348,6 +348,41 @@ describe("a release opened from a milestone's issues", () => {
     next.send({ type: "addRepository", requestId: 1, folder: repo });
     next.send({ type: "continueRelease", requestId: 2, release: 1 });
     await next.message("releaseOpened", (m) => m.requestId === 2);
+  });
+
+  it("keeps the answer again on who merges a release whose kept answer gave Owlery the merge under words that do not grant it, with its words and the daemon's clock, sends the lists, and refuses it of a release that asks none (round 1's finding 5)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const runDir = join(made.base, "run");
+    mkdirSync(runDir);
+    writeStore(runDir, made.repo, []);
+    const earlier = { by: "owlery", words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet", at: 0 } as const;
+    const answersRelease: Release = { id: 0, repositoryId: 1, version: "", branch: "", remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: earlier }, request: null, state: "open", stopped: null, openedAt: 0, close: null };
+    const kept = (id: number, state: string, releaseMerge: Release["answers"]["releaseMerge"]): Release => ({ ...answersRelease, id, version: `0.${String(id)}.0`, branch: `release/v0.${String(id)}.0`, state, answers: { ...answersRelease.answers, releaseMerge } });
+    const granted = { by: "owlery" as const, words: releaseMergeWords("owlery", "main"), at: 0 };
+    writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 5, releases: [kept(1, "open", earlier), kept(2, "closing", earlier), kept(3, "open", granted), kept(4, "closed", earlier)] }));
+    const { url } = await daemon({ runDir, worktreesRoot: made.root, now: () => NOW, commitPollMs: 60_000 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "answerReleaseMerge", requestId: 1, release: 1, releaseMerge: "owlery", words: granted.words });
+    const lists = await c.message("inbox", (m) => m.releases?.find((release) => release.id === 1)?.answers.releaseMerge.words === granted.words);
+    expect(lists.releases?.find((release) => release.id === 1)?.answers.releaseMerge).toEqual({ ...granted, at: NOW });
+    expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")).releases[0].answers.releaseMerge).toEqual({ ...granted, at: NOW });
+    c.send({ type: "answerReleaseMerge", requestId: 7, release: 2, releaseMerge: "both", words: "w" });
+    expect((await c.message("error", (m) => m.requestId === 7)).message).toBe("Say who merges the release into the default branch and tags it");
+    c.send({ type: "answerReleaseMerge", requestId: 2, release: 2, releaseMerge: "person", words: releaseMergeWords("person", "main") });
+    await c.message("inbox", (m) => m.releases?.find((release) => release.id === 2)?.answers.releaseMerge.by === "person");
+    const refusals: [number, unknown, unknown, string][] = [
+      [3, 1, "person", "Release 0.1.0 asks no answer on who merges it and tags it"],
+      [4, 3, "person", "Release 0.3.0 asks no answer on who merges it and tags it"],
+      [5, 4, "person", "Release 0.4.0 asks no answer on who merges it and tags it"],
+      [6, 9, "person", "Owlery keeps no release 9"],
+    ];
+    for (const [requestId, release, by, says] of refusals) {
+      c.send({ type: "answerReleaseMerge", requestId, release, releaseMerge: by, words: "w" });
+      expect((await c.message("error", (m) => m.requestId === requestId)).message).toBe(says);
+    }
+    expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")).releases.map((release: Release) => release.answers.releaseMerge.words)).toEqual([granted.words, releaseMergeWords("person", "main"), granted.words, earlier.words]);
   });
 
   it("keeps aside a releases.json it cannot read, starts with no release, and says so in ready", async () => {

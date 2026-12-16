@@ -9,7 +9,7 @@
 // as text and the checks GitHub lists stand in `pull-request-owed.test.ts`,
 // `pull-request-sections.test.ts` and `pull-request-checks.test.ts`.
 import { constants } from "node:buffer";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection } from "../src/daemon/github";
@@ -57,15 +57,16 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
     return { cli: { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 10_000 }, args: () => readFileSync(join(made.base, "args"), "utf8").trimEnd().split("\n") };
   };
 
-  it("reads the repository's default branch and the method GitHub's merge button offers first through one gh repo view, and refuses an answer it does not read", async () => {
+  it("reads the repository's default branch, the merge methods it allows and the person's default through one gh repo view, and refuses an answer it does not read", async () => {
     const made = repository();
-    for (const [method, as] of [["SQUASH", "squash"], ["MERGE", "merge"], ["REBASE", "rebase"]] as const) {
-      const { cli, args } = calling(made, JSON.stringify({ defaultBranchRef: { name: "trunk" }, viewerDefaultMergeMethod: method }));
-      expect(await repositoryFacts(cli)).toEqual({ defaultBranch: "trunk", method: as });
-      expect(args()).toEqual(["repo", "view", "--json", "defaultBranchRef,viewerDefaultMergeMethod"]);
+    const allows = { squashMergeAllowed: true, mergeCommitAllowed: false, rebaseMergeAllowed: true };
+    for (const [method, as] of [["SQUASH", "squash"], ["MERGE", "merge"], ["REBASE", "rebase"], ["FAST_FORWARD", null]] as const) {
+      const { cli, args } = calling(made, JSON.stringify({ defaultBranchRef: { name: "trunk" }, ...allows, viewerDefaultMergeMethod: method }));
+      expect(await repositoryFacts(cli)).toEqual({ defaultBranch: "trunk", methods: { allowed: ["squash", "rebase"], preferred: as } });
+      expect(args()).toEqual(["repo", "view", "--json", "defaultBranchRef,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod"]);
     }
-    for (const out of ["not json", JSON.stringify({ defaultBranchRef: null, viewerDefaultMergeMethod: "SQUASH" }), JSON.stringify({ defaultBranchRef: { name: "" }, viewerDefaultMergeMethod: "SQUASH" }), JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "FAST_FORWARD" })]) {
-      expect(await refusal(repositoryFacts(calling(made, out).cli)), out).toBe("gh repo view printed no default branch and merge method Owlery reads");
+    for (const out of ["not json", JSON.stringify({ defaultBranchRef: null, ...allows, viewerDefaultMergeMethod: "SQUASH" }), JSON.stringify({ defaultBranchRef: { name: "" }, ...allows, viewerDefaultMergeMethod: "SQUASH" }), JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "SQUASH" })]) {
+      expect(await refusal(repositoryFacts(calling(made, out).cli)), out).toBe("gh repo view printed no default branch and merge methods Owlery reads");
     }
     expect(await refusal(repositoryFacts(calling(made, "", 4).cli))).toBe("gh repo view exited with code 4");
   });
@@ -134,6 +135,56 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
       expect(read.checks, conclusion).toBe(conclusion === "FAILURE" ? "failed" : "passed");
     }
     for (const rollup of [[], [run("records", "COMPLETED", "SUCCESS")], [run("inspection", "IN_PROGRESS", null)], [{ __typename: "StatusContext", context: "inspection", state: "PENDING", targetUrl: null }]]) expect(await inspected(rollup), JSON.stringify(rollup)).toBe(false);
+  });
+
+  // A check run as the rollup of #1326's head lists it, whose address ends in the id of the check run, `job`: an Actions job's, or the posted check `inspection`'s own.
+  const ran = (name: string, workflowName: string, status: string, conclusion: string | null, startedAt: string, job: number) => ({ __typename: "CheckRun", name, workflowName, status, conclusion, startedAt, detailsUrl: name === "inspection" ? `https://github.com/owner/project/runs/${String(job)}` : `https://github.com/owner/project/actions/runs/9/job/${String(job)}` });
+  /** What `gh api graphql` prints of the head's check suites: each suite's workflow run's event, as `null` gives none, and the ids of its check runs. */
+  const suites = (...given: [string | null, number[]][]) => JSON.stringify({ data: { repository: { object: { checkSuites: { nodes: given.map(([event, ids]) => ({ workflowRun: event === null ? null : { event }, checkRuns: { nodes: ids.map((databaseId) => ({ databaseId })) } })) } } } } });
+  /** A stand-in for gh in the repository's folder that notes each call's arguments, a line of `--` after each, and prints `view` for `gh pr view` and `graphql` for `gh api graphql`, which exits with `code`. */
+  const viewing = (made: { base: string; repo: string }, rollup: unknown[], graphql: string, code = 0) => {
+    const gh = join(made.base, "gh-viewing");
+    const view = JSON.stringify({ number: 3, url: "https://github.com/owner/project/pull/3", state: "OPEN", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "release/x", mergedAt: null, statusCheckRollup: rollup });
+    rmSync(join(made.base, "viewing-args"), { force: true });
+    standIn(gh, `printf '%s\\n' "$@" -- >> '${join(made.base, "viewing-args")}'\nif [ "$1" = api ]; then printf '%s' '${graphql}'; exit ${String(code)}; fi\nprintf '%s' '${view}'`);
+    return { cli: { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 10_000 }, calls: () => readFileSync(join(made.base, "viewing-args"), "utf8").trimEnd().split("\n--\n").map((call) => call.replace(/\n--$/u, "").split("\n")) };
+  };
+
+  it("reads the newest run of each check GitHub lists, so a run another run of the same check replaced holds neither the checks nor the head's inspection (#918, A3 and A4)", async () => {
+    const made = repository();
+    const read = (rollup: unknown[], graphql: string) => viewPullRequest(viewing(made, rollup, graphql).cli, "https://github.com/owner/project/pull/3");
+    const replaced = await read([ran("records", "inspection", "COMPLETED", "CANCELLED", "2026-12-15T14:16:07Z", 1), ran("records", "inspection", "COMPLETED", "SUCCESS", "2026-12-15T14:21:12Z", 2), ran("inspection", "inspection", "COMPLETED", "CANCELLED", "2026-12-15T14:16:07Z", 3), ran("inspection", "inspection", "COMPLETED", "SUCCESS", "2026-12-15T14:21:23Z", 4)], suites(["pull_request", [1, 3, 4]], ["pull_request", [2]]));
+    expect([replaced.checks, replaced.listCount, replaced.inspected]).toEqual(["passed", 2, true]);
+    const posts = [ran("inspection", "inspection", "COMPLETED", "SUCCESS", "2026-12-15T14:16:07Z", 3), ran("inspection", "inspection", "COMPLETED", "NEUTRAL", "2026-12-15T14:21:23Z", 4)];
+    const later = await read(posts, suites(["pull_request", [3, 4]]));
+    expect([later.checks, later.inspected]).toEqual(["passed", false]);
+    // The newest post of `inspection` decides where the read of the events fails, and where GitHub filed the two posts for two events.
+    const unread = await viewPullRequest(viewing(made, posts, suites(["pull_request", [3, 4]]), 1).cli, "https://github.com/owner/project/pull/3");
+    expect([unread.listCount, unread.inspected], "no event read").toEqual([2, false]);
+    expect((await read(posts, suites(["push", [3]], ["pull_request", [4]]))).inspected, "two events").toBe(false);
+  });
+
+  it("reads the events of the head's workflow runs through one gh api graphql of the pull request's repository only where two check runs share a name, and drops no run of a check whose event it did not read (#918, H2)", async () => {
+    const made = repository();
+    const one = viewing(made, [ran("records", "inspection", "COMPLETED", "SUCCESS", "2026-12-15T14:21:12Z", 2), ran("build", "check", "COMPLETED", "SUCCESS", "2026-12-15T14:21:12Z", 5)], "");
+    await viewPullRequest(one.cli, "https://github.com/owner/project/pull/3");
+    expect(one.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view"]);
+    // A `push` run that failed beside a `pull_request` run that passed later, of one check of one workflow.
+    const rollup = [ran("test", "CI", "COMPLETED", "FAILURE", "2026-12-16T10:00:00Z", 1), ran("test", "CI", "COMPLETED", "SUCCESS", "2026-12-16T10:00:03Z", 2)];
+    const two = viewing(made, rollup, suites(["push", [1]], ["pull_request", [2]], [null, [7]]));
+    expect(await viewPullRequest(two.cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "failed", listCount: 2 });
+    const [, asked] = two.calls();
+    expect(asked?.slice(0, 8)).toEqual(["api", "graphql", "--hostname", "github.com", "-f", "owner=owner", "-f", "name=project"]);
+    expect(asked?.slice(8, 10)).toEqual(["-f", `oid=${"c".repeat(40)}`]);
+    expect(asked?.at(-1)).toMatch(/^query=.*checkSuites.*workflowRun\{event\}.*checkRuns.*databaseId/u);
+    // Of two runs for one event, the earlier is dropped; a call that fails, or an answer that does not read, drops neither.
+    const same = [ran("test", "CI", "COMPLETED", "FAILURE", "2026-12-16T10:00:00Z", 1), ran("test", "CI", "COMPLETED", "SUCCESS", "2026-12-16T10:00:03Z", 2)];
+    expect(await viewPullRequest(viewing(made, same, suites(["pull_request", [1, 2]])).cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "passed", listCount: 1 });
+    expect(await viewPullRequest(viewing(made, same, suites(["pull_request", [1, 2]]), 1).cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "failed", listCount: 2 });
+    expect(await viewPullRequest(viewing(made, same, "not json").cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "failed", listCount: 2 });
+    // A suite whose workflow run names no event gives its check runs none.
+    const noEvent = JSON.stringify({ data: { repository: { object: { checkSuites: { nodes: [{ workflowRun: { event: null }, checkRuns: { nodes: [{ databaseId: 1 }, { databaseId: 2 }] } }] } } } } });
+    expect(await viewPullRequest(viewing(made, same, noEvent).cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "failed", listCount: 2 });
   });
 });
 
