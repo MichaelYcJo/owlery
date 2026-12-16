@@ -5,7 +5,7 @@
 // that runs whatever they hold, the ruling that runs whatever they hold, the
 // first stage of a later start, an adapter
 // that hands over no values, and a stage whose session the limit ended, told
-// apart from one that failed. Which value holds, the sentences and the read
+// apart from one that failed and from one a person or the time limit stopped. Which value holds, the sentences and the read
 // of a limit end are decided in `src/daemon/usage-hold.ts`, whose cases are
 // calls in `usage-hold.test.ts`; the cases here keep what only a running
 // daemon shows: the values a session hands over, the stages listed, the
@@ -112,6 +112,41 @@ describe("a chain near its account's usage limit", () => {
       return chain?.state === "rested" && c.messages.filter((m) => m.type === "inbox" && m.workItems.some((item) => item.id === id && item.chain?.state === "running")).length >= 2 ? chain : undefined;
     });
     expect([again.says, again.resumesAt, again.stages.length]).toEqual([`The chain waits for the usage limit of System default: 5-hour limit at 100%, reached. It goes on once it resets, ${timeWords(RESETS, NOW)}.`, RESETS, 2]);
+  });
+
+  it("stops the chain where its round's session reaches its time limit after handing over a value that names the limit reached, as any stop of the daemon's (S9, S10)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Held work"], { world: heldWork, headlessLimitMs: 600, roleAdapter: roles({}, { delayMs: 400, limitEnd: (_prompt, role) => (isProofer(role) ? REACHED : null) }) });
+    const { id } = workItems[0]!;
+    expect(await c.startChain(id)).toBe("done");
+    const ended = await c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain && chain.state !== "running" ? chain : undefined;
+    });
+    expect([ended.state, ended.says, ended.waits, ended.stages.map(({ state, failure, reached }) => [state, failure, reached])]).toEqual(["stopped", "Review round 1 failed: the session reached its time limit and was stopped.", undefined, [["failed", "the session reached its time limit and was stopped", undefined]]]);
+  });
+
+  describe("two work items under System default", () => {
+    /** The work items `Stopped here` and `Beside it`, built once for the describe. */
+    const both = world(() => stageWorld("built", ["Stopped here", "Beside it"]));
+
+    it("stops the chain whose round's session a person stopped after the other's round handed over a value that names the limit reached, so the reset starts nothing the person stopped (S9, S10)", async () => {
+      const slow = roles({ proofer: clean }, { delayMs: 400 });
+      const quick = roles({ proofer: clean }, { limits: (_prompt, role) => (isProofer(role) ? [REACHED] : []) });
+      const { c, workItems } = await standing(cleanups, ["Stopped here", "Beside it"], { world: both, roleAdapter: { ...quick, start: (options, listener) => (options.cwd.endsWith("stopped-here") ? slow : quick).start(options, listener) } });
+      const a = workItems.find((item) => item.worktree.endsWith("stopped-here"))!;
+      const b = workItems.find((item) => item.worktree.endsWith("beside-it"))!;
+      expect(await c.startChain(a.id)).toBe("done");
+      const { headless } = await c.message("headless", (m) => m.headless.workItemId === a.id);
+      expect(await c.startChain(b.id)).toBe("done");
+      // The other round handed over the reached value while this round still ran.
+      expect((await c.chain(b.id, "rested")).waits).toBe("usage");
+      c.send({ type: "stopHeadless", requestId: 2, id: headless.id });
+      const ended = await c.until(() => {
+        const chain = c.workItem(a.id)?.chain;
+        return chain && chain.state !== "running" ? chain : undefined;
+      });
+      expect([ended.state, ended.says, ended.waits, ended.resumesAt, ended.stages.map(({ state, failure, reached }) => [state, failure, reached])]).toEqual(["stopped", "Review round 1 failed: the session was stopped at a request before it finished.", undefined, undefined, [["failed", "the session was stopped at a request before it finished", undefined]]]);
+    });
   });
 
   describe("a default account other than System default", () => {

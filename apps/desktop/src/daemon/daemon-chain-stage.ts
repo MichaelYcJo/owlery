@@ -197,14 +197,17 @@ export class ChainStageSubject {
    * ruling reads no hold, since the questions it rules on stand in memory
    * alone, and neither does any stage of a run a person's "Start now"
    * started (`pastHold`).
-   * Where the session ended other than finished and the account it ran
-   * under then keeps a value that names the limit reached and arrived at or
-   * after the stage's start (`usage-hold.ts#limitEnd`), the stage ended at
-   * the usage limit: it is `failed` with `reached: "usage"` and the clause
-   * that names the account and its reset as its failure, and it throws a
-   * `UsageHeld` until that value's reset time, or a `StageStopped` where the
-   * agent named none, each with the sentence `usage-hold.ts#limitEndSays`
-   * gives.
+   * Where the session ended other than finished, no person and no time limit
+   * stopped it (`HeadlessInfo.stopped`), and the account it ran under then
+   * keeps a value that names the limit reached and arrived at or after the
+   * stage's start (`usage-hold.ts#limitEnd`), the stage ended at the usage
+   * limit: it is `failed` with `reached: "usage"` and the clause that names
+   * the account and its reset as its failure, and it throws a `UsageHeld`
+   * until that value's reset time, or a `StageStopped` where the agent named
+   * none, each with the sentence `usage-hold.ts#limitEndSays` gives. A
+   * session a person or its time limit stopped leaves the stage a failure
+   * whatever the account's values say, so the chain stops and no reset
+   * starts again what the stop ended.
    */
   async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null) => Promise<T>, says: string = runningSays(kind, round)): Promise<T> {
     const directory = workItemDirectory(worktree, this.store.workItem(workItemId)?.item.branch ?? null);
@@ -256,8 +259,9 @@ export class ChainStageSubject {
     let marked = false;
     let failure = sessionFailure(session.info.state, session.info.error);
     const endedAt = (this.options.now ?? Date.now)();
-    // A session that ended other than finished, where the account it ran under now keeps a value that names the limit reached and arrived at or after the stage's start, ended at that account's usage limit, which is no failure of its work.
-    const account = failure === null ? undefined : this.heldAccount(session.info.accountId ?? SYSTEM_DEFAULT_ID);
+    // A session that ended other than finished, and that no person and no time limit stopped, where the account it ran under now keeps a value that names the limit reached and arrived at or after the stage's start, ended at that account's usage limit, which is no failure of its work.
+    // A stop by a person or by the session's time limit stays a failure: the stop is the person's word or the daemon's own bound, and the account's values, kept per account, may be another session's.
+    const account = failure === null || session.info.stopped !== null ? undefined : this.heldAccount(session.info.accountId ?? SYSTEM_DEFAULT_ID);
     const reached = account === undefined ? null : limitEnd(account.limits, working.startedAt, this.handsLimits);
     const limited = reached === null || account === undefined ? null : { name: account.name, value: reached };
     if (limited !== null) failure = limitEndFailure(limited.name, limited.value, endedAt);
