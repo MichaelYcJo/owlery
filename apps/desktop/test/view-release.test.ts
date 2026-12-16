@@ -6,10 +6,10 @@
 // the milestone shown, the plan of the version typed, the answers with their
 // words, and the press's message or why it sends none.
 import { describe, expect, it } from "vitest";
-import type { ListedIssue } from "../src/shared/protocol-github";
+import type { DraftRelease, ListedIssue } from "../src/shared/protocol-github";
 import type { ListedRelease, Milestone, ReleasePlan } from "../src/shared/protocol-release";
 import { DESTINATION_LABELS } from "../src/shared/protocol-route";
-import { type ReleaseDialog, OPENED, RELEASE_MERGE_ASKED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "../src/renderer/view/release";
+import { type ReleaseDialog, OPENED, RELEASE_DRAFT_SAYS, RELEASE_MERGE_ASKED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "../src/renderer/view/release";
 
 const REPO = "/work/project";
 const PLAN: ReleasePlan = { type: "releasePlan", requestId: 3, version: "0.8.0", branch: "release/v0.8.0", milestoneTitle: "release: 0.8.0", remote: "origin", defaultBranch: "main", mergeOffered: true, branchStands: false, milestoneStands: false, setupCommand: "pnpm install", includes: true };
@@ -129,7 +129,7 @@ describe("the repository's releases", () => {
 
   it("lists the repository's releases alone: an open one, one opening now, one stopped with its step and its sentence, which offers Continue, and one a later build kept, which offers nothing (A9, A14)", () => {
     const rows = releaseRows([release(1, { state: "open" }), release(2, {}), release(3, { stopped: { step: "milestone", says: "gh: Validation Failed (HTTP 422)" } }), release(4, { state: "paused" }), release(5, { repo: "/work/other" }), release(6, { repo: null })], REPO);
-    const unasked = { planned: "", sends: false, asks: [] };
+    const unasked = { planned: "", sends: false, asks: [], draft: null };
     expect(rows).toEqual([
       { id: 1, version: "0.1.0", says: "Release 0.1.0, on release/v0.1.0: open.", continues: false, ...unasked },
       { id: 2, version: "0.2.0", says: "Release 0.2.0, on release/v0.2.0: opening now.", continues: false, ...unasked },
@@ -145,13 +145,31 @@ describe("the repository's releases", () => {
     const personMerges = "The release's pull request #80 waits for your merge into `main`, then for the tag `v0.2.0` on its merge commit.";
     const merge = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
     const rows = releaseRows([release(1, { state: "open", close: { ...close, says: waits } }), release(2, { state: "closing", close: { ...close, pullRequest: { number: 80, url: "https://github.com/owner/project/pull/80" }, says: personMerges } }), release(3, { state: "closed", close: { ...close, pullRequest: { number: 81, url: "https://github.com/owner/project/pull/81" }, mergeCommit: merge, tagged: true } }), release(4, { state: "closing", close: { ...close, pullRequest: { number: 82, url: "https://github.com/owner/project/pull/82" } } })], REPO);
-    const none = { continues: false, planned: "", sends: false, asks: [] };
+    const none = { continues: false, planned: "", sends: false, asks: [], draft: null };
     expect(rows).toEqual([
       { id: 1, version: "0.1.0", says: `Release 0.1.0, on release/v0.1.0: open. ${waits}`, ...none },
       { id: 2, version: "0.2.0", says: `Release 0.2.0, on release/v0.2.0: closing through its pull request #80. ${personMerges}`, ...none },
       { id: 3, version: "0.3.0", says: "Release 0.3.0, on release/v0.3.0: closed, tagged `v0.3.0` on the merge commit `4b825dc`.", ...none },
       { id: 4, version: "0.4.0", says: "Release 0.4.0, on release/v0.4.0: closing through its pull request #82.", ...none },
     ]);
+  });
+
+  it("says of a closed release whose tag a draft names that its build waits as a draft, and holds the newest such draft's address; and of no other release, no other tag, no other repository's draft, and no read before one succeeded, nothing (#1261 A1, A2, A3, A4, A5, A7)", () => {
+    const close = { pullRequest: null, mergeCommit: null, tagged: true, says: null, readAt: 0 };
+    const draft = (tag: string, id: string): DraftRelease => ({ name: tag, tag, url: `https://github.com/owner/project/releases/tag/untagged-${id}`, createdAt: "2026-12-12T10:20:00Z" });
+    const closed = release(3, { state: "closed", close });
+    const plain = "Release 0.3.0, on release/v0.3.0: closed, tagged `v0.3.0`.";
+    const waits = `${plain} ${RELEASE_DRAFT_SAYS}`;
+    const drafted = (...drafts: DraftRelease[]) => releaseRows([closed], REPO, OPENED, drafts)[0];
+    expect(drafted(draft("v0.3.0", "newer"), draft("v0.2.0", "other"))).toMatchObject({ says: waits, draft: "https://github.com/owner/project/releases/tag/untagged-newer" });
+    expect(drafted(draft("v0.2.0", "other"), draft("v0.3.0", "newer"), draft("v0.3.0", "older"))).toMatchObject({ says: waits, draft: "https://github.com/owner/project/releases/tag/untagged-newer" });
+    expect(drafted(draft("v0.2.0", "other"))).toMatchObject({ says: plain, draft: null });
+    expect(drafted()).toMatchObject({ says: plain, draft: null });
+    expect(releaseRows([closed], REPO)[0]).toMatchObject({ says: plain, draft: null });
+    const named = [draft("v0.1.0", "a"), draft("v0.2.0", "b"), draft("v0.3.0", "c"), draft("v0.4.0", "d")];
+    const rows = releaseRows([release(1, { state: "open" }), release(2, { state: "closing" }), release(4, { state: "opening", stopped: { step: "milestone", says: "no" } }), release(5, { state: "paused" }), release(6, { state: "closed", close, repo: "/work/other" })], REPO, OPENED, named);
+    expect(rows.map((row) => row.draft)).toEqual([null, null, null, null]);
+    expect(rows.map((row) => row.says).join(" ")).not.toContain(RELEASE_DRAFT_SAYS);
   });
 
   it("says of an open or a closing release whose kept answer gave Owlery its merge under words that do not grant it that its close leaves the merge to the person, and offers the two answers again, which a granting answer, the person's answer and a closed release do not (A14, round 1's finding 5)", () => {

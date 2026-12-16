@@ -321,7 +321,12 @@ export const PULL_REQUEST = `Pull request #${String(PULL_REQUEST_NUMBER)}`;
  * its close reads the pull request open through the stand-in for `gh` and
  * waits for the person's merge, and the dialog asks the answer again; and one
  * open whose remote the repository does not hold, so each read of its close
- * fails at the fetch with git's words, the same at every read.
+ * fails at the fetch with git's words, the same at every read; and a second
+ * closed one, 0.3.0, whose tag the stand-in's draft releases name (#1261, so
+ * its row says that its build waits as a draft and offers the press that
+ * opens it), beside the closed 0.1.0, whose release the stand-in lists as
+ * published, and the closing 0.2.0 and the open 0.2.1, whose tags it names
+ * too and whose rows say nothing of a draft.
  */
 export const SCENE_RELEASES = (() => {
   const answers = (releaseMerge: { by: "person" | "owlery"; words: string }) => ({ route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open the pull request", at: 0 }, releaseMerge: { ...releaseMerge, at: 0 } });
@@ -331,6 +336,7 @@ export const SCENE_RELEASES = (() => {
     release(1, "0.1.0", { state: "closed", close: { ...close, pullRequest: { number: 7, url: "https://github.com/owner/project/pull/7" }, mergeCommit: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", tagged: true } }),
     release(2, "0.2.0", { state: "closing", answers: answers({ by: "owlery", words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet" }), close: { ...close, pullRequest: { number: PULL_REQUEST_NUMBER, url: PULL_REQUEST_ADDRESS } } }),
     release(3, "0.2.1", { remote: "upstream" }),
+    release(4, "0.3.0", { state: "closed", close: { ...close, pullRequest: { number: 13, url: "https://github.com/owner/project/pull/13" }, mergeCommit: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4", tagged: true } }),
   ];
 })();
 export const CHECKS = ["records", "inspection"];
