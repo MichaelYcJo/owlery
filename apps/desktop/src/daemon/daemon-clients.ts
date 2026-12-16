@@ -2,7 +2,7 @@
 // its token, the greeting and the lists it sends, the read again of what the
 // daemon holds from outside at a hello and at a `readLists`, the person's
 // last look, the adapter's notice, the send to one client and to every
-// client, and the idle exit. The root (`daemon.ts#Daemon`) builds it once,
+// client, the idle exit, and what the line of the daemon's stop counts. The root (`daemon.ts#Daemon`) builds it once,
 // and passes it by name the state it reads that other subjects share and the
 // acts of other subjects it calls (`ClientsUses`). What it alone reads and
 // writes stands here.
@@ -17,8 +17,10 @@ import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol
 import type { WorkItem } from "../shared/protocol-work-item";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountsSubject } from "./daemon-accounts";
+import type { BudgetsSubject } from "./daemon-budgets";
 import type { DraftsSubject } from "./daemon-drafts";
 import type { ReleasesSubject } from "./daemon-releases";
+import type { ReleaseCloseSubject } from "./daemon-release-close";
 import { type Handlers, dispatch } from "./daemon-handlers";
 import type { MachineSubject } from "./daemon-machine";
 import type { Session } from "./daemon-panes";
@@ -32,6 +34,7 @@ import type { WorkItemsSubject } from "./daemon-work-items";
 import type { HoldAwake } from "./keep-awake";
 import type { LastLook } from "./last-look";
 import { type RepositoryStore, setAsideNotice } from "./repositories";
+import type { StopCounts } from "./stop-record";
 
 /** The options of the daemon the clients' connection reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ClientsOptions {
@@ -75,6 +78,7 @@ export interface ClientsUses {
   accountsSubject: Pick<AccountsSubject<Session>, "accountsMessage" | "conversationsOf" | "broadcastAccounts">;
   machine: Pick<MachineSubject, "readMachineNow" | "machineNow" | "keepAwakeNow" | "settleHold" | "agentsCounted">;
   route: Pick<RouteSubject, "stageModelsNow">;
+  budgets: Pick<BudgetsSubject, "budgetsNow">;
   repositories: Pick<RepositoriesSubject, "repositoryOf">;
   workItems: Pick<WorkItemsSubject, "workItemOf">;
   reads: Pick<ReadsSubject, "readCommitsNow" | "readingCommits">;
@@ -83,6 +87,8 @@ export interface ClientsUses {
   drafts: Pick<DraftsSubject, "look">;
   /** The releases the lists carry, and what the store did with a file it could not read. */
   releases: Pick<ReleasesSubject, "listed" | "notice">;
+  /** The releases' close, which reads a release again once the store records a merge of one of its work items. */
+  releaseClose: Pick<ReleaseCloseSubject, "storeChanged">;
 }
 
 export class ClientsSubject {
@@ -112,6 +118,7 @@ export class ClientsSubject {
   private readonly accountsSubject: ClientsUses["accountsSubject"];
   private readonly machine: ClientsUses["machine"];
   private readonly route: ClientsUses["route"];
+  private readonly budgets: ClientsUses["budgets"];
   private readonly repositories: ClientsUses["repositories"];
   private readonly workItems: ClientsUses["workItems"];
   private readonly reads: ClientsUses["reads"];
@@ -119,6 +126,7 @@ export class ClientsSubject {
   private readonly resume: ClientsUses["resume"];
   private readonly drafts: ClientsUses["drafts"];
   private readonly releases: ClientsUses["releases"];
+  private readonly releaseClose: ClientsUses["releaseClose"];
 
   constructor(private readonly options: ClientsOptions, uses: ClientsUses) {
     this.store = uses.store;
@@ -135,6 +143,7 @@ export class ClientsSubject {
     this.accountsSubject = uses.accountsSubject;
     this.machine = uses.machine;
     this.route = uses.route;
+    this.budgets = uses.budgets;
     this.repositories = uses.repositories;
     this.workItems = uses.workItems;
     this.reads = uses.reads;
@@ -142,6 +151,7 @@ export class ClientsSubject {
     this.resume = uses.resume;
     this.drafts = uses.drafts;
     this.releases = uses.releases;
+    this.releaseClose = uses.releaseClose;
     const setAside = this.store.setAside();
     this.storeNotice = setAside === null ? null : setAsideNotice(setAside);
   }
@@ -237,7 +247,7 @@ export class ClientsSubject {
     // A client that connects reads the load and the free disk as they are now.
     this.machine.readMachineNow();
     const machine = this.machine.machineNow();
-    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.releases.notice(), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), answersUnknown: true });
+    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.releases.notice(), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), budgets: this.budgets.budgetsNow(), answersUnknown: true });
     for (const message of early) dispatch(this.handlers, socket, message, (socket, message) => this.send(socket, message));
   }
 
@@ -338,6 +348,8 @@ export class ClientsSubject {
     this.machine.agentsCounted();
     // A creation, a hand-over, a restore, a rename and a branch taken up send the lists once the store holds the change, so a work item one of them made followed or looked for is read or looked for from that change, and not at the next hello or `readLists` (`daemon-pull-request.ts#PullRequestSubject.scheduleWatch`).
     this.pullRequest.scheduleWatch();
+    // A merge of a release's work item that the store now holds owes that release's close a read (`daemon-release-close.ts#ReleaseCloseSubject.storeChanged`).
+    this.releaseClose.storeChanged();
     for (const ask of [...this.idleWaits]) ask();
   }
 
@@ -378,9 +390,16 @@ export class ClientsSubject {
 
   checkIdle(): void {
     clearTimeout(this.idleTimer);
-    // A running chain keeps the daemon between two stages too, when no session of it works.
-    const busy = this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working") || this.chains.size > 0;
+    // A running chain keeps the daemon between two stages too, when no session of it works, and so does a chain that rests on its account's usage limit, which only this daemon's turn starts at the reset (`daemon-usage-hold.ts`).
+    const busy = this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working") || this.chains.size > 0 || this.store.workItems().some(({ item }) => item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "usage");
     if (busy || !this.options.onIdle) return;
     this.idleTimer = setTimeout(() => this.options.onIdle?.(), this.options.idleExitMs ?? 60_000);
+  }
+
+  /** What the line of the daemon's stop counts (./stop-record): the panes alive, and the agents working, a pane alive whose state is `working` and a headless session that is. A stop reads it before it closes the daemon, which ends the panes. */
+  stopCounts(): StopCounts {
+    const panes = [...this.sessions.values()].filter((session) => session.info.alive);
+    const headless = [...this.headless.values()].filter((session) => session.info.state === "working");
+    return { panesAlive: panes.length, agentsWorking: panes.filter((session) => session.info.state === "working").length + headless.length };
   }
 }

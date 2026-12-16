@@ -10,7 +10,7 @@ import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "
 import { rulingPrompt } from "../src/daemon/chain/judgments";
 import { takenWorkSays } from "../src/daemon/chain/standing";
 import { undecidedAsk } from "../src/daemon/chain/answers";
-import { commentsPrompt } from "../src/daemon/chain/comments-prompt";
+import { CHECK_HANDED_SAYS, FAILURES_FOLLOW, HANDED_SAYS, NOTHING_ON_GITHUB, NO_RERUN, commentsPrompt, failureSays } from "../src/daemon/chain/comments-prompt";
 import { givenInspection, givenQuestions } from "./chain-roles";
 import { A, B, DIRECTORY, HEADING, NAME } from "./chain-work-item";
 
@@ -353,7 +353,7 @@ describe("a stage's prompt", () => {
   });
 
   it("gives the pass of a batch of line comments the form of a `closes:` block for every comment, says that it edits no line of the batch's record, and names the sentence the chain's last pass stopped with where one is given (#869 Scope items 6 and 8)", () => {
-    const comment = { number: 1, heading: "### 1. End the greeting", path: "feature.txt", first: 1, last: 1, side: "new" as const, body: "The person's words: End it.", close: null };
+    const comment = { number: 1, heading: "### 1. End the greeting", path: "feature.txt", first: 1, last: 1, side: "new" as const, handed: false, check: null, body: "The person's words: End it.", close: null };
     const given = { batch: 1, worktree: WORKTREE, directory: DIRECTORY, comments: [comment], drafts: [], runs: NO_RUNS };
     const lines = commentsPrompt(given).shown.split("\n");
     const at = lines.findIndex((line) => line.startsWith("Make each fix in that worktree"));
@@ -377,6 +377,70 @@ describe("a stage's prompt", () => {
     expect(commentsPrompt(given).shown).not.toContain("last pass stopped");
     expect(commentsPrompt({ ...given, rewritten: true }).shown).toContain(`- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\`\n${REWRITTEN("the batch's record", "comment")}\n`);
     expect(commentsPrompt(given).shown).not.toContain("wrote it back");
+  });
+
+  it("names a batch of comments handed from the pull request as such, each with its place as its location names it and the line that says another login wrote it there and the person handed it, and has the pass write nothing on GitHub (#71 Scope item 10)", () => {
+    const handed = (number: number, path: string, first: number | null) => ({ number, heading: `### ${String(number)}. Rename it`, path, first, last: first, side: null, handed: true, check: null, body: "Written on the pull request by `lee` as a request for changes: https://github.com/o/p/pull/1#pullrequestreview-9", close: null });
+    const given = { batch: 2, worktree: WORKTREE, directory: DIRECTORY, comments: [handed(1, ".", null), handed(2, "docs/notes.md", null), handed(3, "src/a.ts", 4)], drafts: [], runs: NO_RUNS };
+    const shown = commentsPrompt(given).shown;
+    expect(shown.split("\n")[0]).toContain("The fix pass of the comments handed from the pull request, batch 2, of the work item");
+    expect(shown).toContain("Other people wrote these comments on the work item's pull request, and the person handed them to you together. Each is a finding of the record, as the record holds it:");
+    expect(shown).toContain(`### 1. Rename it\n\nPlace: the pull request as a whole, \`.\`\n\n${HANDED_SAYS}\n\nWritten on the pull request by \`lee\``);
+    expect(shown).toContain(`### 2. Rename it\n\nPlace: \`docs/notes.md\`\n\n${HANDED_SAYS}\n\n`);
+    expect(shown).toContain(`### 3. Rename it\n\nPlace: \`src/a.ts:4\`\n\n${HANDED_SAYS}\n\n`);
+    expect(shown).toContain(`\n${NOTHING_ON_GITHUB}\n`);
+    // A batch of the person's own comments says neither, and one that holds both names both.
+    const mine = { ...handed(4, "src/a.ts", 4), handed: false };
+    const alone = commentsPrompt({ ...given, comments: [mine] }).shown;
+    expect(alone.split("\n")[0]).toContain("The fix pass of the person's line comments, batch 2");
+    expect(alone).toContain("The person left these comments on the work item's lines and sent them together.");
+    for (const said of [HANDED_SAYS, NOTHING_ON_GITHUB]) expect(alone).not.toContain(said);
+    const both = commentsPrompt({ ...given, comments: [mine, handed(5, ".", null)] }).shown;
+    expect(both.split("\n")[0]).toContain("The fix pass of the person's line comments and the comments handed from the pull request, batch 2");
+    expect(both).toContain("The person left some of these comments on the work item's lines, and handed the others from what other people wrote on its pull request, and sent them together.");
+    expect(both).toContain(`### 4. Rename it\n\nPlace: \`src/a.ts:4\`\n\nWritten on`);
+    for (const said of [CHECK_HANDED_SAYS, NO_RERUN, FAILURES_FOLLOW]) expect(both).not.toContain(said);
+    expect(commentsPrompt(given).diff).toBe("");
+  });
+
+  it("names failed checks handed from the pull request as such, each at the pull request as a whole with the line that says it failed there and was handed, and the line of what the daemon's chain holds of its failure, whose text follows the prompt where it keeps one (#72 W3)", () => {
+    const LINK = "https://github.com/o/p/actions/runs/7/job/21";
+    const check = (number: number, name: string, address: string | null = LINK) => ({ number, heading: `### ${String(number)}. The check ${name} failed`, path: ".", first: null, last: null, side: null, handed: true, check: { name, head: HEAD, address }, body: `The check \`${name}\` failed on the pull request at its head \`${HEAD}\`: ${address ?? ""}`, close: null });
+    const comment = { number: 1, heading: "### 1. Rename it", path: ".", first: null, last: null, side: null, handed: true, check: null, body: "Written on the pull request by `lee` as a request for changes: https://github.com/o/p/pull/1#pullrequestreview-9", close: null };
+    const failures = { build: { text: "FAIL test/a.test.ts\n```\n", cut: false }, lint: { text: "x".repeat(10), cut: true }, docs: "none", test: "unread", deploy: "gone", records: "lost" } as const;
+    const comments = [comment, check(2, "build"), check(3, "lint"), check(4, "docs"), check(5, "test", null), check(6, "deploy"), check(7, "records")];
+    const given = { batch: 3, worktree: WORKTREE, directory: DIRECTORY, comments, drafts: [], runs: NO_RUNS, failureOf: ({ name, head }: { name: string; head: string }) => (head === HEAD ? failures[name as keyof typeof failures] : "gone") };
+    const prompt = commentsPrompt(given);
+    expect(prompt.shown.split("\n")[0]).toContain("The fix pass of the comments and the failed checks handed from the pull request, batch 3, of the work item");
+    expect(prompt.shown).toContain("Other people wrote these comments on the work item's pull request, these checks failed on it, and the person handed them to you together. Each is a finding of the record, as the record holds it:");
+    expect(prompt.shown).toContain(`### 1. Rename it\n\nPlace: the pull request as a whole, \`.\`\n\n${HANDED_SAYS}\n\n`);
+    expect(prompt.shown).toContain(`### 2. The check build failed\n\nPlace: the pull request as a whole, \`.\`\n\n${CHECK_HANDED_SAYS}\n\nThe check \`build\` failed on the pull request at its head \`${HEAD}\`: ${LINK}\n\n${failureSays(failures.build, LINK)}\n`);
+    for (const [number, name, address] of [[4, "docs", LINK], [5, "test", null], [6, "deploy", LINK], [7, "records", LINK]] as const) expect(prompt.shown, name).toContain(`### ${String(number)}. The check ${name} failed\n\nPlace: the pull request as a whole, \`.\`\n\n${CHECK_HANDED_SAYS}\n\n${check(number, name, address).body}\n\n${failureSays(failures[name], address)}\n`);
+    expect([failures.build, failures.docs, failures.test, failures.deploy, failures.records, null].map((failure) => failureSays(failure, LINK))).toEqual([
+      "What GitHub gave of this failure follows this prompt, under the line that names the check.",
+      `GitHub gave no text of this failure: read it at the check's address, ${LINK}.`,
+      `Owlery read no text of this failure from GitHub: read it at the check's address, ${LINK}.`,
+      `The check no longer reads failed at that head, as after it passed or ran again, so Owlery holds no text of it: read it at the check's address, ${LINK}.`,
+      `Owlery no longer keeps the text of this failure: read it at the check's address, ${LINK}.`,
+      `This prompt carries none of what the check printed: read it at the check's address, ${LINK}.`,
+    ]);
+    expect(failureSays("none", null)).toBe("GitHub gave no text of this failure: read it from the pull request's checks on GitHub, since GitHub gave no address of it.");
+    expect(prompt.shown).toContain(`\n${NOTHING_ON_GITHUB} ${NO_RERUN}\n`);
+    expect(prompt.shown).toContain(`\n${FAILURES_FOLLOW}\n`);
+    // The texts the chain keeps follow the prompt, each under the line that names its check and its head, in a fence no line of it closes, and the end alone of one the daemon cut.
+    expect(prompt.diff).toBe([`The failure of the check \`build\` at \`${HEAD}\`, as GitHub gave it:`, "", "````text", "FAIL test/a.test.ts", "```", "````", "", `The failure of the check \`lint\` at \`${HEAD}\`, its last 10 characters: GitHub gave more before them.`, "", "```text", "x".repeat(10), "```", ""].join("\n"));
+    expect(promptText(prompt)).toBe(`${prompt.shown}\n${prompt.diff}`);
+    // A pane's chain command gives no failure: each check's line names its address alone, and nothing follows the prompt.
+    const pane = commentsPrompt({ ...given, failureOf: undefined });
+    expect(pane.shown).toContain(`${check(2, "build").body}\n\n${failureSays(null, LINK)}\n`);
+    expect(pane.shown).not.toContain(FAILURES_FOLLOW);
+    expect(pane.diff).toBe("");
+    // A batch of failed checks alone says so, and an open check alone is listed.
+    const alone = commentsPrompt({ ...given, comments: [check(1, "build"), { ...check(2, "lint"), close: { verdict: "fixed" as const, commit: HEAD, home: null, answer: null, located: [], line: 9, end: 11 } }] });
+    expect(alone.shown.split("\n")[0]).toContain("The fix pass of the failed checks handed from the pull request, batch 3");
+    expect(alone.shown).toContain("These checks failed on the work item's pull request, and the person handed them to you together.");
+    expect(alone.shown).not.toContain("The check lint failed");
+    expect(alone.diff).not.toContain("lint");
   });
 
   it("gives a fix pass after the orchestrator's settlement each open finding it left to fix with the settlement's grounds and its decision, and none it rejected or deferred or that the record holds closed (#538 scenario 6)", () => {

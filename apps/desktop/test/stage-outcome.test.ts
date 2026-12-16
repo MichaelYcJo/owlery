@@ -76,6 +76,9 @@ describe("what a chain's stage decides", () => {
     const listed: ChainStage = { kind: "build", round: 1, state: "working", failure: null, startedAt: 5, endedAt: null, headlessId: 3, refusals: 0, gate: null };
     expect(stageEnded(listed, null, 9, 2)).toEqual({ ...listed, state: "finished", failure: null, endedAt: 9, refusals: 2 });
     expect(stageEnded(listed, "the session failed", 9, 0)).toEqual({ ...listed, state: "failed", failure: "the session failed", endedAt: 9, refusals: 0 });
+    // A stage the usage limit ended is failed, and names the limit (#74, H1); a stage that finished names none.
+    expect(stageEnded(listed, "the usage limit of System default was reached, and it resets at 14:30", 9, 0, "usage")).toEqual({ ...listed, state: "failed", failure: "the usage limit of System default was reached, and it resets at 14:30", endedAt: 9, refusals: 0, reached: "usage" });
+    expect(stageEnded(listed, null, 9, 0, "usage")).toEqual({ ...listed, state: "finished", failure: null, endedAt: 9, refusals: 0 });
   });
 
   it("records a failed stage's `local` decision in a commit of the record of decisions alone, and owes none where it owes no decision, where its own commit took the decision in, or where the work item has no directory", () => {

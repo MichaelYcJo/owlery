@@ -1,0 +1,146 @@
+// The builder of the work items and the repositories: the work items, the
+// archive, the drafts, the repositories, the adoptions, the calls of GitHub
+// of the shared workflows, the creation, the releases and the reads from
+// outside.
+// The root (`daemon.ts#Daemon`) calls it at the place its parts take in the
+// order of construction.
+import type { Wiring } from "./daemon-parts";
+import { RepositoriesSubject } from "./daemon-repositories";
+import { AdoptionsSubject } from "./daemon-adoptions";
+import { SharedGitHubSubject } from "./daemon-shared-github";
+import { DraftsSubject } from "./daemon-drafts";
+import { WorkItemsSubject } from "./daemon-work-items";
+import { ArchiveSubject } from "./daemon-archive";
+import { CreationSubject } from "./daemon-creation";
+import { ReleasesSubject } from "./daemon-releases";
+import { ReadsSubject } from "./daemon-reads";
+
+/** Builds the work items and the repositories, in the order the root built them. */
+export function wireWorkItems(root: Wiring): void {
+  const { options, parts } = root;
+  parts.workItems = new WorkItemsSubject(options, {
+    store: parts.store,
+    ledger: parts.ledger,
+    sessions: root.sessions,
+    headless: root.headless,
+    archiving: root.archiving,
+    deleting: root.deleting,
+    renaming: root.renaming,
+    commitCounts: root.commitCounts,
+    aheadCounts: root.aheadCounts,
+    branches: root.branches,
+    recordsRead: root.recordsRead,
+    times: parts.times,
+    chains: root.chains,
+    wordCommits: root.wordCommits,
+    isClosed: root.isClosed,
+    accountsSubject: parts.accountsSubject,
+    machine: parts.machine,
+    roleSessions: parts.roleSessions,
+    record: parts.record,
+    word: parts.word,
+    route: parts.route,
+    send: (socket, message) => parts.clientsSubject.send(socket, message),
+    broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
+    checkIdle: () => parts.clientsSubject.checkIdle(),
+    queueChange: root.queueChange,
+    readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
+    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId)),
+    comments: parts.comments,
+    stopGate: (workItemId, by, why) => parts.gate.stopGate(workItemId, by, why),
+    commitBounds: root.commitBounds,
+    dropPaneRecords: (ids) => parts.resume.dropWorkItems(ids),
+    folderRemovedOf: (workItemId) => parts.archive.folderRemovedOf(workItemId),
+    storedWorkOf: (workItemId) => parts.archive.storedWorkOf(workItemId),
+    removeStoreOf: (workItemId) => parts.archive.removeStoreOf(workItemId),
+  });
+  parts.archive = new ArchiveSubject(options, {
+    store: parts.store,
+    archiving: root.archiving,
+    deleting: root.deleting,
+    chains: root.chains,
+    sessions: root.sessions,
+    workItems: parts.workItems,
+    panes: parts.panes,
+    record: parts.record,
+    turns: parts.turns,
+    send: (socket, message) => parts.clientsSubject.send(socket, message),
+    broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
+    queueChange: root.queueChange,
+    readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
+    readyPorts: () => parts.ready.readyPorts(),
+  });
+  parts.drafts = new DraftsSubject(options, { store: parts.store, clients: root.clients, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.repositories = new RepositoriesSubject(options, {
+    drafts: parts.drafts,
+    store: parts.store,
+    branches: root.branches,
+    archiving: root.archiving,
+    deleting: root.deleting,
+    accountsSubject: parts.accountsSubject,
+    send: (socket, message) => parts.clientsSubject.send(socket, message),
+    broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
+    checkIdle: () => parts.clientsSubject.checkIdle(),
+    queueChange: root.queueChange,
+    endSessions: (workItemIds, told, why, late) => parts.workItems.endSessions(workItemIds, told, why, late),
+    dropWorkItems: (ids) => parts.workItems.dropWorkItems(ids),
+    archivingSays: (id) => parts.workItems.archivingSays(id),
+    runningTold: (workItemIds, told) => parts.workItems.runningTold(workItemIds, told),
+    deleteOne: (id, stamp, force, told) => parts.workItems.deleteOne(id, stamp, force, told),
+    ready: parts.ready,
+  });
+  parts.adoptions = new AdoptionsSubject(options, { store: parts.store, reads: root.sources, send: (socket, message) => parts.clientsSubject.send(socket, message), queueChange: root.queueChange });
+  parts.sharedGitHub = new SharedGitHubSubject(options, { store: parts.store, reads: root.sources, send: (socket, message) => parts.clientsSubject.send(socket, message), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does) });
+  parts.creation = new CreationSubject(options, {
+    store: parts.store,
+    times: parts.times,
+    commitCounts: root.commitCounts,
+    aheadCounts: root.aheadCounts,
+    branches: root.branches,
+    fetches: parts.fetches,
+    ending: root.ending,
+    machine: parts.machine,
+    panes: parts.panes,
+    record: parts.record,
+    ready: parts.ready,
+    send: (socket, message) => parts.clientsSubject.send(socket, message),
+    broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
+    queueChange: root.queueChange,
+    readBranch: (held) => parts.reads.readBranch(held),
+    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId)),
+    dropPaneRecords: (ids) => parts.resume.dropWorkItems(ids),
+    commandEnvironment: () => parts.pullRequest.commandEnvironment(),
+    githubCli: (env, worktree, does) => parts.pullRequest.githubCli(env, worktree, does),
+    commitBounds: root.commitBounds,
+    judgeRoute: (workItemId) => parts.chainStart.judgeRoute(workItemId),
+    startHandedOver: (workItemId) => parts.chainStart.startHandedOver(workItemId),
+    chosenBase: (repo) => parts.repositories.chosenBase(repo),
+    mergeBase: (repo, asked, naming) => parts.repositories.mergeBase(repo, asked, naming),
+    personMergesOf: (folder) => parts.repositories.personMergesOf(folder),
+    readRecords: (repository) => parts.repositories.readRecords(repository),
+    workItemOf: (held) => parts.workItems.workItemOf(held),
+    takenPath: (folder) => parts.archive.holdsPath(folder),
+    folderRemoved: (workItemId) => parts.archive.folderRemovedOf(workItemId) !== null,
+  });
+  parts.releases = new ReleasesSubject(options, { store: parts.store, send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), personMergesOf: (folder) => parts.repositories.personMergesOf(folder), handOverFrom: (socket, given) => parts.creation.handOverFrom(socket, given) });
+  parts.reads = new ReadsSubject(options, {
+    store: parts.store,
+    clients: root.clients,
+    renaming: root.renaming,
+    commitCounts: root.commitCounts,
+    aheadCounts: root.aheadCounts,
+    branches: root.branches,
+    branchReads: root.branchReads,
+    ledger: parts.ledger,
+    outcomes: parts.outcomes,
+    isClosed: root.isClosed,
+    record: parts.record,
+    repositories: parts.repositories,
+    word: parts.word,
+    workItems: { heldMoved: (held) => parts.workItems.heldMoved(held) },
+    send: (socket, message) => parts.clientsSubject.send(socket, message),
+    broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
+    queueChange: root.queueChange,
+    workflowOf: root.workflowOf,
+  });
+}

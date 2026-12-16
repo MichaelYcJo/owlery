@@ -1,7 +1,7 @@
 // layer: daemon
 // What the daemon reads of a work item's records at its branch's head
 // (`src/daemon/daemon-reads.ts`): the inspection the head holds and the
-// commit that lapsed it, the work the branch took from another work item's
+// commit that lapsed it, what came back on a way back, the work the branch took from another work item's
 // branch, the records of the back of an inspection, and the inspection a
 // second daemon on the same run folder reads again after a restart. Every
 // daemon runs
@@ -22,6 +22,7 @@ import { client as chainClient, stageWorld, standing } from "./chain-run";
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { takenWorkSays } from "../src/daemon/chain/standing";
+import { type HandedCheck, batchRecordText } from "../src/daemon/comment-batch";
 import { cleanups, watchedGit, daemonWithoutBranch, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
 
@@ -110,6 +111,16 @@ describe("the inspection a work item's head holds", () => {
     expect(lapsedRead?.at(-1)).toEqual({ commit: changed, by: "lapse" });
     const plainRead = await c.until(() => (plain.startsWith(c.workItem(b.id)?.commits?.[0]?.hash ?? "-") ? c.workItem(b.id) : undefined));
     expect("commitMarks" in plainRead).toBe(false);
+  });
+
+  it("sends what came back on the way back with the work item: null on a cleared head, and on the head of a batch that hands a failed check the check with its close and no cleared commit, read with the lapse it made (#72, H4)", async () => {
+    const { c, a } = await cleared();
+    expect(c.workItem(a.id)?.cameBack).toBeNull();
+    const check: HandedCheck = { check: { name: "records", head: "a".repeat(40), link: null } };
+    write(a.worktree, `agentory/threads/${NAME}/trail/comments/batch-1.md`, batchRecordText({ workItem: NAME, batch: 1, sent: TODAY, head: "a".repeat(40), comments: [check] }));
+    commitAll(a.worktree, "chore: hand what came back from the pull request");
+    const back = await c.until(() => (c.workItem(a.id)?.inspection?.state === "lapsed" ? c.workItem(a.id)?.cameBack : undefined));
+    expect(back).toEqual({ events: [{ kind: "check", name: "records", batch: 1, close: "open" }], cleared: null });
   });
 
   it("sends a lapsed inspection's sentence cut at 2000 characters, where it quotes a long line of a record the reader refuses", async () => {

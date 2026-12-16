@@ -4,6 +4,9 @@
 // record (`comment-batch.ts`), commits it in the work item's worktree and
 // starts the daemon's chain for it, or leaves the batch at the head for the
 // next `owed` a session of the work item runs, typing nothing into any pane.
+// The hand of comments others wrote on the work item's pull request, and of
+// checks that failed on it, to the crafter takes the same path, as a batch of
+// its own (`frame/design.md` H5 of #71, H3 of #72).
 // The pass the batch owes is the order's (`chain/step.ts#stepOwed`), run in
 // both chains by `comment-stages.ts`. Whether a send is refused, its
 // sentences and its batch's number are decided from what this subject reads
@@ -22,20 +25,23 @@ import type { PaneStage } from "../shared/protocol-work-item";
 import { COMMENTS_FOLDER, ROUTING_TRAILER, commentsSubject } from "./chain/record-names";
 import { dayOf } from "./chain/routing";
 import { batchesOwed } from "./chain/standing";
-import { batchRecordText, lineWritten, locatable } from "./comment-batch";
+import { checksHandedIn } from "./check-failures";
+import { type BatchComment, type HandedCheck, type HandedComment, batchRecordText, lineWritten, locatable } from "./comment-batch";
+import { type CommentRef, handTakes, handedIn } from "./comment-events";
 import { NO_RECORDS, type RunsReads, type SendReads, nextBatch, runsSays, sendRefused } from "./comment-send";
 import { filesAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import type { DiffsSubject } from "./daemon-diffs";
 import { workItemDirectory } from "./decision-record";
 import type { LineCommentStore } from "./line-comments";
 import type { Held, RepositoryStore } from "./repositories";
+import type { CommentText } from "./pull-request-comments";
 import type { WorkflowReader } from "./workflow-choice";
 import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
 
 /** The state of the daemon the line comments read that other subjects share, and the acts of other subjects they call, each by name. */
 export interface LineCommentsUses {
-  /** The repositories and their work items. */
-  store: Pick<RepositoryStore, "workItem">;
+  /** The repositories and their work items, whose stored pull request a hand marks. */
+  store: Pick<RepositoryStore, "workItem" | "setWorkItem">;
   /** The store of the pending comments. */
   comments: LineCommentStore;
   /** The work items whose chain is running or waits before a stage, by their ids. */
@@ -68,6 +74,8 @@ export interface LineCommentsUses {
   readBranchNow: (workItemId: number) => void;
   /** The bounds of every commit the daemon makes. */
   commitBounds: () => CommitBounds;
+  /** The text the daemon keeps of a comment event of the work item's pull request, or null (`daemon-pull-request.ts#PullRequestSubject.commentText`). */
+  commentText: (workItemId: number, event: CommentRef) => CommentText | null;
 }
 
 /** The sentence an add or an edit of words that hold no character but white space is refused with. */
@@ -270,37 +278,88 @@ export class LineCommentsSubject {
    */
   sendLineComments(socket: WebSocket, message: Extract<ClientMessage, { type: "sendLineComments" }>): void {
     this.answer(socket, message.requestId, message.workItemId, async (held) => {
-      const { id, worktree, branch } = held.item;
+      const { id } = held.item;
       const comments = this.uses.comments.list(id);
       const why = await sendRefused(held.item, comments.length, this.sendReads(held));
       if (why !== null) throw new Error(why);
-      const directory = workItemDirectory(worktree, branch);
-      if (directory === null || branch === null) throw new Error(NO_RECORDS);
-      const folder = join(directory, COMMENTS_FOLDER);
-      const { batch, commit } = await this.uses.inWorktree(worktree, async () => {
-        // What runs is read again in the worktree's turn, as `daemon-word.ts#WordSubject.commitOwed` reads it, so a chain stored running while the send read git refuses the send.
-        const runs = runsSays(this.runsReads(held));
-        if (runs !== null) throw new Error(runs);
-        const head = await worktreeHead(worktree);
-        const batch = nextBatch(await filesAt(worktree, head, relative(worktree, folder)));
-        const file = join(folder, `batch-${String(batch)}.md`);
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(file, batchRecordText({ workItem: basename(directory), batch, sent: dayOf(this.uses.now()), head, comments }));
-        try {
-          await commitPaths(worktree, branch, [relative(worktree, file)], commentsSubject(batch), [`${ROUTING_TRAILER}: ${basename(directory)}`], this.uses.commitBounds());
-        } catch (error) {
-          rmSync(file, { force: true });
-          throw error;
-        }
-        return { batch, commit: await worktreeHead(worktree) };
-      });
+      const { batch, commit } = await this.commitBatch(held, comments);
       this.uses.comments.release(id, comments.map((comment) => comment.id));
       this.changed(id, true);
       this.uses.readBranchNow(id);
-      let started: string | null = null;
-      if (held.item.chain !== null) await this.uses.startChain(id, true).catch((error: unknown) => (started = error instanceof Error ? error.message : String(error)));
-      return { type: "lineCommentsSent", requestId: message.requestId, workItemId: id, batch, commit, to: held.item.chain === null ? "pane" : "chain", started };
+      return { type: "lineCommentsSent", requestId: message.requestId, workItemId: id, batch, commit, ...(await this.chainStarted(held)) };
     });
+  }
+
+  /**
+   * Hands comment events and failed-check events of a work item's pull
+   * request to the crafter as one batch at a client's
+   * `handPullRequestComments` (`frame/design.md` H5 of #71, H3 of #72): the
+   * comment events named, with the text the daemon keeps of each
+   * (`LineCommentsUses.commentText`), and then the failed checks named, where
+   * `comment-events.ts#handTakes` refuses none of them and
+   * `comment-send.ts#sendRefused` refuses no send, are written and committed
+   * as a send writes and commits its batch (`commitBatch`). Once the commit
+   * stands each event of either kind the stored pull request still holds is
+   * marked handed in the batch (`comment-events.ts#handedIn`,
+   * `check-failures.ts#checksHandedIn`), and the branch is read again, which
+   * sends every client the lists, and the chain is started, as after a send.
+   * The work item's pending line comments stay pending.
+   */
+  handPullRequestComments(socket: WebSocket, message: Extract<ClientMessage, { type: "handPullRequestComments" }>): void {
+    this.answer(socket, message.requestId, message.workItemId, async (held) => {
+      const { id } = held.item;
+      const taken = handTakes(held.item.pullRequest, id, Array.isArray(message.events) ? message.events : [], (event) => this.uses.commentText(id, event));
+      if (typeof taken === "string") throw new Error(taken);
+      const why = await sendRefused(held.item, taken.comments.length + taken.checks.length, this.sendReads(held));
+      if (why !== null) throw new Error(why);
+      const { batch, commit } = await this.commitBatch(held, [...taken.comments.map(({ comment }) => comment), ...taken.checks.map(({ check }) => check)]);
+      const stored = this.uses.store.workItem(id)?.item.pullRequest;
+      if (stored) this.uses.store.setWorkItem(id, { pullRequest: checksHandedIn(handedIn(stored, taken.comments.map(({ event }) => event), batch), taken.checks.map(({ event }) => event), batch) });
+      this.uses.readBranchNow(id);
+      return { type: "lineCommentsSent", requestId: message.requestId, workItemId: id, batch, commit, ...(await this.chainStarted(held)) };
+    });
+  }
+
+  /**
+   * Writes the comments given as the record `trail/comments/batch-<N>.md` of
+   * the work item's directory, `<N>` one past the highest batch the head
+   * holds (`comment-send.ts#nextBatch`), and commits that record alone, with
+   * the send's subject and the routing's trailer, in the worktree's turn,
+   * after every commit of the person's words under way there, once
+   * `comment-send.ts#runsSays` gives no reason from what runs, read again
+   * there. Where the commit fails, the record is removed. It gives the
+   * batch's number and the commit.
+   */
+  private async commitBatch(held: Held, comments: readonly (BatchComment | HandedComment | HandedCheck)[]): Promise<{ batch: number; commit: string }> {
+    const { worktree, branch } = held.item;
+    const directory = workItemDirectory(worktree, branch);
+    if (directory === null || branch === null) throw new Error(NO_RECORDS);
+    const folder = join(directory, COMMENTS_FOLDER);
+    return this.uses.inWorktree(worktree, async () => {
+      // What runs is read again in the worktree's turn, as `daemon-word.ts#WordSubject.commitOwed` reads it, so a chain stored running while the send read git refuses the send.
+      const runs = runsSays(this.runsReads(held));
+      if (runs !== null) throw new Error(runs);
+      const head = await worktreeHead(worktree);
+      const batch = nextBatch(await filesAt(worktree, head, relative(worktree, folder)));
+      const file = join(folder, `batch-${String(batch)}.md`);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, batchRecordText({ workItem: basename(directory), batch, sent: dayOf(this.uses.now()), head, comments }));
+      try {
+        await commitPaths(worktree, branch, [relative(worktree, file)], commentsSubject(batch), [`${ROUTING_TRAILER}: ${basename(directory)}`], this.uses.commitBounds());
+      } catch (error) {
+        rmSync(file, { force: true });
+        throw error;
+      }
+      return { batch, commit: await worktreeHead(worktree) };
+    });
+  }
+
+  /** Where a batch's pass runs once it is committed: the work item's chain, which this starts where the daemon ran one for it, with the sentence of why it did not start or null, or the pane's next `owed` where the daemon ran none. */
+  private async chainStarted(held: Held): Promise<{ to: "chain" | "pane"; started: string | null }> {
+    if (held.item.chain === null) return { to: "pane", started: null };
+    let started: string | null = null;
+    await this.uses.startChain(held.item.id, true).catch((error: unknown) => (started = error instanceof Error ? error.message : String(error)));
+    return { to: "chain", started };
   }
 
   /**

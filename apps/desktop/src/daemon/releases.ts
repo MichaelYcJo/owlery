@@ -9,7 +9,7 @@
 import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { isRouteChoice } from "../shared/protocol-route";
-import { type Answer, OPENING_STEPS, type OpeningStep, type OpeningStop, type Release, type ReleaseMilestone, type ReleaseState, releaseBranch } from "../shared/protocol-release";
+import { type Answer, type CloseState, OPENING_STEPS, type OpeningStep, type OpeningStop, type Release, type ReleaseClose, type ReleaseMilestone, releaseBranch } from "../shared/protocol-release";
 import { type SetAside, keptPath, readJson } from "./repositories";
 import { writeWholeFile } from "./whole-file";
 
@@ -21,8 +21,8 @@ export const DAEMON_ENDED = "The daemon ended while this step ran, so the openin
 /** What an opening knows at the press, which the store adds a release from. */
 export type NewRelease = Pick<Release, "repositoryId" | "version" | "remote" | "defaultBranch" | "issues" | "versionMove" | "order" | "answers">;
 
-/** What the steps of an opening change of a release: the state only to one this build gives. */
-export type ReleaseChange = Partial<Pick<Release, "cutFrom" | "milestone" | "request" | "stopped">> & { state?: ReleaseState };
+/** What the steps of an opening change of a release: the state only to `opening` or `open`. */
+export type ReleaseChange = Partial<Pick<Release, "cutFrom" | "milestone" | "request" | "stopped">> & { state?: "opening" | "open" };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
@@ -43,7 +43,7 @@ function isStop(value: unknown): value is OpeningStop {
 /** The release an entry of the file holds, every field of H1 read, the state whatever text it is, or null where an entry is not of that form. */
 export function releaseOf(entry: unknown): Release | null {
   if (!isRecord(entry)) return null;
-  const { id, repositoryId, version, branch, remote, defaultBranch, cutFrom, milestone, issues, versionMove, order, answers, request, state, stopped, openedAt } = entry;
+  const { id, repositoryId, version, branch, remote, defaultBranch, cutFrom, milestone, issues, versionMove, order, answers, request, state, stopped, openedAt, close } = entry;
   if (!isWhole(id) || !isWhole(repositoryId) || typeof version !== "string" || typeof branch !== "string" || typeof remote !== "string" || typeof defaultBranch !== "string") return null;
   if (!isTextOrNull(cutFrom) || !(milestone === null || isMilestone(milestone))) return null;
   if (!Array.isArray(issues) || !issues.every(isWhole) || !isWhole(versionMove) || !issues.includes(versionMove)) return null;
@@ -67,7 +67,17 @@ export function releaseOf(entry: unknown): Release | null {
     state,
     stopped: stopped === null ? null : { step: stopped.step, says: stopped.says },
     openedAt,
+    close: closeOf(close),
   };
+}
+
+/** The close an entry of the file holds, or null where it holds none or one that does not read as H1's form: a close is read again by the daemon, so a field of it that does not read costs one read and not the file. */
+function closeOf(value: unknown): ReleaseClose | null {
+  if (!isRecord(value)) return null;
+  const { pullRequest, mergeCommit, tagged, says, readAt } = value;
+  const pulled = pullRequest === null ? null : isRecord(pullRequest) && isWhole(pullRequest.number) && typeof pullRequest.url === "string" ? { number: pullRequest.number, url: pullRequest.url } : undefined;
+  if (pulled === undefined || !isTextOrNull(mergeCommit) || typeof tagged !== "boolean" || !isTextOrNull(says) || typeof readAt !== "number") return null;
+  return { pullRequest: pulled, mergeCommit, tagged, says, readAt };
 }
 
 /** A deep copy of a release, so that no caller changes what the store holds. */
@@ -102,9 +112,11 @@ export function releasesSetAsideNotice({ refused, keptAs }: SetAside): string {
  * `releasesSetAsideNotice` says to a person. Where the file cannot be moved,
  * the store keeps its releases in memory alone, so nothing writes over it.
  *
- * A field this build does not know, in a release or beside the list, is
- * written back as it stood, and a release whose state is none of
- * `RELEASE_STATES` is listed as it stands and changed by nothing. While a
+ * A field this build does not know, in a release or beside the list, in its
+ * close too, is written back as it stood, and a release whose state is none
+ * of `RELEASE_STATES` is listed as it stands and changed by nothing. A
+ * release whose file holds no close, or one that does not read as
+ * `ReleaseClose`, reads with a null close. While a
  * step of an opening runs (`stepping`), the file states the release stopped
  * at that step with `DAEMON_ENDED`, so a daemon that starts after this one
  * ended during the step lists the release stopped there; the store lists it
@@ -177,7 +189,7 @@ export class ReleaseStore {
 
   /** Adds a release under the next id, `opening` with no stop, its branch the version's, nothing yet cut, taken or handed over, and the daemon's clock as its press, writes the file, and answers the release. */
   add(fields: NewRelease): Release {
-    const held = releaseOf({ id: this.nextId, repositoryId: fields.repositoryId, version: fields.version, branch: releaseBranch(fields.version), remote: fields.remote, defaultBranch: fields.defaultBranch, cutFrom: null, milestone: null, issues: fields.issues, versionMove: fields.versionMove, order: fields.order, answers: fields.answers, request: null, state: "opening", stopped: null, openedAt: this.now() } satisfies Release);
+    const held = releaseOf({ id: this.nextId, repositoryId: fields.repositoryId, version: fields.version, branch: releaseBranch(fields.version), remote: fields.remote, defaultBranch: fields.defaultBranch, cutFrom: null, milestone: null, issues: fields.issues, versionMove: fields.versionMove, order: fields.order, answers: fields.answers, request: null, state: "opening", stopped: null, openedAt: this.now(), close: null } satisfies Release);
     if (held === null) throw new Error("a release is added with its issues, the one of them that moves the version, and the answers of the file's form");
     this.nextId += 1;
     this.entries.push({ raw: { ...held }, release: held, under: null });
@@ -189,6 +201,12 @@ export class ReleaseStore {
   private known(id: number): Entry | undefined {
     const entry = this.entries.find(({ release }) => release.id === id);
     return entry !== undefined && (entry.release.state === "opening" || entry.release.state === "open") ? entry : undefined;
+  }
+
+  /** The entry of a release whose close a read may change: one that reads `open` or `closing`, or undefined for another id and for a release in another state. */
+  private closable(id: number): Entry | undefined {
+    const entry = this.entries.find(({ release }) => release.id === id);
+    return entry !== undefined && (entry.release.state === "open" || entry.release.state === "closing") ? entry : undefined;
   }
 
   /** Sets the change over the fields the entry holds, every field it does not change as it stood. It throws, and changes nothing, where the change leaves no release `releaseOf` reads. */
@@ -206,6 +224,41 @@ export class ReleaseStore {
     if (entry === undefined) return false;
     this.change(entry, change);
     if ((change.stopped !== undefined && change.stopped !== null) || change.state === "open") entry.under = null;
+    this.write();
+    return true;
+  }
+
+  /**
+   * Sets what a read of the release's close found, and writes the file: its
+   * `close`, laid over the fields of the close the file held, and the state
+   * `closing` or `closed` where one is given. A release moves from `open` to
+   * either and from `closing` to `closed`, and the store moves it back to
+   * none. It answers whether the store holds the release as `open` or
+   * `closing`, and changes nothing otherwise.
+   */
+  setClose(id: number, close: ReleaseClose, state?: CloseState): boolean {
+    const entry = this.closable(id);
+    if (entry === undefined) return false;
+    const held = isRecord(entry.raw.close) ? entry.raw.close : {};
+    const raw = { ...entry.raw, ...(state === undefined ? {} : { state }), close: { ...held, ...close } };
+    const release = releaseOf(raw);
+    if (release === null) throw new Error(`the close of release ${String(id)} leaves no release of the file's form`);
+    entry.raw = raw;
+    entry.release = release;
+    this.write();
+    return true;
+  }
+
+  /** Sets the person's answer again on who merges the release into the default branch and tags it, and writes the file, for a release that reads `open` or `closing`. It answers as `setClose` answers. */
+  answerReleaseMerge(id: number, answer: Answer): boolean {
+    const entry = this.closable(id);
+    if (entry === undefined) return false;
+    const answers = isRecord(entry.raw.answers) ? entry.raw.answers : {};
+    const raw = { ...entry.raw, answers: { ...answers, releaseMerge: { ...answer } } };
+    const release = releaseOf(raw);
+    if (release === null) throw new Error(`the answer of release ${String(id)} leaves no release of the file's form`);
+    entry.raw = raw;
+    entry.release = release;
     this.write();
     return true;
   }

@@ -7,17 +7,12 @@
 // into the milestone, and the sentences a release's work item reads in its
 // routing and in its frame stage's prompt (H5, H6). The daemon's subject that
 // runs an opening reads the facts these take, and does what they decide.
-import { type OpenRelease, type Release, type ReleaseAnswers, isReleaseVersion, releaseBranch, releaseMilestoneTitle } from "../shared/protocol-release";
+import { type OpenRelease, type Release, type ReleaseAnswers, isReleaseVersion, releaseBranch, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, isRouteChoice, mergesInto } from "../shared/protocol-route";
 import { dayOf } from "./chain/routing";
 
 /** What an opening's press names, as a client's `openRelease` carries it. */
 export type OpeningInput = Pick<OpenRelease, "version" | "issues" | "versionMove" | "order" | "route" | "releaseMerge" | "words">;
-
-/** The tag a release of the version is tagged with, which the remote holds once the release was made: `v<version>`. */
-export function releaseTag(version: string): string {
-  return `v${version}`;
-}
 
 /**
  * Whether the dialog offers, and the daemon takes, a merge of each cleared

@@ -186,6 +186,11 @@ export function cutNotResumedSays(why: string): string {
   return `The chain did not start again after the daemon's end. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
 }
 
+/** The sentence of a chain that rested on its account's usage limit and did not start again once nothing held it (`daemon-usage-hold.ts#UsageHoldSubject`): what refused the start, as a sentence of its own. */
+export function usageNotResumedSays(why: string): string {
+  return `The chain did not start again once the usage limit no longer held it. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
+}
+
 /** The sentence of a chain that stopped outside a stage. */
 export function chainStoppedSays(why: string): string {
   return `The chain stopped: ${why.replace(/\.+$/u, "")}.`;

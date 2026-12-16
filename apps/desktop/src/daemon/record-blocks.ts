@@ -337,7 +337,7 @@ export const BATCH_BLOCK = kind("batch", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
-/** The block a batch of the person's line comments opens with (`comment-batch.ts`): the batch's number, the day it was sent, the branch's head when it was written, whole, and who sent it. No check reads it, so the pull request check spells none of it. */
+/** The block a batch of the person's line comments, or of comments handed from the pull request, opens with (`comment-batch.ts`): the batch's number, the day it was sent, the branch's head when it was written, whole, and who sent it. No check reads it, so the pull request check spells none of it. */
 export const COMMENT_BATCH_BLOCK = kind("comment batch", [
   ["batch:", spec(`(?<batch>${ID})`, "one", `it is the batch's number, ${ID_SAYS}`)],
   ["sent:", spec("[0-9]{4}-[0-9]{2}-[0-9]{2}", "one", "it is the day the batch was sent, as `YYYY-MM-DD`")],

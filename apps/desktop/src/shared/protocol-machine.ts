@@ -47,6 +47,12 @@ export interface MachineReading {
   disk: { freeBytes: number; totalBytes: number } | null;
 }
 
+/** A ready worktree the daemon tried to remove and whose folder still stands: the folder, and why it was not removed, in git's first line of refusal or in the daemon's sentence. */
+export interface LeftWorktree {
+  folder: string;
+  why: string;
+}
+
 /**
  * The caps the daemon keeps on this machine, with what each proposal came
  * from. A cap's `set` is the value a person set, or null where the cap
@@ -55,17 +61,22 @@ export interface MachineReading {
  * agent is taken to use, and `measured` how many agents the daemon measured
  * on this machine. `running` counts the agents that run, and `queue` holds
  * the ids of the headless sessions that wait, in the order they will start.
- * The worktree cap's `proposed` is null until a worktree is measured.
+ * The worktree cap's `proposed` is null until a worktree is measured, and its
+ * `left` lists the ready worktrees the daemon could not remove, which a daemon
+ * of this build always sends, empty where there are none, and one of an
+ * earlier build sends none.
  */
 export interface Machine {
   reading: MachineReading;
   agents: { proposed: number; byCores: number; byMemory: number; set: number | null; running: number; perAgentBytes: number; measured: number; queue: number[] };
-  worktrees: { proposed: number | null; set: number | null; standing: number; perWorktreeBytes: number | null; keepFreeBytes: number };
+  worktrees: { proposed: number | null; set: number | null; standing: number; perWorktreeBytes: number | null; keepFreeBytes: number; left?: LeftWorktree[] };
   panes: { proposed: number; set: number | null };
   /** The limit on heavy commands that hold a turn at once: its proposal, one for each 8 cores (`byCores`) or each 16 GiB of memory (`byMemory`), whichever gives fewer and never under 1, the value a person set, and the heavy commands that run and wait, in the queue's order. */
   heavy: { proposed: number; byCores: number; byMemory: number; set: number | null; queue: HeavyQueued[] };
   /** How many lines of history a pane on screen holds: its proposal, 5,000 on every machine, and the value a person set. The daemon keeps 256 characters of each pane's output for each of those lines. A daemon of an earlier build sends none, and the window then keeps 1,000 lines and draws no row for it. */
   scrollback?: { proposed: number; set: number | null };
+  /** The share of a window of an account's usage limit, as a whole percent, at which a chain's next stage that runs a session waits for the window's reset (`daemon/usage-hold.ts`): its proposal, 90 on every machine, and the value a person set. A daemon of an earlier build sends none, and the window then draws no row for it. */
+  usageHold?: { proposed: number; set: number | null };
 }
 
 /** Where a heavy command stands in the order of those that wait: a work item's broad gate, a command of a work item under review, one of a work item still being built, one in a folder no work item's records name, and a ready worktree's setup, which gives its turn up to any other. */
@@ -92,5 +103,5 @@ export interface HeavyRan {
   highestLoad: number | null;
 }
 
-/** The caps a person sets on the machine, the limit on heavy commands and the scrollback among them. */
-export type Cap = "agents" | "worktrees" | "panes" | "heavyCommands" | "scrollback";
+/** The caps a person sets on the machine, the limit on heavy commands, the scrollback and the share of a usage limit at which runs are held among them. */
+export type Cap = "agents" | "worktrees" | "panes" | "heavyCommands" | "scrollback" | "usageHold";

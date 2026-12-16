@@ -105,12 +105,12 @@ export const PATH_READERS = {
   // A case compares Owlery's own workflow with the one a setup writes.
   ".github/workflows/owlery-inspection.yml": ["apps/desktop/test/records-place-workflow-text.test.ts"],
   // A case reads the install's bound in the workflow, and a case hands its path to the listing of the test files that read given paths.
-  ".github/workflows/check.yml": ["apps/desktop/test/check-workflow.test.ts", "apps/desktop/test/tests-reading.test.ts"],
+  ".github/workflows/check.yml": ["apps/desktop/test/check-workflow-reader.ts", "apps/desktop/test/check-workflow-result.test.ts", "apps/desktop/test/check-workflow.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   // Paths a case hands the listing of the test files that read given paths, whose answer for each it holds.
   "apps/desktop/src/daemon/heavy-runs.ts": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/index.html": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/press.ts": ["apps/desktop/test/tests-reading.test.ts"],
-  "docs/architecture.md": ["apps/desktop/test/tests-reading.test.ts"],
+  "docs/architecture.md": ["apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/usage-hold.test.ts"],
   "pr-check/lib/small_change.py": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],

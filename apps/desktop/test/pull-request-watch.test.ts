@@ -173,23 +173,23 @@ describe("what a read of the watch does with the merge's answer", () => {
     expect(mergeTurn({ owed: false, why: "The pull request is a draft, and Owlery merges none." }, HEAD, viewed, { asked, held: null })).toEqual({ holds: "The pull request is a draft, and Owlery merges none." });
   });
 
-  it("asks an owed merge with the method, at the head and the checks it read", () => {
-    expect(mergeTurn({ owed: true, method: "rebase" }, HEAD, viewed, undefined)).toEqual({ asks: asked, method: "rebase" });
+  it("reads for a merge owed on every condition but the reads of GitHub, at the head and the checks it read", () => {
+    expect(mergeTurn({ owed: "read" }, HEAD, viewed, undefined)).toEqual({ reads: asked });
   });
 
-  it("asks no merge again at the head and the checks it was asked at, and gives the hold it left, or none where it went through", () => {
-    expect(mergeTurn({ owed: true, method: "squash" }, HEAD, viewed, { asked, held: "Owlery's merge did not go through: no." })).toEqual({ holds: "Owlery's merge did not go through: no." });
-    expect(mergeTurn({ owed: true, method: "squash" }, HEAD, viewed, { asked, held: null })).toEqual({ holds: null });
+  it("asks no merge again at the head and the checks it was asked at, and reads nothing for it, giving the hold it left, or none where it went through", () => {
+    expect(mergeTurn({ owed: "read" }, HEAD, viewed, { asked, held: "Owlery's merge did not go through: no." })).toEqual({ holds: "Owlery's merge did not go through: no." });
+    expect(mergeTurn({ owed: "read" }, HEAD, viewed, { asked, held: null })).toEqual({ holds: null });
   });
 
   it("asks the merge again once the head, a check or the count of the checks changed", () => {
     const earlier = { asked, held: "Owlery's merge did not go through: no." };
     const changed = [
-      mergeTurn({ owed: true, method: "squash" }, "e".repeat(40), viewed, earlier),
-      mergeTurn({ owed: true, method: "squash" }, HEAD, { list: [{ name: "inspection", state: "failed", link: null }], listCount: 1 }, earlier),
-      mergeTurn({ owed: true, method: "squash" }, HEAD, { list: LIST, listCount: 2 }, earlier),
+      mergeTurn({ owed: "read" }, "e".repeat(40), viewed, earlier),
+      mergeTurn({ owed: "read" }, HEAD, { list: [{ name: "inspection", state: "failed", link: null }], listCount: 1 }, earlier),
+      mergeTurn({ owed: "read" }, HEAD, { list: LIST, listCount: 2 }, earlier),
     ];
-    expect(changed.map((turn) => "asks" in turn)).toEqual([true, true, true]);
+    expect(changed.map((turn) => "reads" in turn)).toEqual([true, true, true]);
   });
 
   it("says a merge that did not go through with gh's first line and one full stop at its end", () => {

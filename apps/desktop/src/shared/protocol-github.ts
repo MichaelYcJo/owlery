@@ -1,6 +1,6 @@
 // What the daemon reads from GitHub through the person's `gh`: an issue,
-// and a work item's pull request with its checks and what GitHub says of its
-// merge.
+// and a work item's pull request with its checks, what GitHub says of its
+// merge, and what logins other than the person's own wrote on it.
 
 /** One check of a pull request, as GitHub last listed it: its name, its state read into one of three, and its address, or null where GitHub gave none. */
 export interface PullRequestCheck {
@@ -43,11 +43,11 @@ export interface PullRequest {
   head: string;
   /** The commit the pull request stage or a person's press last pushed; for a pull request the look found open for a work item that stored no open one and the daemon pushed none of (`daemon-pull-request.ts#PullRequestSubject.adopt`), its head when it was found; and for a cleared head the person pushed, whose body the watch rewrote (`daemon-pull-request.ts#PullRequestSubject.followHead`), that head. */
   pushed: string;
-  /** The result of its checks: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
+  /** The result of its checks, the newest run of each check read alone: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
   checks: "none" | "pending" | "passed" | "failed";
   /** Its checks, 50 at most. */
   list: PullRequestCheck[];
-  /** How many checks GitHub listed in all. */
+  /** How many checks GitHub listed in all, a run that a later run of the same check by the same workflow for the same event replaced not counted where Owlery read the event of each run of that check (`daemon/pull-request-checks.ts#newestRuns`). */
   listCount: number;
   /** The daemon's clock at the last read that succeeded. */
   readAt: number;
@@ -65,6 +65,56 @@ export interface PullRequest {
   failedChecks?: FailedCheck[];
   /** The whole id of the commit GitHub gives as the merge commit of a pull request that reads `merged`, set by a read that found it merged, which the hold of a work item built after this one reads (`daemon/prerequisite-hold.ts`). Absent on any other, and on one a daemon of an earlier build stored. */
   mergeCommit?: string;
+  /** One event for each review, comment on the diff and comment of the conversation that a login other than the person's own wrote, as the last comments read that succeeded gave them, oldest first (`daemon/comment-events.ts#commentsAfter`). It carries no text, which a client asks for with `readPullRequestComments`. It is absent where no such event stands, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */
+  comments?: CommentEvent[];
+}
+
+/**
+ * What a login other than the person's own wrote on a followed pull request,
+ * as the daemon stores it: one event while its `kind` and its `id` are the
+ * same across reads. `kind` is `review` for a review, `line` for a comment on
+ * a line or a file of the diff, and `conversation` for a comment of the pull
+ * request's conversation; `id` the whole number GitHub gives it as its
+ * `databaseId`; `author` the author's login, or null where GitHub gives none,
+ * as for a deleted account; `bot` whether GitHub names the author's type
+ * `Bot`; `review` what a review says, and null for the other kinds; `place`
+ * where a comment on the diff stands, and null for the other kinds; `url` its
+ * address on GitHub; `written` GitHub's time of it in ISO 8601; `since` the
+ * daemon's clock in milliseconds at the first comments read that listed it;
+ * `words` whether its text holds more than white space; and `taken` null while
+ * the person has neither handed it to the crafter nor set it aside,
+ * `set aside`, or the number of the batch it was handed in.
+ */
+export interface CommentEvent {
+  kind: "review" | "line" | "conversation";
+  id: number;
+  author: string | null;
+  bot: boolean;
+  review: "approved" | "changes-requested" | "commented" | null;
+  place: CommentPlace | null;
+  url: string;
+  written: string;
+  since: number;
+  words: boolean;
+  taken: null | "set aside" | number;
+}
+
+/**
+ * Where a comment on the diff stands: the file's `path`; its `lines`, the
+ * first and the last, from GitHub's `startLine` and `line`, or from
+ * `originalStartLine` and `originalLine` where GitHub reads the thread as
+ * outdated, and null for a comment on a file with no line; its `side`, `old`
+ * for GitHub's `LEFT` and `new` for `RIGHT`; `commit`, the whole id of the
+ * commit GitHub gives the comment, or its original commit where the thread is
+ * outdated; and `outdated` and `resolved` as GitHub reads the thread.
+ */
+export interface CommentPlace {
+  path: string;
+  lines: { first: number; last: number } | null;
+  side: "old" | "new";
+  commit: string;
+  outdated: boolean;
+  resolved: boolean;
 }
 
 /**
@@ -77,7 +127,10 @@ export interface PullRequest {
  * the daemon holds of what GitHub gives of the failure
  * (`daemon/check-output.ts`): `kept` where it keeps its text, which a client
  * asks for with `readCheckOutput`, `none` where GitHub gave no text, and
- * `unread` where no read of its text has succeeded.
+ * `unread` where no read of its text has succeeded. `taken` is the number of
+ * the batch the person handed it to the crafter in, once that batch's commit
+ * stands, and is absent or null while it is open; a daemon of an earlier
+ * build, and a store it wrote, hold none, which a reader reads as open.
  */
 export interface FailedCheck {
   name: string;
@@ -85,6 +138,13 @@ export interface FailedCheck {
   head: string;
   since: number;
   output: "kept" | "none" | "unread";
+  taken?: number | null;
+}
+
+/** A failed-check event as a client names it in a hand to the crafter: the kind `check` and the check's name, which names the event of that name at the stored pull request's head (`frame/design.md` H3 of #72). */
+export interface FailedCheckRef {
+  kind: "check";
+  name: string;
 }
 
 /** What `gh pr view` gives of whether a pull request can merge: its `mergeable` and its `mergeStateStatus`, each value GitHub sends that is none of these read as `UNKNOWN`. The window says it beside the merge button, and no merge reads it. */

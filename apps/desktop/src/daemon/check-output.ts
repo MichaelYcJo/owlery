@@ -3,7 +3,8 @@
 // at the head commit's whole id the event holds and never at a branch's or a
 // reference's name; the text they compose and its bound; its keeping in the
 // run folder, so a later daemon answers the same, and its read back; and the
-// answer to a client's `readCheckOutput`. The watch's subject
+// answer to a client's `readCheckOutput`, and what it holds of a check the
+// person handed to the crafter at the pass's start (`handedFailure`). The watch's subject
 // (`daemon-pull-request.ts#PullRequestSubject`) reads an event's output once
 // (`check-failures.ts#failuresAfter`), keeps what it gives, and removes the
 // text of each event that no longer stands.
@@ -12,6 +13,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { FailedCheck, PullRequest } from "../shared/protocol-github";
+import { sameEvent } from "./check-failures";
 import { GATE_OUTPUT_CHARS, outputCut } from "./gate";
 import { writeWholeFile } from "./whole-file";
 
@@ -250,4 +252,16 @@ export function checkOutputAnswer(message: Extract<ClientMessage, { type: "readC
   const text = read(event);
   if (text === null) return refused(`Owlery no longer keeps the text of the failed check "${name}".`);
   return { type: "checkOutput", requestId, workItemId, name, head: event.head, text, cut: outputCut(text, CHECK_OUTPUT_CHARS) };
+}
+
+/** What the daemon holds of a failed check a batch hands to the crafter, at the pass's start: the text it keeps, with whether it cut its start, or why it holds none: `none` where GitHub gave no text, `unread` where no read of it succeeded, `gone` where the pull request no longer holds the event, as after its check passed, ran again or the head moved, and `lost` where the event's text is kept no more. */
+export type HandedFailure = { text: string; cut: boolean } | "none" | "unread" | "gone" | "lost";
+
+/** What the daemon holds of the failure of a check handed at the head given (`frame/design.md` W3 of #72), from the work item's stored pull request and the text kept of its event (`read`), as `HandedFailure` states it. */
+export function handedFailure(pullRequest: PullRequest | null | undefined, check: Pick<FailedCheck, "name" | "head">, read: (event: FailedCheck) => string | null): HandedFailure {
+  const event = pullRequest?.failedChecks?.find((each) => sameEvent(each, check));
+  if (event === undefined) return "gone";
+  if (event.output !== "kept") return event.output;
+  const text = read(event);
+  return text === null ? "lost" : { text, cut: outputCut(text, CHECK_OUTPUT_CHARS) };
 }

@@ -462,6 +462,15 @@ describe("the approval line", () => {
     expect(read(chained("stopped", failedGate, stage({ state: "failed", failure: "stopped", endedAt: NOW - MINUTE })))?.[3]).toEqual(read(RECORDED)?.[3]);
   });
 
+  it("marks a place waiting with the note Usage limit where its role's newest stage ended at its account's usage limit, with the clause that names the account and the reset under the line, and failed where the same stage failed of anything else (S9, H1)", () => {
+    const ended = stage({ state: "failed", failure: "the usage limit of Work was reached, and it resets at 14:30", endedAt: NOW - MINUTE, reached: "usage" });
+    const limited: WorkItem = { ...RECORDED, chain: { state: "rested", says: "", stages: [ROUND_ONE, ended], since: NOW - MINUTE, waits: "usage", resumesAt: NOW + 60 * MINUTE } };
+    expect(read(limited)?.[2]).toEqual(["proofer", "waiting", "Usage limit", "Proofer: Ended at the usage limit"]);
+    expect(under(limited)).toEqual(["Proofer: The usage limit of Work was reached, and it resets at 14:30."]);
+    const { reached: _reached, ...failed } = ended;
+    expect(read(chained("stopped", ROUND_ONE, failed))?.[2]).toEqual(["proofer", "failed", "Failed", "Proofer: Round 2 failed"]);
+  });
+
   /** The work item of the records with the stage a pane's session runs: round 1, told 4 minutes ago, but for the fields given. */
   const inPane = (workItem: WorkItem, fields: Partial<PaneStage> = {}): WorkItem => ({ ...workItem, paneStage: { kind: "round", round: 1, since: NOW - 4 * MINUTE, ...fields } });
 

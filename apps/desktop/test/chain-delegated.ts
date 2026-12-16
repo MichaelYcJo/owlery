@@ -40,6 +40,9 @@ export async function delegated(cleanups: Cleanups, options: Partial<DaemonOptio
 /** What gh pr view answers for the pull request at the head given, into `release/x`, each check named passed, `inspection` alone where none are named. */
 export const viewAt = (at: string, more: Record<string, unknown> = {}, names = ["inspection"]): GhAnswer => ({ out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "release/x", mergedAt: null, statusCheckRollup: names.map((name) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: null })), ...more }) });
 
+/** What gh repo view answers for a repository whose default branch is `main`, which allows every merge method, and whose person's default method is the one given as `gh` names it. */
+export const repoView = (method: string): GhAnswer => ({ out: JSON.stringify({ defaultBranchRef: { name: "main" }, squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: true, viewerDefaultMergeMethod: method }) });
+
 /** Puts the repository whose main checkout is `repo` on the Owl Chain, as the window reads it at a change of a work item's route. */
 export function onOwlChain(repo: string): void {
   mkdirSync(join(repo, ".github", "workflows"), { recursive: true });

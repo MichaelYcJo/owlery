@@ -62,6 +62,7 @@ describe("the Claude adapter's launch", () => {
       "owlery:proofer",
       "--append-system-prompt-file",
       "/run/roles/proofer-round.md",
+      "--include-partial-messages",
       "--add-dir",
       "/work/tree",
       "/app/dist/bundle",
@@ -71,6 +72,23 @@ describe("the Claude adapter's launch", () => {
     expect(named.slice(named.indexOf("--agent"), named.indexOf("--append-system-prompt-file"))).toEqual(["--agent", "owlery:inspector", "--model", "opus"]);
     expect(named.filter((arg) => arg === "--model")).toHaveLength(1);
     expect(claudeArgs("/work/tree", role)).not.toContain("--model");
+  });
+
+  it("gives a role launch the dollar cap as `--max-budget-usd` and its amount, once, before the folders, where the launch holds one, and gives no launch without one the option, a refresh of an account's usage never", () => {
+    const role = { bundleDir: "/app/dist/bundle", agent: "owlery:proofer", model: null, rulesFile: "/run/roles/proofer-round.md", tools: ["Read"], sandbox: { allowWrite: [], denyWrite: [], denyRead: [], allowRead: [] }, scratch: null };
+    const capped = claudeArgs("/work/tree", { ...role, budgetUsd: 2.5 });
+    expect(capped.slice(capped.indexOf("--include-partial-messages"), capped.indexOf("--add-dir"))).toEqual(["--include-partial-messages", "--max-budget-usd", "2.5"]);
+    expect(capped.filter((arg) => arg === "--max-budget-usd")).toHaveLength(1);
+    expect(claudeArgs("/work/tree", role)).not.toContain("--max-budget-usd");
+    expect(claudeArgs("/work/tree", "refresh")).not.toContain("--max-budget-usd");
+    // An amount `String` prints in exponent form is given in fixed decimals.
+    const cap = (budgetUsd: number): string => {
+      const args = claudeArgs("/work/tree", { ...role, budgetUsd });
+      return args[args.indexOf("--max-budget-usd") + 1] ?? "";
+    };
+    for (const budgetUsd of [3.5e-15, 2.5e-7]) expect(cap(budgetUsd)).toMatch(/^\d+(\.\d+)?$/);
+    expect(cap(12.345678901)).toBe("12.345679");
+    expect(claudeArgs("/work/tree", "refresh")).not.toContain("--include-partial-messages");
   });
 
   it("turns no permission check off, for a refresh and for each role: the mode is default, and no other mode and no option that skips a check is named", () => {

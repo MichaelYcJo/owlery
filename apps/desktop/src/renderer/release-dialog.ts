@@ -6,11 +6,12 @@
 // an opening that stopped, which first asks the plan of the release's version
 // and then sends the setup command that plan shows, each answered by the
 // release's `releaseOpened`, which closes the dialog, or by a refusal it
-// shows. What it says and sends is ./view/release's; this module draws it and
+// shows; and the answer again on who merges a release whose kept answer asks
+// it (#1107). What it says and sends is ./view/release's; this module draws it and
 // sends the requests.
 import type { ServerMessage } from "../shared/protocol";
 import type { DestinationChoice } from "../shared/protocol-route";
-import { byId, held, request, send } from "./shared";
+import { byId, held, request, send, withCode } from "./shared";
 import { type Asking, ask, answered, opened, PLAN_WAIT_MS, repositoryOf, waiting } from "./dialog";
 import { type ReleaseDialog, type ReleaseMerger, type ReleaseRoute, OPENED, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "./view/release";
 
@@ -82,8 +83,10 @@ export function showRelease(): void {
   byId("release-releases").replaceChildren(
     ...rows.map((row) => {
       const item = document.createElement("li");
-      // What the continue takes and runs follows the release's sentence, where the dialog holds the release's version, typed or put there by the first press of its "Continue".
-      item.append(Object.assign(document.createElement("span"), { textContent: row.planned === "" ? row.says : `${row.says} ${row.planned}` }));
+      // The release's sentence draws each run between backticks in the fixed-width face, with no backtick shown, as the window draws the daemon's other sentences (./shared, `withCode`). What the continue takes and runs follows it as plain text, where the dialog holds the release's version, typed or put there by the first press of its "Continue", so a backtick of the setup command it runs shows as the command holds it.
+      const sentence = withCode("sentence", row.says);
+      if (row.planned !== "") sentence.append(` ${row.planned}`);
+      item.append(sentence);
       if (row.continues) {
         const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: row.sends ? "Continue with this setup" : "Continue" });
         button.disabled = waiting(RELEASE);
@@ -99,6 +102,15 @@ export function showRelease(): void {
             askPlan();
           }
           showRelease();
+        });
+        item.append(button);
+      }
+      // A release whose kept answer gave Owlery its merge under words that do not grant it offers the two answers again, each sent with its words; the lists the daemon sends then carry the answer, and the window tells a refusal as it tells any other.
+      item.classList.toggle("asks", row.asks.length > 0);
+      for (const { value, label } of row.asks) {
+        const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: label });
+        button.addEventListener("click", () => {
+          send({ type: "answerReleaseMerge", requestId: request(), release: row.id, releaseMerge: value, words: label });
         });
         item.append(button);
       }

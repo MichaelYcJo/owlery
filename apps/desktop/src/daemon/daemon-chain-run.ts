@@ -50,6 +50,7 @@ import { inspectionStage, recordVerdict } from "./stage-records";
 import { mergeBase } from "./take-base";
 import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
 import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
+import { UsageHeld } from "./usage-hold";
 
 /** The options of the daemon the chain's run reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ChainRunOptions {
@@ -82,7 +83,7 @@ export interface ChainRunUses {
   word: Pick<WordSubject, "inWorktree">;
   machine: Pick<MachineSubject, "settleHold">;
   reads: Pick<ReadsSubject, "readBranchNow">;
-  pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch">;
+  pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch" | "handedFailure">;
   chainStart: Pick<ChainStartSubject, "chainSet" | "batchOwedBeforeBuild" | "batchHeld" | "startRequest">;
   /** Writes a decision into a work item's record (`daemon.ts#Daemon.decided`). */
   decided: RecordSubject["decided"];
@@ -91,7 +92,7 @@ export interface ChainRunUses {
   /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */
   commitBounds: () => CommitBounds;
   /** The acts of the chain's stage the run calls (`daemon-chain-stage.ts#ChainStageSubject`). */
-  chainStage: Pick<ChainStageSubject, "runStage" | "launchReads" | "skeletonAt" | "inspectorUnchanged" | "inspectorAccepted" | "chainCommit" | "placeOf" | "turnOf" | "listing">;
+  chainStage: Pick<ChainStageSubject, "runStage" | "launchReads" | "skeletonAt" | "inspectorUnchanged" | "inspectorAccepted" | "chainCommit" | "placeOf" | "turnOf" | "listing" | "pastHold">;
   /** The release a work item belongs to, which the frame stage's prompt reads (`daemon-releases.ts#ReleasesSubject.releaseOf`). */
   releases: Pick<ReleasesSubject, "releaseOf">;
   /** Runs the broad gate of a work item's chain (`daemon-gate.ts#GateSubject.runGate`). */
@@ -128,6 +129,7 @@ export class ChainRunSubject {
   private readonly placeOf: ChainStageSubject["placeOf"];
   private readonly turnOf: ChainStageSubject["turnOf"];
   private readonly listing: ChainStageSubject["listing"];
+  private readonly pastHold: ChainStageSubject["pastHold"];
   private readonly runGate: ChainRunUses["runGate"];
   private readonly releases: ChainRunUses["releases"];
   private readonly prerequisites: ChainRunUses["prerequisites"];
@@ -160,6 +162,7 @@ export class ChainRunSubject {
     this.placeOf = uses.chainStage.placeOf.bind(uses.chainStage);
     this.turnOf = uses.chainStage.turnOf.bind(uses.chainStage);
     this.listing = uses.chainStage.listing.bind(uses.chainStage);
+    this.pastHold = uses.chainStage.pastHold;
     this.runGate = uses.runGate;
     this.releases = uses.releases;
     this.prerequisites = uses.prerequisites;
@@ -281,7 +284,12 @@ export class ChainRunSubject {
    * by the orchestrator's judgment on them, which decides each or leaves it
    * to the person as a step, and the chain goes on. Whatever stops a stage, and whatever the reads between
    * two stages throw, leaves the chain `stopped` with a sentence that says
-   * why, and nothing of another work item is stopped or refused. A
+   * why, and nothing of another work item is stopped or refused, but for a
+   * stage the usage limit of its account holds or ended (`usage-hold.ts#UsageHeld`):
+   * the chain then rests `rested` on that hold (`Chain.waits` `usage`) with
+   * its sentence and the time every value of it has reset (`Chain.resumesAt`),
+   * and the hold's turn starts it once nothing holds it
+   * (`daemon-usage-hold.ts#UsageHoldSubject`). A
    * daemon that closes ends the run at its next step and stores nothing, so
    * the chain stays stored `running`, which the next daemon reads as stopped
    * and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
@@ -293,7 +301,7 @@ export class ChainRunSubject {
    * no step of the daemon's chain waits for it.
    */
   async runChain(workItemId: number, byPerson: boolean, routeOnly = false): Promise<void> {
-    const rest = (state: Chain["state"], says: string, marks: Pick<Chain, "atEnd" | "waits"> = {}): void => {
+    const rest = (state: Chain["state"], says: string, marks: Pick<Chain, "atEnd" | "waits" | "resumesAt"> = {}): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       // The chain rests in a state it was not in while it ran, from now on, at the end of its route and on its request's hold only where this rest says so: the run's start stored it with neither mark (`daemon-chain-start.ts#ChainStartSubject.beginChain`).
       if (chain) this.chainStart.chainSet(workItemId, { ...chain, state, says, since: (this.options.now ?? Date.now)(), ...marks });
@@ -390,10 +398,10 @@ export class ChainRunSubject {
           const asks = await this.runRound(held, directory, standing, step, base);
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "round", step.round, asks);
         } else if (step.is === "comments") {
-          // The pass of a batch of the person's line comments runs as a fix pass of the newest round, or of round 0 (`comment-stages.ts`).
+          // The pass of a batch of the person's line comments runs as a fix pass of the newest round, or of round 0 (`comment-stages.ts`), and carries what the daemon keeps of each handed check's failure.
           const place = this.placeOf(held.item, directory);
           const round = commentsRound(standing);
-          const { prompt, committed } = await commentsStage(place, standing, step, base, this.listing(), failedPass(held.item.chain?.stages ?? [], round));
+          const { prompt, committed } = await commentsStage(place, standing, step, base, this.listing(), failedPass(held.item.chain?.stages ?? [], round), (check) => this.pullRequest.handedFailure(held.item.id, check));
           const { asks } = await this.runStage(held.item.id, "fix-pass", round, { role: "crafter", stage: "fix-pass" }, worktree, prompt, (answer, refused, named, left) => recordComments({ ...place, left }, standing, step, { committed, answer, builtBy: named?.id ?? null, refused }, this.turnOf(held.item)));
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", round, asks);
         } else {
@@ -417,11 +425,15 @@ export class ChainRunSubject {
       }
     } catch (error) {
       if (this.closed) return;
+      // A stage the usage limit of its account holds, or that ended at it, rests the chain on that hold until every value of it has reset (`usage-hold.ts`).
+      if (error instanceof UsageHeld) return rest("rested", error.message, { waits: "usage", resumesAt: error.resumesAt });
       const said = error instanceof Error ? error.message : String(error);
       rest("stopped", error instanceof StageStopped ? said : chainStoppedSays(said));
     } finally {
       this.chains.delete(workItemId);
       this.chainStaged.delete(workItemId);
+      // The pass a person's "Start now" gave lasts the run it started.
+      this.pastHold.delete(workItemId);
       if (!this.closed) {
         this.machine.settleHold();
         this.checkIdle();

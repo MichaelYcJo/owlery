@@ -1,0 +1,90 @@
+// layer: logic
+// The runs of GitHub's Actions on a pull request's head (`src/daemon/head-runs.ts`,
+// #918's H3): whether the newest run of each workflow ended and passed, from
+// answers of the form the frame's probe of #1326's head printed, and the one
+// call of the person's `gh` that reads them, given here as a function that
+// answers the call and notes it, so no case starts a command.
+import { describe, expect, it } from "vitest";
+import type { GhRead } from "../src/daemon/check-output";
+import { headRunsOf, readHeadRuns } from "../src/daemon/head-runs";
+
+const HEAD = "b".repeat(40);
+
+/** A run as GitHub's REST answer gives it, `more` overriding a field. */
+const run = (id: number, workflow: number, name: string, status: string, conclusion: string | null, more: Record<string, unknown> = {}) => ({ id, workflow_id: workflow, name, event: "pull_request", status, conclusion, run_attempt: 1, created_at: `2026-12-15T14:${String(10 + (id % 50))}:00Z`, run_started_at: `2026-12-15T14:${String(10 + (id % 50))}:00Z`, ...more });
+const answer = (runs: unknown[], total = runs.length) => ({ total_count: total, workflow_runs: runs });
+
+/** A `gh` that gives `text`, or throws it where it is an `Error`, and notes each call. */
+function gh(text: unknown): GhRead & { calls: string[][] } {
+  const calls: string[][] = [];
+  const read = async (group: string, call: string, args: readonly string[]): Promise<string> => {
+    calls.push([group, call, ...args]);
+    if (text instanceof Error) throw text;
+    return typeof text === "string" ? text : JSON.stringify(text);
+  };
+  return Object.assign(read as GhRead, { calls });
+}
+
+describe("whether every run of the head ended and passed (H3)", () => {
+  it("passes where each workflow's run is completed as success, neutral or skipped, and where the head has no run", () => {
+    expect(headRunsOf(answer([run(1, 10, "check", "completed", "success"), run(2, 11, "inspection", "completed", "neutral"), run(3, 12, "docs", "completed", "skipped")]))).toEqual({ ended: true, why: null });
+    expect(headRunsOf(answer([]))).toEqual({ ended: true, why: null });
+  });
+
+  it("holds while a run has not ended, each status of one that has not among them, with a sentence that names the workflow and its status", () => {
+    for (const status of ["queued", "in_progress", "waiting", "pending", "requested"]) {
+      expect(headRunsOf(answer([run(1, 10, "check", "completed", "success"), run(2, 11, "inspection", status, null)])), status).toEqual({ ended: false, reason: "running", why: `The workflow inspection is ${status} on the pull request's head, and Owlery merges once every run has ended and passed.` });
+    }
+  });
+
+  it("holds a run that ended without passing, a run no runner took among them, with a sentence that names the workflow and its conclusion", () => {
+    for (const conclusion of ["failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale", null]) {
+      expect(headRunsOf(answer([run(2, 11, "inspection", "completed", conclusion)])), String(conclusion)).toMatchObject({ ended: false, reason: "failed", why: `The workflow inspection concluded ${conclusion ?? "with none"} on the pull request's head, so Owlery does not merge it.` });
+    }
+  });
+
+  it("reads only the newest run of one workflow for one event: a cancelled run another run replaced does not hold, and a rerun of an older run that is running again does", () => {
+    // The shape of #1326's head: the earlier `inspection` run cancelled, the later one succeeded.
+    const replaced = answer([run(49560670630, 433517485, "inspection", "completed", "success", { created_at: "2026-12-15T14:16:07Z", run_started_at: "2026-12-15T14:16:07Z" }), run(49560659189, 433517485, "inspection", "completed", "cancelled", { created_at: "2026-12-15T14:16:04Z", run_started_at: "2026-12-15T14:16:04Z" })]);
+    expect(headRunsOf(replaced)).toEqual({ ended: true, why: null });
+    expect(headRunsOf(answer([...replaced.workflow_runs].reverse()))).toEqual({ ended: true, why: null });
+    // Where the later run is the one that failed, it holds.
+    expect(headRunsOf(answer([run(2, 10, "inspection", "completed", "success", { run_started_at: "2026-12-15T14:00:00Z" }), run(3, 10, "inspection", "completed", "failure", { run_started_at: "2026-12-15T14:05:00Z" })]))).toMatchObject({ ended: false, reason: "failed" });
+    // The earlier run's rerun began last, so it is the newest and it runs.
+    expect(headRunsOf(answer([run(3, 10, "check", "completed", "success", { run_started_at: "2026-12-15T14:05:00Z" }), run(2, 10, "check", "in_progress", null, { run_started_at: "2026-12-15T14:09:00Z", run_attempt: 2 })]))).toMatchObject({ ended: false, reason: "running" });
+    // Two runs that began together: the one created last.
+    expect(headRunsOf(answer([run(4, 10, "check", "completed", "failure", { run_started_at: "2026-12-15T14:05:00Z", created_at: "2026-12-15T14:05:00Z" }), run(5, 10, "check", "completed", "success", { run_started_at: "2026-12-15T14:05:00Z", created_at: "2026-12-15T14:05:00Z" })]))).toEqual({ ended: true, why: null });
+  });
+
+  it("reads the runs of two workflows, and of one workflow for two events, each for itself", () => {
+    expect(headRunsOf(answer([run(1, 10, "check", "completed", "failure"), run(2, 11, "check", "completed", "success", { created_at: "2026-12-15T15:00:00Z", run_started_at: "2026-12-15T15:00:00Z" })]))).toMatchObject({ reason: "failed" });
+    expect(headRunsOf(answer([run(1, 10, "check", "completed", "failure"), run(2, 10, "check", "completed", "success", { event: "push", run_started_at: "2026-12-15T15:00:00Z" })]))).toMatchObject({ reason: "failed" });
+  });
+
+  it("names a workflow of no name by its id, and falls back to the run's creation where it records no start", () => {
+    expect(headRunsOf(answer([run(1, 10, "", "queued", null)]))).toMatchObject({ why: expect.stringContaining("The workflow workflow 10 is queued") as string });
+    expect(headRunsOf(answer([run(1, 10, "check", "completed", "failure", { run_started_at: null, created_at: "2026-12-15T14:00:00Z" }), run(2, 10, "check", "completed", "success", { run_started_at: null, created_at: "2026-12-15T14:30:00Z" })]))).toEqual({ ended: true, why: null });
+  });
+
+  it("holds where the answer says more runs stand than it gave, or is no list of runs, or holds a run it cannot read", () => {
+    const unread = (detail: string) => ({ ended: false, reason: "unread", why: `Owlery could not read the workflow runs of the pull request's head, so it does not merge it: ${detail}.` });
+    expect(headRunsOf(answer([run(1, 10, "check", "completed", "success")], 101))).toEqual(unread("GitHub lists 101 runs of the head and gave 1"));
+    for (const bad of [undefined, null, "text", {}, { total_count: 1 }, { workflow_runs: [] }, { total_count: "1", workflow_runs: [] }]) expect(headRunsOf(bad), JSON.stringify(bad)).toEqual(unread("gh api printed no runs Owlery reads"));
+    for (const entry of [null, "run", { ...run(1, 10, "check", "completed", "success"), id: "1" }, { ...run(1, 10, "check", "completed", "success"), workflow_id: null }, { ...run(1, 10, "check", "completed", "success"), event: 3 }, { ...run(1, 10, "check", "completed", "success"), status: undefined }]) {
+      expect(headRunsOf(answer([entry])), JSON.stringify(entry)).toEqual(unread("gh api printed a run with no id, workflow, event or status"));
+    }
+  });
+});
+
+describe("the read of the runs through the person's gh (H3)", () => {
+  it("asks the runs of the head by its whole id, 100 to a page, and reads its answer", async () => {
+    const read = gh(answer([run(1, 10, "check", "completed", "success")]));
+    expect(await readHeadRuns(read, HEAD)).toEqual({ ended: true, why: null });
+    expect(read.calls).toEqual([["api", `repos/{owner}/{repo}/actions/runs?head_sha=${HEAD}&per_page=100`]]);
+  });
+
+  it("holds the merge, with the call's own words in the sentence, where the call fails or prints no JSON", async () => {
+    expect(await readHeadRuns(gh(new Error("gh api exited with code 1: HTTP 502")), HEAD)).toEqual({ ended: false, reason: "unread", why: "Owlery could not read the workflow runs of the pull request's head, so it does not merge it: gh api exited with code 1: HTTP 502." });
+    expect(await readHeadRuns(gh("<html>"), HEAD)).toMatchObject({ ended: false, reason: "unread" });
+  });
+});

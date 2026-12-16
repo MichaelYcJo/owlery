@@ -52,7 +52,9 @@ describe("the chain stored where a start again is refused", () => {
     expect(restartStopped(chain("parked"), "parked", why, now)).toEqual({ ...chain("parked"), state: "stopped", says: "The chain did not go on after the answers. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
     expect(restartStopped(rested, "rested", why, now)).toEqual({ ...rested, state: "stopped", says: "The chain did not start again after the change of its route. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
     expect(restartStopped(chain("stopped", [CUT]), "cut", why, now)).toEqual({ ...chain("stopped", [CUT]), state: "stopped", says: "The chain did not start again after the daemon's end. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
-    expect(read).toBe(3);
+    const held = chain("rested", [stage("round")], { waits: "usage", resumesAt: NOW });
+    expect(restartStopped(held, "usage", why, now)).toEqual({ ...held, state: "stopped", says: "The chain did not start again once the usage limit no longer held it. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
+    expect(read).toBe(4);
   });
 
   it("stores none where the work item holds no chain, and reads no time", () => {
