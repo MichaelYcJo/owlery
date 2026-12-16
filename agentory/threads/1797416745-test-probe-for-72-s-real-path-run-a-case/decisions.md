@@ -23,3 +23,11 @@ grounds: The run is on GitHub's runner, which a role session cannot reach, and `
 by: crafter
 state: left
 ```
+
+```iadd
+decision: 3 fold
+decided: Finding 1 of round 1 changes the design, so the framer reframes it.
+grounds: round-1#1 changes promises of the frame, since the person answered Q1 `documents-leg refusal too` (`decisions.md` question 1) and the build added the refusal in `scripts/documents-check.mjs`, which the frame neither decides nor leaves to the build: *Scope* gains an In item and loses its first Out item, the row *The pull request into the release branch* of *User scenarios & acceptance* turns from `check` succeeds to `check` fails, the `## Removes` row changes, the refusal's row of *Alternatives considered* turns from rejected to `chosen`, the *Phases* row 1 Delivers cell and *Operational impact* change, and `frame/questions.md` Q1 leaves `open`.
+by: orchestrator
+state: decided
+```
