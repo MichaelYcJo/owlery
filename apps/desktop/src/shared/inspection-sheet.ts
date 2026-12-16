@@ -293,11 +293,11 @@ function earlierPart(earlier: NonNullable<BackRecords["earlier"]>[number], chain
   };
 }
 
-/** One event that came back on an earlier inspection's way back, as a sentence: the check by its name or the comment by its author, its batch, and its close, with the commit that fixed it; and the crafter's answer apart, where its close is a rejection that gives one. */
+/** One event that came back on an earlier inspection's way back, as a sentence: the check by its name or the comment by its author, its batch, and its close, with the commit that fixed it; and the crafter's answer apart, which the daemon gives a rejected close alone. */
 function cameBackLine({ kind, name, batch, close, commit, answer }: CameBackFix): EarlierPart["cameBack"][number] {
   const what = kind === "check" ? `The check \`${name ?? ""}\`` : name === null ? "A deleted account's comment" : `\`${name}\`'s comment`;
-  const closed = close === "open" ? "is open" : close === "rejected" ? "was rejected" : commit === null ? "was fixed" : `was fixed in \`${shown(commit)}\``;
-  return { says: `${what} came back in batch ${String(batch)} and ${closed}.`, answer: close === "rejected" ? answer : null };
+  const closed = close === "open" ? "is open" : close === "fixed" ? (commit === null ? "was fixed" : `was fixed in \`${shown(commit)}\``) : "was rejected";
+  return { says: `${what} came back in batch ${String(batch)} and ${closed}.`, answer };
 }
 
 /** A finding's close in words. */
