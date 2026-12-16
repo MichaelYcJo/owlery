@@ -404,6 +404,10 @@ describe("LastLook", () => {
     const states = (workItems: WorkItem[]): unknown[] => workItems.map((item) => ("state" in item ? item.state : "none"));
     expect(states((JSON.parse(readFileSync(file, "utf8")) as Look).workItems)).toEqual([waits, asleep, "none"]);
     expect(states(new LastLook(dir).get()!.workItems)).toEqual([waits, asleep, "none"]);
+    // The row of a chain resting on its account's usage limit is one of this build's, and the look keeps it.
+    const held: LineState = { is: "working", why: "usage", since: 1300 };
+    writeFileSync(file, JSON.stringify({ ...LOOK, workItems: [{ ...WORK_ITEM, state: held }] }));
+    expect(states(new LastLook(dir).get()!.workItems)).toEqual([held]);
     for (const state of ["waiting", null, { ...waits, is: "asleep" }, { ...waits, why: "seal" }, { ...waits, why: "toString" }, { ...waits, since: "1200" }]) {
       writeFileSync(file, JSON.stringify({ ...LOOK, workItems: [{ ...WORK_ITEM, state }] }));
       expect(new LastLook(dir).get(), JSON.stringify(state)).toBeNull();

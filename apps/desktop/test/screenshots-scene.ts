@@ -25,6 +25,22 @@ export const SAMPLE_PANE = join(__dirname, "fixtures", "sample-pane.sh");
 export const UPLOADS_SAYS = "A failed upload now retries with a growing wait between tries, and a file that still fails stays in the queue with its error beside it.";
 
 /**
+ * The work item whose chain rests on the usage limit of the account the run
+ * hands over (#74): the run stores it set to that account, with a chain
+ * that rested after its first stage, and keeps no pane of it, since a pane
+ * under that account would count in its block of the usage panel. The run
+ * writes the share at which runs are held as `HELD_AT` into the run's
+ * `limits.json`, under the 42% of that account's 5-hour window and over the
+ * `HOME_USED` of the other, so the daemon keeps the chain at rest at its
+ * start, and the dialog of "Start now" lists `HOME` among the accounts with
+ * room. Its view is the view
+ * "held", and the Machine dialog's row of that share is the view
+ * "machine-hold".
+ */
+export const HELD = "Compress the exported history";
+export const HELD_RECORDS = "1795396364-compress-the-exported-history";
+export const HELD_AT = 40;
+/**
  * The work items of the run, which are invented examples, each with the kind
  * of its pane, the events its pane's hook is fed, as the hook's own input,
  * and the state its setup shows, or null where its repository names no
@@ -49,6 +65,7 @@ export const UPLOADS_SAYS = "A failed upload now retries with a growing wait bet
  * (`ALONE`).
  * The twelfth is the one whose pull request merged before the app started
  * (`MERGED`), so its view offers "Archive".
+ * The thirteenth is the one whose chain rests on the usage limit (`HELD`).
  * The last one made names a setup, so the form the run opens afterwards
  * names the setup's command.
  */
@@ -91,6 +108,7 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: "Keep the inbox's filter between launches", kind: "shell", events: [], setup: null },
   { title: "Rename the export's columns", kind: "shell", events: [], setup: null },
   { title: "Show the export's progress", kind: "shell", events: [], setup: null },
+  { title: HELD, kind: "shell", events: [], setup: null },
   { title: "Sort the history by date", kind: "shell", events: [], setup: null },
   { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
   { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
@@ -123,6 +141,10 @@ export const PARKED = WORK_ITEMS[0]?.title ?? "";
 /** The account the run hands over by its folder, and the id the daemon keeps it under. */
 export const HANDED = "Work";
 export const HANDED_ID = 1;
+/** The second account the run hands over by its folder, and the id the daemon keeps it under: its 5-hour window stands at `HOME_USED`, under the share at which runs are held (`HELD_AT`), so the dialog of "Start now" lists it among the accounts with room. No work item is set to it. */
+export const HOME = "Home";
+export const HOME_ID = 2;
+export const HOME_USED = 0.3;
 /** The invented email the run's stand-in for the CLI names a login by, which names the account "Add an account" adds (fixtures/sample-cli.sh). */
 export const ADDED = "dana@example.com";
 /** The file in the daemon's run folder that holds the stand-in's login while it stands, so the sign-in pane of that add stays open with its process running. */
@@ -285,7 +307,7 @@ export const MERGED_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pul
 /** The pull request the run stores as merged under the hotfix exception before the app started, kept with the repository after its work item went (H5 of #67), so the repository counts one such merge: its branch, its number and its address. */
 export const HOTFIX_MERGE = { branch: "hotfix/login-redirect", number: 9, url: "https://github.com/owner/project/pull/9" };
 /** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
-export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED];
+export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED, HELD];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
 export const PULL_REQUEST_NUMBER = 12;
 export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";

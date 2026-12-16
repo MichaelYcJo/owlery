@@ -554,7 +554,7 @@ describe("the approval line in the built app", () => {
     expect(await app.evaluate(`(() => { const says = document.getElementById("inspection-says"); return [document.getElementById("view-inspection").contains(says), Boolean(document.getElementById("view-inspection-head").compareDocumentPosition(says) & Node.DOCUMENT_POSITION_FOLLOWING)]; })()`)).toEqual([true, true]);
   });
 
-  it('holds no "Ask" section in the view, and no list above the inspection\'s place where the daemon lists no session of the work item and its chain holds no gate\'s run: the list of the daemon\'s chain stands between the column\'s text and the inspection\'s place, hidden and taking no height', async () => {
+  it('holds no "Ask" section in the view, and no list above the inspection\'s place where the daemon lists no session of the work item and its chain holds no gate\'s run: the place of the usage limit\'s hold and the list of the daemon\'s chain stand, in that order, between the column\'s text and the inspection\'s place, each hidden and taking no height', async () => {
     // The stored work item's chain holds no stage, and the daemon started no session for it.
     const stored = second.item("Stored")!;
     await openView(stored);
@@ -562,14 +562,16 @@ describe("the approval line in the built app", () => {
     expect(
       await app.evaluate(`(() => {
         const list = document.getElementById("view-chain");
+        const hold = document.getElementById("view-usage-hold");
         return {
           section: ["ask", "ask-form", "ask-prompt", "ask-account", "ask-submit"].filter((id) => document.getElementById(id) !== null),
           heading: [...document.querySelectorAll("#view-facts h2")].filter((head) => head.textContent === "Ask").length,
           list: [list.tagName, list.getAttribute("aria-label"), list.hidden, list.childElementCount, list.getBoundingClientRect().height],
           around: [list.previousElementSibling.id, list.nextElementSibling.id],
+          hold: [hold.previousElementSibling.id, hold.hidden, hold.getBoundingClientRect().height],
         };
       })()`),
-    ).toEqual({ section: [], heading: 0, list: ["UL", "The daemon's chain", true, 0, 0], around: ["view-scroll", "view-inspection"] });
+    ).toEqual({ section: [], heading: 0, list: ["UL", "The daemon's chain", true, 0, 0], around: ["view-usage-hold", "view-inspection"], hold: ["view-scroll", true, 0] });
   });
 
   it("marks the proofer's place working with the note Round 1 and the stage's age while a Claude Code pane's session holds round 1 open through the built chain command, and leaves the place to the records once the pane is closed", async () => {

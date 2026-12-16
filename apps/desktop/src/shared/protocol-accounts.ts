@@ -75,6 +75,17 @@ export interface AccountLimit {
   at: number;
 }
 
+/** A limit's name as the agent names it, in words where Owlery knows the name, and as the agent wrote it otherwise: the usage panel's name of a window, and the one the daemon's hold on a chain names (`daemon/usage-hold.ts`). */
+export function windowWords(window: string | null): string {
+  if (window === null) return "Usage limit";
+  return { five_hour: "5-hour limit", seven_day: "Weekly limit", seven_day_opus: "Weekly Opus limit", seven_day_sonnet: "Weekly Sonnet limit" }[window] ?? window;
+}
+
+/** A share as the usage meter, the usage panel and the daemon's hold on a chain write it: `57%`. */
+export function shareWords(used: number): string {
+  return `${String(Math.round(used * 100))}%`;
+}
+
 /** A refresh of an account's usage: running since the daemon's clock `startedAt`, or ended at `at`, with how many limit values its session handed over, what its turn reported it used, and why it failed, or null where it gave its result. */
 export type AccountRefresh = { state: "running"; startedAt: number } | { state: "ended"; at: number; handed: number; usage: Usage | null; error: string | null };
 

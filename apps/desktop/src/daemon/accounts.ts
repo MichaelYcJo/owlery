@@ -110,6 +110,8 @@ function realOf(folder: string): string {
 export class AccountStore {
   private readonly file: string | undefined;
   private stored: Stored = { nextId: SYSTEM_DEFAULT_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [], adding: [], systemLimits: [], systemKeyed: null };
+  // What is told of each change the store writes (`onWrite`), in the order given.
+  private readonly told: (() => void)[] = [];
 
   constructor(runDir: string | undefined) {
     this.file = runDir === undefined ? undefined : join(runDir, FILE);
@@ -413,7 +415,13 @@ export class AccountStore {
     return `${name} (${String(number)})`;
   }
 
+  /** Tells `listener` of each change the store writes, after the change and whether or not a run folder keeps it: a limit value, the word on a billed cost, the default account, an account added, renamed or removed, and a folder that waits on its first sign-in. */
+  onWrite(listener: () => void): void {
+    this.told.push(listener);
+  }
+
   private write(): void {
+    for (const tell of this.told) tell();
     if (this.file === undefined) return;
     writeWholeFile(this.file, JSON.stringify(this.stored));
   }

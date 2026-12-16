@@ -1,7 +1,7 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with twenty-two work items, one in each state a work item has, one
+// repository with twenty-three work items, one in each state a work item has, one
 // parked with questions, a finished one whose inspection holds, one whose
 // pull request merged, so its view offers "Archive", one whose inspection
 // a later commit lapsed, one whose line carries the count of its
@@ -186,7 +186,7 @@
 // that lapsed it, which the view "commits" scrolls to. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the twenty-two
+// daemon resumes waits for the machine. Once the twenty-three
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -226,7 +226,8 @@
 // stands in ./screenshots-scene.ts, its making in the app in
 // ./screenshots-app.ts, and each view's way to the front in
 // ./screenshots-views.ts, but the usage panel's, which stands in
-// ./screenshots-usage.ts, and the update's, which stand in
+// ./screenshots-usage.ts, the hold on the usage limit's, which stand in
+// ./screenshots-held.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
 // ./screenshots-views.ts stands near its limit of lines. docs/design.md
 // states when a pull request carries the files.
@@ -242,6 +243,7 @@ import { pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./
 import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN } from "./screenshots-scene";
 import { app, startApp } from "./screenshots-app";
 import { readsTheFailure } from "./screenshots-check";
+import { heldViews } from "./screenshots-held";
 import { updateViews } from "./screenshots-update";
 import { usageViews } from "./screenshots-usage";
 import { leave as leaveViews, show as showViews } from "./screenshots-views";
@@ -253,8 +255,9 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view, and the update's, which stand over the summary.
   const usage = usageViews(() => showViews.parked());
   const update = updateViews(() => showViews.summary());
-  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show };
-  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave };
+  const held = heldViews(() => showViews.inbox());
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave };
 
   /** The page at rest: the pointer on nothing, and the one motion of the layout over. */
   const rest = async (): Promise<void> => {

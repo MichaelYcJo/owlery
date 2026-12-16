@@ -3,7 +3,7 @@
 // control that keeps the Mac awake, and what the Machine dialog shows and
 // what its Save sends. Like every module of this folder, it draws nothing.
 import { KEEP_AWAKE_CHOICES } from "../../shared/keep-awake";
-import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, panesSays, readingSays, scrollbackSays, worktreesSays } from "../../shared/machine";
+import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, panesSays, readingSays, scrollbackSays, usageHoldSays, worktreesSays } from "../../shared/machine";
 import type { Cap, HeavyPlace, HeavyRan, KeepAwake, KeepAwakeChoice, Machine } from "../../shared/protocol-machine";
 import type { HeadlessInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
@@ -116,13 +116,15 @@ export interface CapRow {
  * What the Machine dialog shows: what the daemon read of the machine, in one
  * sentence, and a row for each cap, whose field holds the value a person set or
  * else the proposal. The scrollback's row stands after the panes', and not
- * against a daemon of an earlier build, which sends no scrollback. Nothing
+ * against a daemon of an earlier build, which sends no scrollback. The row of
+ * the share at which runs are held, "Hold runs at usage", stands last, and
+ * not against a daemon of an earlier build, which sends no `usageHold`. Nothing
  * against a daemon that sent no `machine`, one of an earlier build or one
  * given no reader, and the Machine button is then hidden.
  */
 export function machineDialog(machine: Machine | null): { reading: string; rows: CapRow[] } | null {
   if (!machine) return null;
-  const { reading, agents, worktrees, panes, heavy, scrollback } = machine;
+  const { reading, agents, worktrees, panes, heavy, scrollback, usageHold } = machine;
   const row = (cap: Cap, set: number | null, proposed: number | null, says: string): CapRow => ({ cap, label: CAP_NAMES[cap].label, value: set ?? proposed, proposed, isDefault: set === null, says });
   return {
     reading: readingSays(reading),
@@ -132,6 +134,7 @@ export function machineDialog(machine: Machine | null): { reading: string; rows:
       row("panes", panes.set, panes.proposed, panesSays(reading, panes.proposed)),
       ...(scrollback === undefined ? [] : [row("scrollback", scrollback.set, scrollback.proposed, scrollbackSays())]),
       row("heavyCommands", heavy.set, heavy.proposed, heavySays(heavy)),
+      ...(usageHold === undefined ? [] : [row("usageHold", usageHold.set, usageHold.proposed, usageHoldSays())]),
     ],
   };
 }

@@ -280,6 +280,23 @@ describe("a work item's chain", () => {
     expect(chainSays(RUNNING)).toBe("Review round 1 is running.");
   });
 
+  it("leaves the foot's sentence to the place of the usage limit while the chain rests on it, and draws the session of the stage that ended at that limit with the mark of a wait and the words Usage limit, and a failed session of another stage as failed (S9, H1)", () => {
+    const ended: ChainStage = { ...FIX, failure: "the usage limit of Work was reached, and it resets at 14:30", reached: "usage" };
+    const held: WorkItem = { ...LOGIN, chain: chain("rested", { says: "Fix pass of round 1 ended at the usage limit of Work.", stages: [ROUND, ended], waits: "usage", resumesAt: NOW + 60 * MINUTE }) };
+    expect(chainSays(held)).toBe("");
+    // A chain that rests on another hold keeps its sentence at the foot.
+    expect(chainSays({ ...held, chain: { ...chain("rested", { says: "Waits for its request.", waits: "request" }) } })).toBe("Waits for its request.");
+    const sessions = [headless(3, { state: "finished" }), headless(4, { state: "failed", error: "Claude AI usage limit reached" })];
+    expect(headlessLines(sessions, held).map(({ id, mark, words, text }) => [id, mark, words, text])).toEqual([
+      [4, "waiting", "Usage limit", "Claude AI usage limit reached"],
+      [3, "finished", "finished", ""],
+    ]);
+    expect(headlessLines(sessions, STOPPED).map(({ id, mark, words }) => [id, mark, words])).toEqual([
+      [4, "failed", "failed"],
+      [3, "finished", "finished"],
+    ]);
+  });
+
   it("says at the view's foot that a running chain waits for the machine while the session of the stage it begins is queued, with how many go before it, and keeps the stage's sentence while only a session of the work item that no stage of its chain names waits (scenario 4)", () => {
     const queue = (ids: number[]): Machine => ({ ...MACHINE, agents: { ...MACHINE.agents, queue: ids } });
     // The running chain's stage is session 3.

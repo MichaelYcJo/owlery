@@ -70,6 +70,14 @@ describe("machineDialog", () => {
     ]);
   });
 
+  it("gives the share at which runs are held its row last, \"Hold runs at usage\", with its default's sentence and the share a person set, and draws none against a daemon that sends no `usageHold` (S14, H3, S13)", () => {
+    const rows = machineDialog({ ...MACHINE, usageHold: { proposed: 90, set: null } })?.rows;
+    expect(rows?.map(({ cap }) => cap)).toEqual(["agents", "worktrees", "panes", "scrollback", "heavyCommands", "usageHold"]);
+    expect(rows?.at(-1)).toEqual({ cap: "usageHold", label: "Hold runs at usage", value: 90, proposed: 90, isDefault: true, says: "The default is 90%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets." });
+    expect(machineDialog({ ...MACHINE, usageHold: { proposed: 90, set: 100 } })?.rows.at(-1)).toMatchObject({ cap: "usageHold", value: 100, proposed: 90, isDefault: false });
+    expect(machineDialog(MACHINE)?.rows.map(({ cap }) => cap)).not.toContain("usageHold");
+  });
+
   it("shows nothing against a daemon that sent no `machine`: one of an earlier build, or one given no reader, and the Machine button is then hidden (scenario 10)", () => {
     expect(machineDialog(null)).toBeNull();
   });
@@ -207,6 +215,7 @@ describe("capChanges", () => {
     panes: { text: text.panes ?? "8", toDefault: toDefault.includes("panes") },
     heavyCommands: { text: text.heavyCommands ?? "1", toDefault: toDefault.includes("heavyCommands") },
     scrollback: { text: text.scrollback ?? "5000", toDefault: toDefault.includes("scrollback") },
+    usageHold: { text: text.usageHold ?? "90", toDefault: toDefault.includes("usageHold") },
   });
 
   it("sends the value a person typed, and nothing of a row that still shows its proposal untouched (scenario 3)", () => {

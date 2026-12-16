@@ -24,11 +24,12 @@ import { paneOffer } from "../src/renderer/view/pane";
 import { spanSays } from "../src/renderer/view/line-comments";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { OFFERED, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
+import { OFFERED, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HOME, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
 import { editViews } from "./screenshots-edit";
 import { releaseViews } from "./screenshots-release";
 import { keepNoneReady, readySettings } from "./screenshots-ready";
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
+import type { HeldView } from "./screenshots-held";
 import type { UpdateView } from "./screenshots-update";
 import { checkViews } from "./screenshots-check";
 import { commentViews } from "./screenshots-comments";
@@ -150,6 +151,8 @@ const openMenu = async (line: string): Promise<void> => {
 
 /** Opens the settings of the run's one repository from its menu in the sidebar. */
 const openSettings = async (): Promise<void> => {
+  // The list of work items is scrolled to its top, since a row that stands under the repository's menu takes its press.
+  await app.evaluate(`document.getElementById("repositories").scrollTop = 0`);
   await app.click("#sidebar section[data-repository] .repository-menu");
   await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
   await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Settings"); })()`);
@@ -186,7 +189,7 @@ const edit = editViews(() => show.files());
 const release = releaseViews(() => show.inbox());
 const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 
-export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<void>> = {
+export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
     await app.until(`!document.getElementById("summary-screen").hidden && document.getElementById("summary-sentence").textContent.startsWith("1 cleared, 1 inspection lapsed") && ${SUMMARY_LINES}.slice(0, 2).map((line) => line.dataset.workItem + " " + line.querySelector(".mark").dataset.inspection).join() === "${FINISHED_ID} cleared,${LAPSED_ID} lapsed"`, `the summary, leading with the inspection given on ${FINISHED} and the inspection lapsed on ${LAPSED}`);
@@ -367,7 +370,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<v
     await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged");
   },
   "cleared-again": async () => {
-    // The scene's twenty-two work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
+    // The scene's twenty-three work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
     await app.evaluate(`document.querySelector('#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]').scrollIntoView({ block: "nearest" })`);
     await app.click(`#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]`);
     const earlier = `document.querySelector("#back .earlier-run")`;
@@ -378,6 +381,8 @@ export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<v
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(OFFERED)} && !document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && document.getElementById("pull-request-open").hidden && document.querySelector('[data-pull-request-act="open"]')?.textContent === "Open pull request" && !document.querySelector('[data-pull-request-act="open"]').disabled && /^The head commit \`[0-9a-f]{7}\` holds a cleared inspection, so the pull request opens with the inspection in its body\.$/u.test(document.querySelector("[data-pull-request-says]")?.textContent ?? "") && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${OFFERED}, whose head holds a cleared inspection and which stores no pull request, with the inspection sheet read in front, its pull request section offering "Open pull request" with the sentence that names the cleared commit`);
   },
   "pull-request-hotfix": async () => {
+    // The work item stands under the status line, which the sidebar's list scrolls it out from.
+    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${HOTFIXED_ID}"]').scrollIntoView({ block: "nearest" })`);
     await app.click(`#repositories button[data-work-item="${HOTFIXED_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(HOTFIXED)} && !document.getElementById("pull-request-offer").hidden && document.querySelector('[data-pull-request-act="open"]')?.textContent === "Open pull request" && document.querySelector("[data-pull-request-says]")?.textContent === ${JSON.stringify(HOTFIX_SAYS)}`, `the view of ${HOTFIXED}, on the branch ${HOTFIX_BRANCH}, its pull request section offering "Open pull request" with the sentence that names the hotfix prefix and how many pull requests opened that way`);
   },
@@ -403,6 +408,8 @@ export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<v
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(DIRECT)} && document.querySelectorAll("#view-detail section.commits .commit").length === 1 && !document.querySelector("#view-detail section.approval") && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(DIRECT_ROUTE_LINE)}`, `the view of ${DIRECT}, with its one commit, no approval line, and its foot saying that its route takes no inspection`);
   },
   "judged-direct": async () => {
+    // The work item stands under the status line, which the sidebar's list scrolls it out from.
+    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${JUDGED_DIRECT_ID}"]').scrollIntoView({ block: "nearest" })`);
     await app.click(`#repositories button[data-work-item="${JUDGED_DIRECT_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(JUDGED_DIRECT)} && ${ROLES_DRAWN} === "crafter" && ${CRAFTER_NOTE} === "1 commit" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === ${JSON.stringify(JUDGED_LABEL.direct)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(DIRECT_LINE)} && document.querySelector("#view-detail section.steps li.step .how")?.textContent === ${JSON.stringify(JUDGED_DIRECT_LOOK)} && document.querySelector("#view-detail section.steps li.step button")?.textContent === "Mark taken"`, `the view of ${JUDGED_DIRECT}, its approval line holding the crafter's place after the words "${JUDGED_LABEL.direct}", which counts the commit of its build and not the judgment's, its foot saying that the person's look decides it is done, and its step left with "Mark taken"`);
     // The steps stand under the approval line, so the column is scrolled until the steps stand in it whole; at the window's size they already do, so the column stays at its top with the commits and the changes under the steps.
@@ -546,18 +553,18 @@ export const show: Record<Exclude<View, UsageView | UpdateView>, () => Promise<v
   accounts: async () => {
     await show.inbox();
     await app.click("#accounts-button");
-    await app.until(`document.getElementById("accounts-dialog").open && ${ACCOUNT_NAMES} === ${JSON.stringify(`${SYSTEM_DEFAULT_NAME},${HANDED}`)}`, "the Accounts dialog with System default and the account handed over");
+    await app.until(`document.getElementById("accounts-dialog").open && ${ACCOUNT_NAMES} === ${JSON.stringify(`${SYSTEM_DEFAULT_NAME},${HANDED},${HOME}`)}`, "the Accounts dialog with System default and the two accounts handed over");
   },
   "accounts-adding": async () => {
     writeFileSync(join(app.userData, "run", HOLD_LOGIN), "");
     await show.accounts();
     await app.click("#accounts-add");
-    await app.until(`!document.getElementById("accounts-sign-in").hidden && document.getElementById("accounts-sign-in-head").textContent === "Signing in to a new account" && document.getElementById("accounts-add").disabled && ${ACCOUNT_NAMES} === ${JSON.stringify(`${SYSTEM_DEFAULT_NAME},${HANDED}`)}`, "the Accounts dialog with the sign-in pane of a new account under the list, its login held, no row of it yet, and Add an account disabled");
+    await app.until(`!document.getElementById("accounts-sign-in").hidden && document.getElementById("accounts-sign-in-head").textContent === "Signing in to a new account" && document.getElementById("accounts-add").disabled && ${ACCOUNT_NAMES} === ${JSON.stringify(`${SYSTEM_DEFAULT_NAME},${HANDED},${HOME}`)}`, "the Accounts dialog with the sign-in pane of a new account under the list, its login held, no row of it yet, and Add an account disabled");
   },
   "accounts-added": async () => {
     // The view before it left the dialog open with the add's login held, and the login now ends.
     rmSync(join(app.userData, "run", HOLD_LOGIN));
-    await app.until(`document.getElementById("accounts-sign-in").hidden && !document.getElementById("accounts-add").disabled && document.getElementById("accounts-error").textContent === "" && ${ACCOUNT_NAMES} === ${JSON.stringify(`${SYSTEM_DEFAULT_NAME},${HANDED},${ADDED}`)} && document.querySelector("#accounts-list li:last-child .account-sign-in")?.textContent.startsWith("Signed in, the login ends in ")`, `the Accounts dialog with the row the login named ${ADDED}, signed in, the sign-in pane closed and Add an account enabled again`);
+    await app.until(`document.getElementById("accounts-sign-in").hidden && !document.getElementById("accounts-add").disabled && document.getElementById("accounts-error").textContent === "" && ${ACCOUNT_NAMES} === ${JSON.stringify(`${SYSTEM_DEFAULT_NAME},${HANDED},${HOME},${ADDED}`)} && document.querySelector("#accounts-list li:last-child .account-sign-in")?.textContent.startsWith("Signed in, the login ends in ")`, `the Accounts dialog with the row the login named ${ADDED}, signed in, the sign-in pane closed and Add an account enabled again`);
     // The list scrolls once it holds the new row, so it is scrolled until that row is the last thing in it, as the view's shot scrolls its column.
     await app.evaluate(`document.querySelector("#accounts-list li:last-child").scrollIntoView({ block: "end" })`);
   },

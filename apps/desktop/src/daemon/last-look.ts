@@ -99,7 +99,7 @@ function isInspection(value: unknown): value is Inspection {
 
 /** Each value a line state's `is` and `why` take beside null (`protocol-work-item.ts#LineState`), as keys, so a value the protocol adds is one the type checker asks for here. */
 const LINE_IS: Record<LineIs, true> = { waiting: true, lapsed: true, working: true, cleared: true, finished: true };
-const LINE_WHY: Record<LineWhy, true> = { question: true, batch: true, request: true, stopped: true, took: true, pane: true, stage: true, between: true, "pane-stage": true, framing: true, lapsed: true, wrote: true, checks: true, check: true, merged: true, closed: true, cleared: true, "pull-request": true, reviewed: true };
+const LINE_WHY: Record<LineWhy, true> = { question: true, batch: true, request: true, stopped: true, took: true, pane: true, stage: true, between: true, usage: true, "pane-stage": true, framing: true, lapsed: true, wrote: true, checks: true, check: true, merged: true, closed: true, cleared: true, "pull-request": true, reviewed: true };
 
 /** Whether a value is null or one of the keys given. */
 const isKeyOrNull = (value: unknown, keys: object): boolean => value === null || (typeof value === "string" && Object.hasOwn(keys, value));

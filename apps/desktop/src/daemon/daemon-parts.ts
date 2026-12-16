@@ -49,6 +49,7 @@ import type { ChainStartSubject } from "./daemon-chain-start";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import type { ChainRunSubject } from "./daemon-chain-run";
 import type { PrerequisitesSubject } from "./daemon-prerequisites";
+import type { UsageHoldSubject } from "./daemon-usage-hold";
 import type { GateSubject } from "./daemon-gate";
 import type { ClientsSubject } from "./daemon-clients";
 import type { Ledger } from "./ledger";
@@ -140,6 +141,8 @@ export interface DaemonParts {
   prerequisites: PrerequisitesSubject;
   /** The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs. */
   chainRun: ChainRunSubject;
+  /** The hold on the usage limit: its turn at a reset, at each change of the values, the share or an account, and at the daemon's start, and the press of "Start now". */
+  usageHold: UsageHoldSubject;
   /** The handler of each kind of message a client sends after its hello. */
   handlers: Handlers;
   /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit. */

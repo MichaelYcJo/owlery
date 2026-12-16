@@ -21,7 +21,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { answered, builds, clean, givenInspection, judges, noted, planOf, runSection, workedAnswers } from "./chain-roles";
 import { client, heldGit, standing, standingWorld } from "./chain-run";
-import { type Cleanups, write } from "./chain-work-item";
+import { type Cleanups, NOW, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until, within } from "./waits";
@@ -289,6 +289,26 @@ describe("a build waits for the work it is built after, and starts once that wor
     });
     const stopped = await next.chain(second, "stopped");
     expect([stopped.says.startsWith("The chain did not start after the work it is built after merged. Agentory/config.json of the worktree names no command under \"Broad gate\""), kinds(stopped), started.filter(({ role }) => role?.role === "crafter").length]).toEqual([true, ["frame"], 1]);
+  });
+
+  it("stops a chain whose hold passed at the daemon's start and whose own pull request merged while it rested, with no build, since no step of its route is left to run (P11, #74 S6)", async () => {
+    const { adapter, started } = noted(framesAfterFirst());
+    const { c, runDir, handMany, restart } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "stop", [FIRST.number, SECOND.number]);
+    await c().until(() => (c().workItem(first)?.chain?.atEnd === true ? true : undefined));
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) rests at the end of a route that opens no pull request.");
+    const worktree = c().workItem(second)?.worktree ?? "";
+    // While no daemon runs, a commit frees the second from the first, and the store holds the second's own pull request #2 merged, as the watch stores one a person opened from its pushed branch and merged; a daemon reads a merged pull request no more.
+    const next = await restart(() => {
+      const plan = readFileSync(join(worktree, SECOND_DIRECTORY, "frame/plan.md"), "utf8");
+      commitPlan(worktree, plan.replace("build-after: #7", "build-after: none"));
+      const stored = JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number }[] }[] };
+      const item = stored.repositories.flatMap(({ workItems }) => workItems).find(({ id }) => id === second);
+      Object.assign(item ?? {}, { pullRequest: { number: 2, url: "https://github.com/owner/project/pull/2", state: "merged", head: "a".repeat(40), pushed: "a".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } });
+      write(runDir, "repositories.json", JSON.stringify(stored));
+    });
+    const stopped = await next.chain(second, "stopped");
+    expect([stopped.says, kinds(stopped), started.filter(({ role }) => role?.role === "crafter").length]).toEqual(["The chain did not start after the work it is built after merged. The work item's pull request #2 merged, so no step of its route is left to run.", ["frame"], 1]);
   });
 
   it("looks the named issue up among the work items of the same base alone, and says that Owlery holds none where the issue's work item has another base (P6)", async () => {

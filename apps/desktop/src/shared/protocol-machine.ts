@@ -75,6 +75,8 @@ export interface Machine {
   heavy: { proposed: number; byCores: number; byMemory: number; set: number | null; queue: HeavyQueued[] };
   /** How many lines of history a pane on screen holds: its proposal, 5,000 on every machine, and the value a person set. The daemon keeps 256 characters of each pane's output for each of those lines. A daemon of an earlier build sends none, and the window then keeps 1,000 lines and draws no row for it. */
   scrollback?: { proposed: number; set: number | null };
+  /** The share of a window of an account's usage limit, as a whole percent, at which a chain's next stage that runs a session waits for the window's reset (`daemon/usage-hold.ts`): its proposal, 90 on every machine, and the value a person set. A daemon of an earlier build sends none, and the window then draws no row for it. */
+  usageHold?: { proposed: number; set: number | null };
 }
 
 /** Where a heavy command stands in the order of those that wait: a work item's broad gate, a command of a work item under review, one of a work item still being built, one in a folder no work item's records name, and a ready worktree's setup, which gives its turn up to any other. */
@@ -101,5 +103,5 @@ export interface HeavyRan {
   highestLoad: number | null;
 }
 
-/** The caps a person sets on the machine, the limit on heavy commands and the scrollback among them. */
-export type Cap = "agents" | "worktrees" | "panes" | "heavyCommands" | "scrollback";
+/** The caps a person sets on the machine, the limit on heavy commands, the scrollback and the share of a usage limit at which runs are held among them. */
+export type Cap = "agents" | "worktrees" | "panes" | "heavyCommands" | "scrollback" | "usageHold";
