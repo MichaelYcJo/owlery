@@ -43,11 +43,11 @@ export interface PullRequest {
   head: string;
   /** The commit the pull request stage or a person's press last pushed; for a pull request the look found open for a work item that stored no open one and the daemon pushed none of (`daemon-pull-request.ts#PullRequestSubject.adopt`), its head when it was found; and for a cleared head the person pushed, whose body the watch rewrote (`daemon-pull-request.ts#PullRequestSubject.followHead`), that head. */
   pushed: string;
-  /** The result of its checks: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
+  /** The result of its checks, the newest run of each check read alone: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
   checks: "none" | "pending" | "passed" | "failed";
   /** Its checks, 50 at most. */
   list: PullRequestCheck[];
-  /** How many checks GitHub listed in all. */
+  /** How many checks GitHub listed in all, a run that a later run of the same check by the same workflow for the same event replaced not counted where Owlery read the event of each run of that check (`daemon/pull-request-checks.ts#newestRuns`). */
   listCount: number;
   /** The daemon's clock at the last read that succeeded. */
   readAt: number;

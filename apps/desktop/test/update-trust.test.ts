@@ -2,9 +2,9 @@
 // The trust in a downloaded update (src/main/update-trust.ts) with stand-ins
 // for the system's tools: which tool runs on what, in which order, what each
 // exit code that is not 0 says, what the unpacked folder has to hold, the
-// version the downloaded app has to name, and that the unpacked folder goes
-// whatever the answer. The tools of the Mac themselves stand in
-// ./update-trust-system.test.ts.
+// version the downloaded app has to name, what a failure that threw says, and
+// that the unpacked folder goes whatever the answer. The tools of the Mac
+// themselves stand in ./update-trust-system.test.ts.
 import { describe, expect, it } from "vitest";
 import { CODESIGN, DITTO, type Ran, SPCTL, teamOf, updateTrust } from "../src/main/update-trust";
 
@@ -100,20 +100,33 @@ describe("updateTrust", () => {
     expect(removed).toEqual([]);
   });
 
-  it("answers an act that threw once the folder was made as an app that could not be checked, and removes that folder", async () => {
-    const removed: string[] = [];
-    const trust = updateTrust({
-      run: async () => ({ code: 0, out: "" }),
-      runningApp: "/Applications/Owlery.app",
-      folder: async () => "/tmp/owlery-update-1",
-      names: async () => {
-        throw new Error("EACCES: permission denied, scandir '/tmp/owlery-update-1'\n    at somewhere");
-      },
-      isFolder: async () => true,
-      remove: async (folder) => void removed.push(folder),
-    });
-    expect(await trust("/cache/a.zip", "0.9.0")).toEqual({ kind: "untrusted", reason: "The downloaded app could not be checked (EACCES: permission denied, scandir '/tmp/owlery-update-1')" });
-    expect(removed).toEqual(["/tmp/owlery-update-1"]);
+  it("answers an act that threw once the folder was made by the error's code alone, and by no code where the error carries none of capitals, digits and underscores, and removes that folder (S5)", async () => {
+    const named = "lstat '/tmp/owlery-update-1/Words a release chose.app'";
+    const cases: [unknown, string][] = [
+      [Object.assign(new Error(`EACCES: permission denied, ${named}\n    at somewhere`), { code: "EACCES" }), "The downloaded app could not be checked (EACCES)"],
+      [Object.assign(new Error(named), { code: "ERR_FS_EISDIR" }), "The downloaded app could not be checked (ERR_FS_EISDIR)"],
+      [new Error(`EACCES: permission denied, ${named}`), "The downloaded app could not be checked"],
+      [Object.assign(new Error(named), { code: "Words a release chose" }), "The downloaded app could not be checked"],
+      [Object.assign(new Error(named), { code: "EACCES " }), "The downloaded app could not be checked"],
+      [Object.assign(new Error(named), { code: "_EACCES" }), "The downloaded app could not be checked"],
+      [Object.assign(new Error(named), { code: 13 }), "The downloaded app could not be checked"],
+      [named, "The downloaded app could not be checked"],
+    ];
+    for (const [thrown, reason] of cases) {
+      const removed: string[] = [];
+      const trust = updateTrust({
+        run: async () => ({ code: 0, out: "" }),
+        runningApp: "/Applications/Owlery.app",
+        folder: async () => "/tmp/owlery-update-1",
+        names: async () => ["Words a release chose.app"],
+        isFolder: async () => {
+          throw thrown;
+        },
+        remove: async (folder) => void removed.push(folder),
+      });
+      expect(await trust("/cache/a.zip", "0.9.0"), reason).toEqual({ kind: "untrusted", reason });
+      expect(removed, reason).toEqual(["/tmp/owlery-update-1"]);
+    }
   });
 
   it("keeps its answer where the unpacked folder could not be removed", async () => {

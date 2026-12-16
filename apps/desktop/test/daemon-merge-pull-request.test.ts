@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { DRAFT_SAYS } from "../src/shared/merge-offer";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
+import { repoView } from "./chain-delegated";
 import { COMMENTS_CALL, PULL_REQUEST_URL } from "./chain-run";
 import { NOW, commitAll, write } from "./chain-work-item";
 import { pressing } from "./merge-pull-request-cases";
@@ -48,10 +49,10 @@ const hotfixKept = (file: string): { hotfixMerges?: unknown; hotfixPullRequests?
 const merges = (calls: string[][]): string[][] => calls.filter(([group, call]) => group === "pr" && call === "merge");
 
 describe("the press of Merge", () => {
-  it("merges at a cleared head into the default branch: it reads the branch's head, the inspection there and the pull request again, merges through gh with the default method and --match-head-commit at that head, stores the merged pull request before the lists that carry it, and the line says Merged (scenario 2)", async () => {
+  it("merges at a cleared head into the default branch: it reads the branch's head, the inspection there and the pull request again, reads the rules on the base, merges through gh with the person's default method where no rule names one and --match-head-commit at that head, stores the merged pull request before the lists that carry it, and the line says Merged (scenario 2)", async () => {
     const p = await pressing();
     p.gh.answer("view", viewed(p.at));
-    p.gh.answer("repo", { out: JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "MERGE" }) });
+    p.gh.answer("repo", repoView("MERGE"));
     p.gh.answer("merge", { held: true });
     const from = p.gh.calls().length;
     const answer = p.press(1);
@@ -61,7 +62,7 @@ describe("the press of Merge", () => {
     p.gh.release("merge");
     expect(await answer).toEqual({ type: "pullRequestMerged", requestId: 1, workItemId: p.a.id, number: 1, url: PULL_REQUEST_URL, under: "cleared" });
     const calls = p.gh.calls().slice(from);
-    expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view", "repo view", "pr merge", "pr view"]);
+    expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view", "repo view", "api repos/{owner}/{repo}/rules/branches/main", "pr merge", "pr view"]);
     expect(merges(calls)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--merge", "--match-head-commit", p.at]]);
     const answered = p.c.messages.findIndex((m) => m.type === "pullRequestMerged");
     const listed = p.c.messages.findIndex((m) => m.type === "inbox" && m.workItems.some((item) => item.id === p.a.id && item.pullRequest?.state === "merged"));
@@ -79,7 +80,7 @@ describe("the press of Merge", () => {
     expect(await p.c.until(() => p.c.workItem(p.a.id)?.hotfix ?? undefined)).toEqual({ prefix: "hotfix/" });
     expect(p.c.workItem(p.a.id)?.inspection?.state).not.toBe("cleared");
     p.gh.answer("view", viewed(p.at));
-    p.gh.answer("repo", { out: JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "SQUASH" }) });
+    p.gh.answer("repo", repoView("SQUASH"));
     p.gh.answer("merge", { err: "GraphQL: Required status check \"inspection\" is expected. (mergePullRequest)", exit: 1 });
     expect(await p.press(1)).toMatchObject({ type: "error", requestId: 1 });
     expect(hotfixKept(p.file).hotfixMerges).toBeUndefined();
@@ -98,6 +99,18 @@ describe("the press of Merge", () => {
     });
     expect(lists.repositories[0]?.hotfixPullRequests ?? 0).toBe(0);
     expect(lists.workItems.find((item) => item.id === p.a.id)?.pullRequest?.state).toBe("merged");
+  });
+
+  it("merges with the method the base's rules allow, against the person's default, after it read the rules on the pull request's base (A1)", async () => {
+    const p = await pressing();
+    p.gh.answer("repo", repoView("MERGE"));
+    p.gh.answer("rules", { out: JSON.stringify([{ type: "pull_request", parameters: { allowed_merge_methods: ["squash"] } }]) });
+    const from = p.gh.calls().length;
+    expect(await p.press(1)).toMatchObject({ type: "pullRequestMerged", requestId: 1, under: "cleared" });
+    expect(p.gh.calls().slice(from).filter(([group, call]) => group === "api" || (group === "pr" && call === "merge"))).toEqual([
+      ["api", "repos/{owner}/{repo}/rules/branches/main"],
+      ["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", p.at],
+    ]);
   });
 
   it("stores the pull request merged where the read after the merge fails", async () => {
@@ -215,7 +228,7 @@ describe("the press of Merge", () => {
     const p = await pressing();
     expect(await p.press(1, 99)).toEqual({ type: "error", requestId: 1, message: "Owlery does not merge the pull request: no work item 99." });
     p.gh.answer("repo", { out: "{}" });
-    expect(await p.press(2)).toEqual({ type: "error", requestId: 2, message: "Owlery does not merge pull request #1, since gh repo view gave no merge method: gh repo view printed no default branch and merge method Owlery reads." });
+    expect(await p.press(2)).toEqual({ type: "error", requestId: 2, message: "Owlery does not merge pull request #1, since gh repo view gave no merge methods: gh repo view printed no default branch and merge methods Owlery reads." });
     renameSync(p.a.worktree, `${p.a.worktree}-moved`);
     expect(await p.press(3)).toEqual({ type: "error", requestId: 3, message: `Owlery does not merge the pull request: the folder of work item ${String(p.a.id)} is gone: ${p.a.worktree}.` });
     renameSync(`${p.a.worktree}-moved`, p.a.worktree);
