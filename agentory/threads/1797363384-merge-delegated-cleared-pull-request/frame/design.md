@@ -58,6 +58,7 @@ In:
 7. **The texts the work makes untrue.** Each place G15 names is rewritten to state H1, H2, H3 or H4, as it states the method or the checks, in the phase that changes what it states.
 8. **The stand-ins of `gh` the existing cases use.** Each case that merges today, under no rule of the base, merges as it does, with the method it asserts, once its stand-in answers the reads items 1, 3 and 4 add.
 9. **Where the cases of the new modules stand.** The cases of `merge-method.ts`, `head-runs.ts`, `base-tip.ts` and `merge-turns.ts` stand in `apps/desktop/test/merge-method.test.ts`, `apps/desktop/test/head-runs.test.ts`, `apps/desktop/test/base-tip.test.ts` and `apps/desktop/test/merge-turns.test.ts`, which the check lines of `## Rule changes` name. The cases of H2 stand in `apps/desktop/test/pull-request-checks.test.ts`, where the cases of `checksOf` stand.
+10. **Where the reading of a pull request's checks stands.** It stands in `apps/desktop/src/daemon/pull-request-checks.ts`: `PASSING_CONCLUSIONS`, `PENDING_CONTEXTS`, `checkOf`, `startedAt`, `newestRuns`, `LISTED_FIRST`, `CHECKS_KEPT`, `checksOf`, `inspectedIn`, and the event read as `readCheckEvents(cli, url, head, rollup)`, which calls `github.ts#ghCall`; `viewPullRequest` in `github.ts` wires it, and its cases stay in `apps/desktop/test/pull-request-checks.test.ts`.
 
 Out, with why:
 
@@ -114,7 +115,7 @@ The daemon outlives the window and sees every work item, pull request, check and
   file: docs/iadd.md
   section: What holds for every workflow
   from: and only while the inspection is cleared at the pull request's head and every check GitHub lists on that head has passed, the check `inspection` having concluded `SUCCESS`: an `inspection` concluded `NEUTRAL` or `SKIPPED` judged nothing and does not pass.
-  to: and only while the inspection is cleared at the pull request's head, that head holds the tip of the base as GitHub holds it, the newest run of every check GitHub lists on that head has passed, the check `inspection` having concluded `SUCCESS`, and the newest run of each workflow of GitHub's Actions on that head has ended and passed: an `inspection` concluded `NEUTRAL` or `SKIPPED` judged nothing and does not pass, and a run of a check that a later run of the same check by the same workflow for the same event on that head replaced is read nowhere. It merges into one base one pull request at a time, the work item made first going first where the merges of several are owed at once, with the method that both the repository and the base's rules on GitHub allow, the person's default method where it is among them. A pull request whose head lacks the base's tip waits, since GitHub runs no check again when a base moves.
+  to: and only while the inspection is cleared at the pull request's head, that head holds the tip of the base as GitHub holds it, the newest run of every check GitHub lists on that head has passed, the check `inspection` having concluded `SUCCESS`, and the newest run of each workflow of GitHub's Actions on that head has ended and passed: an `inspection` concluded `NEUTRAL` or `SKIPPED` judged nothing and does not pass, and a run of a check that a later run of the same check by the same workflow for the same event on that head replaced is read nowhere, except where Owlery cannot read the event of a run, where every run of that check is read. Owlery reads the check `inspection` by its newest run under that name alone, whatever workflow and event GitHub files the run under. It merges into one base one pull request at a time, the work item made first going first where the merges of several are owed at once, with the method that both the repository and the base's rules on GitHub allow, the person's default method where it is among them. A pull request whose head lacks the base's tip waits, since GitHub runs no check again when a base moves.
 - change
   file: docs/iadd.md
   section: What holds for every workflow
@@ -129,7 +130,7 @@ The daemon outlives the window and sees every work item, pull request, check and
   file: docs/iadd.ko.md
   section: 모든 워크플로에 성립하는 것
   from: PR의 head에서 검수가 합격이고 GitHub가 그 head에 늘어놓는 검사가 모두 통과했으며 그중 검사 `inspection`이 `SUCCESS`로 끝난 동안뿐입니다.
-  to: PR의 head에서 검수가 합격이고, 그 head가 GitHub에 있는 base의 끝 커밋을 품고, GitHub가 그 head에 늘어놓는 검사마다 가장 새 실행이 통과했으며 그중 검사 `inspection`이 `SUCCESS`로 끝났고, 그 head에서 GitHub Actions의 워크플로마다 가장 새 실행이 끝나 통과한 동안뿐입니다. 같은 head에서 같은 이벤트로 돈 같은 워크플로의 더 늦은 실행이 대신한 검사 실행은 어디에서도 읽지 않습니다. Owlery는 한 base로 PR을 한 번에 하나씩 머지하고, 여럿의 머지가 한꺼번에 요구되면 먼저 만든 작업이 먼저 가며, 저장소와 base에 걸린 GitHub의 규칙이 함께 허락하는 방식으로, 그 가운데 사람의 기본 방식이 있으면 그것으로 머지합니다. head가 base의 끝 커밋을 품지 않은 PR은 기다립니다. base가 움직여도 GitHub은 검사를 다시 돌리지 않기 때문입니다.
+  to: PR의 head에서 검수가 합격이고, 그 head가 GitHub에 있는 base의 끝 커밋을 품고, GitHub가 그 head에 늘어놓는 검사마다 가장 새 실행이 통과했으며 그중 검사 `inspection`이 `SUCCESS`로 끝났고, 그 head에서 GitHub Actions의 워크플로마다 가장 새 실행이 끝나 통과한 동안뿐입니다. 같은 head에서 같은 이벤트로 돈 같은 워크플로의 더 늦은 실행이 대신한 검사 실행은 어디에서도 읽지 않습니다. 다만 Owlery가 실행의 이벤트를 읽지 못한 검사는 그 검사의 실행을 모두 읽습니다. 검사 `inspection`은 GitHub가 그 실행을 어느 워크플로와 이벤트 아래에 두든 이름만으로 가장 새 실행을 읽습니다. Owlery는 한 base로 PR을 한 번에 하나씩 머지하고, 여럿의 머지가 한꺼번에 요구되면 먼저 만든 작업이 먼저 가며, 저장소와 base에 걸린 GitHub의 규칙이 함께 허락하는 방식으로, 그 가운데 사람의 기본 방식이 있으면 그것으로 머지합니다. head가 base의 끝 커밋을 품지 않은 PR은 기다립니다. base가 움직여도 GitHub은 검사를 다시 돌리지 않기 때문입니다.
 - change
   file: docs/iadd.ko.md
   section: 모든 워크플로에 성립하는 것
@@ -154,7 +155,7 @@ The daemon outlives the window and sees every work item, pull request, check and
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: A check that failed at the pull request's head is an event of the work item,
-  to: A check whose newest run at the pull request's head failed is an event of the work item, and a run that a later run of the same check by the same workflow for the same event replaced is none,
+  to: A check whose newest run at the pull request's head failed, its runs read as [docs/iadd.md *What holds for every workflow*](iadd.md#what-holds-for-every-workflow) 7 reads them, is an event of the work item,
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -179,7 +180,7 @@ The daemon outlives the window and sees every work item, pull request, check and
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: PR의 head에서 실패한 검사는 작업의 사건이고,
-  to: PR의 head에서 가장 새 실행이 실패한 검사는 작업의 사건이고, 같은 이벤트로 돈 같은 워크플로의 더 늦은 실행이 대신한 같은 검사의 실행은 사건이 아니며,
+  to: PR의 head에서 가장 새 실행이 실패한 검사는 작업의 사건이고(검사의 실행은 [docs/iadd.ko.md *모든 워크플로에 성립하는 것*](iadd.ko.md#모든-워크플로에-성립하는-것) 7이 읽는 대로 읽습니다),
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
