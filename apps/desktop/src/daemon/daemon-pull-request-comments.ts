@@ -157,8 +157,9 @@ export class PullRequestCommentsSubject {
    * request held, it sends every client a `pullRequestCommentsChanged`, since
    * the lists carry no text. Where a text's write failed, the read counts as
    * one that failed for when the next is owed (`commentsDue`), so a later read
-   * writes the text, though the events it stores stand. Where the call fails, passes its time limit or is ended by
-   * the close, or its answer does not read, the stored events stay as they
+   * writes the text, though the events it stores stand. Where the call fails,
+   * passes its time limit or is ended by the close, or its answer does not
+   * read, the stored events stay as they
    * were and the log says why, and the read is owed again only `restMs` after
    * it began (`commentsDue`). Where the work item left the watch, the stage
    * stored a pull request in its place, or the work item holds another pull

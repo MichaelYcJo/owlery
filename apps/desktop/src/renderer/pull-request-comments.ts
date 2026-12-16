@@ -2,14 +2,16 @@
 // request, in the view's pull request section under the checks' rows
 // (`frame/design.md` C6 to C8 of #71): the part asks the daemon for the
 // texts with a `readPullRequestComments` where the lists bring events it has
-// not read the texts of, draws a row for each event with a box that picks it,
-// a press of its place opens that place in the Changes tab (./diff-view,
-// `openCommentPlace`), "Hand to the crafter" sends the picked events'
-// `handPullRequestComments` and says what the hand did as the Changes tab's
-// send says it (./view/line-comments, `sentSays`), and "Set aside" sends the
-// picked events' `setAsidePullRequestComments`. What each row says is
-// ./view/pull-request-comments. ./column draws the section and passes the
-// draw this module calls once an answer is held.
+// not read the texts of, and again where the daemon says a text of the work
+// item's events changed (`pullRequestCommentsChanged`), draws a row for each
+// event with a box that picks it, a press of its place opens that place in
+// the Changes tab (./diff-view, `openCommentPlace`), "Hand to the crafter"
+// sends the picked events' `handPullRequestComments` and says what the hand
+// did as the Changes tab's send says it (./view/line-comments, `sentSays`),
+// and "Set aside" sends the picked events' `setAsidePullRequestComments`; a
+// press's answer speaks only in the view of the work item it was pressed in.
+// What each row says is ./view/pull-request-comments. ./column draws the
+// section and passes the draw this module calls once an answer is held.
 import type { ServerMessage } from "../shared/protocol";
 import type { CommentEvent } from "../shared/protocol-github";
 import type { WorkItem } from "../shared/protocol-work-item";

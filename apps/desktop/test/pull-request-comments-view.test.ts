@@ -12,8 +12,8 @@
 // rows and the bot's with their texts, a press of the comment's place opens
 // the Changes tab at that file with its lines marked, and "Set aside" on the
 // picked writing lets the line go, and "Hand to the crafter" on a picked row
-// commits it as a batch of its own. A text GitHub's author edited shows in
-// the view, and a press answered after the person moved to the other work
+// commits it as a batch of its own. A text its author edited on GitHub shows
+// in the view, and a press answered after the person moved to the other work
 // item's view says nothing there. The app starts in the background, so the
 // page keeps its notifications in place of the system's, on the stand-in for
 // `gh` the case names to the start, which puts its folder first on the `PATH`
