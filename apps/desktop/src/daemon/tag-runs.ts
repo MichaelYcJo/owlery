@@ -85,9 +85,9 @@ function failedTagOf(ref: unknown): FailedTag | null {
     const held = newest.get(suite.workflowId);
     if (held === undefined || !(suite.createdAt < held.createdAt)) newest.set(suite.workflowId, suite);
   }
-  const failed = [...newest.values()].filter((suite) => suite.status === "COMPLETED" && suite.conclusion !== null && !PASSING.has(suite.conclusion));
-  const last = failed.reduce<PushSuite | null>((kept, suite) => (kept === null || Date.parse(suite.updatedAt) > Date.parse(kept.updatedAt) ? suite : kept), null);
-  return last === null || last.conclusion === null ? null : { tag, workflow: last.workflow, conclusion: last.conclusion, url: last.url, endedAt: last.updatedAt };
+  const failed = [...newest.values()].filter((suite): suite is PushSuite & { conclusion: string } => suite.status === "COMPLETED" && suite.conclusion !== null && !PASSING.has(suite.conclusion));
+  const last = failed.reduce<(typeof failed)[number] | null>((kept, suite) => (kept === null || Date.parse(suite.updatedAt) > Date.parse(kept.updatedAt) ? suite : kept), null);
+  return last === null ? null : { tag, workflow: last.workflow, conclusion: last.conclusion, url: last.url, endedAt: last.updatedAt };
 }
 
 /**
