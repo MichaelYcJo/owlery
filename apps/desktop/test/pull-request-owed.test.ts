@@ -58,6 +58,11 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ personMerges: ["production"] }))).toEqual({ owed: true, method: "squash" });
   });
 
+  it("owes the merge with a skipped check in the list, as a pull request into a release branch lists the jobs GitHub skipped (#1375, S3)", () => {
+    const skipped = (name: string): PullRequestCheck => ({ name, state: "skipped", link: null });
+    expect(mergeOwed(given({}, { list: [skipped("unit"), skipped("app"), passed("inspection")] }))).toEqual({ owed: true, method: "squash" });
+  });
+
   it("answers that the merge waits on the reads of GitHub where every other condition holds and they were not read, and holds it without them where another condition fails, so a merge held on git and the pull request asks GitHub nothing more (G16)", () => {
     expect(mergeOwed(given({ reads: null }))).toEqual({ owed: "read" });
     expect(mergeOwed(given({ reads: null }, { draft: true }))).toEqual({ owed: false, why: "The pull request is a draft, and Owlery merges none." });
