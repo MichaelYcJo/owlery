@@ -77,6 +77,12 @@ function pickBox(workItemId: number, key: string, label: string, pickable: boole
   return box;
 }
 
+/** Lets every pick go, and unticks the failed checks' boxes, which ./column draws again only where their rows change, so a press's answer leaves no box ticked that names no pick. */
+function letPicksGo(): void {
+  picked.clear();
+  for (const box of document.querySelectorAll<HTMLInputElement>("#pull-request-list input.check-pick")) box.checked = false;
+}
+
 /** The box that picks a check that failed at the pull request's head, which ./column puts at the start of that check's row (`frame/design.md` W1 of #72): a press of "Hand to the crafter" hands it with the picked comments. */
 export function checkPickBox(workItemId: number, pick: CheckPick): HTMLInputElement {
   const box = pickBox(workItemId, pick.key, `Pick the failed check ${pick.name}`, pick.pickable);
@@ -247,7 +253,7 @@ export function takePullRequestCommentsChanged(message: Extract<ServerMessage, {
 /** Takes the daemon's `done`, and answers whether it answered the press of "Set aside" the part waits on: the picks are let go where the view still shows the work item it was pressed on, and the lists that follow carry each event set aside. */
 export function takePullRequestCommentsDone(requestId: number): boolean {
   if (requestId !== settingAside?.requestId) return false;
-  if (pickedOn === settingAside.workItemId) picked.clear();
+  if (pickedOn === settingAside.workItemId) letPicksGo();
   settingAside = undefined;
   drawn = undefined;
   redraw();
@@ -259,7 +265,7 @@ export function takePullRequestCommentsHanded(message: Extract<ServerMessage, { 
   if (message.requestId !== handing?.requestId) return false;
   handing = undefined;
   if (pickedOn === message.workItemId) {
-    picked.clear();
+    letPicksGo();
     handed = sentSays(message);
   }
   drawn = undefined;

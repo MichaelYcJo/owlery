@@ -225,8 +225,14 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     const record = join(a!.worktree, dirname(routing), "trail", "comments", "batch-1.md");
     writeFileSync(record, `${readFileSync(record, "utf8").replace(/\n*$/u, "\n")}\n\`\`\`iadd\nverdict: rejected\nanswer: The rows stay as they are.\n\`\`\`\n`);
     git(a!.worktree, "commit", "--quiet", "-am", "chore: record the fix pass of line comments, batch 1");
-    // The pick of the bot's comment the first case's refused hand kept is let go, so the check is picked alone.
-    await app.evaluate(`(() => { const box = document.querySelector('${PART} li[data-event="conversation:302"] input[type="checkbox"]'); if (box.checked) box.click(); })()`);
+    // The bot's comment, whose pick the first case's refused hand kept, and the check are picked together: "Set aside" sets the comment aside alone, since a failed check is not set aside, and the press lets both picks go.
+    const BOT_BOX = `${PART} li[data-event="conversation:302"] input[type="checkbox"]`;
+    await app.evaluate(`(() => { const box = document.querySelector('${BOT_BOX}'); if (!box.checked) box.click(); })()`);
+    await app.evaluate(`document.querySelector("${ROW} input.check-pick").scrollIntoView({ block: "nearest" })`);
+    await app.click(`${ROW} input.check-pick`);
+    await app.evaluate(`document.querySelector("${PART} button.set-aside").scrollIntoView({ block: "nearest" })`);
+    await app.click(`${PART} button.set-aside`);
+    await app.until(`document.querySelector('${PART} li[data-event="conversation:302"] .comment-state')?.textContent === "Set aside" && document.querySelector("${PART} .comments-refused").textContent === "" && !document.querySelector("${ROW} input.check-pick").checked`, "the bot's comment set aside alone, with no refusal, and the check's pick let go");
     await app.evaluate(`document.querySelector("${ROW} input.check-pick").scrollIntoView({ block: "nearest" })`);
     await app.click(`${ROW} input.check-pick`);
     await app.until(`!document.querySelector("${PART} button.hand").disabled && document.querySelector("${PART} button.set-aside").disabled`, "Hand to the crafter pressable, and Set aside not, once the check alone is picked");
