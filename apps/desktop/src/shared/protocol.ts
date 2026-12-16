@@ -30,7 +30,7 @@ import type { BackRecords } from "./protocol-back-records";
 import type { ListedConversation } from "./protocol-conversations";
 import type { DiffFileBody, DiffFileEntry, DiffHunk, DiffSide, DiffSource, TurnInfo } from "./protocol-diff";
 import type { FolderRead, WorktreeFileRead } from "./protocol-files";
-import type { ListedIssue } from "./protocol-github";
+import type { CommentEvent, ListedIssue } from "./protocol-github";
 import type { FileSave, FileSaved, IndexAct } from "./protocol-hand-git";
 import type { LedgerEntry } from "./protocol-ledger";
 import type { LineComment, SpanEnd } from "./protocol-line-comments";
@@ -180,6 +180,12 @@ export type ClientMessage =
   | { type: "readGateOutput"; requestId: number; workItemId: number }
   // Asks for the text the daemon keeps of what GitHub gave of a check that failed at the head of a work item's pull request, by the check's name as the work item's pull request lists it among its `failedChecks` (`protocol-github.ts#FailedCheck`). The daemon answers with a `checkOutput`, and with an `error` that holds its sentence for an id it lists no work item under, for a work item whose stored pull request holds no failed check of that name, and for a failed check whose `output` is not `kept` or whose text is gone. A daemon of an earlier build answers with an `error` that carries `unknown`.
   | { type: "readCheckOutput"; requestId: number; workItemId: number; name: string }
+  // Asks for the texts the daemon keeps of what logins other than the person's own wrote on a work item's pull request, its `comments` (`protocol-github.ts#CommentEvent`). The daemon answers with a `pullRequestComments`, and with an `error` that holds its sentence for an id it lists no work item under and for a work item whose stored pull request holds no comment event. A daemon of an earlier build answers with an `error` that carries `unknown`.
+  | { type: "readPullRequestComments"; requestId: number; workItemId: number }
+  // Sets aside the comment events of a work item's pull request that `events` names by their kind and id: each takes `set aside` as its `taken`, holds the work item's line no more and stays listed. The daemon answers with `done` and sends every client the lists, and with an `error` that holds its sentence, setting nothing aside, for an id it lists no work item under, for an empty list, and for an event the stored pull request does not hold or holds handed to the crafter. A daemon of an earlier build answers with an `error` that carries `unknown`.
+  | { type: "setAsidePullRequestComments"; requestId: number; workItemId: number; events: Pick<CommentEvent, "kind" | "id">[] }
+  // Hands the comment events of a work item's pull request that `events` names by their kind and id to the crafter as one batch, taken in the order of the work item's line comments' messages (`readLineComments`): the daemon writes them, in the order of the pull request's `comments`, as the record `trail/comments/batch-<N>.md` of the work item's directory, each with its place, its author, what it is, its address, GitHub's diff hunk and its text, commits it alone, starts the work item's chain where the daemon ran one for it, and answers with a `lineCommentsSent` as a `sendLineComments` does. Once the commit stands each handed event takes the batch's number as its `taken`, and every client is sent the lists. The work item's pending line comments stay pending. It answers with an `error` whose sentence says why, nothing written and nothing handed, for each refusal of a `sendLineComments` but the one of no pending comment, and for an empty list, an entry that names no event, an event the stored pull request does not hold or holds handed, one with no words, one whose text the daemon keeps none of, and a comment on a path a `location:` line cannot name. A daemon of an earlier build answers with an `error` that carries `unknown`.
+  | { type: "handPullRequestComments"; requestId: number; workItemId: number; events: Pick<CommentEvent, "kind" | "id">[] }
   // Stops a headless session that is working: its run is stopped, and it is `failed`, with `stopped` set to `request`. A session that is not working is left as it is. The daemon answers with `done`, and with an `error` for an id it does not list.
   | { type: "stopHeadless"; requestId: number; id: number }
   // Asks for the cost ledger of one work item, archived or not: the entries of the stages that ended in it since its `createdAt`. The daemon answers with a `ledger`, and with an `error` for an id it lists no work item under, as a deleted work item's.
@@ -305,6 +311,10 @@ export type ServerMessage =
   | { type: "gateOutput"; requestId: number; workItemId: number; text: string; cut: boolean }
   // Answers a `readCheckOutput`: the failed check's name and the whole id of the head it failed at, as its event holds them, and the text the daemon keeps of what GitHub gave of the failure, its last characters as many as the daemon keeps at most (`CHECK_OUTPUT_CHARS` of `src/daemon/check-output.ts`). `cut` says that the text is as long as that bound, so it may open after the start of what GitHub gave. The daemon keeps the text in its run folder, so a daemon started later answers the same.
   | { type: "checkOutput"; requestId: number; workItemId: number; name: string; head: string; text: string; cut: boolean }
+  // Answers a `readPullRequestComments`: the text the daemon keeps of each comment event of the work item's stored pull request, by the event's kind and id, in the order of its `comments`, an event whose text the daemon keeps none of left out. The daemon keeps the texts in its run folder, so a daemon started later answers the same.
+  | { type: "pullRequestComments"; requestId: number; workItemId: number; texts: { kind: CommentEvent["kind"]; id: number; text: string }[] }
+  // Tells every client that a comments read wrote a new text for an event the work item's stored pull request already held, as for one its author edited on GitHub. The lists carry no text, so a client that shows the texts of that work item reads them again with a `readPullRequestComments`. A client of an earlier build lets it go.
+  | { type: "pullRequestCommentsChanged"; workItemId: number }
   // Answers a `planRecords` with what a setup of the repository `id` would do.
   | { type: "recordsPlan"; requestId: number; id: number; plan: RecordsPlan }
   // Answers a `listSource` with what the source holds at the commit its `HEAD` names.

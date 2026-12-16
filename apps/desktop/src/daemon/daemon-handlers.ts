@@ -70,8 +70,8 @@ export interface Subjects {
   reads: ReadsSubject;
   diffs: DiffsSubject;
   mergePullRequest: Pick<MergePullRequestSubject, "mergePullRequest">;
-  /** The watch's handler: the read of a failed check's output, which the root sends the subject's answer to. */
-  pullRequest: { readCheckOutput: Handler<"readCheckOutput"> };
+  /** The watch's handlers: the read of a failed check's output, the read of the texts of what others wrote on the pull request and the set aside of what they wrote, each of which the root sends the subject's answer to. */
+  pullRequest: { readCheckOutput: Handler<"readCheckOutput">; readPullRequestComments: Handler<"readPullRequestComments">; setAsidePullRequestComments: Handler<"setAsidePullRequestComments"> };
   lineComments: LineCommentsSubject;
   handGit: HandGitSubject;
   /** The clients' connection's handlers, which the root builds after the table. */
@@ -153,6 +153,8 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     openPullRequest: (socket, message) => openPullRequest.openAtRequest(socket, message),
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
     readCheckOutput: (socket, message) => pullRequest.readCheckOutput(socket, message),
+    readPullRequestComments: (socket, message) => pullRequest.readPullRequestComments(socket, message),
+    setAsidePullRequestComments: (socket, message) => pullRequest.setAsidePullRequestComments(socket, message),
     startInspection: (socket, message) => chainStart.startInspection(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
     readRecordFile: (socket, message) => reads.readRecordFile(socket, message),
@@ -166,6 +168,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     editLineComment: (socket, message) => lineComments.editLineComment(socket, message),
     removeLineComment: (socket, message) => lineComments.removeLineComment(socket, message),
     sendLineComments: (socket, message) => lineComments.sendLineComments(socket, message),
+    handPullRequestComments: (socket, message) => lineComments.handPullRequestComments(socket, message),
     changeIndex: (socket, message) => handGit.changeIndex(socket, message),
     commitStaged: (socket, message) => handGit.commitStaged(socket, message),
     pushWorkItem: (socket, message) => handGit.pushWorkItem(socket, message),

@@ -149,7 +149,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(calls[0]).toEqual(["pr", "list", "--head", a.branch, "--state", "open", "--json", "number,url,headRefOid,body"]);
     const file = calls[1]?.[calls[1].indexOf("--body-file") + 1] ?? "";
     expect(calls[1]).toEqual(["pr", "create", "--head", a.branch, "--title", "Cleared work", "--body-file", file, "--base", "main"]);
-    expect(calls[2]).toEqual(["pr", "view", PULL_REQUEST_URL, "--json", "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,mergeCommit,statusCheckRollup,mergeable,mergeStateStatus"]);
+    expect(calls[2]).toEqual(["pr", "view", PULL_REQUEST_URL, "--json", "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,mergeCommit,statusCheckRollup,mergeable,mergeStateStatus,updatedAt"]);
     // gh asks nothing and colours nothing.
     expect(gh.environments()).toEqual(["1 1", "1 1", "1 1"]);
     // The body's file was the daemon's, outside the worktree, and is gone once the stage ended.
@@ -226,6 +226,50 @@ describe("the pull request stage of a work item's chain", () => {
     expect(chain.says).toBe(`Pull request #1 carries the inspection at ${cleared.slice(0, 7)}.`);
     expect(c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", head: earlier, pushed: at });
     expect(kinds(chain).slice(-4)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+  });
+
+  it("carries what other logins wrote on the open pull request, with the person's set aside, into the pull request the stage stores at a later head of it, stores nothing of a comments read under way across the stage, and reads the comments again at the next read of the watch (#71 C11)", async () => {
+    // Every read of the watch is the case's own, through a readLists, so no read of the daemon's timer comes between its steps.
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), prPollMs: 60_000, prRestPollMs: 60_000 });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    const earlier = head(a.worktree);
+    const viewed = (updatedAt: string) => gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: earlier, baseRefName: "main", mergedAt: null, statusCheckRollup: [], updatedAt }) });
+    const review = { databaseId: 1, url: `${PULL_REQUEST_URL}#pullrequestreview-1`, body: "Please rename it.", state: "CHANGES_REQUESTED", submittedAt: "2026-12-16T09:01:00Z", author: { __typename: "User", login: "lee" } };
+    const said = (id: number) => ({ databaseId: id, url: `${PULL_REQUEST_URL}#issuecomment-${String(id)}`, body: "Could you split this?", createdAt: `2026-12-16T09:0${String(id)}:00Z`, author: { __typename: "User", login: "dana" } });
+    const written = (updatedAt: string, conversation: unknown[]) => JSON.stringify({ data: { viewer: { login: "me" }, repository: { pullRequest: { updatedAt, comments: { nodes: conversation }, reviews: { nodes: [review] }, reviewThreads: { nodes: [] } } } } });
+    const reads = (requestId: number) => c.send({ type: "readLists", requestId });
+    viewed("2026-12-16T09:10:00Z");
+    gh.answer("comments", { out: written("2026-12-16T09:10:00Z", [said(3)]) });
+    reads(1);
+    await c.until(() => (c.workItem(a.id)?.pullRequest?.comments?.length === 2 ? true : undefined));
+    c.send({ type: "setAsidePullRequestComments", requestId: 2, workItemId: a.id, events: [{ kind: "review", id: 1 }] });
+    await c.until(() => (c.workItem(a.id)?.pullRequest?.comments?.[0]?.taken === "set aside" ? true : undefined));
+    const before = c.workItem(a.id)?.pullRequest?.comments;
+    // The next comments read, which gives a second comment, is held across a chain that clears a later head and carries it to the pull request.
+    viewed("2026-12-16T09:20:00Z");
+    gh.answer("comments", { held: true, out: written("2026-12-16T09:20:00Z", [said(3), said(5)]) });
+    reads(3);
+    await until(() => (gh.commentReads().length === 2 ? true : undefined), "the held comments read");
+    gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: earlier, body: "" }]) });
+    write(a.worktree, "feature.txt", "A greeting, edited\n");
+    commitAll(a.worktree, "feat: edit the greeting");
+    const chain = await again(c, a.id, "rested");
+    expect(kinds(chain).at(-1)).toEqual(["pull-request", "finished"]);
+    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ pushed: head(a.worktree), comments: before });
+    gh.release("comments");
+    // A wait that measures time on purpose: the read let go would store its second comment within it.
+    await pause(500, "no store once the read is let go");
+    expect(c.workItem(a.id)?.pullRequest?.comments).toEqual(before);
+    // The read across the stage stored nothing, so the next read of the watch owes it again, and keeps the set aside.
+    reads(4);
+    const after = await c.until(() => (c.workItem(a.id)?.pullRequest?.comments?.length === 3 ? c.workItem(a.id)?.pullRequest?.comments : undefined));
+    expect(after?.map(({ id, taken }) => [id, taken])).toEqual([
+      [1, "set aside"],
+      [3, null],
+      [5, null],
+    ]);
   });
 
   it("stores the checks its read of the pull request gives, and the watch reads the pull request again a short wait after the stage, though it listed no check, since GitHub lists the checks a push starts only later", async () => {

@@ -517,7 +517,7 @@ export class Daemon {
       checkIdle: () => this.clientsSubject.checkIdle(),
       queueChange: (step) => this.queueChange(step),
       readBranchNow: (workItemId) => this.reads.readBranchNow(workItemId),
-      dropKept: (workItemId) => (this.gate.dropGateOutput(workItemId), this.pullRequest.dropCheckOutputs(workItemId)),
+      dropKept: (workItemId) => (this.gate.dropGateOutput(workItemId), this.pullRequest.dropTexts(workItemId)),
       comments: this.comments,
       stopGate: (workItemId, by, why) => this.gate.stopGate(workItemId, by, why),
       commitBounds: () => this.commitBounds(),
@@ -579,7 +579,7 @@ export class Daemon {
       broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
       readBranch: (held) => this.reads.readBranch(held),
-      dropKept: (workItemId) => (this.gate.dropGateOutput(workItemId), this.pullRequest.dropCheckOutputs(workItemId)),
+      dropKept: (workItemId) => (this.gate.dropGateOutput(workItemId), this.pullRequest.dropTexts(workItemId)),
       dropPaneRecords: (ids) => this.resume.dropWorkItems(ids),
       commandEnvironment: () => this.pullRequest.commandEnvironment(),
       githubCli: (env, worktree, does) => this.pullRequest.githubCli(env, worktree, does),
@@ -616,7 +616,7 @@ export class Daemon {
       workflowOf,
     });
     this.diffs = new DiffsSubject({ store: this.store, turns: this.turns, isClosed: () => this.closed, send: (socket, message) => this.clientsSubject.send(socket, message) });
-    this.lineComments = new LineCommentsSubject({ store: this.store, comments: this.comments, chains: this.chains, diffs: this.diffs, workflowOf, now: options.now ?? Date.now, isClosed: () => this.closed, send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox(), broadcast: (message) => this.clientsSubject.broadcast(message), whyNoRun: (id) => this.workItems.whyNoRun(id), works: (id) => this.workItems.works(id), paneStageOf: (item) => this.workItems.paneStageOf(item), inWorktree: (worktree, act) => this.word.inWorktree(worktree, act), startChain: (id, byPerson) => this.startChain(id, byPerson), readBranchNow: (id) => this.reads.readBranchNow(id), commitBounds: () => this.commitBounds() });
+    this.lineComments = new LineCommentsSubject({ store: this.store, comments: this.comments, chains: this.chains, diffs: this.diffs, workflowOf, now: options.now ?? Date.now, isClosed: () => this.closed, send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox(), broadcast: (message) => this.clientsSubject.broadcast(message), whyNoRun: (id) => this.workItems.whyNoRun(id), works: (id) => this.workItems.works(id), paneStageOf: (item) => this.workItems.paneStageOf(item), inWorktree: (worktree, act) => this.word.inWorktree(worktree, act), startChain: (id, byPerson) => this.startChain(id, byPerson), readBranchNow: (id) => this.reads.readBranchNow(id), commitBounds: () => this.commitBounds(), commentText: (id, event) => this.pullRequest.commentText(id, event) });
     this.handGit = new HandGitSubject({
       store: this.store,
       turns: this.wordCommits,
@@ -642,7 +642,7 @@ export class Daemon {
       workItems: this.workItems,
       word: this.word,
       repositories: this.repositories,
-      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(), broadcast: (message) => this.clientsSubject.broadcast(message),
       chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain),
       inspectionOf: (item, head) => this.reads.inspectionOf(item, head),
     });
@@ -700,7 +700,7 @@ export class Daemon {
       runGate: (held, directory, standing, round, base, check, run) => this.gate.runGate(held, directory, standing, round, base, check, run),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, releases: this.releases, gate: this.gate, openPullRequest: this.openPullRequest, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, mergePullRequest: this.mergePullRequest, pullRequest: { readCheckOutput: (socket, message) => this.clientsSubject.send(socket, this.pullRequest.answerCheckOutput(message)) }, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, releases: this.releases, gate: this.gate, openPullRequest: this.openPullRequest, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, mergePullRequest: this.mergePullRequest, pullRequest: { readCheckOutput: (socket, message) => this.clientsSubject.send(socket, this.pullRequest.answerCheckOutput(message)), readPullRequestComments: (socket, message) => this.clientsSubject.send(socket, this.pullRequest.answerComments(message)), setAsidePullRequestComments: (socket, message) => this.clientsSubject.send(socket, this.pullRequest.setAsideComments(message)) }, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,

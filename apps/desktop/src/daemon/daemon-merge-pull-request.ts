@@ -30,6 +30,7 @@ import type { PullRequest } from "../shared/protocol-github";
 import { mergeOffer } from "../shared/merge-offer";
 import type { CommitMark } from "../shared/protocol-work-item";
 import { branchHead } from "./branch-since-base";
+import { withComments } from "./comment-events";
 import { workItemDirectory } from "./decision-record";
 import { commitMarks } from "./inspection-sheet-records";
 import type { WorkItemsSubject } from "./daemon-work-items";
@@ -205,7 +206,7 @@ export class MergePullRequestSubject {
     if (this.closing.signal.aborted) throw new Refused("The daemon closed before Owlery stored the merge.");
     // The answer goes before the lists that carry the merge (`mergePullRequest`), and the record of a hotfix merge before the answer.
     if (under === "hotfix") this.uses.store.addHotfixMerge(repository.id, { workItemId: item.id, branch, number: merged.number, url: merged.url, at: now() });
-    this.uses.store.setWorkItem(item.id, { pullRequest: merged });
+    this.store(item.id, merged, false);
     return { merged, under };
   }
 
@@ -241,9 +242,18 @@ export class MergePullRequestSubject {
     return offer.is;
   }
 
-  /** Stores the pull request with the work item, where the daemon has not closed and the work item is still listed, and sends every client the lists where it changed. */
-  private store(workItemId: number, pullRequest: PullRequest): void {
+  /**
+   * Stores the pull request with the work item, where the daemon has not
+   * closed and the work item is still listed, and sends every client the
+   * lists where it changed and `lists` is true. The comment events go as the
+   * store holds them now, and not as the press copied them before it asked
+   * `gh`: a comments read, a set aside or a hand may have stored them
+   * meanwhile (`daemon-pull-request-comments.ts`, `daemon-line-comments.ts`),
+   * as the watch's read keeps them (`daemon-pull-request.ts#PullRequestSubject.readPullRequest`).
+   */
+  private store(workItemId: number, pullRequest: PullRequest, lists = true): void {
     if (this.closing.signal.aborted) return;
-    if (this.uses.store.setWorkItem(workItemId, { pullRequest }) === true) this.uses.broadcastInbox();
+    const current = this.uses.store.workItem(workItemId)?.item.pullRequest;
+    if (this.uses.store.setWorkItem(workItemId, { pullRequest: withComments(pullRequest, current?.comments ?? []) }) === true && lists) this.uses.broadcastInbox();
   }
 }
