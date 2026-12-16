@@ -95,6 +95,8 @@ export interface PullRequestUses {
   repositories: Pick<RepositoriesSubject, "personMergesOf">;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
+  /** Sends every client a message (`daemon-pull-request-comments.ts#CommentsUses.broadcast`). */
+  broadcast: (message: ServerMessage) => void;
   /** Stores a work item's chain and sends every client the lists that carry it. */
   chainSet: (workItemId: number, chain: Chain) => void;
   /** The acts of the reads the pull request calls. */
@@ -170,7 +172,7 @@ export class PullRequestSubject {
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
     this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => this.adopt(held, url) });
     this.outputs = new KeptOutputs(options.runDir);
-    this.comments = new PullRequestCommentsSubject(options.runDir, { store: this.store, cli: async (worktree) => this.watchCli(await this.commandEnvironment(), worktree), watched: (id) => this.watched().some(({ item }) => item.id === id), now: () => (this.options.now ?? Date.now)(), restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, isClosed: () => this.closed, broadcastInbox: () => this.broadcastInbox() });
+    this.comments = new PullRequestCommentsSubject(options.runDir, { store: this.store, cli: async (worktree) => this.watchCli(await this.commandEnvironment(), worktree), watched: (id) => this.watched().some(({ item }) => item.id === id), now: () => (this.options.now ?? Date.now)(), restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, isClosed: () => this.closed, broadcastInbox: () => this.broadcastInbox(), broadcast: uses.broadcast });
   }
 
   /** Whether the daemon closed (`PullRequestUses.isClosed`). */

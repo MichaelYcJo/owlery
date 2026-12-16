@@ -63,7 +63,7 @@ import { findable, finding, openFind, stepFind } from "./find-bar";
 import { closeFront, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
 import { takeCheckOutput, takeCheckOutputRefusal } from "./check-output";
-import { takePullRequestComments, takePullRequestCommentsDone, takePullRequestCommentsHanded, takePullRequestCommentsRefusal } from "./pull-request-comments";
+import { takePullRequestComments, takePullRequestCommentsChanged, takePullRequestCommentsDone, takePullRequestCommentsHanded, takePullRequestCommentsRefusal } from "./pull-request-comments";
 import { takeMerged, takeMergeRefusal } from "./merge-pull-request";
 import { takeOpened, takeOpenRefused } from "./open-pull-request";
 import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
@@ -624,6 +624,8 @@ const HANDLERS: Handlers = {
     // The texts of what others wrote on the view's work item's pull request, which its section asked for. An answer to an earlier ask is let go.
     takePullRequestComments(message);
   },
+  // The daemon's word that a text of what others wrote on a work item's pull request changed, which the section then reads again where it shows that work item.
+  pullRequestCommentsChanged: takePullRequestCommentsChanged,
   backRecords(message) {
     // The records of the inspection of the view's work item, which its back asked for. An answer to an earlier ask is let go.
     takeBackRecords(message.requestId, message.records);

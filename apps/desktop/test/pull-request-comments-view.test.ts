@@ -11,7 +11,8 @@
 // rows and the bot's with their texts, a press of the comment's place opens
 // the Changes tab at that file with its lines marked, and "Set aside" on the
 // picked writing lets the line go, and "Hand to the crafter" on a picked row
-// commits it as a batch of its own. The app starts in the background, so the
+// commits it as a batch of its own. A text GitHub's author edited shows in
+// the view. The app starts in the background, so the
 // page keeps its notifications in place of the system's, on the stand-in for
 // `gh` the case names to the start, which puts its folder first on the `PATH`
 // the login shell answers with (`built-app.ts#BuiltApp.start`), so nothing
@@ -42,8 +43,8 @@ describe("what others wrote on a work item's pull request, in the built app", ()
   const SAYS = '#inbox-lines button[data-work-item="1"] .says';
   const PART = "#pull-request-comments";
 
-  /** The answer of the comments read, at the pull request's `updatedAt`: the viewer `person`, a review of lee's that requests changes, kim's comment on the lines `first` to `last` of the file at `path` at the head, and a bot's comment in the conversation. */
-  const written = (updatedAt: string, path: string, first: number, last: number): string => {
+  /** The answer of the comments read, at the pull request's `updatedAt`: the viewer `person`, a review of lee's that requests changes, which says `asks`, kim's comment on the lines `first` to `last` of the file at `path` at the head, and a bot's comment in the conversation. */
+  const written = (updatedAt: string, path: string, first: number, last: number, asks = "Please keep the rows of the last day."): string => {
     const who = (type: string, login: string) => ({ __typename: type, login });
     const line = { databaseId: 501, url: `${PULL_REQUEST_URL}#discussion_r501`, body: "Name the reviewer here.", createdAt: "2026-12-15T09:25:00Z", diffHunk: "@@ -0,0 +1,2 @@", commit: { oid: at }, originalCommit: { oid: at }, author: who("User", "kim") };
     return JSON.stringify({
@@ -53,7 +54,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
           pullRequest: {
             updatedAt,
             comments: { nodes: [{ databaseId: 302, url: `${PULL_REQUEST_URL}#issuecomment-302`, body: "Coverage: 91%.", createdAt: "2026-12-15T09:31:00Z", author: who("Bot", "coverage-report") }] },
-            reviews: { nodes: [{ databaseId: 401, url: `${PULL_REQUEST_URL}#pullrequestreview-401`, body: "Please keep the rows of the last day.", state: "CHANGES_REQUESTED", submittedAt: "2026-12-15T09:20:00Z", author: who("User", "lee") }] },
+            reviews: { nodes: [{ databaseId: 401, url: `${PULL_REQUEST_URL}#pullrequestreview-401`, body: asks, state: "CHANGES_REQUESTED", submittedAt: "2026-12-15T09:20:00Z", author: who("User", "lee") }] },
             reviewThreads: { nodes: [{ isResolved: false, isOutdated: false, path, line: last, startLine: first, originalLine: last, originalStartLine: first, diffSide: "RIGHT", subjectType: "LINE", comments: { nodes: [line] } }] },
           },
         },
@@ -179,5 +180,16 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.click(`${PART} .comment-place`);
     const markedInSight = `(() => { const marked = [...document.querySelectorAll('#changes .diff-file[data-path="${long}"] .cm-line.diff-marked')]; const tab = document.getElementById("changes").getBoundingClientRect(); return marked.length === 2 && marked.map((line) => line.textContent).join() === "line 250,line 251" && marked.every((line) => { const box = line.getBoundingClientRect(); return box.top >= tab.top && box.bottom <= tab.bottom; }); })()`;
     await app.until(markedInSight, "the long file's lines 250 and 251 marked and in sight in the Changes tab");
+  });
+
+  it("shows a comment's new text once its author edited it on GitHub, though its event and the lists are the same (C6, C10, H2)", async () => {
+    const REVIEW_TEXT = `${PART} li[data-event="review:401"] .comment-text`;
+    await app.click(LINE);
+    await app.until(`document.querySelector('${REVIEW_TEXT}')?.textContent === "Please keep the rows of the last day."`, "the review's text as lee first wrote it");
+    // Lee edited the review, which moved the pull request's updatedAt and changes no field of its event.
+    gh.answer("view", { out: viewed("2026-12-16T12:00:00Z") });
+    gh.answer(COMMENTS_CALL, { out: written("2026-12-16T12:00:00Z", "notes/long.txt", 250, 251, "Please keep the rows of the last two days.") });
+    await app.click("#refresh-lists");
+    await app.until(`document.querySelector('${REVIEW_TEXT}')?.textContent === "Please keep the rows of the last two days."`, "the review's text as lee edited it");
   });
 });

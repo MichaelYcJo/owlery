@@ -208,6 +208,13 @@ export function takePullRequestComments(message: Extract<ServerMessage, { type: 
   return true;
 }
 
+/** Takes the daemon's word that a text of a work item's events changed: where the part holds its read of that work item's texts, it lets the read go and draws again, which asks for the texts. */
+export function takePullRequestCommentsChanged(message: Extract<ServerMessage, { type: "pullRequestCommentsChanged" }>): void {
+  if (read?.workItemId !== message.workItemId) return;
+  read = null;
+  redraw();
+}
+
 /** Takes the daemon's `done`, and answers whether it answered the press of "Set aside" the part waits on: the picks are let go, and the lists that follow carry each event set aside. */
 export function takePullRequestCommentsDone(requestId: number): boolean {
   if (requestId !== settingAside) return false;

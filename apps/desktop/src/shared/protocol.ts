@@ -312,6 +312,8 @@ export type ServerMessage =
   | { type: "checkOutput"; requestId: number; workItemId: number; name: string; head: string; text: string; cut: boolean }
   // Answers a `readPullRequestComments`: the text the daemon keeps of each comment event of the work item's stored pull request, by the event's kind and id, in the order of its `comments`, an event whose text the daemon keeps none of left out. The daemon keeps the texts in its run folder, so a daemon started later answers the same.
   | { type: "pullRequestComments"; requestId: number; workItemId: number; texts: { kind: CommentEvent["kind"]; id: number; text: string }[] }
+  // Tells every client that a comments read wrote a new text for an event the work item's stored pull request already held, as for one its author edited on GitHub. The lists carry no text, so a client that shows the texts of that work item reads them again with a `readPullRequestComments`. A client of an earlier build lets it go.
+  | { type: "pullRequestCommentsChanged"; workItemId: number }
   // Answers a `planRecords` with what a setup of the repository `id` would do.
   | { type: "recordsPlan"; requestId: number; id: number; plan: RecordsPlan }
   // Answers a `listSource` with what the source holds at the commit its `HEAD` names.

@@ -99,7 +99,7 @@ export function handPicked(pullRequest: PullRequest | null, workItemId: number, 
     if (event === undefined) return `The pull request of work item ${String(workItemId)} holds no ${named(ref)}.`;
     if (typeof event.taken === "number") return `The ${named(ref)} was handed to the crafter in batch ${String(event.taken)} already.`;
     if (!event.words) return `The ${named(ref)} holds no words to hand to the crafter.`;
-    if (textOf(event) === null) return `Owlery keeps no text of the ${named(ref)}, so it cannot hand it. Refresh, and hand it once the view shows its text.`;
+    if (textOf(event) === null) return `Owlery keeps no text of the ${named(ref)}, so it cannot hand it. Owlery reads the text from GitHub again at a later read of the pull request; hand it once the view shows it.`;
     if (event.place !== null && !locatable(event.place.path)) return `Owlery cannot hand the ${named(ref)}: it is on \`${event.place.path}\`, and a review finding's location cannot name a path that holds white space, a colon, a \`#\` or a backtick, or that opens with \`/\`.`;
   }
   return stored.flatMap((event) => {

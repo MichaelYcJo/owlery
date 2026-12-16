@@ -41,24 +41,24 @@ export class KeptComments {
     return this.runDir === undefined ? undefined : join(this.runDir, COMMENT_TEXTS_FOLDER, String(workItemId));
   }
 
-  /** Keeps an event's text, writing it only where it differs from the text kept, and answers whether the event's text is kept now: false where the write failed. */
-  keep(workItemId: number, event: CommentRef, text: CommentText): boolean {
+  /** Keeps an event's text, writing it only where it differs from the text kept, and answers what it did: `same` where the text kept was the one given, `written` where it wrote the one given, and `failed` where the write failed, so the event's text is not kept now. */
+  keep(workItemId: number, event: CommentRef, text: CommentText): "same" | "written" | "failed" {
     const kept = this.read(workItemId, event);
-    if (kept !== null && kept.text === text.text && kept.hunk === text.hunk) return true;
+    if (kept !== null && kept.text === text.text && kept.hunk === text.hunk) return "same";
     const folder = this.folder(workItemId);
     if (folder === undefined) {
       const texts = this.memory.get(workItemId) ?? new Map<string, CommentText>();
       texts.set(commentFileName(event), { text: text.text, hunk: text.hunk });
       this.memory.set(workItemId, texts);
-      return true;
+      return "written";
     }
     try {
       mkdirSync(folder, { recursive: true, mode: 0o700 });
       writeWholeFile(join(folder, commentFileName(event)), JSON.stringify({ text: text.text, hunk: text.hunk }));
-      return true;
+      return "written";
     } catch (error) {
       console.error(`the text of the ${event.kind} ${String(event.id)} of work item ${String(workItemId)} was not written: ${error instanceof Error ? error.message : String(error)}`);
-      return false;
+      return "failed";
     }
   }
 

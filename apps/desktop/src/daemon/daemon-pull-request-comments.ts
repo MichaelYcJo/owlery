@@ -11,7 +11,7 @@
 // the root reaches it through that subject alone.
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { PullRequest } from "../shared/protocol-github";
-import { setAside, commentsAfter, withComments } from "./comment-events";
+import { setAside, commentsAfter, sameComment, withComments } from "./comment-events";
 import { KeptComments, commentTextsAnswer } from "./comment-texts";
 import { type GitHubCli, ghCall } from "./github";
 import { type CommentText, readComments } from "./pull-request-comments";
@@ -65,6 +65,8 @@ export interface CommentsUses {
   isClosed: () => boolean;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
+  /** Sends every client a message: a `pullRequestCommentsChanged` where a read wrote a new text of an event the pull request held. */
+  broadcast: (message: ServerMessage) => void;
 }
 
 /** A comments read owed: the pull request's address and number it reads, the worktree its `gh` runs in, and the work item's count of the stage's stores it was owed at (`PullRequestCommentsSubject.stores`). */
@@ -151,7 +153,11 @@ export class PullRequestCommentsSubject {
    * `taken` from the pull request stored once `gh` answered, so a set aside
    * that landed while `gh` was asked stands. It keeps each event's text where
    * it differs from the one kept and removes the text of each event that no
-   * longer stands. Where the call fails, passes its time limit or is ended by
+   * longer stands. Where it wrote a new text of an event the stored pull
+   * request held, it sends every client a `pullRequestCommentsChanged`, since
+   * the lists carry no text. Where a text's write failed, the read counts as
+   * one that failed for when the next is owed (`commentsDue`), so a later read
+   * writes the text, though the events it stores stand. Where the call fails, passes its time limit or is ended by
    * the close, or its answer does not read, the stored events stay as they
    * were and the log says why, and the read is owed again only `restMs` after
    * it began (`commentsDue`). Where the work item left the watch, the stage
@@ -181,16 +187,17 @@ export class PullRequestCommentsSubject {
       else this.reads.set(workItemId, last);
       return false;
     }
-    this.reads.set(workItemId, { url: owed.url, updatedAt: read.updatedAt, began, failed: false });
+    const kept = read.comments.map(({ event, text }) => ({ event, did: this.texts.keep(workItemId, event, text) }));
+    this.reads.set(workItemId, { url: owed.url, updatedAt: read.updatedAt, began, failed: kept.some(({ did }) => did === "failed") });
     const events = commentsAfter(
       read.comments.map(({ event }) => event),
       current.comments,
       this.uses.now(),
     );
-    for (const { event, text } of read.comments) this.texts.keep(workItemId, event, text);
     this.texts.keepOnly(workItemId, events);
-    if (JSON.stringify(current.comments ?? []) === JSON.stringify(events)) return false;
-    return this.uses.store.setWorkItem(workItemId, { pullRequest: withComments(current, events) }) === true;
+    const changed = JSON.stringify(current.comments ?? []) !== JSON.stringify(events) && this.uses.store.setWorkItem(workItemId, { pullRequest: withComments(current, events) }) === true;
+    if (kept.some(({ event, did }) => did === "written" && (current.comments ?? []).some((each) => sameComment(each, event)))) this.uses.broadcast({ type: "pullRequestCommentsChanged", workItemId });
+    return changed;
   }
 
   /** The answer to a client's `readPullRequestComments` (`comment-texts.ts#commentTextsAnswer`), from the work item's stored pull request and the texts kept of its events. */

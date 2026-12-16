@@ -639,7 +639,7 @@ export class Daemon {
       workItems: this.workItems,
       word: this.word,
       repositories: this.repositories,
-      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(), broadcast: (message) => this.clientsSubject.broadcast(message),
       chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain),
       inspectionOf: (item, head) => this.reads.inspectionOf(item, head),
     });

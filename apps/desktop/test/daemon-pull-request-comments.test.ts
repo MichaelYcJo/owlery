@@ -8,7 +8,7 @@
 // What a read's answer gives, read from values, stands in
 // `pull-request-comments.test.ts`, the events across reads in
 // `comment-events.test.ts` and the texts in `comment-texts.test.ts`.
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { DaemonOptions } from "../src/daemon/daemon";
@@ -170,6 +170,8 @@ describe("the comments reads of a daemon", () => {
     expect(w.inStore()?.comments).toEqual(after);
     expect(after).toEqual([{ ...events(7)[0], taken: "set aside" }, events(7)[1]]);
     expect(w.gh.commentReads()).toHaveLength(2);
+    // The lists carry no text, so the client is told that the review's text changed.
+    expect(c.messages.filter((m) => m.type === "pullRequestCommentsChanged")).toEqual([{ type: "pullRequestCommentsChanged", workItemId: 1 }]);
     c.send({ type: "readPullRequestComments", requestId: 3, workItemId: 1 });
     expect((await c.message("pullRequestComments", (m) => m.requestId === 3)).texts).toEqual([
       { kind: "review", id: 1, text: "Please rename it to `total`." },
@@ -304,16 +306,16 @@ describe("the comments reads of a daemon", () => {
 });
 
 describe("the comments reads at once", () => {
-  /** A subject on a store of `count` work items, each with an open pull request of its own, that reads through the stand-in given, with the rest wait given, and counts its stores and its sends of the lists. */
-  function subject(gh: GhStandIn, base: string, count: number, restMs = 60_000) {
-    const seen = { stores: 0, sends: 0 };
+  /** A subject on a store of `count` work items, each with an open pull request of its own, that reads through the stand-in given, with the rest wait given, and keeps the texts in the run folder given or in memory; it counts its stores and its sends of the lists, and keeps each other message it sends every client. */
+  function subject(gh: GhStandIn, base: string, count: number, restMs = 60_000, runDir: string | undefined = undefined) {
+    const seen = { stores: 0, sends: 0, told: [] as ServerMessage[] };
     const items = new Map<number, { pullRequest: PullRequest | null }>();
     for (let id = 1; id <= count; id++) items.set(id, { pullRequest: { number: id, url: `https://github.com/owner/project/pull/${String(id)}`, state: "open", head: "a", pushed: "a", checks: "none", list: [], listCount: 0, readAt: 1, failure: null } });
     const store = {
       workItem: (id: number) => (items.has(id) ? { item: items.get(id)! } : undefined),
       setWorkItem: (id: number, fields: { pullRequest?: PullRequest | null }) => (seen.stores++, items.set(id, { pullRequest: fields.pullRequest ?? null }), true),
     } as unknown as ConstructorParameters<typeof PullRequestCommentsSubject>[1]["store"];
-    const comments = new PullRequestCommentsSubject(undefined, { store, cli: async () => ({ gh: gh.gh, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: base, limitMs: 60_000 }), watched: () => true, now: () => 7, restMs: () => restMs, isClosed: () => false, broadcastInbox: () => void seen.sends++ });
+    const comments = new PullRequestCommentsSubject(runDir, { store, cli: async () => ({ gh: gh.gh, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: base, limitMs: 60_000 }), watched: () => true, now: () => 7, restMs: () => restMs, isClosed: () => false, broadcastInbox: () => void seen.sends++, broadcast: (message) => void seen.told.push(message) });
     cleanups.push(async () => {
       await comments.reading;
     });
@@ -361,6 +363,59 @@ describe("the comments reads at once", () => {
       await until(() => (gh.commentReads().length === reads && comments.reading === undefined ? true : undefined), `comments read ${String(reads)} ended`);
     }
     expect(items.get(1)!.pullRequest?.comments).toEqual(events(7));
-    expect(seen).toEqual({ stores: 1, sends: 1 });
+    expect(seen).toEqual({ stores: 1, sends: 1, told: [] });
+  });
+
+  it("tells every client to read the texts again, storing nothing and sending no lists, where a read gives a new text of an event the pull request holds, and tells nothing of a new event's text (C10, H2)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    gh.answer(COMMENTS_CALL, { out: WRITING("2026-12-16T09:10:00Z") });
+    const { comments, items, seen } = subject(gh, made.base, 1, 0);
+    const reads = async (count: number): Promise<void> => {
+      comments.readStored(1, items.get(1)!.pullRequest!, made.base, null);
+      comments.readOwed();
+      await until(() => (gh.commentReads().length === count && comments.reading === undefined ? true : undefined), `comments read ${String(count)} ended`);
+    };
+    await reads(1);
+    expect(seen).toEqual({ stores: 1, sends: 1, told: [] });
+    // Lee edited the review on GitHub, which changes no field of its event.
+    gh.answer(COMMENTS_CALL, { out: written("2026-12-16T09:20:00Z", [said(3, "dana", "Could you split this?")], [reviewed(1, "lee", "CHANGES_REQUESTED", "Please rename it to `total`.")], [noted(2, "lee", "Why a loop here?")]) });
+    await reads(2);
+    expect(seen).toEqual({ stores: 1, sends: 1, told: [{ type: "pullRequestCommentsChanged", workItemId: 1 }] });
+    expect(comments.textOf(1, { kind: "review", id: 1 })?.text).toBe("Please rename it to `total`.");
+  });
+
+  it("owes a read again where a text's write failed, though GitHub's updatedAt stands, and none once the text is written (C12, C13)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const made = temporaryRepository();
+      cleanups.push(made.remove);
+      const gh = ghStandIn(cleanups, made.base);
+      gh.answer(COMMENTS_CALL, { out: WRITING("2026-12-16T09:10:00Z") });
+      // A run folder that is a file holds no folder a text's write could make.
+      const runDir = join(made.base, "run");
+      writeFileSync(runDir, "");
+      const { comments, items } = subject(gh, made.base, 1, 0, runDir);
+      const read = async (count: number): Promise<void> => {
+        comments.readStored(1, items.get(1)!.pullRequest!, made.base, "2026-12-16T09:10:00Z");
+        comments.readOwed();
+        await until(() => (comments.reading === undefined && gh.commentReads().length === count ? true : undefined), `comments read ${String(count)} ended`);
+      };
+      await read(1);
+      expect(items.get(1)!.pullRequest?.comments).toEqual(events(7));
+      expect(comments.textOf(1, { kind: "review", id: 1 })).toBeNull();
+      // The next read of the watch gives the updatedAt the read gave, and still owes one, which writes the texts once the run folder takes them.
+      rmSync(runDir);
+      mkdirSync(runDir);
+      await read(2);
+      expect(comments.textOf(1, { kind: "review", id: 1 })?.text).toBe("Please rename it.");
+      comments.readStored(1, items.get(1)!.pullRequest!, made.base, "2026-12-16T09:10:00Z");
+      comments.readOwed();
+      expect(comments.reading).toBeUndefined();
+      expect(gh.commentReads()).toHaveLength(2);
+    } finally {
+      error.mockRestore();
+    }
   });
 });
