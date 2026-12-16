@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
+import { DRAFT_OPENS } from "../src/renderer/view/drafts";
 import { RELEASE_DRAFT_OPENS, RELEASE_DRAFT_SAYS } from "../src/renderer/view/release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
@@ -194,6 +195,7 @@ describe("the inbox's group of draft releases in the built app", () => {
     await app.until(`${row}?.querySelector("button")`, "the closed release's row with its press");
     expect(await sentence()).toBe(`Release 0.7.0, on release/v0.7.0: closed, tagged v0.7.0 on the merge commit 4b825dc. ${RELEASE_DRAFT_SAYS}`);
     expect(await presses()).toEqual([RELEASE_DRAFT_OPENS]);
+    expect(await app.evaluate(`${row}.querySelector("button").title`)).toBe(DRAFT_OPENS);
     const before = opened().length;
     await app.click(`#release-releases li button`);
     await until(() => (opened().length > before ? true : undefined), "the opener's address of the draft", { read: opened });
