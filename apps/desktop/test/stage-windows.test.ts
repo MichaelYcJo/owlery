@@ -36,7 +36,8 @@ describe("stageWindows", () => {
   });
 
   it("leaves out a window whose first and last values name different reset times, as one that reset during the stage, and keeps the others (S4)", () => {
-    expect(stageWindows([hours(0.9), week(0.5), hours(0.05, HOURS_RESET + 5 * 60 * 60_000), week(0.52)])).toEqual([{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: WEEK_RESET }]);
+    // The five-hour window's last share stands above its first, so only its reset time leaves it out.
+    expect(stageWindows([hours(0.2), week(0.5), hours(0.3, HOURS_RESET + 5 * 60 * 60_000), week(0.52)])).toEqual([{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: WEEK_RESET }]);
   });
 
   it("compares only the first and the last value's reset time, so a window that named another between them and came back keeps its item", () => {
