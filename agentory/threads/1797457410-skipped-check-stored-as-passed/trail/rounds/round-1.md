@@ -53,6 +53,11 @@ export function checksPassedSays(list: readonly PullRequestCheck[], listCount: n
 
 Another fix has the daemon store the count of skipped checks across the whole rollup on the pull request. That gives an exact count, but it changes H2 and the store's shape. Choosing between the two is the orchestrator's call.
 
+```iadd
+verdict: fixed 7e03c7af2
+answer: `checksPassedSays` takes `listCount` (`line.ts`, called from `line.ts#pullRequestSays` and `facts.ts#pullRequestFacts`) and says "N or more checks skipped" where every kept check is skipped and the daemon kept fewer than GitHub listed, the first fix of the finding, with H2 and the store unchanged. S6 of `frame/design.md` is rewritten in place and a correction row in `frame/plan.md` *Judgments of the run* states it. The comment of `LISTED_FIRST`, the docstring of `checksPassedSays`, the type comment of `PullRequestFacts.checks` and the bullet of `changelog.md` say the same. Seen red: the new lines of the `logic` case in `test/view-line.test.ts` failed against the old words with "expected 'Checks skipped' to be '50 or more checks skipped'". `agentic mutate` on `line.ts` (the equality with `listCount` made true, the `<` made `<=`, the call passing the kept count, the words made "Checks skipped") gave 4 red, and on `facts.ts` (the call passing the kept count) 1 red, 0 SURVIVED. Kept items of the replaced words: no skipped check, some skipped, and every one skipped with the whole list kept, each held by the cases that passed before the change. A sample, not a class: other statements of "where none passed" were searched by `git grep -i "none passed|no kept check passed|where no.*passed"`, which printed only the test titles, the changelog and the design, all now corrected.
+```
+
 ### 2. The window still says Owlery merges "once every check has passed", but the merge now goes ahead with checks the view shows as "Skipped"
 
 ```iadd
@@ -73,6 +78,11 @@ The choice the frame leaves open:
 - chain/pull-request.ts:85-87, mergeOwed's docstring: name the skipped checks with the passed ones, as checksOf's docstring does.
 ```
 
+```iadd
+verdict: fixed 7e03c7af2
+answer: Done for two of the three. The destination hint of `route.ts` now says "every check has passed or was skipped", with its three cases (`view-route.test.ts` twice, `work-item-form.test.ts`) changed to the same words, and the docstring of `mergeOwed` in `chain/pull-request.ts` says "passed or was skipped". `releaseMergeWords` is left: `releaseMergeOf` reads a stored answer as Owlery's only where its words equal the current label, so any new label makes every release open at the landing ask again who merges (`docs/architecture.md` *State lives in three places*), and keeping the old words readable needs a second name, a constant the frame does not name, which waits for the framer's fold. A row of `gaps.md` `## Not done` names it. The two sentences said while a check runs stand as `frame/design.md` *Scope*, Out says. `test/view-route.test.ts` ran green. `test/work-item-form.test.ts`, an app-layer file whose one string changed, waited for the launcher's slots and did not run, so its case is unverified and the orchestrator's broad run answers it.
+```
+
 ### 3. Phase 2's row of `frame/plan.md` *Phases* has lost its Status cell, so `agentic path` stops reading the table
 
 ```iadd
@@ -87,6 +97,11 @@ Why it matters: phase 2's row has four cells where the header has five. The phas
 ```text
 frame/plan.md:37, the end of the row:
 … so the `logic` case of `test/view-line.test.ts` holds the line's words. | be742fea2 |
+```
+
+```iadd
+verdict: fixed 7e03c7af2
+answer: Phase 2's row of `frame/plan.md` *Phases* now ends `... holds the line's words. | be742fea2 |`, five cells. `agentic path agentory/threads/1797457410-skipped-check-stored-as-passed` at the worktree's top, run after the fix, draws phase 1 and phase 2 as steps, with the judgment, the frame change, round 1 and fix 1 after them, and no "phases not read".
 ```
 
 ## Confirmations
