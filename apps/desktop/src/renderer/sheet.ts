@@ -204,7 +204,7 @@ function stageKey(line: StageLine): string {
 
 /**
  * One stage's line of the back: its name, its model, how it ended, its time, its
- * tokens, its cache and its cost, each in a cell under `STAGE_COLUMNS`, and
+ * tokens, its cache, its cost and the limit it used, each in a cell under `STAGE_COLUMNS`, and
  * under them, spanning them, its second row: the line's facts as sentences
  * (./view/inspection, `stageFacts`), "Show the record" where the line names a record,
  * and each record's text the person asked for, under its path where the line
@@ -224,6 +224,7 @@ function stageLine(line: StageLine, acts: SheetActs | undefined): HTMLElement {
     part("tokens", line.tokens === null ? "" : `${line.tokens.input} / ${line.tokens.output}`),
     part("cache", line.tokens === null ? "" : `${line.tokens.cacheRead} / ${line.tokens.cacheWritten}`),
     cost,
+    part("limit-used", line.limitUsed ?? ""),
   );
   element.dataset.line = stageKey(line);
   const facts = stageFacts(line);
@@ -318,7 +319,7 @@ function earlierList(earlier: readonly EarlierPart[]): HTMLElement[] {
  * inspections; the inspection's record;
  * the head's sentences; each round's part; the stages after the rounds; the
  * sums; the line of the sessions outside the chain; the sentence on a
- * converted cost; the refused calls; and the lines not read. Where `back` is
+ * converted cost; the sentence on the limit used; the refused calls; and the lines not read. Where `back` is
  * a sentence, as before the answers come and where one was refused, the
  * place holds that sentence alone. Every text is plain, never markup. A
  * view's `acts` mark the picked role's stages, put the sentence of a
@@ -368,7 +369,7 @@ function backParts(back: Back | string, inspection: Inspection | null | undefine
     }
     parts.push(chain);
   }
-  const foot = [...back.sums.map((sentence) => withCode("sum", sentence, "p")), ...(back.outside === null ? [] : [withCode("outside", back.outside, "p")]), ...(back.converted === null ? [] : [withCode("converted-says", back.converted, "p")]), ...back.refused.map((line) => withCode("refused", line, "p")), ...back.unread.map((line) => withCode("unread", line, "p"))];
+  const foot = [...back.sums.map((sentence) => withCode("sum", sentence, "p")), ...(back.outside === null ? [] : [withCode("outside", back.outside, "p")]), ...(back.converted === null ? [] : [withCode("converted-says", back.converted, "p")]), ...(back.limitUsed === null ? [] : [withCode("limit-used-says", back.limitUsed, "p")]), ...back.refused.map((line) => withCode("refused", line, "p")), ...back.unread.map((line) => withCode("unread", line, "p"))];
   if (foot.length > 0) {
     const element = document.createElement("div");
     element.className = "back-foot";

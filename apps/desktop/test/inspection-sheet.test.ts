@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { BackFinding, BackRound, InspectionRecord, BackRecords } from "../src/shared/protocol-back-records";
 import type { ChainStageKind } from "../src/shared/protocol-chain";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
-import { type StageLine, composeBack, costText, costWords, modelText, spanWords, tokenWords } from "../src/shared/inspection-sheet";
+import { type StageLine, STAGE_COLUMNS, composeBack, costText, costWords, limitUsedWords, modelText, spanWords, tokenWords } from "../src/shared/inspection-sheet";
 
 const A = "3f2a9c1".padEnd(40, "a");
 const B = "86cb04d".padEnd(40, "b");
@@ -75,13 +75,14 @@ describe("the inspection sheet, composed", () => {
         findings: [],
         says: "No finding.",
         unread: null,
-        stages: [{ name: "Round 1", model: "opus", ended: null, failed: false, time: "4 min", tokens: { input: "100", output: "20", cacheRead: "300", cacheWritten: "40" }, cost: { amount: "$0.28", converted: true }, kind: "round", round: 1, read: null, session: null, given: null, record: [], outside: false }],
+        stages: [{ name: "Round 1", model: "opus", ended: null, failed: false, time: "4 min", tokens: { input: "100", output: "20", cacheRead: "300", cacheWritten: "40" }, cost: { amount: "$0.28", converted: true }, limitUsed: null, kind: "round", round: 1, read: null, session: null, given: null, record: [], outside: false }],
       },
     ]);
     expect(back.after).toEqual([]);
     expect(back.sums).toEqual(["The chain's stages cost $0.28 converted."]);
     expect(back.outside).toBeNull();
     expect(back.converted).toBe("A converted cost is the usage priced at API prices, and it is not a charge.");
+    expect(back.limitUsed).toBeNull();
     expect(composeBack(records([]), [], 0).head).toEqual(["No review round is recorded."]);
   });
 
@@ -166,6 +167,47 @@ describe("the inspection sheet, composed", () => {
     expect([pane?.model, pane?.session]).toEqual(["sonnet", null]);
     const named = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }, { model: "haiku", session: "s-1", account: { id: 1, name: "Work" } })], 0).rounds[0]?.stages[0];
     expect([named?.model, named?.session]).toEqual(["haiku", { id: "s-1", account: "Work" }]);
+  });
+
+  describe("the limit used beside each stage's cost (#1101, H2)", () => {
+    const RESETS = 1_797_775_200_000;
+    /** A window of an entry's `windows`, by its name and its first and last share. */
+    const risen = (window: string | null, from: number, to: number) => ({ window, from, to, resetsAt: RESETS });
+    const LIMIT_USED = "The limit used is how far each usage window of the stage's account rose while the stage ran, and every session under that account in that time adds to it.";
+
+    it("gives each stage's line, in a column after its cost, each window its entry keeps, in their order, by the usage panel's name and how far it rose, under 1% for a rise that rounds to 0%, and one sentence under the sums that says every session under the account adds to it (S1, S2, S3, S10)", () => {
+      const entries = [
+        entry({ kind: "round", round: 1 }, { windows: [risen("seven_day", 0.5, 0.52)] }),
+        entry({ kind: "fix-pass", round: 1 }, { windows: [risen("seven_day", 0.52, 0.524), risen("five_hour", 0.1, 0.13)] }),
+        entry({ kind: "judgment", round: 1 }, { windows: [risen(null, 0.4, 0.4)] }),
+      ];
+      const back = composeBack(records([round(1)]), entries, 0);
+      expect(STAGE_COLUMNS.slice(-2)).toEqual(["Cost", "Limit used"]);
+      expect(back.rounds[0]?.stages.map(({ name, limitUsed }) => [name, limitUsed])).toEqual([
+        ["Round 1", "Weekly limit 2%"],
+        ["Fix pass on round 1", "Weekly limit under 1%, 5-hour limit 3%"],
+        ["Judgment after round 1", "Usage limit under 1%"],
+      ]);
+      expect(back.limitUsed).toBe(LIMIT_USED);
+      // A rise under half a percent rounds to 0% and reads under 1%; one above it rounds up to 1%.
+      expect([limitUsedWords([risen("seven_day", 0.2, 0.2049)]), limitUsedWords([risen("seven_day", 0.2, 0.206)]), limitUsedWords([risen("seven_day_opus", 0, 1)])]).toEqual(["Weekly limit under 1%", "Weekly limit 1%", "Weekly Opus limit 100%"]);
+    });
+
+    it("leaves the cell empty where the entry keeps no window, as a line of an earlier build, on the gate's line whatever its entry keeps and on a line the records alone name, shows none for a session outside the chain, and says nothing of the limit used where no line shows one (S6, S9, S11)", () => {
+      const left: BackRecords["left"] = [{ kind: "build", round: 1, paths: ["trail/phases/phase-1.md"], read: null }];
+      const entries = [entry({ kind: "round", round: 1 }, { windows: null }), entry({ kind: "fix-pass", round: 1 }), entry({ kind: "gate", round: 1 }, { windows: [risen("seven_day", 0.5, 0.6)] }), entry(null, { windows: [risen("seven_day", 0.5, 0.6)] })];
+      const back = composeBack(records([round(1)], { left }), entries, 0);
+      expect([...back.before, ...(back.rounds[0]?.stages ?? []), ...back.after].map(({ name, limitUsed }) => [name, limitUsed])).toEqual([
+        ["Build of phase 1", null],
+        ["Round 1", null],
+        ["Fix pass on round 1", null],
+        ["Broad gate", null],
+      ]);
+      expect(back.outside).toBe("1 session asked outside the chain cost $0.28 converted.");
+      expect(back.limitUsed).toBeNull();
+      // One line that shows a limit used, in any group, brings the sentence.
+      expect(composeBack(records([]), [entry({ kind: "inspection", round: 1 }, { windows: [risen("seven_day", 0.5, 0.5)] })], 0).limitUsed).toBe(LIMIT_USED);
+    });
   });
 
   it("says how a stage ended where it did not finish by itself and that it reported no cost, and counts the stages that reported none, the gate apart", () => {
@@ -286,8 +328,8 @@ describe("the inspection sheet, composed", () => {
       const left: BackRecords["left"] = [...LEFT.slice(0, 4), { kind: "round", round: 2, paths: ["trail/rounds/round-2.md"], read: B }, ...LEFT.slice(4)];
       const entries = [ran("build", 2), ran("round", 2), ran("judgment", 2), ran("gate", 2, { session: null, given: null, account: null, model: null })];
       const back = composeBack(records(rounds, { left }), entries, 0);
-      const placed = (lines: readonly StageLine[]) => lines.map(({ name, outside, kind, round: number, model, time, tokens, cost, ended, failed, session, given, read, record }) => [name, outside, outside ? { kind, round: number, model, time, tokens, cost, ended, failed, session, given, read, record } : null]);
-      const none = { model: null, time: null, tokens: null, cost: null, ended: null, failed: false, session: null, given: null };
+      const placed = (lines: readonly StageLine[]) => lines.map(({ name, outside, kind, round: number, model, time, tokens, cost, limitUsed, ended, failed, session, given, read, record }) => [name, outside, outside ? { kind, round: number, model, time, tokens, cost, limitUsed, ended, failed, session, given, read, record } : null]);
+      const none = { model: null, time: null, tokens: null, cost: null, limitUsed: null, ended: null, failed: false, session: null, given: null };
       // A stage whose one file holds every run of its kind stands at round 0.
       expect(placed(back.before)).toEqual([
         ["Framer", true, { ...none, kind: "frame", round: 0, read: null, record: LEFT[0]?.paths }],
