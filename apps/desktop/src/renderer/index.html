@@ -422,15 +422,17 @@
       .line .setup.failed { color: var(--state-failed); }
       .line .setup:empty { display: none; }
       .list-empty { padding: 18px; color: var(--ink-muted); }
-      /* A draft release's row in the inbox's last group, a row of a list of records: no ground and the theme's edge at rest, the title and the age on its first row, and under them the tag and the repository. Its press opens the draft on GitHub. */
-      .draft { display: flex; flex-direction: column; gap: 1px; box-sizing: border-box; width: 100%; padding: var(--space-3) 10px; border-radius: var(--radius-line); box-shadow: var(--line-edge); text-align: left; }
-      .draft:hover { background: var(--hover); transition: background-color var(--motion); }
-      .draft:active { background: var(--pressed); }
-      .draft .first, .draft .second { display: flex; align-items: baseline; gap: var(--space-4); min-width: 0; }
-      .draft .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-      .draft .tag { flex: none; font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-faint); }
-      .draft .repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
-      /* Where a repository's latest read of GitHub failed, a sentence under the rows says when it was last read and why, wrapped. */
+      /* A draft release's row and a failed tag's row in the inbox's last group, rows of a list of records: no ground and the theme's edge at rest, the title and the age on the first row, and under them the tag and the repository. A draft's press opens the draft on GitHub, and a failed tag's opens its run there. */
+      .draft, .failed-tag { display: flex; flex-direction: column; gap: 1px; box-sizing: border-box; width: 100%; padding: var(--space-3) 10px; border-radius: var(--radius-line); box-shadow: var(--line-edge); text-align: left; }
+      .draft:hover, .failed-tag:hover { background: var(--hover); transition: background-color var(--motion); }
+      .draft:active, .failed-tag:active { background: var(--pressed); }
+      .draft .first, .draft .second, .failed-tag .first, .failed-tag .second { display: flex; align-items: baseline; gap: var(--space-4); min-width: 0; }
+      .draft .title, .failed-tag .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+      /* A failed tag's words, which say its run did not pass and no draft stands, take the failure's colour. */
+      .failed-tag .title { color: var(--state-failed); }
+      .draft .tag, .failed-tag .tag { flex: none; font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-faint); }
+      .draft .repo, .failed-tag .repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
+      /* Where a repository's latest read of its drafts or of the runs at its tags failed, a sentence under the rows says when that read was last made and why it failed, wrapped. */
       .draft-note { margin: 0; padding: var(--space-3) 18px 0; font-size: var(--size-second); color: var(--ink-muted); }
       /* The preview's body scrolls under its heading, and its foot stays in place. */
       .preview { display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 0; }

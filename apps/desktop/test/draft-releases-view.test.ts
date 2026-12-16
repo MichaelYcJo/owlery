@@ -1,19 +1,21 @@
 // layer: app
 // The inbox's group of draft releases in the built app (#811, D1 to D3, D5 and
-// D7), on the real path but for GitHub itself. The daemon's entry turns the
-// read of drafts on, and the app starts with two repositories in the run
-// folder's `repositories.json`, the second hidden from the sidebar, each with
-// a remote at a GitHub address, and one work item in the first. The daemon's
-// `gh` is a stand-in that answers the read, `gh api graphql`, by the folder it
-// runs in with a file of the case's, and notes its calls. The program
-// `OWLERY_OPENER` names notes each address the window opens, as the system's
-// browser would open it.
+// D7), with the rows of the tags whose run at their push failed (#1260, F1,
+// F4, F5 and F7), on the real path but for GitHub itself. The daemon's entry
+// turns the reads of the drafts and of the runs at the tags on, and the app
+// starts with two repositories in the run folder's `repositories.json`, the
+// second hidden from the sidebar, each with a remote at a GitHub address, and
+// one work item in the first. The daemon's `gh` is a stand-in that answers
+// both reads, each a call of `gh api graphql`, the tags' told apart by its
+// query, by the folder it runs in with a file of the case's, and notes its
+// calls. The program `OWLERY_OPENER` names notes each address the window
+// opens, as the system's browser would open it.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
-import { draftsText, releaseNode } from "./github-stand-in";
+import { draftsText, releaseNode, suiteNode, tagNode, tagsText } from "./github-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -44,8 +46,8 @@ describe("the inbox's group of draft releases in the built app", () => {
       return [];
     }
   };
-  /** What the stand-in `gh` answers the read in a repository's folder with: the text it prints, and where it fails, its exit code and what it prints on its error stream. */
-  const answer = (repo: "project" | "second", out: string, failure?: { exit: number; err: string }): void => {
+  /** What the stand-in `gh` answers a read in a repository's folder with, the drafts' read or, after `.tags`, the read of the runs at the tags: the text it prints, and where it fails, its exit code and what it prints on its error stream. */
+  const answer = (repo: "project" | "second" | "project.tags" | "second.tags", out: string, failure?: { exit: number; err: string }): void => {
     writeFileSync(join(answers, `${repo}.out`), out);
     writeFileSync(join(answers, `${repo}.exit`), String(failure?.exit ?? 0));
     writeFileSync(join(answers, `${repo}.err`), failure?.err ?? "");
@@ -66,6 +68,9 @@ describe("the inbox's group of draft releases in the built app", () => {
     // The first repository holds a published release beside its two drafts, the second one draft.
     answer("project", draftsText("ADMIN", [releaseNode("v0.8.0", ago(HOUR), { isDraft: false }), releaseNode("v0.7.0", ago(95 * 60_000), { url: page("project", "v0.7.0") }), releaseNode("v0.6.0", ago(50 * HOUR), { name: "", url: page("project", "v0.6.0") })]));
     answer("second", draftsText("WRITE", [releaseNode("v2.0.0", ago(20 * 60_000), { name: "Second 2.0.0", url: page("second", "v2.0.0") })]));
+    // No tag of either repository holds a run that failed, until the case of the failed tags.
+    answer("project.tags", tagsText([], []));
+    answer("second.tags", tagsText([], []));
     const gh = standIn(
       join(first.base, "gh"),
       [
@@ -73,6 +78,8 @@ describe("the inbox's group of draft releases in the built app", () => {
         `printf '%s\\n' "$*" >> '${callsFile}'`,
         'if [ "$1 $2" = "api graphql" ]; then',
         '  k=$(basename "$(pwd -P)")',
+        // The read of the runs at the tags is told from the drafts' read by its query's text, which alone reads the tags' refs.
+        '  case "$*" in *refPrefix*) k="$k.tags" ;; esac',
         '  cat "$d/$k.err" >&2',
         '  cat "$d/$k.out"',
         '  exit "$(cat "$d/$k.exit")"',
@@ -160,5 +167,38 @@ describe("the inbox's group of draft releases in the built app", () => {
     answer("project", draftsText("ADMIN", [releaseNode("v0.7.0", ago(95 * 60_000), { url: page("project", "v0.7.0") })]));
     await refresh();
     await app.until(`document.querySelectorAll("#inbox-lines .draft-note").length === 0`, "the group without the sentence");
+  });
+
+  it("draws a tag whose run failed and that no release names before the drafts, counted by the head, opens the run's page at a press and at Return and Space with no line selected, keeps the row with a sentence of its own where the read of the runs fails, and takes it away once a release names the tag", async () => {
+    const run = "https://github.com/case-owner/project/actions/runs/91";
+    const tag = tagNode("v0.9.0", [suiteNode("v0.9.0", ago(3 * HOUR), { workflowRun: { url: run, event: "push", workflow: { id: "W_package", name: "package" } } })]);
+    answer("project.tags", tagsText(["v0.7.0"], [tag]));
+    await refresh();
+    await app.until(`document.querySelectorAll("#inbox-lines .failed-tag").length === 1`, "the group with the failed tag's row");
+    const target = `#inbox-lines button.failed-tag[data-run="${run}"]`;
+    // The row stands first in the group's list, before the two drafts, and names how the run ended, its age, the tag and the repository.
+    expect(await app.evaluate(`[...document.querySelector(${JSON.stringify(target)}).closest("ul").querySelectorAll("button")].map((row) => row.className).join()`)).toBe("failed-tag,draft,draft");
+    expect(await app.evaluate(`(() => { const row = document.querySelector(${JSON.stringify(target)}); return [".title", ".tag", ".repo"].map((part) => row.querySelector(part).textContent).join("|"); })()`)).toBe("The run of package failed, and no draft stands|v0.9.0|project");
+    expect(await app.evaluate(`document.querySelector(${JSON.stringify(target)} + " .age").textContent`)).toMatch(/^2 h \d+ min$/u);
+    expect((await app.evaluate<string[]>(`[...document.querySelectorAll("#inbox-lines h2")].map((head) => head.textContent)`)).at(-1)).toBe("Draft releases3");
+    const before = opened().length;
+    await app.click(target);
+    await app.evaluate(`document.querySelector(${JSON.stringify(target)}).focus()`);
+    await app.key(target, KEYS.Enter);
+    await app.key(target, KEYS.Space);
+    await until(() => (opened().length >= before + 3 ? true : undefined), "the opener's three addresses of the run", { read: opened });
+    expect(opened().slice(before)).toEqual([run, run, run]);
+    expect(await app.evaluate(`document.querySelectorAll("#inbox-lines .failed-tag.selected, #inbox-lines .failed-tag[aria-current]").length`)).toBe(0);
+    expect(await app.evaluate(`document.querySelector("#inbox-lines .line.selected")?.dataset.workItem`)).toBe("1");
+    // The read of the runs fails: the row stays, and a sentence of its own says why, with no sentence of the drafts' read.
+    answer("project.tags", "", { exit: 1, err: "HTTP 502: Bad Gateway" });
+    await refresh();
+    await app.until(`document.querySelectorAll("#inbox-lines .draft-note").length === 1`, "the group's sentence of the failed read of the runs");
+    expect((await note())[0]).toMatch(/^The runs at the tags of project were last read (less than a minute|\d+ min) ago, and the latest read failed: gh api graphql exited with code 1: HTTP 502: Bad Gateway\.$/u);
+    expect(await app.evaluate(`document.querySelectorAll(${JSON.stringify(target)}).length`)).toBe(1);
+    // A release of the tag stands: the row and the sentence go.
+    answer("project.tags", tagsText(["v0.9.0", "v0.7.0"], [tag]));
+    await refresh();
+    await app.until(`document.querySelectorAll("#inbox-lines .failed-tag").length === 0 && document.querySelectorAll("#inbox-lines .draft-note").length === 0`, "the group without the failed tag's row and its sentence");
   });
 });

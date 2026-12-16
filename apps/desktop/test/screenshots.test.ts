@@ -319,6 +319,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(calls.filter((call) => call.startsWith(`issue list --state open --search ${FOUND_WORD} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("search repos ") || call.startsWith("search code ") || call.startsWith("repo view ")).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call === DRAFTS_CALL).length).toBeGreaterThan(0);
+    // The view `drafts` shows the failed tag the stand-in's answer to the read of the runs at the tags gives.
+    expect(calls.filter((call) => call === TAGS_CALL).length).toBeGreaterThan(0);
     // The dialog "Open a release" lists the milestones and reads whether the release's stands, each a read of the milestones' endpoint.
     expect(calls.filter((call) => call.startsWith(MILESTONES_READ)).length).toBeGreaterThan(0);
     // The view `check-failed` has the daemon read what GitHub gives of the failed check, each a read of its check runs, its annotations and its log.
