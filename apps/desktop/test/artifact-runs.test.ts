@@ -29,8 +29,8 @@ const filler = (count: number): Listed[] => Array.from({ length: count }, (_, at
 
 describe("the runs the list names", () => {
   it("gives each run by its id, highest first, with the names of its artifacts, wherever they stood: on two pages, with another run's artifact between them, in no order (A10)", () => {
-    const first = [kept(500, "test-times-unit-1-1"), kept(900, "case-times-app-1"), kept(700, "test-times-unit-1-1"), kept(500, "test-times-unit-2-1")];
-    const second = [kept(900, "test-times-app-1"), kept(700, "test-times-unit-1-2"), kept(500, "test-times-unit-1-1")];
+    const first = [kept(500, "test-times-unit-2-1"), kept(900, "test-times-app-1"), kept(700, "test-times-unit-1-2"), kept(500, "test-times-unit-1-1")];
+    const second = [kept(900, "case-times-app-1"), kept(700, "test-times-unit-1-1"), kept(500, "test-times-unit-1-1")];
     // Pages of fewer than a page's artifacts end the list, so the stand-in's pages are full ones.
     const { call, calls } = listing([[...first, ...filler(PER_PAGE - first.length)], [...second, ...filler(PER_PAGE - second.length)], []], 2 * PER_PAGE);
     expect(artifactRuns({ call, repo: "o/r", runId: 1 })).toEqual({

@@ -195,6 +195,12 @@ describe("the command", () => {
       `The list of artifacts holds more than ${PAGES} pages, and only the first ${PAGES} were read.`,
       "No run of check the list of artifacts names kept a times record for each of its shards, so each unit job runs vitest's slice of the files.",
     ]);
+    // The first page names run 600's records among a page's artifacts, so the deal goes by that run and still says the list was cut.
+    const first = [...(JSON.parse(ANSWERS[LIST]) as { artifacts: unknown[] }).artifacts, ...(JSON.parse(full(1)) as { artifacts: unknown[] }).artifacts.slice(0, 100 - 9)];
+    const found = ghOf({ ...answers, ...ANSWERS, [LIST]: JSON.stringify({ total_count: (PAGES + 1) * 100, artifacts: first }) }, DOWNLOADS);
+    printed.length = 0;
+    main(["--deal", "--count=2", `--records=${folder()}`, `--out=${out}`, `--root=${root}`, "--repo=o/r", "--run=900"], { env: {}, gh: found.gh, write: (line: string) => printed.push(line) });
+    expect(printed).toEqual([`The list of artifacts holds more than ${PAGES} pages, and only the first ${PAGES} were read.`, ...dealtLines(FILES, timesOf(RECORDS), 2, 600)]);
   });
 
   it("prints the files dealt to a shard as paths from the root of the files' folder, one a line, and nothing for a shard it dealt none or where nothing was dealt (A8)", () => {
