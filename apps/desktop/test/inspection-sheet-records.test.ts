@@ -494,5 +494,9 @@ describe("the earlier inspections of the inspection sheet (#66, H3)", () => {
       },
       { run: 2, commit: passed, lapsedBy: { commit: second, subject: "chore: record the person's line comments, batch 2", outsideChain: false }, wayBack: [second, run3], cameBack: [{ kind: "check", name: "inspection", batch: 2, close: "open", commit: null, answer: null }] },
     ]);
+    // A close written after the way back's last commit is read as the head holds it.
+    write(made.repo, batchPath(2), withCloses(git(made.repo, "show", `HEAD:${batchPath(2)}`), ["verdict: rejected\nanswer: A runner was missing."]));
+    commitWith(made.repo, "chore: record the pass of batch 2", `IADD-Routing: ${NAME}`);
+    expect((await made.read(null)).earlier?.[1]?.cameBack).toEqual([{ kind: "check", name: "inspection", batch: 2, close: "rejected", commit: null, answer: "A runner was missing." }]);
   });
 });

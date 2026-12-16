@@ -280,8 +280,8 @@ function costsOf(entries: readonly LedgerEntry[]): string | null {
 function earlierPart(earlier: NonNullable<BackRecords["earlier"]>[number], chained: readonly LedgerEntry[]): EarlierPart {
   const run = `Run ${String(earlier.run)} cleared \`${shown(earlier.commit)}\``;
   const { lapsedBy } = earlier;
-  const cameBack = (earlier.cameBack ?? []).map(cameBackLine);
-  if (lapsedBy === null) return { run, lapsedBy: null, cost: null, cameBack };
+  // Nothing came back where nothing lapsed it, since it had no way back.
+  if (lapsedBy === null) return { run, lapsedBy: null, cost: null, cameBack: [] };
   const from = `The stages from \`${shown(lapsedBy.commit)}\` on`;
   const ran = chained.filter(({ head }) => head !== undefined && head !== null && earlier.wayBack.includes(head));
   const cost = costsOf(ran);
@@ -289,7 +289,7 @@ function earlierPart(earlier: NonNullable<BackRecords["earlier"]>[number], chain
     run,
     lapsedBy: { says: `Lapsed by \`${shown(lapsedBy.commit)}\``, subject: lapsedBy.subject, outside: lapsedBy.outsideChain ? MADE_OUTSIDE_SAYS : null },
     cost: ran.length === 0 ? `${from} ran outside Owlery's daemon, and Owlery read no cost of them.` : cost === null ? `${from} reported no cost.` : `${from} cost ${cost}.`,
-    cameBack,
+    cameBack: (earlier.cameBack ?? []).map(cameBackLine),
   };
 }
 

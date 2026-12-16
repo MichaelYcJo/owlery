@@ -407,7 +407,7 @@ describe("the inspection sheet in the built app", () => {
           rows: [...list.children].map((row) => [row.tagName, ...[".run", ".lapse", ".cost"].map((part) => row.querySelector(part)?.textContent ?? null)]),
           cameBack: [...list.querySelectorAll(".earlier-run > .came-back > li")].map((event) => [event.querySelector(".event-says")?.textContent ?? null, event.querySelector(".answer")?.textContent ?? null]),
           code: [...list.querySelectorAll("code")].map((code) => [code.textContent, getComputedStyle(code).fontFamily === getComputedStyle(document.querySelector("#back .back-record dd code") ?? code).fontFamily]),
-          muted: [outside, list.querySelector(".came-back .answer")].map((element) => getComputedStyle(element).color === muted),
+          muted: [outside, list.querySelector(".came-back .answer")].map((element) => (element === null ? null : getComputedStyle(element).color === muted)),
           above: list.nextElementSibling?.className ?? null,
         };
       })()`),
