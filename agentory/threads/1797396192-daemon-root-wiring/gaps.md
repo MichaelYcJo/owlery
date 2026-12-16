@@ -9,4 +9,4 @@
 
 ## Not done
 
-*Scope* item 6, #74's hold on the usage limit placed as `usageHold` in `daemon-wiring-chain.ts` after `chainRun`, with its uses and its entry in the clients' builder. When the phase started, the release branch held no merge of #74: `git log HEAD..origin/release/v0.9.0` printed nothing after `git fetch origin`. The correction row of `frame/plan.md` *Judgments of the run* places the hold at the first merge of the release branch that holds #74, by H2 and H3.
+*Scope* item 6, #74's hold on the usage limit placed as `usageHold` in `daemon-wiring-chain.ts` after `chainRun`, with its uses and its entry in the clients' builder. When the phase started, the release branch held no merge of #74: `git log HEAD..origin/release/v0.9.0` printed nothing after `git fetch origin`. The newest correction row of `frame/plan.md` *Judgments of the run* has this work merge first, and #74's own merge of the release branch place its hold, by H2 and H3.
