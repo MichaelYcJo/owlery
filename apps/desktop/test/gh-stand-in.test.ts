@@ -7,9 +7,11 @@
 // stand-in runs `sleep` only in the lock's wait, so the note says the call
 // waits there. Two last cases run it as the daemon reads a failed check's
 // output and as the merge reads the rules, the runs, the base's tip and the
-// reviews.
+// reviews. Two more run it as a call takes its answer: the call that the count
+// names keeps the answer that stood then, and a held call answers as the
+// answer stands at its release.
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { VIEW_FIELDS } from "../src/daemon/github";
@@ -64,6 +66,23 @@ async function waitingCall(): Promise<{ folder: string; repo: string; gh: Return
   });
   await until(() => (existsSync(waits) ? true : undefined), "the stand-in's mark that its call waits");
   return { folder, repo: made.repo, gh, call, ended };
+}
+
+/** Starts a call of `gh pr view` as the daemon gives it, with `bin` first on its `PATH` where given, and gives how it ends. */
+function startedView(gh: ReturnType<typeof ghStandIn>, repo: string, bin?: string): Promise<Ended> {
+  const call = spawn(gh.gh[0], ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], { cwd: repo, env: { ...process.env, PATH: `${bin === undefined ? "" : `${bin}:`}${process.env.PATH ?? ""}` } });
+  let out = "";
+  let err = "";
+  call.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+  call.stderr.on("data", (chunk: Buffer) => (err += chunk.toString()));
+  const ended = new Promise<Ended>((resolve) => call.on("close", (code) => resolve({ code, out, err })));
+  cleanups.push(async () => {
+    if (call.exitCode === null && call.signalCode === null) {
+      call.kill("SIGKILL");
+      await ended;
+    }
+  });
+  return ended;
 }
 
 describe("the stand-in for gh", () => {
@@ -167,5 +186,36 @@ describe("the stand-in for gh", () => {
     const code = await new Promise<number | null>((resolve) => spawn(gh.gh[0], ["api", "repos/owner/project/check-runs/21"], { cwd: made.repo }).on("close", resolve));
     expect(code).toBe(97);
     expect(() => gh.calls()).toThrow("gh was called with api repos/owner/project/check-runs/21, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view, the gh api of a commit's check runs or statuses or of a check run's annotations, the gh api of a branch's rules, of a commit's workflow runs or of its comparison with a branch, and the gh api graphql of a pull request's reviews");
+  });
+
+  it("answers a call that the count names with the answer that stood then, whole, when the case sets the next answer once `calls` lists it, and the next call with the next answer", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    // The call's first `cat` of a file named `seconds` waits at a mark. The stand-in reads that file once the call has its answer, so the call stands between its count and its answer's end, or after it, which the case reads from the mark.
+    const bin = join(made.base, "bin");
+    const arrived = join(bin, "arrived");
+    const released = join(bin, "released");
+    mkdirSync(bin);
+    standIn(join(bin, "cat"), `case "$*" in *seconds) touch '${arrived}'; while [ ! -e '${released}' ]; do /bin/sleep 0.02; done ;; esac\nexec /bin/cat "$@"`);
+    gh.answer("view", { out: "first\n", err: "warned\n", seconds: 0, exit: 3 });
+    const first = startedView(gh, made.repo, bin);
+    await until(() => (existsSync(arrived) && gh.calls().length === 1 ? true : undefined), "the call counted and at its answer's `seconds`");
+    gh.answer("view", { out: "second\n" });
+    writeFileSync(released, "");
+    expect(await first).toEqual({ code: 3, out: "first\n", err: "warned\n" });
+    expect(await startedView(gh, made.repo, bin)).toEqual({ code: 0, out: "second\n", err: "" });
+  });
+
+  it("answers a call that a held answer holds as the answer stands at its release, and notes its process id once `calls` lists it", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    gh.answer("view", { held: true, out: "before\n" });
+    const held = startedView(gh, made.repo);
+    await until(() => (gh.calls().length === 1 && gh.heldBy(1) !== null ? true : undefined), "the held call counted and its process id noted");
+    gh.answer("view", { out: "after\n", exit: 2 });
+    gh.release("view");
+    expect(await held).toEqual({ code: 2, out: "after\n", err: "" });
   });
 });
