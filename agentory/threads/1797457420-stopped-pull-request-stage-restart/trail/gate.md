@@ -8,3 +8,10 @@ The gate at 3f741b785f6b ran 1 test file again, since the run before failed: pas
 run: 3f741b785 against 42fc84549
 plugin: 0.60.2
 ```
+
+The gate at a582da569fb4 ran the typecheck and 558 test files for the change since its last run at 3f741b785f6b: passed. The 1-minute load was 57.69 when the run started and 15.92 when it ended, on 12 cores.
+
+```iadd
+run: a582da569 against 59a1f079e
+plugin: 0.61.1
+```
