@@ -216,8 +216,9 @@
 // that commit. Its Claude Code pane's agent said a sentence longer than the
 // line's second row, so the inbox's shot shows how the row shares its
 // width between the agent's words, the count of the decisions, "Setup
-// failed", the badge and the inspection's place, where "Likely over budget"
-// gives way first, and another line says those words whole. The view "setup-failed"
+// failed", the badge and the inspection's place. That line has finished, so
+// it says nothing of a spend expected past a budget, and other lines say
+// "Likely over budget" whole. The view "setup-failed"
 // opens that work item and scrolls its side column until its setup is the
 // last thing in it. The inbox's shot previews the work
 // item that needs the person, with its agent's question and its approval
