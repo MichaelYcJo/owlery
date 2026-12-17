@@ -5,7 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | The 356 test files `node apps/desktop/scripts/tests-reading.mjs` prints for the changed paths, beyond the nine this phase changed, and the repository-wide lint | the orchestrator, in the broad gate (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) |
-| A connected repository's check reads the AICD spellings only once its workflow names a release of Owlery that carries this work (S12) | #1405, which weighs it before Owlery writes the AICD spellings |
+| closed A connected repository's check reads the AICD spellings only once its workflow names a release of Owlery that carries this work (S12) | S12's *Then* holds for this build: it writes none of the AICD spellings (the issue's second *Done when* item, read at `record-names.ts` and `record-blocks.ts`, where every writer takes `ROUTING_TRAILER`, `BUILT_BY_TRAILER` or `OPENER`, which stay IADD, and S9's existing case, which the broad run at the gate's commit ran), so a check of an earlier release, which reads the IADD and earlier spellings (`frame/design.md` G7), reads every record this build writes. What a connected repository's check reads once Owlery writes AICD is #1405's, whose frame weighs it before its writers change. |
 
 ## Not done
 
