@@ -44,3 +44,32 @@ The audited commit is `ccc11a69a`, the worktree's HEAD when this run started, ag
 target: ccc11a69a against dbb2d7616
 Verdict: withheld reason: (1) `user-flow.md` is missing: `frame/design.md` `## User flow` (framer) says the work changes a flow the person follows and owes `user-flow.md`, and no `user-flow.md` stands at ccc11a69a. (2) round-3#1 does not hold under the first judged clause of `skills/implement/orchestration.md` *A small change*: the case at `apps/desktop/test/watch-merge.test.ts:277-278` sets `view-held-1` and `view-fails-1` once the call log shows the watch's `pr view` (`:275`), but the stand-in notes the call (`:130`) before it reads those flags (`:135-136`). The case therefore acts before its state, and with the stand-in slowed 0.1 s after the note it times out at `:280`. A verifying round reads the pass.
 ```
+
+## The run at ed3f23d28
+
+The audited commit is `ed3f23d28`, the worktree's HEAD when this run started, against `origin/release/v0.10.1` resolved to `dbb2d7616`. Since the block above, `trail/rounds/round-4.md` was written, so this run audited the work as a first run does. Every commit since `ccc11a69a` changes only the work item's records or `apps/desktop/test/watch-merge.test.ts`: `git -C <root> diff --stat ccc11a69a..ed3f23d28`. So the runs of the table above that read no line of that file still answer at `ed3f23d28`, and only the claims on that file were run again. `<clone>` is this run's own clone, moved to `ed3f23d28`; each break was restored with `git checkout`, and `git -C <clone> status --porcelain` printed nothing after it.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Round 4's confirmation of round-3#1: the mended case passes | `trail/rounds/round-4.md` *Confirmations*; `d7ec7b30e` | in `<clone>/apps/desktop`: `node scripts/test-in-electron.mjs test/watch-merge.test.ts -t "where the press's read after the merge fails"` | holds, executed: 1 passed, 11 skipped, exit 0 |
+| The case no longer acts before its state, read as `skills/code-review/when-a-case-acts.md` reads it | `apps/desktop/test/watch-merge.test.ts:131-132`, `:275-284` | read: the stand-in reads `view-held-<n>` and `view-fails-<n>` before it notes the call, and the case waits for the watch's `repo view` after its `pr view`, which the watch calls only once its view answered (`apps/desktop/src/daemon/daemon-pull-request.ts:445`, `:557`, then its turn at `:569`). Then executed: the same command with `; sleep 0.1` after `n=${3##*/}` in the stand-in's `pr view` arm, the point that timed the case out at `ccc11a69a` | holds: the slowed run passed, 1 passed, exit 0. The flags the case sets after its wait can reach only a `pr view` that starts later, which is the press's read after `merge-released` |
+| The case is red with `changesHold` taken out of `withoutHeld` alone | `trail/rounds/round-4.md` *Probes*, last row | the same command with `changesHold: _changes, ` taken out of `withoutHeld` in `src/daemon/daemon-merge-pull-request.ts` | holds, executed: exit 1, the case fails at `test/watch-merge.test.ts:290`, `expected { number: 1, …(12) } to deeply equal { number: 1, …(11) }`, the extra field `"changesHold": [` |
+| Round-3#1's close, both judged clauses of `skills/implement/orchestration.md` *A small change* | `ee70239a1`, `c89a57989`, `d7ec7b30e` | read, with the three rows above | holds: the case fails with the change taken out and waits on states, not on the stand-in's speed; the commits change a test file alone, and no format another program reads. Round 4, a verifying round, confirms the close, so no confirmation of this run is owed: `chain_check.py --inspecting` names none |
+| The gate's record | `trail/gate.md` | read once after the gate's process ended; `git -C <root> log --ignore-submodules=none --no-merges --name-only ed3f23d28..ed3f23d28f099e9329b5c63f1688640c42f4921b ^dbb2d7616a9853928b41dc5c3309227c1080eef5` | holds, executed: the last block's `run:` names `ed3f23d28`, the audited commit, the listing is empty, and the run reads passed: the typecheck and the three test files that read the change since `ccc11a69a`. No `on-base:` line, no `on-base-by-hand:` line, and no file failing in one run of two |
+| The claims of the table above, other than the case of round-3#1 | the rows above | none again: `git -C <root> diff ccc11a69a..ed3f23d28 -- apps/ docs/` changes only `apps/desktop/test/watch-merge.test.ts` | holds, read: each row's code and cases stand as they ran |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `user-flow.md` | the pull request body copies it for the person who decides the merge | `frame/design.md` `## User flow`; `merge-reviews.ts#changesHeldSays` and `#readMergeReviews`, `chain/pull-request.ts:151`, `line.ts#changesSays`, `merge-pull-request.ts:88-89`, `daemon-merge-pull-request.ts#afterRead`; issue #1359's *Done when* | holds: the hold, its words on the line and in the section, the release by an approval or a dismissal at the watch's next read, the press that merges over the request without reading a review, and the failed read that holds the merge with no row of a request and reads again at the next read each match the code. The button's sentence comes from the stored review events, apart from the line's hold, as *Scope* item 6 states |
+| `ed3f23d28`'s mend of round 4's two nits | the same | `git -C <root> diff 1901bbb22..ed3f23d28 -- agentory/threads/1797483318-a-delegated-merge-goes-ahead-over-requested-changes/user-flow.md` | holds: the edge from the failed read back to the next read, and the button drawn from the person's delegation and not from the line, as round 4 asked |
+| `frame/design.md`, `frame/plan.md`, `frame/questions.md`, `changelog.md`, `gaps.md`, `routing.md` | as in the table above | `git -C <root> diff ccc11a69a..ed3f23d28 --stat`: none of them changed, and the code they state changed only in a test file | holds, as the rows above read them |
+| `routing.md` `Review` and `Implementation` rows against the diff | the route the chain ran | the diff since `ccc11a69a`: a stand-in and a case of one test file, and records | holds: the route still fits |
+
+```iadd
+target: ed3f23d28 against dbb2d7616
+Verdict: cleared
+```
