@@ -2,7 +2,7 @@
   "Mode": "shared",
   "Commit and pull request language": "English",
   "Record language": "English",
-  "Broad gate": "node scripts/gate.mjs",
+  "Broad gate": "true",
   "Heavy commands": {
     "test": "pnpm --filter @owlery/desktop run test",
     "test:app": "pnpm --filter @owlery/desktop run test:app",

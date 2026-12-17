@@ -1,0 +1,25 @@
+# The probe of owlery #1346 on the real path: a check that fails at every
+# attempt at the same head. It runs only when the pull request is opened, so
+# the reopen does not start it again and GitHub keeps listing it failed at
+# the head. It stands on the probe's pull request alone, which is closed
+# unmerged.
+name: probe-1346
+
+on:
+  pull_request:
+    types: [opened]
+    branches: ["release/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  probe-1346:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: fail on purpose
+        run: |
+          echo "::error::probe-1346 run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT} fails on purpose"
+          echo "probe-1346: run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT} fails on purpose"
+          exit 1
