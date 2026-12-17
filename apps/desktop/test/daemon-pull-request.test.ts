@@ -510,7 +510,7 @@ describe("the watch of an open pull request", () => {
 
   it("keeps nothing of the earlier run's output read that ends after the later run's event was stored, and starts the later run's read without waiting for it (#1441 S3)", async () => {
     const clock = { at: 7 };
-    const w = await watched({ now: () => clock.at, prRestPollMs: 300 }, {}, null, ({ gh, answer }) => {
+    const w = await watched({ now: () => clock.at }, {}, null, ({ gh, answer }) => {
       answer([run("build", "COMPLETED", "FAILURE")]);
       gh.answer("checks", { held: true });
     });
@@ -519,6 +519,9 @@ describe("the watch of an open pull request", () => {
     clock.at = 9;
     w.gh.answer("checks", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
     w.answer([{ ...run("build", "COMPLETED", "FAILURE"), detailsUrl: LATER }]);
+    // The hello reads the pull request again, and the rest wait is too long for any read but that one.
+    const c = await client(w.url);
+    await c.message("ready");
     await until(() => (checksCalls(w.gh).length === 2 ? true : undefined), "the read of the later run's output, begun while the first run's is held");
     expect(w.inStore()?.failedChecks).toEqual([{ name: "build", link: LATER, head: w.at, since: 9, output: "unread" }]);
     // The first run's read ends with a text.
