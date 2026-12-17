@@ -242,7 +242,7 @@ describe("a hand-over runs from its creation to its pull request (#55, scenario 
     const body = gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")] ?? "";
     const stages = body.split("\n").filter((line) => line.startsWith("| ") && !line.startsWith("| Stage "));
     expect(bodyStages(body)).toEqual(["| Framer", "| Build of phase 1", "| Build of phase 2", "| Round 1", "| Judgment after round 1", "| Fix pass on round 1", "| Round 2", "| Broad gate", "| Inspector"]);
-    expect(stages.filter((line) => /^\| (Framer|Build of phase \d) \|/u.test(line)).map((line) => line.endsWith(" | $0.25 converted |"))).toEqual([true, true, true]);
+    expect(stages.filter((line) => /^\| (Framer|Build of phase \d) \|/u.test(line)).map((line) => line.endsWith(" | $0.25 converted | |"))).toEqual([true, true, true]);
   });
 });
 

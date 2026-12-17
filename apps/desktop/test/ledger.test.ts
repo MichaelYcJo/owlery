@@ -65,6 +65,7 @@ function entry(startedAt: number, more: Partial<LedgerEntry> = {}): LedgerEntry 
     head: "3f2a9c1".padEnd(40, "a"),
     session: "s-7f3",
     given: { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md"] },
+    windows: [{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: 1_797_775_200_000 }],
     ...more,
   };
 }
@@ -99,6 +100,16 @@ describe("Ledger", () => {
     const { head: _, session: __, given: ___, ...before } = entry(1300);
     appendFileSync(join(runDir, "ledger.jsonl"), `${JSON.stringify(before)}\n`);
     expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { head: null, session: null, given: null })], unread: 0 });
+  });
+
+  it("gives each entry how far each usage window of its account rose while its stage ran, none for a stage the daemon read no values of, and a line written before entries named the windows with none (S11)", () => {
+    const runDir = runFolder();
+    const ledger = new Ledger(runDir);
+    const named = [entry(1000), entry(1100, { windows: [{ window: "five_hour", from: 0.1, to: 0.1, resetsAt: 1_797_500_000_000 }, { window: null, from: 0, to: 1, resetsAt: 5 }] }), entry(1200, { windows: null })];
+    for (const added of named) ledger.add(added);
+    const { windows: _, ...before } = entry(1300);
+    appendFileSync(join(runDir, "ledger.jsonl"), `${JSON.stringify(before)}\n`);
+    expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { windows: null })], unread: 0 });
   });
 
   it("appends each entry as one line of a file the user alone can read, and gives a work item's entries in the order they were added, to a second store on the folder too", () => {
@@ -175,7 +186,7 @@ describe("Ledger", () => {
     expect(lines(runDir)).toEqual([JSON.stringify(added), ""]);
   });
 
-  it("reads as an entry only a line with every field in its type, a branch a name or none for a work item with no branch yet, a stage a pair the protocol lists, the gate or none, a chain's stage a kind the protocol lists with a whole round or none, a usage with its mark, and an account with a whole id and a name or none, a model a name or none, a head and a session each a name or none, what was given an agent's path with a list of documents' paths or none, and reads a line an earlier build wrote with no chain's stage as one that names none", () => {
+  it("reads as an entry only a line with every field in its type, a branch a name or none for a work item with no branch yet, a stage a pair the protocol lists, the gate or none, a chain's stage a kind the protocol lists with a whole round or none, a usage with its mark, and an account with a whole id and a name or none, a model a name or none, a head and a session each a name or none, what was given an agent's path with a list of documents' paths or none, the windows a list of at least one window with a name or none, two shares from 0 to 1 whose last is not below its first and a reset time, or none, and reads a line an earlier build wrote with no chain's stage as one that names none", () => {
     const runDir = runFolder();
     const good = entry(1000);
     const model = good.usage!.models[0]!;
@@ -232,6 +243,21 @@ describe("Ledger", () => {
       { ...good, given: { agent: "agents/proofer.md" } },
       { ...good, given: { agent: "agents/proofer.md", documents: "skills/code-review/SKILL.md" } },
       { ...good, given: { agent: "agents/proofer.md", documents: [1] } },
+      // A list of windows is never empty, and each of its windows holds a name or none, two shares from 0 to 1 whose last is not below its first, and a reset time.
+      { ...good, windows: [] },
+      { ...good, windows: { window: "seven_day", from: 0.5, to: 0.52, resetsAt: 1 } },
+      { ...good, windows: [null] },
+      { ...good, windows: [{ window: 7, from: 0.5, to: 0.52, resetsAt: 1 }] },
+      { ...good, windows: [{ window: "", from: 0.5, to: 0.52, resetsAt: 1 }] },
+      { ...good, windows: [{ from: 0.5, to: 0.52, resetsAt: 1 }] },
+      { ...good, windows: [{ window: "seven_day", from: "0.5", to: 0.52, resetsAt: 1 }] },
+      { ...good, windows: [{ window: "seven_day", from: 0.5, to: null, resetsAt: 1 }] },
+      { ...good, windows: [{ window: "seven_day", from: -0.1, to: 0.52, resetsAt: 1 }] },
+      { ...good, windows: [{ window: "seven_day", from: 0.5, to: 1.2, resetsAt: 1 }] },
+      { ...good, windows: [{ window: "seven_day", from: 0.52, to: 0.5, resetsAt: 1 }] },
+      { ...good, windows: [{ window: "seven_day", from: 0.5, to: 0.52 }] },
+      { ...good, windows: [{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: "1" }] },
+      { ...good, windows: [{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: 1 }, "five_hour"] },
     ];
     const right = [
       entry(1001, { stage: { role: "crafter", stage: "fix-pass" }, chain: { kind: "fix-pass", round: 1 } }),
@@ -252,7 +278,7 @@ describe("Ledger", () => {
       entry(1014, { head: null, session: null, given: null }),
     ];
     // A field the protocol does not name is not given with the entry.
-    const more = { ...entry(1005), vendor: "x", stage: { role: "proofer", stage: "round", more: "x" }, chain: { kind: "round", round: 1, more: "x" }, usage: { ...good.usage, raw: "x", models: [{ ...model, raw: "x" }] }, account: { id: 0, name: "System default", folder: "x" }, given: { ...good.given, more: "x" } };
+    const more = { ...entry(1005), vendor: "x", stage: { role: "proofer", stage: "round", more: "x" }, chain: { kind: "round", round: 1, more: "x" }, usage: { ...good.usage, raw: "x", models: [{ ...model, raw: "x" }] }, account: { id: 0, name: "System default", folder: "x" }, given: { ...good.given, more: "x" }, windows: good.windows!.map((window) => ({ ...window, status: "ok" })) };
     // A line a build before the chain's stage was named wrote: every field but `chain`.
     const { chain: _, ...earlier } = entry(1011);
     writeFileSync(join(runDir, "ledger.jsonl"), `${[...wrong, ...right, more, earlier].map((value) => JSON.stringify(value)).join("\n")}\n`);

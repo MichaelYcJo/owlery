@@ -14,6 +14,10 @@
 // A stage's cost is set beside its round by the entry's `chain`, the kind
 // and the round of the chain's stage it is for, and never by the order or
 // the time of the entries. A converted cost is never added to a charged one.
+// Beside the cost stands the limit used: how far each usage window of the
+// stage's account rose while the stage ran, as its entry's `windows` keeps
+// it, which every session under the account in that time adds to, so it is
+// never summed.
 //
 // A stage line is drawn from a ledger entry, and also from each stage the
 // records say ran (`BackRecords.left`) that no entry names, which ran outside
@@ -29,10 +33,11 @@
 import type { BackFinding, BackRound, BackRecords, CameBackFix } from "./protocol-back-records";
 import type { ChainStageKind } from "./protocol-chain";
 import type { LedgerEntry, Usage } from "./protocol-ledger";
+import { shareWords, windowWords } from "./protocol-accounts";
 import { MODEL_WORDS, isModelChoice } from "./stage-models";
 
 /** The words over the cells of a stage's line, in the window's back and in the table of the pull request's body alike. */
-export const STAGE_COLUMNS = ["Stage", "Model", "Ended", "Time", "Tokens in / out", "Cache read / written", "Cost"] as const;
+export const STAGE_COLUMNS = ["Stage", "Model", "Ended", "Time", "Tokens in / out", "Cache read / written", "Cost", "Limit used"] as const;
 
 /** A stage's cost: its amount with whether it is converted, `none` where the stage reported no cost, or null for a stage that is no agent's turn and for one that ran outside the daemon. */
 export type StageCost = { amount: string; converted: boolean } | "none" | null;
@@ -40,7 +45,7 @@ export type StageCost = { amount: string; converted: boolean } | "none" | null;
 /**
  * One stage's line: its name, the model its entry names, how it ended where
  * it did not finish by itself, whether it failed, the time from its start to its end, the tokens
- * its models used, summed, and its cost; then its kind and round, the
+ * its models used, summed, its cost and the limit it used; then its kind and round, the
  * commit it read, the session that ran it, what its launch was given, the
  * records it left by their paths from the work item's directory, and
  * whether it ran outside the daemon, so that the records alone name it.
@@ -56,6 +61,8 @@ export interface StageLine {
   /** Null where the stage reported no usage or no model. A count no model reported reads `none`. */
   tokens: { input: string; output: string; cacheRead: string; cacheWritten: string } | null;
   cost: StageCost;
+  /** The words of the cell under "Limit used" (`limitUsedWords`), or null where the entry keeps no window, for a stage that is no agent's turn and for one that ran outside the daemon. */
+  limitUsed: string | null;
   kind: ChainStageKind;
   /** The entry's round, or the round of the records' stage, 0 where one file holds every run of its kind. */
   round: number;
@@ -118,6 +125,8 @@ export interface Back {
   outside: string | null;
   /** The sentence that says what a converted cost is, where a converted cost is shown. */
   converted: string | null;
+  /** The sentence that says what the limit used is, where a stage's line shows one. */
+  limitUsed: string | null;
   refused: string[];
   unread: string[];
 }
@@ -146,6 +155,9 @@ const STAGE_NAMES: Record<ChainStageKind, (round: number) => string> = {
 const STOPPED_WORDS: Record<NonNullable<LedgerEntry["stopped"]>, string> = { limit: "Stopped at its limit", request: "Stopped", daemon: "Stopped with the daemon" };
 
 const CONVERTED_SAYS = "A converted cost is the usage priced at API prices, and it is not a charge.";
+
+/** What the back says of the limit used, where a stage's line shows one: the rise is the account's, and not the stage's alone. */
+const LIMIT_USED_SAYS = "The limit used is how far each usage window of the stage's account rose while the stage ran, and every session under that account in that time adds to it.";
 
 /** What the back says of the costs where the records hold a round or a verdict and the ledger holds no stage of the work item's chain: the daemon ran none of the stages, so it holds no cost of them. */
 const OUTSIDE_DAEMON_SAYS = "The stages of this chain ran outside Owlery's daemon, in a pane's session or in another tool, and Owlery read no cost of them.";
@@ -194,6 +206,16 @@ export function costText(cost: StageCost): string {
   return cost.converted ? `${cost.amount} converted` : cost.amount;
 }
 
+/** How far each window rose while a stage ran, as the cell under "Limit used" words it: the window's name as the usage panel words it and its rise, or `under 1%` for a rise that rounds to 0%, the windows apart by a comma, as `Weekly limit 2%, 5-hour limit under 1%`. */
+export function limitUsedWords(windows: NonNullable<LedgerEntry["windows"]>): string {
+  return windows
+    .map(({ window, from, to }) => {
+      const rise = shareWords(to - from);
+      return `${windowWords(window)} ${rise === "0%" ? "under 1%" : rise}`;
+    })
+    .join(", ");
+}
+
 /** A stage's model as the sheet words it: the window's word of an alias a person can choose, the model's own text for any other, and nothing where the entry names none. */
 export function modelText(model: string | null): string {
   if (model === null) return "";
@@ -234,6 +256,7 @@ function stageLine(entry: LedgerEntry, kind: ChainStageKind, round: number, left
             cacheWritten: tokensOf(usage, (model) => model.cacheWriteTokens),
           },
     cost: noTurn ? null : usage === null || usage.costUsd === null ? "none" : { amount: costWords(usage.costUsd), converted: usage.converted },
+    limitUsed: noTurn || entry.windows === undefined || entry.windows === null ? null : limitUsedWords(entry.windows),
     kind,
     round,
     // A round's record is that round's own and names the commit it read. A record that holds every run of its kind, the gate's and the inspection's, names the newest run's commit, so the entry's own head comes first there.
@@ -245,10 +268,10 @@ function stageLine(entry: LedgerEntry, kind: ChainStageKind, round: number, left
   };
 }
 
-/** The line of a stage the records say ran and no entry names: its name, the commit its record says it read and the records it left, with no model, time, tokens, cost, session or thing given. */
+/** The line of a stage the records say ran and no entry names: its name, the commit its record says it read and the records it left, with no model, time, tokens, cost, limit used, session or thing given. */
 function outsideLine(stage: Left): StageLine {
   const round = stage.round ?? 0;
-  return { name: STAGE_NAMES[stage.kind](round), model: null, ended: null, failed: false, time: null, tokens: null, cost: null, kind: stage.kind, round, read: stage.read, session: null, given: null, record: [...stage.paths], outside: true };
+  return { name: STAGE_NAMES[stage.kind](round), model: null, ended: null, failed: false, time: null, tokens: null, cost: null, limitUsed: null, kind: stage.kind, round, read: stage.read, session: null, given: null, record: [...stage.paths], outside: true };
 }
 
 /** Each kind's place among the stages of one group of the sheet, the order the chain runs them in, which an outside line takes beside the ledger's lines. */
@@ -446,6 +469,8 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
   const outside = outsiders.length === 0 ? null : outsideCost === null ? `${asked} reported no cost.` : `${asked} cost ${outsideCost}.`;
 
   const converted = entries.some(({ usage }) => usage !== null && usage.converted && usage.costUsd !== null) ? CONVERTED_SAYS : null;
+  // A session outside the chain has no line, so only the lines of the chain's stages can show a limit used.
+  const limitUsed = [before, ...rounds.map(({ stages }) => stages), after].some((lines) => lines.some((line) => line.limitUsed !== null)) ? LIMIT_USED_SAYS : null;
   const unread = [
     ...(records.unreadRefusals === 0 ? [] : [`${counted(records.unreadRefusals, "row")} of the refused calls ${records.unreadRefusals === 1 ? "was" : "were"} not read.`]),
     ...(unreadLedger === 0 ? [] : [`${counted(unreadLedger, "line")} of the ledger ${unreadLedger === 1 ? "was" : "were"} not read.`]),
@@ -461,6 +486,7 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
     sums,
     outside,
     converted,
+    limitUsed,
     refused: refusedOf(records.refusals),
     unread,
   };
