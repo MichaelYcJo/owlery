@@ -22,3 +22,12 @@ The gate at decf1ad6fe75 ran the typecheck and every test file for the change si
 run: decf1ad6f against b4f105bb0
 plugin: 0.61.1
 ```
+
+The gate at f2c924077fbe ran the typecheck and 216 test files for the change since its last run at decf1ad6fe75: failed in `apps/desktop/test/daemon-merge-pull-request.test.ts`, `apps/desktop/test/machine-dialog.test.ts`. The 1-minute load was 25.07 when the run started and 10.24 when it ended, on 12 cores.
+
+The gate at f2c924077fbe ran 2 test files again, since the run before failed: passed. The 1-minute load was 9.74 when the run started and 18.06 when it ended, on 12 cores.
+
+```iadd
+run: f2c924077 against 9bb0bb975
+plugin: 0.61.1
+```
