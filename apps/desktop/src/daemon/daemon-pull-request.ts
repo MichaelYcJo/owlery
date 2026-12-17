@@ -423,8 +423,8 @@ export class PullRequestSubject {
    * (`check-failures.ts#failuresKept`) and the comment events stored, and
    * stores. A work
    * item that left the watch while `gh` was
-   * asked, or whose pull request a stage or the press that opens a pull request
-   * replaced, keeps what it holds. It answers whether the stored pull request changed in more than
+   * asked, or whose pull request a stage, the press that opens a pull request
+   * or the press of "Merge" stored meanwhile, keeps what it holds. It answers whether the stored pull request changed in more than
    * the time of its read. `turn` is the turn of its base the work item took as
    * the watch's turn started, which the merge takes (`mergeRead`).
    */

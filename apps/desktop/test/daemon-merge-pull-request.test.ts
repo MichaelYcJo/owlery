@@ -63,8 +63,8 @@ const outputReads = (calls: string[][]): string[][] => calls.filter((call) => ca
  * `gh api` of the check runs, until `release` lets it store the output `kept`.
  * `gh pr view` answers the failed check, so the press's own reads list it.
  */
-async function failing() {
-  const p = await pressing();
+async function failing(more: Parameters<typeof pressing>[1] = {}) {
+  const p = await pressing(() => ({}), more);
   p.gh.answer("view", viewed(p.at, { statusCheckRollup: [FAILED_BUILD] }));
   p.gh.answer("checks", { held: true, out: BUILD_RUNS });
   p.gh.answer("log", { out: "FAIL test/a.test.ts\n" });
@@ -140,14 +140,18 @@ describe("the press of Merge", () => {
     ]);
   });
 
-  it("stores the pull request merged where the read after the merge fails", async () => {
+  it("stores the pull request merged where the read after the merge fails, over what the daemon stored while gh pr merge was asked (S4 of #1342)", async () => {
     // The clock moves while the merge is asked, so a time the failed read set would show.
     const clock = { at: NOW };
-    const p = await pressing(() => ({}), { now: () => clock.at });
+    const p = await failing({ now: () => clock.at });
     p.gh.answer("merge", { held: true });
     const answer = p.press(1);
     await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
-    // What the first read stored, which the failed read after the merge leaves as it is but for the state (S4 of #1342).
+    // The press's first write stored the event unread, and the read of its output stores while the merge is asked.
+    expect(p.event()).toBe("unread");
+    p.release();
+    await p.c.until(() => (p.event() === "kept" ? true : undefined));
+    // What the store holds at the second write, which the failed read after the merge leaves as it is but for the state.
     const before = p.c.workItem(p.a.id)?.pullRequest;
     p.gh.answer("view", { err: "HTTP 502", exit: 1 });
     clock.at = NOW + 5;
