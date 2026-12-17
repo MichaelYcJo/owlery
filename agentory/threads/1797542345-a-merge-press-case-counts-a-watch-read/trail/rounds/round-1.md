@@ -43,6 +43,11 @@ test: helpers hold a daemon's timer past a case's span with a literal 60 s, whic
 Done when: each helper or case that holds a daemon's timer past its own span takes the interval from `CASE_MS`, and the other uses of the literal are read and left as they are, with a reason.
 ```
 
+```iadd
+verdict: fixed 657df40f9
+answer: Followed the orchestrator's decision on the follow-up path. Commit 657df40f9 adds Scope item 6 to frame/design.md as the finding drafts it, with `#1489` for the follow-up, and changes no code. The finding holds: `git grep -n -E "(prPollMs|prRestPollMs|commitPollMs): 60_000" -- apps/desktop/test` lists the three sites it names, and the frame now names them as out of scope, so the literals stand by decision and G7's coincidence is no longer unstated. The class is held by #1489, which reads each other line the grep prints; this pass did not read those lines and calls the grep a sample of the literal's spellings. No unit is added and no mutation run applies, as no code changed.
+```
+
 ## Confirmations
 
 What matched: the change does what the issue asks. Since #1452 (`dbb2d7616`, in the base), `pressing` returns only on the daemon's `done` to its `readLists` 900, which comes once the watch's turn it made due has ended (`apps/desktop/src/daemon/daemon-clients.ts`, `answerReadLists` and `readOutside`). The watch then sets the next read at the read's end plus `prPollMs` or `prRestPollMs` (`apps/desktop/src/daemon/daemon-pull-request.ts`, `readPullRequest`, the line after the comment opening "The read asked GitHub"). With both at `CASE_MS`, the next timed read falls after the end of the case that called the helper, since Vitest's limit for that case is the same `CASE_MS` (`apps/desktop/vitest.config.mts`, `testTimeout`). The other reads of the watch that no turn waits for, the comments reads and the drafts reads, are left out of `calls()` by the stand-in (`apps/desktop/test/chain-run.ts`, `listed`). Read.
