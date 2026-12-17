@@ -453,7 +453,8 @@ describe("the pull request check", () => {
 
     // The order the plugin's run writes them in, one commit after another, each read by the check at HEAD.
     const made = await cleared();
-    for (const files of [{ [`${WORK}/pr.md`]: "Report\n" }, { [`${WORK}/pr.md`]: "Report, edited\n" }, { [`${WORK}/pr.ko.md`]: "보고\n" }, { [`${WORK}/pr.ko.md`]: "보고, 고침\n", [`${WORK}/pr.md`]: null }]) {
+    const written: Record<string, string | null>[] = [{ [`${WORK}/pr.md`]: "Report\n" }, { [`${WORK}/pr.md`]: "Report, edited\n" }, { [`${WORK}/pr.ko.md`]: "보고\n" }, { [`${WORK}/pr.ko.md`]: "보고, 고침\n", [`${WORK}/pr.md`]: null }];
+    for (const files of written) {
       after(made, files);
       const result = check(made, "ready", false, false);
       expect(result.output).not.toContain("inspection lapsed");
