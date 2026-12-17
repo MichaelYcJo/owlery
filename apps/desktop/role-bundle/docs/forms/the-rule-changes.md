@@ -66,9 +66,12 @@ comes first, then one field per line, indented two spaces:
   later restates nothing of the earlier: the section keeps what each `to`
   adds, and where both cannot stand, the code the rule names decides. A
   later `to` that writes again, beyond its `from`, what an earlier `to`
-  added puts that text on the line twice, and a later `from` that the
-  earlier operations, placed in merge order, took out of its section places
-  nowhere; the proofer names each at review.
+  added puts that text on the line twice. A later `remove` whose `from`
+  quotes only part of a line an earlier `to` wrote leaves the rest of that
+  line, the earlier addition among it, standing without the text the
+  `remove` took. A later `from` that the earlier operations, placed in
+  merge order, took out of its section, or left in it more than once,
+  places nowhere. The proofer names each at review.
 - A value continues on the lines below it indented four spaces, and lands
   with that indent removed. A code span closes on the line that opens it: a
   line that begins inside a span an earlier line opened is refused at its
