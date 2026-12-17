@@ -378,8 +378,8 @@ describe("the inspection sheet in the built app", () => {
     await app.evaluate(`delete window.heldRecords`);
   });
 
-  it("holds the sheet within its box at the window's least width in every theme and appearance, with a full model id, a limit used of two windows, a stage stopped with the daemon, a time of hours and minutes, a converted cost, no cost reported, counts in the millions and a line of an older entry, each stage's line in the six columns under their words, and wraps a model only after a hyphen, a time only between its hours and its minutes and an amount never (#1408)", async () => {
-    // Three more stages of the cleared work item's chain, written to the ledger as its other stages are: the widest cells the sheet draws.
+  it("holds the sheet within its box at the window's least width in every theme and appearance, with a full model id, a limit used of two windows, a stage stopped with the daemon, a time of hours and minutes, a time under a minute, a converted cost, no cost reported, counts in the millions and a line of an older entry, each stage's line in the six columns under their words, and wraps a model only after a hyphen, a time only between its hours and its minutes and an amount never (#1408)", async () => {
+    // Four more stages of the cleared work item's chain, written to the ledger as its other stages are: the widest cells the sheet draws, and a time of under a minute.
     const at = Date.now();
     const wide = (kind: "fix-pass" | "round", round: number, fields: Partial<LedgerEntry>, minutes: number, costUsd: number | null): LedgerEntry => {
       const entry = chainEntry(cleared, kind, round, at + 60 * 60_000);
@@ -390,6 +390,7 @@ describe("the inspection sheet in the built app", () => {
       wide("fix-pass", 2, { model: "claude-sonnet-4-5-20250929", stopped: "daemon", account: { id: 1, name: "Work" }, session: "s-wide-1", windows }, 72, 12.34),
       wide("round", 3, { model: "claude-opus-4-1-20250805", stopped: "limit", account: { id: 1, name: "Work" }, session: "s-wide-2", windows }, 130, null),
       wide("round", 4, {}, 4, 0.28),
+      wide("round", 5, {}, 0.5, 0.28),
     ];
     appendFileSync(join(app.userData, "run", "ledger.jsonl"), entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""), { mode: 0o600 });
     // The view is left and entered again, so the sheet asks the daemon for the ledger anew.
