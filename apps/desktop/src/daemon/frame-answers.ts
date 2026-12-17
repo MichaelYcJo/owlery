@@ -122,7 +122,7 @@ export function framerAnswersWritten(questions: string, committed: string | null
       const first = written(atHead, block, answer);
       if (first !== null) {
         atHead = first.text;
-        const stands = changed.findIndex((line) => sameButDays(line.trimEnd(), first.line.trimEnd()));
+        const stands = changed.findIndex((line) => sameButDays(line, first.line));
         if (stands >= 0) {
           changed.splice(stands, 1);
           continue;

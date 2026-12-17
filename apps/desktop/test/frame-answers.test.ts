@@ -153,6 +153,31 @@ describe("the act that writes the rows in a worktree", () => {
     git(made.repo, "checkout", "--quiet", "--", file);
   });
 
+  it("finds each row an earlier try wrote, in the file's order, where it wrote two rows that read alike and the file changed between the tries, and says nothing in the log (S7)", async () => {
+    writeFileSync(record, answered(questions, [1, "No"], [2, "Yes"]));
+    expect(await logged(() => writeFrameAnswers(made.repo, place, NOW))).toEqual({ result: true, lines: [] });
+    writeFileSync(file, readFileSync(file, "utf8").replace("# Questions for the planner: b", "# Questions for the planner: b, edited"));
+    expect(await logged(() => writeFrameAnswers(made.repo, place, NOW))).toEqual({ result: true, lines: [] });
+    expect(statuses(readFileSync(file, "utf8"))).toEqual([`answered ${dayOf(NOW)} by the person: **No**`, `answered ${dayOf(NOW)} by the person: **Yes**`]);
+    git(made.repo, "checkout", "--quiet", "--", file);
+  });
+
+  it("takes each row an earlier try wrote for one answer alone, so of two rows that are one line, an answer the record gained after the try takes the second row (S4, S7)", async () => {
+    const twin = join(made.repo, "agentory", "threads", "3-d");
+    const same = table(HEAD, LIKE(1), LIKE(1));
+    mkdirSync(join(twin, "frame"), { recursive: true });
+    writeFileSync(join(twin, "frame", "questions.md"), same);
+    writeFileSync(join(twin, "decisions.md"), batchAtFrame("", same, "") ?? "");
+    git(made.repo, "add", twin);
+    git(made.repo, "commit", "--quiet", "-m", "frame of 3-d");
+    writeFileSync(join(twin, "decisions.md"), answered(same, [1, "No"]));
+    expect(await logged(() => writeFrameAnswers(made.repo, twin, NOW))).toEqual({ result: true, lines: [] });
+    writeFileSync(join(twin, "decisions.md"), answered(same, [1, "No"], [2, "No"]));
+    writeFileSync(join(twin, "frame", "questions.md"), readFileSync(join(twin, "frame", "questions.md"), "utf8").replace("# Questions for the planner: b", "# Questions for the planner: b, edited"));
+    expect(await logged(() => writeFrameAnswers(made.repo, twin, NOW))).toEqual({ result: true, lines: [] });
+    expect(statuses(readFileSync(join(twin, "frame", "questions.md"), "utf8"))).toEqual([`answered ${dayOf(NOW)} by the person: **No**`, `answered ${dayOf(NOW)} by the person: **No**`]);
+  });
+
   it("finds the row an earlier try wrote at a try after a failed commit where the file also changed in another way between the tries, of a single row, and says to carry the file with nothing in the log (S7)", async () => {
     const one = join(made.repo, "agentory", "threads", "2-c");
     const alone = table(HEAD, LIKE(1));
