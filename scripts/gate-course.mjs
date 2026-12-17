@@ -8,7 +8,8 @@
 // item names so has no record. The last run is the newest line of the gate's
 // in the record (`scripts/gate-record.mjs`) whose commit HEAD holds, HEAD
 // itself among them; where none stands, the commit of the record's last
-// `iadd` block where that block is a run line `run: <commit> against
+// `iadd` block, opened by three backticks and `iadd` or `aicd` (the method's
+// new name, AICD), where that block is a run line `run: <commit> against
 // <commit>`, alone or with the one `plugin:` line AgenticSeal's gate writes
 // below it, and HEAD holds the commit, which reads a record an earlier build
 // of the gate left; otherwise there is none. The change is each path that
@@ -197,8 +198,8 @@ const RUN_LINE = /^run: ([0-9a-f]{7,40}) against [0-9a-f]{7,40}$/u;
 const PLUGIN_LINE = /^plugin: (?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u;
 
 /**
- * The commit the run line of the last `iadd` block of a gate record's text
- * names, or null where the last block is not a run line alone or a run line
+ * The commit the run line of the last `iadd` block of a gate record's text,
+ * opened by three backticks and `iadd` or `aicd`, names, or null where the last block is not a run line alone or a run line
  * with one `plugin:` line below it, or a fence is left open.
  */
 function lastRunBlock(/** @type {string} */ text) {
@@ -207,7 +208,7 @@ function lastRunBlock(/** @type {string} */ text) {
   /** @type {string[] | null} */
   let open = null;
   for (const line of text.split("\n")) {
-    if (open === null && line === "```iadd") open = [];
+    if (open === null && (line === "```iadd" || line === "```aicd")) open = [];
     else if (open !== null && line === "```") {
       blocks.push(open);
       open = null;

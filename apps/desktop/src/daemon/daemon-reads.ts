@@ -17,7 +17,7 @@ import type { CameBack, Changes, CommitMark, WorkItemRoles } from "../shared/pro
 import { branchReadChange } from "./branch-read-change";
 import { cameBackAt } from "./came-back";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, headCounts, readBranches } from "./branch-since-base";
-import { EARLIER_ROUTING_TRAILER, ROUTING_TRAILER } from "./chain/record-names";
+import { ROUTING_TRAILERS_READ } from "./chain/record-names";
 import { takenWorkSays } from "./chain/standing";
 import { blobAt, takenWork, worktreeHead } from "./commit-reads";
 import type { RecordSubject } from "./daemon-record";
@@ -415,7 +415,7 @@ export class ReadsSubject {
     try {
       const directory = workItemDirectory(item.worktree, item.branch);
       const branch = baseNamed && item.baseBranch !== null ? [item.baseBranch] : [];
-      const taken = await takenWork(item.worktree, [baseCommit, ...branch], head, directory === null ? null : basename(directory), [ROUTING_TRAILER, EARLIER_ROUTING_TRAILER]);
+      const taken = await takenWork(item.worktree, [baseCommit, ...branch], head, directory === null ? null : basename(directory), ROUTING_TRAILERS_READ);
       return taken === null ? null : { ...taken, says: takenWorkSays(taken) };
     } catch (error) {
       console.error(`the work the branch of work item ${String(item.id)} took was not read: ${error instanceof Error ? error.message : String(error)}`);

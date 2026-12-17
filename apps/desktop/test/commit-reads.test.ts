@@ -76,7 +76,7 @@ describe("the values of a trailer between two commits", () => {
 });
 
 describe("the work a branch took from another work item's branch before its base held it", () => {
-  const KEYS = ["IADD-Routing", "Seal-Routing"];
+  const KEYS = ["IADD-Routing", "AICD-Routing", "Seal-Routing"];
   /** Commits one new file in the repository, each further word a paragraph of the message or, opening with `--`, an option of the commit, and gives the commit. */
   const committer = (repo: string) => (file: string, ...message: string[]): string => {
     writeFileSync(join(repo, file), `${file}\n`);
@@ -108,6 +108,19 @@ describe("the work a branch took from another work item's branch before its base
     git(repo, "checkout", "--quiet", "b");
     git(repo, "merge", "--quiet", "--no-ff", "-m", "merge earlier", "earlier");
     expect(await takenWork(repo, [base, "main", "a"], head(), "2-b", KEYS)).toEqual({ at: head(), commit: committed, workItem: "3-e" });
+    // The key of a commit written under the method's new name, AICD, names one as well (S2 and S11 of #1426).
+    git(repo, "checkout", "--quiet", "-b", "aicd", base);
+    const aicd = committer(repo)("c.txt", "feat: c", "AICD-Routing: 4-c");
+    git(repo, "checkout", "--quiet", "b");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge aicd", "aicd");
+    expect(await takenWork(repo, [base, "main", "a", "earlier"], head(), "2-b", KEYS)).toEqual({ at: head(), commit: aicd, workItem: "4-c" });
+    // Two keys on one commit are two values, as two `IADD-Routing:` trailers are: the one that names another work item than the branch's own is named.
+    git(repo, "checkout", "--quiet", "-b", "both", base);
+    const both = committer(repo)("d.txt", "feat: d", "IADD-Routing: 2-b\nAICD-Routing: 5-d");
+    git(repo, "checkout", "--quiet", "b");
+    git(repo, "reset", "--quiet", "--hard", merge);
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge both", "both");
+    expect(await takenWork(repo, [base, "main", "a"], head(), "2-b", KEYS)).toEqual({ at: head(), commit: both, workItem: "5-d" });
     await expect(takenWork(repo, ["nowhere"], merge, "2-b", KEYS)).rejects.toThrow();
   });
 

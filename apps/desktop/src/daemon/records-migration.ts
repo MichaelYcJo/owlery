@@ -182,15 +182,18 @@ function parts(text: string): string[] {
 /**
  * The text with each block opener of the earlier form, a line that is three
  * backticks and `seal` alone where the walk opens a fence, rewritten as
- * IADD's. With `stray`, each opener of IADD's form the text already holds,
- * which the earlier form read as no block, is written as a fence of no
- * info, so IADD's reader reads it as the earlier one did.
+ * IADD's, and each opener of the method's new name, AICD, three backticks and
+ * `aicd` alone, written as a fence of no info: the earlier form read such a
+ * fence as no block, and IADD's reader, which takes both openers, would read
+ * it as one. With `stray` set to `unread`, each opener of IADD's form the
+ * text already holds, which the earlier form read as no block, is written as
+ * a fence of no info too, so IADD's reader reads it as the earlier one did.
  */
 function fencesMoved(text: string, stray: "kept" | "unread" = "kept"): string {
   const all = parts(text);
   for (const [index] of walk(gfmLines(text)).opens) {
     if (all[2 * index] === EARLIER_OPENER) all[2 * index] = "```iadd";
-    else if (all[2 * index] === "```iadd" && stray === "unread") all[2 * index] = "```";
+    else if (all[2 * index] === "```aicd" || (all[2 * index] === "```iadd" && stray === "unread")) all[2 * index] = "```";
   }
   return all.join("");
 }

@@ -243,6 +243,19 @@ describe("the move of the records from the earlier form", () => {
     expect((await planMigration(fenced, VERSION)).blocked).toContain("`seal/threads/1-x/trail/gate.md`: its blocks would read otherwise in IADD's form than in the earlier one, since a fence the earlier form read as no block would open one");
   });
 
+  it("moves a record in the earlier form that holds a fence opened by `aicd`, which the earlier form read as no block, with that fence written without its info so IADD's reader, which takes `aicd` as an opener, reads no block there either, and blocks nothing it did not block before (S8 of #1426)", async () => {
+    const repo = earlier();
+    write(repo, "seal/threads/1-x/trail/gate.md", `${GATE}\n${F}aicd\nrun: ${B} against ${A}\n${F}\n`);
+    commitAll(repo, "chore: a fence of the new name in an earlier record");
+    const plan = await planMigration(repo, VERSION);
+    expect(plan.blocked).toBeNull();
+    await migrateRecords(repo, VERSION, plan.stamp);
+    const moved = readFileSync(join(repo, "agentory/threads/1-x/trail/gate.md"), "utf8");
+    expect(moved).toBe(`${GATE.replace(`${F}seal`, `${F}iadd`)}\n${F}\nrun: ${B} against ${A}\n${F}\n`);
+    // The record reads the one run it held, and the fence of the new name adds none.
+    expect(readGate(moved).runs.map((run) => run.commit)).toEqual([A]);
+  });
+
   it("blocks the plan where agentory/ holds something of the project's own, where the checkout differs from the commit at a path the move reads, where something other than a file stands below the root, and where no branch is checked out, and refuses a move whose stamp is another's", async () => {
     const own = earlier();
     write(own, "agentory/notes.md", "# Our notes\n");
