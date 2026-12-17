@@ -4,14 +4,14 @@
 // the run's, so a screenshot run that holds `/tmp/owlery-screenshots` keeps
 // it while these cases run.
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:net";
+import { createConnection, createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { TURN_PORT } from "../scripts/suite-turn.mjs";
 import { removeFolder } from "./remove-folder";
-import { hold, HOLD_PORT, type Held, holdBeforeAll, releaseAfter, SCENE_FOLDER } from "./screenshots-folder";
+import { hold, HOLD_PORT, type Held, holdAround, releaseAfter, SCENE_FOLDER } from "./screenshots-folder";
 import { pause, STATE_MS, until } from "./waits";
 
 const cleanups: (() => void | Promise<void>)[] = [];
@@ -19,10 +19,16 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** A folder of the case's own, a name the case gives its folder inside it, and a port no one holds. */
-async function ownGround(): Promise<{ parent: string; folder: string; port: number }> {
+/** What a group whose hooks a later group reads leaves until the file's end. */
+const atFileEnd: (() => void | Promise<void>)[] = [];
+afterAll(async () => {
+  for (const cleanup of atFileEnd.splice(0).reverse()) await cleanup();
+});
+
+/** A folder of the case's own, removed at the case's end or with `endsWith`, a name the case gives its folder inside it, and a port no one holds. */
+async function ownGround(endsWith: (() => void | Promise<void>)[] = cleanups): Promise<{ parent: string; folder: string; port: number }> {
   const parent = realpathSync(mkdtempSync(join(tmpdir(), "owlery-screenshots-folder-")));
-  cleanups.push(() => {
+  endsWith.push(() => {
     chmodSync(parent, 0o700);
     removeFolder(parent);
   });
@@ -63,6 +69,43 @@ socket.on("data", (chunk) => {
   socket.destroy();
 });
 `;
+
+/** A stand-in for the holder whose thread ends while it holds the port: it binds the port as the holder does, and throws at its first connection. */
+const BREAKING_HOLDER = `
+const { createServer } = require("node:net");
+const { parentPort, workerData } = require("node:worker_threads");
+const server = createServer(() => {
+  throw new Error("the holder broke");
+});
+server.listen({ port: workerData.port, host: "127.0.0.1", exclusive: true }, () => parentPort.postMessage(null));
+`;
+
+/** Connects to `port` as a run that waits, and gives the first line it reads; it resets the connection after the line where `reset` says so, and otherwise closes it. */
+function lineFrom(port: number, reset: boolean): Promise<string> {
+  return new Promise((give, fail) => {
+    const socket = createConnection({ port, host: "127.0.0.1" });
+    let text = "";
+    socket.setEncoding("utf8");
+    socket.on("error", fail);
+    socket.on("data", (chunk: string) => {
+      text += chunk;
+      const end = text.indexOf("\n");
+      if (end === -1) return;
+      if (reset) socket.resetAndDestroy();
+      else socket.destroy();
+      give(text.slice(0, end));
+    });
+  });
+}
+
+/** Whether `port` of the loopback address binds, as it does once no hold stands on it. */
+function binds(port: number): Promise<boolean> {
+  return new Promise((give) => {
+    const server = createServer();
+    server.once("error", () => give(false));
+    server.listen({ port, host: "127.0.0.1", exclusive: true }, () => server.close(() => give(true)));
+  });
+}
 
 describe("the hold of the screenshot run's folder", () => {
   it("binds a port under the turn's port and the slots after it, so neither takes the other's", () => {
@@ -160,6 +203,37 @@ describe("the hold of the screenshot run's folder", () => {
     expect(JSON.parse(await line)).toEqual({ is: "screenshot-folder", pid: process.pid, folder });
   });
 
+  it("keeps the hold where a run that waits resets its connection to the holder", async () => {
+    const { folder, port } = await ownGround();
+    const said: string[] = [];
+    await holdAs({ folder, port, say: (text) => said.push(text) });
+    await lineFrom(port, true);
+    // A wait that measures time on purpose: its fact is that the holder's thread does not end within it after the reset, which a holder that throws on the reset does at once.
+    await pause(500, "the holder reads the reset");
+    expect(said).toEqual([]);
+    expect(JSON.parse(await lineFrom(port, false))).toEqual({ is: "screenshot-folder", pid: process.pid, folder });
+  });
+
+  it("says at once where the holder's thread ends while the run holds the folder, and its release removes nothing and fails with the same sentence", async () => {
+    const { folder, port } = await ownGround();
+    const said: string[] = [];
+    const held = await hold({ folder, port, say: (text) => said.push(text), holder: BREAKING_HOLDER });
+    writeFileSync(join(held.folder, "the-runs-scene"), "x");
+    const sentence = `the screenshot run lost its hold of ${folder}: the thread that held port ${port} ended (the holder broke), so another run may take the folder; this run leaves the folder as it stands and fails at its end.`;
+    const asker = createConnection({ port, host: "127.0.0.1" });
+    asker.on("error", () => {});
+    cleanups.push(() => {
+      asker.destroy();
+    });
+    await until(() => (said.length === 0 ? undefined : true), "the sentence of the lost hold");
+    expect(said).toEqual([`${sentence}\n`]);
+    await expect(held.release()).rejects.toThrow(sentence);
+    expect(readdirSync(held.folder)).toEqual(["the-runs-scene"]);
+    // The port is free: the next run takes the hold, and empties the folder.
+    const next = await holdAs({ folder, port, say: () => {} });
+    expect(readdirSync(next.folder)).toEqual([]);
+  });
+
   it("lets the folder and the port go where the run's own end throws, and gives what it threw", async () => {
     const { folder, port } = await ownGround();
     const held = await hold({ folder, port, say: () => {} });
@@ -174,25 +248,34 @@ describe("the hold of the screenshot run's folder", () => {
   });
 });
 
+/** The folder and the port of the group that registers its hooks through `holdAround`, which the group after it reads, and whether the run's end that group gave ran. */
+const aroundGround = { folder: "", port: 0, ended: false };
+
 describe("a run whose folder another run holds past the limit the suite gives a hook", () => {
   /** The limit this group gives a hook that names none, short, so a wait past it is short. */
   const HOOK_MS = 200;
-  const ground = { folder: "", port: 0 };
+  const ground = aroundGround;
   const said: string[] = [];
   let first: Held | undefined;
   let second: Held | undefined;
   beforeAll(async () => {
-    Object.assign(ground, await ownGround());
-    first = await hold({ ...ground, say: () => {} });
+    const { folder, port } = await ownGround(atFileEnd);
+    Object.assign(ground, { folder, port });
+    first = await hold({ folder, port, say: () => {} });
   });
   vi.setConfig({ hookTimeout: HOOK_MS });
-  holdBeforeAll(
+  holdAround(
     (taken) => {
       second = taken;
-      cleanups.push(() => taken.release());
     },
+    () => {
+      ground.ended = true;
+    },
+    STATE_MS,
     () => ({
       ...ground,
+      folder: ground.folder,
+      port: ground.port,
       say: (text) => {
         said.push(text);
         // A wait that measures time on purpose: the other run holds the folder past the limit this group gives a hook.
@@ -206,5 +289,14 @@ describe("a run whose folder another run holds past the limit the suite gives a 
     expect(said).toEqual([`another screenshot run holds ${ground.folder} (process ${process.pid}); this run waits until it ends.\n`]);
     expect(second?.folder).toBe(realpathSync(ground.folder));
     expect(readdirSync(second?.folder ?? "")).toEqual([]);
+    expect(ground.ended).toBe(false);
+  });
+});
+
+describe("the end of a run whose hooks `holdAround` registered", () => {
+  it("lets the hold go once the run's group has ended: the run's end ran, the folder is gone and the port binds", async () => {
+    expect(aroundGround.ended).toBe(true);
+    expect(existsSync(aroundGround.folder)).toBe(false);
+    expect(await binds(aroundGround.port)).toBe(true);
   });
 });

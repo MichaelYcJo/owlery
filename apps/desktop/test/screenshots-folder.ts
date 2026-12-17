@@ -12,12 +12,17 @@
 // binds again when the holder's connection closes. The holder answers from a
 // worker thread of its own, since the run's own thread blocks on the scene's
 // synchronous git calls, and a run that waits reads a holder that has not
-// answered within `LINE_WAIT_MS` as another program. The cases stand in
-// ./screenshots-folder.test.ts and hold a folder and a port of their own.
+// answered within `LINE_WAIT_MS` as another program. A run whose holder's
+// thread ends while it holds the folder says so at once and fails at its end,
+// leaving the folder to whichever run takes the port next. `holdAround`
+// registers the hold before the run's hooks and its release after them, in
+// one call, so a run cannot take the hold without letting it go. The cases
+// stand in ./screenshots-folder.test.ts and hold a folder and a port of their
+// own.
 import { mkdirSync, realpathSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
 import { Worker } from "node:worker_threads";
-import { beforeAll } from "vitest";
+import { afterAll, beforeAll } from "vitest";
 import { removeFolder } from "./remove-folder";
 
 /** The scene's folder. On macOS its real path is `/private/tmp/owlery-screenshots`, which `hold` gives. */
@@ -38,15 +43,18 @@ const RETRY_MS = 20;
 /** A run that holds the folder: its real path, and the end of the hold. */
 export type Held = { folder: string; release: () => Promise<void> };
 
-/** Where a hold is taken: the folder and the port, the sentences' sink, and how long a line is waited for. Each one a case names is its own. */
-type HoldOptions = { folder?: string; port?: number; say?: (text: string) => void; lineWaitMs?: number };
+/** Where a hold is taken: the folder and the port, the sentences' sink, how long a line is waited for, and the holder's source, `HOLDER` where none is given. Each one a case names is its own, and a case's holder is a stand-in whose thread ends. */
+type HoldOptions = { folder?: string; port?: number; say?: (text: string) => void; lineWaitMs?: number; holder?: string };
 
 /**
  * The holder's server, run in a worker thread so that a run's thread blocked
  * by synchronous work still answers a run that waits. It binds the port, posts
  * null once it listens or the code of the error that refused the bind, writes
  * `line` to each connection and keeps it open, and at any message from the run
- * closes every connection and lets the port go. A worker thread ends with its
+ * closes every connection and lets the port go. A connection's error, such as
+ * a waiting run that reset it, is the connection's alone: unheard, it would end
+ * the thread and with it the hold. Node.js gives every error of a bind a code,
+ * `UNKNOWN` where libuv's map names none. A worker thread ends with its
  * process, so a run that was killed still leaves no hold.
  */
 const HOLDER = `
@@ -62,7 +70,7 @@ const server = createServer((socket) => {
   socket.write(line);
 });
 server.on("error", (error) => {
-  if (!listening) parentPort.postMessage(error.code ?? error.message);
+  if (!listening) parentPort.postMessage(error.code);
 });
 server.listen({ port, host: "127.0.0.1", exclusive: true }, () => {
   listening = true;
@@ -74,31 +82,61 @@ parentPort.once("message", () => {
 });
 `;
 
-/** Binds `port` of the loopback address in a worker thread that tells each connection a screenshot run holds `folder`, and gives null once it listens or the code of the error that refused it, with the end of the hold, which settles once the port is let go. */
-function holding(folder: string, port: number): Promise<{ refused: string | null; release: () => Promise<void> }> {
+/** What `holding` gives: null once the worker listens, or what refused the bind; the end of the hold, which settles once the port is let go; and why the hold was lost, where the worker's thread ended while it held the port and before the run let it go. */
+type Holding = { refused: string | null; release: () => Promise<void>; lost: () => string | undefined };
+
+/** Binds `port` of the loopback address in a worker thread running `holder`, which tells each connection a screenshot run holds `folder`, and calls `lose` once, with what ended the thread, where the thread ends while it holds the port and before `release`. */
+function holding(folder: string, port: number, holder: string, lose: (why: string) => void): Promise<Holding> {
   const line = `${JSON.stringify({ is: IS, pid: process.pid, folder })}\n`;
-  const worker = new Worker(HOLDER, { eval: true, workerData: { port, line } });
-  const ended = new Promise<void>((done) => worker.once("exit", () => done()));
+  const worker = new Worker(holder, { eval: true, workerData: { port, line } });
+  let holds = false;
+  let releasing = false;
+  let lost: string | undefined;
+  const ends = (why: string): void => {
+    if (!holds || releasing || lost !== undefined) return;
+    lost = why;
+    lose(why);
+  };
+  const ended = new Promise<void>((done) =>
+    worker.once("exit", (code) => {
+      ends(`its thread ended with the code ${String(code)}`);
+      done();
+    }),
+  );
   const release = async (): Promise<void> => {
+    releasing = true;
     worker.postMessage("release");
     await ended;
   };
+  const given = (refused: string | null): Holding => ({ refused, release, lost: () => lost });
   return new Promise((give) => {
     worker.once("message", (refused: string | null) => {
-      if (refused === null) give({ refused, release });
+      holds = refused === null;
+      if (holds) give(given(refused));
       // A worker that could not bind holds nothing, and its thread ends before the refusal is given, so a run that waits leaves no thread behind at each try.
-      else void worker.terminate().then(() => give({ refused, release }));
+      else void worker.terminate().then(() => give(given(refused)));
     });
-    // A worker that fails before it answers holds nothing, and its failure is the refusal.
-    worker.on("error", (error) => give({ refused: error.message, release }));
+    // A worker that fails before it answers holds nothing, and its failure is the refusal; one that fails while it holds the port has lost the hold.
+    worker.on("error", (error) => {
+      ends(error.message);
+      give(given(error.message));
+    });
   });
 }
 
-/** Registers on the group that calls it the hook that takes the hold, with no limit, since a run waits as long as another run holds the folder, and gives the hold to `take`. A hook registered after it runs after it, so the scene's hook keeps its own limit for the scene alone. `options` is read when the hook runs. */
-export function holdBeforeAll(take: (held: Held) => void, options: () => HoldOptions = () => ({})): void {
+/** The sentence of a run whose holder's thread ended while it held `folder`, with what ended it. */
+function lostSentence(folder: string, port: number, why: string): string {
+  return `the screenshot run lost its hold of ${folder}: the thread that held port ${port} ended (${why}), so another run may take the folder; this run leaves the folder as it stands and fails at its end.`;
+}
+
+/** Registers on the group that calls it the hook that takes the hold, with no limit, since a run waits as long as another run holds the folder, and gives the hold to `take`; and the hook after the group that runs `end` and lets the hold go whatever `end` threw, within `endMs`. A hook registered after the first runs after it, so the scene's hook keeps its own limit for the scene alone, and one registered after the second runs before it. `options` is read when the hook runs. */
+export function holdAround(take: (held: Held) => void, end: () => void | Promise<void>, endMs: number, options: () => HoldOptions = () => ({})): void {
+  let held: Held | undefined;
   beforeAll(async () => {
-    take(await hold(options()));
+    held = await hold(options());
+    take(held);
   }, 0);
+  afterAll(() => releaseAfter(held, end), endMs);
 }
 
 /** Runs `end`, the run's stop of its app and removal of its scene, and lets the hold go whatever `end` threw, so a run that failed leaves no folder; it gives what `end` threw. */
@@ -178,12 +216,15 @@ function empty(folder: string): string {
  * anything, where a program that is no screenshot run holds the port, naming
  * the port, and where the folder cannot be removed or made, naming the path
  * and what refused, with the port let go. `release` removes the folder and
- * lets the port go.
+ * lets the port go. Where the holder's thread ends while the run holds the
+ * folder, the run says so on its error output at once, and `release` removes
+ * nothing, since the folder may be another run's by then, and throws the same
+ * sentence.
  */
-export async function hold({ folder = SCENE_FOLDER, port = HOLD_PORT, say = (text) => process.stderr.write(text), lineWaitMs = LINE_WAIT_MS }: HoldOptions = {}): Promise<Held> {
+export async function hold({ folder = SCENE_FOLDER, port = HOLD_PORT, say = (text) => process.stderr.write(text), lineWaitMs = LINE_WAIT_MS, holder = HOLDER }: HoldOptions = {}): Promise<Held> {
   let told = false;
   for (;;) {
-    const mine = await holding(folder, port);
+    const mine = await holding(folder, port, holder, (why) => say(`${lostSentence(folder, port, why)}\n`));
     const refused = mine.refused;
     if (refused === null) {
       try {
@@ -192,6 +233,11 @@ export async function hold({ folder = SCENE_FOLDER, port = HOLD_PORT, say = (tex
         return {
           folder: real,
           release: async () => {
+            const why = mine.lost();
+            if (why !== undefined) {
+              await mine.release();
+              throw new Error(lostSentence(folder, port, why));
+            }
             try {
               removeFolder(folder);
             } finally {

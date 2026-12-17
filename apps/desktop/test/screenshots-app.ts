@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { createConnection, type Socket } from "node:net";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterAll, beforeAll } from "vitest";
+import { beforeAll } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withBatchQuestion, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import { PARKED_SAYS, pullRequestOpenSays, stoppedSays } from "../src/daemon/chain/says";
@@ -40,7 +40,7 @@ import type { WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { STATE_MS, until } from "./waits";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
-import { type Held, holdBeforeAll, releaseAfter } from "./screenshots-folder";
+import { type Held, holdAround } from "./screenshots-folder";
 import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, parkedOnAQuestion, roundRecord } from "./chain-roles";
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
@@ -202,10 +202,18 @@ export const chooseRoute = async (route: keyof typeof DESTINATIONS): Promise<voi
 };
 /** Registers the run's hooks on the group that calls it: before the case, the scene made and the app started on it; after the case, the app stopped and the scene removed. */
 export function startApp(): void {
-  // The hold waits while another run holds the folder, however long that is, so it stands in a hook of its own that no limit ends (`docs/testing.md` *Waits*), before the hook that makes the scene.
-  holdBeforeAll((taken) => {
-    held = taken;
-  });
+  // The hold waits while another run holds the folder, however long that is, so it stands in a hook of its own that no limit ends (`docs/testing.md` *Waits*), before the hook that makes the scene. The same call registers the run's end after every other hook: the app stopped and the scene removed, and the hold let go whatever those threw, so a run that failed leaves no folder.
+  holdAround(
+    (taken) => {
+      held = taken;
+    },
+    async () => {
+      for (const socket of asking) socket.destroy();
+      await app?.stop();
+      made?.remove();
+    },
+    STOP_MS,
+  );
 
   beforeAll(async () => {
     made = temporaryRepository("project", join(held.folder, "scene"));
@@ -724,13 +732,4 @@ export function startApp(): void {
     await app.until(`document.getElementById("summary-screen")?.hidden === false`, "the summary in front of the page loaded again");
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   }, 240_000);
-
-  // The hold goes whatever the stop or the scene's removal threw, so a run that failed leaves no folder.
-  afterAll(async () => {
-    await releaseAfter(held, async () => {
-      for (const socket of asking) socket.destroy();
-      await app?.stop();
-      made?.remove();
-    });
-  }, STOP_MS);
 }
