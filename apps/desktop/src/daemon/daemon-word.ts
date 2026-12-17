@@ -278,7 +278,8 @@ export class WordSubject {
    * the lists, and has the words the record owes committed (`tryWord`),
    * under a subject made from what is owed. It first asks git where the worktree stands
    * (`worktree-stands.ts#whyNoCommit`), and the words of one worktree are read
-   * and written one after another, in the order they came. It throws, with the
+   * and written one after another, in the order they came, each once a commit
+   * under way in the worktree has ended (`inWorktree`). It throws, with the
    * file as it stood and no commit, for a work item the daemon does not
    * keep, for one with no branch yet (`NO_BRANCH_TO_WRITE`), for a worktree
    * that is not on the work item's branch or has a rebase, a merge, a
@@ -316,7 +317,8 @@ export class WordSubject {
       // A word written while a try is under way has a turn of its own after it.
       this.tryWord(held, true);
     };
-    const written = (this.words.get(worktree) ?? Promise.resolve()).then(write);
+    // The word is written in the worktree's turn of commits too, so a commit under way there, which wrote the rows of the answers its record owed before it stages the record (`frame-answers.ts#writeFrameAnswers`), has ended first and stages no answer without its row.
+    const written = (this.words.get(worktree) ?? Promise.resolve()).then(() => this.inWorktree(worktree, write));
     // The next word of the worktree waits for this one whether it was written or refused.
     this.words.set(
       worktree,
