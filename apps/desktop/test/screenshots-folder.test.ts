@@ -275,7 +275,6 @@ describe("a run whose folder another run holds past the limit the suite gives a 
     },
     STATE_MS,
     () => ({
-      ...ground,
       folder: ground.folder,
       port: ground.port,
       say: (text) => {

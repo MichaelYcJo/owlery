@@ -139,7 +139,7 @@ export function holdAround(take: (held: Held) => void, end: () => void | Promise
   afterAll(() => releaseAfter(held, end), endMs);
 }
 
-/** Runs `end`, the run's stop of its app and removal of its scene, and lets the hold go whatever `end` threw, so a run that failed leaves no folder; it gives what `end` threw. */
+/** Runs `end`, the run's stop of its app and removal of its scene, and lets the hold go whatever `end` threw, so a run that failed leaves no folder; it gives what `end` threw, and where the hold was lost, the sentence of the lost hold in its place. */
 export async function releaseAfter(held: Held | undefined, end: () => void | Promise<void>): Promise<void> {
   try {
     await end();
