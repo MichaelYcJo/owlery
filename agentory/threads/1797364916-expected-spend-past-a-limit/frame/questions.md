@@ -8,5 +8,6 @@ The issue left these judgments open, and the tree answered each. They are not re
 - What "before a work item starts" lasts, since a hand-over starts its first stage at once: `frame/plan.md` *Alternatives considered* rows 7 to 7c, with `frame/design.md` G7.
 - Whether the line holds the work item or only says it: `frame/plan.md` *Alternatives considered* rows 9 and 9b.
 - Where in the inbox it is said: `frame/plan.md` *Alternatives considered* rows 8 to 8c.
+- Which budgets a work item's line may name, given its route, and what its own budget is compared with: `frame/design.md` S14 and G13, with `frame/plan.md` *Alternatives considered* rows 21 to 21f.
 
 No question stands open for a person, a measurement or the work. The issue's one *Done when* item is shown by phase 2's case on the built app, which spawns no agent and needs no platform the build's machine lacks.
