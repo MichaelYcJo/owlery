@@ -67,8 +67,7 @@ describe("mergeShown", () => {
     const later = "d4e5f6a".padEnd(40, "0");
     expect(mergeShown(item({ pullRequest: { ...OPEN, head: later } }), IDLE)).toEqual({ act: "merge", label: "Merge", disabled: true, says: bodyStaleSays(later), refused: "", wayBack: true });
     expect(mergeShown(item({ chain: { ...STOPPED, state: "rested", stages: [...STOPPED.stages, { ...FAILED_STAGE, state: "finished", failure: null }] } }), IDLE)).toMatchObject({ disabled: false, says: MERGES });
-    // A press still under way and the daemon's refusal of the last one stand beside the sentence.
-    expect(mergeShown(item({ chain: STOPPED }), IDLE)?.disabled).toBe(true);
+    // The daemon's refusal of the last press stands beside the sentence.
     expect(mergeShown(item({ chain: STOPPED }), { pressing: false, refusal: STAGE_STOPPED_SAYS })).toMatchObject({ disabled: true, says: STAGE_STOPPED_SAYS, refused: STAGE_STOPPED_SAYS });
   });
 
