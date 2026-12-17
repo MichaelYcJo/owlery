@@ -1,0 +1,7 @@
+# Changelog: a press of Merge keeps what the daemon stored while GitHub answered
+
+Issue #1342: the person's press of "Merge" stored the pull request as it copied it before it asked GitHub, so a failed check's text that the daemon read meanwhile went back to unread and was read a second time, and the commit the daemon pushed (`pushed`) went back to the earlier one.
+
+- **A press of "Merge" sets only what its own reads of GitHub give.** At each of its two stores, after `gh pr view` and after the merge, it sets the fields that read gives over the pull request the work item stores at that moment, and leaves every other field as it stands. A failed check's text and the commits the person handed to the crafter, the commit the daemon pushed and the review and comment events now stay, where a press that waited on GitHub put them back as they were when it started.
+- **A press refuses where the work item no longer stores the pull request it read.** Where the pull request the work item stores when `gh pr view` answers is another one, the press stores nothing, calls no `gh pr merge` and says "Work item N holds no pull request at <address> now, so Owlery does not merge it. Press Merge again." Where that happens after GitHub merged the pull request, the press still answers that it merged.
+- **No stored file changes its form.** A `repositories.json` an earlier build wrote reads as before, and fields it never held stay absent.
