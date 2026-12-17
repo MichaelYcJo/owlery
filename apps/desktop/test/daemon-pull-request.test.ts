@@ -510,6 +510,7 @@ describe("the watch of an open pull request", () => {
 
   it("keeps nothing of the earlier run's output read that ends after the later run's event was stored, and starts the later run's read without waiting for it (#1441 S3)", async () => {
     const clock = { at: 7 };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const w = await watched({ now: () => clock.at }, {}, null, ({ gh, answer }) => {
       answer([run("build", "COMPLETED", "FAILURE")]);
       gh.answer("checks", { held: true });
@@ -523,6 +524,8 @@ describe("the watch of an open pull request", () => {
     const c = await client(w.url);
     await c.message("ready");
     await until(() => (checksCalls(w.gh).length === 2 ? true : undefined), "the read of the later run's output, begun while the first run's is held");
+    // The later run's read has failed once the daemon logs it, so it has read its answer before the case changes it.
+    await until(() => (logged.mock.calls.some(([line]) => String(line).includes("was not read: ")) ? true : undefined), "the later run's read, which failed");
     expect(w.inStore()?.failedChecks).toEqual([{ name: "build", link: LATER, head: w.at, since: 9, output: "unread" }]);
     // The first run's read ends with a text.
     w.gh.answer("checks", { out: runAt("https://github.com/owner/project/runs/build", "First attempt") });
@@ -531,6 +534,7 @@ describe("the watch of an open pull request", () => {
     await pause(300, "nothing kept of the first run once its read is let go");
     expect(w.inStore()?.failedChecks).toEqual([{ name: "build", link: LATER, head: w.at, since: 9, output: "unread" }]);
     expect(textsOf(w)).toEqual([]);
+    logged.mockRestore();
   });
 
   it("forgets the try of an event's output that failed once the event is gone, so the same run failing again at the head is read at once and not after the rest wait (#1441)", async () => {
