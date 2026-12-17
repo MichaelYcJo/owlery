@@ -23,6 +23,7 @@
 // request as the scene stores it.
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { CHECK_OUTPUT_SHOWS } from "../src/renderer/view/facts";
 import { app } from "./screenshots-app";
 import { FAILED_FILE } from "./screenshots-check";
 import { FINISHED, WORK_ITEMS } from "./screenshots-scene";
@@ -58,6 +59,8 @@ async function showComments(): Promise<void> {
   await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${FINISHED} with its inspection sheet drawn`);
   await app.click("#refresh-lists");
   await app.until(`[...document.querySelectorAll("${PART} li.comment .author")].map((author) => author.textContent).join() === ${JSON.stringify(AUTHORS.join())} && [...document.querySelectorAll("${PART} li.comment .comment-text")].length === ${String(AUTHORS.length)} && !document.querySelector("${PART} .comments-says") && document.querySelector("${CHECK_ROW} .check-pick") !== null`, "the failed check's row with its box, and the rows of what others wrote, each with its text");
+  // The check failed again at the head the view `check-failed` left a refusal of a press at, so the row ends with "Show output" and holds no sentence and no text of that earlier failure (#1350).
+  await app.until(`[...document.querySelectorAll("${CHECK_ROW} button")].some((button) => button.textContent === ${JSON.stringify(CHECK_OUTPUT_SHOWS)}) && !document.querySelector("${CHECK_ROW} .check-says") && !document.querySelector("${CHECK_ROW} .check-output")`, "the failed check's row with Show output and nothing read of the earlier failure under it");
   // A pick of the failed check and of the review, so the shot holds both boxes ticked and the buttons pressable.
   await app.evaluate(`document.querySelector("${CHECK_ROW} .check-pick").click(); document.querySelector("${PART} li.comment input").click()`);
 }
