@@ -27,6 +27,11 @@ The expectation covers no usage limit of an account: an entry of the ledger keep
 이 예상은 계정의 사용 한도를 다루지 않습니다. 단계의 세션이 한도의 값을 알린 항목에는 그 값이 가리킨 창마다 단계가 도는 동안 얼마나 올랐는지가 있지만, 예상은 단계가 쓴 것만 읽습니다.
 ```
 
+```iadd
+verdict: fixed 9b074f602
+answer: The last sentence of the rule in docs/architecture.md and docs/architecture.ko.md is now the frame's `to` word for word: an entry keeps a window's rise where its stage's session handed over limit values. Each `to` stands once in its file.
+```
+
 ## Confirmations
 
 What holds for the code the sentence is about: the daemon files of the expectation read no window. `git grep -n "windows" -- apps/desktop/src/daemon/expected-spend.ts apps/desktop/src/daemon/daemon-expected-spend.ts apps/desktop/src/renderer/view/expected-spend.ts` printed nothing (executed), so the clause "the expectation reads only what a stage spent" and the correction rows' "which no expectation of this work reads" hold at `16d61c8ba`. The field is `LedgerEntry.windows` at `apps/desktop/src/shared/protocol-ledger.ts:60`, and the commit `e8252a35b`, which `f2abc3c3c` merged as its second parent, is #1101's squash (executed, `git log -1 --format=%s e8252a35b`).
