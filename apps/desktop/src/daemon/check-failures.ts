@@ -36,8 +36,8 @@ export interface FailureReads {
 /**
  * The events that stand after a read (`read`) of the watch, or of a place
  * that newly read the pull request at the address stored, given those the
- * daemon stored (`stored`), none where the read is of another pull request,
- * and those that owe a read of their output now.
+ * daemon stored (`stored`, which `failuresCarried` gives a store of a newly
+ * read pull request), and those that owe a read of their output now.
  * One event stands for each check the read lists failed, in the order of the
  * read's list, at the read's head; a second check of a name already listed
  * failed is the same event, since a client asks for an output by the name. A
