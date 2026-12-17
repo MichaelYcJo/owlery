@@ -3,7 +3,8 @@ import { join } from "node:path";
 import type { LedgerEntry, LedgerStage, ModelUsage, Usage } from "../shared/protocol-ledger";
 import { storedKind, storedRoleStage } from "./chain/store";
 
-const FILE = "ledger.jsonl";
+/** The file of the run folder the ledger stands in. */
+export const LEDGER_FILE = "ledger.jsonl";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isCount = (value: unknown): value is number | null => value === null || typeof value === "number";
@@ -67,6 +68,23 @@ function givenOf(value: unknown): LedgerEntry["given"] | undefined {
   return { agent: value.agent, documents };
 }
 
+/** The used share a value names: a number from 0 to 1, or nothing where it is none. */
+const isShare = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 1;
+
+/** A stage's windows, as a value names them: a list of at least one window, each with a name or none, a used share at its first value and at its last that is not below it, and a reset time, null, or nothing where it is neither. A line written before entries named them holds none, and names none. */
+function windowsOf(value: unknown): LedgerEntry["windows"] | undefined {
+  if (value === undefined || value === null) return null;
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const windows: NonNullable<LedgerEntry["windows"]> = [];
+  for (const item of value as unknown[]) {
+    if (!isRecord(item) || (item.window !== null && (typeof item.window !== "string" || item.window === ""))) return undefined;
+    const { from, to, resetsAt } = item;
+    if (!isShare(from) || !isShare(to) || to < from || typeof resetsAt !== "number" || !Number.isFinite(resetsAt)) return undefined;
+    windows.push({ window: item.window, from, to, resetsAt });
+  }
+  return windows;
+}
+
 /** The entry a line's value is, with the protocol's fields alone, or nothing where it is no entry. */
 function entryOf(value: unknown): LedgerEntry | undefined {
   if (!isRecord(value)) return undefined;
@@ -82,8 +100,9 @@ function entryOf(value: unknown): LedgerEntry | undefined {
   const head = nameOf(value.head);
   const session = nameOf(value.session);
   const given = givenOf(value.given);
-  if (stage === undefined || chain === undefined || usage === undefined || account === undefined || model === undefined || head === undefined || session === undefined || given === undefined) return undefined;
-  return { workItemId, repo, branch, stage, chain, startedAt, endedAt, state, stopped, usage, account, model, head, session, given };
+  const windows = windowsOf(value.windows);
+  if (stage === undefined || chain === undefined || usage === undefined || account === undefined || model === undefined || head === undefined || session === undefined || given === undefined || windows === undefined) return undefined;
+  return { workItemId, repo, branch, stage, chain, startedAt, endedAt, state, stopped, usage, account, model, head, session, given, windows };
 }
 
 /** Whether the file's last byte is no line break: a crash or a failed append cut its last line. A file that does not exist has none. */
@@ -124,7 +143,7 @@ export class Ledger {
   private held: LedgerEntry[] = [];
 
   constructor(runDir: string | undefined) {
-    this.file = runDir === undefined ? undefined : join(runDir, FILE);
+    this.file = runDir === undefined ? undefined : join(runDir, LEDGER_FILE);
   }
 
   /** Appends one entry, after the entries held since an append failed. */

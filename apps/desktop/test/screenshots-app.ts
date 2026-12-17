@@ -25,6 +25,8 @@ import { READY_REASON } from "../src/daemon/ready-worktree";
 import { READY_FILE } from "../src/daemon/ready-worktrees-file";
 import { MARKER } from "../src/shared/protocol-repository";
 import { BUDGETS_FILE } from "../src/daemon/budgets";
+import { LEDGER_FILE } from "../src/daemon/ledger";
+import { OUTCOMES_FILE } from "../src/daemon/model-outcomes";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { copyIncluded } from "../src/daemon/worktree-setup";
@@ -42,7 +44,7 @@ import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, p
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
 import { standIn } from "./stand-ins";
-import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH, MERGED, MERGED_RECORDS, MERGED_PULL_REQUEST_NUMBER, MERGED_PULL_REQUEST_ADDRESS, RETRYABLE, RETRYABLE_RECORDS, RETRYABLE_FAILURE, HOTFIX_MERGE, HELD, HELD_AT, HELD_RECORDS, HOME, HOME_ID, HOME_USED, SCENE_RELEASES } from "./screenshots-scene";
+import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, FINISHED_RISES, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH, MERGED, MERGED_RECORDS, MERGED_PULL_REQUEST_NUMBER, MERGED_PULL_REQUEST_ADDRESS, RETRYABLE, RETRYABLE_RECORDS, RETRYABLE_FAILURE, HOTFIX_MERGE, HELD, HELD_AT, HELD_RECORDS, HOME, HOME_ID, HOME_USED, SCENE_RELEASES, clearedBefore } from "./screenshots-scene";
 
 export let app: BuiltApp;
 export let made: ReturnType<typeof temporaryRepository>;
@@ -335,6 +337,12 @@ export function startApp(): void {
       { status: "ok", used: 0.42, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 },
       { status: "ok", used: 0.18, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 20 * 60_000 },
     ];
+    // The values its 5-hour window kept since its reset, the last of them the value above, so the window's rate since the first reaches its limit about 40 minutes before its reset and the panel's row for it says so.
+    const history: AccountLimit[] = [
+      { status: "ok", used: 0.12, resetsAt: limits[0]?.resetsAt ?? null, window: "five_hour", at: stored - 100 * 60_000 },
+      { status: "ok", used: 0.27, resetsAt: limits[0]?.resetsAt ?? null, window: "five_hour", at: stored - 60 * 60_000 },
+      ...(limits[0] === undefined ? [] : [limits[0]]),
+    ];
     const heldValue = limits[0];
     if (heldValue === undefined || heldValue.resetsAt === null) throw new Error("the account the run hands over has no 5-hour window");
     const heldChain: Chain = { state: "rested", says: heldSays(HANDED, [heldValue], heldValue.resetsAt, stored), since: stored - 10 * 60_000, stages: [ran("round", 1, 0)], waits: "usage", resumesAt: heldValue.resetsAt };
@@ -401,7 +409,7 @@ export function startApp(): void {
           // One account handed over by its folder, an empty one of the run's own. The parked work item's shell pane runs under it, so the account's block in the usage panel offers no refresh and counts that pane, and no refresh starts. Its row in the Accounts dialog says it is signed in, as the CLI last said, so the dialog draws a sign-in. It holds the limit values a session last handed over, so the usage meter and the usage panel draw them.
           // The record of a Claude Code pane of the queued work item that an earlier daemon ran, whose agent was working when its process ended: the daemon lists it again as an ended pane that offers its resume and says the turn was cut (#61).
           writeFileSync(join(runDir, PANES_FILE), JSON.stringify({ records: [{ id: 1, workItemId: QUEUED_ID, kind: "claude", conversation: RESUMED_CONVERSATION, accountId: SYSTEM_DEFAULT_ID, name: null, colour: null, working: true, endedAt: null }], nextId: 2 }), { mode: 0o600 });
-          writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: HOME_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [{ id: HANDED_ID, name: HANDED, adapter: "claude", folder: handedFolder, made: false, signedIn: true, loginEndsAt: stored + 26 * 24 * 60 * 60_000, limits }, { id: HOME_ID, name: HOME, adapter: "claude", folder: homeFolder, made: false, signedIn: null, loginEndsAt: null, limits: [{ status: "ok", used: HOME_USED, resetsAt: stored + 2 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 }] }], systemLimits: [] }), { mode: 0o600 });
+          writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: HOME_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [{ id: HANDED_ID, name: HANDED, adapter: "claude", folder: handedFolder, made: false, signedIn: true, loginEndsAt: stored + 26 * 24 * 60 * 60_000, limits, history }, { id: HOME_ID, name: HOME, adapter: "claude", folder: homeFolder, made: false, signedIn: null, loginEndsAt: null, limits: [{ status: "ok", used: HOME_USED, resetsAt: stored + 2 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 }] }], systemLimits: [] }), { mode: 0o600 });
           // The share at which runs are held, which the 42% of the account the run hands over passes and the 30% of the second one does not, so the daemon keeps the held work item's chain at rest and no other chain holds.
           writeFileSync(join(runDir, "limits.json"), JSON.stringify({ usageHold: HELD_AT }), { mode: 0o600 });
           // What the daemon kept of the heavy commands that ran: the repository's broad gate twice and its suite once, and a suite in a folder no work item names, whose memory no reading found.
@@ -418,6 +426,10 @@ export function startApp(): void {
           writeFileSync(join(runDir, STAGE_RANGES_FILE), JSON.stringify({ build: { lowest: "sonnet" }, round: { lowest: "sonnet", highest: "opus" } }), { mode: 0o600 });
           // Two budgets, so the Settings dialog shows a row of its budgets with a value in each unit beside the rows that hold none: the review rounds at 400,000 tokens and each work item at $20.00.
           writeFileSync(join(runDir, BUDGETS_FILE), JSON.stringify({ stages: { round: { tokens: 400_000, usd: null } }, workItem: { tokens: null, usd: 20 } }), { mode: 0o600 });
+          // Cleared work items of the repository whose review rounds' sessions spent, at their median, more tokens than that budget, so each line of the repository whose work item runs review rounds, by its route and its workflow's skeleton, and that has not finished or cleared says "Likely over budget". The scene's own entries are appended to the same ledger while the app runs.
+          const before = clearedBefore(made.repo, stored);
+          writeFileSync(join(runDir, LEDGER_FILE), before.entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""), { mode: 0o600 });
+          writeFileSync(join(runDir, OUTCOMES_FILE), before.outcomes.map((line) => `${JSON.stringify(line)}\n`).join(""), { mode: 0o600 });
           // What the parked chain's gate and the shown chain's gate printed, which each line's "Show output" draws.
           mkdirSync(join(runDir, GATE_OUTPUT_FOLDER), { mode: 0o700 });
           writeFileSync(join(runDir, GATE_OUTPUT_FOLDER, "1.txt"), GATE_PRINTED, { mode: 0o600 });
@@ -558,12 +570,12 @@ export function startApp(): void {
       { poll: 100, fails: () => `${BUILDING} never read with its heavy decision: ${JSON.stringify(buildingNow?.decisions)}` },
     );
 
-    // The finished work item: its branch takes the commits of the chain that cleared it, made before the start, so its inspection is given after the look, and the entries of that chain's stages are appended to the daemon's ledger, which the daemon reads at each `readLedger`, each agent's entry with its session, its account, its model and what it was given, so the sheet's second rows name them. The stored pull request names the cleared commit as the one pushed, and the daemon's next read of it through the stand-in for `gh` gives that commit as its head.
+    // The finished work item: its branch takes the commits of the chain that cleared it, made before the start, so its inspection is given after the look, and the entries of that chain's stages are appended to the daemon's ledger, which the daemon reads at each `readLedger`, each agent's entry with its session, its account, its model and what it was given, so the sheet's second rows name them, and each headless stage's with how far the account's weekly window rose, so the sheet's column "Limit used" shows it. The stored pull request names the cleared commit as the one pushed, and the daemon's next read of it through the stand-in for `gh` gives that commit as its head.
     const finished = (await listed()).workItems.find((workItem) => workItem.title === FINISHED);
     if (!finished?.baseCommit) throw new Error(`the daemon lists no work item ${FINISHED} with its base commit`);
     git(finished.worktree, "merge", "--quiet", "--ff-only", clearedAt);
     const ended = Date.now();
-    appendFileSync(join(app.userData, "run", "ledger.jsonl"), FINISHED_STAGES.map(([kind, round], place) => `${JSON.stringify(ranAs(chainEntry(finished, kind, round, ended + place * 5 * 60_000), FINISHED_SESSIONS[place] ?? null))}\n`).join(""), { mode: 0o600 });
+    appendFileSync(join(app.userData, "run", "ledger.jsonl"), FINISHED_STAGES.map(([kind, round], place) => `${JSON.stringify(ranAs(chainEntry(finished, kind, round, ended + place * 5 * 60_000), FINISHED_SESSIONS[place] ?? null, FINISHED_RISES[place] ?? null))}\n`).join(""), { mode: 0o600 });
     const ofFinished = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === finished.id);
     let finishedNow: WorkItem | undefined;
     // The daemon reads a pull request whose checks are pending or whose head is not the pushed commit again `PR_POLL_MS`, 30 s, after its last read, so the state can come that long after the merge and the ledger's lines, and the bound holds that span over the bound for a state.

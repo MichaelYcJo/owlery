@@ -75,7 +75,7 @@ import { forgetEdits, takeFileSaved, takeSaveRefusal } from "./file-edit";
 import { takeCommentKey, takeLineComments, takeLineCommentsChanged, takeLineCommentsRefusal, takeLineCommentsSent } from "./line-comments";
 import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
 import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
-import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
+import { repositoryOf, dialogOpen, ask, answered, opened, refusalsInSight } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs, redrawSettingsReady } from "./repository-dialogs";
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
@@ -897,5 +897,6 @@ initRecords();
 initConversations();
 initAdoptions();
 initRelease();
+refusalsInSight();
 
 void connect();

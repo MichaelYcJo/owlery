@@ -1,6 +1,8 @@
 import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { type Account, type AccountLimit, type AccountRefresh, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
+import { forecastsOf } from "./usage-forecast";
+import { type HistoryValue, inHistory, withValue } from "./usage-history";
 import { writeWholeFile } from "./whole-file";
 
 const FILE = "accounts.json";
@@ -24,11 +26,13 @@ export interface StoredAccount {
   loginEndsAt: number | null;
   /** The last limit value its sessions handed over, one for each window (`Account.limits`). */
   limits: AccountLimit[];
+  /** The values of each window that arrived since the window's last reset and hold a share and a reset time (`usage-history.ts#withValue`), which the forecasts are read from (`Account.forecasts`). */
+  history: HistoryValue[];
   /** Whether the latest turn under it reported a cost billed to its login, and null where none reported a usage (`Account.keyed`). */
   keyed: boolean | null;
 }
 
-/** What `accounts.json` holds: the id the next account takes, the default account's id, the accounts, the ids of the folders the store made whose first sign-in has not ended, and System default's limit values and its word on a billed cost, since System default is no entry of the accounts. */
+/** What `accounts.json` holds: the id the next account takes, the default account's id, the accounts, each with its last limit values and the values of each window since its last reset, the ids of the folders the store made whose first sign-in has not ended, and System default's limit values, its values since each window's reset and its word on a billed cost, since System default is no entry of the accounts. */
 interface Stored {
   nextId: number;
   defaultId: number;
@@ -36,6 +40,7 @@ interface Stored {
   /** Each id's folder is `accounts/<id>` of the run folder, and no id of it is an account's. */
   adding: number[];
   systemLimits: AccountLimit[];
+  systemHistory: HistoryValue[];
   systemKeyed: boolean | null;
 }
 
@@ -57,10 +62,13 @@ function limitsOf(value: unknown): AccountLimit[] {
   return Array.isArray(value) ? value.filter(isLimit).map(({ status, used, resetsAt, window, at }) => ({ status, used, resetsAt, window, at })) : [];
 }
 
+/** The values of a history a file holds, each a limit value with a share and a reset time, and none for a file of a build before them, for a field that is no list, and for an entry of another form. */
+const historyOf = (value: unknown): HistoryValue[] => limitsOf(value).filter(inHistory);
+
 /** A word on a billed cost a file holds, and null for a file of a build before it and for a value that is no boolean. */
 const keyedOf = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
 
-function isStored(value: unknown): value is Omit<Stored, "systemLimits" | "adding" | "systemKeyed"> & { systemLimits?: unknown; adding?: unknown; systemKeyed?: unknown } {
+function isStored(value: unknown): value is Omit<Stored, "systemLimits" | "systemHistory" | "adding" | "systemKeyed"> & { systemLimits?: unknown; systemHistory?: unknown; adding?: unknown; systemKeyed?: unknown } {
   return isRecord(value) && Number.isInteger(value.nextId) && Number.isInteger(value.defaultId) && Array.isArray(value.accounts) && value.accounts.every(isStoredAccount);
 }
 
@@ -109,7 +117,7 @@ function realOf(folder: string): string {
  */
 export class AccountStore {
   private readonly file: string | undefined;
-  private stored: Stored = { nextId: SYSTEM_DEFAULT_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [], adding: [], systemLimits: [], systemKeyed: null };
+  private stored: Stored = { nextId: SYSTEM_DEFAULT_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [], adding: [], systemLimits: [], systemHistory: [], systemKeyed: null };
   // What is told of each change the store writes (`onWrite`), in the order given.
   private readonly told: (() => void)[] = [];
 
@@ -126,9 +134,10 @@ export class AccountStore {
     // A file of a build before sign-in holds no word on a login, and reads as one the agent has said nothing of.
     // A file of a build before usage holds no limit value, and reads as one no session handed any over to.
     // A file of a build before the word on a billed cost holds none, and reads as one no turn reported a usage to.
+    // A file of a build before the history holds none, and reads as one whose windows have no value since their reset.
     // A folder is read as made only where it is the one `makeFolder` makes for its id, so an edited file never has a removal sign out
     // and delete a folder Owlery did not make. A run folder moved elsewhere reads its made folders as handed over, which are never removed.
-    const accounts = value.accounts.map(({ id, name, adapter, folder, made, signedIn, loginEndsAt, limits, keyed }) => ({ id, name, adapter, folder, made: made && folder === this.madeAt(id), signedIn: typeof signedIn === "boolean" ? signedIn : null, loginEndsAt: typeof loginEndsAt === "number" && Number.isFinite(loginEndsAt) ? loginEndsAt : null, limits: limitsOf(limits), keyed: keyedOf(keyed) }));
+    const accounts = value.accounts.map(({ id, name, adapter, folder, made, signedIn, loginEndsAt, limits, history, keyed }) => ({ id, name, adapter, folder, made: made && folder === this.madeAt(id), signedIn: typeof signedIn === "boolean" ? signedIn : null, loginEndsAt: typeof loginEndsAt === "number" && Number.isFinite(loginEndsAt) ? loginEndsAt : null, limits: limitsOf(limits), history: historyOf(history), keyed: keyedOf(keyed) }));
     // A file of a build before this list notes no folder. An entry that is no whole number above System default's names a folder
     // the store never made for a sign-in, as "../x" and "refresh" do, and an account's id names that account's folder: the store removes neither.
     const noted = Array.isArray(value.adding) ? value.adding.filter((id): id is number => Number.isInteger(id) && (id as number) > SYSTEM_DEFAULT_ID && !accounts.some((account) => account.id === id)) : [];
@@ -140,6 +149,7 @@ export class AccountStore {
       accounts,
       adding,
       systemLimits: limitsOf(value.systemLimits),
+      systemHistory: historyOf(value.systemHistory),
       systemKeyed: keyedOf(value.systemKeyed),
     };
   }
@@ -168,12 +178,12 @@ export class AccountStore {
     return this.stored.adding.map((id) => ({ id, folder: this.madeAt(id) }));
   }
 
-  /** The accounts as a client is sent them: System default first, then the others in the order they were added, each with the refresh `refreshOf` gives of its id, which the store does not keep. */
+  /** The accounts as a client is sent them: System default first, then the others in the order they were added, each with the refresh `refreshOf` gives of its id, which the store does not keep, and the forecasts read now from the values it keeps since each window's reset (`usage-forecast.ts#forecastsOf`). */
   listed(refreshOf: (id: number) => AccountRefresh | null = () => null): Account[] {
     const limits = (kept: readonly AccountLimit[]): AccountLimit[] => kept.map((limit) => ({ ...limit }));
     return [
-      { id: SYSTEM_DEFAULT_ID, name: SYSTEM_DEFAULT_NAME, made: false, folder: null, signedIn: null, loginEndsAt: null, limits: limits(this.stored.systemLimits), refresh: refreshOf(SYSTEM_DEFAULT_ID), keyed: this.stored.systemKeyed },
-      ...this.stored.accounts.map(({ id, name, made, folder, signedIn, loginEndsAt, limits: kept, keyed }) => ({ id, name, made, folder, signedIn, loginEndsAt, limits: limits(kept), refresh: refreshOf(id), keyed })),
+      { id: SYSTEM_DEFAULT_ID, name: SYSTEM_DEFAULT_NAME, made: false, folder: null, signedIn: null, loginEndsAt: null, limits: limits(this.stored.systemLimits), refresh: refreshOf(SYSTEM_DEFAULT_ID), keyed: this.stored.systemKeyed, forecasts: forecastsOf(this.stored.systemLimits, this.stored.systemHistory) },
+      ...this.stored.accounts.map(({ id, name, made, folder, signedIn, loginEndsAt, limits: kept, history, keyed }) => ({ id, name, made, folder, signedIn, loginEndsAt, limits: limits(kept), refresh: refreshOf(id), keyed, forecasts: forecastsOf(kept, history) })),
     ];
   }
 
@@ -201,18 +211,23 @@ export class AccountStore {
   /**
    * Keeps a limit value a session of the account `id`, System default among
    * them, handed over at the daemon's clock `at`, in place of the last one
-   * of its window, or after the others where its window had none. It answers
-   * whether it kept it, which it does not for an id the store keeps no
-   * account under, as one removed while its session ran.
+   * of its window, or after the others where its window had none, and adds
+   * it to the values of its window since the window's last reset, as
+   * `usage-history.ts#withValue` decides. It answers whether it kept it,
+   * which it does not for an id the store keeps no account under, as one
+   * removed while its session ran.
    */
   setLimit(id: number, limit: Omit<AccountLimit, "at">, at: number): boolean {
-    const kept = id === SYSTEM_DEFAULT_ID ? this.stored.systemLimits : this.account(id)?.limits;
+    const account = id === SYSTEM_DEFAULT_ID ? undefined : this.account(id);
+    const kept = id === SYSTEM_DEFAULT_ID ? this.stored.systemLimits : account?.limits;
     if (kept === undefined) return false;
     const { status, used, resetsAt, window } = limit;
     const value: AccountLimit = { status, used, resetsAt, window, at };
     const index = kept.findIndex((was) => was.window === window);
     if (index === -1) kept.push(value);
     else kept[index] = value;
+    if (account === undefined) this.stored.systemHistory = withValue(this.stored.systemHistory, value);
+    else account.history = withValue(account.history, value);
     this.write();
     return true;
   }
@@ -268,7 +283,7 @@ export class AccountStore {
    */
   addHanded(name: string, folder: string, adapter: string, login: { signedIn: boolean | null; loginEndsAt: number | null } = { signedIn: null, loginEndsAt: null }): StoredAccount {
     const path = this.handedPath(folder);
-    const account: StoredAccount = { id: this.stored.nextId++, name: this.unheld(name.trim()), adapter, folder: path, made: false, signedIn: login.signedIn, loginEndsAt: login.loginEndsAt, limits: [], keyed: null };
+    const account: StoredAccount = { id: this.stored.nextId++, name: this.unheld(name.trim()), adapter, folder: path, made: false, signedIn: login.signedIn, loginEndsAt: login.loginEndsAt, limits: [], history: [], keyed: null };
     this.stored.accounts.push(account);
     this.write();
     return account;
@@ -298,7 +313,7 @@ export class AccountStore {
    */
   keepMade(id: number, name: string, adapter: string, login: { signedIn: boolean | null; loginEndsAt: number | null }): StoredAccount {
     this.noted(id);
-    const account: StoredAccount = { id, name: this.unheld(name.trim()), adapter, folder: this.madeAt(id), made: true, signedIn: login.signedIn, loginEndsAt: login.loginEndsAt, limits: [], keyed: null };
+    const account: StoredAccount = { id, name: this.unheld(name.trim()), adapter, folder: this.madeAt(id), made: true, signedIn: login.signedIn, loginEndsAt: login.loginEndsAt, limits: [], history: [], keyed: null };
     this.stored.adding = this.stored.adding.filter((kept) => kept !== id);
     this.stored.accounts.push(account);
     this.write();
