@@ -2,8 +2,9 @@
 
 ## Not verified
 
-- nothing
-  why: Phase 1's run on the real path is its case in `apps/desktop/test/daemon-pull-request-retry.test.ts`, as its *Verified by* cell gives it, and that case ran. The press in the built app is phase 2's, whose control phase 1 does not build.
+| Item | Who must answer |
+|---|---|
+| The issue's first *Done when* item on the real path, as `frame/plan.md` *Phases* row 2 gives it: on the built app of phase 2's commit, a probe issue routed to a cleared inspection that opens a pull request into the release branch, with a `gh` first on the daemon's login `PATH` that refuses the first `gh pr create`; one press of "Retry pull request" once the chain stops at the stage, then the chain `running` within 60 s, its rest with the sentence that the pull request is open, the inspection section in the body on GitHub and the check `inspection` concluding `SUCCESS` at the head. The run spawns agents and opens a pull request on GitHub, which the cell gives to the orchestrator, so phase 2 did not take it. | the orchestrator, which takes the run and closes this row as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* states |
 
 ## Not done
 
