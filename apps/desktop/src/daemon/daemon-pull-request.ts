@@ -31,7 +31,7 @@ import { type GhRead, type HandedFailure, KeptOutputs, checkOutputAnswer, handed
 import { CHAIN_STAGES_KEPT } from "./chain/store";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop, StageStopped, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
-import { type MergeReads, OPEN_PULL_REQUEST, type RepositoryFacts, type RepositoryMethods, mergeOwed, pullRequestOwed } from "./chain/pull-request";
+import { type WatchMergeReads, OPEN_PULL_REQUEST, type RepositoryFacts, type RepositoryMethods, mergeOwed, pullRequestOwed } from "./chain/pull-request";
 import type { Standing, Step } from "./chain/step";
 import { chainBranch } from "./daemon-chain-branch";
 import type { ReadsSubject } from "./daemon-reads";
@@ -50,6 +50,7 @@ import { PullRequestFind, branchRefs, listOpen, lookedFor } from "./pull-request
 import { readBaseTip } from "./base-tip";
 import { readHeadRuns } from "./head-runs";
 import { readMergeMethod } from "./merge-method";
+import { readMergeReviews } from "./merge-reviews";
 import { type MergeTurn, MergeTurns, mergeOrder } from "./merge-turns";
 import { clearedBody, followCleared, sendHead } from "./pull-request-send";
 import { type FailedRewrite, type MergeAsk, type WatchReads, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteOf, unreadBeforeMerge, watches } from "./pull-request-watch";
@@ -443,8 +444,8 @@ export class PullRequestSubject {
       const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
       const { viewed, updatedAt: updated } = await viewPullRequestUpdated(cli, before.url);
       updatedAt = updated;
-      // Why the merge was held, and what GitHub says of the merge, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
-      const { held: _, mergeState: ___, ...kept } = before;
+      // Why the merge was held, whose request for changes held it, and what GitHub says of the merge, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
+      const { held: _, changesHold: ____, mergeState: ___, ...kept } = before;
       const { inspected: __, ...shown } = viewed;
       read = { ...kept, ...shown, readAt: now(), failure: null };
       read = await this.followHead(held, read, cli);
@@ -535,7 +536,8 @@ export class PullRequestSubject {
    * listed is not asked again until the head or the checks change, whether
    * it went through or not (`mergeAsks`). The pull request given holds in
    * `held` why the merge was not owed, or why the call did not go through,
-   * and holds none where nothing was asked of Owlery or the merge waits. A read of git that
+   * and holds none where nothing was asked of Owlery or the merge waits; and
+   * in `changesHold` whose request for changes held it, only where one did. A read of git that
    * fails is logged, and the pull request is not merged, as where
    * `pushTarget` names no remote; the read of the head again that fails
    * merges nothing either, and the next read of the watch asks again.
@@ -569,8 +571,8 @@ export class PullRequestSubject {
     try {
       await mine.ready;
       // `mergeOwed` answers `read` only where `repositoryFacts` gave the facts.
-      const owing = mergeOwed({ ...given, reads: await this.mergeReads(cli, viewed.base, head, (given.facts as RepositoryFacts).methods) });
-      if (owing.owed !== true) return owing.owed === false && owing.why !== null ? { ...read, held: owing.why } : read;
+      const owing = mergeOwed({ ...given, reads: await this.mergeReads(cli, viewed, head, (given.facts as RepositoryFacts).methods) });
+      if (owing.owed !== true) return owing.owed === false && owing.why !== null ? { ...read, held: owing.why, ...(owing.changes === undefined ? {} : { changesHold: owing.changes }) } : read;
       // The reads above take turns of the daemon's thread, in which a person's change of the route can be stored, or a commit can land and start the chain again: either owes an inspection at a newer head, so nothing is asked of GitHub, and the next read asks again. A commit that landed moved the head this read took, and a chain whose start is queued has not yet set `chains`, so the head is read again.
       const now = await branchHead(repository.folder, item.branch).catch(() => null);
       if (now !== head || this.mergeWaits(item.id)) return read;
@@ -594,11 +596,12 @@ export class PullRequestSubject {
     }
   }
 
-  /** What the watch reads of GitHub for a merge into `base` at `head` (`chain/pull-request.ts#MergeReads`), through the person's `gh` in the worktree, three calls at once: the rules on the base, given the repository's methods (`merge-method.ts#readMergeMethod`), the runs of GitHub's Actions on the head (`head-runs.ts#readHeadRuns`) and how the head compares with the base (`base-tip.ts#readBaseTip`). None throws: a call that fails gives a hold with its sentence. */
-  private async mergeReads(cli: GitHubCli, base: string, head: string, methods: RepositoryMethods): Promise<MergeReads> {
+  /** What the watch reads of GitHub for a merge of the pull request `viewed` into its base at `head` (`chain/pull-request.ts#WatchMergeReads`), through the person's `gh` in the worktree, four reads at once: the pull request's reviews, a call for each page (`merge-reviews.ts#readMergeReviews`), the rules on the base, given the repository's methods (`merge-method.ts#readMergeMethod`), the runs of GitHub's Actions on the head (`head-runs.ts#readHeadRuns`) and how the head compares with the base (`base-tip.ts#readBaseTip`). None throws: a call that fails gives a hold with its sentence. */
+  private async mergeReads(cli: GitHubCli, viewed: Pick<Viewed, "url" | "number" | "base">, head: string, methods: RepositoryMethods): Promise<WatchMergeReads> {
     const ask: GhRead = (group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd);
-    const [method, runs, tip] = await Promise.all([readMergeMethod(ask, base, methods), readHeadRuns(ask, head), readBaseTip(ask, base, head)]);
-    return { method, runs, tip };
+    const { base } = viewed;
+    const [reviews, method, runs, tip] = await Promise.all([readMergeReviews(ask, viewed.url, viewed.number), readMergeMethod(ask, base, methods), readHeadRuns(ask, head), readBaseTip(ask, base, head)]);
+    return { reviews, method, runs, tip };
   }
 
   /**

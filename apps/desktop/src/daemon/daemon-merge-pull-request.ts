@@ -12,7 +12,8 @@
 // is (`merge-method.ts`), and asks the merge in its turn of the base, after
 // every merge into that base the daemon asked before it, the watch's among
 // them (`merge-turns.ts`). The routing's `Merge` row, the base the person
-// chose and the branches the person merges do not hold it, and it reads no
+// chose and the branches the person merges do not hold it, nor does a review's
+// request for changes, which it does not read, and it reads no
 // check GitHub lists: GitHub enforces the base's required checks, and its
 // refusal is the press's answer. A merge on a hotfix branch without a cleared inspection
 // is kept with the repository before the press answers
@@ -158,7 +159,8 @@ export class MergePullRequestSubject {
     this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: stored });
     const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), item.worktree, "merge the pull request"), ended: this.closing.signal };
     const now = this.options.now ?? Date.now;
-    const { held: _, mergeState: __, ...kept } = stored;
+    // Why the watch held the merge, whose request for changes held it, and what GitHub says of the merge stand only where a read gives them again.
+    const { held: _, changesHold: _changes, mergeState: __, ...kept } = stored;
     let read: PullRequest;
     let base: string;
     try {
