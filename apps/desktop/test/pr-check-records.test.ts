@@ -461,7 +461,7 @@ describe("the pull request check", () => {
     }
 
     // A path that is no closing record lapses it, and the refusal names the path.
-    for (const path of [`${WORK}/trail/pr.md`, `${WORK}/PR.md`, `${WORK}/pr.md.txt`, `${WORK}/trail/pr.ko.md`, `${WORK}/pr.ko.txt`, "agentory/threads/2-y/pr.md", "pr.md"]) {
+    for (const path of [`${WORK}/trail/pr.md`, `${WORK}/PR.md`, `${WORK}/pr.md.txt`, `${WORK}/trail/pr.ko.md`, `${WORK}/pr.ko/x.md`, `${WORK}/pr.ko.txt`, "agentory/threads/2-y/pr.md", "pr.md"]) {
       const behind = await cleared();
       after(behind, { [path]: "Report\n" });
       const lapsed = check(behind, "ready", false, false);
