@@ -113,6 +113,17 @@ describe("the inspection a work item's head holds", () => {
     expect("commitMarks" in plainRead).toBe(false);
   });
 
+  it("reads a head whose gate record and verdict block open with `aicd`, the method's new name, as cleared at the same commit as before they were reopened (S5 of #1426)", async () => {
+    const { c, a, gate } = await cleared();
+    for (const path of ["inspection.md", "trail/gate.md"]) {
+      const file = join(a.worktree, `agentory/threads/${NAME}`, path);
+      writeFileSync(file, readFileSync(file, "utf8").replaceAll("```iadd", "```aicd"));
+    }
+    const reopened = commitAll(a.worktree, "chore: record the gate and the inspection under the new name");
+    const read = await c.until(() => (reopened.startsWith(c.workItem(a.id)?.commits?.[0]?.hash ?? "-") ? c.workItem(a.id)?.inspection : undefined));
+    expect(read).toEqual({ state: "cleared", commit: gate, why: null });
+  });
+
   it("sends what came back on the way back with the work item: null on a cleared head, and on the head of a batch that hands a failed check the check with its close and no cleared commit, read with the lapse it made (#72, H4)", async () => {
     const { c, a } = await cleared();
     expect(c.workItem(a.id)?.cameBack).toBeNull();
@@ -213,6 +224,26 @@ describe("the work a branch took from another work item's branch", () => {
     git(a.worktree, "commit", "--quiet", "-m", "feat: after the merge");
     const after = await c.until(() => (c.workItem(a.id)?.commits?.[0]?.subject === "feat: after the merge" ? c.workItem(a.id) : undefined));
     expect(after.took).toEqual({ at: merge, commit: taken, workItem: "1795388800-other", says: takenWorkSays({ at: merge, commit: taken, workItem: "1795388800-other" }) });
+  });
+
+  it("names a commit that carries `AICD-Routing:` alone, the key of a commit written under the method's new name, as the commit the branch took from another work item (S2 of #1426)", async () => {
+    const { made, c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 50 });
+    const a = workItems[0]!;
+    const NAME = "1795396351-cleared-work";
+    write(a.worktree, `agentory/threads/${NAME}/routing.md`, routingText(NAME, branchOf(a), TODAY));
+    git(a.worktree, "add", "agentory");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing", "-m", `IADD-Routing: ${NAME}`);
+    git(made.repo, "checkout", "--quiet", "-b", "other", "main");
+    write(made.repo, "other.txt", "Other\n");
+    git(made.repo, "add", "other.txt");
+    // Committed a minute after the work item's own commit, as in the case before.
+    expect(spawnSync("git", ["commit", "--quiet", "-m", "feat: other", "-m", "AICD-Routing: 1795388800-other"], { cwd: made.repo, env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() + 60_000).toISOString() } }).status).toBe(0);
+    const taken = git(made.repo, "rev-parse", "HEAD").trim();
+    git(made.repo, "checkout", "--quiet", "main");
+    git(a.worktree, "merge", "--quiet", "--no-ff", "-m", "merge other", "other");
+    const merge = git(a.worktree, "rev-parse", "HEAD").trim();
+    const took = await c.until(() => c.workItem(a.id)?.took ?? undefined);
+    expect(took).toEqual({ at: merge, commit: taken, workItem: "1795388800-other", says: takenWorkSays({ at: merge, commit: taken, workItem: "1795388800-other" }) });
   });
 });
 

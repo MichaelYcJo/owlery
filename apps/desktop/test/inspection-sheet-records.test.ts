@@ -394,15 +394,20 @@ describe("the earlier inspections of the inspection sheet (#66, H3)", () => {
     write(made.repo, "feature.txt", "A greeting!\n");
     const earlierBuild = commitWith(made.repo, "fix: greet louder", `Seal-Routing: ${NAME}`);
     const run6 = appendRun(made.repo, 6, earlierBuild);
-    const got = await made.read({ state: "cleared", commit: earlierBuild, why: null });
+    // A commit written under the method's new name carries `AICD-Routing:`, which the daemon reads as it reads the others (S3 of #1426).
+    write(made.repo, "feature.txt", "A greeting!!\n");
+    const aicdBuild = commitWith(made.repo, "fix: greet louder still", `AICD-Routing: ${NAME}`);
+    const run7 = appendRun(made.repo, 7, aicdBuild);
+    const got = await made.read({ state: "cleared", commit: aicdBuild, why: null });
     expect(got.earlier).toEqual([
       { run: 1, commit: made.gate, lapsedBy: { commit: hand, subject: "fix: end the greeting", outsideChain: true }, wayBack: [hand, run2, run3, run4], cameBack: [] },
       { run: 4, commit: hand, lapsedBy: { commit: routed, subject: "feat: another file", outsideChain: false }, wayBack: [routed, run5], cameBack: [] },
       { run: 5, commit: routed, lapsedBy: { commit: earlierBuild, subject: "fix: greet louder", outsideChain: false }, wayBack: [earlierBuild, run6], cameBack: [] },
+      { run: 6, commit: earlierBuild, lapsedBy: { commit: aicdBuild, subject: "fix: greet louder still", outsideChain: false }, wayBack: [aicdBuild, run7], cameBack: [] },
     ]);
     // The newest block is no earlier inspection, whatever its word.
-    appendRun(made.repo, 7, earlierBuild, "withheld reason: The suite failed.");
-    expect((await made.read(null)).earlier?.map(({ run }) => run)).toEqual([1, 4, 5, 6]);
+    appendRun(made.repo, 8, aicdBuild, "withheld reason: The suite failed.");
+    expect((await made.read(null)).earlier?.map(({ run }) => run)).toEqual([1, 4, 5, 6, 7]);
   });
 
   it("gives an earlier inspection no lapse and no commits of its way back where only closing records follow it or the head does not hold its commit, and gives none where one block stands, no `inspection.md` stands or the reader refuses a line of it (acceptance row 11)", async () => {

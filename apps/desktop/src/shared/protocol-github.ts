@@ -68,6 +68,8 @@ export interface PullRequest {
   draft?: boolean;
   /** Why Owlery did not merge a pull request whose work item delegated the merge to it (`daemon/chain/pull-request.ts#mergeOwed`), or why GitHub refused the merge, as a sentence the work item's view shows under the pull request. It stands only where it holds a sentence, and a client reads its absence as none. */
   held?: string | null;
+  /** Each author whose request for changes held Owlery's delegated merge at the watch's last read of the pull request, as a login, or as null for a review GitHub gives no login for, oldest first by the time of that request (`shared/changes-requested.ts#changesRequested`). It stands only where that read held the merge for requests for changes, beside `held`, and the watch's read and a person's press drop it where they drop `held`. A daemon of an earlier build, and a store it wrote, hold none, and a client reads its absence as no such hold. */
+  changesHold?: (string | null)[];
   /** What GitHub said of whether the pull request can merge, at the last read that gave it. A daemon of an earlier build, a store it wrote, and a read whose `gh` did not send both fields hold none, which a client reads as nothing said. */
   mergeState?: MergeState;
   /** One event for each check the last read listed failed at the head, in the order of `list` (`daemon/check-failures.ts#failuresAfter`). It is absent where no check failed at the head, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */

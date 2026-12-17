@@ -408,6 +408,10 @@ describe("LastLook", () => {
     const held: LineState = { is: "working", why: "usage", since: 1300 };
     writeFileSync(file, JSON.stringify({ ...LOOK, workItems: [{ ...WORK_ITEM, state: held }] }));
     expect(states(new LastLook(dir).get()!.workItems)).toEqual([held]);
+    // So is the row of a merge the person delegated that waits for changes a reviewer requested.
+    const changes: LineState = { is: "waiting", why: "changes", since: null };
+    writeFileSync(file, JSON.stringify({ ...LOOK, workItems: [{ ...WORK_ITEM, state: changes }] }));
+    expect(states(new LastLook(dir).get()!.workItems)).toEqual([changes]);
     for (const state of ["waiting", null, { ...waits, is: "asleep" }, { ...waits, why: "seal" }, { ...waits, why: "toString" }, { ...waits, since: "1200" }]) {
       writeFileSync(file, JSON.stringify({ ...LOOK, workItems: [{ ...WORK_ITEM, state }] }));
       expect(new LastLook(dir).get(), JSON.stringify(state)).toBeNull();

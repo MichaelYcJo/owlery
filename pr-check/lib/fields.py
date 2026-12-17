@@ -5,7 +5,9 @@ A field a script reads in a round record, in `inspection.md` or in
 `trail/gate.md` stands inside an `iadd` block and nowhere else. A block is a
 fenced code block, by `lib/blocks.py#walk`, outside every other fence
 and every HTML comment block, whose opener is a line of three backticks then
-`iadd`, with nothing before it and nothing after it. It closes where
+`iadd` or then `aicd` (the method's new name, AICD), with nothing before it
+and nothing after it; the two openers are read alike and Owlery writes
+`iadd`. It closes where
 CommonMark closes it. Each line inside it is `<key>: <value>`, or `<key>:`
 where the value's shape takes nothing, with the key spelt as `Kind` below
 spells it; the first line's key names the block's kind among the kinds the
@@ -30,8 +32,8 @@ notice, each refusal and notice at its 1-based line:
             block quote or an indent: it opens no block, and `lib/blocks.py#walk`
             says below which of them the fences are still paired
   named     a fence outside every fence whose info string's first word,
-            case folded, is `iadd`, and whose line is not exactly the
-            opener: no block, and its lines are no fields. A notice changes
+            case folded, is `iadd` or `aicd`, and whose line is neither
+            opener exactly: no block, and its lines are no fields. A notice changes
             no exit code
 
 Nothing outside a block is a field, so no line of prose is classified, and
@@ -69,9 +71,14 @@ except ImportError as missing:
 
 # The info string, and the one line that opens a block.
 # exempt from root_name: a fenced block's info string, which names no directory
-INFO = "iadd"
 FENCE = "`" * 3
-OPENER = FENCE + INFO
+# The one opener Owlery writes, apart from the openers it reads: each opener
+# read is spelt as its own literal and none is taken from the written one, so
+# a change of the opener written changes no opener read
+# (`apps/desktop/src/daemon/record-blocks.ts#OPENERS_READ`).
+OPENER = FENCE + "iadd"
+INFOS = ("iadd", "aicd")
+OPENERS = (FENCE + "iadd", FENCE + "aicd")
 # A fence run, once a line's container markers are taken off.
 FENCE_RUN = re.compile(r"`{3,}|~{3,}")
 COMMENT_OPENER = "<" + "!--"
@@ -391,7 +398,7 @@ MISSING = "the {kind} block holds no `{key}` line, and it holds one"
 NEAR = (
     "not read: `{line}` opens a fence like an `iadd` block and is not one, so "
     "its lines are no fields; an `iadd` block opens with three backticks and "
-    "`iadd` alone on the line"
+    "`iadd` or `aicd` alone on the line"
 )
 
 # A block's `fields` map each key it holds to its `Field`, and a key the kind
@@ -494,7 +501,7 @@ def read(text, kinds):
         ):
             last += 1
         inside.update(range(first, last + 1))
-        if lines[first] == OPENER:
+        if lines[first] in OPENERS:
             block, refused = _block(lines, first, last, kinds)
             if block is None:
                 refusals.append(refused)
@@ -502,7 +509,7 @@ def read(text, kinds):
                 found.append(block)
             continue
         words = walked.opens[first].split()
-        if words and words[0].casefold() == INFO:
+        if words and words[0].casefold() in INFOS:
             notices.append((first + 1, NEAR.format(line=lines[first])))
     refusals.extend((index + 1, UNCLOSED) for index in walked.unclosed)
     for index, line in enumerate(lines):

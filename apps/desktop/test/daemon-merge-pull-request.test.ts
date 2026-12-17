@@ -7,19 +7,26 @@
 // reaches GitHub and no case starts an agent or a pane. The press refused
 // while a pane's stage stands is `daemon-merge-pull-request-pane.test.ts`'s.
 import { readFileSync, renameSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DRAFT_SAYS } from "../src/shared/merge-offer";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { repoView } from "./chain-delegated";
-import { COMMENTS_CALL, PULL_REQUEST_URL } from "./chain-run";
-import { NOW, commitAll, write } from "./chain-work-item";
+import { COMMENTS_CALL, PULL_REQUEST_URL, callKind } from "./chain-run";
+import { NOW, commitAll, head, write } from "./chain-work-item";
 import { pressing } from "./merge-pull-request-cases";
 import { git } from "./repositories";
 import { pause } from "./waits";
 
 /** What `gh pr view` answers for the pull request at the head given, open into `main` and no draft, with the fields given. */
 const viewed = (at: string, more: Record<string, unknown> = {}) => ({ out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [], ...more }) });
+
+/** The check `build`, failed at the head `viewed` gives, as `gh pr view` lists it. */
+const FAILED_BUILD = { __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/owner/project/runs/build", workflowName: "inspection" };
+
+/** What `gh api` answers for the check runs of the check `build`, which the read of its failure's output asks: one GitHub's Actions ran, whose log the read then asks. */
+const BUILD_RUNS = JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: "https://github.com/owner/project/runs/build", html_url: null, app: { slug: "github-actions" }, output: { title: "Tests failed", summary: null, text: null, annotations_count: 0 } }] });
 
 /** What the comments read answers: lee's review that requests changes and dana's comment of the conversation, neither written by the viewer `me`. */
 const WRITING = JSON.stringify({
@@ -47,6 +54,27 @@ const hotfixKept = (file: string): { hotfixMerges?: unknown; hotfixPullRequests?
 
 /** The calls of `gh pr merge` the stand-in noted. */
 const merges = (calls: string[][]): string[][] => calls.filter(([group, call]) => group === "pr" && call === "merge");
+
+/** The calls of the read of a failed check's output the stand-in noted: the check runs of a commit. */
+const outputReads = (calls: string[][]): string[][] => calls.filter((call) => callKind(call) === "checks");
+
+/**
+ * A press's world in which the check `build` failed at the head, the watch
+ * stored its event `unread` and its read of the event's output stands held at
+ * `gh api` of the check runs, until `release` lets it store the output `kept`.
+ * `gh pr view` answers the failed check, so the press's own reads list it.
+ */
+async function failing(more: Parameters<typeof pressing>[1] = {}) {
+  const p = await pressing(() => ({}), more);
+  p.gh.answer("view", viewed(p.at, { statusCheckRollup: [FAILED_BUILD] }));
+  p.gh.answer("checks", { held: true, out: BUILD_RUNS });
+  p.gh.answer("log", { out: "FAIL test/a.test.ts\n" });
+  p.c.send({ type: "readLists", requestId: 10 });
+  await p.c.until(() => (outputReads(p.gh.calls()).length === 1 ? true : undefined));
+  const event = (): unknown => p.c.workItem(p.a.id)?.pullRequest?.failedChecks?.[0]?.output;
+  await p.c.until(() => (event() === "unread" ? true : undefined));
+  return { ...p, event, release: () => p.gh.release("checks") };
+}
 
 describe("the press of Merge", () => {
   it("merges at a cleared head into the default branch: it reads the branch's head, the inspection there and the pull request again, reads the rules on the base, merges through gh with the person's default method where no rule names one and --match-head-commit at that head, stores the merged pull request before the lists that carry it, and the line says Merged (scenario 2)", async () => {
@@ -113,15 +141,119 @@ describe("the press of Merge", () => {
     ]);
   });
 
-  it("stores the pull request merged where the read after the merge fails", async () => {
-    const p = await pressing();
+  it("stores the pull request merged where the read after the merge fails, over what the daemon stored while gh pr merge was asked (S4 of #1342)", async () => {
+    // The clock moves while the merge is asked, so a time the failed read set would show.
+    const clock = { at: NOW };
+    const p = await failing({ now: () => clock.at });
     p.gh.answer("merge", { held: true });
     const answer = p.press(1);
     await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
+    // The press's first write stored the event unread, and the read of its output stores while the merge is asked.
+    expect(p.event()).toBe("unread");
+    p.release();
+    await p.c.until(() => (p.event() === "kept" ? true : undefined));
+    // What the store holds at the second write, which the failed read after the merge leaves as it is but for the state.
+    const before = p.c.workItem(p.a.id)?.pullRequest;
     p.gh.answer("view", { err: "HTTP 502", exit: 1 });
+    clock.at = NOW + 5;
     p.gh.release("merge");
     expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, under: "cleared" });
     await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(p.c.workItem(p.a.id)?.pullRequest).toEqual({ ...before, state: "merged" });
+  });
+
+  it("stores the pull request merged with no hold where the read after the merge fails, though the watch's merge read stored a hold while gh pr merge was asked (S4 of #1342)", async () => {
+    // A hotfix branch whose routing delegates the merge, so the watch's merge read holds it, as the head holds no cleared inspection.
+    const delegate = (worktree: string): void => {
+      git(worktree, "branch", "-m", HOTFIX);
+      const path = git(worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((name) => name.endsWith("/routing.md")) ?? "";
+      write(worktree, path, readFileSync(join(worktree, path), "utf8").replace("| Destination | open the pull request |\n", "| Destination | open the pull request |\n| Inspection | the inspector |\n| Merge | Owlery |\n").replace("| Branch | owlery/cleared-work |", `| Branch | ${HOTFIX} |`));
+      commitAll(worktree, "chore: delegate the merge");
+    };
+    const p = await pressing(() => ({}), {}, { branch: HOTFIX, route: { route: "inspection", destination: "merge", answeredAt: NOW } }, delegate);
+    const now = head(p.a.worktree);
+    p.gh.answer("view", viewed(now));
+    p.gh.answer("repo", repoView("MERGE"));
+    p.gh.answer("merge", { held: true });
+    const answer = p.press(1);
+    await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
+    // The watch reads while the merge is asked, and its merge read stores why the merge is held.
+    p.c.send({ type: "readLists", requestId: 10 });
+    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.held ? true : undefined));
+    const before = p.c.workItem(p.a.id)?.pullRequest;
+    expect(before).toHaveProperty("held");
+    p.gh.answer("view", { err: "HTTP 502", exit: 1 });
+    p.gh.release("merge");
+    expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, under: "hotfix" });
+    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
+    const { held: _, ...kept } = before!;
+    expect(p.c.workItem(p.a.id)?.pullRequest).toEqual({ ...kept, state: "merged" });
+  });
+
+  it("keeps the text of a failed check that the daemon read while the press's gh pr view was held, in what it stores, and reads that text no second time (S1 of #1342)", async () => {
+    const p = await failing();
+    // The press's read of the pull request is held until the output is stored.
+    p.gh.answer("view", { held: true, ...viewed(p.at, { statusCheckRollup: [FAILED_BUILD] }) });
+    const answer = p.press(11);
+    await p.c.until(() => (p.gh.heldBy(p.gh.calls().length) !== null ? true : undefined));
+    p.release();
+    await p.c.until(() => (p.event() === "kept" ? true : undefined));
+    p.gh.release("view");
+    expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 11 });
+    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(p.event()).toBe("kept");
+    expect(outputReads(p.gh.calls())).toHaveLength(1);
+  });
+
+  it("keeps what the daemon stores while gh pr merge is asked in the pull request it stores as merged, a failed check's output among it (S2 of #1342)", async () => {
+    const p = await failing();
+    p.gh.answer("merge", { held: true });
+    const answer = p.press(11);
+    await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
+    // The press stored its read with the event unread, and the read of the output ends while the merge is asked.
+    expect(p.event()).toBe("unread");
+    p.gh.answer("view", viewed(p.at, { state: "MERGED", mergedAt: "2026-12-06T10:00:00Z", statusCheckRollup: [FAILED_BUILD] }));
+    p.release();
+    await p.c.until(() => (p.event() === "kept" ? true : undefined));
+    p.gh.release("merge");
+    expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 11 });
+    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(p.c.workItem(p.a.id)?.pullRequest).toMatchObject({ state: "merged", failedChecks: [{ name: "build", output: "kept" }] });
+    expect(outputReads(p.gh.calls())).toHaveLength(1);
+  });
+
+  it("stores nothing, refuses, and calls no gh pr merge where the work item stores another pull request than the one the press read when its read answers (S6 of #1342)", async () => {
+    const p = await pressing();
+    p.gh.answer("view", { held: true, ...viewed(p.at) });
+    const answer = p.press(11);
+    await p.c.until(() => (p.gh.heldBy(p.gh.calls().length) !== null ? true : undefined));
+    // The watch's read, which GitHub answers with another pull request, stores it while the press waits.
+    const other = "https://github.com/owner/project/pull/2";
+    p.gh.answer("view", viewed(p.at, { number: 2, url: other }));
+    p.c.send({ type: "readLists", requestId: 12 });
+    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.url === other ? true : undefined));
+    p.gh.answer("view", viewed(p.at));
+    p.gh.release("view");
+    expect(await answer).toEqual({ type: "error", requestId: 11, message: `Work item ${String(p.a.id)} holds no pull request at ${PULL_REQUEST_URL} now, so Owlery does not merge it. Press Merge again.` });
+    expect(merges(p.gh.calls())).toEqual([]);
+    expect(p.c.workItem(p.a.id)?.pullRequest).toMatchObject({ number: 2, url: other, state: "open" });
+  });
+
+  it("sets the fields its reads give on a pull request an earlier build stored with no base, draft, failed check or merge state, and no other (S8 of #1342)", async () => {
+    const p = await pressing(() => ({ base: undefined, draft: undefined }));
+    p.gh.answer("view", viewed(p.at, { mergeable: "MERGEABLE", mergeStateStatus: "CLEAN" }));
+    p.gh.answer("merge", { held: true });
+    const answer = p.press(11);
+    await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
+    expect(p.c.workItem(p.a.id)?.pullRequest).toMatchObject({ base: "main", draft: false, mergeState: { mergeable: "MERGEABLE", status: "CLEAN" } });
+    // The read after the merge gives no merge state, which the pull request then holds no more.
+    p.gh.answer("view", viewed(p.at, { state: "MERGED", mergedAt: "2026-12-06T10:00:00Z" }));
+    p.gh.release("merge");
+    expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 11 });
+    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
+    const stored = p.c.workItem(p.a.id)?.pullRequest;
+    expect(stored).toMatchObject({ base: "main", draft: false });
+    for (const field of ["held", "mergeState", "failedChecks", "comments", "mergeCommit"]) expect(stored, field).not.toHaveProperty(field);
   });
 
   it("refuses with the lapse's sentence, and calls no gh, where a commit that changes more than the closing records landed on the branch after the view drew Merge (scenarios 3 and 4)", async () => {

@@ -110,7 +110,7 @@ export interface TakenWork {
   at: string;
   /** The taken commit, the oldest of them: no merge, committed by its author, with a trailer that names another work item. Whole. */
   commit: string;
-  /** The work item its `IADD-Routing:` or `Seal-Routing:` trailer names. */
+  /** The work item its `IADD-Routing:`, `AICD-Routing:` or `Seal-Routing:` trailer names. */
   workItem: string;
   /** What the line says of it, as the window shows it (`chain/standing.ts#takenWorkSays`). */
   says: string;
