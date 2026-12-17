@@ -192,6 +192,17 @@ describe("the inbox's group of draft releases in the built app", () => {
     expect(opened().slice(before)).toEqual([run, run, run]);
     expect(await app.evaluate(`document.querySelectorAll("#inbox-lines .failed-tag.selected, #inbox-lines .failed-tag[aria-current]").length`)).toBe(0);
     expect(await app.evaluate(`document.querySelector("#inbox-lines .line.selected")?.dataset.workItem`)).toBe("1");
+    // J and K move through the work items' lines alone: from the last line, J stays on it and never reaches the group's rows (F5).
+    const lines = await app.evaluate<string[]>(`[...document.querySelectorAll("#inbox-lines button.line[data-work-item]")].map((line) => line.dataset.workItem)`);
+    /** Presses a key by its place on the keyboard, with the keyboard on no field, and gives the work item whose line is selected after it. */
+    const pressed = async (code: "KeyJ" | "KeyK", virtualKey: number): Promise<string | undefined> => {
+      await app.evaluate(`document.activeElement?.blur()`);
+      await app.key("body", { code, key: code.slice(3).toLowerCase(), windowsVirtualKeyCode: virtualKey });
+      return app.evaluate<string | undefined>(`document.querySelector("#inbox-lines .line.selected")?.dataset.workItem`);
+    };
+    for (let i = 0; i < lines.length; i += 1) await pressed("KeyJ", 74);
+    expect(await pressed("KeyJ", 74)).toBe(lines.at(-1));
+    expect(await app.evaluate(`document.querySelectorAll("#inbox-lines .failed-tag.selected, #inbox-lines .draft.selected").length`)).toBe(0);
     // The read of the runs fails: the row stays, and a sentence of its own says why, with no sentence of the drafts' read.
     answer("project.tags", "", { exit: 1, err: "HTTP 502: Bad Gateway" });
     await refresh();

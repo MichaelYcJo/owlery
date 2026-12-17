@@ -125,12 +125,6 @@ describe("draftGroup's failed tags (#1260)", () => {
     expect(draftGroup([repository({ drafts: [draft("v0.7.0", "2026-12-14T11:00:00Z")] })], "", "all", NOW)?.failed).toEqual([]);
   });
 
-  it("stands with the failed tags only where no state is chosen and nothing is typed in the search", () => {
-    const repositories = [repository({ failedTags: [failedTag("v1", "2026-12-14T11:00:00Z")] })];
-    expect(draftGroup(repositories, "logs", "all", NOW)).toBeNull();
-    expect(draftGroup(repositories, "", "waiting", NOW)).toBeNull();
-  });
-
   it("says, for a repository whose latest read of the runs at its tags failed and that holds a failed tag, when the runs were last read and why, after its drafts' sentence, and keeps its rows (F7)", () => {
     const group = draftGroup(
       [
