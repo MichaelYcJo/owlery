@@ -94,7 +94,9 @@ function pathsSaid(paths: readonly string[]): string {
 /**
  * The sentences of a stage line's second row, each left out where its value
  * is null: the commit it read, left out on a round's own line, whose part's
- * title names it; its session under its account; the
+ * title names it; its session under its account; what its models used, as
+ * `Tokens 12,300 in and 2,100 out, cache 48,000 read and 9,200 written.`, where
+ * the stage reported usage; the
  * agent's definition it was given and the documents after it; the records
  * it left; and, for a stage the records alone name, that it ran outside the
  * daemon. A commit, a session's id, a model and a path stand in backticks.
@@ -103,6 +105,7 @@ export function stageFacts(line: StageLine): string[] {
   const facts: string[] = [];
   if (line.read !== null && line.kind !== "round") facts.push(`Read \`${shortCommit(line.read)}\`.`);
   if (line.session !== null) facts.push(`Session \`${line.session.id}\`${line.session.account === null ? "" : ` under ${line.session.account}`}.`);
+  if (line.tokens !== null) facts.push(`Tokens ${line.tokens.input} in and ${line.tokens.output} out, cache ${line.tokens.cacheRead} read and ${line.tokens.cacheWritten} written.`);
   const given = line.given ?? null;
   if (given !== null) facts.push(`Given ${pathsSaid([given.agent, ...given.documents])}.`);
   if (line.record.length > 0) facts.push(`${line.record.length === 1 ? "Record" : "Records"} ${pathsSaid(line.record)}.`);

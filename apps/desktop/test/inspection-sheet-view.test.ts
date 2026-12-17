@@ -33,6 +33,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
+import { LEAST_WIDTH, WINDOW_SIZE } from "../src/main/window-size";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { gateText } from "../src/daemon/inspection-records";
 import { type HandedCheck, type HandedComment, batchRecordText } from "../src/daemon/comment-batch";
@@ -105,7 +106,7 @@ describe("the inspection sheet in the built app", () => {
     const cli = script("cli", `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi\nexit 1`);
     // The login shell: it names the stand-in, and a pane it starts ends at once.
     const shell = script("shell", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
-    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root });
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { inspectMain: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
 
     // A second client of the daemon makes the three work items, one after the other.
@@ -307,7 +308,7 @@ describe("the inspection sheet in the built app", () => {
     await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
     await app.until(`${ROUND_LINE}?.querySelector(".second .show")`, "round 1's line marked, with its button");
     // The round's own line names no commit read, which its part's title names; the gate's names no session and nothing given, and the commit its record names is the one it read.
-    expect(await app.evaluate(`${ROUND_LINE}.querySelector(".second .facts").textContent`)).toBe(`Session s-round-1 under Work. Given agents/proofer.md and skills/code-review/SKILL.md. Record trail/rounds/round-1.md.`);
+    expect(await app.evaluate(`${ROUND_LINE}.querySelector(".second .facts").textContent`)).toBe(`Session s-round-1 under Work. Tokens 12,300 in and 2,100 out, cache 48,000 read and 9,200 written. Given agents/proofer.md and skills/code-review/SKILL.md. Record trail/rounds/round-1.md.`);
     expect(await app.evaluate(`[...document.querySelectorAll("#back .stage")].map((line) => [line.querySelector(".name").textContent, line.querySelector(".model").textContent]).filter(([name]) => name === "Round 1" || name === "Broad gate")`)).toEqual([["Round 1", MODEL], ["Broad gate", ""]]);
     expect(await app.evaluate(`[...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Broad gate").querySelector(".second .facts").textContent`)).toBe(`Read ${git(cleared.worktree, "log", "-1", "--format=%H", "--grep=record review round 2").trim().slice(0, 7)}. Record trail/gate.md.`);
     await app.evaluate(`window.sentOfBack = []`);
@@ -375,6 +376,89 @@ describe("the inspection sheet in the built app", () => {
       }
     }
     await app.evaluate(`delete window.heldRecords`);
+  });
+
+  it("holds the sheet within its box at the window's least width in every theme and appearance, with a full model id, a limit used of two windows, a stage stopped with the daemon, a time of hours and minutes, a time under a minute, a converted cost, no cost reported, counts in the millions and a line of an older entry, each stage's line in the six columns under their words, and wraps a model only after a hyphen, a time only between its hours and its minutes and an amount never (#1408)", async () => {
+    // Four more stages of the cleared work item's chain, written to the ledger as its other stages are: the widest cells the sheet draws, and a time of under a minute.
+    const at = Date.now();
+    const wide = (kind: "fix-pass" | "round", round: number, fields: Partial<LedgerEntry>, minutes: number, costUsd: number | null): LedgerEntry => {
+      const entry = chainEntry(cleared, kind, round, at + 60 * 60_000);
+      return { ...entry, endedAt: entry.startedAt + minutes * 60_000, usage: { costUsd, converted: true, models: [{ model: "stand-in", inputTokens: 31_412_330, outputTokens: 1_312_004, cacheReadTokens: 48_000_000, cacheWriteTokens: 9_200_000, costUsd }] }, ...fields };
+    };
+    const windows = [{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: 1_797_775_200_000 }, { window: "five_hour", from: 0.1, to: 0.34, resetsAt: 1_797_775_200_000 }];
+    const entries = [
+      wide("fix-pass", 2, { model: "claude-sonnet-4-5-20250929", stopped: "daemon", account: { id: 1, name: "Work" }, session: "s-wide-1", windows }, 72, 12.34),
+      wide("round", 3, { model: "claude-opus-4-1-20250805", stopped: "limit", account: { id: 1, name: "Work" }, session: "s-wide-2", windows }, 130, null),
+      wide("round", 4, {}, 4, 0.28),
+      wide("round", 5, {}, 0.5, 0.28),
+    ];
+    appendFileSync(join(app.userData, "run", "ledger.jsonl"), entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""), { mode: 0o600 });
+    // The view is left and entered again, so the sheet asks the daemon for the ledger anew.
+    await openView(plain);
+    await openView(cleared);
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`[...document.querySelectorAll("#back .stage .model")].some((model) => model.textContent === "claude-opus-4-1-20250805")`, "the wide stages on the sheet");
+    await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setContentSize(${String(LEAST_WIDTH)}, ${String(WINDOW_SIZE.height)})`);
+    await app.until(`innerWidth === ${String(LEAST_WIDTH)}`, `the window ${String(LEAST_WIDTH)} points wide`);
+    // The two characters a cell's text breaks its line after, read from where each character stands.
+    const measure = `(() => {
+      const breaks = (cell) => {
+        const after = [];
+        let top = null;
+        let before = "";
+        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+          for (let at = 0; at < node.data.length; at++) {
+            const range = document.createRange();
+            range.setStart(node, at);
+            range.setEnd(node, at + 1);
+            const rects = range.getClientRects();
+            before += node.data[at];
+            if (rects.length === 0) continue;
+            if (top !== null && Math.abs(rects[0].top - top) > 2) after.push(before.slice(-3, -1));
+            top = rects[0].top;
+          }
+        }
+        return after;
+      };
+      const back = document.getElementById("back");
+      const edge = back.getBoundingClientRect().right;
+      const lines = [...back.querySelectorAll(".stage")];
+      const captions = [...back.querySelectorAll(".stages .columns")].map((columns) => [...columns.children].map((caption) => caption.textContent).join("|"));
+      const cells = lines.map((line) => [...line.children].filter((cell) => !cell.classList.contains("second")).map((cell) => cell.className));
+      const past = [...back.querySelectorAll(".stage > :not(.second), .stages .columns > *")].filter((cell) => cell.getBoundingClientRect().right > edge + 0.5).map((cell) => cell.className + " " + cell.textContent);
+      return {
+        sheet: back.scrollWidth > back.clientWidth ? "the sheet " + back.scrollWidth + " in " + back.clientWidth : null,
+        captions: [...new Set(captions)],
+        cells: [...new Set(cells.map((names) => names.join(" ")))],
+        past,
+        models: lines.flatMap((line) => breaks(line.querySelector(".model"))),
+        times: lines.flatMap((line) => breaks(line.querySelector(".time"))),
+        amounts: lines.flatMap((line) => breaks(line.querySelector(".cost")).filter((after) => !after.endsWith(" "))),
+        count: lines.length,
+      };
+    })()`;
+    type Measured = { sheet: string | null; captions: string[]; cells: string[]; past: string[]; models: string[]; times: string[]; amounts: string[]; count: number };
+    const found: unknown[] = [];
+    for (const theme of THEMES) {
+      for (const appearance of APPEARANCES) {
+        await choose("theme", theme);
+        await choose("appearance", appearance);
+        await app.until(`document.documentElement.dataset.theme === ${JSON.stringify(theme)} && document.documentElement.dataset.appearance === ${JSON.stringify(appearance)}`, `the window in ${theme}, ${appearance}`);
+        const read = await app.evaluate<Measured>(measure);
+        expect(read.count).toBeGreaterThanOrEqual(8);
+        found.push({ theme, appearance, sheet: read.sheet, past: read.past, captions: read.captions, cells: read.cells, models: read.models.filter((after) => !after.endsWith("-")), times: read.times.filter((after) => after !== "h "), amounts: read.amounts });
+      }
+    }
+    expect(found).toEqual(
+      THEMES.flatMap((theme) =>
+        APPEARANCES.map((appearance) => ({ theme, appearance, sheet: null, past: [], captions: ["Stage|Model|Ended|Time|Cost|Limit used"], cells: ["name model ended time cost limit-used"], models: [], times: [], amounts: [] })),
+      ),
+    );
+    // Back to the window's own size, and to the view the next case expects not to be in front.
+    await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setContentSize(${String(WINDOW_SIZE.width)}, ${String(WINDOW_SIZE.height)})`);
+    await app.until(`innerWidth === ${String(WINDOW_SIZE.width)}`, "the window at its own size");
+    await openView(plain);
   });
 
   it("opens the view of a work item whose sidebar line is pressed, while the button is held the window takes an `inbox` that pins another work item, and the release falls on the same point, and then draws the pin with no message after it", async () => {
