@@ -235,7 +235,7 @@ export class KeptOutputs {
 
 /**
  * The answer to a client's `readCheckOutput` (`frame/design.md` H2 of #70):
- * the event's name and head and the text kept of it (`read`), with `cut`
+ * the event's name, head and `since` and the text kept of it (`read`), with `cut`
  * where the text is as long as the bound; or an `error` with its sentence for
  * an id the daemon lists no work item under (`pullRequest` undefined), for a
  * work item whose stored pull request holds no event of that name, and for
@@ -251,7 +251,7 @@ export function checkOutputAnswer(message: Extract<ClientMessage, { type: "readC
   if (event.output === "unread") return refused(`Owlery has not read the text of the failed check "${name}" yet.`);
   const text = read(event);
   if (text === null) return refused(`Owlery no longer keeps the text of the failed check "${name}".`);
-  return { type: "checkOutput", requestId, workItemId, name, head: event.head, text, cut: outputCut(text, CHECK_OUTPUT_CHARS) };
+  return { type: "checkOutput", requestId, workItemId, name, head: event.head, since: event.since, text, cut: outputCut(text, CHECK_OUTPUT_CHARS) };
 }
 
 /** What the daemon holds of a failed check a batch hands to the crafter, at the pass's start: the text it keeps, with whether it cut its start, or why it holds none: `none` where GitHub gave no text, `unread` where no read of it succeeded, `gone` where the pull request no longer holds the event, as after its check passed, ran again or the head moved, and `lost` where the event's text is kept no more. */
