@@ -259,9 +259,9 @@ function writeGhStandIn(folder: string): void {
       'a="$d/answer-$k"',
       // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count names it once its arguments, its body and its answer are noted. A call fails once this stand-in is gone, with the folder of a case that ended while the call waited.
       'until mkdir "$d/lock" 2>/dev/null; do [ -e "$0" ] || exit 1; sleep 0.01; done',
-      // A daemon's close ends the calls under way, the comments read it starts after a read among them, so a call ended while it holds the lock lets it go, or every later call would wait for it. A call ended before the count names it also takes back its body, its held process id and the held mark it took, so the next call, which takes the same number, takes nothing of it.
+      // A daemon's close ends the calls under way, the comments read it starts after a read among them, with SIGTERM to each call's process group, and each step's trap does only what holds at that step. Until its count, a call holds the lock and is counted by no one, so an ended call takes back its body, its held process id and the held mark it took, which the next call of the same number would take, and lets the lock go, or every later call would wait for it.
       'n=""; taken=""',
-      'trap \'[ "$(cat "$d/count" 2>/dev/null)" = "$n" ] || rm -f "$d/body-$n" "$d/held-$n" ${taken:+"$taken"}; rmdir "$d/lock"; exit 143\' TERM',
+      'trap \'rm -f "$d/body-$n" "$d/held-$n" ${taken:+"$taken"}; rmdir "$d/lock"; exit 143\' TERM',
       'n=$(($(cat "$d/count" 2>/dev/null || echo 0) + 1))',
       'printf \'%s\\n\' "$@" > "$d/call-$n"',
       'printf \'%s %s\' "$GH_PROMPT_DISABLED" "$NO_COLOR" > "$d/env-$n"',
@@ -270,9 +270,12 @@ function writeGhStandIn(folder: string): void {
       'for arg in "$@"; do if [ "$prev" = "--body-file" ]; then cat "$arg" > "$d/body-$n"; fi; prev=$arg; done',
       'r="$d/$(readlink "$a" 2>/dev/null || echo none)"',
       'if [ -e "$r/held" ] && [ ! -e "$r/held-taken" ]; then taken="$r/held-taken"; touch "$taken"; echo $$ > "$d/held-$n"; fi',
+      // From the count on, the call's notes are a counted call's and stay, and once its `rmdir` has let the lock go another call may hold the lock, so the trap only notes the end, and the call ends with 143 once it has let the lock go. The `rmdir` ignores the signal, so the signal cannot end it once it runs: a subshell the signal ends, with a code past 128, ended before its `rmdir` ran, and the call lets the lock go again.
+      'ended=""; trap ended=1 TERM',
       'echo "$n" > "$d/count"',
-      'rmdir "$d/lock"',
+      'while (trap "" TERM; exec rmdir "$d/lock"); [ $? -gt 128 ]; do :; done',
       "trap - TERM",
+      '[ -z "$ended" ] || exit 143',
       'case "$1 $2" in "pr list"|"pr create"|"pr edit"|"pr view"|"pr merge"|"repo view"|"api graphql"|"run view") ;; "api "*) case "$k" in checks|annotations|status|rules|runs|compare) ;; *) exit 97 ;; esac ;; *) exit 97 ;; esac',
       // A held call takes the release, and also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release. It then takes the answer as it stands at its release.
       'if [ -e "$d/held-$n" ]; then while [ ! -e "$d/released-$k" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$k"; r="$d/$(readlink "$a" 2>/dev/null || echo none)"; fi',
