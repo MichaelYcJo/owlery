@@ -15,8 +15,8 @@
 // dialog's gate field where the person scrolled it, and a press of the
 // release dialog's form, and a draw the window held over it, that write its
 // notice again in the words it holds leave the dialog where the person
-// scrolled it, while a press that writes the form's own refusal again brings
-// it into sight.
+// scrolled it, while a press that writes the form's own refusal again, and
+// new words in that refusal, bring it into sight.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { LEAST_WIDTH, WINDOW_SIZE } from "../src/main/window-size";
 import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
@@ -198,7 +198,7 @@ describe.skipIf(process.platform !== "darwin")("the foot of every dialog in the 
     }
   });
 
-  it("moves no scroll the person made where a press of a dialog's form, or a draw the window held over the press, writes another refusal of the dialog again in the words it holds, as the release dialog draws its notice after the press of \"Open the release\", nor where the form's own refusal is written again in its words after a press that left it as it stood, and brings that refusal into sight where a press writes it again (#1377)", async () => {
+  it("moves no scroll the person made where a press of a dialog's form, or a draw the window held over the press, writes another refusal of the dialog again in the words it holds, as the release dialog draws its notice after the press of \"Open the release\", nor where the form's own refusal is written again in its words after a press that left it as it stood, and brings that refusal into sight where a press writes it again or new words reach it (#1377)", async () => {
     /** The dialog's scroll once the frames after the last write have passed. */
     const scrollNow = (): Promise<number> => app.evaluate<number>(`(async () => { await ${FRAMES_PAST}; return document.getElementById("release-dialog").scrollTop; })()`);
     try {
@@ -269,6 +269,16 @@ describe.skipIf(process.platform !== "darwin")("the foot of every dialog in the 
         return dialog.scrollTop;
       })()`);
       expect([after, await app.evaluate<number>("window.__releasePresses")]).toEqual([0, 4]);
+      // New words in the form's own refusal written outside a press, as the daemon's answer writes them after the press cleared the refusal, come into sight from the top of the dialog.
+      const answer = await app.evaluate<number>(`(async () => {
+        const dialog = document.getElementById("release-dialog");
+        dialog.scrollTop = 0;
+        await ${FRAMES_PAST};
+        document.getElementById("release-error").textContent = "The daemon could not open the release.";
+        await ${FRAMES_PAST};
+        return dialog.scrollTop;
+      })()`);
+      expect(answer).toBeGreaterThan(0);
     } finally {
       await app.evaluate(`(() => {
         const dialog = document.getElementById("release-dialog");
