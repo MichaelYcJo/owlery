@@ -182,11 +182,12 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
       await app.click("#machine-submit");
       await app.until(`document.getElementById("machine-error").textContent !== ""`, "the refusal");
       expect(await inSight("machine-error")).toBe(true);
-      // A second Save on the same value writes the same words, and the person who scrolled back to the top reads them again.
+      // The person scrolls back to the top, and the refusal written again in the words it holds, as a draw of a dialog writes its refusals, leaves the dialog where the person put it.
       expect(await scrollAfter("refusal.textContent")).toBe(0);
+      // A second Save on the same value writes the same words, and the person reads them again.
       await app.click("#machine-submit");
       expect(await inSight("machine-error")).toBe(true);
-      // Once the press's task has ended, the refusal written again in the words it holds, as a draw of a dialog writes its refusals, leaves the dialog where the person put it.
+      // Once that press's task has ended, the same words written again leave the dialog where the person put it.
       expect(await scrollAfter("refusal.textContent")).toBe(0);
       // The refusal taken away, as the page takes one away at a request or while a person types, leaves the dialog where the person put it.
       expect(await scrollAfter(`""`)).toBe(0);
