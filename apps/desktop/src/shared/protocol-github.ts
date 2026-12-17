@@ -2,10 +2,10 @@
 // and a work item's pull request with its checks, what GitHub says of its
 // merge, and what logins other than the person's own wrote on it.
 
-/** One check of a pull request, as GitHub last listed it: its name, its state read into one of three, and its address, or null where GitHub gave none. */
+/** One check of a pull request, as GitHub last listed it: its name, its state read into one of four, and its address, or null where GitHub gave none. */
 export interface PullRequestCheck {
   name: string;
-  state: "pending" | "passed" | "failed";
+  state: "pending" | "passed" | "failed" | "skipped";
   link: string | null;
 }
 
