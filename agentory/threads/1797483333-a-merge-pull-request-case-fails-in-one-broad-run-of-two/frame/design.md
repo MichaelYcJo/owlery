@@ -44,7 +44,7 @@ The tree as read at `59a1f079e`.
 ## Scope
 
 1. **`pressing` returns once the watch's reads that its daemon's start and its client's hello made due have ended**, as H1 states, in `apps/desktop/test/merge-pull-request-cases.ts`. Its wait for one call of the stand-in goes, and its doc comment says what it now waits for. It holds every case of both files that import it (G9), the cases sibling work items add there among them. No case of the two files changes.
-2. **The stand-in `githubStandIn` takes each call's answer before it notes the call**, as H2 states, in `apps/desktop/test/github-stand-in.ts`. Its header comment and its doc of `GhAnswer` and `answer` say that an answer set after a call was noted reaches the calls after it alone.
+2. **The stand-in `githubStandIn` takes each call's answer before it notes the call**, as H2 states, in `apps/desktop/test/github-stand-in.ts`. Its header comment and the doc of `githubStandIn` say that an answer set after a call was noted reaches the calls after it alone.
 3. **F8's comment on `readWith`** in `apps/desktop/test/daemon-drafts.test.ts` says that the call it waits for answers with the permission it set (H2). F8's steps and assertions stay as they are.
 4. **A case pins H2**: a call of the stand-in noted under one answer, whose answer the case changes after the note and before the call answers, prints the answer it was noted under. It is shown red against the stand-in at `59a1f079e` (contract rule 15). The file it stands in is the build's.
 5. **Out of scope: the daemon.** No file under `apps/desktop/src` changes. The second read of G3 is the daemon's stated behaviour, and the issue asks only that the case pass. *What the daemon could do beyond the issue* holds the cost of the second read.
