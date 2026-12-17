@@ -10,3 +10,10 @@ The gate at 23fa0822c526 ran no test file for the change since its last run at 9
 run: 23fa0822c against 8eb5c549e
 plugin: 0.60.2
 ```
+
+The gate at 2c745ada795d ran the typecheck and 249 test files for the change since its last run at 23fa0822c526: passed. The 1-minute load was 9.13 when the run started and 12.14 when it ended, on 12 cores.
+
+```iadd
+run: 2c745ada7 against 7daedd48e
+plugin: 0.60.2
+```
