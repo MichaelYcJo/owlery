@@ -133,6 +133,7 @@ function mergeGh(base: string) {
       '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
       '  "pr view") n=${3##*/}',
       '    if [ -e "$d/view-held-$n" ]; then while [ ! -e "$d/view-released-$n" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
+      '    if [ -e "$d/view-fails-$n" ]; then echo "HTTP 502" >&2; exit 1; fi',
       '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED',
       `    b=${BASE}; [ ! -e "$d/base-$n" ] || b=$(cat "$d/base-$n")`,
       `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
@@ -255,6 +256,34 @@ describe("the watch's merge of a delegated pull request", () => {
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
     expect([w.c.workItem(w.first.id)?.pullRequest?.held, w.c.workItem(w.first.id)?.pullRequest?.changesHold]).toEqual([undefined, undefined]);
     expect(w.gh.calls().slice(from).filter((call) => call.includes(" pr merge "))).toEqual([`${basename(w.first.worktree)} pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`]);
+  });
+
+  it("stores the pull request merged with no request for changes where the press's read after the merge fails, though the watch's merge read stored one once the press's turn of the base ended (#1359 Scope item 3, S4 of #1342)", async () => {
+    // The press's merge is held, so its turn of release/x stands while the watch reads the pull request again.
+    const w = await watching((gh) => {
+      gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1]));
+      gh.set("merge-held");
+    });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.changesHold?.[0] === "dana" ? true : undefined));
+    const viewsOf = (): number => w.callsIn(w.first).filter((call) => call.startsWith("pr view")).length;
+    const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
+    await w.c.until(() => (w.callsIn(w.first).some((call) => call.startsWith("pr merge")) ? true : undefined));
+    expect(w.c.workItem(w.first.id)?.pullRequest?.changesHold).toBeUndefined();
+    // The press's first write dropped the hold, and the watch reads the pull request while the merge is asked: its read views the pull request, then waits for the press's turn.
+    const viewed = viewsOf();
+    w.c.send({ type: "readLists", requestId: 8 });
+    await w.c.until(() => (viewsOf() > viewed ? true : undefined));
+    // The press's read after the merge is held and fails, until the watch stored the request again once the turn ended.
+    w.gh.set("view-held-1");
+    w.gh.set("view-fails-1");
+    w.gh.set("merge-released");
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.changesHold?.[0] === "dana" ? true : undefined));
+    const before = w.c.workItem(w.first.id)?.pullRequest;
+    w.gh.set("view-released-1");
+    expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.first.id });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    const { held: _, changesHold: _changes, ...kept } = before!;
+    expect(w.c.workItem(w.first.id)?.pullRequest).toEqual({ ...kept, state: "merged" });
   });
 
   it("holds the merge while the head lacks commits of the base, saying how many, and merges at the first read after the head holds the base's tip (A7)", async () => {
