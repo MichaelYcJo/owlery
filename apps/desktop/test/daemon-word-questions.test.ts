@@ -325,7 +325,8 @@ describe("the batch of a request", () => {
     await pause(300, "an answer written while a commit under way holds its `git add`");
     held.release();
     await c.message("done", (m) => m.requestId === 2);
-    await c.until(() => (readDecisionRecord(git(a.worktree, "show", `HEAD:${recordPath}`)).questions[0]?.state.is === "answered" ? true : undefined));
+    // The answer reaches HEAD in some commit of the worktree's, which the case then reads.
+    await c.until(() => (git(a.worktree, "ls-tree", "HEAD", "--", recordPath).trim() !== "" && readDecisionRecord(git(a.worktree, "show", `HEAD:${recordPath}`)).questions[0]?.state.is === "answered" ? true : undefined));
     // The commit that carries the answer holds its row answered, and the worktree holds no row that no commit holds.
     expect(git(a.worktree, "show", `HEAD:${frame}`)).toBe(questions.replace("| open |", `| answered ${dayOf(CLOCK)} by the person: **release** |`));
     expect(status(a.worktree)).not.toContain(` M ${frame}`);
