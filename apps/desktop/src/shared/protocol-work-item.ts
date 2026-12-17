@@ -1,13 +1,15 @@
 // A work item as the daemon sends it: the commits and the changes of its
 // branch, what a delete of it would lose, the setup of its worktree, and
-// the work item itself, with the stage a pane runs and what the commit of
-// a word of the person's or a heavy command waits for.
+// the work item itself, with the stage a pane runs, what the commit of a
+// word of the person's or a heavy command waits for, and the budgets its
+// spend is expected to pass.
 import type { CameBackEvent } from "./protocol-back-records";
 import type { Chain, Inspection, Recorded, TakenWork } from "./protocol-chain";
 import type { Decision, LeftStep, Question, Unread } from "./protocol-decisions";
 import type { PullRequest, WorkItemIssue } from "./protocol-github";
 import type { WorkItemRoute } from "./protocol-route";
 import type { SkeletonName } from "./protocol-skeletons";
+import type { StageName } from "./stage-models";
 
 /** One commit of a work item's branch. */
 export interface CommitInfo {
@@ -281,6 +283,25 @@ export interface WorkItem {
   skeleton?: SkeletonName | null;
   /** The state its line shows, as the rule of a line's state gives it (`line-state.ts#lineState`). A daemon fills it on every work item of each `ready` and `inbox`, in both lists, and the look keeps it as the lists carried it. A work item another message carries may hold none, and so may one of a daemon of an earlier build and one that a look an earlier build wrote holds: a client reads an absent `state` by running the rule itself. */
   state?: LineState;
+  /** Each budget the person set that the work item's spend is expected to pass, read from what the cleared work items of its repository spent (`daemon/expected-spend.ts`). The daemon sets it on a work item of `ready` and `inbox` only where something is passed and the work item is neither archived nor on a line that finished or cleared, and leaves it absent otherwise. It holds nothing: the work item starts and runs as one that carries none. The look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as nothing passed. */
+  expected?: ExpectedPast | null;
+}
+
+/**
+ * The budgets a work item's spend is expected to pass (`WorkItem.expected`).
+ * `unit` is the unit a budget would hold the work item's next stage in, by
+ * the account it would run under (`daemon/budget-hold.ts#launchUnit`). `from`
+ * is how many cleared work items of the repository the expectation was read
+ * from. `past` holds one item for each budget passed, at least one: the
+ * work item's own first, then each stage's in the order of `ROLE_STAGES`.
+ * `expected` is the median the daemon expects, unrounded: of the whole spend
+ * of those work items for `work-item`, and of one session of the stage
+ * otherwise. `budget` is the person's budget in the unit.
+ */
+export interface ExpectedPast {
+  unit: "tokens" | "usd";
+  from: number;
+  past: { limit: "work-item" | StageName; expected: number; budget: number }[];
 }
 
 /** The five states a line shows a person. A line asleep shows none of them, and its `LineState.is` is null. */
