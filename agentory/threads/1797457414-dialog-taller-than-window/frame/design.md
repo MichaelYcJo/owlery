@@ -18,7 +18,7 @@ The tree as read at `77ade5581`.
 - The engine caps a modal dialog at `max-height: calc(100% - 32px)` with `overflow: auto`, so a dialog taller than that scrolls inside its own box.
 - With the foot in the dialog's flow, as every dialog but four stands, Save is not whole inside the dialog's box at the top of the scroll (`saveWholeAtTop: false`). It is whole at the end of the scroll.
 - With one rule that makes the foot stick at the dialog's lower edge (`position: sticky`, reaching into the dialog's lower padding on the dialog's ground), for a foot that is the dialog's last child or the last child of a form that is the dialog's last child, Save is whole at the top and at the end of the scroll. At the end the last field stands above Cancel.
-- A field the keyboard's focus moves to below the fold is scrolled into sight clear of that foot (`focusedFieldClearOfFoot: true`) with no scroll padding added, since the engine centres a focused field.
+- A field the keyboard's focus moves to, that stands under that foot, is not scrolled into sight with no scroll padding, since the engine scrolls a focused field only where it is not wholly inside the dialog's scrollport, and a field under a foot that sticks is inside it. The rule `dialog` of `apps/desktop/src/renderer/index.html` sets `scroll-padding-bottom` to the foot's height (`--space-4`, `--control-height` and `--space-7`), and with it the engine scrolls such a field into sight above the foot (read at HEAD `7d2132aa8`, and executed by the case of `apps/desktop/test/machine-dialog.test.ts` opening "scrolls a field the keyboard's Tab reaches under the foot", red without the padding and green with it).
 - A foot inside a form that is not the dialog's whole content, as in the Accounts dialog (G3), stays out of sight at the top of the scroll even with the rule (`accountsDoneWholeAtTop: false`). Where that form draws no box of its own (`display: contents`), its foot is whole at the top.
 
 **G2. Where the producer stands** (read). `apps/desktop/src/renderer/index.html` styles every dialog by the rules that open with `dialog` and `dialog .row.end`, and these leave the foot in the dialog's flow. Four rules make the foot stick for one dialog each: `#app-settings-form > .row.end`, `#records-dialog .row.end`, `#adoptions-dialog .row.end` and `#release-dialog .row.end`. The Machine dialog, `#machine-dialog`, has none. The producer stands in the repository, and it is what the issue asks to change, since the issue asks for the layout of every dialog. So the frame changes the dialogs' layout, and no row of `plan.md` *Alternatives considered* or of `frame/questions.md` offers the Machine dialog's fix alone as a narrowing.
@@ -54,7 +54,7 @@ A part scrolled to the dialog's lower edge with `block: "end"` stands under a fo
 
 In:
 
-1. **One rule for the foot of every dialog**, in the dialog rules of `apps/desktop/src/renderer/index.html`. The foot of H1 stays at the dialog's lower edge on the dialog's ground (`--ground-raised`), with room above its buttons, at any scroll, as S1, S2 and S3 state. It replaces the four rules of G2 and the rule of the close-pane and discard-edit dialogs' row (`## Removes`). The comments over the Settings rule, the records rule and the adoptions dialog's rule state no foot's behaviour after the change, and the comment over the dialog rules names the foot's rule once.
+1. **One rule for the foot of every dialog**, in the dialog rules of `apps/desktop/src/renderer/index.html`. The foot of H1 stays at the dialog's lower edge on the dialog's ground (`--ground-raised`), with room above its buttons, at any scroll, as S1, S2 and S3 state. It replaces the four rules of G2 and the rule of the close-pane and discard-edit dialogs' row (`## Removes`). The comments over the Settings rule, the records rule and the adoptions dialog's rule state no foot's behaviour after the change, and the comment over the dialog rules names the foot's rule once. The dialog's scroll keeps the foot's height as padding (`scroll-padding-bottom` of the rule `dialog`), so a field that the keyboard's focus moves to under the foot scrolls into sight above it. The page's start in `apps/desktop/src/renderer/renderer.ts` watches the words of each refusal of a dialog (`dialog [role="alert"]`) and brings a refusal given words into sight with `scrollIntoView({ block: "nearest" })`, as the sentence the `to` operations of `## Rule changes` add to the row "A dialog" states.
 2. **Every dialog ends in its foot, as H1 states.** The close-pane and discard-edit dialogs' rows become feet. The Accounts dialog's foot, "Use an existing folder…", "Add an account" and "Done", stands where the dialog's scroll holds it whole (G1, G3). The sign-in section's "Close the sign-in" stays a row of its section, in the dialog's flow.
 3. **The results S1 to S4** of *User scenarios & acceptance*.
 4. **The rule stands once in the documents**: phase 1 writes the operations of `## Rule changes` into `docs/design.md` and `docs/design.ko.md`.
@@ -93,7 +93,7 @@ Out:
   file: docs/design.md
   section: Components and their states
   from: its buttons stand at its right foot with the main one last.
-  to: its buttons stand at its right foot with the main one last. The foot is a row on the dialog's own ground, with room above the buttons. Where the dialog is taller than the window, the rest of the dialog scrolls behind its foot, the buttons stay whole at the window's foot at any scroll, and at the end of the scroll the dialog's last line stands above them.
+  to: its buttons stand at its right foot with the main one last. The foot is a row on the dialog's own ground, with room above the buttons. Where the dialog is taller than the window, the rest of the dialog scrolls behind its foot, the buttons stay whole at the window's foot at any scroll, and at the end of the scroll the dialog's last line stands above them. A field the keyboard's focus moves to, and a refusal the dialog shows, come into sight above the foot where the dialog stands scrolled away from them.
 - change
   file: docs/design.md
   section: Components and their states
@@ -107,7 +107,7 @@ Out:
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: 단추는 오른쪽 아래에 있고 주 단추가 마지막입니다.
-  to: 단추는 오른쪽 아래에 있고 주 단추가 마지막입니다. 발은 대화 상자 자신의 바탕 위에 놓인 줄이고, 단추 위에 여백을 둡니다. 대화 상자가 창보다 크면 대화 상자의 나머지가 발 뒤로 스크롤되고, 단추는 어느 스크롤에서도 창의 아래쪽에 온전히 머물며, 스크롤의 끝에서는 대화 상자의 마지막 줄이 단추 위에 섭니다.
+  to: 단추는 오른쪽 아래에 있고 주 단추가 마지막입니다. 발은 대화 상자 자신의 바탕 위에 놓인 줄이고, 단추 위에 여백을 둡니다. 대화 상자가 창보다 크면 대화 상자의 나머지가 발 뒤로 스크롤되고, 단추는 어느 스크롤에서도 창의 아래쪽에 온전히 머물며, 스크롤의 끝에서는 대화 상자의 마지막 줄이 단추 위에 섭니다. 키보드 초점이 옮겨 간 필드와 대화 상자가 보여 주는 거절은, 대화 상자가 그것에서 벗어난 곳에 스크롤되어 있으면 발 위로 들어와 보입니다.
 - remove
   file: docs/design.ko.md
   section: 부분과 그 상태
