@@ -2,7 +2,7 @@
 
 *[English](./aicd.md) · 한국어*
 
-**Owlery는 개발을 편하게 하는 도구이고, 그 기본 워크플로인 Owl Chain이 AICD, 곧 AI-Certified Development를 돌립니다. 그 방법은 [AICD 명세](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.ko.md)가 정의합니다.** Owlery는 그것을 강제하지 않습니다. 사람은 작은 변경을 AICD의 일이 아님을 알고서 에이전트 하나에게 직접 맡길 수도 있습니다([docs/product.ko.md](product.ko.md#우리가-약속하는-것)). 명세는 방법의 원칙을 담습니다. Owlery는 그중 Owlery에 도움이 되는 것을 가져가고, 명세가 바뀌면 그 변경을 다른 원천과 같이 따져 볼 뿐 규칙으로 따르지는 않습니다. 이 문서는 Owlery가 AICD를 어떻게 돌리는지, 원칙마다 무엇을 가져오는지, Owlery 자신의 이름과 기록 형식, 그리고 데이터로서의 Owl Chain을 밝힙니다. Owlery는 AICD를 바탕으로 만든 또 하나의 제품인 AgenticSeal 플러그인에서 출발했고([Owlery가 출발한 곳](architecture.ko.md#owlery가-출발한-곳)), 플러그인도 명세도 Owlery를 정의하지 않습니다.
+**Owlery는 개발을 편하게 하는 도구이고, 그 기본 워크플로인 Owl Chain이 AICD, 곧 AI-Certified Development를 돌립니다. 그 방법은 [AICD 명세](https://github.com/MichaelYcJo/aicd-workflows/blob/main/spec/aicd.ko.md)가 정의합니다.** Owlery는 그것을 강제하지 않습니다. 사람은 작은 변경을 AICD의 일이 아님을 알고서 에이전트 하나에게 직접 맡길 수도 있습니다([docs/product.ko.md](product.ko.md#우리가-약속하는-것)). 명세는 방법의 원칙을 담습니다. Owlery는 그중 Owlery에 도움이 되는 것을 가져가고, 명세가 바뀌면 그 변경을 다른 원천과 같이 따져 볼 뿐 규칙으로 따르지는 않습니다. 이 문서는 Owlery가 AICD를 어떻게 돌리는지, 원칙마다 무엇을 가져오는지, Owlery 자신의 이름과 기록 형식, 그리고 데이터로서의 Owl Chain을 밝힙니다. Owlery는 AICD를 바탕으로 만든 또 하나의 제품인 AgenticSeal 플러그인에서 출발했고([Owlery가 출발한 곳](architecture.ko.md#owlery가-출발한-곳)), 플러그인도 명세도 Owlery를 정의하지 않습니다.
 
 ## Owlery가 AICD를 돌리는 방식
 
@@ -35,7 +35,7 @@ check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.
 
 ## 이름
 
-방법의 이름은 명세의 것입니다([이름](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.ko.md#7-이름)). 방법론은 2026-12-17까지 IADD라는 이름이었고(MichaelYcJo/iadd-workflows#19), 그 이름으로 쓴 기록과 커밋은 그 철자를 그대로 가지며, Owlery는 그것을 AICD의 철자 옆에서 읽습니다. 아래는 Owlery 자신의 이름입니다.
+방법의 이름은 명세의 것입니다([이름](https://github.com/MichaelYcJo/aicd-workflows/blob/main/spec/aicd.ko.md#7-이름)). 방법론은 2026-12-17까지 IADD라는 이름이었고(MichaelYcJo/aicd-workflows#19), 그 이름으로 쓴 기록과 커밋은 그 철자를 그대로 가지며, Owlery는 그것을 AICD의 철자 옆에서 읽습니다. 아래는 Owlery 자신의 이름입니다.
 
 | 무엇 | 이름 |
 |---|---|
@@ -235,7 +235,7 @@ check: apps/desktop/test/github-search.test.ts apps/desktop/test/github-answers.
 
 ### 모든 워크플로에 성립하는 것
 
-워크플로 파일이 무엇을 말하든, 그 파일이 밝힌 뼈대가 무엇이든, Owlery의 코드가 명세의 불변식 일곱 가지([모든 workflow의 불변식](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.ko.md#5-모든-workflow의-불변식))를 아래처럼 지킵니다.
+워크플로 파일이 무엇을 말하든, 그 파일이 밝힌 뼈대가 무엇이든, Owlery의 코드가 명세의 불변식 일곱 가지([모든 workflow의 불변식](https://github.com/MichaelYcJo/aicd-workflows/blob/main/spec/aicd.ko.md#5-모든-workflow의-불변식))를 아래처럼 지킵니다.
 
 1. **만든 쪽은 합격시키지 않는다.** 검수하는 세션은 작업을 하나도 만들지 않았습니다. 검수하는 세션이 작업을 만든 세션 가운데 하나이면 Owlery는 판정을 쓰지 않고, 검사도 그런 블록을 거절합니다. 저장소가 직접 둔 검수자 모듈에서는, 브랜치가 기준과 마지막으로 공유한 커밋 뒤로 그 모듈의 파일이나 그 폴더의 파일을 바꿨으면 Owlery는 전체 검사도 검수도 돌리지 않고 바뀐 경로를 하나씩 밝힙니다. 그 파일들은 검수자의 규칙이므로, 그러지 않으면 작업을 만든 세션이 자기 작업을 판정하는 쪽의 규칙을 쓰게 되기 때문입니다.
 2. **커밋 하나.** 검수는 커밋 하나를 가리킵니다. 그 커밋 뒤로 마감 기록 말고 다른 것이 바뀌지 않았을 때만 head에서 합격이고, 그렇지 않으면 효력을 잃습니다. 해결을 git이 만든 베이스 머지는 예외입니다. 이 답은 head에 커밋된 기록에서만 읽습니다. Owlery가 그것을 어떻게 읽는지는 [Owlery가 읽는 세 상태](#owlery가-읽는-세-상태)에 있습니다.

@@ -2,7 +2,7 @@
 
 *English · [한국어](./aicd.ko.md)*
 
-**Owlery is a tool that makes development convenient, and its default workflow, the Owl Chain, runs AICD, AI-Certified Development, the method the [AICD specification](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.md) defines.** Owlery does not force it: a person may also give a small change to one agent directly, knowing that it is not AICD work ([docs/product.md](product.md#what-we-promise)). The specification holds the method's principles. Owlery takes from it what serves Owlery, and a change to it is weighed like any other source, not followed by rule. This document states how Owlery runs AICD, what it takes from each principle, its own names and its own record forms, and the Owl Chain as data. Owlery started from the AgenticSeal plugin, another product built on AICD ([Where Owlery started](architecture.md#where-owlery-started)), and is defined by neither the plugin nor the specification.
+**Owlery is a tool that makes development convenient, and its default workflow, the Owl Chain, runs AICD, AI-Certified Development, the method the [AICD specification](https://github.com/MichaelYcJo/aicd-workflows/blob/main/spec/aicd.md) defines.** Owlery does not force it: a person may also give a small change to one agent directly, knowing that it is not AICD work ([docs/product.md](product.md#what-we-promise)). The specification holds the method's principles. Owlery takes from it what serves Owlery, and a change to it is weighed like any other source, not followed by rule. This document states how Owlery runs AICD, what it takes from each principle, its own names and its own record forms, and the Owl Chain as data. Owlery started from the AgenticSeal plugin, another product built on AICD ([Where Owlery started](architecture.md#where-owlery-started)), and is defined by neither the plugin nor the specification.
 
 ## How Owlery runs AICD
 
@@ -35,7 +35,7 @@ check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.
 
 ## Names
 
-The method's names are the specification's ([Names](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.md#7-names)). The method was named IADD until 2026-12-17 (MichaelYcJo/iadd-workflows#19), and the records and commits written under that name keep its spellings, which Owlery reads beside AICD's. These are Owlery's own.
+The method's names are the specification's ([Names](https://github.com/MichaelYcJo/aicd-workflows/blob/main/spec/aicd.md#7-names)). The method was named IADD until 2026-12-17 (MichaelYcJo/aicd-workflows#19), and the records and commits written under that name keep its spellings, which Owlery reads beside AICD's. These are Owlery's own.
 
 | What | Name |
 |---|---|
@@ -235,7 +235,7 @@ check: apps/desktop/test/github-search.test.ts apps/desktop/test/github-answers.
 
 ### What holds for every workflow
 
-Owlery's code holds the seven invariants of the specification ([The invariants of every workflow](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.md#5-the-invariants-of-every-workflow)) whatever a workflow file says and under each skeleton it names, as follows.
+Owlery's code holds the seven invariants of the specification ([The invariants of every workflow](https://github.com/MichaelYcJo/aicd-workflows/blob/main/spec/aicd.md#5-the-invariants-of-every-workflow)) whatever a workflow file says and under each skeleton it names, as follows.
 
 1. **Whoever made it does not clear it.** The session that inspects built none of the work. Owlery writes no verdict where the inspecting session is one of the building sessions, and the check refuses such a block. Under a repository's own inspector module, Owlery runs neither the broad gate nor the inspection where the branch changed the module's file or a file of its folder since the commit it last shared with its base, and names each such path: those files are the inspector's rules, and a session that built would otherwise write the rules of the party that judges its work.
 2. **One commit.** An inspection names one commit. It is cleared at a branch's head only where nothing but the closing records changed after that commit, a merge of the base whose resolution git made aside, and it lapses otherwise. The answer is read from the head's committed records alone. [The three states, as Owlery reads them](#the-three-states-as-owlery-reads-them) gives how Owlery reads it.
