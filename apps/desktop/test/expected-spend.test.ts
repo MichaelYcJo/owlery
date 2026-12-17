@@ -59,8 +59,9 @@ describe("which cleared work items an expectation reads", () => {
       entry(1, GATE, null),
       // A session of no stage, which a daemon before release 0.0.5 entered, adds to the sum and to no stage.
       entry(1, null, spent(7, 0.5)),
-      // A stopped stage: its tokens and no cost, so the work item counts in tokens alone.
+      // A stopped stage: its tokens and no cost, so the work item counts in tokens alone. Its two sessions of one stage add up in its spend on the stage.
       entry(2, PROOFER, spent(400, null)),
+      entry(2, PROOFER, spent(50, null)),
       // A pane's stage enters no usage, so the work item counts in neither unit.
       entry(3, PROOFER, spent(1000, 9)),
       entry(3, FRAMER, null),
@@ -68,10 +69,10 @@ describe("which cleared work items an expectation reads", () => {
     const history = historyOf(REPO, entries, [line(1, 10), line(2, 20), line(3, 30), line(4, 40)]);
     expect(history.tokens).toEqual({
       workItems: [
-        { stages: { round: 400 }, unstaged: 0 },
+        { stages: { round: 450 }, unstaged: 0 },
         { stages: { frame: 125, round: 200 }, unstaged: 7 },
       ],
-      stages: { round: [400, 200], frame: [125] },
+      stages: { round: [400, 50, 200], frame: [125] },
     });
     expect(history.usd).toEqual({ workItems: [{ stages: { frame: 1.5, round: 2 }, unstaged: 0.5 }], stages: { frame: [1.5], round: [2] } });
   });
@@ -142,7 +143,8 @@ describe("what an expectation passes", () => {
     const set = budgets({ tokens: 21 }, { tokens: 1 });
     expect(expectedPast(mixed, set, "tokens", ["frame", "inspection"])).toEqual({ unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 22, budget: 21 }] });
     expect(expectedPast(mixed, set, "tokens", EVERY)).toEqual({ unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 222, budget: 21 }, { limit: "round", expected: 200, budget: 1 }] });
-    expect(expectedPast(mixed, set, "tokens", [])).toBeNull();
+    // Its entries of no stage alone stand above a budget of 1 token, and a work item that runs no stage is still said nothing.
+    expect(expectedPast(mixed, budgets({ tokens: 1 }, { tokens: 1 }), "tokens", [])).toBeNull();
   });
 });
 
