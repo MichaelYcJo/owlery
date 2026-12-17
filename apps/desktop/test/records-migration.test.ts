@@ -490,6 +490,20 @@ describe("the move of the records from the earlier form", () => {
     expect((await planMigration(repo, VERSION)).blocked).toContain("`agentory/threads/1-x/trail/rounds/round-3.md:4`: ");
   });
 
+  it("reads a record of IADD's root opened by `aicd` whose one block the reader refuses as IADD's, as one opened by `iadd` is: the chain is not refused, the plan has nothing to move, and no opener is written as a fence of no info", async () => {
+    const repo = earlier();
+    const base = await planMigration(repo, VERSION);
+    await migrateRecords(repo, VERSION, base.stamp);
+    git(repo, "checkout", "--quiet", "-b", "feature");
+    for (const opener of ["iadd", "aicd"]) {
+      write(repo, "agentory/threads/1-x/trail/rounds/round-2.md", ["# Review round 2: 1-x", "", `${F}${opener}`, `target: ${A} against main`, "", "original: nothing", F, "", "## Findings", "", "## Confirmations", ""].join("\n"));
+      commitAll(repo, `chore: record review round 2 under ${opener}`);
+      expect(earlierRecordsSays(repo, "feature"), opener).toBeNull();
+      const plan = await planMigration(repo, VERSION);
+      expect([plan.blocked, plan.moves], opener).toEqual(["The commit this checkout stands at holds no work records in the form the AgenticSeal plugin wrote, so there is nothing to move.", []]);
+    }
+  });
+
   it("names a worktree whose records stand in an earlier root alone, and reads the heavy commands of that root's config.json and nothing else of it", () => {
     const repo = earlier();
     expect(earlierRecordsSays(repo, "main")).toBe(
