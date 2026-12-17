@@ -103,7 +103,8 @@ describe.skipIf(process.platform !== "darwin")("the foot of every dialog in the 
             let above = foot.previousElementSibling;
             while (above && above.getClientRects().length === 0) above = above.previousElementSibling;
             const top = Math.min(...buttons.map((button) => button.getBoundingClientRect().top));
-            const lastAbove = above !== null && above.getBoundingClientRect().top >= dialog.getBoundingClientRect().top && above.getBoundingClientRect().bottom <= top;
+            // At the end of the scroll the foot stands in its own place under the last part, and covers none of that part's margin below it.
+            const lastAbove = above !== null && above.getBoundingClientRect().top >= dialog.getBoundingClientRect().top && above.getBoundingClientRect().bottom <= top && above.getBoundingClientRect().bottom + parseFloat(getComputedStyle(above).marginBottom) <= foot.getBoundingClientRect().top + 0.5;
             dialog.close();
             return { id: dialog.id, scrolls, foot: true, wholeAtTop, roomAbove, wholeAtEnd, ground, lastAbove };
           })()`);
