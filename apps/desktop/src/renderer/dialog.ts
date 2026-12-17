@@ -2,8 +2,9 @@
 // request: where the dialog shows a refusal and the button that sent it, the
 // requests it waits on, its opening, its request, and the answer that closes
 // it or shows a refusal in it. Beside them stand whether a dialog or a menu
-// is open, the repository a dialog is open on, and how long a dialog waits
-// after a key before it asks the daemon for a plan.
+// is open, the repository a dialog is open on, how long a dialog waits
+// after a key before it asks the daemon for a plan, and when a dialog's
+// refusal comes into sight.
 import type { ClientMessage } from "../shared/protocol";
 import type { Repository } from "../shared/protocol-repository";
 import { codeNodes, held, request, send } from "./shared";
@@ -66,6 +67,62 @@ export function answered(requestId: number, refusal: string | null): boolean {
     of.button.disabled = false;
   }
   return true;
+}
+
+/**
+ * Brings a dialog's refusal into sight above the dialog's foot where the
+ * dialog stands scrolled away from it, as at a Save pressed at the top of a
+ * dialog taller than the window, so the person reads why the dialog stayed
+ * open (issue #1377; docs/design.md, the row "A dialog"). It watches the words
+ * put into each refusal of a dialog, whoever writes them, and scrolls where a
+ * refusal takes words it did not hold. A press that submits a dialog's form
+ * shows the form's own refusal again, the one that stands last in the form
+ * above its foot, where the form's listener writes it in the words it held,
+ * as a Save pressed twice on one value writes them. Every other write of the
+ * words a refusal already holds moves no scroll the person made: a draw of
+ * the daemon's lists or at a key, as the records, release and adoptions
+ * dialogs write theirs; a draw the press itself runs into another refusal of
+ * the dialog, as the release dialog draws its notice after it asks; a draw
+ * the window held while the mouse was down, which runs after the press; and
+ * a write of the form's own refusal after a press whose listener left it as
+ * it stood. A refusal taken away moves nothing, and one of a closed or hidden
+ * dialog has no box, so the engine scrolls nothing for it. The page's start
+ * calls it once.
+ */
+export function refusalsInSight(): void {
+  // The words each refusal held at the watch's last reading of it.
+  const held = new Map<HTMLElement, string | null>();
+  // The watch of each refusal, so the end of a press reads the writes its listeners made before the watch's own microtask runs.
+  const watches = new Map<HTMLElement, MutationObserver>();
+  const read = (refusal: HTMLElement): void => {
+    const words = refusal.textContent;
+    if (words !== "" && words !== held.get(refusal)) refusal.scrollIntoView({ block: "nearest" });
+    held.set(refusal, words);
+  };
+  for (const refusal of document.querySelectorAll<HTMLElement>('dialog [role="alert"]')) {
+    held.set(refusal, refusal.textContent);
+    const watch = new MutationObserver(() => read(refusal));
+    watch.observe(refusal, { childList: true });
+    watches.set(refusal, watch);
+  }
+  // The submitted form's own refusal while the press's listeners run: the capture phase begins the press before the form's own listener, and the bubble phase at the document ends it after that listener.
+  let own: HTMLElement | undefined;
+  document.addEventListener(
+    "submit",
+    (event) => {
+      const form = event.target;
+      own = form instanceof HTMLFormElement ? [...form.querySelectorAll<HTMLElement>('[role="alert"]')].at(-1) : undefined;
+      if (own !== undefined) held.set(own, "");
+    },
+    true,
+  );
+  document.addEventListener("submit", () => {
+    if (own === undefined) return;
+    // A press a script sends runs the watch's microtask only after this listener, so the writes of the press are read here.
+    if ((watches.get(own)?.takeRecords().length ?? 0) > 0) read(own);
+    held.set(own, own.textContent);
+    own = undefined;
+  });
 }
 
 /** Whether a dialog's request is with the daemon, unanswered. Its button stays off meanwhile, whatever the dialog's own choices say. */
