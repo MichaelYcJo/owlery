@@ -46,7 +46,7 @@ describe("mergeOffer", () => {
       expect(mergeOffer(item({ chain: other })), JSON.stringify(other)).toEqual({ is: "cleared", github: null });
     }
     const { chain: _, ...older } = item();
-    expect(mergeOffer(older)).toEqual({ is: "cleared", github: null });
+    expect(mergeOffer(older as WorkItem)).toEqual({ is: "cleared", github: null });
   });
 
   it("does not take the chain's refusal where the inspection is not cleared at the head: a lapsed inspection says its lapse, and a hotfix branch merges", () => {
