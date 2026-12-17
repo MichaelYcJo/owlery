@@ -17,3 +17,16 @@ The gate at 8077c730b0a7 ran 1 test file again, since the run before failed: pas
 run: 8077c730b against ee5aeacb0
 plugin: 0.60.2
 ```
+
+The gate at 417c0bd6c481 ran the typecheck and every test file for the change since its last run at 8077c730b0a7: failed in `apps/desktop/test/daemon-merge-pull-request.test.ts`. The 1-minute load was 18.24 when the run started and 9.43 when it ended, on 12 cores.
+
+The gate at 417c0bd6c481 ran 1 test file again, since the run before failed: failed in `apps/desktop/test/daemon-merge-pull-request.test.ts`. The 1-minute load was 9.43 when the run started and 9.19 when it ended, on 12 cores.
+
+The gate at 417c0bd6c481 ran 1 test file for the change since its last run at 417c0bd6c481: failed in `apps/desktop/test/daemon-merge-pull-request.test.ts`. The 1-minute load was 10.45 when the run started and 9.45 when it ended, on 12 cores.
+
+The gate at 417c0bd6c481 ran 1 test file again, since the run before failed: passed. The 1-minute load was 9.45 when the run started and 10.08 when it ended, on 12 cores.
+
+```iadd
+run: 417c0bd6c against 42fc84549
+plugin: 0.60.2
+```
