@@ -532,7 +532,7 @@ describe("the closing records, in the pull request check and in the daemon (#118
       owed.push([name, "cleared", "cleared"]);
     }
     // A path that only looks like a closing record lapses both, each naming it.
-    for (const path of [`${WORK}/trail/pr.md`, `${WORK}/PR.md`, `${WORK}/pr.md.txt`, `${WORK}/trail/pr.ko.md`, `${WORK}/pr.ko/x.md`, `${WORK}/pr.ko.txt`, "agentory/threads/2-y/pr.md", "pr.md"]) {
+    for (const path of [`${WORK}/trail/pr.md`, `${WORK}/PR.md`, `${WORK}/pr.md.txt`, `${WORK}/pr.ko.md.txt`, `${WORK}/trail/pr.ko.md`, `${WORK}/pr.ko/x.md`, `${WORK}/pr.ko.txt`, "agentory/threads/2-y/pr.md", "pr.md"]) {
       const behind = await declaredWork.copy(cleanups);
       committed(behind.repo, { [path]: "Report\n" }, "chore: write a report elsewhere");
       answers.push([path, checkSays(behind), await daemonSays(behind)]);
