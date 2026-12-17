@@ -29,7 +29,7 @@ the orchestrator's run of 2026-12-17, `node <probe>/drive.mjs --issue 1418`, whe
 
 ```iadd
 verdict: fixed b0ccf72f9
-answer: The closed row names the probe's command as `node <probe>/drive.mjs --issue 1418`, with `<probe>` the orchestrator's scratch folder of the probe, which the tree does not hold; no record of the work item outside `trail/` names a path under `/private/` (searched with `grep -rn -e '/private/' -e 'claude-501'`).
+answer: The closed row names the probe's command as `node <probe>/drive.mjs --issue 1418`, with `<probe>` the orchestrator's scratch folder of the probe, which the tree does not hold; no record of the work item outside `trail/` names a path under `/private/` (searched with `grep -rn -e '/private/' -e '<tmpname>'`).
 location: `agentory/threads/1797457420-stopped-pull-request-stage-restart/gaps.md:7`
 ```
 
