@@ -3,7 +3,7 @@
 // either end unset to leave that side open. The Settings dialog and the
 // daemon both read these rules, so both refuse a range in the same words, and
 // the order of precedence brings a model outside a range to its nearest end
-// (daemon/stage-models.ts#modelFor, docs/iadd.md, A workflow as data).
+// (daemon/stage-models.ts#modelFor, docs/aicd.md, A workflow as data).
 import { MODEL_CHOICES, MODEL_WORDS, type ModelChoice, STAGE_WORDS, type StageName, isModelChoice } from "./stage-models";
 
 /** The four choices from the least capable up, the order a range's ends are read in. */

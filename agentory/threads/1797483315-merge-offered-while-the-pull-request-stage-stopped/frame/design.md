@@ -87,12 +87,12 @@ The person who merges a work item's pull request from its view follows a changed
 ## Rule changes
 
 - change
-  file: docs/iadd.md
+  file: docs/aicd.md
   section: What holds for every workflow
   from: and merges only where the pull request is open and no draft, its head on GitHub is the branch's head, and the inspection is cleared at that head or the branch is a hotfix branch
   to: and merges only where the pull request is open and no draft, its head on GitHub is the branch's head, and either the inspection is cleared at that head, the work item's chain does not stand stopped where its pull request stage failed, and that head is the commit the pull request stores as sent: the commit Owlery last sent with the pull request's body, or, for a pull request a person or a pane's session opened and Owlery found open, the head it was found at, whose body Owlery did not write and rewrites only once that head moves (issue #1463), or no inspection is cleared at that head and the branch is a hotfix branch
 - change
-  file: docs/iadd.ko.md
+  file: docs/aicd.ko.md
   section: 모든 워크플로에 성립하는 것
   from: 그 head에서 검수가 합격이거나 브랜치가 hotfix 브랜치일 때만 머지합니다
   to: 그 head에서 검수가 합격이고 작업의 체인이 PR 단계가 실패한 곳에서 멈춰 있지 않으며 그 head가 PR이 보냈다고 저장한 커밋, 곧 Owlery가 PR 본문과 함께 마지막으로 보낸 커밋이거나, 사람이나 pane의 세션이 열어서 Owlery가 열려 있는 것을 찾은 PR이면 찾았을 때의 head이고, 그 본문은 Owlery가 쓰지 않았으며 그 head가 움직인 뒤에야 Owlery가 다시 쓰는 것(이슈 #1463)이거나, 그 head에 합격한 검수가 없고 브랜치가 hotfix 브랜치일 때만 머지합니다

@@ -36,7 +36,7 @@ export type Cleanups = (() => Promise<void> | void)[];
  * lines of `feature.txt` (`chain-roles.ts#commitFix`). So a case whose fact
  * is the verifying round after a fix pass keeps that round, and a case of a
  * small pass the inspection confirms names a world that sets no key
- * (docs/iadd.md, "The inspection and its check").
+ * (docs/aicd.md, "The inspection and its check").
  */
 export const WORLD_BOUND = 1;
 

@@ -1,7 +1,7 @@
 // A copy's statement of where it came from: the key `source` at the top of a
 // repository's workflow file or inspector module file, which names the
 // address of the source repository and the commit the copy was adopted at
-// (docs/iadd.md, *Where a workflow is stored, and how one is shared*). A file
+// (docs/aicd.md, *Where a workflow is stored, and how one is shared*). A file
 // with no `source` is the repository's own. The role bundle's files hold no
 // `source`: the bundle's loader reads its files through `workflow.ts` alone,
 // whose form holds no such key, so it refuses one there.

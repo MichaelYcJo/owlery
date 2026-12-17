@@ -129,7 +129,7 @@ describe("the dialog of the records place", () => {
     const EARLIER: Repository = { ...PROJECT, records: { root: null, check: null, broadGate: null, olderCheck: null, earlier: "seal" } };
     const MIGRATION: RecordsPlan = {
       branch: "main",
-      subject: "chore: move the work records and the pull request check to IADD's forms",
+      subject: "chore: move the work records and the pull request check to AICD's forms",
       files: [{ path: WORKFLOW, text: "name: inspection\n" }],
       blocked: null,
       proposedBroadGate: null,
@@ -150,13 +150,13 @@ describe("the dialog of the records place", () => {
     it("says where the records stand and what the commit does with them, names each file that moves and where, the earlier workflow it removes and the workflow it writes whole, hides the field, and offers the move's commit", () => {
       const words = recordsDialog(EARLIER, MIGRATION, "", "");
       expect(words.move).toBe(
-        "The work records of this repository stand in `seal/`, in the earlier form of the records, which Owlery reads no record of and runs no chain on. The commit moves each file to `agentory/`, with its records rewritten in IADD's forms and every other line as it stands. It rewrites no earlier commit. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared. A repository whose rules require the check the removed workflow posted requires a check no workflow posts once this commit lands: an administrator requires `inspection` in its place.",
+        "The work records of this repository stand in `seal/`, in the earlier form of the records, which Owlery reads no record of and runs no chain on. The commit moves each file to `agentory/`, with its records rewritten in AICD's forms and every other line as it stands. It rewrites no earlier commit. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared. A repository whose rules require the check the removed workflow posted requires a check no workflow posts once this commit lands: an administrator requires `inspection` in its place.",
       );
-      expect(words.commit).toBe("This makes one commit on `main`: `chore: move the work records and the pull request check to IADD's forms`. Nothing is pushed.");
+      expect(words.commit).toBe("This makes one commit on `main`: `chore: move the work records and the pull request check to AICD's forms`. Nothing is pushed.");
       expect(words.files).toEqual([
-        { path: "seal/README.md", text: null, says: "`seal/README.md` moves to `agentory/README.md`, rewritten in IADD's forms." },
+        { path: "seal/README.md", text: null, says: "`seal/README.md` moves to `agentory/README.md`, rewritten in AICD's forms." },
         { path: "seal/config.json", text: null, says: "`seal/config.json` moves to `agentory/config.json` as it stands." },
-        { path: "seal/threads/1-x/guarantee.md", text: null, says: "`seal/threads/1-x/guarantee.md` moves to `agentory/threads/1-x/inspection.md`, rewritten in IADD's forms." },
+        { path: "seal/threads/1-x/guarantee.md", text: null, says: "`seal/threads/1-x/guarantee.md` moves to `agentory/threads/1-x/inspection.md`, rewritten in AICD's forms." },
         { path: ".github/workflows/owlery-seal.yml", text: null, says: "The commit removes `.github/workflows/owlery-seal.yml`." },
         { path: WORKFLOW, text: "name: inspection\n", says: "The commit writes this file whole." },
       ]);

@@ -3,7 +3,7 @@
 // the pane's question and has the daemon keep the person's answer, `start`,
 // which declares the work item's routing, `models`, which prints each
 // stage's model in force for the routing, and `migrate`, which moves the
-// worktree's records from the earlier form to IADD's. What each reads of
+// worktree's records from the earlier form to AICD's. What each reads of
 // where it runs is `chain-command-here.ts`'s.
 import { join, relative } from "node:path";
 import { DESTINATION_LABELS, type DestinationChoice, JUDGED_LABEL, ROUTE_OPTIONS, type RouteChoice, type RouteName } from "../shared/protocol-route";
@@ -31,8 +31,8 @@ import { type CommandContext, NO_BRANCH_HERE, Refusal, USAGE, baseHere, gitSays,
 /** The answers `start` takes on `--automation`, which are the ones the pull request check reads in a routing's `Automation` row (`pr-check/lib/routing.py`). */
 const AUTOMATION_ANSWERS = ["yes", "no"] as const;
 
-/** What `start` is refused with where the pane's environment names the direct route, which makes no IADD records. */
-const DIRECT_ROUTE_SAYS = "This work item's route makes no IADD records, so no chain runs for it.";
+/** What `start` is refused with where the pane's environment names the direct route, which makes no AICD records. */
+const DIRECT_ROUTE_SAYS = "This work item's route makes no AICD records, so no chain runs for it.";
 
 /** A route that stands for the work item, as `choose-route` prints it: the route, its destination, null for the direct route alone, and where it was read, a routing that names the branch, or the person's stored answer: the "New work item" form's, the work item's view's or a pane's. */
 interface Stands {
@@ -120,7 +120,7 @@ function standsSays({ route, destination }: Stands, judged: boolean): string {
  * the run ends. The review alone takes the branch whatever was chosen, the
  * direct route takes no destination, and a route of the three others with
  * no destination's label takes the pull request, the form's default. The
- * label of the two routes outside IADD is read as no label where a label
+ * label of the two routes outside AICD is read as no label where a label
  * of `apart` stands beside it, since the person who chose it then chose
  * one of `apart`'s. It throws a `chain-command-here.ts#Refusal` for that label given without a
  * label of `apart`, for a label `choose-route` did not print, which is a
@@ -290,7 +290,7 @@ export async function models(context: CommandContext, args: readonly string[]): 
 }
 
 /**
- * Moves the worktree's records from the earlier form to IADD's in one commit
+ * Moves the worktree's records from the earlier form to AICD's in one commit
  * on its branch, as the dialog "Records and check" moves a repository's
  * (`records-migration.ts#migrateRecords`): a root in the earlier form where
  * the worktree holds no records root, and otherwise what the branch kept

@@ -299,7 +299,7 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * `skeleton`, the work item's (`chain/skeletons.ts#stepUnder`), so a
  * second judgment that raced the first writes nothing, and where the
  * worktree's routing differs from the head's: the person steps in by an
- * edit of the routing (`docs/iadd.md` *A work item's route*), and an edit
+ * edit of the routing (`docs/aicd.md` *A work item's route*), and an edit
  * not committed yet is the person's word on its way. It compares the two
  * again in the worktree's turn, before it writes, so an edit saved while
  * the commit waited is refused the same way. A change outside the

@@ -100,7 +100,7 @@ export interface CreationAsked {
  * never reach git; a branch to check out that is no text, where it does not
  * hand them over; a route that names none of a work item's; and the direct
  * route for a creation that names an issue, which keeps the issue's record in
- * the records the direct route does not write (docs/iadd.md, "A work item's
+ * the records the direct route does not write (docs/aicd.md, "A work item's
  * route").
  */
 export function creationAsked(message: CreationMessage): CreationAsked {

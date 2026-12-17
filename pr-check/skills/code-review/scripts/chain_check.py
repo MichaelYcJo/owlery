@@ -2719,7 +2719,7 @@ ROOT_LEFT_SAYS = (
 # The trailer a session's commit ends with (`docs/checks/the-routing-check.md` *At
 # the pull request*), and its one value that names no work item. A commit
 # written under the method's name AICD carries `AICD-Routing`, one written
-# under its earlier name IADD carries `IADD-Routing`, and one written before
+# under its earlier name carries `IADD-Routing`, and one written before
 # the rename to IADD carries `Seal-Routing`. No commit can be
 # rewritten, so the check reads all three. Each key is spelt as its own
 # literal, none taken from the key Owlery writes (`AICD-Routing`), so a change
@@ -3263,7 +3263,7 @@ NOT_CLEARED_TITLE = "Not cleared: no inspection at the head commit"
 UNLISTED_TITLE = "Not cleared: the repository's list of accepted inspectors does not read"
 UNACCEPTED_TITLE = "Not cleared: inspected by {modules}, which the repository does not accept"
 # The title of a pull request that holds no inspection because its work
-# item's route takes none (`docs/iadd.md` *A work item's route*): it still
+# item's route takes none (`docs/aicd.md` *A work item's route*): it still
 # fails, and only its words name the cause.
 ROUTE_NOT_CLEARED_TITLE = "Not cleared: the work item's route takes no inspection"
 REFUSED_TITLE = "The records are refused"

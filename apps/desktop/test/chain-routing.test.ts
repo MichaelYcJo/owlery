@@ -194,7 +194,7 @@ describe("the routing a first start writes", () => {
 
   const answer = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]): RouteAnswer => ({ route, destination, answered: "2026-11-29" });
 
-  it("writes the rows of the route and the destination the person chose, as `docs/iadd.md` *A work item's route* gives them, with the day of the answer and the window's words, and today's text where no answer is given", () => {
+  it("writes the rows of the route and the destination the person chose, as `docs/aicd.md` *A work item's route* gives them, with the day of the answer and the window's words, and today's text where no answer is given", () => {
     const rows = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]) => routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination)));
     // A routing written with no choice of models holds no `Models` row, so it chooses none, and no `Workflow` row, which no code of Owlery writes.
     const whole = { review: "through the review chain", destination: "open the pull request", inspection: "the inspector", merge: "the person", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: null, models: { reads: true, choice: new Map() }, workflow: [] };
@@ -436,7 +436,7 @@ describe("the route question a pane puts (`routeQuestions`)", () => {
     return { label: option?.label, description: option?.hint };
   };
 
-  it("asks the route and where the run ends in one call, and the two routes outside IADD in a second, with the form's labels and hints, and no merge", () => {
+  it("asks the route and where the run ends in one call, and the two routes outside AICD in a second, with the form's labels and hints, and no merge", () => {
     const { ask, apart } = routeQuestions();
     expect(ask).toEqual({
       questions: [
@@ -444,7 +444,7 @@ describe("the route question a pane puts (`routeQuestions`)", () => {
           header: "Route",
           question: "Which route does this work take?",
           multiSelect: false,
-          options: [offered("whole"), offered("left"), offered("inspection"), { label: "Review only, or direct", description: "A route outside IADD, which you alone choose: review rounds with no inspection, or one agent with no records. The next question chooses one." }],
+          options: [offered("whole"), offered("left"), offered("inspection"), { label: "Review only, or direct", description: "A route outside AICD, which you alone choose: review rounds with no inspection, or one agent with no records. The next question chooses one." }],
         },
         {
           header: "Done",
@@ -457,7 +457,7 @@ describe("the route question a pane puts (`routeQuestions`)", () => {
         },
       ],
     });
-    expect(apart).toEqual({ questions: [{ header: "Route", question: "Which route outside IADD does this work take?", multiSelect: false, options: [offered("review"), offered("direct")] }] });
+    expect(apart).toEqual({ questions: [{ header: "Route", question: "Which route outside AICD does this work take?", multiSelect: false, options: [offered("review"), offered("direct")] }] });
   });
 
   it("offers under the skeleton inspection-alone the inspection alone and direct as options of their own in the first call, no route left to the orchestrator and no second call, and says in the second question that only direct ignores it (acceptance row 5)", () => {

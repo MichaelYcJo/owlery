@@ -4,7 +4,7 @@
 // branches the person merges.
 import type { ModelChoice, StageName } from "./stage-models";
 
-/** A work item's route as the person names it (`docs/iadd.md` *A work item's route*): the whole Owl Chain, a route left to the orchestrator, the inspection alone, the review alone, and the direct route, which makes no records. */
+/** A work item's route as the person names it (`docs/aicd.md` *A work item's route*): the whole Owl Chain, a route left to the orchestrator, the inspection alone, the review alone, and the direct route, which makes no records. */
 export type RouteName = "whole" | "left" | "inspection" | "review" | "direct";
 
 /** Where a work item's run ends, as the person names it: at the branch, at an open pull request, or at a merge into the work item's base. */
@@ -16,7 +16,7 @@ export interface RouteChoice {
   destination: DestinationChoice | null;
 }
 
-/** The routes the form's "Route" field and a pane's route question (`daemon/chain/routing.ts#routeQuestions`) offer, in order, each with its words and the hint under the field while it is chosen (`docs/iadd.md` *A work item's route*). The first is chosen when the form opens. */
+/** The routes the form's "Route" field and a pane's route question (`daemon/chain/routing.ts#routeQuestions`) offer, in order, each with its words and the hint under the field while it is chosen (`docs/aicd.md` *A work item's route*). The first is chosen when the form opens. */
 export const ROUTE_OPTIONS: readonly { value: RouteName; label: string; hint: string }[] = [
   { value: "whole", label: "Whole Owl Chain", hint: "Review rounds, the broad gate, and an inspection by an agent that built none of the work." },
   { value: "left", label: "Leave it to the orchestrator", hint: "The orchestrator chooses the whole chain, the inspection only, the review only or direct from the issue, the change and this repository's earlier work, and writes why. Direct leaves your look as a step." },
@@ -56,7 +56,7 @@ const ROUTE_NAMES: readonly RouteName[] = ["whole", "left", "inspection", "revie
 const DESTINATION_CHOICES: readonly DestinationChoice[] = ["stop", "pull-request", "merge"];
 
 /**
- * Whether a value is a route the form can send (`docs/iadd.md` *A work
+ * Whether a value is a route the form can send (`docs/aicd.md` *A work
  * item's route*): one of the routes, with a destination that route takes.
  * The direct route takes none, the review alone takes "stop" alone, and
  * every other route takes any of the three. Other fields are not read.
@@ -118,7 +118,7 @@ export function matchesBranch(name: string, pattern: string, defaultBranch: stri
 }
 
 /**
- * Whether Owlery may merge a pull request into a base (`docs/iadd.md` *A
+ * Whether Owlery may merge a pull request into a base (`docs/aicd.md` *A
  * work item's route*): where the base's name, without a remote's name, is
  * not the repository's default branch, `defaultBranch`, and matches none of
  * `personMerges`, the patterns of the branches the person merges

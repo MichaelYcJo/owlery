@@ -1,7 +1,7 @@
 ---
 name: agent-contract
 description: |
-  The rules every IADD agent works under. It follows the core in the rules
+  The rules every AICD agent works under. It follows the core in the rules
   file Owlery hands every role.
 user-invocable: false
 ---

@@ -179,9 +179,9 @@ describe("the dialog of the records place in the built app", () => {
     const button = `#repositories section[data-repository="3"] .repository-check`;
     expect(await value<string>(`document.querySelector('${button}')?.textContent`)).toBe("Records in the earlier form");
     expect(await text("records-move")).toContain("The work records of this repository stand in `seal/`, in the earlier form of the records");
-    expect(await text("records-commit")).toBe("This makes one commit on `main`: `chore: move the work records and the pull request check to IADD's forms`. Nothing is pushed.");
+    expect(await text("records-commit")).toBe("This makes one commit on `main`: `chore: move the work records and the pull request check to AICD's forms`. Nothing is pushed.");
     expect(await value<string[]>(`[...document.querySelectorAll("#records-files .says")].map((says) => says.textContent)`)).toEqual([
-      "`seal/README.md` moves to `agentory/README.md`, rewritten in IADD's forms.",
+      "`seal/README.md` moves to `agentory/README.md`, rewritten in AICD's forms.",
       "`seal/config.json` moves to `agentory/config.json` as it stands.",
       "The commit removes `.github/workflows/owlery-seal.yml`.",
       "The commit writes this file whole.",

@@ -60,7 +60,7 @@ describe("the records place of a repository", () => {
     expect(await c.message("error", (m) => m.requestId === 4)).toMatchObject({ message: "no repository 9" });
   });
 
-  it("names a main checkout whose records stand in the earlier form, reads no record of it, answers planRecords with the move of its records and setUpRecords with that move's one commit, after which the repository carries IADD's root and no earlier one", async () => {
+  it("names a main checkout whose records stand in the earlier form, reads no record of it, answers planRecords with the move of its records and setUpRecords with that move's one commit, after which the repository carries AICD's root and no earlier one", async () => {
     const made = repository();
     const { repo } = made;
     mkdirSync(join(repo, "seal", "threads", "1-x"), { recursive: true });
@@ -78,7 +78,7 @@ describe("the records place of a repository", () => {
     expect((await c.message("inbox")).repositories[0]?.records).toEqual({ root: null, check: null, broadGate: null, olderCheck: null, earlier: "seal", inspectors: null, hotfix: null });
     c.send({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     const { plan } = await c.message("recordsPlan");
-    expect(plan).toMatchObject({ branch: "main", subject: "chore: move the work records and the pull request check to IADD's forms", blocked: null, move: null, proposedBroadGate: null, unread: [] });
+    expect(plan).toMatchObject({ branch: "main", subject: "chore: move the work records and the pull request check to AICD's forms", blocked: null, move: null, proposedBroadGate: null, unread: [] });
     expect(plan.files).toEqual([{ path: WORKFLOW, text: workflowText("1.2.3") }]);
     expect(plan.migration).toEqual({
       from: "seal",
@@ -93,7 +93,7 @@ describe("the records place of a repository", () => {
     expect(await c.message("done", (m) => m.requestId === 3)).toEqual({ type: "done", requestId: 3 });
     const inbox = await c.message("inbox", (m) => m.repositories[0]?.records.root !== null);
     expect(inbox.repositories[0]?.records).toEqual({ root: "agentory", check: WORKFLOW, broadGate: "pnpm test", olderCheck: null, earlier: null, inspectors: { is: "unset" }, hotfix: { is: "unset", prefix: "hotfix/" } });
-    expect(git(repo, "log", "-1", "--format=%s").trim()).toBe("chore: move the work records and the pull request check to IADD's forms");
+    expect(git(repo, "log", "-1", "--format=%s").trim()).toBe("chore: move the work records and the pull request check to AICD's forms");
     expect([existsSync(join(repo, "seal")), existsSync(join(repo, ".github", "workflows", "owlery-seal.yml")), status(repo)]).toEqual([false, false, ""]);
   });
 

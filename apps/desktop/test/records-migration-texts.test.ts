@@ -1,6 +1,6 @@
 // layer: logic
 // The rewrites of the move of a repository's work records from the earlier
-// form to IADD's (`src/daemon/records-migration.ts`): the inspection's record
+// form to AICD's (`src/daemon/records-migration.ts`): the inspection's record
 // from the guarantee, the decisions, the refused calls and the root's
 // README.md, each from its text. `records-migration.test.ts` holds the plan and
 // the commit of the move, in a temporary repository.
@@ -35,7 +35,7 @@ const GUARANTEE = [
   "",
 ].join("\n");
 
-/** The same guarantee in IADD's form. */
+/** The same guarantee in AICD's form. */
 const INSPECTION = [
   "# Inspection: 1-x",
   "",

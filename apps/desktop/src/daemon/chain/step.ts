@@ -42,7 +42,7 @@
 // the open pull request where `pull-request.ts#mergeOwed` owes it, from
 // values alone as well.
 //
-// The route's rows (`docs/iadd.md` *A work item's route*) take parts of that
+// The route's rows (`docs/aicd.md` *A work item's route*) take parts of that
 // order away and add none: under the inspection alone no round is owed and
 // the gate comes first, and under the review alone the chain ends at the
 // step `reviewed` where the gate would be owed. A route left to the
@@ -410,7 +410,7 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "gateCo
  *   them: a verifying round, on the commits after that target, which answers
  *   each close of the last record as it answers every close. A small pass is
  *   otherwise the inspection's to confirm, and a records-only fix owes
- *   neither (docs/iadd.md, "The inspection and its check"). Under
+ *   neither (docs/aicd.md, "The inspection and its check"). Under
  *   `Inspection` `none` no inspection confirms a close, so a `fixed`
  *   finding, a records-only fix among them, or a commit outside the
  *   directory owes the verifying round whatever the count. A merge git made
@@ -440,7 +440,7 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "gateCo
  * records alone, a decision's, an answer's or a routing's, owes the
  * inspection on it and no gate, where the gate's input holds none of them.
  *
- * The route at the head (`docs/iadd.md` *A work item's route*) changes two
+ * The route at the head (`docs/aicd.md` *A work item's route*) changes two
  * of those steps, after the question that parks. Under `Review` `straight
  * to the PR` no round is owed and no round record is read: the steps from
  * the gate on follow, each after round 0. Under `Inspection` `none` the step

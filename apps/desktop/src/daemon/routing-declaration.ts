@@ -26,7 +26,7 @@ const PLANNING_ANSWERS = ["framer", "the session"] as const;
 /** The answers of the `Implementation` row, which has no default: who builds, a crafter or the session that builds. */
 const IMPLEMENTATION_ANSWERS = ["crafter", "the session"] as const;
 
-/** A work item's route as its `routing.md` answers it (`docs/iadd.md` *A work item's route*), with the branch it declares and its choice of models. */
+/** A work item's route as its `routing.md` answers it (`docs/aicd.md` *A work item's route*), with the branch it declares and its choice of models. */
 export interface RouteRows {
   review: (typeof REVIEW_ANSWERS)[number];
   destination: (typeof DESTINATION_ANSWERS)[number];
@@ -382,7 +382,7 @@ export interface RouteChange {
  * the route's answers, an `Inspection` row written after the `Destination`
  * row where none stands; each `route` block that reads is taken out, since
  * a routing with no block owes no judgment and the person's answer is the
- * person stepping in (`docs/iadd.md` *A work item's route*); and *Why this
+ * person stepping in (`docs/aicd.md` *A work item's route*); and *Why this
  * way* ends with a line that says the change, under a heading of that name
  * written at the file's end where none stands. For the batch the line is
  * `Changed <day> by the person, in the batch: <the route's words>.`.

@@ -1,4 +1,4 @@
-// The checks of a work item's inspector module at a commit (docs/iadd.md,
+// The checks of a work item's inspector module at a commit (docs/aicd.md,
 // *A workflow as data*): which checks the module names
 // (`checksAt`), each check's command and input as the records root's
 // `config.json` holds them (`checkCommandOf`, `commandsOf`, `checkInputOf`),

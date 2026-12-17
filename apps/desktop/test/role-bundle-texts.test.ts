@@ -369,7 +369,7 @@ describe("the role bundle", () => {
     // Every refusal of every text at once, by its file, so a failure names each file and each citation.
     expect(Object.fromEntries(markdown.filter((name) => name !== "README.md").map((file) => [file, refusedIn(file)] as const).filter(([, refused]) => refused.length > 0))).toEqual({});
     // K: the notice names the source of a taken form and Owlery's own document of the method, which the bundle does not hold, and nothing else it lacks.
-    expect(refusedIn("README.md")).toEqual(["A: docs/iadd.md"]);
+    expect(refusedIn("README.md")).toEqual(["A: docs/aicd.md"]);
     // The notice says what holds now, and no more that the taken documents name AgenticSeal's commands and scripts.
     const notice = read("README.md").replace(/\s+/gu, " ");
     expect(notice).toContain("Outside this notice, no text of the bundle cites a file, a section, a script or a command the bundle does not hold. The taken documents still name the orchestrator's acts and AgenticSeal's local mode in sentences that cite nothing, and the issue that builds each stage rewrites those.");

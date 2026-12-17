@@ -1,6 +1,6 @@
 // layer: process
 // The move of a repository's work records from the earlier form, which the
-// AgenticSeal plugin wrote under `seal/`, to IADD's under `agentory/`: what the
+// AgenticSeal plugin wrote under `seal/`, to AICD's under `agentory/`: what the
 // plan names, what the one commit holds, how each record is rewritten, what
 // blocks the move, and what is read of a root in the earlier form. Each case
 // runs in a temporary repository, never in Owlery's own, whose records stay in
@@ -54,7 +54,7 @@ const GUARANTEE = [
   "",
 ].join("\n");
 
-/** The same guarantee in IADD's form. */
+/** The same guarantee in AICD's form. */
 const INSPECTION = [
   "# Inspection: 1-x",
   "",
@@ -148,7 +148,7 @@ describe("the move of the records from the earlier form", () => {
     return repo;
   };
 
-  it("names a root in the earlier form by its marker, at either name, and reads none where IADD's root or no marker stands", () => {
+  it("names a root in the earlier form by its marker, at either name, and reads none where AICD's root or no marker stands", () => {
     const repo = earlier();
     expect([earlierRootOf(repo), rootOf(repo), readRecordsPlace(repo).root]).toEqual(["seal", null, null]);
     expect(earlierRootOf(earlier("agentic-seal"))).toBe("agentic-seal");
@@ -161,7 +161,7 @@ describe("the move of the records from the earlier form", () => {
     const before = [head(repo), status(repo)];
     const plan = await planMigration(repo, VERSION);
     expect([plan.branch, plan.subject, plan.from, plan.blocked]).toEqual(["main", MIGRATE_SUBJECT, "seal", null]);
-    expect(plan.subject).toBe("chore: move the work records and the pull request check to IADD's forms");
+    expect(plan.subject).toBe("chore: move the work records and the pull request check to AICD's forms");
     expect(plan.moves).toEqual([
       { from: "seal/README.md", to: "agentory/README.md", rewritten: true },
       { from: "seal/config.json", to: "agentory/config.json", rewritten: false },
@@ -179,7 +179,7 @@ describe("the move of the records from the earlier form", () => {
     expect([head(repo), status(repo)]).toEqual(before);
   });
 
-  it("makes the one commit the plan names: the root at agentory/ in IADD's forms, which Owlery's readers read, Owlery's workflow, and nothing of seal/ or of the earlier workflow, with every other line as it stood", async () => {
+  it("makes the one commit the plan names: the root at agentory/ in AICD's forms, which Owlery's readers read, Owlery's workflow, and nothing of seal/ or of the earlier workflow, with every other line as it stood", async () => {
     const repo = earlier();
     const was = head(repo);
     const plan = await planMigration(repo, VERSION);
@@ -223,7 +223,7 @@ describe("the move of the records from the earlier form", () => {
     expect(heavyCommandsOf(repo)).toEqual({ root: "agentory", commands: { test: "make test" } });
   });
 
-  it("blocks the plan and commits nothing where the earlier grammar refuses a line of a record, naming the file and the line, or where a record would read otherwise in IADD's form", async () => {
+  it("blocks the plan and commits nothing where the earlier grammar refuses a line of a record, naming the file and the line, or where a record would read otherwise in AICD's form", async () => {
     const repo = earlier();
     write(repo, "seal/threads/1-x/guarantee.md", GUARANTEE.replace("judged-by: s-2", "judged-by: s-2, s-3"));
     write(repo, "seal/threads/1-x/decisions.md", DECISIONS.replace("state: open", "state: shut"));
@@ -242,14 +242,14 @@ describe("the move of the records from the earlier form", () => {
     const empty = (await planMigration(repo, VERSION)).blocked ?? "";
     expect(empty).toContain("`seal/threads/1-x/trail/gate.md:3`: an empty `seal` block: its first line opens with ");
     expect(empty).not.toMatch(/`aicd` block|`iadd` block/u);
-    // A fence the earlier form read as no block, and IADD's form reads as one, would change what the record says.
+    // A fence the earlier form read as no block, and AICD's form reads as one, would change what the record says.
     const fenced = earlier();
     write(fenced, "seal/threads/1-x/trail/gate.md", `${GATE}\n${F}iadd\nrun: ${B} against ${A}\n${F}\n`);
-    commitAll(fenced, "chore: a fence of IADD's in an earlier record");
-    expect((await planMigration(fenced, VERSION)).blocked).toContain("`seal/threads/1-x/trail/gate.md`: its blocks would read otherwise in IADD's form than in the earlier one, since a fence the earlier form read as no block would open one");
+    commitAll(fenced, "chore: a fence of AICD's in an earlier record");
+    expect((await planMigration(fenced, VERSION)).blocked).toContain("`seal/threads/1-x/trail/gate.md`: its blocks would read otherwise in AICD's form than in the earlier one, since a fence the earlier form read as no block would open one");
   });
 
-  it("moves a record in the earlier form that holds a fence opened by `aicd`, which the earlier form read as no block, with that fence written without its info so IADD's reader, which takes `aicd` as an opener, reads no block there either, and blocks nothing it did not block before (S8 of #1426)", async () => {
+  it("moves a record in the earlier form that holds a fence opened by `aicd`, which the earlier form read as no block, with that fence written without its info so AICD's reader, which takes `aicd` as an opener, reads no block there either, and blocks nothing it did not block before (S8 of #1426)", async () => {
     const repo = earlier();
     write(repo, "seal/threads/1-x/trail/gate.md", `${GATE}\n${F}aicd\nrun: ${B} against ${A}\n${F}\n`);
     commitAll(repo, "chore: a fence of the new name in an earlier record");
@@ -319,7 +319,7 @@ describe("the move of the records from the earlier form", () => {
     expect(readFileSync(join(repo, "seal/threads/1-x/guarantee.md"), "utf8")).toBe(GUARANTEE);
   });
 
-  it("moves what a branch kept under the earlier root once it merged a base that moved, beside IADD's root, writes no workflow where Owlery's stands, and names the work item's own directory until then", async () => {
+  it("moves what a branch kept under the earlier root once it merged a base that moved, beside AICD's root, writes no workflow where Owlery's stands, and names the work item's own directory until then", async () => {
     const repo = earlier();
     git(repo, "checkout", "--quiet", "-b", "feature");
     write(repo, "seal/threads/1-x/trail/rounds/round-2.md", ROUND.replace("round 1", "round 2"));
@@ -338,7 +338,7 @@ describe("the move of the records from the earlier form", () => {
     write(repo, "seal/threads/1-x/routing.md", routing("1-x", "feature"));
     commitAll(repo, "chore: the routing stays where the branch kept it");
     expect(earlierRecordsSays(repo, "feature")).toBe(
-      "This work item's records stand in seal/threads/1-x/, in the form the AgenticSeal plugin wrote, and the branch's records root is agentory/. The chain command's `migrate` moves them to IADD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.",
+      "This work item's records stand in seal/threads/1-x/, in the form the AgenticSeal plugin wrote, and the branch's records root is agentory/. The chain command's `migrate` moves them to AICD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.",
     );
     expect(earlierRecordsSays(repo, "other")).toBeNull();
     const plan = await planMigration(repo, VERSION);
@@ -398,7 +398,7 @@ describe("the move of the records from the earlier form", () => {
     }
   });
 
-  it("rewrites in place, under IADD's root, the records a branch added in the earlier form where its merge of a base that moved took git's proposal of their place, moves a guarantee there to inspection.md, puts them back where the commit is refused, and names the work item's own directory until then", async () => {
+  it("rewrites in place, under AICD's root, the records a branch added in the earlier form where its merge of a base that moved took git's proposal of their place, moves a guarantee there to inspection.md, puts them back where the commit is refused, and names the work item's own directory until then", async () => {
     const repo = earlier();
     git(repo, "rm", "--quiet", "seal/threads/1-x/guarantee.md");
     commitAll(repo, "chore: no inspection yet");
@@ -420,15 +420,15 @@ describe("the move of the records from the earlier form", () => {
     ]);
     expect([rootOf(repo), earlierRootOf(repo)]).toEqual(["agentory", null]);
     expect(earlierRecordsSays(repo, "feature")).toBe(
-      "This work item's directory agentory/threads/1-x/ holds records in the form the AgenticSeal plugin wrote, which a merge of a base that moved put there. The chain command's `migrate` moves them to IADD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.",
+      "This work item's directory agentory/threads/1-x/ holds records in the form the AgenticSeal plugin wrote, which a merge of a base that moved put there. The chain command's `migrate` moves them to AICD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.",
     );
     expect(earlierRecordsSays(repo, "other")).toBeNull();
-    // The guarantee alone names the directory, with the round written in IADD's form for a moment.
+    // The guarantee alone names the directory, with the round written in AICD's form for a moment.
     writeFileSync(join(repo, "agentory/threads/1-x/trail/rounds/round-2.md"), round2.replace(`${F}seal`, `${F}iadd`));
     expect(earlierRecordsSays(repo, "feature")).toMatch(/^This work item's directory agentory\/threads\/1-x\/ holds records in the form the AgenticSeal plugin wrote/u);
     writeFileSync(join(repo, "agentory/threads/1-x/trail/rounds/round-2.md"), round2);
     const plan = await planMigration(repo, VERSION);
-    // The base's round, which IADD's form already holds, is not part of the move.
+    // The base's round, which AICD's form already holds, is not part of the move.
     expect([plan.from, plan.blocked, plan.moves, plan.removes, plan.writes]).toEqual([
       null,
       null,
@@ -457,7 +457,7 @@ describe("the move of the records from the earlier form", () => {
     expect((await planMigration(repo, VERSION)).blocked).toBe("The commit this checkout stands at holds no work records in the form the AgenticSeal plugin wrote, so there is nothing to move.");
   });
 
-  it("rewrites where it stands a round the branch added in the earlier form under IADD's root, with nothing to remove, and names the directory by that round alone", async () => {
+  it("rewrites where it stands a round the branch added in the earlier form under AICD's root, with nothing to remove, and names the directory by that round alone", async () => {
     const repo = earlier();
     git(repo, "checkout", "--quiet", "-b", "feature");
     const round2 = ROUND.replace("round 1", "round 2");
@@ -478,7 +478,7 @@ describe("the move of the records from the earlier form", () => {
     expect(earlierRecordsSays(repo, "feature")).toBeNull();
   });
 
-  it("reads a round IADD's form wrote under IADD's root as IADD's, though its prose shows a fence of the earlier form: the chain is not refused and the plan has nothing to move", async () => {
+  it("reads a round AICD's form wrote under AICD's root as AICD's, though its prose shows a fence of the earlier form: the chain is not refused and the plan has nothing to move", async () => {
     const repo = earlier();
     const base = await planMigration(repo, VERSION);
     await migrateRecords(repo, VERSION, base.stamp);
@@ -489,14 +489,14 @@ describe("the move of the records from the earlier form", () => {
     expect(earlierRecordsSays(repo, "feature")).toBeNull();
     const plan = await planMigration(repo, VERSION);
     expect([plan.blocked, plan.moves]).toEqual(["The commit this checkout stands at holds no work records in the form the AgenticSeal plugin wrote, so there is nothing to move.", []]);
-    // A round that holds no block IADD's grammar reads is the earlier form's, and a line the earlier grammar refuses in it blocks the plan with its file and its line.
+    // A round that holds no block AICD's grammar reads is the earlier form's, and a line the earlier grammar refuses in it blocks the plan with its file and its line.
     write(repo, "agentory/threads/1-x/trail/rounds/round-3.md", ROUND.replace("round 1", "round 3").replace(`target: ${A} against main`, "target: no commit"));
     commitAll(repo, "chore: record review round 3");
     expect(earlierRecordsSays(repo, "feature")).toMatch(/^This work item's directory agentory\/threads\/1-x\/ holds records in the form the AgenticSeal plugin wrote/u);
     expect((await planMigration(repo, VERSION)).blocked).toContain("`agentory/threads/1-x/trail/rounds/round-3.md:4`: ");
   });
 
-  it("reads a record of IADD's root opened by `aicd` whose one block the reader refuses as IADD's, as one opened by `iadd` is: the chain is not refused, the plan has nothing to move, and no opener is written as a fence of no info", async () => {
+  it("reads a record of AICD's root opened by `aicd` whose one block the reader refuses as AICD's, as one opened by `iadd` is: the chain is not refused, the plan has nothing to move, and no opener is written as a fence of no info", async () => {
     const repo = earlier();
     const base = await planMigration(repo, VERSION);
     await migrateRecords(repo, VERSION, base.stamp);
@@ -510,7 +510,7 @@ describe("the move of the records from the earlier form", () => {
     }
   });
 
-  it("blocks the plan for a record of IADD's root whose one block is refused and whose prose shows a fence of the earlier form, whether the block opens with `iadd` or with `aicd`, at that record (round 2 of #1426)", async () => {
+  it("blocks the plan for a record of AICD's root whose one block is refused and whose prose shows a fence of the earlier form, whether the block opens with `iadd` or with `aicd`, at that record (round 2 of #1426)", async () => {
     const repo = earlier();
     const base = await planMigration(repo, VERSION);
     await migrateRecords(repo, VERSION, base.stamp);
@@ -519,14 +519,14 @@ describe("the move of the records from the earlier form", () => {
       write(repo, "agentory/threads/1-x/trail/rounds/round-2.md", ["# Review round 2: 1-x", "", `${F}${opener}`, `target: ${A} against main`, "", "original: nothing", F, "", "A round of the earlier form opened so:", "", `${F}seal`, `target: ${A} against main`, F, "", "## Findings", "", "## Confirmations", ""].join("\n"));
       commitAll(repo, `chore: record review round 2 under ${opener}`);
       const plan = await planMigration(repo, VERSION);
-      expect(plan.blocked, opener).toContain("`agentory/threads/1-x/trail/rounds/round-2.md`: its blocks would read otherwise in IADD's form than in the earlier one");
+      expect(plan.blocked, opener).toContain("`agentory/threads/1-x/trail/rounds/round-2.md`: its blocks would read otherwise in AICD's form than in the earlier one");
     }
   });
 
   it("names a worktree whose records stand in an earlier root alone, and reads the heavy commands of that root's config.json and nothing else of it", () => {
     const repo = earlier();
     expect(earlierRecordsSays(repo, "main")).toBe(
-      "The worktree's work records stand in seal/, in the form the AgenticSeal plugin wrote, which Owlery reads no record of. The chain command's `migrate` moves them to IADD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.",
+      "The worktree's work records stand in seal/, in the form the AgenticSeal plugin wrote, which Owlery reads no record of. The chain command's `migrate` moves them to AICD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.",
     );
     expect(heavyCommandsOf(repo)).toEqual({ root: "seal", commands: { test: "make test" } });
     expect(readRecordsPlace(repo).broadGate).toBeNull();

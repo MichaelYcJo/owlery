@@ -1,6 +1,6 @@
 // layer: logic
 // The step each skeleton owes (`src/daemon/chain/skeletons.ts`) and what holds
-// under every skeleton (docs/iadd.md, What holds for every workflow): each
+// under every skeleton (docs/aicd.md, What holds for every workflow): each
 // case is drawn from the table of the skeletons
 // (`src/shared/protocol-skeletons.ts#SKELETONS`), so a skeleton added to it
 // meets the order's and the grants' invariants or fails here. The invariants

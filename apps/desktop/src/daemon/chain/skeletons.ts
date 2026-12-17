@@ -1,4 +1,4 @@
-// The step a work item's skeleton owes (docs/iadd.md, A workflow as data): the
+// The step a work item's skeleton owes (docs/aicd.md, A workflow as data): the
 // function a skeleton's name picks, from values alone, as `step.ts` reads
 // them. `rounds-then-inspection`'s function is the Owl Chain's order,
 // `step.ts#stepOwed`. `inspection-alone`'s is that order under a routing

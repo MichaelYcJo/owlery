@@ -1,5 +1,5 @@
 // The move of a repository's work records from the earlier form, the one the
-// AgenticSeal plugin wrote under `seal/`, to IADD's under `agentory/`, in one
+// AgenticSeal plugin wrote under `seal/`, to AICD's under `agentory/`, in one
 // commit the person reads first (frame of issue #322, "The migration of a
 // connected repository"). This is the one module that holds the earlier
 // spellings of the records' forms: the earlier root's names and marker, the
@@ -38,14 +38,14 @@ export const EARLIER_ROOTS = ["seal", "agentic-seal"] as const;
 /** The workflow a setup of the earlier form wrote, which posted the check `seal`. */
 export const EARLIER_WORKFLOW = ".github/workflows/owlery-seal.yml";
 /** The subject of the commit that moves the records. */
-export const MIGRATE_SUBJECT = "chore: move the work records and the pull request check to IADD's forms";
+export const MIGRATE_SUBJECT = "chore: move the work records and the pull request check to AICD's forms";
 
 /** The opener of a block in the earlier form. */
 const EARLIER_OPENER = "```seal";
 /** The name the inspection's record bore in the earlier form, and the one it bears. */
 const EARLIER_INSPECTION = "guarantee.md";
 const INSPECTION = "inspection.md";
-/** The heading's opening of the record in the earlier form, and in IADD's. */
+/** The heading's opening of the record in the earlier form, and in AICD's. */
 const EARLIER_HEADING = "# Guarantee: ";
 const HEADING = "# Inspection: ";
 /** The name of a round record, as `chain-records.ts` reads one. */
@@ -70,7 +70,7 @@ const EARLIER_VERDICT: Kind = (() => {
   return { ...VERDICT_BLOCK, keys };
 })();
 
-/** A record of a work item's directory that holds blocks, by its path below the directory: the kinds the earlier grammar reads it with, and the kinds IADD's does. */
+/** A record of a work item's directory that holds blocks, by its path below the directory: the kinds the earlier grammar reads it with, and the kinds AICD's does. */
 function blockKinds(path: string): { earlier: readonly Kind[]; now: readonly Kind[] } | null {
   if (path === EARLIER_INSPECTION) return { earlier: [EARLIER_VERDICT], now: [VERDICT_BLOCK] };
   if (path === "trail/gate.md") return { earlier: [RUN_BLOCK], now: [RUN_BLOCK] };
@@ -119,7 +119,7 @@ export function heavyCommandsOf(folder: string): { root: string | null; commands
  * keeps its own records where they were. They do too where the directory
  * under the records root's `threads/` whose `routing.md` names the branch
  * holds a `guarantee.md`, or a record the earlier form wrote, as `rewrite`
- * tells one below IADD's root: a merge that took git's proposal of a place
+ * tells one below AICD's root: a merge that took git's proposal of a place
  * under the moved folder (`CONFLICT (file location)`) puts there what the
  * branch added in the earlier form. The
  * sentence says, before the move, that an inspection cleared before it
@@ -127,7 +127,7 @@ export function heavyCommandsOf(folder: string): { root: string | null; commands
  */
 export function earlierRecordsSays(worktree: string, branch: string | null): string | null {
   const migrate =
-    "The chain command's `migrate` moves them to IADD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.";
+    "The chain command's `migrate` moves them to AICD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.";
   if (rootOf(worktree) === null) {
     const earlier = earlierRootOf(worktree);
     return earlier === null ? null : `The worktree's work records stand in ${earlier}/, in the form the AgenticSeal plugin wrote, which Owlery reads no record of. ${migrate}`;
@@ -158,7 +158,7 @@ export function earlierRecordsSays(worktree: string, branch: string | null): str
   } catch {
     rounds = [];
   }
-  // The records the earlier form wrote in the directory, by their path in it, as `rewrite` tells one below IADD's root; a record IADD's form wrote is not one, whatever fence its prose shows.
+  // The records the earlier form wrote in the directory, by their path in it, as `rewrite` tells one below AICD's root; a record AICD's form wrote is not one, whatever fence its prose shows.
   const earlier =
     textOf(join(directory, EARLIER_INSPECTION)) !== null ||
     ["decisions.md", "trail/gate.md", "trail/refusals.md", ...rounds.map((name) => `trail/rounds/${name}`)].some((inside) => {
@@ -186,10 +186,10 @@ function parts(text: string): string[] {
  * of that form the text already holds written as a fence of no info: the
  * earlier form read such a fence as no block, and the reader of the current
  * form, which takes `aicd` and `iadd`, would read it as one. With `stray` set
- * to `unread`, each opener of the earlier IADD spelling the text already
+ * to `unread`, each opener of the method's earlier spelling the text already
  * holds, which the earlier form read as no block, is written as a fence of no
  * info too, so the current reader reads it as the earlier one did. With `root`
- * set to `iadd`, the record stands below IADD's root, where an opener of
+ * set to `iadd`, the record stands below AICD's root, where an opener of
  * `aicd` or of `iadd` is a block a writer wrote, so it stays as it stands, and
  * the plan's reading of the moved text blocks the move where that block reads
  * otherwise.
@@ -206,7 +206,7 @@ function fencesMoved(text: string, stray: "kept" | "unread" = "kept", root: "ear
 
 /**
  * A record whose blocks the earlier grammar reads, with its openers moved:
- * the text, and the earlier grammar's reading of it, through IADD's reader
+ * the text, and the earlier grammar's reading of it, through AICD's reader
  * of the same lines. Refusals are the earlier grammar's, each at its line of
  * the earlier text.
  */
@@ -215,7 +215,7 @@ function readEarlier(text: string, kinds: { earlier: readonly Kind[] }, root: "e
 }
 
 /**
- * The inspection's record in IADD's spelling, from `guarantee.md`'s: the
+ * The inspection's record in AICD's spelling, from `guarantee.md`'s: the
  * first line `# Guarantee: <work item>` reads `# Inspection: <work item>`,
  * each opener is moved, and inside each verdict block `Verdict: sealed`
  * reads `Verdict: cleared`, `judged-by:` reads `inspected-by:`, and a block
@@ -241,7 +241,7 @@ export function inspectionFromGuarantee(text: string): string {
   return all.join("");
 }
 
-/** A `decisions.md` in IADD's spelling: each opener moved, and a question's or a decision's `by: sealer` reads `by: inspector`, the role that asks now. */
+/** A `decisions.md` in AICD's spelling: each opener moved, and a question's or a decision's `by: sealer` reads `by: inspector`, the role that asks now. */
 export function decisionsMoved(text: string, root: "earlier" | "iadd" = "earlier"): string {
   const { moved, got } = readEarlier(text, { earlier: [DECISION_BLOCK, QUESTION_BLOCK] }, root);
   const all = parts(moved);
@@ -253,7 +253,7 @@ export function decisionsMoved(text: string, root: "earlier" | "iadd" = "earlier
 }
 
 /**
- * A `trail/refusals.md` in IADD's spelling: in each row of five cells, a
+ * A `trail/refusals.md` in AICD's spelling: in each row of five cells, a
  * stage cell `seal <round>` reads `inspection <round>`, and a role cell
  * `sealer` reads `inspector`, each cell's spaces as they stood. Every other
  * line, the heading's rows among them, stands as it was.
@@ -272,7 +272,7 @@ export function refusalsMoved(text: string): string {
   return all.join("");
 }
 
-/** A root's `README.md` with its first line the marker of IADD's root, and every other line as it stood. */
+/** A root's `README.md` with its first line the marker of AICD's root, and every other line as it stood. */
 export function readmeMoved(text: string): string {
   const all = parts(text);
   all[0] = MARKER;
@@ -287,9 +287,9 @@ export interface MigrationPlan {
   /** The branch the commit lands on, or null where the checkout stands on none. */
   branch: string | null;
   subject: string;
-  /** The root in the earlier form the plan moves from, whole or its `threads/` alone, or null where the commit holds none and the plan rewrites only records below IADD's root. */
+  /** The root in the earlier form the plan moves from, whole or its `threads/` alone, or null where the commit holds none and the plan rewrites only records below AICD's root. */
   from: string | null;
-  /** Each file the plan moves of that root, and each record in the earlier form below IADD's root, by its path in the commit and the path it moves to, the same for a record rewritten where it stands, and whether its text is rewritten, in the commit's order. */
+  /** Each file the plan moves of that root, and each record in the earlier form below AICD's root, by its path in the commit and the path it moves to, the same for a record rewritten where it stands, and whether its text is rewritten, in the commit's order. */
   moves: { from: string; to: string; rewritten: boolean }[];
   /** The files the commit removes without moving: the earlier workflow, where the commit holds it. */
   removes: string[];
@@ -333,12 +333,12 @@ function movedPath(below: string): string {
 /**
  * The text a file of the earlier root moves with, by its path below that
  * root, or null for a file that moves as it stands. With `stray`, the file
- * stands below IADD's root, where a record of blocks was written in the
- * earlier form only where IADD's grammar reads none of its blocks. A record
- * of IADD's form that shows a fence of info `seal` in its prose reads its own
- * blocks in IADD's grammar, so it gives null and stays as it is. One that
- * holds no block IADD's grammar reads and no opener of the earlier form gives
- * null as well. One that holds no block IADD's grammar reads and an opener of
+ * stands below AICD's root, where a record of blocks was written in the
+ * earlier form only where AICD's grammar reads none of its blocks. A record
+ * of AICD's form that shows a fence of info `seal` in its prose reads its own
+ * blocks in AICD's grammar, so it gives null and stays as it is. One that
+ * holds no block AICD's grammar reads and no opener of the earlier form gives
+ * null as well. One that holds no block AICD's grammar reads and an opener of
  * the earlier form is read with the earlier grammar, which names each line it
  * refuses, as an earlier root's record is.
  */
@@ -352,7 +352,7 @@ function rewrite(below: string, text: string, stray = false): string | null {
   const kinds = blockKinds(inside);
   if (kinds === null) return null;
   if (stray) {
-    // A record below IADD's root stays as it stands where its grammar reads a block of it, and where it holds no opener of the earlier form. Where it holds one and no block is read, it is moved with its `aicd` openers kept, as its `iadd` ones are, since a writer wrote them as blocks; only a record of the earlier root has them written as fences of no info.
+    // A record below AICD's root stays as it stands where its grammar reads a block of it, and where it holds no opener of the earlier form. Where it holds one and no block is read, it is moved with its `aicd` openers kept, as its `iadd` ones are, since a writer wrote them as blocks; only a record of the earlier root has them written as fences of no info.
     const opening = parts(text);
     if (read(text, kinds.now).blocks.length > 0 || ![...walk(gfmLines(text)).opens.keys()].some((index) => opening[2 * index] === EARLIER_OPENER)) return null;
   }
@@ -366,18 +366,18 @@ function rewrite(below: string, text: string, stray = false): string | null {
  *
  * The root moved is the first of `EARLIER_ROOTS` whose `README.md` the
  * commit holds with the earlier marker, the whole root, or, where the commit
- * holds IADD's root, the first under whose `threads/` it holds a file, of
+ * holds AICD's root, the first under whose `threads/` it holds a file, of
  * which the plan moves that `threads/` alone: what a branch kept of the
  * earlier root after it merged a base that moved. Each file the commit holds
  * below what the plan moves goes to the same path below `agentory/`, a work
- * item's `guarantee.md` to its `inspection.md`. Where the commit holds IADD's
+ * item's `guarantee.md` to its `inspection.md`. Where the commit holds AICD's
  * root, each file of a work item's directory below it that is a
  * `guarantee.md` moves to that directory's `inspection.md`, and each record
- * there the earlier form wrote, as `rewrite` tells one below IADD's root, is
+ * there the earlier form wrote, as `rewrite` tells one below AICD's root, is
  * rewritten where it stands: a merge
  * that took git's proposal of a place under the moved folder (`CONFLICT
  * (file location)`) put there what a branch added in the earlier form. Every
- * other file below IADD's root is IADD's form already and stays out of the
+ * other file below AICD's root is AICD's form already and stays out of the
  * plan. A record that holds blocks
  * moves with its openers as `aicd` ones, and `guarantee.md`,
  * `decisions.md`, `trail/refusals.md` and the root's `README.md` with the
@@ -387,13 +387,13 @@ function rewrite(below: string, text: string, stray = false): string | null {
  * workflow for `version` where it holds none.
  *
  * The plan is blocked by the first of these that holds: the commit holds no
- * root in the earlier form and no record of that form below IADD's root; it
+ * root in the earlier form and no record of that form below AICD's root; it
  * holds something other than a file below that
  * root; it holds a whole root in the earlier form and something at `agentory/`;
  * it holds something at a path a file moves to; it holds something other
  * than a file at Owlery's workflow; the earlier grammar refuses a line of a
  * record, which is named with its file and its line, as is a record that
- * would read otherwise in IADD's grammar than in the earlier one; the
+ * would read otherwise in AICD's grammar than in the earlier one; the
  * checkout differs from the commit at a path the move reads or writes, as
  * git's status reports it, each path named; git ignores a path the move
  * writes; no branch is checked out. It throws with git's words where git
@@ -447,12 +447,12 @@ async function planned(folder: string, version: string): Promise<{ plan: Migrati
     return null;
   })();
   const rooted = whole === null && (await textAt(`${ROOT}/README.md`))?.split("\n", 1)[0]?.replace(/\r+$/u, "") === MARKER;
-  // A branch keeps the earlier root's `threads/` alone, as `earlierRecordsSays` reads it, and a project's own `seal/` beside IADD's root is no part of it.
+  // A branch keeps the earlier root's `threads/` alone, as `earlierRecordsSays` reads it, and a project's own `seal/` beside AICD's root is no part of it.
   const keptByBranch = rooted ? (EARLIER_ROOTS.find((root) => [...inCommit.keys()].some((held) => held.startsWith(`${root}/threads/`))) ?? null) : null;
   const from = whole ?? keptByBranch;
   // What the move takes: the whole earlier root, or the `threads/` a branch kept of it.
   const moving = from === null ? null : whole === null ? `${from}/threads` : from;
-  // Below IADD's root, each file of a work item's directory is read too: a merge that took git's proposal of a place under the moved folder put there what the branch added in the earlier form.
+  // Below AICD's root, each file of a work item's directory is read too: a merge that took git's proposal of a place under the moved folder put there what the branch added in the earlier form.
   const strayed = rooted ? [...inCommit.keys()].filter((path) => path.startsWith(`${ROOT}/threads/`) && holdsFile(path)) : [];
 
   const below = moving === null ? [] : [...inCommit.keys()].filter((path) => path.startsWith(`${moving}/`));
@@ -466,9 +466,9 @@ async function planned(folder: string, version: string): Promise<{ plan: Migrati
     const bytes = await blob(folder, head, path);
     const before = bytes.toString("utf8");
     const after = rewrite(rest, before, stray);
-    // A file below IADD's root moves only where it is a work item's `guarantee.md` or a record the earlier form wrote, which `rewrite` tells there; the rest is IADD's form already.
+    // A file below AICD's root moves only where it is a work item's `guarantee.md` or a record the earlier form wrote, which `rewrite` tells there; the rest is AICD's form already.
     if (stray && movedPath(rest) === path && (after === null || after === before)) continue;
-    // Each record that holds blocks is read with the earlier grammar, and what it moves with in IADD's, which reads as many blocks at the same lines.
+    // Each record that holds blocks is read with the earlier grammar, and what it moves with in AICD's, which reads as many blocks at the same lines.
     const [threads, id, ...within] = rest.split("/");
     const kinds = threads === "threads" && id !== undefined ? blockKinds(within.join("/")) : null;
     if (kinds !== null) {
@@ -476,7 +476,7 @@ async function planned(folder: string, version: string): Promise<{ plan: Migrati
       for (const refusal of earlier.refusals) refused.push(`\`${path}:${String(refusal.line)}\`: ${refusal.why.replaceAll("`aicd`", "`seal`")}`);
       const now = read(after ?? before, kinds.now);
       const same = now.refusals.length === 0 && now.blocks.length === earlier.blocks.length && now.blocks.every((block, at) => block.line === earlier.blocks[at]?.line);
-      if (earlier.refusals.length === 0 && !same) refused.push(`\`${path}\`: its blocks would read otherwise in IADD's form than in the earlier one, ${now.refusals[0] === undefined ? "since a fence the earlier form read as no block would open one" : `at line ${String(now.refusals[0].line)}: ${now.refusals[0].why}`}`);
+      if (earlier.refusals.length === 0 && !same) refused.push(`\`${path}\`: its blocks would read otherwise in AICD's form than in the earlier one, ${now.refusals[0] === undefined ? "since a fence the earlier form read as no block would open one" : `at line ${String(now.refusals[0].line)}: ${now.refusals[0].why}`}`);
     }
     moves.push({ from: path, to: movedPath(rest), rewritten: after !== null && after !== before });
     texts.set(path, after === null ? bytes : after);
@@ -514,7 +514,7 @@ async function planned(folder: string, version: string): Promise<{ plan: Migrati
  * the plan: the plan is made again, and the move is refused where its stamp
  * is not `stamp` and where it is blocked. Each file moves to its path with
  * the text the plan gives it and its mode, each created where nothing
- * stands, but a record below IADD's root that the plan rewrites where it
+ * stands, but a record below AICD's root that the plan rewrites where it
  * stands, which is written over; each file the plan moves to another path
  * and the earlier workflow is removed from the index and the checkout.
  * Those paths alone are staged and committed, on the branch the checkout
@@ -541,7 +541,7 @@ export async function migrateRecords(folder: string, version: string, stamp: str
   const madeFolders: string[] = [];
   const overwritten: string[] = [];
   const written = [...plan.moves.map((move) => move.to), ...plan.writes.map((write) => write.path)];
-  // Each file the plan moves to another path is removed where it stood: each file of the earlier root it moves, and a `guarantee.md` below IADD's root. Nothing else of the earlier root's folder is touched.
+  // Each file the plan moves to another path is removed where it stood: each file of the earlier root it moves, and a `guarantee.md` below AICD's root. Nothing else of the earlier root's folder is touched.
   const removed = [...plan.moves.filter((move) => move.to !== move.from).map((move) => move.from), ...plan.removes];
   const write = (path: string, content: string | Buffer, mode: string, over = false): void => {
     if (over) {

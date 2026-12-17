@@ -883,7 +883,7 @@ export class ChainRunSubject {
    * `Implementation` row of the `routing.md` the head holds reads so, then
    * the id of each build stage's and each fix pass's session, read from the trailer
    * `AICD-Built-By:`, from `IADD-Built-By:` of a commit written under the
-   * method's earlier name, IADD, and from `Seal-Built-By:` of a commit written before
+   * method's earlier name, and from `Seal-Built-By:` of a commit written before
    * the rename to IADD, of the commits on the inspected commit's own line that
    * neither the work item's base commit nor the base the branch left holds,
    * so of none of the base's commits, whether a merge,

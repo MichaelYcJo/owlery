@@ -1,10 +1,10 @@
-# Owlery의 IADD
+# Owlery의 AICD
 
-*[English](./iadd.md) · 한국어*
+*[English](./aicd.md) · 한국어*
 
-**Owlery는 개발을 편하게 하는 도구이고, 그 기본 워크플로인 Owl Chain이 IADD, 곧 Independent AI-Driven Development를 돌립니다. 그 방법은 [IADD 명세](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/iadd.ko.md)가 정의합니다.** Owlery는 그것을 강제하지 않습니다. 사람은 작은 변경을 IADD의 일이 아님을 알고서 에이전트 하나에게 직접 맡길 수도 있습니다([docs/product.ko.md](product.ko.md#우리가-약속하는-것)). 명세는 방법의 원칙을 담습니다. Owlery는 그중 Owlery에 도움이 되는 것을 가져가고, 명세가 바뀌면 그 변경을 다른 원천과 같이 따져 볼 뿐 규칙으로 따르지는 않습니다. 이 문서는 Owlery가 IADD를 어떻게 돌리는지, 원칙마다 무엇을 가져오는지, Owlery 자신의 이름과 기록 형식, 그리고 데이터로서의 Owl Chain을 밝힙니다. Owlery는 IADD를 바탕으로 만든 또 하나의 제품인 AgenticSeal 플러그인에서 출발했고([Owlery가 출발한 곳](architecture.ko.md#owlery가-출발한-곳)), 플러그인도 명세도 Owlery를 정의하지 않습니다.
+**Owlery는 개발을 편하게 하는 도구이고, 그 기본 워크플로인 Owl Chain이 AICD, 곧 AI-Certified Development를 돌립니다. 그 방법은 [AICD 명세](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.ko.md)가 정의합니다.** Owlery는 그것을 강제하지 않습니다. 사람은 작은 변경을 AICD의 일이 아님을 알고서 에이전트 하나에게 직접 맡길 수도 있습니다([docs/product.ko.md](product.ko.md#우리가-약속하는-것)). 명세는 방법의 원칙을 담습니다. Owlery는 그중 Owlery에 도움이 되는 것을 가져가고, 명세가 바뀌면 그 변경을 다른 원천과 같이 따져 볼 뿐 규칙으로 따르지는 않습니다. 이 문서는 Owlery가 AICD를 어떻게 돌리는지, 원칙마다 무엇을 가져오는지, Owlery 자신의 이름과 기록 형식, 그리고 데이터로서의 Owl Chain을 밝힙니다. Owlery는 AICD를 바탕으로 만든 또 하나의 제품인 AgenticSeal 플러그인에서 출발했고([Owlery가 출발한 곳](architecture.ko.md#owlery가-출발한-곳)), 플러그인도 명세도 Owlery를 정의하지 않습니다.
 
-## Owlery가 IADD를 돌리는 방식
+## Owlery가 AICD를 돌리는 방식
 
 | 무엇 | Owlery의 선택 |
 |---|---|
@@ -35,16 +35,16 @@ check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.
 
 ## 이름
 
-방법의 이름은 명세의 것입니다([이름](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/iadd.ko.md#7-이름)). 아래는 Owlery 자신의 이름입니다.
+방법의 이름은 명세의 것입니다([이름](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.ko.md#7-이름)). 방법론은 2026-12-17까지 IADD라는 이름이었고(MichaelYcJo/iadd-workflows#19), 그 이름으로 쓴 기록과 커밋은 그 철자를 그대로 가지며, Owlery는 그것을 AICD의 철자 옆에서 읽습니다. 아래는 Owlery 자신의 이름입니다.
 
 | 무엇 | 이름 |
 |---|---|
 | Owlery의 기본 워크플로 | 문장에서는 Owl Chain, 워크플로와 검수자 모듈의 이름으로는 `owl-chain` |
 | 기록 폴더 | `agentory/`. *directory*와 *repository*처럼 지은 이름으로, 에이전트의 작업을 두는 곳 |
 | PR 검사 | `inspection` |
-| 앱 | 기본 워크플로가 IADD를 돌리는 개발 도구 Owlery |
+| 앱 | 기본 워크플로가 AICD를 돌리는 개발 도구 Owlery |
 
-앱의 이름은 Owlery로 둡니다. 소유자가 2026-11-28에 개념과 함께 정했습니다. IADD는 방법론이고 Owlery는 그것을 기본 워크플로로 돌리는 개발 도구이며, "owl"만으로는 W3C의 OWL, Odoo의 OWL, Owl Carousel과 겹칩니다([docs/name.ko.md](name.ko.md)).
+앱의 이름은 Owlery로 둡니다. 소유자가 2026-11-28에 개념과 함께 정했습니다. AICD는 방법론이고 Owlery는 그것을 기본 워크플로로 돌리는 개발 도구이며, "owl"만으로는 W3C의 OWL, Odoo의 OWL, Owl Carousel과 겹칩니다([docs/name.ko.md](name.ko.md)).
 
 ## 기록
 
@@ -116,7 +116,7 @@ check: apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-stand
 
 ### 기록의 블록
 
-- **스크립트가 읽는 필드는 `aicd` 블록 안에 둡니다.** 다른 모든 fence 바깥에서, 백틱 세 개와 `aicd`만 있는 줄이나 백틱 세 개와 `iadd`만 있는 줄로 여는 fenced block입니다. `iadd`는 방법론의 이전 이름 IADD의 철자이고, 이름을 바꾸기 전에 쓴 기록이 모두 이것을 담습니다. 블록을 읽는 쪽은 모두 두 여는 줄을 똑같이 읽고, Owlery는 `aicd`를 씁니다. 줄은 모두 `name: value`로 쓰는 필드이고, 첫 줄의 키가 블록의 종류를 밝힙니다.
+- **스크립트가 읽는 필드는 `aicd` 블록 안에 둡니다.** 다른 모든 fence 바깥에서, 백틱 세 개와 `aicd`만 있는 줄이나 백틱 세 개와 `iadd`만 있는 줄로 여는 fenced block입니다. `iadd`는 방법론의 이전 이름의 철자이고, 이름을 바꾸기 전에 쓴 기록이 모두 이것을 담습니다. 블록을 읽는 쪽은 모두 두 여는 줄을 똑같이 읽고, Owlery는 `aicd`를 씁니다. 줄은 모두 `name: value`로 쓰는 필드이고, 첫 줄의 키가 블록의 종류를 밝힙니다.
 - **리뷰 회차**에는 `target: <commit> against <base>`로 여는 블록이 하나 있고, 검증 회차는 `target: <commit>, fixes <a>..<b>`로 씁니다. 이 블록은 `original:`을 많아야 하나 가집니다. 발견은 `## Findings` 아래 저마다 `### <n>. <증상>` 절에 서고, `severity:`로 여는 블록을 가집니다. 값은 `must`나 `should`이지만 읽는 쪽은 아무 낱말이나 받습니다. 블록에는 `location:`과, 주장이 밝히는 경우의 `evidence:`, 그리고 `regression:`과 `reopens:` 가운데 많아야 하나가 있습니다. `regression:`은 `round-<N>#<n>`이나 `round-<N>`을, `reopens:`는 `round-<N>#<n>`을 가리킵니다. 블록은 `kind:`를 하나 가질 수 있고, 이 줄은 결함을 찾은 읽기를 `promise not shown`, `handover mismatch`, `decision changed`, `frame gap`, `unforeseen defect`, `acted-on record` 가운데 하나로 밝힙니다. 블록은 `recurs: round-<N>#<n>`도 하나 가질 수 있고, 이 줄은 발견이 서 있는 단위를 앞서 짚은 발견을 가리키며 아무것도 닫지 않습니다. 두 줄이 모두 없는 블록은 전과 같이 읽힙니다. 닫는 블록은 `verdict:`(`fixed <commit>`, `rejected`, `deferred <home>`)로 열고, `answer:`와 `location:`을 가질 수 있습니다. 확인은 `confirms: round-<N>#<n>` 또는 `confirms: none` 블록입니다.
 - **검수**는 검수자가 돌 때마다 덧붙이고 고치지 않는 블록 하나입니다. `target: <commit> against <base>`, 많아야 하나인 `original:`, 몇 줄이든 될 수 있는 `confirms: round-<N>#<n>`, 그리고 `cleared`, `withheld reason: <…>`, `undecided question: <…>` 가운데 하나로 쓰는 `Verdict:`가 이 차례로 있습니다. `confirms:` 줄은 마지막 회차 기록의 발견 가운데 검수자가 검증 회차 대신 그 닫힘을 읽은 발견을 가리키며, 한 발견을 한 번만 가리킵니다. 이 줄이 없는 블록은 전과 같이 읽힙니다. Owlery의 코드는 `built-by:`(작업을 만든 세션 하나하나), `inspected-by:`, `model:`, `rules:`(`owlery <version>`), `workflow:`, `inspector:`를 더합니다.
 - **gate 기록**에는 통과한 실행마다 `run: <commit> against <base commit>` 블록이 하나씩 있고, 돈 검사가 전체 검사가 아니면 블록에는 검수자 모듈에 있는 그 검사의 이름을 밝히는 `check: <이름>` 줄이 하나 있습니다. `check:` 줄이 없는 블록은 전체 검사의 실행이고, 전체 검사의 가장 새 실행을 읽는 곳은 PR 검사를 비롯해 모두 그런 블록 가운데 가장 새것을 읽습니다.
@@ -153,7 +153,7 @@ PR 검사는 `decisions.md`를 읽지 않습니다. 그래서 창에서 검수�
 - `AICD-Routing: <작업>`은 단계를 기록하는 커밋마다 있습니다.
 - `AICD-Built-By: <세션>`은 페이즈나 수정 패스를 기록하는 커밋에 그것을 만든 세션을 밝힙니다.
 - IADD로 이름을 바꾸기 전에 쓴 커밋에는 `Seal-Routing:`이나 `Seal-Built-By:`가 있습니다. 검사는 `AICD-Routing:`, `IADD-Routing:` 옆에서 `Seal-Routing:`도 읽고, 데몬은 `AICD-Built-By:`, `IADD-Built-By:` 옆에서 `Seal-Built-By:`도 읽으며, Owlery는 둘 다 쓰지 않습니다.
-- 방법론의 이전 이름 IADD로 쓴 커밋에는 `IADD-Routing:`이나 `IADD-Built-By:`가 있습니다. 검사와 데몬은 `AICD-Routing:`, `Seal-Routing:` 옆에서 `IADD-Routing:`도 읽고, 데몬은 `AICD-Built-By:`, `Seal-Built-By:` 옆에서 `IADD-Built-By:`도 읽으며, Owlery는 IADD의 키를 둘 다 쓰지 않습니다. 읽는 쪽은 저마다 읽는 키를 Owlery가 쓰는 키와 따로 적으므로, 쓰는 키를 바꿔도 모든 키를 계속 읽습니다.
+- 방법론의 이전 이름으로 쓴 커밋에는 `IADD-Routing:`이나 `IADD-Built-By:`가 있습니다. 검사와 데몬은 `AICD-Routing:`, `Seal-Routing:` 옆에서 `IADD-Routing:`도 읽고, 데몬은 `AICD-Built-By:`, `Seal-Built-By:` 옆에서 `IADD-Built-By:`도 읽으며, Owlery는 그 두 키를 쓰지 않습니다. 읽는 쪽은 저마다 읽는 키를 Owlery가 쓰는 키와 따로 적으므로, 쓰는 키를 바꿔도 모든 키를 계속 읽습니다.
   check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/stage-records.test.ts apps/desktop/test/daemon-reads-records.test.ts
 
 ### 검수와 그 검사
@@ -175,7 +175,7 @@ check: apps/desktop/test/pr-check-hotfix.test.ts apps/desktop/test/hotfix-prefix
 
 ## 워크플로
 
-**워크플로는 블록을 맞추듯 짜 맞춥니다.** 사람은 뼈대를 고르고, 각 단계가 담는 것(각 역할의 프롬프트, 스킬, 모델, 제공자)을 고치고, 워크플로가 끝에 다는 검수자 모듈을 등록합니다. Owl Chain은 Owlery의 기본 IADD 워크플로이자 시스템 설정입니다. 사람이 다른 워크플로를 고르거나 만들기 전까지 저장소가 돌리는 워크플로입니다. 사람이 만든 워크플로는 Owl Chain 옆에 놓이고, Owlery가 가진 Owl Chain을 대신하지 않습니다.
+**워크플로는 블록을 맞추듯 짜 맞춥니다.** 사람은 뼈대를 고르고, 각 단계가 담는 것(각 역할의 프롬프트, 스킬, 모델, 제공자)을 고치고, 워크플로가 끝에 다는 검수자 모듈을 등록합니다. Owl Chain은 Owlery의 기본 AICD 워크플로이자 시스템 설정입니다. 사람이 다른 워크플로를 고르거나 만들기 전까지 저장소가 돌리는 워크플로입니다. 사람이 만든 워크플로는 Owl Chain 옆에 놓이고, Owlery가 가진 Owl Chain을 대신하지 않습니다.
 
 ### 데이터로서의 워크플로
 
@@ -235,7 +235,7 @@ check: apps/desktop/test/github-search.test.ts apps/desktop/test/github-answers.
 
 ### 모든 워크플로에 성립하는 것
 
-워크플로 파일이 무엇을 말하든, 그 파일이 밝힌 뼈대가 무엇이든, Owlery의 코드가 명세의 불변식 일곱 가지([모든 workflow의 불변식](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/iadd.ko.md#5-모든-workflow의-불변식))를 아래처럼 지킵니다.
+워크플로 파일이 무엇을 말하든, 그 파일이 밝힌 뼈대가 무엇이든, Owlery의 코드가 명세의 불변식 일곱 가지([모든 workflow의 불변식](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.ko.md#5-모든-workflow의-불변식))를 아래처럼 지킵니다.
 
 1. **만든 쪽은 합격시키지 않는다.** 검수하는 세션은 작업을 하나도 만들지 않았습니다. 검수하는 세션이 작업을 만든 세션 가운데 하나이면 Owlery는 판정을 쓰지 않고, 검사도 그런 블록을 거절합니다. 저장소가 직접 둔 검수자 모듈에서는, 브랜치가 기준과 마지막으로 공유한 커밋 뒤로 그 모듈의 파일이나 그 폴더의 파일을 바꿨으면 Owlery는 전체 검사도 검수도 돌리지 않고 바뀐 경로를 하나씩 밝힙니다. 그 파일들은 검수자의 규칙이므로, 그러지 않으면 작업을 만든 세션이 자기 작업을 판정하는 쪽의 규칙을 쓰게 되기 때문입니다.
 2. **커밋 하나.** 검수는 커밋 하나를 가리킵니다. 그 커밋 뒤로 마감 기록 말고 다른 것이 바뀌지 않았을 때만 head에서 합격이고, 그렇지 않으면 효력을 잃습니다. 해결을 git이 만든 베이스 머지는 예외입니다. 이 답은 head에 커밋된 기록에서만 읽습니다. Owlery가 그것을 어떻게 읽는지는 [Owlery가 읽는 세 상태](#owlery가-읽는-세-상태)에 있습니다.

@@ -1,5 +1,5 @@
 // The daemon's handling of the calls of GitHub that the dialog of a
-// repository's shared workflows asks for (docs/iadd.md, *Where a workflow is
+// repository's shared workflows asks for (docs/aicd.md, *Where a workflow is
 // stored, and how one is shared*): the search of repositories by their mark
 // (`shared-search.ts`), the count of a listed source's copies
 // (`shared-users.ts`), and the read and the setting of the repository's mark

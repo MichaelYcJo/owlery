@@ -1,10 +1,10 @@
-# IADD in Owlery
+# AICD in Owlery
 
-*English · [한국어](./iadd.ko.md)*
+*English · [한국어](./aicd.ko.md)*
 
-**Owlery is a tool that makes development convenient, and its default workflow, the Owl Chain, runs IADD, Independent AI-Driven Development, the method the [IADD specification](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/iadd.md) defines.** Owlery does not force it: a person may also give a small change to one agent directly, knowing that it is not IADD work ([docs/product.md](product.md#what-we-promise)). The specification holds the method's principles. Owlery takes from it what serves Owlery, and a change to it is weighed like any other source, not followed by rule. This document states how Owlery runs IADD, what it takes from each principle, its own names and its own record forms, and the Owl Chain as data. Owlery started from the AgenticSeal plugin, another product built on IADD ([Where Owlery started](architecture.md#where-owlery-started)), and is defined by neither the plugin nor the specification.
+**Owlery is a tool that makes development convenient, and its default workflow, the Owl Chain, runs AICD, AI-Certified Development, the method the [AICD specification](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.md) defines.** Owlery does not force it: a person may also give a small change to one agent directly, knowing that it is not AICD work ([docs/product.md](product.md#what-we-promise)). The specification holds the method's principles. Owlery takes from it what serves Owlery, and a change to it is weighed like any other source, not followed by rule. This document states how Owlery runs AICD, what it takes from each principle, its own names and its own record forms, and the Owl Chain as data. Owlery started from the AgenticSeal plugin, another product built on AICD ([Where Owlery started](architecture.md#where-owlery-started)), and is defined by neither the plugin nor the specification.
 
-## How Owlery runs IADD
+## How Owlery runs AICD
 
 | What | Owlery's choice |
 |---|---|
@@ -35,16 +35,16 @@ check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.
 
 ## Names
 
-The method's names are the specification's ([Names](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/iadd.md#7-names)). These are Owlery's own.
+The method's names are the specification's ([Names](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.md#7-names)). The method was named IADD until 2026-12-17 (MichaelYcJo/iadd-workflows#19), and the records and commits written under that name keep its spellings, which Owlery reads beside AICD's. These are Owlery's own.
 
 | What | Name |
 |---|---|
 | Owlery's default workflow | the Owl Chain in prose, and `owl-chain` as the name of a workflow and of an inspector module |
 | The records folder | `agentory/`, formed like *directory* and *repository*, the place where the agents' work is kept |
 | The pull request check | `inspection` |
-| The app | Owlery, a development tool whose default workflow runs IADD |
+| The app | Owlery, a development tool whose default workflow runs AICD |
 
-The app keeps the name Owlery, which the owner set on 2026-11-28 with the concept. IADD is the method and Owlery a development tool whose default workflow runs it, and "owl" alone collides with W3C's OWL, Odoo's OWL and Owl Carousel ([docs/name.md](name.md)).
+The app keeps the name Owlery, which the owner set on 2026-11-28 with the concept. AICD is the method and Owlery a development tool whose default workflow runs it, and "owl" alone collides with W3C's OWL, Odoo's OWL and Owl Carousel ([docs/name.md](name.md)).
 
 ## The records
 
@@ -116,7 +116,7 @@ check: apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-stand
 
 ### The record blocks
 
-- **A field a script reads stands inside an `aicd` block**, a fenced block opened by a line of three backticks and `aicd` alone, or of three backticks and `iadd` alone, outside every other fence. `iadd` spells the method's earlier name, IADD, which every record written before the rename holds: every reader of a block takes the two openers alike, and Owlery writes `aicd`. Every line is a field written `name: value`, and the key of its first line names the block's kind.
+- **A field a script reads stands inside an `aicd` block**, a fenced block opened by a line of three backticks and `aicd` alone, or of three backticks and `iadd` alone, outside every other fence. `iadd` spells the method's earlier name, which every record written before the rename holds: every reader of a block takes the two openers alike, and Owlery writes `aicd`. Every line is a field written `name: value`, and the key of its first line names the block's kind.
 - **A round** holds one block opened by `target: <commit> against <base>`, or `target: <commit>, fixes <a>..<b>` for a verifying round, and at most one `original:`. A finding stands in its own `### <n>. <symptom>` section under `## Findings`, with a block opened by `severity:` (`must` or `should`, though the readers take any word) holding `location:` and, where the claim names one, `evidence:`, and at most one of `regression:` and `reopens:`; `regression:` names `round-<N>#<n>` or `round-<N>`, and `reopens:` names `round-<N>#<n>`. The block may hold one `kind:`, which names the read that found the defect as `promise not shown`, `handover mismatch`, `decision changed`, `frame gap`, `unforeseen defect` or `acted-on record`, and one `recurs: round-<N>#<n>`, which names the earlier finding whose unit the finding stands in and closes nothing. A block that holds neither reads as before. A close block opens with `verdict:` (`fixed <commit>`, `rejected` or `deferred <home>`) and may hold `answer:` and `location:`. A confirmation is a block `confirms: round-<N>#<n>`, or `confirms: none`.
 - **The inspection** is one block per run of the inspector, appended and never edited: `target: <commit> against <base>`, at most one `original:`, any number of `confirms: round-<N>#<n>` lines, and `Verdict:` written as `cleared`, `withheld reason: <…>` or `undecided question: <…>`, in that order. A `confirms:` line names a finding of the last round record whose close the inspector read in place of a verifying round, each finding once. A block that holds none reads as before. Owlery's code adds `built-by:` (each session that built the work), `inspected-by:`, `model:`, `rules:` (`owlery <version>`), `workflow:` and `inspector:`.
 - **The gate record** holds one block per passing run, `run: <commit> against <base commit>`, with at most one `check: <name>`, which names the check of the inspector module that ran where it is not the broad gate. A block with no `check:` line is a run of the broad gate, and each reader of the broad gate's newest run, the pull request check among them, reads the newest such block.
@@ -153,7 +153,7 @@ The pull request check reads no `decisions.md`, so an open question or a reverse
 - `AICD-Routing: <work item>` stands on each commit that records a stage.
 - `AICD-Built-By: <session>` names the session that built a phase or a fix pass, on the commit that records it.
 - A commit written before the rename to IADD carries `Seal-Routing:` or `Seal-Built-By:`. The check reads `Seal-Routing:` beside `AICD-Routing:` and `IADD-Routing:`, the daemon reads `Seal-Built-By:` beside `AICD-Built-By:` and `IADD-Built-By:`, and Owlery writes neither.
-- A commit written under the method's earlier name, IADD, carries `IADD-Routing:` or `IADD-Built-By:`. The check and the daemon read `IADD-Routing:` beside `AICD-Routing:` and `Seal-Routing:`, the daemon reads `IADD-Built-By:` beside `AICD-Built-By:` and `Seal-Built-By:`, and Owlery writes neither IADD key. Each reader spells the keys it takes apart from the key Owlery writes, so a change of the written key leaves every key readable.
+- A commit written under the method's earlier name carries `IADD-Routing:` or `IADD-Built-By:`. The check and the daemon read `IADD-Routing:` beside `AICD-Routing:` and `Seal-Routing:`, the daemon reads `IADD-Built-By:` beside `AICD-Built-By:` and `Seal-Built-By:`, and Owlery writes neither of those two keys. Each reader spells the keys it takes apart from the key Owlery writes, so a change of the written key leaves every key readable.
   check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/stage-records.test.ts apps/desktop/test/daemon-reads-records.test.ts
 
 ### The inspection and its check
@@ -175,7 +175,7 @@ check: apps/desktop/test/pr-check-hotfix.test.ts apps/desktop/test/hotfix-prefix
 
 ## Workflows
 
-**A workflow is put together like building blocks.** A person picks its skeleton, customizes what each stage holds (the prompt, the skills, the model and the provider of each role), and registers the inspector module the workflow ends in. The Owl Chain is Owlery's default IADD workflow and its system setting: the workflow a repository runs until a person picks or builds another. A person's own workflow is set beside it, not in place of Owlery's copy.
+**A workflow is put together like building blocks.** A person picks its skeleton, customizes what each stage holds (the prompt, the skills, the model and the provider of each role), and registers the inspector module the workflow ends in. The Owl Chain is Owlery's default AICD workflow and its system setting: the workflow a repository runs until a person picks or builds another. A person's own workflow is set beside it, not in place of Owlery's copy.
 
 ### A workflow as data
 
@@ -235,7 +235,7 @@ check: apps/desktop/test/github-search.test.ts apps/desktop/test/github-answers.
 
 ### What holds for every workflow
 
-Owlery's code holds the seven invariants of the specification ([The invariants of every workflow](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/iadd.md#5-the-invariants-of-every-workflow)) whatever a workflow file says and under each skeleton it names, as follows.
+Owlery's code holds the seven invariants of the specification ([The invariants of every workflow](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.md#5-the-invariants-of-every-workflow)) whatever a workflow file says and under each skeleton it names, as follows.
 
 1. **Whoever made it does not clear it.** The session that inspects built none of the work. Owlery writes no verdict where the inspecting session is one of the building sessions, and the check refuses such a block. Under a repository's own inspector module, Owlery runs neither the broad gate nor the inspection where the branch changed the module's file or a file of its folder since the commit it last shared with its base, and names each such path: those files are the inspector's rules, and a session that built would otherwise write the rules of the party that judges its work.
 2. **One commit.** An inspection names one commit. It is cleared at a branch's head only where nothing but the closing records changed after that commit, a merge of the base whose resolution git made aside, and it lapses otherwise. The answer is read from the head's committed records alone. [The three states, as Owlery reads them](#the-three-states-as-owlery-reads-them) gives how Owlery reads it.

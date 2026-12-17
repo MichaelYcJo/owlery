@@ -1,6 +1,6 @@
 // The press of "Merge" in a work item's view, one subject of the daemon: the
 // person's own merge of the work item's open pull request, through their
-// `gh`, outside the chain (docs/iadd.md, "What holds for every workflow" 7).
+// `gh`, outside the chain (docs/aicd.md, "What holds for every workflow" 7).
 // At the press it reads the branch's head with git, the inspection there and
 // the pull request with `gh pr view` again, and the base's hotfix prefix
 // (`hotfix-prefix.ts#basePrefix`), merges only where
