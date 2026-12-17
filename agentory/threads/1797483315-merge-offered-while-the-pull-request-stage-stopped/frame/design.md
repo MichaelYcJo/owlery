@@ -90,42 +90,42 @@ The person who merges a work item's pull request from its view follows a changed
   file: docs/iadd.md
   section: What holds for every workflow
   from: and merges only where the pull request is open and no draft, its head on GitHub is the branch's head, and the inspection is cleared at that head or the branch is a hotfix branch
-  to: and merges only where the pull request is open and no draft, its head on GitHub is the branch's head, and either the inspection is cleared at that head, the work item's chain does not stand stopped where its pull request stage failed, and that head is the commit Owlery last sent with the pull request's body, so the body carries that inspection, or no inspection is cleared at that head and the branch is a hotfix branch
+  to: and merges only where the pull request is open and no draft, its head on GitHub is the branch's head, and either the inspection is cleared at that head, the work item's chain does not stand stopped where its pull request stage failed, and that head is the commit the pull request stores as sent: the commit Owlery last sent with the pull request's body, or, for a pull request a person or a pane's session opened and Owlery found open, the head it was found at, whose body Owlery did not write and rewrites only once that head moves (issue #1463), or no inspection is cleared at that head and the branch is a hotfix branch
 - change
   file: docs/iadd.ko.md
   section: 모든 워크플로에 성립하는 것
   from: 그 head에서 검수가 합격이거나 브랜치가 hotfix 브랜치일 때만 머지합니다
-  to: 그 head에서 검수가 합격이고 작업의 체인이 PR 단계가 실패한 곳에서 멈춰 있지 않으며 그 head가 Owlery가 PR 본문과 함께 마지막으로 보낸 커밋이어서 본문이 그 검수를 싣고 있거나, 그 head에 합격한 검수가 없고 브랜치가 hotfix 브랜치일 때만 머지합니다
+  to: 그 head에서 검수가 합격이고 작업의 체인이 PR 단계가 실패한 곳에서 멈춰 있지 않으며 그 head가 PR이 보냈다고 저장한 커밋, 곧 Owlery가 PR 본문과 함께 마지막으로 보낸 커밋이거나, 사람이나 pane의 세션이 열어서 Owlery가 열려 있는 것을 찾은 PR이면 찾았을 때의 head이고, 그 본문은 Owlery가 쓰지 않았으며 그 head가 움직인 뒤에야 Owlery가 다시 쓰는 것(이슈 #1463)이거나, 그 head에 합격한 검수가 없고 브랜치가 hotfix 브랜치일 때만 머지합니다
 - change
   file: docs/product.md
   section: The inspection
   from: It stands disabled, with the reason under it, where the pull request is a draft or its head holds no cleared inspection, naming the commit that lapsed one where one did, and the way back to a cleared inspection stands beside it.
-  to: It stands disabled, with the reason under it, where the pull request is a draft or its head holds no cleared inspection, naming the commit that lapsed one where one did, and the way back to a cleared inspection stands beside it. At a cleared head it stands disabled too, with the reason under it, where the work item's chain stopped where its pull request stage failed, and "Retry pull request" above it runs that stage again. It also stands disabled where the pull request's head on GitHub is not the commit Owlery last sent with its body, since the body then does not carry the inspection cleared at that head.
+  to: It stands disabled, with the reason under it, where the pull request is a draft or its head holds no cleared inspection, naming the commit that lapsed one where one did, and the way back to a cleared inspection stands beside it. At a cleared head it stands disabled too, with the reason under it, where a press would be refused by the conditions [docs/iadd.md *What holds for every workflow*](iadd.md#what-holds-for-every-workflow) 7 gives on the work item's chain or on the commit the pull request stores as sent, and "Retry pull request" stands above it where the work item's pull request stage stopped, which runs that stage again. The button does not read the branch's head, so where GitHub's head is not that head it stays pressable, and the press refuses.
 - change
   file: docs/product.ko.md
   section: 검수
   from: PR이 draft이거나 head에 합격한 검수가 없으면 단추는 눌리지 않고 그 밑에 까닭이 서며, 검수가 효력을 잃었으면 그 효력을 잃게 한 커밋을 밝히고, 합격한 검수로 돌아가는 길이 그 옆에 섭니다.
-  to: PR이 draft이거나 head에 합격한 검수가 없으면 단추는 눌리지 않고 그 밑에 까닭이 서며, 검수가 효력을 잃었으면 그 효력을 잃게 한 커밋을 밝히고, 합격한 검수로 돌아가는 길이 그 옆에 섭니다. 합격한 head에서도 작업의 체인이 PR 단계가 실패한 곳에서 멈췄으면 단추는 눌리지 않고 그 밑에 까닭이 서며, 그 위의 "Retry pull request"가 그 단계를 다시 돌립니다. GitHub의 PR head가 Owlery가 본문과 함께 마지막으로 보낸 커밋이 아닐 때도 단추는 눌리지 않습니다. 그때 본문에는 그 head에서 합격한 검수가 실려 있지 않기 때문입니다.
+  to: PR이 draft이거나 head에 합격한 검수가 없으면 단추는 눌리지 않고 그 밑에 까닭이 서며, 검수가 효력을 잃었으면 그 효력을 잃게 한 커밋을 밝히고, 합격한 검수로 돌아가는 길이 그 옆에 섭니다. 합격한 head에서도 [docs/iadd.ko.md *모든 워크플로에 성립하는 것*](iadd.ko.md#모든-워크플로에-성립하는-것) 7가 말하는 조건 가운데 작업의 체인에 대한 조건이나 PR이 보냈다고 저장한 커밋에 대한 조건에 누름이 거절당할 때는 단추가 눌리지 않고 그 밑에 까닭이 서며, 작업의 PR 단계가 멈춘 곳에서는 그 위의 "Retry pull request"가 그 단계를 다시 돌립니다. 단추는 브랜치의 head를 읽지 않으므로, GitHub의 PR head가 그 head가 아닐 때 단추는 그대로 눌리고 누름이 거절됩니다.
 - change
   file: docs/design.md
   section: Components and their states
   from: Where the pull request is open and no draft and the inspection is cleared at the head, the button says "Merge"
-  to: Where the pull request is open and no draft, the inspection is cleared at the head, the work item's chain does not stand stopped where its pull request stage failed, and the pull request's head on GitHub is the commit Owlery last sent with its body, the button says "Merge"
+  to: Where the pull request is open and no draft, the inspection is cleared at the head, and neither of the conditions [docs/iadd.md *What holds for every workflow*](iadd.md#what-holds-for-every-workflow) 7 gives on the work item's chain and on the commit the pull request stores as sent refuses a press, the button says "Merge"
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: PR이 열려 있고 draft가 아니며 head에서 검수가 합격이면, 단추는 "Merge"라고 말하고
-  to: PR이 열려 있고 draft가 아니며 head에서 검수가 합격이고, 작업의 체인이 PR 단계가 실패한 곳에서 멈춰 있지 않으며, GitHub의 PR head가 Owlery가 본문과 함께 마지막으로 보낸 커밋이면, 단추는 "Merge"라고 말하고
+  to: PR이 열려 있고 draft가 아니며 head에서 검수가 합격이고, [docs/iadd.ko.md *모든 워크플로에 성립하는 것*](iadd.ko.md#모든-워크플로에-성립하는-것) 7가 말하는 조건 가운데 작업의 체인에 대한 조건과 PR이 보냈다고 저장한 커밋에 대한 조건이 누름을 거절하지 않으면, 단추는 "Merge"라고 말하고
 - change
   file: docs/design.md
   section: Components and their states
   from: Where the pull request is a draft, or, on a branch that is no hotfix branch, the inspection lapsed, the route took no inspection or the head holds no inspection: 45% of its strength, and the sentence says why,
-  to: Where the pull request is a draft, or, on a branch that is no hotfix branch, the inspection lapsed, the route took no inspection or the head holds no inspection, or, at a cleared head on any branch, the work item's chain stopped where its pull request stage failed, which the control that retries a stopped pull request stage stands above it for, or the pull request's head on GitHub is not the commit Owlery last sent with its body: 45% of its strength, and the sentence says why,
+  to: Where the pull request is a draft, or, on a branch that is no hotfix branch, the inspection lapsed, the route took no inspection or the head holds no inspection, or, at a cleared head on any branch, one of those two conditions would refuse a press, with the control that retries a stopped pull request stage standing above it where that stage stopped: 45% of its strength, and the sentence says why,
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: PR이 draft이거나, hotfix 브랜치가 아닌 브랜치에서 검수가 실효되었거나 경로가 검수를 거치지 않았거나 head에 검수가 없으면:
-  to: PR이 draft이거나, hotfix 브랜치가 아닌 브랜치에서 검수가 실효되었거나 경로가 검수를 거치지 않았거나 head에 검수가 없거나, 어느 브랜치든 합격한 head에서 작업의 체인이 PR 단계가 실패한 곳에서 멈춰 그 위에 멈춘 PR 단계를 다시 돌리는 조작이 서거나 GitHub의 PR head가 Owlery가 본문과 함께 마지막으로 보낸 커밋이 아니면:
+  to: PR이 draft이거나, hotfix 브랜치가 아닌 브랜치에서 검수가 실효되었거나 경로가 검수를 거치지 않았거나 head에 검수가 없거나, 어느 브랜치든 합격한 head에서 그 두 조건 가운데 하나가 누름을 거절하게 되면, 그 단계가 멈춘 곳에서는 멈춘 PR 단계를 다시 돌리는 조작이 그 위에 서고:
 - change
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
@@ -160,7 +160,7 @@ The person who merges a work item's pull request from its view follows a changed
 ## Removes
 
 - nothing
-  why: The work adds two refusals of the merge offer and a work item of the screenshot run's scene, and takes nothing out of the tree. Each existing case of the merge offer, the view and the press keeps what it asserts (S6, G10).
+  why: The work adds two refusals of the merge offer and a work item of the screenshot run's scene, and takes nothing out of the tree. Each existing case of the merge offer, the view and the press keeps what it asserts (S6, G10), but the built-app case of the way back, `apps/desktop/test/merge-pull-request-way-back-view.test.ts`, which now asserts that the press of "Merge" after the way back with `Destination: stop` is refused with S5's sentence and calls no `gh pr merge`.
 
 ## What the daemon could do beyond the issue
 
