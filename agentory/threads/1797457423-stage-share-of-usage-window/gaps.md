@@ -9,3 +9,7 @@
 ## Not done
 
 Nothing in phases 1 and 2.
+
+Phase 3 did not make the line that reads "under 1%", the inspection's line, the gate's empty cell or the sentence on the limit used visible in a committed shot. The views `finished` and `picked` show the sheet's head and round 1's line at the window's size, and each of those parts stands below the fold. The screenshot run's wait in the view `finished` holds each of them (`trail/phases/phase-3.md`). Bringing them into a picture needs a new view in `apps/desktop/test/screenshots.ts` `VIEWS` and in the list of views of `docs/design.md` *A pull request that changes the window carries its screenshots*. That is a change of the frame's *Scope* item 5, which names the existing views `finished` and `picked`, and so a decision for the orchestrator.
+
+Phase 3 did not raise the 300 s bound of the case in `apps/desktop/test/screenshots.test.ts`. A run with `OWLERY_SCREENSHOT_THEMES` naming any theme beside Night watch timed out at it, since the plain run of Night watch alone took 200.9 s (`trail/phases/phase-3.md`). The bound is no part of this issue. Its comment gives 92 s, measured on 2026-12-07, as the case's time alone, and the case took 200.9 s on 2026-12-17. This is a leftover for `agentory/follow-up.md`, which the orchestrator files.
