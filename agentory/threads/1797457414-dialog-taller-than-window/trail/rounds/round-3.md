@@ -163,6 +163,12 @@ Why it matters: both cases of fix pass 2 cover `refusalsInSight`. The case of `d
 // finding 1 is not fixed, the case and `SHORT_HEIGHT` go, and the head comment's last sentence goes with them.
 ```
 
+```iadd
+verdict: deferred #1406
+answer: Round 3's finding 1 is the third finding of the chain round-1#1, round-2#1, round-3#1, so by CLAUDE.md *Review* each fix pass from this round takes the open `must` findings alone, and this `should` is filed as #1406 with the round's proposal named there.
+location: `apps/desktop/test/dialog-foot.test.ts`
+```
+
 ## Confirmations
 
 ```iadd
