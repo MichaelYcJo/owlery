@@ -1,0 +1,26 @@
+# The probe of owlery #1350 on the real path: a check that fails at every
+# attempt, after a wait long enough for a read of the pull request to see it
+# running. It stands on the probe's pull request alone, which is closed
+# unmerged.
+name: probe-1350
+
+on:
+  pull_request:
+    branches: ["release/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  probe-1350:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: wait, so a read of the pull request sees the check running
+        run: sleep 90
+
+      - name: fail on purpose
+        run: |
+          echo "::error::probe-1350 run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT} fails on purpose"
+          echo "probe-1350: run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT} fails on purpose"
+          exit 1
