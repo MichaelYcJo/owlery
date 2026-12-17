@@ -38,3 +38,10 @@ The gate at c4c17d7e5993 ran no test file for the change since its last run at e
 run: c4c17d7e5 against 862f02a9f
 plugin: 0.61.1
 ```
+
+The gate at f36215368a47 ran the typecheck and 327 test files for the change since its last run at c4c17d7e5993: passed. The 1-minute load was 1.75 when the run started and 8.60 when it ended, on 12 cores.
+
+```iadd
+run: f36215368 against db1a07d5a
+plugin: 0.61.1
+```
