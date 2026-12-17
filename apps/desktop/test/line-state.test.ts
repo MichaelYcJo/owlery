@@ -63,6 +63,7 @@ const ORDER: Row[] = [
   { says: "its pane works, over a lapsed inspection", workItem: { ...LOGIN, inspection: LAPSED }, sessions: [working], gives: state("working", "pane", NOW - 40 * MINUTE) },
   { says: "the inspection its head holds lapsed, over an open pull request whose check failed and that holds a person's writing", workItem: { ...LOGIN, inspection: LAPSED, pullRequest: writtenOn([wrote(1, NOW - 9 * MINUTE)]) }, gives: state("lapsed", "lapsed") },
   { says: "a person's writing that asks something on its open pull request, over a failed check and a cleared inspection, since the earliest such event", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: writtenOn([wrote(1, NOW - 9 * MINUTE), wrote(2, NOW - 14 * MINUTE, { kind: "review", review: "changes-requested" })]) }, gives: state("waiting", "wrote", NOW - 14 * MINUTE) },
+  { says: "the merge the person delegated waits for a review's request for changes (`changesHold`) on its open pull request, over running checks and a cleared inspection, with no time", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: { ...pullRequest("open", "pending"), changesHold: ["dana"] } }, gives: state("waiting", "changes") },
   { says: "its open pull request's checks run, over a cleared inspection", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("open", "pending") }, gives: state("working", "checks") },
   { says: "a check of its open pull request failed, over a cleared inspection", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("open", "failed") }, gives: state("waiting", "check") },
   { says: "its pull request merged, over a lapsed inspection", workItem: { ...LOGIN, inspection: LAPSED, pullRequest: pullRequest("merged") }, gives: state("finished", "merged") },
@@ -90,6 +91,16 @@ describe("lineState", () => {
     expect(lineState(checking, [checking], [], KINDS)).toEqual(state("working", "checks"));
     const merged = { ...LOGIN, inspection: LAPSED, pullRequest: pullRequest("merged") };
     expect(lineState(merged, [merged], [], KINDS)).toEqual(state("finished", "merged"));
+  });
+
+  it("gives the row of the hold on a request for changes to an open pull request that names an author alone, under a person's writing and over the pull request's own rows", () => {
+    const holding = (fields: Partial<PullRequest>): WorkItem => ({ ...LOGIN, inspection: CLEARED, pullRequest: { ...pullRequest("open"), ...fields } });
+    const rows = (...items: WorkItem[]) => items.map((item) => lineState(item, [item], [], KINDS));
+    expect(rows(holding({ changesHold: ["dana"] }), holding({ changesHold: [null] }), holding({ changesHold: ["dana", "lee"], checks: "failed" }))).toEqual([state("waiting", "changes"), state("waiting", "changes"), state("waiting", "changes")]);
+    // A pull request that is not open, a hold that names none and a pull request an earlier build sent, with no hold, fall to the pull request's rows.
+    expect(rows(holding({ changesHold: ["dana"], state: "merged" }), holding({ changesHold: [] }), holding({}))).toEqual([state("finished", "merged"), state("cleared", "cleared"), state("cleared", "cleared")]);
+    const written = holding({ changesHold: ["dana"], comments: [wrote(1, NOW - 9 * MINUTE)] });
+    expect(lineState(written, [written], [], KINDS)).toEqual(state("waiting", "wrote", NOW - 9 * MINUTE));
   });
 
   it("gives the row of the usage limit to a chain that rests on that hold alone: a chain resting on its request's hold, on its prerequisites or on none falls to a later row", () => {
@@ -153,7 +164,7 @@ describe("lineState", () => {
 
 describe("LineState", () => {
   /** A reader's table of this build's rows, each to the words it says, as a window keeps one. */
-  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", stage: "stage", between: "between", usage: "usage", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", wrote: "wrote", checks: "checks", check: "check", merged: "merged", closed: "closed", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
+  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", stage: "stage", between: "between", usage: "usage", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", wrote: "wrote", changes: "changes", checks: "checks", check: "check", merged: "merged", closed: "closed", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
 
   it("hands `why` over as any name, so a window that reads a later daemon's row it has no words for names what it does with it, and no lookup gives it undefined in silence", () => {
     // A daemon of a later build may send a row this build's rule does not hold (H1 hands `why` over as a string).
