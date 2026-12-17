@@ -422,7 +422,7 @@
       .line .setup.failed { color: var(--state-failed); }
       .line .setup:empty { display: none; }
       /* After the setup's words, "Likely over budget" where the daemon expects the work item to spend past a budget the person set. Once the line's text is at its floor these words give way first, cut from their end: their shrink stands so far above the decision mark's that the mark keeps its width, to a small fraction of a pixel, until they are gone. Their whole words stand in the part's title and its name to a screen reader. */
-      .line .expected { flex: 0 100000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-caption); color: var(--ink-muted); }
+      .line .expected { flex: 0 100000 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-caption); color: var(--ink-muted); }
       .line .expected:empty { display: none; }
       .list-empty { padding: 18px; color: var(--ink-muted); }
       /* A draft release's row in the inbox's last group, a row of a list of records: no ground and the theme's edge at rest, the title and the age on its first row, and under them the tag and the repository. Its press opens the draft on GitHub. */
