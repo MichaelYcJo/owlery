@@ -107,6 +107,9 @@ export const PARKED_SAYS = "The chain waits for the answers to the work item's o
 /** The sentence of a chain run for the judgment of the route alone (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`) where the records owe another step, as where the creation checked out a picked branch whose own routing holds no `route` block, or a person's edit took the block away before the run began. */
 export const ROUTE_NOT_OWED_SAYS = "The records owe no judgment of the route, so the chain ran no stage.";
 
+/** The sentence of a chain run for the pull request stage alone (`daemon-chain-start.ts#ChainStartSubject.startPullRequestStage`) where the records owe another step, as where a commit after the press of "Retry pull request" lapsed the inspection. */
+export const PULL_REQUEST_NOT_OWED_SAYS = "The records owe another step than the pull request stage, so the chain ran no stage.";
+
 /** The sentence of a work item whose records owe the step `route`: no judgment of the orchestrator's stands, or the one that stands chose a route that skips the review rounds, the inspection alone or direct, before the branch held a build. */
 export const ROUTE_OWED_SAYS = "The route was left to the orchestrator, and its judgment is owed on the branch as it stands.";
 

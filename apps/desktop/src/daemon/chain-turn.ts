@@ -16,8 +16,8 @@
 // reads of the request's hold and of the work a build is built after as
 // functions, each called at the point and in the order the
 // run took it before the decisions stood here, so a turn ended at a check
-// takes no read that follows that check. `stepAct` takes the step, whether
-// the run is for the judgment alone, whether it already asked the request's
+// takes no read that follows that check. `stepAct` takes the step, the
+// stage the run runs alone, or none, whether it already asked the request's
 // others to start and the work item's request as values the run already
 // holds, and `judgedAct` and `fixPassAct` take only values: the judgment's outcome, whether
 // the branch holds a build, the routing's `Planning` answer and whether the
@@ -31,7 +31,7 @@
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 import type { WorktreeSetup } from "../shared/protocol-work-item";
 import { type OrchestratorRoute, routeJudgedSays } from "./chain/judgments";
-import { PARKED_SAYS, ROUTE_NOT_OWED_SAYS, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays } from "./chain/says";
+import { PARKED_SAYS, PULL_REQUEST_NOT_OWED_SAYS, ROUTE_NOT_OWED_SAYS, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays } from "./chain/says";
 import { type Fold, type Standing, type Step, gateBefore, passedBefore } from "./chain/step";
 import { chainBranch } from "./daemon-chain-branch";
 import type { TakenBase } from "./take-base";
@@ -186,9 +186,12 @@ export interface ActReads {
   builtAfter: () => Promise<BuiltAfter>;
 }
 
-/** What the run holds when the step is read, as values: whether it runs for the judgment of the route alone, whether it already asked the request's others to start, and the request the work item is in as the turn read it. */
+/** The stage a run for one stage alone runs: the orchestrator's judgment of the route, right after a creation (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`), and the pull request stage, at a person's press of "Retry pull request" (`daemon-chain-start.ts#ChainStartSubject.startPullRequestStage`); null for a run of every step the records owe. */
+export type Alone = "route" | "pull request" | null;
+
+/** What the run holds when the step is read, as values: the stage it runs alone, or null, whether it already asked the request's others to start, and the request the work item is in as the turn read it. */
 export interface ActGiven {
-  routeOnly: boolean;
+  alone: Alone;
   released: boolean;
   request: number | null;
 }
@@ -201,7 +204,10 @@ const BUILDS = new Set<Step["is"]>(["build", "comments", "round", "fix-pass", "g
  * `chain/says.ts#PARKED_SAYS`. A run for the judgment of the route alone
  * rests `rested` with `chain/says.ts#ROUTE_NOT_OWED_SAYS` at any other step,
  * since a picked branch's own routing, or an edit of it, can leave the
- * records owing another. Every other step but the rests `reviewed`,
+ * records owing another; and a run for the pull request stage alone rests
+ * `rested` with `chain/says.ts#PULL_REQUEST_NOT_OWED_SAYS` at any step but
+ * `cleared`, not at the end of its route, since a commit after the press can
+ * lapse the inspection. Every other step but the rests `reviewed`,
  * `framed` and `unplanned`, which start nothing, reads the accepted
  * inspectors' guard first, whose refusal throws; `cleared` among them, even
  * where it opens no pull request. The step `route` owes the judgment
@@ -227,7 +233,8 @@ const BUILDS = new Set<Step["is"]>(["build", "comments", "round", "fix-pass", "g
  */
 export async function stepAct(step: Step, given: ActGiven, reads: ActReads): Promise<Act> {
   if (step.is === "parked") return { is: "rests", state: "parked", says: PARKED_SAYS };
-  if (given.routeOnly && step.is !== "route") return { is: "rests", state: "rested", says: ROUTE_NOT_OWED_SAYS };
+  if (given.alone === "route" && step.is !== "route") return { is: "rests", state: "rested", says: ROUTE_NOT_OWED_SAYS };
+  if (given.alone === "pull request" && step.is !== "cleared") return { is: "rests", state: "rested", says: PULL_REQUEST_NOT_OWED_SAYS };
   if (step.is !== "reviewed" && step.is !== "framed" && step.is !== "unplanned") await reads.accepted();
   if (step.is === "route") return { is: "judges", step };
   let starts: number | null = null;

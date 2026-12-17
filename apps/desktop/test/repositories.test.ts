@@ -333,25 +333,32 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).workItem(1)?.item).toEqual({ ...before, pullRequest: null });
     writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: { ...pullRequest, extra: 1, list: [{ ...pullRequest.list[0], extra: 1 }] } }));
     expect(new RepositoryStore(dir).workItem(1)?.item.pullRequest).toEqual(pullRequest);
-    for (const wrong of ["open", { ...pullRequest, state: "draft" }, { ...pullRequest, checks: "skipped" }, { ...pullRequest, pushed: null }, { ...pullRequest, list: [{ name: "build", state: "neutral", link: null }] }]) {
+    // A check stored as neutral is read back as neutral (#1383, S9).
+    const neutral: PullRequest = { ...pullRequest, checks: "passed", list: [{ name: "inspection", state: "neutral", link: null }] };
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: neutral }));
+    expect(new RepositoryStore(dir).workItem(1)?.item.pullRequest).toEqual(neutral);
+    for (const wrong of ["open", { ...pullRequest, state: "draft" }, { ...pullRequest, checks: "skipped" }, { ...pullRequest, pushed: null }, { ...pullRequest, list: [{ name: "build", state: "cancelled", link: null }] }]) {
       writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: wrong }));
       expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
     }
   });
 
-  it("keeps a pull request's base, whether it is a draft and why Owlery holds its merge, reads one held by nothing as holding no sentence, and refuses a file where one of them is of another kind (scenario 9)", () => {
+  it("keeps a pull request's base, whether it is a draft, why Owlery holds its merge and whose request for changes holds it, reads one held by nothing as holding no sentence and no author, and refuses a file where one of them is of another kind (scenario 9, #1359 H1)", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);
     const { item } = store.addWorkItem(PLACE);
     const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, base: "release/x", draft: true, held: "The pull request is a draft, and Owlery merges none." };
     expect(store.setWorkItem(item.id, { pullRequest })).toBe(true);
     expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
+    const requested: PullRequest = { ...pullRequest, held: "The changes dana and a deleted account requested hold the merge.", changesHold: ["dana", null] };
+    expect(store.setWorkItem(item.id, { pullRequest: requested })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(requested);
     const { held: _held, ...unheld } = pullRequest;
-    expect(store.setWorkItem(item.id, { pullRequest: { ...unheld, held: null } })).toBe(true);
+    expect(store.setWorkItem(item.id, { pullRequest: { ...unheld, held: null, changesHold: [] } })).toBe(true);
     expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(unheld);
     const { pullRequest: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
     const file = (workItem: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [workItem] }] });
-    for (const wrong of [{ ...pullRequest, base: 3 }, { ...pullRequest, draft: "no" }, { ...pullRequest, held: 1 }]) {
+    for (const wrong of [{ ...pullRequest, base: 3 }, { ...pullRequest, draft: "no" }, { ...pullRequest, held: 1 }, { ...pullRequest, changesHold: "dana" }, { ...pullRequest, changesHold: ["dana", 3] }]) {
       writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: wrong }));
       expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
     }

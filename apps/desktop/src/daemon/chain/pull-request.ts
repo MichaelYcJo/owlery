@@ -7,6 +7,7 @@ import { matchesBranch, mergesInto } from "../../shared/protocol-route";
 import type { BaseTip } from "../base-tip";
 import type { HeadRuns } from "../head-runs";
 import type { MergeMethodRead } from "../merge-method";
+import type { MergeReviews } from "../merge-reviews";
 import type { RouteRows } from "../routing-declaration";
 import { heavyUnreadSays } from "./says";
 
@@ -43,15 +44,20 @@ export interface RepositoryFacts {
   methods: RepositoryMethods;
 }
 
-/** What the watch reads of GitHub for a merge owed on every other condition, through the person's `gh` (`frame/design.md` H1, H3 and H4 of #918): the method the base's rules allow, whether every run of GitHub's Actions on the head has ended and passed, and whether the head holds the base's tip. */
+/** What the watch and the close of a release read of GitHub for a merge owed on every other condition, through the person's `gh` (`frame/design.md` H1, H3 and H4 of #918): the method the base's rules allow, whether every run of GitHub's Actions on the head has ended and passed, and whether the head holds the base's tip. */
 export interface MergeReads {
   method: MergeMethodRead;
   runs: HeadRuns;
   tip: BaseTip;
 }
 
-/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery; or, where `reads` was not given, that the merge is owed on every other condition and waits on `MergeReads`. */
-export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null } | { owed: "read" };
+/** What the watch reads of GitHub for a work item's merge: `MergeReads`, and whose request for changes stands among the pull request's reviews (`merge-reviews.ts`, *Scope* item 2 of #1359). */
+export interface WatchMergeReads extends MergeReads {
+  reviews: MergeReviews;
+}
+
+/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, and `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it; or, where `reads` was not given, that the merge is owed on every other condition and waits on `WatchMergeReads`. */
+export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null; changes?: (string | null)[] } | { owed: "read" };
 
 /** The name of the check Owlery's pull request check posts, which a merge waits for among the newest runs of the checks GitHub lists. */
 export const INSPECTION_CHECK = "inspection";
@@ -72,7 +78,7 @@ export const INSPECTION_CHECK = "inspection";
  * head, the patterns of the branches the person merges
  * (`daemon-repositories.ts#RepositoriesSubject.personMergesOf`), what `github.ts#repositoryFacts` gave, or
  * null where it gave nothing, and what the watch read of GitHub for the merge
- * (`MergeReads`), or null where it has not read it yet. Where the routing
+ * (`WatchMergeReads`), or null where it has not read it yet. Where the routing
  * delegates no merge or the pull request is not open, nothing was asked of
  * Owlery and `why` is null, so an edit of `routing.md` can take the merge
  * away. Otherwise it owes the merge only where the person chose
@@ -83,7 +89,7 @@ export const INSPECTION_CHECK = "inspection";
  * against GitHub's default branch, which the
  * merge is made against; the pull request is no draft; its head is the
  * branch's head the daemon read; the inspection is cleared there; and every
- * newest run of every check GitHub lists passed or was skipped, with
+ * newest run of every check GitHub lists passed, concluded neutral or was skipped, with
  * `INSPECTION_CHECK` concluded `SUCCESS` among them, since a `NEUTRAL` or a
  * `SKIPPED` one judged nothing; and
  * `unread` counts no heavy decision that stands decided and that the
@@ -94,14 +100,18 @@ export const INSPECTION_CHECK = "inspection";
  * made only for a merge owed on every other condition. Given `reads`, it owes
  * the merge, with the method the repository and the base's rules on GitHub
  * allow, the person's default among them where it is (`merge-method.ts`),
- * only where such a method stands, the head holds the base's tip as GitHub
- * holds it, since GitHub runs no check again when a base moves
+ * only where the reviews were read and no review's request for changes
+ * stands among them (`merge-reviews.ts`), such a method stands, the head
+ * holds the base's tip as GitHub holds it, since GitHub runs no check again
+ * when a base moves
  * (`base-tip.ts`), and the newest run of each workflow of GitHub's Actions on
  * the head has ended and passed, since a run that has listed no job yet
  * stands in no list of checks (`head-runs.ts`). Where it
  * does not, `why` is the first of those that fails, as a sentence the window
  * shows, which at the base names the default branch or the patterns that
- * match the base.
+ * match the base. A request for changes is the one hold of `reads` that only
+ * a person's act on GitHub ends, so it is the first of them, and its answer
+ * names in `changes` whose request holds the merge.
  */
 export function mergeOwed(given: {
   merge: RouteRows["merge"];
@@ -114,7 +124,7 @@ export function mergeOwed(given: {
   personMerges: readonly string[];
   facts: RepositoryFacts | null;
   unread: { heavy: number; steps: number };
-  reads: MergeReads | null;
+  reads: WatchMergeReads | null;
 }): MergeOwed {
   const { pullRequest, facts } = given;
   if (given.merge !== "Owlery" || given.destination !== OPEN_PULL_REQUEST || pullRequest.state !== "open") return { owed: false, why: null };
@@ -138,6 +148,7 @@ export function mergeOwed(given: {
   if (given.unread.heavy > 0 || given.unread.steps > 0) return held(heavyUnreadSays);
   const { reads } = given;
   if (reads === null) return { owed: "read" };
+  if (reads.reviews.holds) return reads.reviews.changes.length > 0 ? { owed: false, why: reads.reviews.why, changes: reads.reviews.changes } : held(reads.reviews.why);
   if (reads.method.method === null) return held(reads.method.why);
   if (!reads.tip.holds) return held(reads.tip.why);
   if (!reads.runs.ended) return held(reads.runs.why);

@@ -241,6 +241,17 @@ describe("the daemon's close of a release", () => {
     expect(w.gh.calls().filter((call) => call.startsWith("pr create") || call.startsWith("pr merge") || call.startsWith("merged"))).toEqual([]);
   });
 
+  it("merges and tags a release whose kept answer carries the words of releases 0.9.0 and 0.10.0, as it does under the words now shown (#1395, A14)", async () => {
+    const earlier = releaseOf(1, "0.8.0", "owlery");
+    const stored = { ...earlier, answers: { ...earlier.answers, releaseMerge: { by: "owlery" as const, words: "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them", at: NOW } } };
+    const w = await closing([stored]);
+    const closed = await w.release("0.8.0", (release) => release.state === "closed");
+    const merge = w.remoteAt("refs/heads/main");
+    expect(closed.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: merge, tagged: true, says: null, readAt: NOW });
+    expect(w.remoteAt("refs/tags/v0.8.0")).toBe(merge);
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge"))).toHaveLength(1);
+  });
+
   it("takes the merge as the person's where the answer gave Owlery the merge under words that do not grant it: opens the pull request, never merges or tags it, and waits for the person (round 1's finding 5)", async () => {
     const earlier = releaseOf(1, "0.8.0", "owlery");
     const stored = { ...earlier, answers: { ...earlier.answers, releaseMerge: { by: "owlery" as const, words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet", at: NOW } } };

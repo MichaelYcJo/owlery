@@ -22,7 +22,7 @@ import { carriedOf } from "./carried";
 import { atThird, chainsOf } from "./finding-chains";
 import { convergedOf, foldsOf } from "./judgments";
 import { settlementStands, settlementsOf } from "./settlement";
-import { CLOSING_RECORDS, COMMENTS_FOLDER, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, roundFile, roundNumber } from "./record-names";
+import { CLOSING_RECORDS, COMMENTS_FOLDER, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILERS_READ, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, roundFile, roundNumber } from "./record-names";
 import { openComments, readBatchRecord } from "../comment-batch";
 import { type Failure, type FailureClose, readFailureRecord } from "../gate-failure-record";
 import { ChainStop, firstRefusal } from "./says";
@@ -135,7 +135,7 @@ export function takenWorkSays(taken: Omit<TakenWork, "says">): string {
  * `base.reads` alone. It throws git's words where a name names no commit.
  */
 export async function whyTookUnmerged(worktree: string, head: string, base: ChainBase, own: string | null): Promise<string | null> {
-  const taken = await takenWork(worktree, [...(base.commit === null ? [] : [base.commit]), base.reads], head, own, [ROUTING_TRAILER, EARLIER_ROUTING_TRAILER]);
+  const taken = await takenWork(worktree, [...(base.commit === null ? [] : [base.commit]), base.reads], head, own, ROUTING_TRAILERS_READ);
   return taken === null ? null : takenWorkSays(taken);
 }
 

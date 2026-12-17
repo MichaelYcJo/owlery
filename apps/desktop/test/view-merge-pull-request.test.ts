@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { githubSentence, mergeShown } from "../src/renderer/view/merge-pull-request";
 import { DRAFT_SAYS, NO_INSPECTION_SAYS } from "../src/shared/merge-offer";
 import type { Inspection } from "../src/shared/protocol-chain";
-import type { PullRequest } from "../src/shared/protocol-github";
+import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { LOGIN } from "./view-fixtures";
 
@@ -26,6 +26,33 @@ describe("mergeShown", () => {
     const conflicting = mergeShown(item({ pullRequest: { ...OPEN, mergeState: { mergeable: "CONFLICTING", status: "DIRTY" } } }), IDLE);
     expect(conflicting).toEqual({ act: "merge", label: "Merge", disabled: false, says: `${MERGES} GitHub reports a conflict with main.`, refused: "", wayBack: false });
     expect(mergeShown(item({ pullRequest: { ...OPEN, mergeState: { mergeable: "MERGEABLE", status: "CLEAN" } } }), IDLE)?.says).toBe(MERGES);
+  });
+
+  it("ends the sentence with the logins whose request for changes stands over the review events the pull request stores, oldest first, and keeps the button pressable, at a cleared head and on a hotfix branch", () => {
+    const review = (id: number, author: string | null, state: "approved" | "changes-requested" | "commented", written: string): CommentEvent => ({ kind: "review", id, author, bot: false, review: state, place: null, url: `https://github.com/owner/project/pull/12#pullrequestreview-${String(id)}`, written, since: 1, words: true, taken: null });
+    const stored = (...comments: CommentEvent[]) => item({ pullRequest: { ...OPEN, comments } });
+    const says = (workItem: WorkItem) => mergeShown(workItem, IDLE)?.says;
+    expect(mergeShown(stored(review(1, "dana", "changes-requested", "2026-12-15T09:00:00Z")), IDLE)).toEqual({ act: "merge", label: "Merge", disabled: false, says: `${MERGES} It merges over the changes dana requested.`, refused: "", wayBack: false });
+    expect(says(stored(review(2, "lee", "changes-requested", "2026-12-15T10:00:00Z"), review(1, "dana", "changes-requested", "2026-12-15T09:00:00Z")))).toBe(`${MERGES} It merges over the changes dana and lee requested.`);
+    expect(says(stored(review(1, "dana", "changes-requested", "2026-12-15T09:00:00Z"), review(2, "lee", "changes-requested", "2026-12-15T10:00:00Z"), review(3, "kim", "changes-requested", "2026-12-15T11:00:00Z")))).toBe(`${MERGES} It merges over the changes dana, lee and kim requested.`);
+    expect(says(stored(review(1, null, "changes-requested", "2026-12-15T09:00:00Z")))).toBe(`${MERGES} It merges over the changes a deleted account requested.`);
+    // GitHub's own words come before it.
+    const conflicting = item({ pullRequest: { ...OPEN, mergeState: { mergeable: "CONFLICTING", status: "DIRTY" }, comments: [review(1, "dana", "changes-requested", "2026-12-15T09:00:00Z")] } });
+    expect(says(conflicting)).toBe(`${MERGES} GitHub reports a conflict with main. It merges over the changes dana requested.`);
+    const hotfix = item({ hotfix: { prefix: "hotfix/" }, inspection: null, pullRequest: { ...OPEN, comments: [review(1, "dana", "changes-requested", "2026-12-15T09:00:00Z")] } });
+    expect(mergeShown(hotfix, IDLE, 1)).toMatchObject({ disabled: false, says: "Merges pull request #12 into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix `hotfix/`. 1 pull request has merged that way in this repository. It merges over the changes dana requested." });
+  });
+
+  it("says nothing of a request that a later approval of its login, or no request at all, leaves standing, nor on a button that is not offered", () => {
+    const review = (id: number, author: string, state: "approved" | "changes-requested" | "commented", written: string): CommentEvent => ({ kind: "review", id, author, bot: false, review: state, place: null, url: "", written, since: 1, words: true, taken: null });
+    const says = (...comments: CommentEvent[]) => mergeShown(item({ pullRequest: { ...OPEN, comments } }), IDLE)?.says;
+    expect(says()).toBe(MERGES);
+    expect(says(review(1, "dana", "changes-requested", "2026-12-15T09:00:00Z"), review(2, "dana", "approved", "2026-12-15T10:00:00Z"))).toBe(MERGES);
+    expect(says(review(1, "dana", "approved", "2026-12-15T09:00:00Z"), review(2, "lee", "commented", "2026-12-15T10:00:00Z"))).toBe(MERGES);
+    expect(says(review(1, "dana", "changes-requested", "2026-12-15T09:00:00Z"), review(2, "dana", "commented", "2026-12-15T10:00:00Z"))).toBe(`${MERGES} It merges over the changes dana requested.`);
+    // A pull request an earlier build sent holds no events, and a button that is refused says why alone.
+    expect(mergeShown(item({ pullRequest: OPEN }), IDLE)?.says).toBe(MERGES);
+    expect(mergeShown(item({ inspection: null, pullRequest: { ...OPEN, comments: [review(1, "dana", "changes-requested", "2026-12-15T09:00:00Z")] } }), IDLE)?.says).toBe(NO_INSPECTION_SAYS);
   });
 
   it("disables Merge where the merge is not offered, and says why", () => {
