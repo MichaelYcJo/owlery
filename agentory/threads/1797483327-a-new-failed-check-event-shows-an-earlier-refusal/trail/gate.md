@@ -31,3 +31,10 @@ The gate at ea8e24011d37 ran the typecheck and every test file for the change si
 run: ea8e24011 against 8ef368789
 plugin: 0.61.1
 ```
+
+The gate at c4c17d7e5993 ran no test file for the change since its last run at ea8e24011d37: passed.
+
+```iadd
+run: c4c17d7e5 against 862f02a9f
+plugin: 0.61.1
+```
