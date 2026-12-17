@@ -16,7 +16,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter, RoleFeature } from "../src/daemon/adapters/adapter";
-import { timeWords } from "../src/daemon/usage-hold";
+import { timeWords } from "../src/shared/protocol-accounts";
 import type { RoleStage } from "../src/shared/protocol-roles";
 import { askBlock, clean, noted, roles } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";

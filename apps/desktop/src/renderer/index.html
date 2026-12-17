@@ -98,7 +98,7 @@
       /* How many commits a branch gained since the person last looked. */
       .badge { flex: none; display: inline-flex; align-items: center; height: var(--space-6); padding: 0 5px; border-radius: var(--radius-chip); background: var(--badge); color: var(--badge-ink); font-size: var(--size-caption); font-weight: 600; }
       .badge:empty { display: none; }
-      /* On a line, how many decisions made without asking the person has not seen, how many reversals wait for a stage, and that a word of the person's was not committed where its commit failed. Once the line's text is at its floor, this is the one part of the row that gives way, cut from its end so its count stays in view; its whole words stand in its title. The words are set in the face of the line's own text: in a fixed-width face they leave that text less room. */
+      /* On a line, how many decisions made without asking the person has not seen, how many reversals wait for a stage, and that a word of the person's was not committed where its commit failed. Once the line's text is at its floor and the words of a spend expected past a budget are gone, this is the one part of the row that gives way, cut from its end so its count stays in view; its whole words stand in its title. The words are set in the face of the line's own text: in a fixed-width face they leave that text less room. */
       .line .decided { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-size: var(--size-caption); color: var(--ink-faint); white-space: nowrap; }
       .line .decided:empty { display: none; }
       /* On a selected line the count is in the muted ink, as the line's age is: the faint ink does not stand apart from a selected ground. */
@@ -351,7 +351,7 @@
       .lines h2 .word { color: var(--ink-muted); }
       .lines h2 .count { font-weight: 500; }
       .lines ul { display: flex; flex-direction: column; padding: 0 var(--space-4); }
-      /* A line is two rows: the state's icon, the title and the state's age, and under them one text, the count of the decisions, the setup's words, the badge and the inspection's place. Its edge is the theme's, a whole shadow at rest and another where it is selected. */
+      /* A line is two rows: the state's icon, the title and the state's age, and under them one text, the count of the decisions, the setup's words, the words of a spend expected past a budget, the badge and the inspection's place. Its edge is the theme's, a whole shadow at rest and another where it is selected. */
       .line { display: flex; flex-direction: column; justify-content: center; gap: 1px; box-sizing: border-box; width: 100%; height: var(--line-height); padding: 0 10px; border-radius: var(--radius-line); box-shadow: var(--line-edge); text-align: left; }
       /* The pointer over a line gives it a ground and selects nothing. */
       .line:hover { background: var(--hover); transition: background-color var(--motion); }
@@ -414,13 +414,16 @@
       .line .issue { flex: none; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-faint); }
       .line .issue:hover { text-decoration: underline; }
       .line.selected .issue { color: var(--ink-muted); }
-      /* The second row's text is a question the work item is parked with, the sentence of a chain that stopped, the agent's, a commit's subject or, in the fixed-width typeface, the branch. It takes what the marks after it leave and never less than its floor; with a basis of 0 it never shrinks, so a row that overflows takes the whole overflow from the decision mark. */
+      /* The second row's text is a question the work item is parked with, the sentence of a chain that stopped, the agent's, a commit's subject or, in the fixed-width typeface, the branch. It takes what the marks after it leave and never less than its floor; with a basis of 0 it never shrinks, so a row that overflows takes the whole overflow from the words of a spend expected past a budget, then from the decision mark. */
       .line .says { flex: 1 1 0; min-width: var(--line-says-least); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
       .line .says.branch { font-size: var(--size-caption); }
       /* The setup's words after the text, in the failure's colour where it failed. */
       .line .setup { flex: none; font-size: var(--size-caption); color: var(--ink-muted); }
       .line .setup.failed { color: var(--state-failed); }
       .line .setup:empty { display: none; }
+      /* After the setup's words, "Likely over budget" where the daemon expects the work item to spend past a budget the person set. Once the line's text is at its floor these words give way first, cut from their end: their shrink stands so far above the decision mark's that the mark keeps its width, to a small fraction of a pixel, until they are gone. Their whole words stand in the part's title and its name to a screen reader. */
+      .line .expected { flex: 0 100000 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-caption); color: var(--ink-muted); }
+      .line .expected:empty { display: none; }
       .list-empty { padding: 18px; color: var(--ink-muted); }
       /* A draft release's row and a failed tag's row in the inbox's last group, rows of a list of records: no ground and the theme's edge at rest, the title and the age on the first row, and under them the tag and the repository. A draft's press opens the draft on GitHub, and a failed tag's opens its run there. */
       .draft, .failed-tag { display: flex; flex-direction: column; gap: 1px; box-sizing: border-box; width: 100%; padding: var(--space-3) 10px; border-radius: var(--radius-line); box-shadow: var(--line-edge); text-align: left; }
@@ -1022,7 +1025,7 @@
       #usage-panel button:hover { background: var(--hover); transition: background-color var(--motion); }
       #usage-panel button:active { background: var(--pressed); }
       #usage-panel .usage-window { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-5); font-size: var(--size-second); }
-      #usage-panel .usage-window .window-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #usage-panel .usage-window .window-name { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #usage-panel .usage-window .window-says { flex: 1 1 auto; min-width: 0; font-size: var(--size-caption); color: var(--ink-muted); }
       #usage-panel .usage-says { padding: 0 var(--space-5); font-size: var(--size-caption); color: var(--ink-muted); overflow-wrap: anywhere; }
       #usage-panel .usage-runs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 0 var(--space-5); font-size: var(--size-caption); color: var(--ink-muted); }
