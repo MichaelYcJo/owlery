@@ -177,7 +177,7 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * with its judgment (`recordRouteJudgment`), and a routing that names a
  * framer with its frame (`recordFrame`).
  * It commits the files it wrote together and nothing else, on the branch,
- * with the trailer `IADD-Routing:` that names the directory, under the bounds
+ * with the trailer `AICD-Routing:` that names the directory, under the bounds
  * given (`worktree-stands.ts#commitPaths`), and gives the directory. It throws,
  * with a sentence, where the worktree holds no records root, where two
  * directories name the branch, where the directory holds an `issue.md`

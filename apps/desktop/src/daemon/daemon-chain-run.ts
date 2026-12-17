@@ -521,7 +521,7 @@ export class ChainRunSubject {
    * `build-stages.ts#buildStage`). The crafter commits the phase's code
    * and tests and writes its record, and once the session has ended the
    * daemon fills the phase's Status cell and commits the records with the
-   * trailer `IADD-Built-By:` and the id the session named
+   * trailer `AICD-Built-By:` and the id the session named
    * (`build-stages.ts#recordBuild`). Where one check does not hold it
    * commits nothing and the stage fails with a sentence that says which,
    * what the stage left staying as the next build's draft. It gives the
@@ -572,7 +572,7 @@ export class ChainRunSubject {
    * and the worktree holds no change outside the work item's directory.
    * Where one does not hold, nothing is committed. The record's commit
    * carries each decision the prompt gave as reversed, written `applied`
-   * with the branch's head after the pass, and the trailer `IADD-Built-By:`
+   * with the branch's head after the pass, and the trailer `AICD-Built-By:`
    * with the id the crafter's session named, where it named one that a
    * verdict block can name (`record-blocks.ts#isSessionId`): a later inspection
    * reads the sessions that built the work from that trailer. It gives the
@@ -876,8 +876,8 @@ export class ChainRunSubject {
    * The sessions that built the work are `the session` where the
    * `Implementation` row of the `routing.md` the head holds reads so, then
    * the id of each build stage's and each fix pass's session, read from the trailer
-   * `IADD-Built-By:`, from `AICD-Built-By:` of a commit written under the
-   * method's new name, and from `Seal-Built-By:` of a commit written before
+   * `AICD-Built-By:`, from `IADD-Built-By:` of a commit written under the
+   * method's earlier name, IADD, and from `Seal-Built-By:` of a commit written before
    * the rename to IADD, of the commits on the inspected commit's own line that
    * neither the work item's base commit nor the base the branch left holds,
    * so of none of the base's commits, whether a merge,

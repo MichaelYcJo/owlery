@@ -478,7 +478,7 @@ describe("a work item's chain", () => {
         { subject: "chore: record the person's reversal of decision 1", body: TRAILER, paths: [DECISIONS] },
         { subject: "fix: end the greeting", body: "", paths: ["feature.txt"] },
         // The pass's session is the case's fifth, after two proofers, a crafter and an inspector.
-        { subject: "chore: record the fix pass of round 2", body: `${TRAILER}\nIADD-Built-By: fake-5`, paths: [DECISIONS] },
+        { subject: "chore: record the fix pass of round 2", body: `${TRAILER}\nAICD-Built-By: fake-5`, paths: [DECISIONS] },
         { subject: "chore: record review round 3", body: TRAILER, paths: [`${DIRECTORY}/trail/rounds/round-3.md`] },
         { subject: "chore: record the broad gate's run", body: TRAILER, paths: [`${DIRECTORY}/trail/gate.md`] },
         VERDICT_COMMIT,
@@ -518,7 +518,7 @@ describe("a work item's chain", () => {
       expect(commitsAfterMain(a.worktree).slice(2)).toEqual([
         { subject: "chore: record review round 1", body: TRAILER, paths: [record(1), refusals].sort() },
         { subject: "fix: end the greeting", body: "", paths: ["feature.txt"] },
-        { subject: "chore: record the fix pass of round 1", body: `${TRAILER}\nIADD-Built-By: fake-2`, paths: [record(1), refusals].sort() },
+        { subject: "chore: record the fix pass of round 1", body: `${TRAILER}\nAICD-Built-By: fake-2`, paths: [record(1), refusals].sort() },
         { subject: "chore: record review round 2", body: TRAILER, paths: [record(2)] },
         { subject: "chore: record the broad gate's run", body: TRAILER, paths: [`${DIRECTORY}/trail/gate.md`] },
         // The inspector's session was refused no call, so the verdict's commit carries no row.

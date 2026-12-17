@@ -67,7 +67,7 @@ check: apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-ro
 | Owl Chain 전체 | Whole Owl Chain | Owl Chain 뼈대의 모든 단계: 지적 수정을 곁들인 리뷰 회차, 전체 검사, 검수 | `Review` `through the review chain`, `Inspection` `the inspector`. `Inspection` 행이 없는 라우팅도 같게 읽습니다 | 사람, 또는 경로를 맡았을 때의 orchestrator |
 | 검수만 | Inspection only | 리뷰 회차 없이 전체 검사와 검수 | `Review` `straight to the PR`, `Inspection` `the inspector` | 사람, 또는 orchestrator |
 | 리뷰만 | Review only | 지적 수정을 곁들인 리뷰 회차만 돌고, 전체 검사와 검수는 없습니다. 체인은 `reviewed` 단계에서 끝나고, 그 브랜치의 PR은 `Not cleared: the work item's route takes no inspection`이라는 제목으로 검사에서 실패합니다 | `Review` `through the review chain`, `Inspection` `none`, `Destination` `stop before the pull request` | 사람, 또는 사람이 고른 목적지를 그대로 두는 orchestrator |
-| 직접 경로 | Direct, no records | 사람의 칸에서 에이전트 하나가 하고, `agentory/threads/` 아래에 디렉터리를 두지 않습니다. 커밋마다 `IADD-Routing: no work item`으로 끝나고, 검사는 그 PR을 `Not judged: no work item is declared`로 통과시킵니다 | `routing.md` 없음 | 사람만. orchestrator는 맡은 경로를 기록을 둔 채 직접으로 판단할 수 있으며, 그 방식은 아래 문단이 밝힙니다 |
+| 직접 경로 | Direct, no records | 사람의 칸에서 에이전트 하나가 하고, `agentory/threads/` 아래에 디렉터리를 두지 않습니다. 커밋마다 `AICD-Routing: no work item`으로 끝나고, 검사는 그 PR을 `Not judged: no work item is declared`로 통과시킵니다 | `routing.md` 없음 | 사람만. orchestrator는 맡은 경로를 기록을 둔 채 직접으로 판단할 수 있으며, 그 방식은 아래 문단이 밝힙니다 |
 
 **orchestrator에게 맡긴** 경로("Leave it to the orchestrator")는 따로 선 경로가 아닙니다. orchestrator는 작업이 끝났는지를 누가 정하는지, 결과가 틀리면 무엇을 잃는지, 작업이 얼마나 크고 얼마나 분명히 적혀 있는지를 따져 작업의 뼈대가 둔 경로 가운데 하나, Owl Chain의 뼈대에서는 Owl Chain 전체, 검수만, 리뷰만, 직접 가운데 하나를 고르고 그 근거를 적습니다. 판단하기 전까지 routing에는 Owl Chain 전체의 행과, 판단이 아직 없는 `route` 블록이 들어 있습니다. 판단은 `Review`와 `Inspection`을 고른 경로로 다시 쓰고(직접은 `Review` `straight to the PR`와 `Inspection` `none`), 블록에 그 날짜, 읽은 커밋 또는 `nothing built`, 근거를 채웁니다. 다른 행은 그대로 두며, 사람이 고른 목적지와 머지도 그렇습니다. 직접으로 판단한 작업은 작업 디렉터리를 그대로 두고 리뷰 회차도 전체 검사도 검수도 돌리지 않으며, 브랜치에 만든 것이 있으면 그 판단은 사람이 볼 일을 `decisions.md`에 단계로 남깁니다. 검수가 없는 경로는 목적지가 무엇이든 브랜치에서 끝납니다. Owlery의 체인은 검수가 통과한 head에서만 PR을 열고, Owlery는 검수한 것만 머지하기 때문입니다. 만들기 전에 내린 검수만 판단과 직접 판단은, 만든 diff를 보고 다시 내립니다. 사람은 블록을 지우는 행 수정으로 끼어들거나, 묶음의 경로 질문에 판단과 다른 경로를 답해 끼어듭니다. 그 답은 행을 고쳐 쓰고 블록을 뺍니다. 블록이 없는 routing에는 판단이 요구되지 않습니다. 판단한 경로를 그대로 답하면 블록은 남고, 그 판단이 만든 뒤의 diff에서 다시 요구되면 그때 다시 내립니다.
 check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/routing-declaration.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/chain-command-stages.test.ts
@@ -83,7 +83,7 @@ check: apps/desktop/test/protocol.test.ts apps/desktop/test/view-settings.test.t
 
 **`Inspection`은 `the inspector`나 `none`으로, `Merge`는 `the person`이나 `Owlery`로 답합니다.** 두 행은 `Planning`, `Implementation`, `Automation`처럼 있어도 없어도 됩니다. 행이 없거나, 두 번 적혔거나, 다른 답을 담으면 `the inspector`와 `the person`으로 읽으므로, 두 행이 생기기 전에 쓴 라우팅은 전과 같게 읽힙니다. `stop before the pull request` 아래의 `Merge` 행은 `the person`으로 읽습니다. 머지에는 PR이 있어야 하기 때문입니다.
 
-**직접 경로는 창의 작업을 그대로 두고, 기록에는 작업을 만들지 않습니다.** 창에서 작업은 브랜치, worktree, 그리고 inbox의 줄입니다. 기록에서 작업은 `agentory/threads/` 아래의 디렉터리이고, 직접 경로는 그것을 쓰지 않습니다. 그래서 트레일러 `IADD-Routing: no work item`과 검사의 제목 `Not judged: no work item is declared`는 기록의 작업을 말하고, 창은 이 경로를 "Direct, no records"라고 부릅니다.
+**직접 경로는 창의 작업을 그대로 두고, 기록에는 작업을 만들지 않습니다.** 창에서 작업은 브랜치, worktree, 그리고 inbox의 줄입니다. 기록에서 작업은 `agentory/threads/` 아래의 디렉터리이고, 직접 경로는 그것을 쓰지 않습니다. 그래서 트레일러 `AICD-Routing: no work item`과 검사의 제목 `Not judged: no work item is declared`는 기록의 작업을 말하고, 창은 이 경로를 "Direct, no records"라고 부릅니다.
 check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/decision-record.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/role-bundle-texts.test.ts
 
 **뼈대는 자기가 돌리는 단계의 경로를 두고, 라우팅의 행이 뼈대가 돌리지 않는 단계를 밝히면 작업은 멈춥니다.** `rounds-then-inspection`은 위의 모든 경로를 둡니다. `inspection-alone`은 `Review` 행이 `straight to the PR`인 경로, 곧 검수만과 판단된 직접이 쓰는 행을 두고, orchestrator에게 맡긴 경로는 판단되기 전까지 둡니다. 이 뼈대에서 `Review` 행이 `through the review chain`인 라우팅은 멈춤을 뺀 모든 단계를 멈춥니다. 그 문장은 `routing.md`, 그 행, 뼈대, 뼈대가 두는 경로를 밝히고, 읽히지 않는 `Models` 행이 단계를 멈추는 것과 같습니다. Owlery는 그 때문에 행을 고쳐 쓰지 않고, 사람이 "Route…"로 경로를 바꿉니다. 경로의 판단, 묶음의 경로 질문, 칸의 경로 질문은 뼈대가 두는 경로만 내놓습니다. 칸의 경로에 아무도 답하지 않으면 체인 명령은 `rounds-then-inspection`에서는 Owl Chain 전체를, `inspection-alone`에서는 검수만을 씁니다. PR 검사는 `Review` 행을 읽고 워크플로는 읽지 않으며, 리뷰 회차를 밝힌 라우팅의 브랜치에 회차 기록이 없으면 거절합니다.
@@ -150,10 +150,10 @@ PR 검사는 `decisions.md`를 읽지 않습니다. 그래서 창에서 검수�
 
 ### trailer
 
-- `IADD-Routing: <작업>`은 단계를 기록하는 커밋마다 있습니다.
-- `IADD-Built-By: <세션>`은 페이즈나 수정 패스를 기록하는 커밋에 그것을 만든 세션을 밝힙니다.
-- IADD로 이름을 바꾸기 전에 쓴 커밋에는 `Seal-Routing:`이나 `Seal-Built-By:`가 있습니다. 검사는 `IADD-Routing:` 옆에서 `Seal-Routing:`도 읽고, 데몬은 `IADD-Built-By:` 옆에서 `Seal-Built-By:`도 읽으며, Owlery는 둘 다 쓰지 않습니다.
-- 방법론의 새 이름 AICD로 쓴 커밋에는 `AICD-Routing:`이나 `AICD-Built-By:`가 있습니다. 검사와 데몬은 `IADD-Routing:`, `Seal-Routing:` 옆에서 `AICD-Routing:`도 읽고, 데몬은 `IADD-Built-By:`, `Seal-Built-By:` 옆에서 `AICD-Built-By:`도 읽으며, Owlery는 AICD의 키를 둘 다 쓰지 않습니다. 읽는 쪽은 저마다 읽는 키를 Owlery가 쓰는 키와 따로 적으므로, 쓰는 키를 바꿔도 모든 키를 계속 읽습니다.
+- `AICD-Routing: <작업>`은 단계를 기록하는 커밋마다 있습니다.
+- `AICD-Built-By: <세션>`은 페이즈나 수정 패스를 기록하는 커밋에 그것을 만든 세션을 밝힙니다.
+- IADD로 이름을 바꾸기 전에 쓴 커밋에는 `Seal-Routing:`이나 `Seal-Built-By:`가 있습니다. 검사는 `AICD-Routing:`, `IADD-Routing:` 옆에서 `Seal-Routing:`도 읽고, 데몬은 `AICD-Built-By:`, `IADD-Built-By:` 옆에서 `Seal-Built-By:`도 읽으며, Owlery는 둘 다 쓰지 않습니다.
+- 방법론의 이전 이름 IADD로 쓴 커밋에는 `IADD-Routing:`이나 `IADD-Built-By:`가 있습니다. 검사와 데몬은 `AICD-Routing:`, `Seal-Routing:` 옆에서 `IADD-Routing:`도 읽고, 데몬은 `AICD-Built-By:`, `Seal-Built-By:` 옆에서 `IADD-Built-By:`도 읽으며, Owlery는 IADD의 키를 둘 다 쓰지 않습니다. 읽는 쪽은 저마다 읽는 키를 Owlery가 쓰는 키와 따로 적으므로, 쓰는 키를 바꿔도 모든 키를 계속 읽습니다.
   check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/stage-records.test.ts apps/desktop/test/daemon-reads-records.test.ts
 
 ### 검수와 그 검사

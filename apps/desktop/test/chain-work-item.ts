@@ -16,7 +16,7 @@ export const NAME = "1795388700-cleared-work";
 export const DIRECTORY = `agentory/threads/${NAME}`;
 
 /** The trailer each commit of the daemon's in that work item carries. */
-export const TRAILER = `IADD-Routing: ${NAME}`;
+export const TRAILER = `AICD-Routing: ${NAME}`;
 
 /** The heading of the record of a round of that work item. */
 export const HEADING = (round: number): string => `# Review round ${String(round)}: ${NAME}`;

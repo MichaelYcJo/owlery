@@ -56,7 +56,7 @@ describe("the commit of the person's change of the route in the work item's view
     expect(storedItems(runDir)[0]?.routeChange).toEqual({ grounds: "One file of copy.", at: NOW });
     d.agentEvent(pane, "Stop", {});
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: CHANGED, body: "IADD-Routing: 1795925900-routed", paths: [`${place}/routing.md`] });
+    expect(newest(a.worktree)).toEqual({ subject: CHANGED, body: "AICD-Routing: 1795925900-routed", paths: [`${place}/routing.md`] });
     expect(git(a.worktree, "show", `HEAD:${place}/routing.md`)).toContain("| Review | straight to the PR |\n");
     await routeRests(c, a.id, null);
     // The store clears the change once its commit has ended; the next change carries the same time on the case's clock, so it waits for that.

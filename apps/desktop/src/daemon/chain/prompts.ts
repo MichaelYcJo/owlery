@@ -12,7 +12,7 @@ import { ISSUE_FILE } from "../issue-record";
 import { BUILD_AFTER } from "../prerequisites-record";
 import { INSPECTION_FILE, runHeading } from "../inspection-records";
 import { CHECK_INPUTS_KEY, TESTS_READING_KEY } from "../records-place";
-import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, ROUTING_TRAILER, phaseFile, roundFile } from "./record-names";
+import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
 import { listed, listedWords } from "./says";
 import type { MergeAfter } from "../round-commits";
 import type { WorkflowChanged } from "../workflow-choice";
@@ -25,7 +25,7 @@ import type { Carried, Reversal, Settlement } from "./step";
 export const PROMPT_DIFF_CHARS = 200_000;
 
 /** The rule a role session that is given another branch's name or a commit to make is told: what a merge of another work item's branch brings, and how that work is taken. */
-export const TAKES_NO_UNMERGED_WORK = `Merge no other work item's branch before it has squash-merged into the base: its commits carry that work item's \`${ROUTING_TRAILER}:\` trailers, which the pull request check refuses, and they stay on the branch after its squash merge. Read that work with \`git show <branch>:<path>\`, and once it has squash-merged, merge the base.`;
+export const TAKES_NO_UNMERGED_WORK = `Merge no other work item's branch before it has squash-merged into the base: its commits carry that work item's routing trailers, which the pull request check refuses, and they stay on the branch after its squash merge. Read that work with \`git show <branch>:<path>\`, and once it has squash-merged, merge the base.`;
 
 /** A stage's prompt: what a window shows of it, and what the agent is given after that. */
 export interface StagePrompt {

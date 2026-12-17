@@ -77,7 +77,7 @@ describe("the chain command", () => {
     expect(await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual({ recorded: "inspection", run: 1, verdict: "cleared", says: null, commit: gate.head });
 
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
-    expect(commitsAfterMain(on.repo).slice(1).map(({ body }) => body)).toEqual(Array.from({ length: 4 }, () => "IADD-Routing: 1795388700-greet"));
+    expect(commitsAfterMain(on.repo).slice(1).map(({ body }) => body)).toEqual(Array.from({ length: 4 }, () => "AICD-Routing: 1795388700-greet"));
     expect(read(join(on.repo, DIRECTORY, "inspection.md"))).toContain(["Verdict: cleared", "built-by: the session", "inspected-by: agent-inspector", "model: owl-large", `rules: owlery ${VERSION}`, "workflow: owl-chain", "inspector: owl-chain", "```"].join("\n"));
     expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 1, commit: gate.head });
     expect(await workItemInspection({ worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main }, head(on.repo))).toEqual({ state: "cleared", commit: gate.head, why: null });
@@ -277,7 +277,7 @@ describe("the chain command", () => {
     expect(read(passes[2]?.prompt)).not.toContain("second finding");
   });
 
-  it("records a fix pass's closes from the answer's file, each placed in its finding's section, with the pass's session in the `IADD-Built-By` trailer, refuses a call with no file with the usage and an answer that closes a finding twice or a record the session edited with the stage's sentence, owes the verifying round, and names that session among the builders of the verdict, which a judging id that is a builder's or `the session` is refused for (#869 H3, S8)", async () => {
+  it("records a fix pass's closes from the answer's file, each placed in its finding's section, with the pass's session in the `AICD-Built-By` trailer, refuses a call with no file with the usage and an answer that closes a finding twice or a record the session edited with the stage's sentence, owes the verifying round, and names that session among the builders of the verdict, which a judging id that is a builder's or `the session` is refused for (#869 H3, S8)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
     const first = await on.said(["owed"]);
@@ -332,7 +332,7 @@ describe("the chain command", () => {
     expect([read(join(on.repo, record)), status(on.repo)]).toEqual([committed, []]);
     expect(head(on.repo)).toBe(fixed);
     expect(await on.said(["fix-pass", passed, "--by", "agent-crafter"])).toMatchObject({ recorded: "fix-pass", round: 1, open: [] });
-    expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of round 1", body: "IADD-Routing: 1795388700-greet\nIADD-Built-By: agent-crafter" });
+    expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of round 1", body: "AICD-Routing: 1795388700-greet\nAICD-Built-By: agent-crafter" });
     const why = "Why it matters: finding 1 leaves a sentence with no end.\n";
     expect(read(join(on.repo, record))).toBe(committed.replace(why, `${why}${closeBlock(`fixed ${fix}`)}`));
 

@@ -48,7 +48,7 @@ describe("a work item made from an issue", () => {
     // One commit on the base, holding the three files of the new directory and nothing else.
     expect(git(repo, "rev-list", "--count", `main..${branch}`).trim()).toBe("1");
     expect(git(repo, "show", "--name-only", "--format=", branch).trim().split("\n")).toEqual([`agentory/threads/${name}/${RECORD_FILE}`, `agentory/threads/${name}/issue.md`, `agentory/threads/${name}/routing.md`]);
-    expect(git(repo, "log", "-1", "--format=%B", branch)).toContain(`\n\nIADD-Routing: ${name}\n`);
+    expect(git(repo, "log", "-1", "--format=%B", branch)).toContain(`\n\nAICD-Routing: ${name}\n`);
     const record = git(repo, "show", `${branch}:agentory/threads/${name}/issue.md`);
     expect(record).toContain("\nissue: 7\n");
     expect(record).toContain("\n````markdown\nSteps:\n```\nrun it\n```\n````\n");
@@ -438,7 +438,7 @@ describe("a work item made from an issue", () => {
     const created = await c.message("workItemCreated", (m) => m.requestId === 1);
     expect(created.workItem).toMatchObject({ branch: "picked", ownsBranch: false, issue: { number: 7 } });
     expect(git(repo, "show", "--name-only", "--format=", "picked").trim().split("\n")).toEqual([`agentory/threads/1-picked/${RECORD_FILE}`, "agentory/threads/1-picked/issue.md"]);
-    expect(git(repo, "log", "-1", "--format=%B", "picked")).toContain("\n\nIADD-Routing: 1-picked\n");
+    expect(git(repo, "log", "-1", "--format=%B", "picked")).toContain("\n\nAICD-Routing: 1-picked\n");
     const tip = git(repo, "rev-parse", "carried").trim();
     c.send(create(repo, 2, { branch: "carried", title: "Carried" }));
     expect((await c.message("error", (m) => m.requestId === 2)).message).toBe("agentory/threads/1-carried/issue.md stands already, so the work item carries an issue, and it takes no second one");

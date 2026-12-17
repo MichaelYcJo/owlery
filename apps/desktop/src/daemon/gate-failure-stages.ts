@@ -204,7 +204,7 @@ export async function failureStage(place: Place, standing: Standing, failure: Fa
  * record of the work item's directory a pass writes that no commit holds, `gaps.md`, `changelog.md`, the files of
  * `frame/` and the shots of `screenshots/`, the records and shots the pass corrected or took again (`stage-commit.ts#commitRecords`, `corrected`), in the
  * worktree's turn, with the subject `chain/record-names.ts#failurePassSubject`
- * and the trailer `IADD-Built-By:` with `builtBy` where that is an id a
+ * and the trailer `AICD-Built-By:` with `builtBy` where that is an id a
  * verdict block can name (`record-blocks.ts#isSessionId`), where each of
  * these holds: the worktree's head descends from the head the order was read
  * at (`standing.head`), so a pass that rewrote a commit of the branch leaves

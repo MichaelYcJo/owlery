@@ -659,7 +659,7 @@ describe("the pull request stage of a work item's chain", () => {
     // The routing's commit after the cleared commit owes the inspection on it, so the chain starts again and its inspector waits. The watch reads no pull request of a running chain, and merges nothing meanwhile, though GitHub's view now names the head the change made.
     await c.until(() => (inspections === 2 ? true : undefined));
     const moved = head(a.worktree);
-    expect(git(a.worktree, "log", "--format=%s%n%n%b", `${at}..${moved}`).trim()).toBe(`chore: record the person's change of the work item's route\n\nIADD-Routing: ${name}`);
+    expect(git(a.worktree, "log", "--format=%s%n%n%b", `${at}..${moved}`).trim()).toBe(`chore: record the person's change of the work item's route\n\nAICD-Routing: ${name}`);
     expect(git(a.worktree, "show", "--name-only", "--format=", moved).trim()).toBe(`agentory/threads/${name}/routing.md`);
     expect(c.workItem(a.id)?.chain?.state).toBe("running");
     stood.gh.answer("view", viewAt(moved));

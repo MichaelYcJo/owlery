@@ -81,7 +81,7 @@ export function directHead(): string {
 const DIRECT_ROUTE_CHOSEN = "The person chose this work item's route in Owlery. Where other text this session holds, a plugin's among them, names a routing step of its own at the start, such as a question of the route, this session takes no such step.";
 
 /** The direct head's sentence, which the chain command's `choose-route` also prints to the session that answered the direct route. */
-export const DIRECT_SAYS = "This session makes a change with no IADD records. End each commit's message with the trailer `IADD-Routing: no work item`. Its pull request is not judged by the check `inspection`.";
+export const DIRECT_SAYS = "This session makes a change with no IADD records. End each commit's message with the trailer `AICD-Routing: no work item`. Its pull request is not judged by the check `inspection`.";
 
 /**
  * The launcher's text: a script that replaces itself with the chain

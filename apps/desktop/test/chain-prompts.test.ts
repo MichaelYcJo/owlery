@@ -167,7 +167,7 @@ describe("a stage's prompt", () => {
       "- `owlery/other`: issue #12, its directory `agentory/threads/1795388800-other`, with `frame/design.md`",
       "- `owlery/plain`: its directory `agentory/threads/1795388900-plain`, with no `frame/design.md`",
       "- `owlery/bare`: its branch's head holds no directory of its own",
-      "Merge no other work item's branch before it has squash-merged into the base: its commits carry that work item's `IADD-Routing:` trailers, which the pull request check refuses, and they stay on the branch after its squash merge. Read that work with `git show <branch>:<path>`, and once it has squash-merged, merge the base.",
+      "Merge no other work item's branch before it has squash-merged into the base: its commits carry that work item's routing trailers, which the pull request check refuses, and they stay on the branch after its squash merge. Read that work with `git show <branch>:<path>`, and once it has squash-merged, merge the base.",
       "",
       `Name in the \`build-after:\` block of \`${frame}/plan.md\` the issue of each work item whose pull request has to merge into the base before this work item's build can start, or write \`build-after: none\`, as your definition states. Owlery starts no build of this work item before each issue it names has merged, and refuses the frame where the block does not read.`,
       "",

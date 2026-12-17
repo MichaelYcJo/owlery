@@ -58,7 +58,7 @@ export const AT_ONCE: InTurn = (act) => act();
  * the files of `screenshots/` (`shot-links.ts#SHOTS_FOLDER`), the records and
  * the shots a crafter's pass corrected or took again and left, together and nothing else
  * (`worktree-stands.ts#commitPaths`) under the place's bounds, with the subject given, the trailer
- * `IADD-Routing:` that names the directory, and below it each trailer the
+ * `AICD-Routing:` that names the directory, and below it each trailer the
  * stage gives. It throws a `ChainStop` with what a write refused, or with
  * git's first words where the commit failed, a hook's refusal among them:
  * the files then stand written and not committed.

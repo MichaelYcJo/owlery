@@ -261,8 +261,8 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
 
 /**
  * Reads what a crafter's build of a phase left and commits the phase's
- * records (`chain/record-names.ts#buildSubject`), with `IADD-Routing:`,
- * `IADD-Built-By:` with `builtBy`, and the rows of the calls the stage's rule
+ * records (`chain/record-names.ts#buildSubject`), with `AICD-Routing:`,
+ * `AICD-Built-By:` with `builtBy`, and the rows of the calls the stage's rule
  * refused, where each of these holds: neither a commit of the phase, from its
  * start or from the head the prompt named, whichever stands earlier
  * (`phaseCommits`), so the stage's own commits are read whatever the start,
@@ -477,7 +477,7 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * pass hands back its closes again: in the daemon's chain the next pass, and
  * in a pane the same call with the answer's file. The record's commit carries each decision the step gave as reversed, written
  * `applied` with the branch's head after the pass, and the trailer
- * `IADD-Built-By:` with `builtBy`, where that is an id a verdict block can
+ * `AICD-Built-By:` with `builtBy`, where that is an id a verdict block can
  * name (`record-blocks.ts#isSessionId`): a later inspection reads the sessions
  * that built the work from that trailer. `applied` runs once the reversals
  * are written, before the commit. It gives the questions the answer asks

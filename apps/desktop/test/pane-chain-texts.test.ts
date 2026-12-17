@@ -44,7 +44,7 @@ describe("directHead", () => {
       [
         "# Owlery: this session makes a change with no records",
         "",
-        "This session makes a change with no IADD records. End each commit's message with the trailer `IADD-Routing: no work item`. Its pull request is not judged by the check `inspection`.",
+        "This session makes a change with no IADD records. End each commit's message with the trailer `AICD-Routing: no work item`. Its pull request is not judged by the check `inspection`.",
         "",
         "The person chose this work item's route in Owlery. Where other text this session holds, a plugin's among them, names a routing step of its own at the start, such as a question of the route, this session takes no such step.",
         "",

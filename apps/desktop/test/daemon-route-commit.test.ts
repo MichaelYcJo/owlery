@@ -51,7 +51,7 @@ describe("the commit of the person's change of the route in the work item's view
     c.send({ type: "changeRoute", requestId: 1, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "The diff is one file\nof copy." });
     await c.message("done", (m) => m.requestId === 1);
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's change of the work item's route", body: `IADD-Routing: ${name}`, paths: [`${place}/routing.md`] });
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's change of the work item's route", body: `AICD-Routing: ${name}`, paths: [`${place}/routing.md`] });
     const text = git(a.worktree, "show", `HEAD:${place}/routing.md`);
     expect(text).toContain("| Review | straight to the PR |\n| Destination | open the pull request |\n| Inspection | the inspector |\n");
     expect(text).toContain(`\nA note the person wrote.\n\nChanged ${DAY} by the person, in the work item's view: "Inspection only" and "Open the pull request". Grounds: The diff is one file of copy.\n`);

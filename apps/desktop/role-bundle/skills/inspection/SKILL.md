@@ -106,7 +106,7 @@ follows the base that record names, whatever is passed.
 **Another work item's work is taken through the base, once it has
 squash-merged.** Merge no other work item's branch before it has
 squash-merged into the base: its commits carry that work item's
-`IADD-Routing:` trailers, which the pull request check refuses, and they
+routing trailers, which the pull request check refuses, and they
 stay on the branch after its squash merge. Read that work with
 `git show <branch>:<path>`, and once it has squash-merged, merge the base.
 Where the branch already took such a commit, `owed` refuses with a sentence
