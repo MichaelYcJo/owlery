@@ -41,3 +41,32 @@ The audited commit is `18ff1b2b0`, the worktree's HEAD when the run started. The
 target: 18ff1b2b0 against 8eb5c549e
 Verdict: withheld reason: frame/plan.md Judgments of the run, the row on the title's prefix added by the orchestrator in 18ff1b2b0, says in its Grounds cell that "a case of apps/desktop/test/dialog-foot.test.ts presses Save in a window shorter than the dialog without scrolling"; HEAD's dialog-foot.test.ts holds no case that presses Save, and the case that meets the issue's third Done when item is the S1 case of apps/desktop/test/machine-dialog.test.ts opening "keeps a cap a person types and saves with no scroll first", so the body quotes a wrong coordinate for that item to the merge decider
 ```
+
+## The second run
+
+The audited commit is `99b00b179`, the worktree's HEAD when the run started. The base `release/v0.10.0` resolved through `origin/release/v0.10.0` to `e8252a35b`. The newest block above names `18ff1b2b0`, which HEAD descends from. `git -C <root> log --ignore-submodules=none --no-merges --name-only 18ff1b2b0..HEAD ^e8252a35b` exited 0 and listed `1aacacfcc` (`inspection.md`), `13941fdc2` (`frame/plan.md`) and `99b00b179` (`trail/gate.md`). None touches a path under `trail/rounds/`, and the records root stands in the worktree, so this run reads the block's reason and what changed since it, as `agents/inspector.md` *The inspection covers HEAD, and a re-run audits what came after* states. The worktree's `git status --porcelain` printed nothing before this file was written.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The newest block's reason: the corrected prefix row names the case that presses Save in a window shorter than the dialog with no scroll | `frame/plan.md` *Judgments of the run*, the prefix row as `13941fdc2` rewrote it | `git -C <root> diff 18ff1b2b0..HEAD -- agentory/threads/<item>/`; `grep -n` of the case's title and of the helpers `save` and `inShortWindow` in `apps/desktop/test/machine-dialog.test.ts` | holds: the case at `machine-dialog.test.ts:155` opens "keeps a cap a person types and saves with no scroll first". It runs in `inShortWindow` (`:130`), which sets the window to the least width and a height shorter than the dialog and holds the dialog taller than its box at `scrollTop` 0 (`:137`), then `save` (`:56`) presses `#machine-submit` with no scroll and waits for the dialog to close (executed) |
+| The same row's second clause: `apps/desktop/test/dialog-foot.test.ts` holds every dialog's foot in reach | the same row | `grep -n` of the cases of `dialog-foot.test.ts` | holds: the case at `dialog-foot.test.ts:63` opens "keeps each shown button of every dialog's foot whole in the dialog and the window" (executed) |
+| Round 3's `should` is deferred to #1406, as the row says | the same row | `gh issue view 1406 --json state,title` | holds: open, the issue of the records dialog's case (executed) |
+| No other statement of the same fact in the outgoing records still names `dialog-foot.test.ts` as pressing Save | the records step 4 lists | `git -C <root> grep -n -F 'presses Save'` and `git -C <root> grep -n -F 'dialog-foot.test.ts'` over `frame/`, `changelog.md` and `gaps.md`, a sample under rule 12 and rule 19 | holds: `frame/design.md:34`, `:61` and `:78` name `machine-dialog.test.ts` for the press of Save, and the rows of `frame/plan.md` that name `dialog-foot.test.ts` claim no press of Save (executed) |
+| The merge of the base, `e670828d5`, resolved no path by hand | the prompt; `git log` | `git -C <root> show --remerge-diff --format=%h e670828d5` | holds: it printed the commit and no path (executed) |
+| The `executed` claims that the files of the suite pass, the S1 case's file and `dialog-foot.test.ts` among them, at the audited commit | the prefix row; `trail/phases/phase-1.md` | none: the broad run of `trail/gate.md` at `e670828d5`, which only `trail/gate.md` follows, answered them | holds: its newest run ran the typecheck and 246 test files for the change since `4d49b25cc`, failed in `file-edit.test.ts` and `pane-links.test.ts`, and passed when it ran those two again. No line of the record names a file `failing in one run of two`, and the record holds no `on-base:` line (read) |
+| No close is owed a confirmation | the newest block; `skills/code-review/scripts/chain_check.py#CONFIRMATION_OWED` | `python3 skills/code-review/scripts/chain_check.py --baseline e8252a35b --root <root> --inspecting` | holds: exit 0. It named no finding owed a confirmation, only the newest block's withheld verdict and `13941fdc2` after it, which this run audits. The newest block holds no `confirms:` line (executed) |
+
+## The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/plan.md` *Judgments of the run*, the row on the title's prefix, as `13941fdc2` rewrote it | the merge decider, through the body's quote of its `Judgment` and `Grounds` cells | HEAD's `machine-dialog.test.ts` and `dialog-foot.test.ts`; issue #1377's *Done when* | holds: the third *Done when* item ("A case presses Save in a window shorter than the dialog without scrolling first") is the S1 case the row now names, and the first item is the case of every dialog's foot it names beside it. The commit is the fix the newest block asked for, in the records alone, and it says what the reason asked |
+| `frame/design.md` `## Rule changes` after the merge | the settle | `git -C <root> diff 18ff1b2b0 HEAD -- docs/design.md docs/design.ko.md apps/desktop/src/renderer/index.html` | holds: the merge's changes to these files are the base's rows of the records list and the inspection sheet and the sheet's chain columns. They touch no line of the row "A dialog" or of the dialog's rules, and the `to` sentence on a field and a refusal coming into sight above the foot still stands once in `docs/design.md` |
+| `routing.md`, `changelog.md`, `gaps.md`, `frame/questions.md`, *Phases* and *Operational impact* | the chain's route, the release note, the merge decider and the settle | the commits since `18ff1b2b0` | holds: no commit since that block touched them or the code they state |
+
+```iadd
+target: 99b00b179 against e8252a35b
+Verdict: cleared
+```
