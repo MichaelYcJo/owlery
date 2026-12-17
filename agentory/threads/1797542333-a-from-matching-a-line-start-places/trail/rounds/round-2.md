@@ -58,6 +58,11 @@ The search on the evidence line lists each statement of the two-case rule outsid
   citing that form;
 ```
 
+```iadd
+verdict: fixed 3a4638975
+answer: The form's sentence and the proofer's bullet now name a later remove whose from quotes only part of a line an earlier to wrote, and a from that the earlier operations left in the section more than once, beside the two cases they named. The case at role-bundle-review.test.ts has the title and both strings updated. It was shown red with agentic red --from HEAD~1 over each text alone: over the form it failed at the assertion on the form's sentence (line 584), over the proofer's file at the assertion on the bullet (line 590). The real-path row of gaps.md now owes a proofer a later change that writes an earlier file twice, a from that places nowhere, a remove of the line's start, a from left twice, and no finding on a pair kept whole; its Q1 row and changelog.md name the same cases. Inputs the replaced bullet handled: a from gone from the section, a to that restates an earlier addition; both are still named. The search for each statement of the two-case rule over apps/desktop and this work item's records, apart from round records, was read again; it is a sample under rule 19.
+```
+
 ### 2. The plan's phase row still has the proofer name a later operation that drops an earlier addition, and the row recording the frame's correction is no correction row
 
 ```iadd
@@ -83,6 +88,11 @@ its proofer names, before the inspection, a later operation that places nowhere 
 
 <!-- changelog.md:3, its last sentence replaced -->
 The role bundle's texts now say how two operations on one line stand, and the proofer names, before the inspection, a later operation that places nowhere or writes an earlier addition again.
+```
+
+```iadd
+verdict: fixed 3a4638975
+answer: changelog.md's lead paragraph now says the proofer names, before the inspection, a later operation that places nowhere or writes an earlier addition again, or removes only part of a line an earlier addition extends. The Delivers cell of phase 1 and the correction row of frame/plan.md were rewritten by the orchestrator at 381a2d66c and are not edited here.
 ```
 
 ## Confirmations
