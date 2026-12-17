@@ -10,7 +10,9 @@
 // whole inside the dialog's box and inside the window, on the dialog's own
 // ground with room of it above the buttons and the card's edge in sight
 // beside the foot and under it, and the dialog's last part above
-// the foot stands whole above the buttons at the end of the scroll.
+// the foot stands whole above the buttons at the end of the scroll. Last, a
+// refusal a draw writes again in the words it holds leaves the records
+// dialog's gate field where the person scrolled it.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { LEAST_WIDTH, WINDOW_SIZE } from "../src/main/window-size";
 import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
@@ -27,6 +29,8 @@ const FOOT = `((dialog) => {
 
 /** The window's main process: its one window. */
 const WINDOW = "electron.BrowserWindow.getAllWindows()[0]";
+/** A window's height, in points, under the records dialog's height with the four files of its case, so the dialog scrolls. */
+const SHORT_HEIGHT = 560;
 
 describe.skipIf(process.platform !== "darwin")("the foot of every dialog in the built app", () => {
   let app: BuiltApp;
@@ -129,5 +133,62 @@ describe.skipIf(process.platform !== "darwin")("the foot of every dialog in the 
       await app.until(`innerWidth === ${String(WINDOW_SIZE.width)} && innerHeight === ${String(WINDOW_SIZE.height)}`, "the window at the app's own size");
     }
     expect(held).toEqual(held.map(({ id }) => ({ id, scrolls: true, foot: true, wholeAtTop: true, roomAbove: true, edge: true, wholeAtEnd: true, ground: true, lastAbove: true })));
+  });
+
+  it("leaves the field a person scrolled to in sight where a draw writes a refusal again in the words it holds, as the records dialog draws its refusal at each key in its gate field and at each push of the daemon's lists (#1377)", async () => {
+    try {
+      await windowOf(SHORT_HEIGHT);
+      const shown = await app.evaluate<{ scrolls: boolean; before: boolean; after: boolean; scrolled: boolean }>(`(async () => {
+        const dialog = document.getElementById("records-dialog");
+        const files = document.getElementById("records-files");
+        const label = document.getElementById("records-gate-label");
+        const blocked = document.getElementById("records-blocked");
+        const gate = document.getElementById("records-gate");
+        // A plan of four files, each drawn as the dialog draws a file it would write, and the gate's field shown, as at a repository whose plan is blocked.
+        files.replaceChildren(...[1, 2, 3, 4].map((n) => {
+          const part = document.createElement("section");
+          const path = Object.assign(document.createElement("span"), { className: "path", textContent: "file-" + String(n) });
+          const text = Object.assign(document.createElement("pre"), { textContent: Array.from({ length: 40 }, (_, line) => "line " + String(line)).join("\\n") });
+          part.append(path, text);
+          return part;
+        }));
+        label.hidden = false;
+        dialog.showModal();
+        dialog.scrollTop = 0;
+        // The refusal written as the dialog's draw writes it.
+        const say = () => {
+          blocked.textContent = "The plan is blocked.";
+          blocked.hidden = false;
+        };
+        say();
+        await ${FRAMES_PAST};
+        const scrolls = dialog.scrollHeight > dialog.clientHeight;
+        // The person puts the keyboard in the gate's field and scrolls it into sight.
+        gate.focus();
+        gate.scrollIntoView({ block: "nearest" });
+        await ${FRAMES_PAST};
+        const inBox = () => {
+          const box = gate.getBoundingClientRect();
+          const view = dialog.getBoundingClientRect();
+          return box.top >= view.top && box.bottom <= view.bottom && gate.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+        };
+        const before = inBox();
+        const top = dialog.scrollTop;
+        say();
+        await ${FRAMES_PAST};
+        const after = inBox();
+        const scrolled = dialog.scrollTop !== top;
+        dialog.close();
+        files.replaceChildren();
+        label.hidden = true;
+        blocked.textContent = "";
+        blocked.hidden = true;
+        return { scrolls, before, after, scrolled };
+      })()`);
+      expect(shown).toEqual({ scrolls: true, before: true, after: true, scrolled: false });
+    } finally {
+      await app.evaluateMain(`${WINDOW}.setContentSize(${String(WINDOW_SIZE.width)}, ${String(WINDOW_SIZE.height)})`);
+      await app.until(`innerWidth === ${String(WINDOW_SIZE.width)} && innerHeight === ${String(WINDOW_SIZE.height)}`, "the window at the app's own size");
+    }
   });
 });

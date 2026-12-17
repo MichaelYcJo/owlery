@@ -2,8 +2,9 @@
 // request: where the dialog shows a refusal and the button that sent it, the
 // requests it waits on, its opening, its request, and the answer that closes
 // it or shows a refusal in it. Beside them stand whether a dialog or a menu
-// is open, the repository a dialog is open on, and how long a dialog waits
-// after a key before it asks the daemon for a plan.
+// is open, the repository a dialog is open on, how long a dialog waits
+// after a key before it asks the daemon for a plan, and when a dialog's
+// refusal comes into sight.
 import type { ClientMessage } from "../shared/protocol";
 import type { Repository } from "../shared/protocol-repository";
 import { codeNodes, held, request, send } from "./shared";
@@ -66,6 +67,44 @@ export function answered(requestId: number, refusal: string | null): boolean {
     of.button.disabled = false;
   }
   return true;
+}
+
+/**
+ * Brings a dialog's refusal into sight above the dialog's foot where the
+ * dialog stands scrolled away from it, as at a Save pressed at the top of a
+ * dialog taller than the window, so the person reads why the dialog stayed
+ * open (issue #1377; docs/design.md, the row "A dialog"). It watches the words
+ * put into each refusal of a dialog, whoever writes them, and scrolls where a
+ * refusal takes words it did not hold, or words written in the task of a
+ * press that submits the refusal's dialog, as a Save pressed twice on one
+ * value writes them. A draw that writes the words a refusal already holds, as
+ * the records, release and adoptions dialogs write theirs at each draw of the
+ * daemon's lists and the records dialog at each key, moves no scroll the
+ * person made. A refusal taken away moves nothing, and one of a closed or
+ * hidden dialog has no box, so the engine scrolls nothing for it. The page's
+ * start calls it once.
+ */
+export function refusalsInSight(): void {
+  // The dialog whose form a press submits, until the press's task ends: the form's own listener writes its refusal in that task, and the watch reads the words in the task's microtasks, before the timer's task.
+  let pressed: Element | null = null;
+  document.addEventListener(
+    "submit",
+    (event) => {
+      pressed = event.target instanceof Element ? event.target.closest("dialog") : null;
+      setTimeout(() => {
+        pressed = null;
+      });
+    },
+    true,
+  );
+  for (const refusal of document.querySelectorAll<HTMLElement>('dialog [role="alert"]')) {
+    let held = refusal.textContent;
+    new MutationObserver(() => {
+      const words = refusal.textContent;
+      if (words !== "" && (words !== held || pressed?.contains(refusal) === true)) refusal.scrollIntoView({ block: "nearest" });
+      held = words;
+    }).observe(refusal, { childList: true });
+  }
 }
 
 /** Whether a dialog's request is with the daemon, unanswered. Its button stays off meanwhile, whatever the dialog's own choices say. */

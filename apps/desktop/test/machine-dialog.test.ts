@@ -165,23 +165,31 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     expect(limits()).toBe("{}");
   });
 
-  it("shows the refusal of a Save pressed with no scroll first, in a window shorter than the dialog, whole in the dialog above its foot, and moves no scroll where a refusal is taken away (#1377)", async () => {
+  it("shows the refusal of a Save pressed with no scroll first, in a window shorter than the dialog, whole in the dialog above its foot, shows it again at a second Save in the same words, and moves no scroll where a refusal is written again in the words it holds or taken away (#1377)", async () => {
     const kept = limits();
+    /** The dialog's scroll after the person scrolls it back to the top and `write` sets the refusal's words, once the frames after it have passed. */
+    const scrollAfter = (write: string): Promise<number> =>
+      app.evaluate<number>(`(async () => {
+        const dialog = document.getElementById("machine-dialog");
+        dialog.scrollTop = 0;
+        const refusal = document.getElementById("machine-error");
+        refusal.textContent = ${write};
+        await ${FRAMES_PAST};
+        return dialog.scrollTop;
+      })()`);
     await inShortWindow(async () => {
       await type("panes", "17");
       await app.click("#machine-submit");
       await app.until(`document.getElementById("machine-error").textContent !== ""`, "the refusal");
       expect(await inSight("machine-error")).toBe(true);
-      // The person scrolls back to the top, and the refusal is taken away, as the page takes one away at a request or while a person types: the dialog stays where the person put it.
-      expect(
-        await app.evaluate<number>(`(async () => {
-          const dialog = document.getElementById("machine-dialog");
-          dialog.scrollTop = 0;
-          document.getElementById("machine-error").textContent = "";
-          await ${FRAMES_PAST};
-          return dialog.scrollTop;
-        })()`),
-      ).toBe(0);
+      // A second Save on the same value writes the same words, and the person who scrolled back to the top reads them again.
+      expect(await scrollAfter("refusal.textContent")).toBe(0);
+      await app.click("#machine-submit");
+      expect(await inSight("machine-error")).toBe(true);
+      // Once the press's task has ended, the refusal written again in the words it holds, as a draw of a dialog writes its refusals, leaves the dialog where the person put it.
+      expect(await scrollAfter("refusal.textContent")).toBe(0);
+      // The refusal taken away, as the page takes one away at a request or while a person types, leaves the dialog where the person put it.
+      expect(await scrollAfter(`""`)).toBe(0);
       await app.click("#machine-cancel");
       await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
     });

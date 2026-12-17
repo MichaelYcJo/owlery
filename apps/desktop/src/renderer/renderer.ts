@@ -74,7 +74,7 @@ import { forgetEdits, takeFileSaved, takeSaveRefusal } from "./file-edit";
 import { takeCommentKey, takeLineComments, takeLineCommentsChanged, takeLineCommentsRefusal, takeLineCommentsSent } from "./line-comments";
 import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
 import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
-import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
+import { repositoryOf, dialogOpen, ask, answered, opened, refusalsInSight } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs, redrawSettingsReady } from "./repository-dialogs";
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
@@ -894,11 +894,6 @@ initRecords();
 initConversations();
 initAdoptions();
 initRelease();
-// A refusal a dialog shows comes into sight above the dialog's foot where the dialog stands scrolled away from it, as at a Save pressed at the top of a dialog taller than the window, so the person reads why the dialog stayed open (issue #1377). The page watches the words put into each refusal, whoever writes them, and a refusal taken away moves nothing. A refusal of a closed dialog, or one hidden, has no box, and the engine scrolls nothing for it.
-for (const refusal of document.querySelectorAll<HTMLElement>('dialog [role="alert"]')) {
-  new MutationObserver(() => {
-    if (refusal.textContent !== "") refusal.scrollIntoView({ block: "nearest" });
-  }).observe(refusal, { childList: true });
-}
+refusalsInSight();
 
 void connect();
