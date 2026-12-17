@@ -93,7 +93,7 @@ describe("the role bundle", () => {
       "A `cleared` verdict confirms each of them, and one the inspector does not confirm is named in a `withheld` reason, after which the next start owes the verifying round.",
       "A `withheld` verdict stops it with the reason. What the reason names is fixed, and the chain is started again on the fixed head, in the pane's session or by Owlery's daemon.",
       "the closing records follow",
-      "The closing records are `trail/gate.md`, `inspection.md` and `trail/refusals.md`",
+      "The closing records are `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md` and each file directly in the work item's directory whose name matches `pr.*.md`, the `pr.<lang>.md` beside `pr.md`: every other file on the branch is one the inspector audited, the rows `trail/refusals.md` gains with the verdict are Owlery's account of the inspector's own stage, and `pr.md` and `pr.<lang>.md` are a text Owlery copies into no body, which a run under the AgenticSeal plugin writes after the cleared verdict as a report that no party clears.",
       "The inspector then runs on the new head and appends its block, and the broad gate runs first only where the commits since its newest run changed a path of its input, which `Check inputs` of `agentory/config.json` names.",
     ]) expect(form, named).toContain(named);
     for (const gone of ["The broad gate and the inspector then run on the new head", "owes the gate and a new run", "No inspection without the broad run at HEAD"]) expect(`${form} ${definition} ${read("skills/core/SKILL.md")}`, gone).not.toContain(gone);
@@ -238,7 +238,7 @@ describe("the role bundle", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     const form = read("docs/forms/the-inspection.md").replace(/\s+/gu, " ");
     for (const named of [
-      "except a commit touching only the closing records, `trail/gate.md`, `inspection.md` and `trail/refusals.md`, and a merge of the base whose resolution git made, which owes no new run.",
+      "except a commit touching only the closing records, `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md` and each `pr.<lang>.md` directly in the work item's directory, and a merge of the base whose resolution git made, which owes no new run.",
       "a merge that a person resolved by hand, and one whose resolution cannot be read, owe the run like any other commit",
     ]) expect(definition, named).toContain(named);
     for (const named of [
