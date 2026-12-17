@@ -12,7 +12,11 @@
 // beside the foot and under it, and the dialog's last part above
 // the foot stands whole above the buttons at the end of the scroll. Last, a
 // refusal a draw writes again in the words it holds leaves the records
-// dialog's gate field where the person scrolled it.
+// dialog's gate field where the person scrolled it, and a press of the
+// release dialog's form, and a draw the window held over it, that write its
+// notice again in the words it holds leave the dialog where the person
+// scrolled it, while a press that writes the form's own refusal again brings
+// it into sight.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { LEAST_WIDTH, WINDOW_SIZE } from "../src/main/window-size";
 import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
@@ -31,6 +35,8 @@ const FOOT = `((dialog) => {
 const WINDOW = "electron.BrowserWindow.getAllWindows()[0]";
 /** A window's height, in points, under the records dialog's height with the four files of its case, so the dialog scrolls. */
 const SHORT_HEIGHT = 560;
+/** A window's height, in points, under the release dialog's height with none of its daemon's data, so the dialog scrolls and its notice at the top stands out of sight at the end of the scroll. */
+const RELEASE_HEIGHT = 480;
 
 describe.skipIf(process.platform !== "darwin")("the foot of every dialog in the built app", () => {
   let app: BuiltApp;
@@ -187,6 +193,92 @@ describe.skipIf(process.platform !== "darwin")("the foot of every dialog in the 
       })()`);
       expect(shown).toEqual({ scrolls: true, before: true, after: true, scrolled: false });
     } finally {
+      await app.evaluateMain(`${WINDOW}.setContentSize(${String(WINDOW_SIZE.width)}, ${String(WINDOW_SIZE.height)})`);
+      await app.until(`innerWidth === ${String(WINDOW_SIZE.width)} && innerHeight === ${String(WINDOW_SIZE.height)}`, "the window at the app's own size");
+    }
+  });
+
+  it("moves no scroll the person made where a press of a dialog's form, or a draw the window held over the press, writes another refusal of the dialog again in the words it holds, as the release dialog draws its notice after the press of \"Open the release\", nor where the form's own refusal is written again in its words after a press that left it as it stood, and brings that refusal into sight where a press writes it again (#1377)", async () => {
+    /** The dialog's scroll once the frames after the last write have passed. */
+    const scrollNow = (): Promise<number> => app.evaluate<number>(`(async () => { await ${FRAMES_PAST}; return document.getElementById("release-dialog").scrollTop; })()`);
+    try {
+      await windowOf(RELEASE_HEIGHT);
+      const opened = await app.evaluate<{ scrolls: boolean; end: number; noticeOut: boolean }>(`(async () => {
+        const dialog = document.getElementById("release-dialog");
+        const notice = document.getElementById("release-notice");
+        const form = document.getElementById("release-form");
+        // The notice written as the dialog's draw writes it (./release-dialog, showRelease), in the words it holds at each draw.
+        window.__releaseNotice = () => {
+          notice.textContent = "The daemon could not read releases.json.";
+          notice.hidden = false;
+        };
+        // The presses the form took, each a submit of the form.
+        window.__releasePresses = 0;
+        window.__releasePressed = () => {
+          window.__releasePresses += 1;
+        };
+        form.addEventListener("submit", window.__releasePressed);
+        dialog.showModal();
+        window.__releaseNotice();
+        await ${FRAMES_PAST};
+        const scrolls = dialog.scrollHeight > dialog.clientHeight;
+        // The person scrolls to the dialog's end, where the release's fields stand above its foot.
+        dialog.scrollTop = dialog.scrollHeight;
+        await ${FRAMES_PAST};
+        return { scrolls, end: dialog.scrollTop, noticeOut: notice.getBoundingClientRect().bottom <= dialog.getBoundingClientRect().top };
+      })()`);
+      expect([opened.scrolls, opened.noticeOut]).toEqual([true, true]);
+      // A press whose listener draws the dialog after it asks, as the form's own listener calls showRelease after `ask`. With no repository here the form's own listener returns before it asks, so a listener of the case draws in its place.
+      await app.evaluate(`document.getElementById("release-form").addEventListener("submit", window.__releaseNotice)`);
+      await app.click("#release-submit");
+      const inPress = await scrollNow();
+      await app.evaluate(`document.getElementById("release-form").removeEventListener("submit", window.__releaseNotice)`);
+      // A draw of the daemon's lists the window held while the mouse was down runs in a task the release schedules before the click that submits (./press, holdDraws).
+      await app.evaluate(`document.addEventListener("pointerup", () => setTimeout(window.__releaseNotice), { capture: true, once: true })`);
+      await app.click("#release-submit");
+      const held = await scrollNow();
+      expect([inPress, held]).toEqual([opened.end, opened.end]);
+      // The form's own refusal, written again in its words by the press, as the form's listener writes a refused opening (./release-dialog), comes into sight from the top of the dialog, here with the press sent by a script.
+      const again = await app.evaluate<number>(`(async () => {
+        const dialog = document.getElementById("release-dialog");
+        const form = document.getElementById("release-form");
+        const refusal = document.getElementById("release-error");
+        window.__releaseRefusal = () => {
+          refusal.textContent = "Type the release's version.";
+        };
+        window.__releaseRefusal();
+        await ${FRAMES_PAST};
+        dialog.scrollTop = 0;
+        await ${FRAMES_PAST};
+        form.addEventListener("submit", window.__releaseRefusal);
+        form.requestSubmit(document.getElementById("release-submit"));
+        form.removeEventListener("submit", window.__releaseRefusal);
+        await ${FRAMES_PAST};
+        return dialog.scrollTop;
+      })()`);
+      expect(again).toBeGreaterThan(0);
+      // A press that leaves the form's own refusal as it stood, as the form's listener does with no repository, and then the same words written outside a press, leave the dialog where the person scrolled it.
+      await app.evaluate(`document.getElementById("release-dialog").scrollTop = 0`);
+      await app.click("#release-submit");
+      const after = await app.evaluate<number>(`(async () => {
+        const dialog = document.getElementById("release-dialog");
+        dialog.scrollTop = 0;
+        await ${FRAMES_PAST};
+        window.__releaseRefusal();
+        await ${FRAMES_PAST};
+        return dialog.scrollTop;
+      })()`);
+      expect([after, await app.evaluate<number>("window.__releasePresses")]).toEqual([0, 4]);
+    } finally {
+      await app.evaluate(`(() => {
+        const dialog = document.getElementById("release-dialog");
+        if (dialog.open) dialog.close();
+        document.getElementById("release-form").removeEventListener("submit", window.__releasePressed);
+        const notice = document.getElementById("release-notice");
+        notice.textContent = "";
+        notice.hidden = true;
+        document.getElementById("release-error").textContent = "";
+      })()`);
       await app.evaluateMain(`${WINDOW}.setContentSize(${String(WINDOW_SIZE.width)}, ${String(WINDOW_SIZE.height)})`);
       await app.until(`innerWidth === ${String(WINDOW_SIZE.width)} && innerHeight === ${String(WINDOW_SIZE.height)}`, "the window at the app's own size");
     }
