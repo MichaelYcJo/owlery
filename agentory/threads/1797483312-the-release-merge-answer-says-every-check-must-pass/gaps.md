@@ -5,7 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | closed the built-app run on the real path for the issue's two *Done when* items | `OWLERY_BACKGROUND=1 pnpm run test:app` in `apps/desktop` at 8697078d5 ended 0 with 52 files passed and 7 skipped; `test/release-dialog.test.ts` passed its 3 tests, among them the dialog's menu holding H1's words and the open release kept with the words of releases 0.9.0 and 0.10.0 listed with no asked sentence and no button. `pnpm --filter @owlery/desktop run screenshots` ended 0 at the same commit, and the view `release` shows H1's words in Owlery's answer. The skipped files are other views and measurements, which the run does not reach |
-| The `Fast checks` key's command: `agentory/config.json` holds no such key, so no run was taken | the orchestrator |
+| closed The `Fast checks` key's command: `agentory/config.json` holds no such key, so no run was taken | `git grep -n 'Fast checks' HEAD -- agentory/config.json`, run by the orchestrator at `4c10798ac`, printed no line and exited 1: the repository names no `Fast checks` command, so none stands to run |
 
 ## Not done
 
