@@ -7,13 +7,14 @@
 // reaches GitHub and no case starts an agent or a pane. The press refused
 // while a pane's stage stands is `daemon-merge-pull-request-pane.test.ts`'s.
 import { readFileSync, renameSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DRAFT_SAYS } from "../src/shared/merge-offer";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { repoView } from "./chain-delegated";
 import { COMMENTS_CALL, PULL_REQUEST_URL, callKind } from "./chain-run";
-import { NOW, commitAll, write } from "./chain-work-item";
+import { NOW, commitAll, head, write } from "./chain-work-item";
 import { pressing } from "./merge-pull-request-cases";
 import { git } from "./repositories";
 import { pause } from "./waits";
@@ -159,6 +160,34 @@ describe("the press of Merge", () => {
     expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, under: "cleared" });
     await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
     expect(p.c.workItem(p.a.id)?.pullRequest).toEqual({ ...before, state: "merged" });
+  });
+
+  it("stores the pull request merged with no hold where the read after the merge fails, though the watch's merge read stored a hold while gh pr merge was asked (S4 of #1342)", async () => {
+    // A hotfix branch whose routing delegates the merge, so the watch's merge read holds it, as the head holds no cleared inspection.
+    const delegate = (worktree: string): void => {
+      git(worktree, "branch", "-m", HOTFIX);
+      const path = git(worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((name) => name.endsWith("/routing.md")) ?? "";
+      write(worktree, path, readFileSync(join(worktree, path), "utf8").replace("| Destination | open the pull request |\n", "| Destination | open the pull request |\n| Inspection | the inspector |\n| Merge | Owlery |\n").replace("| Branch | owlery/cleared-work |", `| Branch | ${HOTFIX} |`));
+      commitAll(worktree, "chore: delegate the merge");
+    };
+    const p = await pressing(() => ({}), {}, { branch: HOTFIX, route: { route: "inspection", destination: "merge", answeredAt: NOW } }, delegate);
+    const now = head(p.a.worktree);
+    p.gh.answer("view", viewed(now));
+    p.gh.answer("repo", repoView("MERGE"));
+    p.gh.answer("merge", { held: true });
+    const answer = p.press(1);
+    await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
+    // The watch reads while the merge is asked, and its merge read stores why the merge is held.
+    p.c.send({ type: "readLists", requestId: 10 });
+    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.held ? true : undefined));
+    const before = p.c.workItem(p.a.id)?.pullRequest;
+    expect(before).toHaveProperty("held");
+    p.gh.answer("view", { err: "HTTP 502", exit: 1 });
+    p.gh.release("merge");
+    expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, under: "hotfix" });
+    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
+    const { held: _, ...kept } = before!;
+    expect(p.c.workItem(p.a.id)?.pullRequest).toEqual({ ...kept, state: "merged" });
   });
 
   it("keeps the text of a failed check that the daemon read while the press's gh pr view was held, in what it stores, and reads that text no second time (S1 of #1342)", async () => {
