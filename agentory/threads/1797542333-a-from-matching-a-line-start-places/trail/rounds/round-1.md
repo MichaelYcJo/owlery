@@ -41,6 +41,11 @@ The frame told the build to do this. *Scope* item 3 (`frame/design.md:34`) and t
   text as a finding, citing that form;
 ```
 
+```iadd
+verdict: fixed 0ae0be08d
+answer: The form's sentence at the-rule-changes.md and the proofer's bullet at proofer.md now name the two cases H1 loses text in, a later `to` that writes again what an earlier `to` added and a later `from` that places nowhere, and name no pair the placement keeps whole. The case at role-bundle-review.test.ts pins both texts. It was shown red against each text as e47e3c02e holds it, through two `agentic red` runs, one over the form (failing at the form's assertion) and one over the proofer's file (failing at `expected '--- name: proofer ...' to contain '- each ...'`). gaps.md's real-path row now asks for a scenario H1 loses (an earlier file written twice, a `from` that places nowhere) and for none on the pair that loses nothing, its Q1 row names the same two cases, and changelog.md says the same. The search for the old wording over apps/desktop and this work item's records, apart from this round's record, finds none left; the search is a sample under rule 19. The role-bundle review, frame, texts, app, claude-roles and role-session files ran green (90 passed, 6 skipped).
+```
+
 ## Confirmations
 
 What matched: whether what worked before still works. Nothing in the repository calls the removed units. `git grep -n -I -e apply_op -e rule_changes -- ':!agentory'` named `apply_op` only in the new case, and the search of *Verified by* in `frame/plan.md` (`git grep ... -F -e apply_op -e _last_row ... -- pr-check`) exited 1 and printed nothing (executed). `pr-check/skills/settle/scripts/rule_changes.py` at the target loads and parses a `change` block with no error and has no `apply_op` attribute (executed, `python3 -I -c` over `parse`). `pattern` is still called by `copies` at `rule_changes.py:418` (read). `lib/tables.py` is still loaded by `.github/scripts/rules.py:115` (read). The docstring of `pr-check/lib/tables.py:9-10` still names "the row `settle --draft` places (`skills/settle/scripts/rule_changes.py`)" as a caller. It lists the plugin's callers, as its entries for `settle.py` and `pact_check.py` do, and neither file stands in this folder. No step acts on it, so it is no finding.
