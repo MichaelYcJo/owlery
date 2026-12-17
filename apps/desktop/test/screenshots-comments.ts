@@ -14,7 +14,9 @@
 // failed check's event, reads its comments and stores their events, and the
 // view's pull request section draws the failed check's row with the box that
 // picks it, asks for the comments' texts and draws them, with the buttons
-// that hand the picked rows to the crafter and set them aside. Its leave takes
+// that hand the picked rows to the crafter and set them aside, and ends the
+// button's sentence with the request for changes lee made, which the press
+// merges over, where the section is scrolled to its foot. Its leave takes
 // both files back and presses the refresh again, so the next read gives no
 // failed check and nothing written, and every other view draws the pull
 // request as the scene stores it.
@@ -32,11 +34,19 @@ const COMMENTS_FILE = (): string => join(app.userData, "run", "sample-gh.comment
 const FINISHED_ID = WORK_ITEMS.findIndex(({ title }) => title === FINISHED) + 1;
 /** The part of the view's pull request section that lists what others wrote. */
 const PART = "#pull-request-comments";
+/** The button's offer, and the end of its sentence once lee's review is among the stored events. */
+const OFFER = "#pull-request-offer";
+const MERGES_OVER = "It merges over the changes lee requested.";
 /** The row of the failed check in the view's pull request section. */
 const CHECK_ROW = "#pull-request-list li.failed-check";
 
 /** The authors of the rows, the people's oldest first and then the bot's, as the stand-in's answer gives them. */
 const AUTHORS = ["lee", "kim", "ana", "coverage-report"];
+
+/** Whether a call the stand-in noted is one of the reads the finished work item's delegated merge makes besides the repository's default branch (`repo view`): the reviews of the pull request, the rules on its base, the runs at its head and its head's comparison with the base. */
+export function readsForTheMerge(call: string): boolean {
+  return call.startsWith("api graphql ") && call.includes("query MergeReviews(") || call.startsWith("api repos/{owner}/{repo}/rules/branches/") || call.startsWith("api repos/{owner}/{repo}/actions/runs?head_sha=") || call.startsWith("api repos/{owner}/{repo}/compare/");
+}
 
 /** The ways to the front and back of the view. */
 export const commentViews: { show: Record<CommentsView, () => Promise<void>>; leave: Partial<Record<CommentsView, () => Promise<void>>> } = {
@@ -51,8 +61,10 @@ export const commentViews: { show: Record<CommentsView, () => Promise<void>>; le
       await app.until(`[...document.querySelectorAll("${PART} li.comment .author")].map((author) => author.textContent).join() === ${JSON.stringify(AUTHORS.join())} && [...document.querySelectorAll("${PART} li.comment .comment-text")].length === ${String(AUTHORS.length)} && !document.querySelector("${PART} .comments-says") && document.querySelector("${CHECK_ROW} .check-pick") !== null`, "the failed check's row with its box, and the rows of what others wrote, each with its text");
       // A pick of the failed check and of the review, so the shot holds both boxes ticked and the buttons pressable.
       await app.evaluate(`document.querySelector("${CHECK_ROW} .check-pick").click(); document.querySelector("${PART} li.comment input").click()`);
-      // The section is scrolled to the failed check's row, so the shot holds that row with its box over the people's rows.
-      await app.evaluate(`document.querySelector("${CHECK_ROW}").scrollIntoView({ block: "start" })`);
+      // The button's sentence ends with the request the stored review events give, which the press merges over, while the daemon's delegated merge waits for it (the line's row `changes`).
+      await app.until(`document.querySelector("${OFFER} [data-pull-request-says]")?.textContent.endsWith(${JSON.stringify(MERGES_OVER)})`, "the button's sentence ending with the request for changes the press merges over");
+      // The section is scrolled to its foot, so the shot holds the button's sentence under the rows of what others wrote.
+      await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
     },
   },
   leave: {

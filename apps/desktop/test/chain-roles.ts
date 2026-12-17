@@ -178,12 +178,13 @@ export function commitInspection(folder: string, given: { workItem: string; bran
  * fixes it, the fix pass's close of the finding with that commit, round 2 on the commits after round 1's target,
  * which confirms the fix, the broad gate's run on round 2's commit against
  * `base`, and an inspection of that commit. Gives the commit that fixed the
- * finding.
+ * finding. `route` is the person's answer the routing is written with, none
+ * where none is given.
  */
-export function commitClearedAfterAFix(folder: string, given: { workItem: string; branch: string; base: string; symptom?: string }): string {
+export function commitClearedAfterAFix(folder: string, given: { workItem: string; branch: string; base: string; symptom?: string; route?: RouteAnswer }): string {
   const directory = `agentory/threads/${given.workItem}`;
   const record = `${directory}/trail/rounds/round-1.md`;
-  write(folder, `${directory}/routing.md`, routingText(given.workItem, given.branch, TODAY));
+  write(folder, `${directory}/routing.md`, routingText(given.workItem, given.branch, TODAY, null, given.route ?? null));
   const routed = commitAll(folder, "chore: declare the work item's routing");
   const round1 = roundRecord(`# Review round 1: ${given.workItem}`, `${routed} against main`, [1]);
   const heading = "### 1. The greeting of line 1 misses its full stop\n";
