@@ -31,3 +31,10 @@ The gate at f2c924077fbe ran 2 test files again, since the run before failed: pa
 run: f2c924077 against 9bb0bb975
 plugin: 0.61.1
 ```
+
+The gate at 170b93e565ba ran the typecheck and every test file for the change since its last run at f2c924077fbe: passed. The 1-minute load was 3.44 when the run started and 8.21 when it ended, on 12 cores.
+
+```iadd
+run: 170b93e56 against 8ef368789
+plugin: 0.61.1
+```
