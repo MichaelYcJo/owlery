@@ -38,3 +38,10 @@ The gate at 170b93e565ba ran the typecheck and every test file for the change si
 run: 170b93e56 against 8ef368789
 plugin: 0.61.1
 ```
+
+The gate at 5cdc4a5a0e98 ran no test file for the change since its last run at 170b93e565ba: passed.
+
+```iadd
+run: 5cdc4a5a0 against 862f02a9f
+plugin: 0.61.1
+```
