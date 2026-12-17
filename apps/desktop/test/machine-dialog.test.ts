@@ -166,6 +166,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
   });
 
   it("shows the refusal of a Save pressed with no scroll first, in a window shorter than the dialog, whole in the dialog above its foot, and moves no scroll where a refusal is taken away (#1377)", async () => {
+    const kept = limits();
     await inShortWindow(async () => {
       await type("panes", "17");
       await app.click("#machine-submit");
@@ -184,7 +185,8 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
       await app.click("#machine-cancel");
       await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
     });
-    expect(limits()).toBe("{}");
+    // The refused Save sent nothing.
+    expect(limits()).toBe(kept);
   });
 
   it("scrolls a field the keyboard's Tab reaches under the foot into sight above it, in a window shorter than the dialog (#1377)", async () => {
