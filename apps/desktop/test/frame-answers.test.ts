@@ -8,7 +8,7 @@
 // (`withAnswer`), and reads the file again as the batch reads it. The commits
 // that carry the file stand in `daemon-word-questions.test.ts` and
 // `chain-start.test.ts`.
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { dayOf } from "../src/daemon/chain/routing";
@@ -135,6 +135,15 @@ describe("the act that writes the rows in a worktree", () => {
     git(made.repo, "checkout", "--quiet", "--", file);
   });
 
+  it("writes the row onto the worktree's file where that file changed in another way and the row is still open, keeps the other change, and says to carry the file (S7)", async () => {
+    writeFileSync(record, answered(questions, [1, "No"]));
+    const edited = questions.replace("# Questions for the planner: b", "# Questions for the planner: b, edited");
+    writeFileSync(file, edited);
+    expect(await logged(() => writeFrameAnswers(made.repo, place, NOW))).toEqual({ result: true, lines: [] });
+    expect(readFileSync(file, "utf8")).toBe(edited.replace("| open |\n| L2", `| answered ${dayOf(NOW)} by the person: **No** |\n| L2`));
+    git(made.repo, "checkout", "--quiet", "--", file);
+  });
+
   it("leaves the file as it stood and names the work item and why where it cannot write the row, and never throws (S6)", async () => {
     writeFileSync(record, answered(questions, [1, "No"]));
     const edited = questions.replaceAll("Is it the same?", "Is it a copy?");
@@ -161,5 +170,14 @@ describe("the act that writes the rows in a worktree", () => {
     symlinkSync(target, file);
     const linked = await logged(() => writeFrameAnswers(made.repo, place, NOW));
     expect([linked.result, linked.lines.length, readFileSync(target, "utf8")]).toEqual([false, 1, questions]);
+  });
+
+  it("writes the row onto the worktree's file and says not to carry it where HEAD holds no such file", async () => {
+    // The case before committed the file's removal, and left a link at its path.
+    rmSync(file);
+    writeFileSync(file, questions);
+    writeFileSync(record, answered(questions, [1, "No"]));
+    expect(await logged(() => writeFrameAnswers(made.repo, place, NOW))).toEqual({ result: false, lines: [] });
+    expect(statuses(readFileSync(file, "utf8"))).toEqual([`answered ${dayOf(NOW)} by the person: **No**`, "open"]);
   });
 });
