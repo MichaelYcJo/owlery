@@ -191,6 +191,15 @@ describe("the inspection sheet in a work item's view", () => {
     expect(stageFacts(line({ kind: "inspection", round: 0, time: null, cost: null, record: ["inspection.md"], outside: true }))).toEqual(["Read `3f2a9c1`.", "Record `inspection.md`.", "Ran outside Owlery's daemon, which read no session and no cost of it."]);
   });
 
+  it("says in a stage line's second row what its models used, after its session and before what it was given, each count whole with a comma at each thousand and `none` for a count no model reported, and no such sentence where the stage reported no usage (#1408, H1)", () => {
+    const session = { id: "s-7f3", account: "Work" };
+    const given = { agent: "agents/proofer.md", documents: [] };
+    const tokens = { input: "12,300", output: "2,100", cacheRead: "48,000", cacheWritten: "9,200" };
+    expect(stageFacts(line({ session, given, tokens }))).toEqual(["Session `s-7f3` under Work.", "Tokens 12,300 in and 2,100 out, cache 48,000 read and 9,200 written.", "Given `agents/proofer.md`."]);
+    expect(stageFacts(line({ tokens: { ...tokens, cacheRead: "none", cacheWritten: "none" } }))).toEqual(["Tokens 12,300 in and 2,100 out, cache none read and none written."]);
+    expect(stageFacts(line({ tokens: null }))).toEqual([]);
+  });
+
   it("says after a record's text that the daemon cut how many characters of it the window shows (#425)", () => {
     expect(recordCutSays("x".repeat(262_144))).toBe("Owlery shows the first 262,144 characters of this record.");
     expect(recordCutSays("abc")).toBe("Owlery shows the first 3 characters of this record.");
