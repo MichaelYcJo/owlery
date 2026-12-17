@@ -23,4 +23,6 @@ The owner's words that delegate the work, in this session on 2026-12-15, before 
 - **Order:** track 1 of the milestone; its build merges the base once #1375's version move has merged.
 - **Branch:** cut from `origin/release/v0.10.0` at `77ade5581` on 2026-12-17.
 
+- **Carried to release 0.10.1** on 2026-12-17: the pull request goes into `release/v0.10.1`, after #1383, which carries 0.10.1's version move, and before #1388, which stands on this work's retry control. The owner's answer to the opening batch of that day's request ("다음 마일스톤 진행하자") gave the run on the real path to the orchestrator as a probe pull request ("probe PR로 실행") and kept `Merge` `the orchestrator` ("release 브랜치에 머지").
+
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.60.2.
