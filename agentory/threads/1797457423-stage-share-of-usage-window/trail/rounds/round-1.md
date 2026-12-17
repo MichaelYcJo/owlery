@@ -35,6 +35,11 @@ docs/design.ko.md, the same row, in place of the sentence that opens "단계는 
 frame/design.md `## Rule changes`: the orchestrator adds the matching `change` operation for each edition by a correction row, so the frame states what the tree holds.
 ```
 
+```iadd
+verdict: fixed 6252a2430
+answer: Wrote the frame's two `change` operations for the row "A row of a list of records" into `docs/design.md:464` and `docs/design.ko.md:464`, each `to` exactly, each `from` matching once, and changed nothing else of the docs. The row now lists the limit used after the cost in each edition and states the wrap. Ran the evidence's two searches again at HEAD: the English sentence prints at `docs/design.md:464` alone, which now holds the new words, and the Korean sentence prints at `docs/design.ko.md:464` alone, the same. The word search for the columns prints `apps/desktop/src/shared/inspection-sheet.ts:40`, the eight columns of `STAGE_COLUMNS`, which stands as it should. `changelog.md`, the comments of `apps/desktop/src/renderer/index.html` and the rest of `docs` hold no other statement that the columns end at the cost, read by a search on "Cost" and on the columns' words and by reading the sheet's row of `docs/design.md`. `node scripts/documents-check.mjs` passed.
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issue asks. A headless stage's entry keeps each window's first and last used share with its reset time (`apps/desktop/src/daemon/stage-windows.ts:27-43`, called at `apps/desktop/src/daemon/daemon-role-sessions.ts:660`), and the sheet shows the rise beside the cost in the window and in the body's table (`apps/desktop/src/shared/inspection-sheet.ts:210-217`, `apps/desktop/src/renderer/sheet.ts:227`, `apps/desktop/src/daemon/github.ts:546`). The issue's "stale or absent" is read as the frame reads it: a value with no share or no reset time is not used, a window that reset during the stage or whose share fell has no item, and a stage with no usable value keeps `windows: null` and an empty cell. The values come from the stage's own session, so none is older than the stage. Read.
