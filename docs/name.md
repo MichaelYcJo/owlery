@@ -41,3 +41,4 @@ An owlery is an abode of owls, or an enclosure where owls are kept ([Wiktionary 
   3. Then read the meaning in the source entry, and look at the other domains, npm, products of the same name, and the trademarks as the bullet *Trademarks have not been checked* above says.
   4. On the day the name is chosen, buy the `.com` and make the GitHub organization, and check the names of the social accounts.
   5. Never delete a GitHub organization. Its name can then be used by nobody, the owner included, for 90 days, and the deletion cannot be undone. A change is made in the organization's settings, or by renaming it.
+This line is a probe for #1388 and is never merged.
