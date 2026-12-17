@@ -85,8 +85,9 @@ function holding(folder: string, port: number): Promise<{ refused: string | null
   };
   return new Promise((give) => {
     worker.once("message", (refused: string | null) => {
-      if (refused !== null) void worker.terminate();
-      give({ refused, release });
+      if (refused === null) give({ refused, release });
+      // A worker that could not bind holds nothing, and its thread ends before the refusal is given, so a run that waits leaves no thread behind at each try.
+      else void worker.terminate().then(() => give({ refused, release }));
     });
     // A worker that fails before it answers holds nothing, and its failure is the refusal.
     worker.on("error", (error) => give({ refused: error.message, release }));
