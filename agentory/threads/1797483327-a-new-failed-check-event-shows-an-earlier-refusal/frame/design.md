@@ -86,12 +86,12 @@ The work changes no flow a user follows: the row, its press and what the press s
   file: docs/design.md
   section: Components and their states
   from: A refusal of the daemon stands under the row in the daemon's words.
-  to: A refusal of the daemon stands under the row in the daemon's words. The text stands under the row of the failure it was read of, and a refusal under the row of the failure whose press it refused. Where the check runs again and fails again at the same head, the new failure is another one, and nothing read of the earlier failure stands under its row.
+  to: A refusal of the daemon stands under the row in the daemon's words. The text stands under the row of the failure it was read of, and a refusal under the row of the failure whose press it refused. Where Owlery reads the check running again, or passed, between two failures at the same head, the later failure is another one, and nothing read of the earlier failure stands under its row; a check that runs again and fails again between two of Owlery's reads stays the earlier failure, with what was read of it.
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: 데몬의 거절은 데몬의 문장 그대로 행 아래에 섭니다.
-  to: 데몬의 거절은 데몬의 문장 그대로 행 아래에 섭니다. 글은 그 글을 읽은 실패의 행 아래에, 거절은 그 거절을 받은 누름의 실패의 행 아래에 섭니다. 검사가 다시 돌아 같은 head에서 다시 실패하면 그 실패는 다른 실패이고, 앞의 실패에서 읽은 것은 그 행 아래에 서지 않습니다.
+  to: 데몬의 거절은 데몬의 문장 그대로 행 아래에 섭니다. 글은 그 글을 읽은 실패의 행 아래에, 거절은 그 거절을 받은 누름의 실패의 행 아래에 섭니다. 두 실패 사이에 Owlery가 검사가 다시 도는 것이나 통과한 것을 읽었으면 같은 head의 뒤 실패는 다른 실패이고, 앞의 실패에서 읽은 것은 그 행 아래에 서지 않습니다. Owlery가 두 번 읽는 사이에 검사가 다시 돌아 다시 실패하면 그 실패는 앞의 실패로 남고, 앞에서 읽은 것도 함께 남습니다.
 
 ## Removes
 
