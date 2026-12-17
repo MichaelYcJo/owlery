@@ -413,7 +413,7 @@ export function startApp(): void {
           writeFileSync(join(runDir, STAGE_RANGES_FILE), JSON.stringify({ build: { lowest: "sonnet" }, round: { lowest: "sonnet", highest: "opus" } }), { mode: 0o600 });
           // Two budgets, so the Settings dialog shows a row of its budgets with a value in each unit beside the rows that hold none: the review rounds at 400,000 tokens and each work item at $20.00.
           writeFileSync(join(runDir, BUDGETS_FILE), JSON.stringify({ stages: { round: { tokens: 400_000, usd: null } }, workItem: { tokens: null, usd: 20 } }), { mode: 0o600 });
-          // Cleared work items of the repository whose review rounds' sessions spent, at their median, more tokens than that budget, so each line of the repository that has not finished or cleared says "Likely over budget". The scene's own entries are appended to the same ledger while the app runs.
+          // Cleared work items of the repository whose review rounds' sessions spent, at their median, more tokens than that budget, so each line of the repository whose work item runs review rounds, by its route and its workflow's skeleton, and that has not finished or cleared says "Likely over budget". The scene's own entries are appended to the same ledger while the app runs.
           const before = clearedBefore(made.repo, stored);
           writeFileSync(join(runDir, LEDGER_FILE), before.entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""), { mode: 0o600 });
           writeFileSync(join(runDir, OUTCOMES_FILE), before.outcomes.map((line) => `${JSON.stringify(line)}\n`).join(""), { mode: 0o600 });

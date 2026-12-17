@@ -364,7 +364,7 @@ export function ranAs(entry: LedgerEntry, session: string | null): LedgerEntry {
   const stage = stageFor(WORKFLOW_OF_THE_BUNDLE, entry.stage);
   return { ...entry, account: { id: HANDED_ID, name: HANDED }, model: stage.model, session, given: { agent: stage.agent, documents: [...stage.documents] } };
 }
-/** The cleared work items of the scene's repository whose lines the run writes into the daemon's `ledger.jsonl` and `model-outcomes.jsonl` before the app starts, each with the tokens each of its two review rounds' sessions spent, converted at API prices. Their median passes the review rounds' budget of 400,000 tokens the run sets, so each line of the repository that has not finished or cleared says "Likely over budget" (#1100). Their numbers stand far above any the daemon gives the scene's work items. */
+/** The cleared work items of the scene's repository whose lines the run writes into the daemon's `ledger.jsonl` and `model-outcomes.jsonl` before the app starts, each with the tokens each of its two review rounds' sessions spent, converted at API prices. Their median passes the review rounds' budget of 400,000 tokens the run sets, so each line of the repository whose work item runs review rounds, by its route and its workflow's skeleton, and that has not finished or cleared says "Likely over budget" (#1100). Their numbers stand far above any the daemon gives the scene's work items. */
 export const CLEARED_BEFORE = [
   [901, 480_000, 560_000],
   [902, 520_000, 610_000],

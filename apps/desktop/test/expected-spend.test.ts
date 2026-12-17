@@ -139,7 +139,7 @@ describe("what an expectation passes", () => {
       [1, 2, 3].flatMap((id) => [entry(id, PROOFER, spent(100 * id, id)), entry(id, FRAMER, spent(10 * id, null)), entry(id, null, spent(id, null))]),
       [line(1, 1), line(2, 2), line(3, 3)],
     );
-    // A work item that runs the frame and no review round: the sums are 11, 22 and 33, so the round's 222 and the budget of the review rounds stand out.
+    // A work item that runs the frame and no review round: its sums are 11, 22 and 33, where a work item that runs every stage has 111, 222 and 333, and the budget of the review rounds is not named.
     const set = budgets({ tokens: 21 }, { tokens: 1 });
     expect(expectedPast(mixed, set, "tokens", ["frame", "inspection"])).toEqual({ unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 22, budget: 21 }] });
     expect(expectedPast(mixed, set, "tokens", EVERY)).toEqual({ unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 222, budget: 21 }, { limit: "round", expected: 200, budget: 1 }] });
