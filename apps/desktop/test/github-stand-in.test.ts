@@ -14,14 +14,16 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-/** Runs the stand-in with the arguments and gives what it printed once it ends. */
-function printed(gh: string, args: string[]): Promise<string> {
+/** Runs the stand-in with the arguments and gives what it printed on each stream once it ends. */
+function printed(gh: string, args: string[]): Promise<{ out: string; err: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(gh, args, { env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
     let out = "";
+    let err = "";
     child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+    child.stderr.on("data", (chunk: Buffer) => (err += chunk.toString()));
     child.on("error", reject);
-    child.on("close", () => resolve(out));
+    child.on("close", () => resolve({ out, err }));
   });
 }
 
@@ -30,13 +32,13 @@ describe("the stand-in for gh", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const gh = githubStandIn(made.base, made.repo);
-    gh.answer("repo view", { out: "first", sleep: 1 });
+    gh.answer("repo view", { out: "first", err: "warned", sleep: 1 });
     const first = printed(gh.gh[0], ["repo", "view"]);
     await until(() => (gh.calls().length === 1 ? true : undefined), "the note of the first call", { read: () => gh.calls() });
     // The answer changes while the first call, noted, is still waiting to answer.
     gh.answer("repo view", { out: "second" });
-    expect(await first).toBe("first");
-    expect(await printed(gh.gh[0], ["repo", "view"])).toBe("second");
+    expect(await first).toEqual({ out: "first", err: "warned" });
+    expect(await printed(gh.gh[0], ["repo", "view"])).toEqual({ out: "second", err: "" });
     expect(gh.calls()).toEqual(["repo view", "repo view"]);
   });
 });
