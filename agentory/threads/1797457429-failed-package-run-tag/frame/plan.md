@@ -69,3 +69,4 @@ The texts of the follow-up issues of `frame/design.md` *What the daemon could do
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-17 | Which prefix the pull request's title takes: `feat:`, and the pull request carries `Closes #1260` | The work adds a row the inbox's group of drafts did not have: a tag whose package run failed, with a press that opens the run, which goes once the tag's draft stands. The issue's one *Done when* item is built and held by the cases of `test/daemon-drafts.test.ts`, `test/view-drafts.test.ts` and `test/draft-releases-view.test.ts` with a stand-in `gh`, and the call to GitHub by the phases' runs on the real path (`trail/phases/phase-1.md`, `trail/phases/phase-2.md`); a real failed run on the real path is `frame/questions.md` Q1 on its default, the next real failure of a package run of the person's own. | `skills/commit-pr-convention/SKILL.md`, the prefixes; the issue's *Done when* |
