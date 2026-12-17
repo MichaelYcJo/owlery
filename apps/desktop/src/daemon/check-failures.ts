@@ -7,8 +7,10 @@
 // mark of each handed in its batch (`frame/design.md` H1 and H3 of #72), and
 // how the store reads an event. The watch's subject
 // (`daemon-pull-request.ts#PullRequestSubject`) calls these at each read it
-// stores, reads the outputs owed, and removes the text of each event that no
-// longer stands, and the line comments' subject
+// stores and at each store of a pull request a place newly read, the chain's
+// stage, the look's adoption and the person's press, which judge the events
+// of the pull request stored at the same address against the read, then reads
+// the outputs owed, and removes the text of each event that no longer stands, and the line comments' subject
 // (`daemon-line-comments.ts#LineCommentsSubject`) at each hand. Nothing here
 // calls git or `gh`, stores, logs or sends a message.
 import type { FailedCheck, FailedCheckRef, PullRequest } from "../shared/protocol-github";
@@ -32,8 +34,10 @@ export interface FailureReads {
 }
 
 /**
- * The events that stand after a read of the watch (`read`), given those the
- * daemon stored (`stored`), and those that owe a read of their output now.
+ * The events that stand after a read (`read`) of the watch, or of a place
+ * that newly read the pull request at the address stored, given those the
+ * daemon stored (`stored`), none where the read is of another pull request,
+ * and those that owe a read of their output now.
  * One event stands for each check the read lists failed, in the order of the
  * read's list, at the read's head; a second check of a name already listed
  * failed is the same event, since a client asks for an output by the name. A

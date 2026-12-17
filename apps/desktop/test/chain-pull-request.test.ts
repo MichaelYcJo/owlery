@@ -272,6 +272,29 @@ describe("the pull request stage of a work item's chain", () => {
     ]);
   });
 
+  it("keeps the failed-check event of the open pull request, with its kept text, in the pull request the stage stores at a later head, where GitHub lists the check failed at the head it held, and reads no output again (#1346 R2)", async () => {
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), prPollMs: 60_000, prRestPollMs: 60_000 });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    const earlier = head(a.worktree);
+    const failed = JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: earlier, baseRefName: "main", mergedAt: null, statusCheckRollup: [{ __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/owner/project/runs/build", workflowName: "build" }] });
+    gh.answer("view", { out: failed });
+    gh.answer("checks", { out: JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: "https://github.com/owner/project/runs/build", html_url: null, app: null, output: { title: "Tests failed", summary: null, text: null, annotations_count: 0 } }] }) });
+    c.send({ type: "readLists", requestId: 1 });
+    const event = await c.until(() => (c.workItem(a.id)?.pullRequest?.failedChecks?.[0]?.output === "kept" ? c.workItem(a.id)?.pullRequest?.failedChecks?.[0] : undefined));
+    const reads = (): number => gh.calls().filter(([group]) => group === "api").length;
+    const before = reads();
+    // The stage carries a later head to the pull request, whose listing GitHub has not moved yet.
+    gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: earlier, body: "" }]) });
+    write(a.worktree, "feature.txt", "A greeting, edited\n");
+    commitAll(a.worktree, "feat: edit the greeting");
+    const chain = await again(c, a.id, "rested");
+    expect(kinds(chain).at(-1)).toEqual(["pull-request", "finished"]);
+    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ pushed: head(a.worktree), failedChecks: [event] });
+    expect(reads()).toBe(before);
+  });
+
   it("stores the checks its read of the pull request gives, and the watch reads the pull request again a short wait after the stage, though it listed no check, since GitHub lists the checks a push starts only later", async () => {
     const rollup = (status: string, conclusion: string | null = null) => [{ __typename: "CheckRun", name: "inspection", status, conclusion, detailsUrl: "https://github.com/owner/project/runs/1", workflowName: "inspection" }];
     const viewed = (at: string, status: string, conclusion: string | null = null) => ({ out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: rollup(status, conclusion) }) });
