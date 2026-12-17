@@ -36,6 +36,11 @@ The fix takes back, in the trap, what an uncounted call noted under its number a
 
 The case it owes, in `apps/desktop/test/gh-stand-in.test.ts`, is the probe's two cases with assertions: a `cat` stand-in that copies the body file and then waits, SIGTERM to the call's group, then a `gh pr view` and `bodies()` equal to `[null]`; and a `touch` stand-in that marks `held-taken` and then waits, SIGTERM to the call's group, then a second `gh pr view` that `heldBy(1)` names and that answers only after `release("view")`. Each is seen red against `apps/desktop/test/chain-run.ts` at 75aca2f26. The fix pass also rewrites the *Verifiable how* cell of A6 and the row of `gaps.md` `## Not verified` to name the case.
 
+```iadd
+verdict: fixed be455ee33
+answer: The finding held; the trap of `ghStandIn` in `apps/desktop/test/chain-run.ts` now takes back, for a call whose count is not its number, its `body-<n>`, its `held-<n>` and the held mark it took (`taken`), and `n` and `taken` start empty. I applied the paste-ready trap after reading it against the script: the count is read under the lock the call holds, so a counted call keeps its notes, and a call ended before `n` is set removes only names ending in `-`, which nothing writes. The case "leaves no body to the next call when the daemon's close ends a call after its copy of its body and before its count" ends a call with SIGTERM to its process group after its `cat` of the body file, and runs `gh pr view`; the case "holds the next call of a kind when the daemon's close ends a call after it took the held mark and before its count, as the held call that was meant" does the same after a `touch` of the held mark, and reads that `heldBy(1)` names the next call and that it answers only after `release("view")`. Both were seen red by running the cases against the stand-in at 0b16fdbe7 before the trap was edited (not through `agentic red`), giving `expected [ 'The ended call\'s body.\n' ] to deeply equal [ null ]` and a 30 s timeout waiting for the held call, then green after the trap (10 of 10 in `test/gh-stand-in.test.ts`). The A6 cell of `frame/design.md` and the row of `gaps.md` `## Not verified` now name them. No mutation run: the unit is a line of a test helper's script, and the one removal no case turns red is `held-$n` in the trap: a call ended after `echo $$ > "$d/held-$n"` and before the count needs a signal between two builtins, which no stand-in on `PATH` can hold, so no case opens that window; the removal stays as the proofer's design for it. The narrow set after the fix ran at be455ee33: the 64 files `node apps/desktop/scripts/tests-reading.mjs apps/desktop/test/chain-run.ts` prints, 64 files and 617 cases passed; `OWLERY_TEST_SLOW=1` on `test/gh-stand-in.test.ts`, `test/daemon-merge-pull-request.test.ts` and `test/chain-pull-request.test.ts` passed 59 cases, and `pnpm run typecheck` exited 0. The agentory/config.json holds no `Fast checks` key, so none ran.
+```
+
 ### 2. No case holds that a call's body stands once the count lists the call, though a case can open that window
 
 ```iadd
@@ -72,6 +77,11 @@ The *Verifiable how* cell of A3 says no case drives it "since no state a case re
 ```
 
 The fix pass also rewrites the *Verifiable how* cell of A3 in `frame/design.md`, and the row of `gaps.md` `## Not verified`, which names A3 among the rows no case drives.
+
+```iadd
+verdict: fixed be455ee33
+answer: The finding held. The case "lists a call only once the text of its `--body-file` stands" in `apps/desktop/test/gh-stand-in.test.ts` holds a `pr edit --body-file` call in its copy of the body with a `cat` first on `PATH` that waits at a mark, reads that `calls()` lists nothing there, and that `bodies()` gives the text once the call is released and listed. It is green against the stand-in as it stood, and red against the break that moves the two lines of the body copy back after `trap - TERM`: the failing line is `expect(gh.calls()).toEqual([])`, `expected [ [ 'pr', 'edit', …(3) ] ] to deeply equal []`, the line of the order it pins. The file was restored after the break and the file's 10 cases pass. I wrote the case in the helper `startedCall`, the proofer's `startedView` taking the arguments, as a name the test file adds. The A3 cell of `frame/design.md` and the row of `gaps.md` are rewritten; the row now names A4 and A5 alone.
+```
 
 ## Confirmations
 
