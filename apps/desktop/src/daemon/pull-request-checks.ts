@@ -13,7 +13,7 @@ import { isRecord, json } from "./json-values";
 export const CHECKS_KEPT = 50;
 
 /** The conclusions of a completed check run that pass it. */
-const PASSING_CONCLUSIONS: ReadonlySet<unknown> = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
+const PASSING_CONCLUSIONS: ReadonlySet<unknown> = new Set(["SUCCESS", "NEUTRAL"]);
 
 /** The states of a status context that is still pending. */
 const PENDING_CONTEXTS: ReadonlySet<unknown> = new Set(["PENDING", "EXPECTED"]);
@@ -25,8 +25,8 @@ const textOr = (value: unknown): string | null => (typeof value === "string" ? v
  * One entry of a `statusCheckRollup` as a check, `place` being its place in
  * the list from 1. A `CheckRun` is named by its `name` and links to its
  * `detailsUrl`; it is pending until its `status` is `COMPLETED`, then passed
- * for the conclusions `SUCCESS`, `NEUTRAL` and `SKIPPED`, and failed for
- * every other. A `StatusContext` is named by its `context` and links to its
+ * for the conclusions `SUCCESS` and `NEUTRAL`, skipped for `SKIPPED`, a job
+ * GitHub left out and that ran nothing, and failed for every other. A `StatusContext` is named by its `context` and links to its
  * `targetUrl`; it is pending for the state `PENDING` or `EXPECTED`, passed
  * for `SUCCESS`, and failed for every other. An entry that is neither, or
  * lacks its name or its status or state, is a failed check named by its
@@ -34,7 +34,7 @@ const textOr = (value: unknown): string | null => (typeof value === "string" ? v
  */
 function checkOf(entry: unknown, place: number): PullRequestCheck {
   if (isRecord(entry) && entry.__typename === "CheckRun" && typeof entry.name === "string" && typeof entry.status === "string") {
-    return { name: entry.name, state: entry.status !== "COMPLETED" ? "pending" : PASSING_CONCLUSIONS.has(entry.conclusion) ? "passed" : "failed", link: textOr(entry.detailsUrl) };
+    return { name: entry.name, state: entry.status !== "COMPLETED" ? "pending" : entry.conclusion === "SKIPPED" ? "skipped" : PASSING_CONCLUSIONS.has(entry.conclusion) ? "passed" : "failed", link: textOr(entry.detailsUrl) };
   }
   if (isRecord(entry) && entry.__typename === "StatusContext" && typeof entry.context === "string" && typeof entry.state === "string") {
     return { name: entry.context, state: PENDING_CONTEXTS.has(entry.state) ? "pending" : entry.state === "SUCCESS" ? "passed" : "failed", link: textOr(entry.targetUrl) };
@@ -96,17 +96,18 @@ export function newestRuns(rollup: readonly unknown[], events: ReadonlyMap<strin
   });
 }
 
-/** The order the kept checks are listed in: the failed ones first, so the first the line names is among the kept, then the pending ones. */
-const LISTED_FIRST: Record<PullRequestCheck["state"], number> = { failed: 0, pending: 1, passed: 2 };
+/** The order the kept checks are listed in: the failed ones first, so the first the line names is among the kept, then the pending ones, then the skipped ones, so the line's count of them is whole wherever 50 or fewer are skipped. */
+const LISTED_FIRST: Record<PullRequestCheck["state"], number> = { failed: 0, pending: 1, skipped: 2, passed: 3 };
 
 /**
  * A pull request's checks, as `gh pr view` gives them in its
  * `statusCheckRollup`, with the events of their workflow runs `events` gives
  * (`newestRuns`): each entry `newestRuns` keeps read by `checkOf`, the
  * result `none` where the list is empty, `failed` where one check failed, `pending` where
- * none failed and one is pending, and `passed` otherwise. `CHECKS_KEPT` of
- * them are kept, the failed ones first and the pending ones next, each kind
- * in the order GitHub lists them, with the count of them all.
+ * none failed and one is pending, and `passed` otherwise, a skipped check
+ * counting with the passed ones. `CHECKS_KEPT` of them are kept, the failed
+ * ones first, then the pending, the skipped and the passed ones, each kind in
+ * the order GitHub lists them, with the count of them all.
  */
 export function checksOf(rollup: readonly unknown[], events: ReadonlyMap<string, string>): Pick<PullRequest, "checks" | "list" | "listCount"> {
   const all = newestRuns(rollup, events).map(({ entry, place }) => checkOf(entry, place));

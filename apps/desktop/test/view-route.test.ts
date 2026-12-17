@@ -44,10 +44,10 @@ describe("routeFields", () => {
     const fields = routeFields({ ...OWL, personMerges: ["~DEFAULT_BRANCH", "production"] }, "/r/project", false, "inspection", "merge", "origin/release");
     expect(fields.destinations.at(-1)).toEqual({ value: "merge", label: "Merge into release" });
     expect(fields.destination).toBe("merge");
-    expect(fields.destinationHint).toBe("Owlery merges the pull request into release once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: main, production.");
+    expect(fields.destinationHint).toBe("Owlery merges the pull request into release once its inspection is cleared at its head and every check has passed or was skipped. It never merges into a branch you merge: main, production.");
     expect(routeFields(OWL, "/r/project", false, "whole", "merge", "release/v0.3.0").destinations.at(-1)?.label).toBe("Merge into release/v0.3.0");
     // Patterns that leave out the default branch keep it among the branches the hint names, first.
-    expect(routeFields({ ...OWL, personMerges: ["production"] }, "/r/project", false, "whole", "merge", "release/v0.3.0").destinationHint).toBe("Owlery merges the pull request into release/v0.3.0 once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: main, production.");
+    expect(routeFields({ ...OWL, personMerges: ["production"] }, "/r/project", false, "whole", "merge", "release/v0.3.0").destinationHint).toBe("Owlery merges the pull request into release/v0.3.0 once its inspection is cleared at its head and every check has passed or was skipped. It never merges into a branch you merge: main, production.");
     const leftOut = routeFields({ ...OWL, personMerges: ["production"] }, "/r/project", false, "whole", "merge", "origin/main");
     expect(leftOut.destinations.map(({ value }) => value)).toEqual(["pull-request", "stop"]);
     // A base the patterns match offers no merge, and a merge chosen gives way to the pull request.
