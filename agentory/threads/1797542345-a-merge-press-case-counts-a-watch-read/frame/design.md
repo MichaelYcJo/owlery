@@ -53,6 +53,7 @@ The control shows that the probe sees the late read where the old wait stands. T
 3. **Out of scope: counting only the press's calls.** The press's read and the watch's read carry the same arguments (G1), so the first arm of the issue's first *Done when* item has no filter to stand on. The plan's *Alternatives considered* holds the row.
 4. **Out of scope: the daemon.** No file under `apps/desktop/src` changes. The second read at a hello is the daemon's stated behaviour, and #1443 holds its cost.
 5. **Out of scope: the stand-in `ghStandIn`.** #1444 changes the order in which it takes an answer. That order does not move a call of the watch (#1444's frame, *Scope* item 9), and this work does not touch the stand-in.
+6. **Out of scope: the other helpers that hold a daemon's timer past a case's span with a literal 60 s.** `watching` in `apps/desktop/test/watch-merge.test.ts`, the cases of `apps/desktop/test/chain-pull-request.test.ts` that start from `prPollMs: 60_000`, and the advice of `apps/desktop/test/daemon-run.ts` to hold `commitPollMs` at 60 s rest on the coincidence G7 names, as `pressing` did. #1489 holds them, with the lines `git grep -n -E "(prPollMs|prRestPollMs|commitPollMs): 60_000" -- apps/desktop/test` prints.
 
 ## User scenarios & acceptance *(mandatory)*
 
