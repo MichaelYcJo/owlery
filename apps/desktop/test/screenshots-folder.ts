@@ -34,7 +34,7 @@ const RETRY_MS = 20;
 export type Held = { folder: string; release: () => Promise<void> };
 
 /** Where a hold is taken: the folder and the port, the sentences' sink, and how long a line is waited for. Each one a case names is its own. */
-export type HoldOptions = { folder?: string; port?: number; say?: (text: string) => void; lineWaitMs?: number };
+type HoldOptions = { folder?: string; port?: number; say?: (text: string) => void; lineWaitMs?: number };
 
 /** Binds `server` to `port` of the loopback address, and gives null once it listens, or the code of the error that refused it. */
 function bind(server: Server, port: number): Promise<string | null> {

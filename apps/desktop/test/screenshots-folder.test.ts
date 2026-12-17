@@ -8,6 +8,7 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { TURN_PORT } from "../scripts/suite-turn.mjs";
 import { removeFolder } from "./remove-folder";
 import { hold, HOLD_PORT, type Held, SCENE_FOLDER } from "./screenshots-folder";
 import { until } from "./waits";
@@ -43,10 +44,9 @@ async function holdAs(options: Parameters<typeof hold>[0]): Promise<Held> {
 }
 
 describe("the hold of the screenshot run's folder", () => {
-  it("stands under a port and a folder that the suite's slots and the other folders of the machine do not take", () => {
+  it("binds a port under the turn's port and the slots after it, so neither takes the other's", () => {
+    expect(HOLD_PORT).toBeLessThan(TURN_PORT);
     expect(SCENE_FOLDER).toBe("/tmp/owlery-screenshots");
-    // `TURN_PORT` of the launcher is 27474, and its slots stand above it.
-    expect(HOLD_PORT).toBe(27473);
   });
 
   it("gives the folder empty, as its real path, removing what a run that was killed left in it", async () => {
