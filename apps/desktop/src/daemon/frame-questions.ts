@@ -69,7 +69,7 @@ function cellsOf(line: string): string[] {
  * holds none).
  */
 function openRows(questions: string): OpenRow[] {
-  return tableRows(questions).filter(({ status }) => status === "open");
+  return tableRows(questions).filter(({ answerer, status }) => answerer === "a person" && status === "open");
 }
 
 /**
