@@ -3,8 +3,8 @@
 // (`src/shared/merge-offer.ts`), read from the values of a `WorkItem` alone,
 // which the daemon reads again at a press and the window reads to draw.
 import { describe, expect, it } from "vitest";
-import { DRAFT_SAYS, NO_INSPECTION_SAYS, REVIEWED_SAYS, githubSays, lapsedSays, mergeOffer } from "../src/shared/merge-offer";
-import type { Inspection } from "../src/shared/protocol-chain";
+import { DRAFT_SAYS, NO_INSPECTION_SAYS, REVIEWED_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays, githubSays, lapsedSays, mergeOffer } from "../src/shared/merge-offer";
+import type { Chain, ChainStage, Inspection } from "../src/shared/protocol-chain";
 import type { MergeState, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { LOGIN } from "./view-fixtures";
@@ -12,6 +12,12 @@ import { LOGIN } from "./view-fixtures";
 const CLEARED: Inspection = { state: "cleared", commit: "c".repeat(40), why: null };
 const LAPSED: Inspection = { state: "lapsed", commit: "c".repeat(40), why: "The commit `d4e5f6a` changed `avatars.ts` after the cleared commit." };
 const OPEN: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "passed", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+
+/** A stage of the kind and state given, and a chain in the state given whose stages end with those given. */
+const stage = (kind: ChainStage["kind"], state: ChainStage["state"]): ChainStage => ({ kind, round: 1, state, failure: state === "failed" ? "gh pr edit exited with code 1: no" : null, startedAt: 1, endedAt: state === "working" ? null : 2, headlessId: null, refusals: 0, gate: null });
+const chain = (state: Chain["state"], ...stages: ChainStage[]): Chain => ({ state, says: "", stages: [stage("inspection", "finished"), ...stages], since: 1 });
+/** The chain whose pull request stage failed, which the work item offers the stage again for. */
+const STOPPED = chain("stopped", stage("pull-request", "failed"));
 
 /** The work item `LOGIN` with an open pull request and a cleared inspection at its head, and the fields given. */
 const item = (fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, pullRequest: OPEN, inspection: CLEARED, ...fields });
@@ -23,6 +29,43 @@ describe("mergeOffer", () => {
     // A pull request stored by a daemon of an earlier build names no base and no draft, and reads as no draft.
     const { base: _, draft: __, ...older } = OPEN;
     expect(mergeOffer(item({ pullRequest: older }))).toEqual({ is: "cleared", github: null });
+  });
+
+  it("refuses a cleared head while the chain stands stopped where its pull request stage failed, with the sentence that names the retry, whether the pull request's head is its pushed commit or the watch rewrote the body since, and on a hotfix branch too (S1, S2, S4)", () => {
+    expect(mergeOffer(item({ chain: STOPPED }))).toEqual({ is: "refused", why: STAGE_STOPPED_SAYS });
+    expect(STAGE_STOPPED_SAYS).toContain('"Retry pull request"');
+    // The watch's rewrite stored the head as pushed, and the chain still stands stopped.
+    expect(mergeOffer(item({ chain: STOPPED, pullRequest: { ...OPEN, pushed: "c".repeat(40) } }))).toEqual({ is: "refused", why: STAGE_STOPPED_SAYS });
+    expect(mergeOffer(item({ chain: STOPPED, hotfix: { prefix: "hotfix/" } }))).toEqual({ is: "refused", why: STAGE_STOPPED_SAYS });
+    // The stage's sentence comes before the body's.
+    expect(mergeOffer(item({ chain: STOPPED, pullRequest: { ...OPEN, pushed: "a".repeat(40) } }))).toEqual({ is: "refused", why: STAGE_STOPPED_SAYS });
+  });
+
+  it("offers the merge at a cleared head once the chain rests after the retry, or where it does not stand stopped at a failed pull request stage, or a daemon of an earlier build sends none (S3, S6)", () => {
+    for (const other of [chain("rested", stage("pull-request", "finished")), chain("rested", stage("pull-request", "failed"), stage("pull-request", "finished")), chain("running", stage("pull-request", "working")), chain("parked"), chain("stopped", stage("gate", "failed")), chain("stopped", stage("pull-request", "finished")), null]) {
+      expect(mergeOffer(item({ chain: other })), JSON.stringify(other)).toEqual({ is: "cleared", github: null });
+    }
+    const { chain: _, ...older } = item();
+    expect(mergeOffer(older)).toEqual({ is: "cleared", github: null });
+  });
+
+  it("does not take the chain's refusal where the inspection is not cleared at the head: a lapsed inspection says its lapse, and a hotfix branch merges", () => {
+    expect(mergeOffer(item({ chain: STOPPED, inspection: LAPSED }))).toEqual({ is: "refused", why: lapsedSays(LAPSED.why, null) });
+    expect(mergeOffer(item({ chain: STOPPED, inspection: null, hotfix: { prefix: "hotfix/" } }))).toEqual({ is: "hotfix", prefix: "hotfix/", github: null });
+    expect(mergeOffer(item({ chain: STOPPED, pullRequest: { ...OPEN, draft: true } }))).toEqual({ is: "refused", why: DRAFT_SAYS });
+  });
+
+  it("refuses a cleared head whose pull request's head on GitHub is not the commit Owlery last sent with its body, naming that head by its first seven characters, on a hotfix branch too, and offers the merge again once the body is rewritten (S5)", () => {
+    const sent = "a".repeat(40);
+    const later = "d4e5f6a".padEnd(40, "0");
+    expect(mergeOffer(item({ pullRequest: { ...OPEN, head: later, pushed: sent } }))).toEqual({ is: "refused", why: bodyStaleSays(later) });
+    expect(bodyStaleSays(later)).toBe("The pull request's head on GitHub, `d4e5f6a`, is not a commit Owlery sent with the pull request's body, so the body does not carry the inspection cleared there and the pull request does not merge.");
+    expect(mergeOffer(item({ hotfix: { prefix: "hotfix/" }, pullRequest: { ...OPEN, head: later, pushed: sent } }))).toEqual({ is: "refused", why: bodyStaleSays(later) });
+    expect(mergeOffer(item({ pullRequest: { ...OPEN, head: later, pushed: later } }))).toEqual({ is: "cleared", github: null });
+    // A lapsed head, a draft and a hotfix branch with no cleared head keep their offer whatever the body carries.
+    expect(mergeOffer(item({ inspection: LAPSED, pullRequest: { ...OPEN, head: later, pushed: sent } }))).toEqual({ is: "refused", why: lapsedSays(LAPSED.why, null) });
+    expect(mergeOffer(item({ inspection: null, hotfix: { prefix: "hotfix/" }, pullRequest: { ...OPEN, head: later, pushed: sent } }))).toEqual({ is: "hotfix", prefix: "hotfix/", github: null });
+    expect(mergeOffer(item({ pullRequest: { ...OPEN, draft: true, head: later, pushed: sent } }))).toEqual({ is: "refused", why: DRAFT_SAYS });
   });
 
   it("offers nothing where the work item is archived, has no branch, stores no pull request or a closed one, or the daemon holds no reading of its branch", () => {

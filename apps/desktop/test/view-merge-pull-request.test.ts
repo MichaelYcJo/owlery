@@ -3,14 +3,16 @@
 // (`src/renderer/view/merge-pull-request.ts`).
 import { describe, expect, it } from "vitest";
 import { githubSentence, mergeShown } from "../src/renderer/view/merge-pull-request";
-import { DRAFT_SAYS, NO_INSPECTION_SAYS } from "../src/shared/merge-offer";
-import type { Inspection } from "../src/shared/protocol-chain";
+import { DRAFT_SAYS, NO_INSPECTION_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays } from "../src/shared/merge-offer";
+import type { Chain, ChainStage, Inspection } from "../src/shared/protocol-chain";
 import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { LOGIN } from "./view-fixtures";
 
 const CLEARED: Inspection = { state: "cleared", commit: "c".repeat(40), why: null };
 const OPEN: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "passed", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+const FAILED_STAGE: ChainStage = { kind: "pull-request", round: 1, state: "failed", failure: "gh pr edit exited with code 1: no", startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null };
+const STOPPED: Chain = { state: "stopped", says: "", stages: [{ ...FAILED_STAGE, kind: "inspection", state: "finished", failure: null }, FAILED_STAGE], since: 1 };
 const IDLE = { pressing: false, refusal: null };
 const item = (fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, pullRequest: OPEN, inspection: CLEARED, ...fields });
 const MERGES = "Merges pull request #12 into main through your gh, at the head where the inspection is cleared.";
@@ -58,6 +60,16 @@ describe("mergeShown", () => {
   it("disables Merge where the merge is not offered, and says why", () => {
     expect(mergeShown(item({ inspection: null }), IDLE)).toEqual({ act: "merge", label: "Merge", disabled: true, says: NO_INSPECTION_SAYS, refused: "", wayBack: true });
     expect(mergeShown(item({ pullRequest: { ...OPEN, draft: true } }), IDLE)).toMatchObject({ disabled: true, says: DRAFT_SAYS, wayBack: true });
+  });
+
+  it("stands Merge disabled at a cleared head, saying that the chain stopped where its pull request stage failed and that \"Retry pull request\" runs it, or that GitHub's head is not the commit Owlery sent with the body, and offers Merge again once neither holds (S1, S3, S5)", () => {
+    expect(mergeShown(item({ chain: STOPPED }), IDLE)).toEqual({ act: "merge", label: "Merge", disabled: true, says: STAGE_STOPPED_SAYS, refused: "", wayBack: true });
+    const later = "d4e5f6a".padEnd(40, "0");
+    expect(mergeShown(item({ pullRequest: { ...OPEN, head: later } }), IDLE)).toEqual({ act: "merge", label: "Merge", disabled: true, says: bodyStaleSays(later), refused: "", wayBack: true });
+    expect(mergeShown(item({ chain: { ...STOPPED, state: "rested", stages: [...STOPPED.stages, { ...FAILED_STAGE, state: "finished", failure: null }] } }), IDLE)).toMatchObject({ disabled: false, says: MERGES });
+    // A press still under way and the daemon's refusal of the last one stand beside the sentence.
+    expect(mergeShown(item({ chain: STOPPED }), IDLE)?.disabled).toBe(true);
+    expect(mergeShown(item({ chain: STOPPED }), { pressing: false, refusal: STAGE_STOPPED_SAYS })).toMatchObject({ disabled: true, says: STAGE_STOPPED_SAYS, refused: STAGE_STOPPED_SAYS });
   });
 
   it("offers Merge on a hotfix branch with no cleared inspection, with a sentence that says it merges without one because of the branch's prefix and how many pull requests merged that way in the repository, then what GitHub says (acceptance row 6)", () => {

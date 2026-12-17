@@ -123,11 +123,13 @@ export class MergePullRequestSubject {
    * called, where the daemon lists no such work item, it cannot run in it
    * (`whyNoRun`), it has no branch, its chain runs or a pane's stage stands,
    * it stores no pull request or a merged or closed one, the branch is gone,
-   * or the offer read at the branch's head with the stored pull request is
-   * not to merge, whose sentence names the commit that lapsed the inspection
+   * or the offer read at the branch's head with the stored pull request, whose
+   * head on GitHub is read again below, is not to merge, whose sentence names the commit that lapsed the inspection
    * where it lapsed (`lapseMarks`). It then reads the pull request with `gh pr view` and stores what
-   * it read (`store`), and refuses where GitHub reads it merged, closed or a draft, or
-   * where its head on GitHub is not the branch's head. It reads the merge
+   * it read (`store`), and refuses where GitHub reads it merged or closed, or
+   * where its head on GitHub is not the branch's head, or where the offer read
+   * again with what it read is not to merge, as for a draft or for a head that
+   * Owlery sent no body with (`PullRequest.pushed`). It reads the merge
    * methods the repository allows and the person's default with `gh repo
    * view`, and the rules on the base with `gh api`, and refuses where no
    * method stands (`merge-method.ts#readMergeMethod`). It then waits for its
@@ -155,7 +157,8 @@ export class MergePullRequestSubject {
     const reading = this.uses.branches.get(item.id);
     const reviewed = reading?.head === head ? reading.reviewed : null;
     const commitMarks = await this.lapseMarks(item, head, inspection);
-    this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: stored });
+    // GitHub's head is read again below, so what the stored pull request holds of it judges nothing yet: the offer reads it as the commit Owlery sent.
+    this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: { ...stored, head: stored.pushed } });
     const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), item.worktree, "merge the pull request"), ended: this.closing.signal };
     const now = this.options.now ?? Date.now;
     let viewed: Omit<Viewed, "inspected">;
@@ -170,8 +173,8 @@ export class MergePullRequestSubject {
     if (read === null) throw new Refused(this.closing.signal.aborted ? "The daemon closed before Owlery stored what it read." : `Work item ${String(item.id)} holds no pull request at ${stored.url} now, so Owlery does not merge it. Press Merge again.`);
     if (read.state === "merged") throw new Refused(`Pull request #${String(read.number)} merged already.`);
     if (read.state === "closed") throw new Refused(`Pull request #${String(read.number)} is closed, so it does not merge.`);
-    const under = this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: read });
     if (read.head !== head) throw new Refused(`The head of pull request #${String(read.number)} on GitHub is ${short(read.head)}, and the branch's head is ${short(head)}, so Owlery does not merge it. Push the branch, or bring GitHub's head into it.`);
+    const under = this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: read });
     let methods;
     try {
       ({ methods } = await repositoryFacts(cli));

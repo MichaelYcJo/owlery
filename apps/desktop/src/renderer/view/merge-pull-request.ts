@@ -1,7 +1,9 @@
 // The words and the values of the merge button in a work item's view, after
-// its pull request section's rows: "Merge" at a cleared head or on a hotfix
-// branch, with how many pull requests merged that way, disabled with
-// why where the merge is not offered, and "Archive" once the pull request
+// its pull request section's rows: "Merge" at a cleared head whose pull
+// request carries its body, or on a hotfix branch, with how many pull requests
+// merged that way, disabled with why where the merge is not offered, a cleared
+// head whose pull request stage stopped or whose body does not carry it
+// among them, and "Archive" once the pull request
 // merged (`../../shared/merge-offer.ts#mergeOffer`), with what GitHub says of
 // the merge and the daemon's refusal of a press. Like every module of this
 // folder, it draws nothing: `../merge-pull-request.ts` draws it.
@@ -55,7 +57,9 @@ export function hotfixMergedSays(count: number): string {
 
 /**
  * The button of a work item's view, or null where the merge offers nothing.
- * At a cleared head it reads "Merge", and its sentence says that it merges
+ * At a cleared head whose chain does not stand stopped where its pull request
+ * stage failed and whose pull request's head on GitHub is the commit Owlery
+ * last sent with its body, it reads "Merge", and its sentence says that it merges
  * the pull request into its base, where the stored pull request names one,
  * through the person's `gh`, then what GitHub says of the merge. On a hotfix
  * branch without a cleared inspection the sentence says that it merges
