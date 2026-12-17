@@ -33,7 +33,7 @@ The tree as read at `65f461e14`.
 
 **G9. File sizes against `scripts/file-sizes.mjs`** (executed, `wc -l` at `65f461e14`). The guide is 800 lines and the limit 1,000. `apps/desktop/src/daemon/github.ts` 785, `apps/desktop/test/screenshots-app.ts` 694, `apps/desktop/src/daemon/daemon-role-sessions.ts` 678, `apps/desktop/test/screenshots-scene.ts` 554, `apps/desktop/src/shared/inspection-sheet.ts` 467, `apps/desktop/test/inspection-sheet.test.ts` 448, `apps/desktop/src/renderer/sheet.ts` 379, `apps/desktop/test/ledger.test.ts` 342, `apps/desktop/test/daemon-role-sessions-ledger.test.ts` 279, `apps/desktop/src/daemon/ledger.ts` 197, `apps/desktop/src/shared/protocol-ledger.ts` 59. `apps/desktop/src/renderer/index.html` stands at 1,968 and is listed in `EXCEPTIONS`. Each file this work grows stands more than 200 lines under the limit, and the work adds to each a cell, a field or a few cases.
 
-**G10. What starts the screenshot run** (read). `Check inputs` `screenshots` of `agentory/config.json` selects `apps/desktop/src/renderer/` and `apps/desktop/src/shared/`, so the work owes the run. The run appends the finished work item's entries to the daemon's ledger in `apps/desktop/test/screenshots-app.ts`, built by `chainEntry` of `apps/desktop/test/screenshots-scene.ts`.
+**G10. What starts the screenshot run** (read). `Check inputs` `screenshots` of `agentory/config.json` selects `apps/desktop/src/renderer/` and `apps/desktop/src/shared/`, so the work owes the run. The run appends the finished work item's entries to the daemon's ledger in `apps/desktop/test/screenshots-app.ts`, built by `chainEntry` of `apps/desktop/test/chain-roles.ts`.
 
 No number in this frame is set from runs, so no limit outside the repository bounds one.
 
@@ -160,6 +160,16 @@ Out, with why:
   section: 부분과 그 상태
   from: 비용은 `--ink`와 `--font-fact`이고, 그 낱말 "converted"는 `--ink-muted`입니다.
   to: 비용은 `--ink`와 `--font-fact`이고, 그 낱말 "converted"는 `--ink-muted`입니다. 단계의 줄에는 비용 뒤에 "Limit used" 열이 `--ink`와 `--font-fact`로 섭니다. 항목이 간직한 사용 창마다 사용량 패널이 부르는 창의 이름과 단계가 도는 동안 그 창이 오른 만큼을 "Weekly limit 2%"처럼 적고, 반올림해 0%가 되는 오름은 "under 1%"로 적으며, 창 사이는 쉼표로 가르고, 항목이 간직한 창이 없으면 비워 둡니다. 쓴 한도를 보이는 줄이 있으면, 쓴 한도에 대한 문장이 그것은 단계가 도는 동안 계정의 창이 오른 만큼이고 그동안 그 계정으로 돈 모든 세션이 거기에 더한다고 말합니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: A stage stands as its name, its model, how it ended, its time, its tokens in and out, its cache read and written and its cost, each in a column that stands at one place down the whole sheet, under the columns' words in the caption's ink.
+  to: A stage stands as its name, its model, how it ended, its time, its tokens in and out, its cache read and written, its cost and the limit it used, each in a column that stands at one place down the whole sheet, under the columns' words in the caption's ink. Where the sheet is too narrow for every cell on one line, a column's words, the cost's word "converted", the limit used and the stage's name wrap at their spaces, and a model, a time and a count never wrap.
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 단계는 이름, 모델, 어떻게 끝났는지, 걸린 시간, 들어가고 나온 토큰, 캐시에서 읽고 쓴 토큰, 비용으로 서고, 각 칸은 시트 전체에서 한 자리에 서는 열에 놓이며, 열의 이름은 캡션의 잉크로 그 위에 옵니다.
+  to: 단계는 이름, 모델, 어떻게 끝났는지, 걸린 시간, 들어가고 나온 토큰, 캐시에서 읽고 쓴 토큰, 비용, 쓴 한도로 서고, 각 칸은 시트 전체에서 한 자리에 서는 열에 놓이며, 열의 이름은 캡션의 잉크로 그 위에 옵니다. 시트가 모든 칸을 한 줄에 두기에 좁으면 열의 이름, 비용의 낱말 "converted", 쓴 한도, 단계의 이름이 띄어쓰기에서 줄을 바꾸고, 모델, 시간, 수는 줄을 바꾸지 않습니다.
 - change
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots

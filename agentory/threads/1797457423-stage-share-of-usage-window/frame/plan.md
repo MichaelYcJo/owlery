@@ -40,7 +40,7 @@ The tree as read at `65f461e14`.
 | 7. The values each window of the scene's entries carries | | left to the build: the shots are read against `docs/design.md`, whose paragraph asks for one stage at a whole percent or more and another under one, and no program reads the numbers. |
 | 8. The words of the sentence under the sums | | left to the build: `docs/design.md` *Components and their states* states what it says (`## Rule changes`), and no program reads its words. |
 | 9. How a session keeps its values while it runs, every value or the first and last of each window | | left to the build: H1 fixes what the entry holds, and nothing reads a running session's values but the entry it writes. |
-| 10. How the grid of `#back .back-chain` takes the seventh column | | left to the build: no program reads the grid, and phase 3's shots and `docs/design.md` *Components and their states* hold what a person sees. |
+| 10. How the grid of `#back .back-chain` takes the eighth column | | left to the build: no program reads the grid, and phase 3's shots and `docs/design.md` *Components and their states* hold what a person sees. |
 
 No other choice is left to the build.
 
@@ -75,4 +75,6 @@ Read on 2026-12-17 from `origin` and from the milestone `release: 0.10.0`'s desc
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-17 | Which gap this answers: round 1 finding 1, where the row "A row of a list of records" of `docs/design.md` and `docs/design.ko.md` lists a stage's columns as ending at its cost, and the sheet now holds eight columns. In their place, `frame/design.md` `## Rule changes` holds a `change` operation on that row in each edition, which lists the eight columns and states the wrap. | `trail/rounds/round-1.md` finding 1 (executed `git grep` of the round at `ce6624cb3` found the sentence only at line 464 of each edition); `STAGE_COLUMNS` of `apps/desktop/src/shared/inspection-sheet.ts` holds the eighth column, and the wrap stood only in a CSS comment and the changelog. | `docs/design.md` *Components and their states*, `docs/design.ko.md` *부분과 그 상태* |
+| 2026-12-17 | Which frame statement this corrects: G10 of `frame/design.md`, which names `chainEntry` as standing in `apps/desktop/test/screenshots-scene.ts`. In its place: `chainEntry` stands in `apps/desktop/test/chain-roles.ts`. | `trail/rounds/round-1.md` nit 1: the function stood there at the commit G10 is dated to, and no choice of the build turned on it. | `apps/desktop/test/chain-roles.ts` |
+| 2026-12-17 | Which frame statement this corrects: row 10 of *Alternatives considered*, which says the grid takes "the seventh column". In its place: the column the build added is the eighth. | `trail/rounds/round-1.md` nit 2: the comment at `apps/desktop/src/renderer/index.html` on the grid and phase 2's record say the eighth. | `apps/desktop/src/shared/inspection-sheet.ts` *STAGE_COLUMNS* |
