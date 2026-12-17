@@ -205,7 +205,7 @@ export class KeptOutputs {
     }
   }
 
-  /** Removes each text kept of a work item whose event is none of the events given: one that cleared, and one of a pull request a later store replaced. */
+  /** Removes each text kept of a work item whose event is none of the events given: one that cleared, and one of a pull request a later store replaced with another pull request or with one whose event of the check no longer stands. */
   keepOnly(workItemId: number, events: readonly Pick<FailedCheck, "name" | "head">[]): void {
     const standing = new Set(events.map(outputFileName));
     const folder = this.folder(workItemId);

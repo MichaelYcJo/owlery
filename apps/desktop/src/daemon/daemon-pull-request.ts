@@ -24,7 +24,7 @@ import { join, relative } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 import type { FailedCheck, PullRequest } from "../shared/protocol-github";
-import { failuresAfter, failuresKept, sameEvent, withFailures, withOutput } from "./check-failures";
+import { failuresAfter, failuresCarried, failuresKept, sameEvent, withFailures, withOutput } from "./check-failures";
 import { commentsCarried, withComments } from "./comment-events";
 import { PullRequestCommentsSubject } from "./daemon-pull-request-comments";
 import { type GhRead, type HandedFailure, KeptOutputs, checkOutputAnswer, handedFailure, outputFileName, readCheckOutput } from "./check-output";
@@ -244,7 +244,9 @@ export class PullRequestSubject {
    * the body it would send leaves a file under the work item's
    * `screenshots/` at the head without its link, naming each such file and
    * sending no body. It then throws a `StageStopped`
-   * with the chain's sentence, and the stored pull request is as it was. A
+   * with the chain's sentence, and the stored pull request is as it was. The
+   * pull request it stores is the one it read with the events of the stored
+   * one at the same address (`storeRead`). A
    * daemon that closed meanwhile stores nothing.
    */
   async runPullRequest(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "cleared" }>, base: ChainBase): Promise<string | null> {
@@ -276,10 +278,9 @@ export class PullRequestSubject {
       if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
       body = this.pullRequestBodyFile(item.id);
       const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, baseBranch: base.branch, baseCommit: base.commit, title, bodyFile: body.file, body: () => clearedBody(worktree, directory, head, this.ledger.read(item.id, item.createdAt)) });
-      // The events of what others wrote stand where the stage carried the head to the same pull request, so the person's set aside and hand stand.
-      const pullRequest: PullRequest = { ...viewed, pushed: head, readAt: now(), failure: null, ...commentsCarried(this.store.workItem(item.id)?.item.pullRequest, viewed.url) };
       if (this.closed) throw new ChainStop("the daemon closed");
-      this.store.setWorkItem(item.id, { pullRequest });
+      // The events of the pull request stand where the stage carried the head to the same pull request, so the person's set aside and hand stand (`storeRead`).
+      this.storeRead(item.id, { ...viewed, pushed: head, readAt: now(), failure: null });
       this.comments.replaced(item.id);
       // GitHub lists the checks a push starts some seconds after it, so the watch reads the pull request again after the shorter wait, whatever this read gave.
       this.pullRequestDue.set(item.id, Date.now() + (this.options.prPollMs ?? PR_POLL_MS));
@@ -626,12 +627,13 @@ export class PullRequestSubject {
    * person opened outside Owlery or a pane's session opened: the watch reads
    * it (`github.ts#viewPullRequestUpdated`), merges it where the work item owes a
    * merge (`pull-request-watch.ts#owesMerge`) and `mergeRead` merges it, and
-   * stores it with its head as the commit pushed and an event for each check
-   * failed at that head, in place of a closed one the work item stored,
-   * whose texts it removes (`settleFailures`), with the comment events of
-   * that closed one where the look found it again at its address, as one the
-   * person reopened on GitHub (`comment-events.ts#commentsCarried`), and owes
-   * the comments read of it where `commentsDue` owes one. The watch then
+   * stores it with its head as the commit pushed (`storeRead`), in place of a
+   * closed one the work item stored: an event for each check failed at that
+   * head, each keeping what the closed one's event of the same check at the
+   * same head held where the look found it again at its address, as one the
+   * person reopened on GitHub, and each of the closed one's events that does
+   * not stand losing its text, and owes the comments read of it where
+   * `commentsDue` owes one. The watch then
    * follows it, and its next read is
    * due after `prPollMs` while its checks are pending, and after
    * `prRestPollMs` otherwise. Where a call fails, which the log says, nothing
@@ -645,7 +647,6 @@ export class PullRequestSubject {
     const asks = this.pullRequestAsks;
     const now = this.options.now ?? Date.now;
     let found: PullRequest;
-    let owed: OwedOutputs;
     let updatedAt: string | null;
     try {
       const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
@@ -654,8 +655,6 @@ export class PullRequestSubject {
       const { inspected: _, ...shown } = viewed;
       found = { ...shown, pushed: viewed.head, readAt: now(), failure: null };
       if (owesMerge(item, this.watchReads)) found = await this.mergeRead(held, found, viewed, cli, undefined);
-      // A pull request found is another than any the work item stored, so every check failed at its head is a new event.
-      ({ read: found, owed } = this.judgeFailures(item.id, undefined, found));
     } catch (error) {
       console.error(`the pull request of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return false;
@@ -665,13 +664,35 @@ export class PullRequestSubject {
     const wait = found.checks === "pending" ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
     // A hello or a `readLists` that came while gh was asked made every followed pull request due, so this one stays due.
     if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
-    // A closed pull request the person reopened on GitHub is listed at its own address and is the same pull request, so its comment events stand with their `since` and their `taken`, as the stage carries them: the person's set aside and hand stand.
-    found = { ...found, ...commentsCarried(current.pullRequest, found.url) };
-    this.store.setWorkItem(item.id, { pullRequest: found });
-    this.settleFailures(item.id, found.failedChecks ?? [], owed);
+    // A closed pull request the person reopened on GitHub is listed at its own address and is the same pull request, so its events stand with their `since`, their output and their `taken`, as the stage and the press carry them (`storeRead`).
+    found = this.storeRead(item.id, found);
     // A pull request found owes its comments read as at a first read where this daemon made no comments read of the work item, or made its last one of another address, and otherwise where its `updatedAt` moved (`daemon-pull-request-comments.ts#commentsDue`).
     this.comments.readStored(item.id, found, item.worktree, updatedAt);
     return true;
+  }
+
+  /**
+   * Stores a pull request a place newly read for a work item, the chain's
+   * pull request stage, the look's adoption and a person's open press alike,
+   * and answers what it stored. The read carries no event of the daemon's own.
+   * Where the pull request the work item stores at that moment, after `gh`
+   * answered, is at the read's address, it is the same pull request: its
+   * comment events stand as they were (`comment-events.ts#commentsCarried`),
+   * and its failed-check events, which `check-failures.ts#failuresCarried`
+   * gives, are judged against the read as a watch's read judges them
+   * (`check-failures.ts#failuresAfter`), so a check failed at the
+   * same head keeps its `since`, its `output` and its `taken`. At another
+   * address, or with nothing stored, each check failed at the head is a new
+   * event. It then removes the text of each event that does not stand and
+   * notes each output owed (`settleFailures`).
+   */
+  storeRead(workItemId: number, read: PullRequest): PullRequest {
+    const stored = this.store.workItem(workItemId)?.item.pullRequest;
+    const { read: judged, owed } = this.judgeFailures(workItemId, failuresCarried(stored, read.url), read);
+    const pullRequest: PullRequest = { ...judged, ...commentsCarried(stored, read.url) };
+    this.store.setWorkItem(workItemId, { pullRequest });
+    this.settleFailures(workItemId, pullRequest.failedChecks ?? [], owed);
+    return pullRequest;
   }
 
   /** The read with the failed-check events that stand after it, given those the work item stored, and those of them that owe a read of their output (`check-failures.ts#failuresAfter`) with the machine's clock they were judged at, a new event's `since` being the read's time. */

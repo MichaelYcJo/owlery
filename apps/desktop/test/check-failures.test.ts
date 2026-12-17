@@ -8,7 +8,7 @@
 // daemon, with a stand-in for `gh`, stand in `daemon-pull-request.test.ts`,
 // and the hand through a daemon in `daemon-line-comments.test.ts`.
 import { describe, expect, it } from "vitest";
-import { checksHandedIn, checksPicked, failedCheckOf, failuresAfter, failuresKept, isFailedCheck, withFailures, withOutput } from "../src/daemon/check-failures";
+import { checksHandedIn, checksPicked, failedCheckOf, failuresAfter, failuresCarried, failuresKept, isFailedCheck, withFailures, withOutput } from "../src/daemon/check-failures";
 import type { FailedCheck, PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 
 const HEAD = "a".repeat(40);
@@ -17,6 +17,18 @@ const failed = (name: string, link: string | null = `https://github.com/owner/pr
 const event = (name: string, more: Partial<FailedCheck> = {}): FailedCheck => ({ name, link: `https://github.com/owner/project/runs/${name}`, head: HEAD, since: 5, output: "kept", ...more });
 /** What a judgment reads beside the read: the daemon's clock 9, the machine's 1,000,000, a rest wait of 300,000 ms, and the tries given by the event's name. */
 const reads = (tried: Record<string, number> = {}) => ({ at: 9, clock: 1_000_000, restMs: 300_000, tried: (each: FailedCheck) => tried[each.name] });
+
+describe("which stored events a store of a newly read pull request judges against", () => {
+  const url = "https://github.com/owner/project/pull/1";
+  const held: PullRequest = { number: 1, url, state: "closed", head: HEAD, pushed: HEAD, checks: "failed", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false, failedChecks: [event("build")] };
+
+  it("gives the events of the stored pull request where it is at the read's address, and none at another address or with nothing stored (#1346)", () => {
+    expect(failuresCarried(held, url)).toEqual([event("build")]);
+    expect(failuresCarried(held, "https://github.com/owner/project/pull/2")).toBeUndefined();
+    expect(failuresCarried(null, url)).toBeUndefined();
+    expect(failuresCarried(undefined, url)).toBeUndefined();
+  });
+});
 
 describe("which events stand after a read", () => {
   it("makes one new event for each check the read lists failed, in its order, at the read's head and time, its output unread, and owes each a read of its output (P4)", () => {
